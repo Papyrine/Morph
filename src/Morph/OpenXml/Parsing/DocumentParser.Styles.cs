@@ -813,14 +813,15 @@ sealed partial class DocumentParser
                     ? baseUnboundIndent
                     : (leftIndent, firstLineIndent, hangingIndent, rightIndent);
 
-                if (paraProps.GetFirstChild<ContextualSpacing>() != null)
+                // On/off toggles: bare presence turns them on, w:val="0"/"false" turns them off.
+                if (paraProps.GetFirstChild<ContextualSpacing>() is { } styleContextualSpacing)
                 {
-                    contextualSpacing = true;
+                    contextualSpacing = styleContextualSpacing.Val?.Value ?? true;
                 }
 
-                if (paraProps.GetFirstChild<KeepLines>() != null)
+                if (paraProps.GetFirstChild<KeepLines>() is { } styleKeepLines)
                 {
-                    keepLines = true;
+                    keepLines = styleKeepLines.Val?.Value ?? true;
                 }
 
                 var stylePageBreakBefore = paraProps.GetFirstChild<PageBreakBefore>();
@@ -829,9 +830,9 @@ sealed partial class DocumentParser
                     pageBreakBefore = stylePageBreakBefore.Val?.Value ?? true;
                 }
 
-                if (paraProps.GetFirstChild<KeepNext>() != null)
+                if (paraProps.GetFirstChild<KeepNext>() is { } styleKeepNext)
                 {
-                    keepNext = true;
+                    keepNext = styleKeepNext.Val?.Value ?? true;
                 }
 
                 var widowControlEl = paraProps.GetFirstChild<WidowControl>();

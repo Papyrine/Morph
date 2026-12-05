@@ -2199,20 +2199,21 @@ sealed partial class DocumentParser
         suppressLineNumbers = suppressLineNumbersElement != null;
         suppressAutoHyphens = suppressAutoHyphensElement != null;
 
-        // Contextual spacing collapses space between paragraphs with matching styles
+        // Contextual spacing collapses space between paragraphs with matching styles. These are on/off
+        // toggles over the style value: bare presence turns them on, w:val="0"/"false" turns them off.
         if (contextualSpacingElement != null)
         {
-            contextualSpacing = true;
+            contextualSpacing = contextualSpacingElement.Val?.Value ?? true;
         }
 
         if (keepLinesElement != null)
         {
-            keepLines = true;
+            keepLines = keepLinesElement.Val?.Value ?? true;
         }
 
         if (keepNextElement != null)
         {
-            keepNext = true;
+            keepNext = keepNextElement.Val?.Value ?? true;
         }
 
         // w:widowControl present without a w:val is on; w:val="0"/"false" turns it off.
