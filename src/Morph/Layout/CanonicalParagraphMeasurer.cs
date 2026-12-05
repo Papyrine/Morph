@@ -1334,7 +1334,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
-                maxWidth);
+                maxWidth,
+                lines.Count == 0 ? FirstLineTextStart(paragraph) : 0);
 
             // The notes this line cites, in order — the fragmenter opens their page-bottom area when the
             // line lands. Null for the ordinary line, so nothing allocates.
@@ -1620,6 +1621,48 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return lines;
     }
 
+    // Where the first line's text starts, in points right of the LeftIndent: Fragmenter.LineRuns puts a
+    // list paragraph's text past its marker (MarkerTextShift) and FirstLineIndentOffset moves any other
+    // paragraph's first line by firstLine − hanging. A tab on that line resolves from there, not from the
+    // LeftIndent. Right-to-left lines are not shifted (Fragmenter.StartShift).
+    float FirstLineTextStart(ParagraphElement paragraph)
+    {
+        var properties = paragraph.Properties;
+        if (properties.IsRightToLeft)
+        {
+            return 0;
+        }
+
+        return properties.Numbering is { Text.Length: > 0 }
+            ? MarkerTextShift(paragraph)
+            : (float) (properties.FirstLineIndentPoints - properties.HangingIndentPoints);
+    }
+
+    // Word stops a tab on a hanging first line at the LeftIndent, the hanging indent's own stop, as it
+    // stops one at any custom stop: "5.1⇥De" with left=570 hanging=570 and a centre stop at 4153 sets
+    // "De" at the LeftIndent, not at the centre stop.
+    static IReadOnlyList<TabStop> WithHangingStop(IReadOnlyList<TabStop> tabStops, double leftIndentPoints)
+    {
+        foreach (var stop in tabStops)
+        {
+            if (Math.Abs(stop.PositionPoints - leftIndentPoints) < 0.01)
+            {
+                return tabStops;
+            }
+        }
+
+        var stops = new List<TabStop>(tabStops.Count + 1)
+        {
+            new()
+            {
+                PositionPoints = leftIndentPoints
+            }
+        };
+        stops.AddRange(tabStops);
+        stops.Sort((a, b) => a.PositionPoints.CompareTo(b.PositionPoints));
+        return stops;
+    }
+
     // Coalesces a line's pieces (in order) into one segment per contiguous source run, and anchors each
     // inline image at the pen position it reached. A segment's X is PixelsToPoints of the pixels before
     // it, its Width the pen distance to the next boundary — the same rounding as the line width, so a
@@ -1631,11 +1674,26 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         IReadOnlyList<TabStop> tabStops,
         double defaultTabStopPoints,
         double leftIndentPoints,
-        double columnWidthPoints)
+        double columnWidthPoints,
+        double lineStartPoints)
     {
         var segments = new List<WrapSegment>();
         var images = new List<LaidOutImage>();
         double cursor = 0, segmentStart = 0;
+        // The line's origin from the margin, and the stops on it: a hanging first line starts left of the
+        // LeftIndent and has the hanging indent's stop besides its own.
+        var lineOrigin = leftIndentPoints + lineStartPoints;
+        if (lineStartPoints < -0.01)
+        {
+            tabStops = WithHangingStop(tabStops, leftIndentPoints);
+        }
+
+        // Where the last tab ended: the pen it left, and the stop it went to. A second tab from that pen
+        // starts at that stop, not at the pen rounded onto the pixel grid, which can fall just short of it
+        // and send the tab to the same stop again ("Bijlage 3:⇥⇥Pensioenregeling" with default stops
+        // 39.7pt apart).
+        double? lastTabPen = null;
+        var lastTabDestination = 0d;
         var segmentText = new StringBuilder();
         RunProperties? segmentFont = null;
         var segmentShift = 0f;
@@ -1680,7 +1738,9 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 FlushSegment();
                 var afterTab = pieceIndex + 1;
                 var tabStart = cursor;
-                var cursorFromMargin = leftIndentPoints + CanonicalTextMeasurer.PixelsToPoints(cursor);
+                var cursorFromMargin = lastTabPen == cursor
+                    ? lastTabDestination
+                    : lineOrigin + CanonicalTextMeasurer.PixelsToPoints(cursor);
 
                 double destinationFromMargin;
                 TabStop? matchedStop;
@@ -1720,8 +1780,10 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         availableEndX: clampsTabStops ? columnWidthPoints : null);
                 }
 
-                var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - leftIndentPoints));
+                var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
                 cursor = Math.Max(cursor, advanced);
+                lastTabPen = cursor;
+                lastTabDestination = Math.Max(cursorFromMargin, destinationFromMargin);
 
                 // A leadered stop (a TOC's dot leader, a signature underscore) leaves a filler across the gap
                 // the tab opened; the painter tiles the glyph or strokes the rule. No leader on a default stop.

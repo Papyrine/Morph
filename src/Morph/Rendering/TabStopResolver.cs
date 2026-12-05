@@ -108,6 +108,13 @@ static class TabStopResolver
         var nextMultipleIndex = Math.Floor(offsetFromBase / defaultTabStopPoints) + 1;
         var destinationX = basePosition + nextMultipleIndex * defaultTabStopPoints;
 
+        // A cursor standing on a default stop goes on to the next one, even where the division above
+        // lands a hair under the multiple it stands on.
+        if (destinationX <= cursorX + 1e-6)
+        {
+            destinationX += defaultTabStopPoints;
+        }
+
         if (destinationX <= cursorX)
         {
             return (cursorX, null, false);
