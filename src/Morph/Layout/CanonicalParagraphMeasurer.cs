@@ -1135,6 +1135,25 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             return wrapWidth;
         }
 
+        // The pen at the end of these pieces set as the current line, as the measure is charged for it. A
+        // tab counts nought in its Pixels: where it goes depends on where it stands, so only laying the
+        // line out (BuildLineItems) says how far it moves the pen. Without this a line with a tab was
+        // fitted as if the tab took no room, and ran past the measure by the tab's advance (a justified
+        // "2.1⇥clause text …" in three columns, hanging 705, stood its first lines 25pt into the gap).
+        // Only a tab to a left or default stop is charged: text set against a right, centre or decimal
+        // stop does not wrap the line in Word, which lets it run past the measure (table_of_contents/03's
+        // page numbers, aligned at a stop well outside their cell).
+        double TabbedPixels(List<Piece> sequence) =>
+            BuildLineItems(
+                    sequence,
+                    0,
+                    paragraph.Properties.TabStops,
+                    paragraph.Properties.DefaultTabStopPoints,
+                    paragraph.Properties.LeftIndentPoints,
+                    maxWidth,
+                    lines.Count == 0 ? FirstLineTextStart(paragraph) : 0)
+                .FitPixels;
+
         // The pen (linePixels, gapPixels) is where things are drawn; the fit totals beside it are what a
         // line is charged over and above that when it is tested against the measure (Piece.FitPixels).
         double linePixels = 0, gapPixels = 0;
@@ -1165,6 +1184,10 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             lineSpaces = 0;
             lineHasTab = HasTab(wordPieces);
             lineSqueezed = false;
+            if (lineHasTab)
+            {
+                linePixels = TabbedPixels(linePieces);
+            }
         }
 
         void ClearGap()
@@ -1328,13 +1351,14 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
             }
 
-            var (segments, images) = BuildLineItems(
+            var (segments, images, _) = BuildLineItems(
                 linePieces,
                 extraGapPixels,
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
-                maxWidth);
+                maxWidth,
+                lines.Count == 0 ? FirstLineTextStart(paragraph) : 0);
 
             // The notes this line cites, in order — the fragmenter opens their page-bottom area when the
             // line lands. Null for the ordinary line, so nothing allocates.
@@ -1557,7 +1581,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             }
             else
             {
-                var candidatePixels = linePixels + lineFit + gapPixels + gapFit + wordPixels + wordFit + closingReserve;
+                var tabbed = lineHasTab || HasTab(wordPieces);
+                var penPixels = tabbed
+                    ? TabbedPixels([..linePieces, ..gapPieces, ..wordPieces])
+                    : linePixels + gapPixels + wordPixels;
+                var candidatePixels = penPixels + lineFit + gapFit + wordFit + closingReserve;
                 var fits = closesAfterSpaces || LinearPoints(candidatePixels) <= LineWrapWidth() + fitTolerancePoints;
                 var squeezed = !fits &&
                                squeezes &&
@@ -1565,7 +1593,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 if (fits || squeezed)
                 {
                     var (gapSpaces, gapSpacePixels) = GapSpaces();
-                    linePixels += gapPixels + wordPixels;
+                    linePixels = penPixels;
                     lineFit += gapFit + wordFit;
                     linePitch = Math.Max(linePitch, Math.Max(gapPitch, wordPitch));
                     linePieces.AddRange(gapPieces);
@@ -1620,22 +1648,82 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return lines;
     }
 
+    // Where the first line's text starts, in points right of the LeftIndent: Fragmenter.LineRuns puts a
+    // list paragraph's text past its marker (MarkerTextShift) and FirstLineIndentOffset moves any other
+    // paragraph's first line by firstLine − hanging. A tab on that line resolves from there, not from the
+    // LeftIndent. Right-to-left lines are not shifted (Fragmenter.StartShift).
+    float FirstLineTextStart(ParagraphElement paragraph)
+    {
+        var properties = paragraph.Properties;
+        if (properties.IsRightToLeft)
+        {
+            return 0;
+        }
+
+        return properties.Numbering is { Text.Length: > 0 }
+            ? MarkerTextShift(paragraph)
+            : (float) (properties.FirstLineIndentPoints - properties.HangingIndentPoints);
+    }
+
+    // Word stops a tab on a hanging first line at the LeftIndent, the hanging indent's own stop, as it
+    // stops one at any custom stop: "5.1⇥De" with left=570 hanging=570 and a centre stop at 4153 sets
+    // "De" at the LeftIndent, not at the centre stop.
+    static IReadOnlyList<TabStop> WithHangingStop(IReadOnlyList<TabStop> tabStops, double leftIndentPoints)
+    {
+        foreach (var stop in tabStops)
+        {
+            if (Math.Abs(stop.PositionPoints - leftIndentPoints) < 0.01)
+            {
+                return tabStops;
+            }
+        }
+
+        var stops = new List<TabStop>(tabStops.Count + 1)
+        {
+            new()
+            {
+                PositionPoints = leftIndentPoints
+            }
+        };
+        stops.AddRange(tabStops);
+        stops.Sort((a, b) => a.PositionPoints.CompareTo(b.PositionPoints));
+        return stops;
+    }
+
     // Coalesces a line's pieces (in order) into one segment per contiguous source run, and anchors each
     // inline image at the pen position it reached. A segment's X is PixelsToPoints of the pixels before
     // it, its Width the pen distance to the next boundary — the same rounding as the line width, so a
     // painter draws each font (and each image) at the right offset and strokes decorations across the
     // right span. An image breaks any running text segment.
-    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images) BuildLineItems(
+    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, double FitPixels) BuildLineItems(
         List<Piece> linePieces,
         double extraGapPixels,
         IReadOnlyList<TabStop> tabStops,
         double defaultTabStopPoints,
         double leftIndentPoints,
-        double columnWidthPoints)
+        double columnWidthPoints,
+        double lineStartPoints)
     {
         var segments = new List<WrapSegment>();
         var images = new List<LaidOutImage>();
         double cursor = 0, segmentStart = 0;
+        // What tabs to right, centre and decimal stops advanced the pen, which the measure is not charged
+        // for (BuildWrap.TabbedPixels)
+        double alignedAdvance = 0;
+        // The line's origin from the margin, and the stops on it: a hanging first line starts left of the
+        // LeftIndent and has the hanging indent's stop besides its own.
+        var lineOrigin = leftIndentPoints + lineStartPoints;
+        if (lineStartPoints < -0.01)
+        {
+            tabStops = WithHangingStop(tabStops, leftIndentPoints);
+        }
+
+        // Where the last tab ended: the pen it left, and the stop it went to. A second tab from that pen
+        // starts at that stop, not at the pen rounded onto the pixel grid, which can fall just short of it
+        // and send the tab to the same stop again ("Bijlage 3:⇥⇥Pensioenregeling" with default stops
+        // 39.7pt apart).
+        double? lastTabPen = null;
+        var lastTabDestination = 0d;
         var segmentText = new StringBuilder();
         RunProperties? segmentFont = null;
         var segmentShift = 0f;
@@ -1680,7 +1768,9 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 FlushSegment();
                 var afterTab = pieceIndex + 1;
                 var tabStart = cursor;
-                var cursorFromMargin = leftIndentPoints + CanonicalTextMeasurer.PixelsToPoints(cursor);
+                var cursorFromMargin = lastTabPen == cursor
+                    ? lastTabDestination
+                    : lineOrigin + CanonicalTextMeasurer.PixelsToPoints(cursor);
 
                 double destinationFromMargin;
                 TabStop? matchedStop;
@@ -1720,8 +1810,18 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         availableEndX: clampsTabStops ? columnWidthPoints : null);
                 }
 
-                var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - leftIndentPoints));
+                var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
+                var aligned = piece.Positional is { } ptab
+                    ? ptab.Alignment != TabAlignment.Left
+                    : matchedStop is { Alignment: not TabAlignment.Left };
+                if (aligned)
+                {
+                    alignedAdvance += Math.Max(0, advanced - cursor);
+                }
+
                 cursor = Math.Max(cursor, advanced);
+                lastTabPen = cursor;
+                lastTabDestination = Math.Max(cursorFromMargin, destinationFromMargin);
 
                 // A leadered stop (a TOC's dot leader, a signature underscore) leaves a filler across the gap
                 // the tab opened; the painter tiles the glyph or strokes the rule. No leader on a default stop.
@@ -1784,7 +1884,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         FlushSegment();
-        return (segments, images);
+        return (segments, images, cursor - alignedAdvance);
     }
 
     // Points of text following a tab, up to the next tab or the line end — what a right / centre / decimal
