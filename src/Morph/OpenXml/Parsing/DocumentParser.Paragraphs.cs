@@ -1406,6 +1406,13 @@ sealed partial class DocumentParser
                             });
                     }
 
+                    // A legacy VML text box (w:pict with no DrawingML twin): its text, in a box.
+                    foreach (var vmlTextBox in ParseVmlTextBoxes(run, mainPart))
+                    {
+                        EndParagraphAhead([vmlTextBox]);
+                        result.Add(vmlTextBox);
+                    }
+
                     // Check for breaks within run
                     foreach (var runChild in run.ChildElements)
                     {
