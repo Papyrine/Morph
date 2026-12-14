@@ -98,6 +98,8 @@ static class HtmlExporter
         var headerContent = PickHeaderFooter(document.Header, document.FirstPageHeader, firstPageOnly);
         var footerContent = PickHeaderFooter(document.Footer, document.FirstPageFooter, firstPageOnly);
 
+        ReportLosses(document, options, headerContent, footerContent);
+
         if (!options.EmitDocument)
         {
             var fragmentWriter = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
@@ -281,6 +283,44 @@ static class HtmlExporter
         }
 
         return null;
+    }
+
+    // What the export leaves out of a whole document, said once each through OnWarning: what it
+    // cannot show in a reflowed page, and what it shows otherwise than Word does.
+    static void ReportLosses(ParsedDocument document, HtmlExportOptions options, HeaderFooterContent? header, HeaderFooterContent? footer)
+    {
+        if (options.OnWarning is not { } warn)
+        {
+            return;
+        }
+
+        if (document.Watermarks.Count > 0)
+        {
+            warn(new(WarningKind.UnsupportedElement, "The document's watermark is not exported."));
+        }
+
+        // One header and one footer stand for the whole document: Word's first-page, even-page and
+        // default variants are pages apart, and the export has no pages.
+        HeaderFooterContent?[] variants =
+        [
+            document.Header, document.FirstPageHeader, document.EvenPageHeader,
+            document.Footer, document.FirstPageFooter, document.EvenPageFooter
+        ];
+        var dropped = variants.Count(_ => HasContent(_) && _ != header && _ != footer);
+        if (dropped > 0)
+        {
+            warn(new(WarningKind.UnsupportedElement, $"{dropped} of the document's header and footer variants (first page, even page) are not exported: one header and one footer stand for the whole document."));
+        }
+
+        if (document.Features.HasMath)
+        {
+            warn(new(WarningKind.UnsupportedElement, "Equations are written as text, with only fractions stacked; no MathML is produced."));
+        }
+
+        if (document.TrackedChanges.Count > 0)
+        {
+            warn(new(WarningKind.UnsupportedElement, $"{document.TrackedChanges.Count} tracked changes are shown as Word prints them, coloured and struck through, rather than marked as insertions and deletions."));
+        }
     }
 
     /// <summary>
@@ -617,6 +657,8 @@ static class HtmlExporter
         // the warning is raised once.
         int tableNesting;
         bool outputExceeded;
+
+        bool imagesLeftOutReported;
 
         // The paragraph siblings either side of the one currently being written, where the caller
         // knows them (the body walk and cell content). Word draws ONE box around a run of
@@ -4654,6 +4696,12 @@ static class HtmlExporter
 
                 var mime = string.IsNullOrEmpty(contentType) ? "image/png" : contentType;
                 return $"data:{mime};base64,{Convert.ToBase64String(data)}";
+            }
+
+            if (!imagesLeftOutReported)
+            {
+                imagesLeftOutReported = true;
+                options.OnWarning?.Invoke(new(WarningKind.UnsupportedElement, "Images were left out: EmbedImagesAsBase64 is off and no ImageHandler is set."));
             }
 
             return null;
