@@ -353,8 +353,8 @@ static class HtmlExporter
         }
     }
 
-    // CSS font-family values containing whitespace must be quoted (e.g. 'Calibri Light'); single
-    // identifiers (Calibri) are left bare. Family names never contain quotes in practice.
+    // A CSS font-family value for a face: its name, bare or quoted (CssFamilyName), and the family
+    // it is a weight of when it names one.
     static string CssFontFamily(string font)
     {
         var family = CssFamilyName(font);
@@ -407,14 +407,70 @@ static class HtmlExporter
         "Times", "Tinos"
     ];
 
+    // A family that is one CSS identifier (Calibri, Aptos, a CJK name) is left bare; anything else
+    // ('Calibri Light', a name starting with a digit or holding punctuation) is a quoted string.
+    // The name is the document's own text, so it is escaped rather than trusted: a w:rFonts of
+    // x" onmouseover="... must not close the style attribute it is written into.
     static string CssFamilyName(string font)
     {
-        if (font.Contains(' '))
+        if (IsCssIdentifier(font))
         {
-            return $"'{font}'";
+            return font;
         }
 
-        return font;
+        return CssString(font);
+    }
+
+    static bool IsCssIdentifier(string value)
+    {
+        if (value.Length == 0 ||
+            char.IsDigit(value[0]) ||
+            value.StartsWith("--", StringComparison.Ordinal) ||
+            (value[0] == '-' && (value.Length == 1 || char.IsDigit(value[1]))))
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '-' && ch != '_')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // A single-quoted CSS string that is safe wherever the exporter writes CSS: inside a
+    // double-quoted style attribute and inside the <style> element. Quotes and backslashes are
+    // escaped as CSS reads them, and the characters HTML would act on (" < > &) and control
+    // characters as hex escapes, so the result holds none of them.
+    static string CssString(string value)
+    {
+        var builder = new StringBuilder(value.Length + 2);
+        builder.Append('\'');
+        foreach (var ch in value)
+        {
+            switch (ch)
+            {
+                case '\\':
+                    builder.Append(@"\\");
+                    break;
+                case '\'':
+                    builder.Append(@"\'");
+                    break;
+                case '"' or '<' or '>' or '&':
+                case < ' ' or '\u007F':
+                    builder.Append('\\').Append(((int) ch).ToString("X", CultureInfo.InvariantCulture)).Append(' ');
+                    break;
+                default:
+                    builder.Append(ch);
+                    break;
+            }
+        }
+
+        return builder.Append('\'').ToString();
     }
 
     static string CssWeight(int weight) =>
@@ -2472,7 +2528,7 @@ static class HtmlExporter
             null or "" => null,
             "•" or "●" => "disc",
             "o" or "○" => "circle",
-            _ => $"'{glyph} '"
+            _ => CssString($"{glyph} ")
         };
 
         static string? ListStyleType(ListNumberFormat format) => format switch
@@ -3898,7 +3954,7 @@ static class HtmlExporter
             }
 
             var style = new StringBuilder();
-            style.Append($"font-family: '{wordArt.FontFamily}', {GenericFamily(wordArt.FontFamily)}; font-size: {Number(wordArt.FontSizePoints)}pt; margin: 0; ");
+            style.Append($"font-family: {CssString(wordArt.FontFamily)}, {GenericFamily(wordArt.FontFamily)}; font-size: {Number(wordArt.FontSizePoints)}pt; margin: 0; ");
             if (wordArt.Bold)
             {
                 style.Append("font-weight: bold; ");
