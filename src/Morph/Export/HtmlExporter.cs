@@ -3588,6 +3588,12 @@ static class HtmlExporter
                 return;
             }
 
+            if (run.InlineChart is { } chart)
+            {
+                AppendInlineChart(chart, run.InlineImageWidthPoints, run.InlineImageHeightPoints);
+                return;
+            }
+
             if (run.InlineImageData is { } imageData)
             {
                 AppendImage(
@@ -4416,6 +4422,30 @@ static class HtmlExporter
             var (left, top) = FloatOrigin(pageLeft, pageTop, chart.VerticalAnchor);
             var wrapper = FloatWrapper(chart, ref top);
 
+            Indent(depth).Append(wrapper);
+            builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: 1; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
+            AppendChart(chart.Chart, width, height, chart.Scale);
+            builder.Append("</svg></div>\n");
+        }
+
+        // A chart in a run (Run.InlineChart) sits on the line in the box the run reserves, as an
+        // inline picture does. A pie or doughnut also has its slices as the run's shape group,
+        // which AppendRun draws instead.
+        void AppendInlineChart(ChartModel chart, double width, double height)
+        {
+            if (width <= 0.01 || height <= 0.01)
+            {
+                return;
+            }
+
+            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
+            AppendChart(chart, width, height, 1);
+            builder.Append("</svg>");
+        }
+
+        // The inside of a chart's <svg>, its viewBox the chart's box in points.
+        void AppendChart(ChartModel chart, double width, double height, double scale)
+        {
             List<(IReadOnlyList<DocumentElement> Content, float X, float Y, float Width, float Height, CellVerticalAlignment Alignment)> labels = [];
             List<PlacedItem> items;
             using (var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback))
@@ -4426,11 +4456,9 @@ static class HtmlExporter
                     labels.Add((content, x, y, boxWidth, boxHeight, alignment));
                     return [];
                 });
-                items = composer.Compose(chart.Chart, 0, 0, (float) width, (float) height, chart.Scale);
+                items = composer.Compose(chart, 0, 0, (float) width, (float) height, scale);
             }
 
-            Indent(depth).Append(wrapper);
-            builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: 1; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
             foreach (var item in items)
             {
                 if (item is not PlacedShape placed)
@@ -4491,8 +4519,6 @@ static class HtmlExporter
                     builder.Append("\">").Append(EncodeText(text)).Append("</div></foreignObject>");
                 }
             }
-
-            builder.Append("</svg></div>\n");
         }
 
         // A shape with no extent on one axis is a line connector: the parser keeps the line's

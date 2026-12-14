@@ -257,6 +257,14 @@ static class DocumentExportHelpers
                 return false;
             }
 
+            // A chart is drawn as vector shapes, as a shape group is; a fraction is text in either
+            // export, though its run's own text is empty.
+            if ((vectorShapesRender && run.InlineChart != null) ||
+                run.InlineFraction != null)
+            {
+                return false;
+            }
+
             // A footnote / endnote reference is content even though its marker run has no text.
             if (run.FootnoteReferenceId != null ||
                 run.EndnoteReferenceId != null)
@@ -283,8 +291,9 @@ static class DocumentExportHelpers
     /// <c>*a**b*</c> (a stray <c>**</c> the parser reads as a bold toggle) instead of <c>*ab*</c>.
     /// Filtering hidden runs here (rather than in the emit loops) also lets two visible runs
     /// separated only by hidden text merge, and keeps hidden text out of hyperlink groups.
-    /// Tab, inline-image, and inline-shape runs are never merged — they are atomic and carry
-    /// payload beyond <see cref="Run.Text"/>.
+    /// Tab, inline-image, inline-shape, chart and fraction runs are never merged — they are atomic
+    /// and carry payload beyond <see cref="Run.Text"/>, which the merged run does not keep: a
+    /// fraction or a chart beside text of the same formatting was lost whole.
     /// </summary>
     public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs)
     {
@@ -349,6 +358,8 @@ static class DocumentExportHelpers
             left.PageField != PageFieldKind.None || right.PageField != PageFieldKind.None ||
             left.InlineImageData != null || right.InlineImageData != null ||
             left.InlineShapeGroup != null || right.InlineShapeGroup != null ||
+            left.InlineChart != null || right.InlineChart != null ||
+            left.InlineFraction != null || right.InlineFraction != null ||
             left.FootnoteReferenceId != null || right.FootnoteReferenceId != null ||
             left.EndnoteReferenceId != null || right.EndnoteReferenceId != null)
         {
