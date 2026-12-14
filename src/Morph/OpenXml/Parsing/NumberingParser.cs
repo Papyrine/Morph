@@ -355,7 +355,159 @@ static class NumberingParser
             return ToLetter(number).ToLowerInvariant();
         }
 
-        return number.ToString();
+        if (number <= 0)
+        {
+            return number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (format == NumberFormatValues.DecimalZero)
+        {
+            return number < 10 ? $"0{number}" : number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (format == NumberFormatValues.Ordinal)
+        {
+            return $"{number}{OrdinalSuffix(number)}";
+        }
+
+        if (format == NumberFormatValues.CardinalText)
+        {
+            return Capitalized(NumberWords.Cardinal(number));
+        }
+
+        if (format == NumberFormatValues.OrdinalText)
+        {
+            return Capitalized(NumberWords.Ordinal(number));
+        }
+
+        if (format == NumberFormatValues.DecimalEnclosedCircle && number <= 20)
+        {
+            return ((char) (0x2460 + number - 1)).ToString();
+        }
+
+        if (format == NumberFormatValues.DecimalFullWidth || format == NumberFormatValues.DecimalFullWidth2)
+        {
+            return string.Concat(number.ToString(CultureInfo.InvariantCulture).Select(_ => (char) (_ - '0' + 0xFF10)));
+        }
+
+        if (format == NumberFormatValues.Hebrew1)
+        {
+            return HebrewNumeral(number);
+        }
+
+        if (format == NumberFormatValues.Hebrew2)
+        {
+            return Repeated(hebrewLetters, number);
+        }
+
+        if (format == NumberFormatValues.ArabicAlpha)
+        {
+            return Repeated(arabicAlphabet, number);
+        }
+
+        if (format == NumberFormatValues.ArabicAbjad)
+        {
+            return Repeated(arabicAbjad, number);
+        }
+
+        if (format == NumberFormatValues.Aiueo)
+        {
+            return Repeated(aiueoHalfWidth, number);
+        }
+
+        if (format == NumberFormatValues.AiueoFullWidth)
+        {
+            return Repeated(aiueoFullWidth, number);
+        }
+
+        if (format == NumberFormatValues.Iroha)
+        {
+            return Repeated(irohaHalfWidth, number);
+        }
+
+        if (format == NumberFormatValues.IrohaFullWidth)
+        {
+            return Repeated(irohaFullWidth, number);
+        }
+
+        if (format == NumberFormatValues.Chicago)
+        {
+            return Repeated(chicagoMarks, number);
+        }
+
+        if (format == NumberFormatValues.None)
+        {
+            return "";
+        }
+
+        return number.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // The letter sequences Word counts with. Past the last letter Word starts again with each
+    // letter doubled, then tripled, as it does for a, b … z, aa, bb.
+    static readonly string[] hebrewLetters = ["א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ", "ק", "ר", "ש", "ת"];
+    static readonly string[] arabicAlphabet = ["أ", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "ه", "و", "ي"];
+    static readonly string[] arabicAbjad = ["أ", "ب", "ج", "د", "ه", "و", "ز", "ح", "ط", "ي", "ك", "ل", "م", "ن", "س", "ع", "ف", "ص", "ق", "ر", "ش", "ت", "ث", "خ", "ذ", "ض", "ظ", "غ"];
+    static readonly string[] aiueoFullWidth = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン".Select(_ => _.ToString()).ToArray();
+    static readonly string[] aiueoHalfWidth = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ".Select(_ => _.ToString()).ToArray();
+    static readonly string[] irohaFullWidth = "イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス".Select(_ => _.ToString()).ToArray();
+    static readonly string[] irohaHalfWidth = "ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ".Select(_ => _.ToString()).ToArray();
+    static readonly string[] chicagoMarks = ["*", "†", "‡", "§"];
+
+    static string Repeated(string[] letters, int number)
+    {
+        var letter = letters[(number - 1) % letters.Length];
+        return string.Concat(Enumerable.Repeat(letter, (number - 1) / letters.Length + 1));
+    }
+
+    static string OrdinalSuffix(int number) =>
+        (number % 100) is 11 or 12 or 13
+            ? "th"
+            : (number % 10) switch
+            {
+                1 => "st",
+                2 => "nd",
+                3 => "rd",
+                _ => "th"
+            };
+
+    static string Capitalized(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    // Hebrew numerals: hundreds, tens and units added up, with 15 and 16 written ט״ו and ט״ז
+    // rather than spelling a name of God; past 400 the hundreds stack (ת, then the rest).
+    static string HebrewNumeral(int number)
+    {
+        var result = new StringBuilder();
+        var rest = number % 1000;
+        while (rest >= 400)
+        {
+            result.Append('ת');
+            rest -= 400;
+        }
+
+        ReadOnlySpan<char> hundreds = ['\0', 'ק', 'ר', 'ש'];
+        result.Append(rest >= 100 ? hundreds[rest / 100].ToString() : "");
+        rest %= 100;
+        if (rest is 15 or 16)
+        {
+            result.Append('ט').Append(rest == 15 ? 'ו' : 'ז');
+            return result.ToString();
+        }
+
+        ReadOnlySpan<char> tens = ['\0', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+        ReadOnlySpan<char> units = ['\0', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+        if (rest >= 10)
+        {
+            result.Append(tens[rest / 10]);
+        }
+
+        if (rest % 10 > 0)
+        {
+            result.Append(units[rest % 10]);
+        }
+
+        return result.ToString();
     }
 
     static string ToLetter(int number)
