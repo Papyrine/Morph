@@ -1142,6 +1142,13 @@ static class HtmlExporter
             switch (element)
             {
                 case ParagraphElement paragraph:
+                    // w:pageBreakBefore starts the paragraph's page when printed, as a page break
+                    // before it would.
+                    if (paragraph.Properties.PageBreakBefore)
+                    {
+                        Indent(depth).Append(pageBreak).Append('\n');
+                    }
+
                     WriteParagraph(paragraph, depth);
                     break;
                 case TableElement table:
@@ -1211,11 +1218,19 @@ static class HtmlExporter
                             WarningKind.UnsupportedElement,
                             $"{element.GetType().Name} cannot be represented in reflowable HTML and was dropped."));
                     break;
-                // PageBreak / ColumnBreak / SectionBreak / LineBreak have no semantic representation
-                // in reflowable HTML and are intentionally omitted (no warning — they're flow hints,
-                // not content).
+                // A page break the author put in, and a section that starts a page, start one when
+                // the page is printed: an empty block, so the screen shows nothing. A break the
+                // parser made from Word's record of where its pages fell is no break of the
+                // author's, and the export's lines do not fall where Word's did. Column and line
+                // breaks have nothing to break in reflowable HTML.
+                case PageBreakElement {FromPaginationHint: false}:
+                case SectionBreakElement {BreakType: SectionBreakType.NextPage or SectionBreakType.EvenPage or SectionBreakType.OddPage}:
+                    Indent(depth).Append(pageBreak).Append('\n');
+                    break;
             }
         }
+
+        const string pageBreak = "<div style=\"break-after: page\"></div>";
 
         void WriteParagraph(ParagraphElement paragraph, int depth)
         {
