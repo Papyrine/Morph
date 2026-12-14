@@ -750,6 +750,7 @@ static class HtmlExporter
         /// </summary>
         public void WriteBody(IReadOnlyList<DocumentElement> elements)
         {
+            section = pageSettings;
             var start = 0;
             var wrapOpen = false;
             while (start < elements.Count)
@@ -823,12 +824,12 @@ static class HtmlExporter
 
                 if (styles.Count == 0)
                 {
-                    WriteElements(elements, 0, start, end);
+                    WriteSections(elements, 0, start, end);
                 }
                 else
                 {
                     Indent(0).Append("<div style=\"").Append(string.Join("; ", styles)).Append("\">\n");
-                    WriteElements(elements, 1, start, end);
+                    WriteSections(elements, 1, start, end);
                     Indent(0).Append("</div>\n");
                 }
 
@@ -847,6 +848,47 @@ static class HtmlExporter
 
             pagePlaced.Clear();
             offPaper.Clear();
+        }
+
+        // The section the body is in as it is written: the document's first, then each break's next.
+        PageSettings? section;
+
+        // A page's elements, section by section: the stretch of a section set in columns (w:cols) is
+        // one block the browser sets in as many columns, as far apart, so a newsletter reads across
+        // its columns rather than down one. The columns balance within the block, as Word balances
+        // the columns before a continuous break; a page's are split where it ends.
+        void WriteSections(IReadOnlyList<DocumentElement> elements, int depth, int start, int end)
+        {
+            var segmentStart = start;
+            for (var index = start; index < end; index++)
+            {
+                if (elements[index] is SectionBreakElement {NewSectionSettings: { } next})
+                {
+                    WriteColumns(elements, depth, segmentStart, index + 1);
+                    section = next;
+                    segmentStart = index + 1;
+                }
+            }
+
+            WriteColumns(elements, depth, segmentStart, end);
+        }
+
+        void WriteColumns(IReadOnlyList<DocumentElement> elements, int depth, int start, int end)
+        {
+            if (start >= end)
+            {
+                return;
+            }
+
+            if (section is not {ColumnCount: > 1} columns || slideDeck)
+            {
+                WriteElements(elements, depth, start, end);
+                return;
+            }
+
+            Indent(depth).Append($"<div style=\"column-count: {columns.ColumnCount}; column-gap: {Length(columns.ColumnSpacing)}\">\n");
+            WriteElements(elements, depth + 1, start, end);
+            Indent(depth).Append("</div>\n");
         }
 
         // A drawing hung off a paragraph so far below it that it starts past the foot of the
