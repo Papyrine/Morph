@@ -80,6 +80,17 @@ public sealed record HtmlExportOptions : ExportOptions
     internal bool WritesSectionHeadersAndFooters => WriteHeadersAndFooters && SectionHeadersAndFooters;
 
     /// <summary>
+    /// When set, only what the layout puts on the pages of this 1-based inclusive range is written:
+    /// the pages the PDF and image exports draw, at their default font width scale. The export
+    /// reflows, so it cuts between blocks rather than lines: a paragraph with a line on one of the
+    /// pages is written whole, a table is cut between its rows (with its header row, as Word repeats
+    /// it), and a floating picture or shape goes with the paragraph it is anchored to. A range that
+    /// starts in a later section takes that section's page. The document is laid out to find the
+    /// pages, which costs what a PDF export's layout does. Null (default) writes the whole document.
+    /// </summary>
+    public PageRange? Pages { get; init; }
+
+    /// <summary>
     /// How text a tracked change inserted or deleted is written. Defaults to
     /// <see cref="HtmlTrackedChanges.Printed"/>, as Word prints the document with its markup shown.
     /// </summary>

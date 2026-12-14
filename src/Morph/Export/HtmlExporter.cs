@@ -112,17 +112,26 @@ static class HtmlExporter
         options ??= new();
         options.Cancellation.ThrowIfCancellationRequested();
 
+        // Under Pages, the export is of what the layout puts on those pages, in the section the first
+        // of them is in.
+        var elements = document.Elements;
+        var pageSettings = document.PageSettings;
+        if (options.Pages is { } pages)
+        {
+            (elements, pageSettings) = HtmlPageCut.Select(document, pages, options);
+        }
+
         // The document's dominant font (by character count) anchors the <body>; individual runs
         // only carry a font-family when they deviate from it. This mirrors how Word's own HTML
         // export structures fonts — one body default plus sparse per-run overrides — instead of
         // tagging every run with the same family.
-        var bodyFont = DominantFont(document.Elements);
+        var bodyFont = DominantFont(elements);
 
         HeaderFooterContent? headerContent = null;
         HeaderFooterContent? footerContent = null;
         if (options.WriteHeadersAndFooters)
         {
-            var firstPageOnly = document.PageSettings.DifferentFirstPage;
+            var firstPageOnly = pageSettings.DifferentFirstPage;
             headerContent = PickHeaderFooter(document.Header, document.FirstPageHeader, firstPageOnly);
             footerContent = PickHeaderFooter(document.Footer, document.FirstPageFooter, firstPageOnly);
         }
@@ -132,9 +141,9 @@ static class HtmlExporter
         // Section by section, the first section's header opens the export and the last's footer
         // closes it; the writer writes the rest where the sections change.
         if (options.WritesSectionHeadersAndFooters &&
-            document.PageSettings.Bands != null)
+            pageSettings.Bands != null)
         {
-            var sections = SectionSettings(document);
+            var sections = SectionSettings(pageSettings, elements);
             headerContent = SectionBand(sections[0], footer: false);
             footerContent = SectionBand(sections[^1], footer: true);
             foreach (var settings in sections)
@@ -165,9 +174,9 @@ static class HtmlExporter
 
         if (!options.EmitDocument)
         {
-            using var fragmentWriter = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
+            using var fragmentWriter = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
             WriteHeaderFooter(fragmentWriter, headerContent, "header", "doc-header");
-            fragmentWriter.WriteBody(document.Elements);
+            fragmentWriter.WriteBody(elements);
             fragmentWriter.WriteNoteDefinitions();
             fragmentWriter.WriteCommentDefinitions();
             WriteHeaderFooter(fragmentWriter, footerContent, "footer", "doc-footer");
@@ -239,7 +248,7 @@ static class HtmlExporter
         // wraps at Word's measure rather than the viewport's, and the page margins become the body
         // padding. Both use the real w:sectPr values, so a narrow-margin template stays dense while
         // a default letter page keeps its inch of whitespace.
-        var page = document.PageSettings;
+        var page = pageSettings;
         bodyStyle.Add($"max-width: {Length(page.ContentWidth)}");
         bodyStyle.Add($"padding: {BoxShorthand(page.MarginTop, page.MarginRight, page.MarginBottom, page.MarginLeft)}");
 
@@ -247,7 +256,7 @@ static class HtmlExporter
         // children; they resolve their top/left against the body, so the body must be a positioning
         // context. Header and footer content counts too — a template whose only floating art lives
         // in its header (a full-page banner band) would otherwise resolve it against the viewport.
-        if (HasAbsoluteFloat(document.Elements) ||
+        if (HasAbsoluteFloat(elements) ||
             HasAbsoluteFloat(headerContent?.Elements) ||
             HasAbsoluteFloat(footerContent?.Elements))
         {
@@ -256,13 +265,13 @@ static class HtmlExporter
 
         // A document-level page background (w:background) becomes the body background so the page
         // colour survives — many template documents (resumes, brochures) rely on it.
-        var pageBackground = DocumentExportHelpers.NormalizeColor(document.PageSettings.BackgroundColorHex);
+        var pageBackground = DocumentExportHelpers.NormalizeColor(pageSettings.BackgroundColorHex);
 
         // A solid rectangle behind the text that covers the whole page is the page's colour too,
         // and as a shape it covers one page's height of a flow that runs longer: labels/15's cream
         // backdrop stopped two-thirds down the export. It goes on the body instead, and the writer
         // leaves it out.
-        var backdrop = pageBackground == null ? PageBackdrop(document.Elements, document.PageSettings) : null;
+        var backdrop = pageBackground == null ? PageBackdrop(elements, pageSettings) : null;
         pageBackground ??= backdrop;
         if (pageBackground != null)
         {
@@ -272,7 +281,7 @@ static class HtmlExporter
         // Decorative page borders (w:pgBorders) ride on the body box — the export has no pages,
         // so one frame around the whole flow stands in for Word's per-page frame. The space
         // offsets are not modelled here; the body edge is close enough for a reflowing export.
-        if (document.PageSettings.PageBorders is {HasAnyBorder: true} pageBorders)
+        if (pageSettings.PageBorders is {HasAnyBorder: true} pageBorders)
         {
             AddBodyBorder(bodyStyle, "border-top", pageBorders.Top);
             AddBodyBorder(bodyStyle, "border-right", pageBorders.Right);
@@ -286,12 +295,12 @@ static class HtmlExporter
         }
 
         doc.Append(">\n");
-        using var writer = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document)
+        using var writer = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document)
         {
             BackdropOnBody = backdrop != null
         };
         WriteHeaderFooter(writer, headerContent, "header", "doc-header");
-        writer.WriteBody(document.Elements);
+        writer.WriteBody(elements);
         writer.WriteNoteDefinitions();
         writer.WriteCommentDefinitions();
         WriteHeaderFooter(writer, footerContent, "footer", "doc-footer");
@@ -383,11 +392,11 @@ static class HtmlExporter
             : PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
     }
 
-    // Each section's settings, in order: the document's first, then each break's next.
-    static List<PageSettings> SectionSettings(ParsedDocument document)
+    // Each section's settings, in order: the first's, then each break's next.
+    static List<PageSettings> SectionSettings(PageSettings first, IReadOnlyList<DocumentElement> elements)
     {
-        var settings = new List<PageSettings> {document.PageSettings};
-        foreach (var element in document.Elements)
+        var settings = new List<PageSettings> {first};
+        foreach (var element in elements)
         {
             if (element is SectionBreakElement {NewSectionSettings: { } next})
             {

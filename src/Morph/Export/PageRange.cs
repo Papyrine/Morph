@@ -2,7 +2,8 @@ namespace Morph;
 
 /// <summary>
 /// A 1-based, inclusive page range used to limit which pages of a document are rendered. Pass to
-/// <see cref="PdfExportOptions.Pages"/> or <see cref="ImageExportOptions.Pages"/>.
+/// <see cref="PdfExportOptions.Pages"/>, <see cref="ImageExportOptions.Pages"/> or
+/// <see cref="HtmlExportOptions.Pages"/>.
 /// </summary>
 /// <param name="Start">First page to include (1-based).</param>
 /// <param name="End">Last page to include (1-based, inclusive). May be larger than the document's
