@@ -89,4 +89,41 @@ public class HtmlLossReportTests
 
         await Assert.That(warnings.Single().Message).StartsWith("Images were left out");
     }
+
+    [Test]
+    public async Task LineNumbering_IsReported()
+    {
+        var document = new ParsedDocument
+        {
+            PageSettings = new()
+            {
+                LineNumbers = new()
+            },
+            Elements = [Para(TextRun("Text."))]
+        };
+
+        var warning = Warnings(document).Single();
+
+        await Assert.That(warning.Message).StartsWith("Line numbering is not exported");
+    }
+
+    [Test]
+    public async Task LineNumbering_InALaterSection_IsReported()
+    {
+        var document = Doc(
+            Para(TextRun("First section.")),
+            new SectionBreakElement
+            {
+                BreakType = SectionBreakType.Continuous,
+                NewSectionSettings = new()
+                {
+                    LineNumbers = new()
+                }
+            },
+            Para(TextRun("Second section.")));
+
+        var warning = Warnings(document).Single();
+
+        await Assert.That(warning.Message).StartsWith("Line numbering is not exported");
+    }
 }

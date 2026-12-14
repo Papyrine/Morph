@@ -317,6 +317,12 @@ static class HtmlExporter
             warn(new(WarningKind.UnsupportedElement, "Equations are written as text, with only fractions stacked; no MathML is produced."));
         }
 
+        if (document.PageSettings.LineNumbers != null ||
+            document.Elements.Any(_ => _ is SectionBreakElement {NewSectionSettings.LineNumbers: not null}))
+        {
+            warn(new(WarningKind.UnsupportedElement, "Line numbering is not exported: the export reflows its text, so Word's numbered lines are not its lines."));
+        }
+
         if (document.TrackedChanges.Count > 0)
         {
             warn(new(WarningKind.UnsupportedElement, $"{document.TrackedChanges.Count} tracked changes are shown as Word prints them, coloured and struck through, rather than marked as insertions and deletions."));
