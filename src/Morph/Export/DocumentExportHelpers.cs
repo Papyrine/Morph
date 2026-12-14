@@ -215,6 +215,44 @@ static class DocumentExportHelpers
     public static bool IsCodeBlock(IReadOnlyList<ParagraphElement> lines) =>
         lines.Count > 1 || IsCodeStyle(lines[0].Properties);
 
+    /// <summary>The style id the HTML import gives a <c>&lt;dt&gt;</c>'s paragraph.</summary>
+    public const string DefinitionTermStyle = "DefinitionTerm";
+
+    /// <summary>The style id the HTML import gives a <c>&lt;dd&gt;</c>'s paragraph.</summary>
+    public const string DefinitionDescriptionStyle = "DefinitionDescription";
+
+    /// <summary>
+    /// What part of a definition list the paragraph is by its style: true for a description, false
+    /// for a term, null for neither. Morph's HTML import writes <see cref="DefinitionTermStyle"/> and
+    /// <see cref="DefinitionDescriptionStyle"/>; OfficeIMO's writes the same with an <c>Html</c> prefix.
+    /// </summary>
+    public static bool? DefinitionRole(DocumentElement element)
+    {
+        if (element is not ParagraphElement paragraph ||
+            IsListItem(paragraph) ||
+            paragraph.Properties.StyleId is not { } styleId)
+        {
+            return null;
+        }
+
+        if (styleId.StartsWith("Html", StringComparison.Ordinal))
+        {
+            styleId = styleId[4..];
+        }
+
+        if (styleId.Equals(DefinitionTermStyle, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (styleId.Equals(DefinitionDescriptionStyle, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Whether the paragraph is a caption: Word's Insert Caption writes it in the built-in
     /// <c>Caption</c> style, above a table or below a figure by default.

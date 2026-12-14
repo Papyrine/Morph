@@ -2427,8 +2427,19 @@ sealed class HtmlParser
         {
             switch (child.LocalName)
             {
+                // Each keeps its role as a style id (DocumentExportHelpers.DefinitionRole), so the HTML
+                // export writes the list again.
                 case "dt":
-                    elements.Add(CreateParagraph(child, defaultFontSizePoints, true));
+                    var termParagraph = CreateParagraph(child, defaultFontSizePoints, true);
+                    elements.Add(
+                        new ParagraphElement
+                        {
+                            Runs = termParagraph.Runs,
+                            Properties = termParagraph.Properties with
+                            {
+                                StyleId = DocumentExportHelpers.DefinitionTermStyle
+                            }
+                        });
                     break;
                 case "dd":
                     var ddPara = CreateParagraph(child, defaultFontSizePoints, false);
@@ -2438,7 +2449,8 @@ sealed class HtmlParser
                             Runs = ddPara.Runs,
                             Properties = ddPara.Properties with
                             {
-                                LeftIndentPoints = 36
+                                LeftIndentPoints = 36,
+                                StyleId = DocumentExportHelpers.DefinitionDescriptionStyle
                             }
                         });
                     break;

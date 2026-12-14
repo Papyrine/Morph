@@ -1298,6 +1298,29 @@ static class HtmlExporter
                     continue;
                 }
 
+                // Terms and descriptions in a row (DocumentExportHelpers.DefinitionRole) are a <dl>,
+                // when there is at least one of each.
+                if (DocumentExportHelpers.DefinitionRole(element) != null)
+                {
+                    var definitions = new List<ParagraphElement>();
+                    var groupEnd = index;
+                    while (groupEnd < end &&
+                           !offPaper.Contains(elements[groupEnd]) &&
+                           DocumentExportHelpers.DefinitionRole(elements[groupEnd]) != null)
+                    {
+                        definitions.Add((ParagraphElement) elements[groupEnd]);
+                        groupEnd++;
+                    }
+
+                    if (definitions.Any(_ => DocumentExportHelpers.DefinitionRole(_) == false) &&
+                        definitions.Any(_ => DocumentExportHelpers.DefinitionRole(_) == true))
+                    {
+                        WriteDefinitionList(definitions, depth);
+                        index = groupEnd - 1;
+                        continue;
+                    }
+                }
+
                 if (DocumentExportHelpers.IsCodeParagraph(element, monospaceBody))
                 {
                     var lines = new List<ParagraphElement>();
@@ -3084,20 +3107,42 @@ static class HtmlExporter
             Indent(depth).Append("<figure style=\"margin: 0\">\n");
             if (captionFirst)
             {
-                WriteCaption(caption, "figcaption", null, depth + 1);
+                WriteWrapped(caption, "figcaption", null, depth + 1);
             }
 
             WriteBlock(figure, depth + 1);
             if (!captionFirst)
             {
-                WriteCaption(caption, "figcaption", null, depth + 1);
+                WriteWrapped(caption, "figcaption", null, depth + 1);
             }
 
             Indent(depth).Append("</figure>\n");
         }
 
-        // The caption's paragraph, as written anywhere else, inside the element that makes it one.
-        void WriteCaption(ParagraphElement caption, string tag, string? style, int depth)
+        // A definition list: each paragraph as written anywhere else, inside its <dt> or <dd>. The
+        // list's and the descriptions' own margins are taken off, as the paragraphs carry Word's
+        // spacing and indents.
+        void WriteDefinitionList(List<ParagraphElement> definitions, int depth)
+        {
+            Indent(depth).Append("<dl style=\"margin: 0\">\n");
+            foreach (var definition in definitions)
+            {
+                if (DocumentExportHelpers.DefinitionRole(definition) == true)
+                {
+                    WriteWrapped(definition, "dd", "margin: 0", depth + 1);
+                }
+                else
+                {
+                    WriteWrapped(definition, "dt", null, depth + 1);
+                }
+            }
+
+            Indent(depth).Append("</dl>\n");
+        }
+
+        // A paragraph as written anywhere else, inside the element that gives it its part: a caption,
+        // a term or a description.
+        void WriteWrapped(ParagraphElement paragraph, string tag, string? style, int depth)
         {
             Indent(depth).Append('<').Append(tag);
             if (style != null)
@@ -3106,7 +3151,7 @@ static class HtmlExporter
             }
 
             builder.Append(">\n");
-            WriteBlock(caption, depth + 1);
+            WriteBlock(paragraph, depth + 1);
             Indent(depth).Append("</").Append(tag).Append(">\n");
         }
 
@@ -3190,7 +3235,7 @@ static class HtmlExporter
             // A browser centres a caption; the paragraph inside carries Word's alignment.
             if (captionBeside is var (captionParagraph, below))
             {
-                WriteCaption(captionParagraph, "caption", below ? "text-align: start; caption-side: bottom" : "text-align: start", depth + 1);
+                WriteWrapped(captionParagraph, "caption", below ? "text-align: start; caption-side: bottom" : "text-align: start", depth + 1);
             }
 
             var rows = table.Rows;

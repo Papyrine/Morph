@@ -43,6 +43,7 @@
       "KeepNext": false,
       "WidowControl": true,
       "PageBreakBefore": false,
+      "StyleId": "DefinitionTerm",
       "BorderBetween": {
         "IsVisible": false,
         "WidthPoints": 0.5,
@@ -104,6 +105,7 @@
       "KeepNext": false,
       "WidowControl": true,
       "PageBreakBefore": false,
+      "StyleId": "DefinitionDescription",
       "BorderBetween": {
         "IsVisible": false,
         "WidthPoints": 0.5,
