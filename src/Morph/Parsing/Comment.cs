@@ -34,6 +34,15 @@ sealed record Comment
     public DateTimeOffset? Date { get; init; }
 
     /// <summary>
+    /// The id of the comment this one replies to (commentsExtended.xml's <c>w15:paraIdParent</c>), the
+    /// root of its thread. Null for a comment that starts a thread.
+    /// </summary>
+    public string? ParentId { get; init; }
+
+    /// <summary>Whether the comment's thread is marked done (<c>w15:done</c>).</summary>
+    public bool Resolved { get; init; }
+
+    /// <summary>
     /// Zero-based ordinal of the body paragraph that contains the matching w:commentRangeStart.
     /// Null when the comment isn't anchored to a paragraph in the body. Useful to surface a
     /// comment indicator next to the right paragraph in the rendered output later on.

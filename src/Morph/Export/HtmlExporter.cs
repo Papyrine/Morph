@@ -3837,16 +3837,114 @@ static class HtmlExporter
                 return;
             }
 
+            var written = commentsWritten.Select(_ => _.Id).ToHashSet(StringComparer.Ordinal);
+            var repliesByParent = (comments ?? [])
+                .Where(_ => _.ParentId != null)
+                .GroupBy(_ => _.ParentId!, StringComparer.Ordinal)
+                .ToDictionary(_ => _.Key, _ => _.ToList(), StringComparer.Ordinal);
+
             Indent(0).Append("<section class=\"comments\">\n");
             foreach (var comment in commentsWritten)
             {
-                var paragraphs = comment.Paragraphs.Count > 0 ? comment.Paragraphs : [comment.Text];
-                Indent(1)
-                    .Append($"""<p id="comment-{comment.Number}"><strong>Commented [{EncodeText(Label(comment))}]:</strong> {string.Join("<br>", paragraphs.Select(EncodeText))}</p>""")
+                // A reply is written in its thread, under the comment it answers, when that one is.
+                if (comment.ParentId is { } parentId && written.Contains(parentId))
+                {
+                    continue;
+                }
+
+                OpenComment(comment, "comment", 1);
+                Indent(2)
+                    .Append($"""<p><strong>Commented [{EncodeText(Label(comment))}]:</strong> {CommentBody(comment)}</p>""")
                     .Append('\n');
+                AppendCommentByline(comment, 2);
+                if (comment.ParentId == null &&
+                    repliesByParent.TryGetValue(comment.Id, out var replies))
+                {
+                    foreach (var reply in replies)
+                    {
+                        OpenComment(reply, "comment-reply", 2);
+                        var author = reply.Author is {Length: > 0} name ? EncodeText(name) : "Reply";
+                        Indent(3)
+                            .Append($"""<p><strong>{author}:</strong> {CommentBody(reply)}</p>""")
+                            .Append('\n');
+                        AppendCommentByline(reply, 3);
+                        Indent(2).Append("</div>\n");
+                    }
+                }
+
+                Indent(1).Append("</div>\n");
             }
 
             Indent(0).Append("</section>\n");
+        }
+
+        // A comment's block: its id where its range links to it, and who wrote it and when as data,
+        // for a script or a stylesheet to use.
+        void OpenComment(Comment comment, string cssClass, int depth)
+        {
+            var line = Indent(depth).Append("<div");
+            if (comment.Number != null)
+            {
+                line.Append($" id=\"comment-{comment.Number}\"");
+            }
+
+            line.Append($" class=\"{cssClass}\"");
+            if (comment.Author is {Length: > 0} author)
+            {
+                line.Append($" data-author=\"{EncodeAttribute(author)}\"");
+            }
+
+            if (comment.Initials is {Length: > 0} initials)
+            {
+                line.Append($" data-initials=\"{EncodeAttribute(initials)}\"");
+            }
+
+            if (comment.Date is { } date)
+            {
+                line.Append($" data-date=\"{CommentDate(date)}\"");
+            }
+
+            if (comment.Resolved)
+            {
+                line.Append(" data-resolved=\"true\"");
+            }
+
+            line.Append(">\n");
+        }
+
+        // Who wrote a comment and when, as Word's comments pane heads it; nothing when neither is known.
+        void AppendCommentByline(Comment comment, int depth)
+        {
+            List<string> parts = [];
+            if (comment.Author is {Length: > 0} author)
+            {
+                parts.Add(EncodeText(author));
+            }
+
+            if (comment.Date is { } date)
+            {
+                parts.Add($"""<time datetime="{CommentDate(date)}">{date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}</time>""");
+            }
+
+            if (comment.Resolved && comment.ParentId == null)
+            {
+                parts.Add("resolved");
+            }
+
+            if (parts.Count > 0)
+            {
+                Indent(depth).Append($"<p class=\"comment-byline\">{string.Join(", ", parts)}</p>\n");
+            }
+        }
+
+        // Word writes a comment's time without an offset; it is written as it reads.
+        static string CommentDate(DateTimeOffset date) =>
+            date.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+
+        static string CommentBody(Comment comment)
+        {
+            var paragraphs = comment.Paragraphs.Count > 0 ? comment.Paragraphs : [comment.Text];
+            return string.Join("<br>", paragraphs.Select(EncodeText));
         }
 
         // A built-up fraction as a stack: the numerator over a bar over the denominator, centred on the

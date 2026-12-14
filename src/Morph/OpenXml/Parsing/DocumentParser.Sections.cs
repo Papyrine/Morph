@@ -1,6 +1,7 @@
 ﻿using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
 using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
 using OoxmlPageBorders = DocumentFormat.OpenXml.Wordprocessing.PageBorders;
+using W15 = DocumentFormat.OpenXml.Office2013.Word;
 
 /// <summary>
 /// What stands beside the body: page setup and section bands, headers and footers, notes, comments, bookmarks and watermarks.
@@ -337,6 +338,7 @@ sealed partial class DocumentParser
             }
         }
 
+        var threads = CommentThreads(mainPart, commentsPart.Comments);
         var result = new List<Comment>();
         foreach (var ooxmlComment in commentsPart.Comments.Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>())
         {
@@ -371,8 +373,69 @@ sealed partial class DocumentParser
                     ],
                     Number = numberByCommentId.TryGetValue(id, out var number) ? number : null,
                     Date = date,
-                    AnchorParagraphIndex = anchor
+                    AnchorParagraphIndex = anchor,
+                    ParentId = threads.TryGetValue(id, out var thread) ? thread.ParentId : null,
+                    Resolved = thread.Resolved
                 });
+        }
+
+        return result;
+    }
+
+    // Each comment's place in its thread, from commentsExtended.xml: an entry names a comment by its
+    // LAST paragraph's w14:paraId, and the comment it replies to the same way (as DocumentReview reads
+    // them). Word's threads are flat, so a reply to a reply is taken to the thread's root.
+    static Dictionary<string, (string? ParentId, bool Resolved)> CommentThreads(MainDocumentPart mainPart, Comments comments)
+    {
+        var result = new Dictionary<string, (string? ParentId, bool Resolved)>(StringComparer.Ordinal);
+        if (mainPart.WordprocessingCommentsExPart?.CommentsEx is not { } extended)
+        {
+            return result;
+        }
+
+        var entries = new Dictionary<string, W15.CommentEx>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in extended.Elements<W15.CommentEx>())
+        {
+            if (entry.ParaId?.Value is { } paraId)
+            {
+                entries.TryAdd(paraId, entry);
+            }
+        }
+
+        var idByParaId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var paraIdById = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var comment in comments.Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>())
+        {
+            if (comment.Id?.Value is { } id &&
+                DocumentReview.ThreadParagraphId(comment) is { } paraId)
+            {
+                idByParaId.TryAdd(paraId, id);
+                paraIdById[id] = paraId;
+            }
+        }
+
+        foreach (var (id, paraId) in paraIdById)
+        {
+            if (!entries.TryGetValue(paraId, out var entry))
+            {
+                continue;
+            }
+
+            string? parentId = null;
+            var parentParaId = entry.ParaIdParent?.Value;
+            // Up to the root, guarding against a cycle in a damaged part.
+            for (var hops = 0; parentParaId != null && hops < 32; hops++)
+            {
+                if (!idByParaId.TryGetValue(parentParaId, out var candidate) || candidate == id)
+                {
+                    break;
+                }
+
+                parentId = candidate;
+                parentParaId = entries.TryGetValue(parentParaId, out var parentEntry) ? parentEntry.ParaIdParent?.Value : null;
+            }
+
+            result[id] = (parentId, entry.Done?.Value == true);
         }
 
         return result;
