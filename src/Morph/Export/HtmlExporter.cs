@@ -544,6 +544,17 @@ static class HtmlExporter
         StringBuilder builder = output ?? new();
         HashSet<string> usedHeadingIds = [];
 
+        // The bookmarks a link in the document points at (an internal w:hyperlink's w:anchor, as
+        // every TOC entry is). Each is written as an empty <span id> at the start of its
+        // paragraph, so the link has somewhere to go. A bookmark no link names (_GoBack, a _Toc no
+        // TOC lists) is left out.
+        LinkedAnchors? linkedAnchors = LinkedBookmarks(source);
+
+        // The anchors of the paragraph being written, until its first inline content is: a
+        // paragraph set against tab stops writes its runs in segments, not as the list they are
+        // keyed by, and the anchors go in its first.
+        List<string>? pendingAnchors;
+
         // A PowerPoint deck (ParsedDocument.IsSlideDeck): its paragraphs take their face's own line
         // (SlideLineEms), its list items their paragraph spacing, and each slide is clipped to its box.
         bool slideDeck = source?.IsSlideDeck == true;
@@ -1214,6 +1225,7 @@ static class HtmlExporter
 
         void WriteParagraph(ParagraphElement paragraph, int depth)
         {
+            TakeAnchors(paragraph.Runs);
             if (IsBlankForHtml(paragraph))
             {
                 // Word's letter/résumé templates space their blocks (date, address, greeting, body
@@ -1233,7 +1245,9 @@ static class HtmlExporter
                     paragraph.Properties,
                     fontSizePoints: markSize is { } size && Math.Abs(size - defaultBodyFontSizePoints) > 0.01 ? size : null,
                     lineEms: markSize == null ? null : SlideLineEms(paragraph) ?? FaceLineEms(paragraph.Properties.ParagraphMarkFontFamily, paragraph.Properties.ParagraphMarkRunProperties?.Bold ?? false));
-                builder.Append(">&nbsp;</p>\n");
+                builder.Append('>');
+                WritePendingAnchors();
+                builder.Append("&nbsp;</p>\n");
                 return;
             }
 
@@ -1611,6 +1625,7 @@ static class HtmlExporter
         // and cell emit paths bracket it differently).
         void AppendHeading(ParagraphElement paragraph, int level)
         {
+            TakeAnchors(paragraph.Runs);
             var id = UniqueHeadingId(PlainText(paragraph.Runs));
             builder.Append("<h").Append(level);
             if (id.Length > 0)
@@ -3330,8 +3345,96 @@ static class HtmlExporter
         void AppendInline(IReadOnlyList<Run> sourceRuns) =>
             AppendInline(sourceRuns, TextContext.Body);
 
+        // The paragraphs' runs each anchor is written into, keyed by the list itself: that is what
+        // survives the copies the writer makes of a paragraph (WithContextualSpacing). Names is
+        // every anchor, for the heading ids to keep clear of; ByRuns loses each as it is written.
+        sealed record LinkedAnchors(Dictionary<IReadOnlyList<Run>, List<string>> ByRuns, HashSet<string> Names);
+
+        static LinkedAnchors? LinkedBookmarks(ParsedDocument? document)
+        {
+            if (document is not {Bookmarks.Count: > 0})
+            {
+                return null;
+            }
+
+            HeaderFooterContent?[] headersAndFooters =
+            [
+                document.Header, document.Footer, document.FirstPageHeader, document.FirstPageFooter,
+                document.EvenPageHeader, document.EvenPageFooter
+            ];
+            var targets = new HashSet<string>(StringComparer.Ordinal);
+            var linking = document.Elements
+                .Concat(headersAndFooters.SelectMany(_ => _?.Elements ?? []));
+            foreach (var paragraph in DocumentConverter.Flatten(linking))
+            {
+                foreach (var run in paragraph.Runs)
+                {
+                    if (run.HyperlinkUrl is ['#', _, ..] url)
+                    {
+                        targets.Add(url[1..]);
+                    }
+                }
+            }
+
+            LinkedAnchors? linked = null;
+            foreach (var bookmark in document.Bookmarks)
+            {
+                if (bookmark.Paragraph is not { } paragraph ||
+                    !targets.Contains(bookmark.Name))
+                {
+                    continue;
+                }
+
+                linked ??= new(new(ReferenceEqualityComparer.Instance), new(StringComparer.Ordinal));
+                if (!linked.ByRuns.TryGetValue(paragraph.Runs, out var names))
+                {
+                    names = [];
+                    linked.ByRuns[paragraph.Runs] = names;
+                }
+
+                names.Add(bookmark.Name);
+                linked.Names.Add(bookmark.Name);
+            }
+
+            return linked;
+        }
+
+        // Takes the anchors of the paragraph whose runs these are, to be written at its first
+        // inline content (WritePendingAnchors). Taken once: a paragraph written twice gets them the
+        // first time.
+        void TakeAnchors(IReadOnlyList<Run> runs)
+        {
+            if (linkedAnchors != null &&
+                linkedAnchors.ByRuns.Remove(runs, out var names))
+            {
+                pendingAnchors ??= [];
+                pendingAnchors.AddRange(names);
+            }
+        }
+
+        void WritePendingAnchors()
+        {
+            if (pendingAnchors == null)
+            {
+                return;
+            }
+
+            foreach (var name in pendingAnchors)
+            {
+                builder.Append("<span id=\"").Append(EncodeAttribute(name)).Append("\"></span>");
+            }
+
+            pendingAnchors = null;
+        }
+
+        // Whether a heading's slug would take an id a bookmark's anchor has.
+        bool IsAnchorName(string id) =>
+            linkedAnchors?.Names.Contains(id) == true;
+
         void AppendInline(IReadOnlyList<Run> sourceRuns, TextContext context)
         {
+            TakeAnchors(sourceRuns);
+            WritePendingAnchors();
             var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns);
             var index = 0;
             Comment? open = null;
@@ -5075,7 +5178,7 @@ static class HtmlExporter
 
             var candidate = slug;
             var suffix = 1;
-            while (!usedHeadingIds.Add(candidate))
+            while (!usedHeadingIds.Add(candidate) || IsAnchorName(candidate))
             {
                 candidate = $"{slug}-{suffix}";
                 suffix++;
