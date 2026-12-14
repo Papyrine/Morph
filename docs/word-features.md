@@ -2341,6 +2341,8 @@ Content repeated at the top/bottom of every page.
 
 > **Contributors — HTML export**: HTML has no pagination, so `HtmlExporter` emits the header once before the body and the footer once after, wrapped in `<header class="doc-header">` / `<footer class="doc-footer">` (the stylesheet gives each a separating rule and leaves the authored formatting alone). It prefers the DEFAULT variant — what most of the document carries — and falls back to the first-page one, testing for CONTENT rather than null, because a blank first-page header is Word's way of suppressing the header on page 1 and must not mask a real default. Header/footer floating shapes also count toward the body's `position: relative`, or a template whose only floating art is a header banner would resolve it against the viewport. Known gap: a page-number field keeps its cached value, so an export can read "Page 2 of 2" with no pages to speak of. `MarkdownExporter` still drops both — Markdown has no equivalent structure.
 
+> **HTML export — each section's header and footer (2026-12-14).** With `HtmlExportOptions.SectionHeadersAndFooters` each section shows the header and footer its first page would (`HtmlExporter.SectionBand`, off `PageSettings.Bands`, so inheritance and `w:titlePg` hold): the first section's header opens the export, a section whose header differs from the one before has it written where it starts, one whose footer differs from the one after has it written before its break, and the last section's footer closes the export. Two sections that share a part share its parsed instance, which is what "differs" compares (`SectionHeaderFooterExportTests`).
+
 > **Contributors — footer anchoring**: `w:pgMar/@footer` is the distance from the bottom of the PAGE to the bottom of the FOOTER, so a footer grows UPWARD — adding paragraphs leaves its last line where it was. `PageRendererBase.RenderFooter` therefore starts the block at `pageHeight − footer − MeasureHeaderFooterHeight(activeFooter)`, measuring the ACTIVE footer since first/even/default differ in height. Verified against Word with probe copies of `nonstandard_main_part_name` carrying 1 and 3 footer paragraphs: the final line held at y=1684..1705 in both while the block extended up. `MeasureHeaderFooterHeight` sums the flow elements (paragraphs and tables); floating shapes and images position independently and contribute nothing, matching Word, whose header/footer extent is its text flow.
 
 > **Contributors — header space reservation**: A positive `w:pgMar/@top` is a MINIMUM, not a fixed offset. Word starts the body at `max(top, header + headerContentHeight)`, so a header taller than the top margin pushes the body down instead of being drawn through by it — and it shortens the page's content area, which moves where pagination breaks (`header_footer`'s page 1 holds 24 paragraphs like Word's, not 25). `PageRendererBase.RenderHeader` reserves the space via `RenderContextBase.SetPageHeaderBottom` from the header it just painted, PER PAGE: the active header varies (first/even/default) and those differ in height, so a `titlePg` banner in the first-page header reserves nothing if only the default header is measured. Reserving from the rendered header also removes any chance of a separate measurement pass drifting out of step with what is drawn. A page with no header releases the previous page's reservation. A NEGATIVE `w:top` is exempt (ECMA-376 §17.6.11 makes it the absolute body offset and Word lets the header overlap) — spec-driven, but note no corpus scenario exercises that render path: `agendas-minutes/11` is the only document with a negative `w:top` and it has no header at all.
@@ -3077,6 +3079,7 @@ Modern checkbox (checked/unchecked state).
 
 - **OOXML**: `w14:checkbox` within `w:sdtPr`
 - **Model**: `ContentControlElement` with `ContentControlType.CheckBox`
+- **HTML**: the runs showing its value carry a `FormControl` (`Run.FormControl`); with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<input type="checkbox">`, as it does for a legacy FORMCHECKBOX once in their place (`FormControlExportTests`)
 
 
 #### ComboBox Content Control `DONE`
@@ -3085,6 +3088,7 @@ Editable dropdown allowing custom text input.
 
 - **OOXML**: `w:comboBox` within `w:sdtPr` with `w:listItem` options
 - **Model**: `ContentControlElement` with `ContentControlType.ComboBox`
+- **HTML**: the runs showing its value carry a `FormControl` (`Run.FormControl`); with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<input>` with a `<datalist>` of its items once in their place (`FormControlExportTests`)
 
 
 #### DropDown Content Control `DONE`
@@ -3093,6 +3097,7 @@ Fixed-option dropdown selection.
 
 - **OOXML**: `w:dropDownList` within `w:sdtPr` with `w:listItem` options
 - **Model**: `ContentControlElement` with `ContentControlType.DropDownList`
+- **HTML**: the runs showing its value carry a `FormControl` (`Run.FormControl`); with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<select>`, its shown item chosen once in their place (`FormControlExportTests`)
 
 
 #### Date Picker Content Control `DONE`
@@ -3101,6 +3106,7 @@ Date selection control with format string.
 
 - **OOXML**: `w:date` within `w:sdtPr`
 - **Model**: `ContentControlElement` with `ContentControlType.Date`
+- **HTML**: the runs showing its value carry a `FormControl` (`Run.FormControl`); with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<input type="date">` when it holds a `w:fullDate` once in their place (`FormControlExportTests`)
 
 
 #### Picture Content Control `DONE`
@@ -3572,7 +3578,8 @@ Insertions, deletions, and formatting changes tracked with author/date metadata.
 
 - **OOXML**: `w:ins` (insertions), `w:del` (deletions), `w:rPrChange` (formatting changes)
 - **Spec**: [Revisions](http://officeopenxml.com/WPrevisions.php)
-- **Model**: `TrackedChange` record (id, author, date, type, text); `ParsedDocument.TrackedChanges`
+- **Model**: `TrackedChange` record (id, author, date, type, text); `ParsedDocument.TrackedChanges`; per run, `RunProperties.Revision` (inserted or deleted) and `RunProperties.Unmarked` (its look before the markup)
+- **HTML**: `HtmlExportOptions.TrackedChanges` — `Printed` (default, as Word prints it), `Markup` (`<ins>`/`<del>` in the text's own look), `Accepted` or `Rejected` (`TrackedChangeExportTests`)
 - **OOXML (moves)**: `w:moveFrom` / `w:moveTo`, tied by the `w:name` of the `w:moveFromRangeStart` / `w:moveToRangeStart` each sits in
 - **Parse**: `DocumentParser.ExtractTrackedChanges()` walks `w:ins` and `w:del` descendants for the model record. `ParseRun` reads each run's `RevisionMark` off the markup around it (`RevisionOf`: the nearest `w:ins` / `w:del` / `w:moveTo` / `w:moveFrom` between the run and its paragraph) and layers it onto the resolved run properties, so a revision is drawn wherever the run was reached from — the paragraph, a content control, a hyperlink.
 - **Render**: **markup view**, which is what Word PRINTS — an insertion underlined, a deletion struck through, both in the revision colour. `w:delText` is read alongside `w:t` (it is a sibling type, not a subclass, so a deleted run yielded no text at all before it was handled). Moved text is drawn as a deletion where it was and an insertion where it went. A picture in the line takes its run's mark (`LaidOutImage.Revision`) and the layout draws Word's rules over it as `PlacedShading` after its line (`Flow.RevisionRules`): an inserted picture is underlined as its run's text would be, a deleted one struck through its vertical middle, across its width, by a 1.8pt rule drawn over it, and either bars its line. Word-probed 2026-12-06 (`_probe_tracked_pictures`, read from the XPS): the strike was 1.8pt for pictures 40, 50, 100 and 150pt tall in 8, 12 and 24pt runs, centred on the middle to within Word's pixel snapping (≤0.35pt), while the underline followed the run's font (0.6pt at 12pt, 1.8pt at 24pt). A floating picture is drawn plainly, with only a bar beside the line holding its anchor, which is **not modelled**: the layout does not know which line an anchor falls on.
@@ -3799,6 +3806,8 @@ Auto-generated listing of headings with page numbers.
 
 > **Contributors**: Two scope-bounded gaps remain: (1) regenerating from headings when the cache is missing — only happens for documents that disabled cache persistence, very rare in the wild; (2) live hyperlink navigation from TOC entry to anchor — only useful for interactive PDF, not for raster image output, which is the renderer's target.
 
+> **HTML export (2026-12-14).** The entries (paragraphs in the TOC 1 to TOC 9 styles) are a `<nav aria-label="Table of contents">`. With `HtmlExportOptions.RegenerateTableOfContents` they are written afresh from the body's headings, at the levels of the TOC field's `\o` (else 1 to 3), as nested lists of links without page numbers, which also covers gap (1) for the HTML export (`TableOfContentsExportTests`).
+
 
 ### 11.6 Field Codes
 
@@ -3832,7 +3841,8 @@ Dynamic content fields (date, time, author, page count, expressions, etc.).
 Mathematical equations using Office Math Markup Language.
 
 - **OOXML**: `m:oMath` elements containing fractions, radicals, matrices, integrals, etc.
-- **Model**: presence detected via `ParsedDocument.Features.HasMath`; the actual content flows through paragraph runs.
+- **Model**: presence detected via `ParsedDocument.Features.HasMath`; the actual content flows through paragraph runs. Each equation's runs also hold its MathML (`Run.Math`, from `OmmlToMathMl`: fractions, scripts, radicals, n-ary operators, delimiters, functions, limits, accents, bars, group characters, matrices, equation arrays, boxes and phantoms).
+- **HTML**: with `HtmlExportOptions.WriteMathMl` the export writes each equation's `<math>` once in place of its runs, `display="block"` for an `m:oMathPara` (`MathMlExportTests`)
 - **Parse**: `ParseParagraph` recognises `m:oMath` and `m:oMathPara` children inline and emits the concatenated text of all `m:t` descendants as a regular text run via `AppendMathText`.
 - **Render**: `WalkMath` recursively turns the math tree into runs with the right typography — italic variables, upright digits/operators, raised superscripts (`m:sSup`), lowered subscripts (`m:sSub`/`m:sSubSup`), and built-up fractions (`m:f`, since 2026-10-28): the numerator stacked over a 0.6pt bar over the denominator, each level at Cambria Math's 73% script size, placed by `MathFractionLayout` as `_probe_math` read them off Word's XPS at 12pt and 24pt (bar top 3.6pt above the baseline, numerator baseline 7.2 above, denominator baseline 6.0 / 9.6 below), as an inline box the line makes room for above and below (`MathFraction`, `LaidOutFraction`, composed by `Fragmenter.ComposeFraction`). A linear or skewed fraction (`m:type` lin / skw) stays inline `a/b`. The HTML export stacks the levels in an inline-flex span; Markdown writes `a/b`. Radicals, big operators, n-aries, and matrices walk through the default branch and surface as plain text inline. Math sets in **Cambria** — Word's math face is Cambria Math whatever the body font, and plain Cambria gives the same serif letterforms at a normal line box (Cambria Math's own vertical metrics are sized for stretchy operators and inflated every math line ~55px when tried) — and single-character binary operators/relations gain Word's surrounding spaces ("a² + b² = c²").
 

@@ -357,6 +357,21 @@ foreach (var warning in warnings)
 The HTML export bounds what an untrusted document can make it write. `HtmlExportOptions.MaxImageBytes` (32 MiB) leaves out a larger image, `MaxTableNesting` (32) a table nested deeper, and `MaxOutputCharacters` (256 million) everything after the output passes that length. Each raises a `WarningKind.LimitExceeded` warning; set a limit to `null` to lift it.
 
 
+#### HTML export choices
+
+By default the HTML export reads as Word prints the document. These `HtmlExportOptions` trade some of that likeness for structure a browser, a screen reader or another tool can use:
+
+- `TrackedChanges`: `Printed` (default, Word's coloured markup), `Markup` (`<ins>` and `<del>`), `Accepted` or `Rejected`.
+- `WriteMathMl`: equations as MathML rather than their linear text.
+- `WriteFormControls`: checkboxes, drop-downs, combo boxes and dates as disabled form elements rather than the text Word prints for them.
+- `SectionHeadersAndFooters`: each section's own header and footer, where they change, rather than one pair for the whole document.
+- `RegenerateTableOfContents`: the table of contents written afresh from the headings, as links without page numbers. Either way it is a `<nav>`.
+- `PageFields`: what a page number field writes: `OnePage` (default, "Page 1 of 1"), `Cached` (Word's stored number) or `Omitted`.
+- `WriteDocumentProperties` (on by default) and `WriteCustomProperties`: the document's properties as `<meta>` tags in the head. Custom properties are off by default, as they often carry what a workflow left behind, email addresses included.
+
+Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `CancellationToken`.
+
+
 #### PDF page range
 
 Render only specific pages — useful for previews / thumbnails.
