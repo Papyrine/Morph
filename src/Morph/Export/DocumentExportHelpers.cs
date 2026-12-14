@@ -414,7 +414,12 @@ static class DocumentExportHelpers
         left.BackgroundColorHex == right.BackgroundColorHex &&
         left.FontFamily == right.FontFamily &&
         Math.Abs(left.FontSizePoints - right.FontSizePoints) < 0.01 &&
-        Math.Abs(left.CharacterSpacingPoints - right.CharacterSpacingPoints) < 0.01;
+        Math.Abs(left.CharacterSpacingPoints - right.CharacterSpacingPoints) < 0.01 &&
+        left.CommentId == right.CommentId &&
+        left.Shadow == right.Shadow &&
+        left.Outline == right.Outline &&
+        left.Emboss == right.Emboss &&
+        left.Imprint == right.Imprint;
 
     /// <summary>
     /// The ordinal an ordered list starts at, recovered from the first item's rendered marker text
