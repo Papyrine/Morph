@@ -5335,13 +5335,30 @@ static class HtmlExporter
 
             var candidate = slug;
             var suffix = 1;
-            while (!usedHeadingIds.Add(candidate) || IsAnchorName(candidate))
+            while (IsExporterId(candidate) || !usedHeadingIds.Add(candidate) || IsAnchorName(candidate))
             {
                 candidate = $"{slug}-{suffix}";
                 suffix++;
             }
 
             return candidate;
+        }
+
+        // The ids the exporter writes for itself: the notes and their references, the comments, and
+        // a shape's tile, clip and gradient. A heading titled "fn 1" or "Comment 2" would slug to one.
+        static bool IsExporterId(string candidate)
+        {
+            foreach (var prefix in (ReadOnlySpan<string>) ["fn-", "fnref-", "en-", "enref-", "comment-", "shape-tile-", "shape-clip-", "shape-grad-"])
+            {
+                if (candidate.Length > prefix.Length &&
+                    candidate.StartsWith(prefix, StringComparison.Ordinal) &&
+                    !candidate.AsSpan(prefix.Length).ContainsAnyExceptInRange('0', '9'))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         static string SelectedItem(DropDownFormFieldElement dropDown)

@@ -128,4 +128,40 @@ public class HtmlBookmarkExportTests
         await Assert.That(html).Contains("""<h1 id="introduction-1" """);
         await Assert.That(html).Contains("""<span id="introduction"></span>Background reading.""");
     }
+
+    /// <summary>
+    /// The notes and comments have ids of the exporter's own ("fn-1"), which a heading's slug
+    /// could match: "Fn 1" slugs to the first footnote's id.
+    /// </summary>
+    [Test]
+    public async Task AHeadingSlug_KeepsClearOfANotesId()
+    {
+        var html = HtmlExporter.Export(
+            new()
+            {
+                PageSettings = new(),
+                Elements =
+                [
+                    Heading(1, "Fn 1"),
+                    Heading(1, "Comment 2"),
+                    Para(TextRun("Cited"), FootnoteRef("1"))
+                ],
+                Footnotes =
+                [
+                    new()
+                    {
+                        Id = "1",
+                        Text = "The note."
+                    }
+                ]
+            },
+            new()
+            {
+                EmitDocument = false
+            });
+
+        await Assert.That(html).Contains("""<h1 id="fn-1-1" """);
+        await Assert.That(html).Contains("""<h1 id="comment-2-1" """);
+        await Assert.That(html).Contains("""<li id="fn-1">""");
+    }
 }
