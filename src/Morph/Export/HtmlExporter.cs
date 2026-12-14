@@ -612,6 +612,12 @@ static class HtmlExporter
         int imageIndex;
         int shapeIndex;
 
+        // The export's resource limits (HtmlExportOptions.MaxTableNesting, MaxOutputCharacters): how
+        // deep the table being written is nested, and whether the output has already run over, so
+        // the warning is raised once.
+        int tableNesting;
+        bool outputExceeded;
+
         // The paragraph siblings either side of the one currently being written, where the caller
         // knows them (the body walk and cell content). Word draws ONE box around a run of
         // consecutive paragraphs sharing the same w:pBdr (SharesBorderGroupWith), so the border
@@ -1083,6 +1089,11 @@ static class HtmlExporter
                 if (offPaper.Contains(element))
                 {
                     continue;
+                }
+
+                if (OutputExceeded())
+                {
+                    return;
                 }
 
                 if (DocumentExportHelpers.IsListItem(element))
@@ -2751,6 +2762,47 @@ static class HtmlExporter
         };
 
         void WriteTable(TableElement table, int depth)
+        {
+            if (tableNesting >= options.MaxTableNesting)
+            {
+                LimitExceeded($"A table nested more than {options.MaxTableNesting} deep was left out (HtmlExportOptions.MaxTableNesting).");
+                return;
+            }
+
+            tableNesting++;
+            try
+            {
+                WriteTableUnbounded(table, depth);
+            }
+            finally
+            {
+                tableNesting--;
+            }
+        }
+
+        // Whether the output has run past HtmlExportOptions.MaxOutputCharacters, warning the first time.
+        bool OutputExceeded()
+        {
+            if (outputExceeded)
+            {
+                return true;
+            }
+
+            if (options.MaxOutputCharacters is not { } maximum ||
+                builder.Length <= maximum)
+            {
+                return false;
+            }
+
+            outputExceeded = true;
+            LimitExceeded($"The output passed {options.MaxOutputCharacters} characters, and what followed was left out (HtmlExportOptions.MaxOutputCharacters).");
+            return true;
+        }
+
+        void LimitExceeded(string message) =>
+            options.OnWarning?.Invoke(new(WarningKind.LimitExceeded, message));
+
+        void WriteTableUnbounded(TableElement table, int depth)
         {
             Indent(depth).Append("<table");
 
@@ -4564,6 +4616,21 @@ static class HtmlExporter
         string? ResolveImageSource(byte[] data, string? contentType, double widthPoints, double heightPoints, ImageCrop? crop = null)
         {
             var index = imageIndex++;
+            if (data.Length > options.MaxImageBytes)
+            {
+                LimitExceeded($"An image of {data.Length} bytes was left out (HtmlExportOptions.MaxImageBytes is {options.MaxImageBytes}).");
+                return null;
+            }
+
+            // Base64 writes four characters for every three bytes.
+            if (options.ImageHandler == null &&
+                options.EmbedImagesAsBase64 &&
+                (OutputExceeded() || builder.Length + data.Length / 3L * 4 > options.MaxOutputCharacters))
+            {
+                LimitExceeded("An image was left out: embedding it would pass HtmlExportOptions.MaxOutputCharacters.");
+                return null;
+            }
+
             if (options.ImageHandler != null)
             {
                 return options.ImageHandler(new(data, contentType, widthPoints, heightPoints, index));

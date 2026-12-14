@@ -17,5 +17,9 @@ public enum WarningKind
 
     /// <summary>A hyperlink's target uses a scheme the text exporters do not link to (such as
     /// <c>javascript:</c> or <c>data:</c>); its text was kept without the link.</summary>
-    UnsafeLink
+    UnsafeLink,
+
+    /// <summary>A resource limit of the export options (an image's size, how deep tables nest, the
+    /// output's length) was reached, and what passed it was left out.</summary>
+    LimitExceeded
 }

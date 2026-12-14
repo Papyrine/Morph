@@ -352,6 +352,11 @@ foreach (var warning in warnings)
 <!-- endSnippet -->
 
 
+#### HTML resource limits
+
+The HTML export bounds what an untrusted document can make it write. `HtmlExportOptions.MaxImageBytes` (32 MiB) leaves out a larger image, `MaxTableNesting` (32) a table nested deeper, and `MaxOutputCharacters` (256 million) everything after the output passes that length. Each raises a `WarningKind.LimitExceeded` warning; set a limit to `null` to lift it.
+
+
 #### PDF page range
 
 Render only specific pages — useful for previews / thumbnails.

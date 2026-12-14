@@ -34,4 +34,25 @@ public sealed record HtmlExportOptions : ExportOptions
     /// it takes precedence over <see cref="EmbedImagesAsBase64"/>.
     /// </summary>
     public Func<EmbeddedImage, string>? ImageHandler { get; init; }
+
+    /// <summary>
+    /// The largest image, in bytes, the export embeds or hands to <see cref="ImageHandler"/>
+    /// (default 32 MiB). A larger one is left out, with a <see cref="WarningKind.LimitExceeded"/>
+    /// warning. Null for no limit.
+    /// </summary>
+    public long? MaxImageBytes { get; init; } = 32L * 1024 * 1024;
+
+    /// <summary>
+    /// How deep tables may nest inside one another's cells (default 32). A table nested deeper is
+    /// left out, with a <see cref="WarningKind.LimitExceeded"/> warning. Null for no limit.
+    /// </summary>
+    public int? MaxTableNesting { get; init; } = 32;
+
+    /// <summary>
+    /// The most characters the export writes (default 256 million). Once the output passes it, the
+    /// blocks after are left out, with a <see cref="WarningKind.LimitExceeded"/> warning: a small
+    /// document that repeats a large image can otherwise produce an output many times its size.
+    /// Null for no limit.
+    /// </summary>
+    public long? MaxOutputCharacters { get; init; } = 256L * 1024 * 1024;
 }
