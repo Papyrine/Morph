@@ -366,7 +366,7 @@ By default the HTML export reads as Word prints the document. These `HtmlExportO
 - `WriteFormControls`: checkboxes, drop-downs, combo boxes, dates and legacy text fields as disabled form elements rather than the text Word prints for them.
 - `SectionHeadersAndFooters`: each section's own header and footer, where they change, rather than one pair for the whole document.
 - `WriteHeadersAndFooters` (on by default): turn it off to write the body without any header or footer.
-- `Pages`: only what the layout puts on a `PageRange` of pages, the pages the PDF and image exports draw. The export reflows, so a paragraph on one of them is written whole and a table is cut between its rows.
+- `Pages`: only what the layout puts on a `PageRange` of pages, the pages the PDF and image exports draw. The export reflows, so a paragraph on one of them is written whole and a table is cut between its rows. The layout stops at the range's last page, so the first pages of a long document come without laying out the rest, unless a field in the body reads a page number.
 - `RegenerateTableOfContents`: the table of contents written afresh from the headings, as links without page numbers. Either way it is a `<nav>`.
 - `PageFields`: what a page number field writes: `OnePage` (default, "Page 1 of 1"), `Cached` (Word's stored number) or `Omitted`.
 - `WriteDocumentProperties` (on by default) and `WriteCustomProperties`: the document's properties as `<meta>` tags in the head. Custom properties are off by default, as they often carry what a workflow left behind, email addresses included.

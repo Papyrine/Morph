@@ -34,10 +34,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         HeaderFooterContent? evenPageFooter = null,
         DocumentNotes? notes = null,
         IReadOnlyList<Bookmark>? bookmarks = null,
-        Action<int>? onPage = null)
+        Action<int>? onPage = null,
+        int? lastPage = null)
     {
         LaidOutDocument? laidOut = null;
-        foreach (var step in Steps(elements, page, header, footer, firstPageHeader, firstPageFooter, evenPageHeader, evenPageFooter, notes, bookmarks, onPage))
+        foreach (var step in Steps(elements, page, header, footer, firstPageHeader, firstPageFooter, evenPageHeader, evenPageFooter, notes, bookmarks, onPage, lastPage))
         {
             laidOut = step;
         }
@@ -49,6 +50,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     /// <see cref="Layout"/> as steps, for a caller that shares its thread and can leave the work between
     /// them: null after each element and each row of a table, and the laid-out document last. There is
     /// one flow, so however the steps are taken they come to the same pages.
+    ///
+    /// <para>lastPage is the last page a caller reads that needs only the start of the document: the
+    /// flow stops at the first element after that page is finished, so the pages up to it are those of
+    /// the whole flow, and what follows is left out. A field in the body that reads a page number
+    /// (PAGE, NUMPAGES, PAGEREF) is read off the whole flow, so a body holding one is laid out
+    /// whole.</para>
     /// </summary>
     public IEnumerable<LaidOutDocument?> Steps(
         IReadOnlyList<DocumentElement> elements,
@@ -61,7 +68,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         HeaderFooterContent? evenPageFooter,
         DocumentNotes? notes,
         IReadOnlyList<Bookmark>? bookmarks,
-        Action<int>? onPage)
+        Action<int>? onPage,
+        int? lastPage = null)
     {
         // onPage hears the number of each page as the flow finishes it, for a host showing progress.
         // A body page field lays the document out twice; the second pass stays quiet until it passes
@@ -87,7 +95,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             evenPageFooter,
             notes)
         {
-            OnPage = report
+            OnPage = report,
+            // A page field in the body is read off the whole flow (below).
+            LastPage = lastPage != null && !Flow.HasPageField(elements) ? lastPage : null
         };
         LaidOutDocument? laidOut = null;
         foreach (var step in flow.Run(elements))
@@ -262,6 +272,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // Told the count of finished pages each time one is kept (Fragmenter.Layout's onPage).
         public Action<int>? OnPage { get; init; }
+
+        // The last page the caller reads (Fragmenter.Layout's lastPage): once it is finished, the
+        // elements after are not placed.
+        public int? LastPage { get; init; }
 
         List<PlacedItem> items = [];
 
@@ -1377,8 +1391,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             columnTop = contentTop;
             y = contentTop;
 
+            int? stoppedAt = null;
             for (var index = 0; index < elements.Count; index++)
             {
+                // The caller reads no page past this one, which is finished: the rest is not placed,
+                // and the page in progress ends the document.
+                if (LastPage is { } last &&
+                    bodies.Count >= last)
+                {
+                    stoppedAt = index;
+                    break;
+                }
+
                 var element = elements[index];
 
                 // On the sheet and not on the paper (DocumentElement.NotPrinted): a page has no place
@@ -1604,7 +1628,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 FinishPage(false);
             }
 
-            yield return new(AssemblePages());
+            yield return new(AssemblePages())
+            {
+                StoppedAt = stoppedAt
+            };
         }
 
         // Emits the in-progress page and starts a fresh one at its first column. A page is kept when

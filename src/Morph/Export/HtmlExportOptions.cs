@@ -86,7 +86,9 @@ public sealed record HtmlExportOptions : ExportOptions
     /// pages is written whole, a table is cut between its rows (with its header row, as Word repeats
     /// it), and a floating picture or shape goes with the paragraph it is anchored to. A range that
     /// starts in a later section takes that section's page. The document is laid out to find the
-    /// pages, which costs what a PDF export's layout does. Null (default) writes the whole document.
+    /// pages, as far as the range's last page, so the first pages of a long document are found without
+    /// laying out the rest; a field in the body that reads a page number (PAGE, NUMPAGES, PAGEREF) needs the
+    /// whole layout, which costs what a PDF export's does. Null (default) writes the whole document.
     /// </summary>
     public PageRange? Pages { get; init; }
 

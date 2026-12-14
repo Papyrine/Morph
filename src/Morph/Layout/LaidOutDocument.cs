@@ -7,6 +7,13 @@
 sealed record LaidOutDocument(IReadOnlyList<LaidOutPage> Pages)
 {
     /// <summary>
+    /// Where the flow stopped when it was asked for pages only as far as one (Fragmenter.Layout's
+    /// lastPage): the index of the first body element it did not lay out. Null when it laid out every
+    /// element.
+    /// </summary>
+    public int? StoppedAt { get; init; }
+
+    /// <summary>
     /// The same document restricted to <paramref name="range"/> (1-based, inclusive), or unchanged
     /// when it is null.
     ///

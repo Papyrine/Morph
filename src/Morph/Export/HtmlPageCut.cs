@@ -1,7 +1,7 @@
 /// <summary>
 /// The part of a document the HTML export writes under <see cref="HtmlExportOptions.Pages"/>: what
 /// the layout puts on those pages. The document is laid out as the PDF and image exports lay it out,
-/// so a page here is the page they draw.
+/// so a page here is the page they draw, but only as far as the range's last page.
 /// </summary>
 /// <remarks>
 /// The export reflows, so it cuts between blocks rather than between lines: a paragraph with a line
@@ -13,7 +13,7 @@ static class HtmlPageCut
 {
     public static (IReadOnlyList<DocumentElement> Elements, PageSettings Settings) Select(ParsedDocument document, PageRange range, HtmlExportOptions options)
     {
-        var laidOut = Layout(document, options);
+        var laidOut = Layout(document, range, options);
         var elements = document.Elements;
 
         // The body element each paragraph, table and float of the layout belongs to.
@@ -45,9 +45,11 @@ static class HtmlPageCut
         }
 
         // What has no place of its own goes with the block after it, or, past the last block, with
-        // that block.
-        var next = Array.LastIndexOf(placed, true);
-        for (var index = elements.Count - 1; index >= 0; index--)
+        // that block. The layout stops once the range's last page is finished (Fragmenter.Layout's
+        // lastPage), and what it did not reach is past the range.
+        var reached = laidOut.StoppedAt ?? elements.Count;
+        var next = reached > 0 ? Array.LastIndexOf(placed, true, reached - 1) : -1;
+        for (var index = reached - 1; index >= 0; index--)
         {
             if (placed[index])
             {
@@ -107,7 +109,9 @@ static class HtmlPageCut
         return (result, settings);
     }
 
-    static LaidOutDocument Layout(ParsedDocument document, HtmlExportOptions options)
+    // Laid out up to the range's last page: what follows is cut anyway, and on a long document the
+    // pages after it are most of the work.
+    static LaidOutDocument Layout(ParsedDocument document, PageRange range, HtmlExportOptions options)
     {
         options.Cancellation.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
@@ -123,7 +127,8 @@ static class HtmlPageCut
             document.EvenPageHeader,
             document.EvenPageFooter,
             DocumentNotes.From(document),
-            document.Bookmarks);
+            document.Bookmarks,
+            lastPage: range.End);
         options.Cancellation.ThrowIfCancellationRequested();
         return laidOut;
     }
