@@ -1448,7 +1448,7 @@ static class HtmlExporter
             }
             else
             {
-                AppendParagraphStyle(paragraph.Properties);
+                AppendParagraphStyle(paragraph.Properties, extraStyle: MarginDropCapStyle(paragraph));
             }
 
             builder.Append('>');
@@ -2459,6 +2459,20 @@ static class HtmlExporter
             if (align != null)
             {
                 parts.Add($"text-align: {align}");
+            }
+
+            // A drop cap (w:framePr/@w:dropCap) is a paragraph of its own, framed, that the next one
+            // wraps around: a float. Hung in the margin, it stands left of the text's edge.
+            switch (properties.DropCap)
+            {
+                case DropCapPosition.Drop:
+                    parts.Add("float: left");
+                    parts.Add("margin: 0 0.1em 0 0");
+                    break;
+                case DropCapPosition.Margin:
+                    // Hung by its own width (MarginDropCapStyle), in the page's margin.
+                    parts.Add("float: left");
+                    break;
             }
 
             // Vertical spacing — only deviations from the stylesheet default (0-before / 8pt-after
@@ -4259,6 +4273,34 @@ static class HtmlExporter
         }
 
         // The face a scaled run is measured in, or null where none resolves.
+        // A drop cap hung in the margin stands its own width left of the text: measured, as Word sets it,
+        // from its runs' faces and sizes. Null when it is not one, or no face measures it.
+        string? MarginDropCapStyle(ParagraphElement paragraph)
+        {
+            if (paragraph.Properties.DropCap != DropCapPosition.Margin)
+            {
+                return null;
+            }
+
+            var width = 0.0;
+            foreach (var run in paragraph.Runs)
+            {
+                if (string.IsNullOrEmpty(run.Text))
+                {
+                    continue;
+                }
+
+                if (ScaleMetrics(run.Properties, TextContext.Body) is not { } metrics)
+                {
+                    return null;
+                }
+
+                width += CanonicalTextMeasurer.MeasureWidthPoints(metrics, run.Text, run.Properties.FontSizePoints);
+            }
+
+            return width > 0 ? $"margin: 0 0 0 -{Length(width)}" : null;
+        }
+
         FontMetrics? ScaleMetrics(RunProperties properties, TextContext context)
         {
             var family = string.IsNullOrEmpty(properties.FontFamily) ? context.FontFamily ?? bodyFont : properties.FontFamily;
