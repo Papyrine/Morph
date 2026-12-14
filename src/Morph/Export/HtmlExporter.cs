@@ -3355,8 +3355,18 @@ static class HtmlExporter
                     // The link's LOOK comes from the document's own runs — a Hyperlink-styled run
                     // resolved blue+underline at parse and its spans carry that; a plain-styled
                     // link (resumes/03's email, black and bare in Word) must not pick up the
-                    // browser's default blue underline on top.
-                    builder.Append($"""<a href="{EncodeAttribute(url)}" style="color: inherit; text-decoration: inherit">""");
+                    // browser's default blue underline on top. A target that could run script
+                    // (javascript:, data:) keeps its text and loses the link.
+                    var linked = DocumentExportHelpers.IsSafeLink(url);
+                    if (linked)
+                    {
+                        builder.Append($"""<a href="{EncodeAttribute(url)}" style="color: inherit; text-decoration: inherit">""");
+                    }
+                    else
+                    {
+                        DocumentExportHelpers.WarnUnsafeLink(options, url);
+                    }
+
                     while (index < runs.Count &&
                            runs[index].HyperlinkUrl == url)
                     {
@@ -3364,7 +3374,11 @@ static class HtmlExporter
                         index++;
                     }
 
-                    builder.Append("</a>");
+                    if (linked)
+                    {
+                        builder.Append("</a>");
+                    }
+
                     continue;
                 }
 

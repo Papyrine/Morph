@@ -6,6 +6,63 @@
 /// </summary>
 static class DocumentExportHelpers
 {
+    // The schemes a link may use: DOMPurify's default list, and file for the local links Word
+    // documents carry. A link's target is the document's own text, so a crafted DOCX can point
+    // one at javascript:, vbscript: or a data: page that runs script when the reader clicks it.
+    static readonly HashSet<string> linkSchemes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "file"
+    };
+
+    /// <summary>
+    /// Whether a hyperlink target can be written as a link: a fragment, a relative reference, or
+    /// an absolute one with a scheme from the list above. The scheme is read as a browser reads
+    /// it, after dropping leading spaces and control characters and every tab and line break, so
+    /// <c>javascript:</c> with a tab inside it is still <c>javascript:</c>.
+    /// </summary>
+    public static bool IsSafeLink(string url)
+    {
+        var start = 0;
+        while (start < url.Length && url[start] <= ' ')
+        {
+            start++;
+        }
+
+        var scheme = new StringBuilder();
+        for (var index = start; index < url.Length; index++)
+        {
+            var ch = url[index];
+            if (ch is '\t' or '\n' or '\r')
+            {
+                continue;
+            }
+
+            if (ch == ':')
+            {
+                return scheme.Length == 0 || linkSchemes.Contains(scheme.ToString());
+            }
+
+            if (char.IsAsciiLetter(ch) ||
+                (scheme.Length > 0 && (char.IsAsciiDigit(ch) || ch is '+' or '-' or '.')))
+            {
+                scheme.Append(ch);
+                continue;
+            }
+
+            // A character no scheme can hold ('/', '#', '?') comes before any colon: the target
+            // is relative, or a fragment.
+            return true;
+        }
+
+        return true;
+    }
+
+    public static void WarnUnsafeLink(ExportOptions options, string url) =>
+        options.OnWarning?.Invoke(
+            new(
+                WarningKind.UnsafeLink,
+                $"A link to '{url}' was written as plain text: the export does not link to its scheme."));
+
     /// <summary>
     /// Returns the heading level (1-6) to export a paragraph at, or null when it is not a heading.
     /// <c>HeadingN</c> maps to level N (clamped to 6 — HTML has no <c>h7</c>). Word's <c>Title</c>

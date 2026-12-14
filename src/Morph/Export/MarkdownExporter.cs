@@ -482,7 +482,18 @@ static class MarkdownExporter
                         index++;
                     }
 
-                    inline.Append($"[{linkText}]({EscapeUrl(url)})");
+                    // A target that could run script (javascript:, data:) keeps its text and
+                    // loses the link, as in the HTML export.
+                    if (DocumentExportHelpers.IsSafeLink(url))
+                    {
+                        inline.Append($"[{linkText}]({EscapeUrl(url)})");
+                    }
+                    else
+                    {
+                        DocumentExportHelpers.WarnUnsafeLink(options, url);
+                        inline.Append(linkText);
+                    }
+
                     continue;
                 }
 

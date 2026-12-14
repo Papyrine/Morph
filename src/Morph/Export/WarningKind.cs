@@ -13,5 +13,9 @@ public enum WarningKind
 
     /// <summary>An embedded image could not be decoded or embedded (e.g. unsupported format with
     /// no raster fallback).</summary>
-    ImageRenderingFailed
+    ImageRenderingFailed,
+
+    /// <summary>A hyperlink's target uses a scheme the text exporters do not link to (such as
+    /// <c>javascript:</c> or <c>data:</c>); its text was kept without the link.</summary>
+    UnsafeLink
 }
