@@ -84,9 +84,18 @@ static class HtmlExporter
         return null;
     }
 
+    public static string Export(ParsedDocument document, HtmlExportOptions? options, Cancel cancel) =>
+        Export(
+            document,
+            (options ?? new()) with
+            {
+                Cancellation = cancel
+            });
+
     public static string Export(ParsedDocument document, HtmlExportOptions? options = null)
     {
         options ??= new();
+        options.Cancellation.ThrowIfCancellationRequested();
 
         // The document's dominant font (by character count) anchors the <body>; individual runs
         // only carry a font-family when they deviate from it. This mirrors how Word's own HTML
@@ -1305,6 +1314,7 @@ static class HtmlExporter
 
         void WriteBlock(DocumentElement element, int depth)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
             switch (element)
             {
                 case ParagraphElement paragraph:

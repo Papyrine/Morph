@@ -38,11 +38,11 @@ public abstract class HtmlConverter
 
     /// <summary>Converts an HTML string to a normalized semantic HTML fragment.</summary>
     public static async Task<string> ConvertToHtml(string html, HtmlExportOptions? options = null, Cancel cancel = default) =>
-        HtmlExporter.Export(await ParseHtml(html, cancel), options);
+        HtmlExporter.Export(await ParseHtml(html, cancel), options, cancel);
 
     /// <summary>Converts an HTML string to Markdown.</summary>
     public static async Task<string> ConvertToMarkdown(string html, MarkdownExportOptions? options = null, Cancel cancel = default) =>
-        MarkdownExporter.Export(await ParseHtml(html, cancel), options);
+        MarkdownExporter.Export(await ParseHtml(html, cancel), options, cancel);
 
     internal static async Task<ParsedDocument> ParseHtml(string html, Cancel cancel)
     {

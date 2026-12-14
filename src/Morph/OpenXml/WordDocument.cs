@@ -32,10 +32,10 @@ public sealed class WordDocument
         Document = new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont).Parse(docxStream);
 
     /// <summary>Exports the document as a semantic HTML fragment.</summary>
-    public string ExportToHtml(HtmlExportOptions? options = null) =>
-        HtmlExporter.Export(Document, options);
+    public string ExportToHtml(HtmlExportOptions? options = null, Cancel cancel = default) =>
+        HtmlExporter.Export(Document, options, cancel);
 
     /// <summary>Exports the document as Markdown.</summary>
-    public string ExportToMarkdown(MarkdownExportOptions? options = null) =>
-        MarkdownExporter.Export(Document, options);
+    public string ExportToMarkdown(MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        MarkdownExporter.Export(Document, options, cancel);
 }

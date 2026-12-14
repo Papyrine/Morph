@@ -57,26 +57,26 @@ public abstract class ExcelConverter
     }
 
     /// <summary>Converts an XLSX file to a normalized semantic HTML fragment.</summary>
-    public static string ConvertToHtml(string xlsxPath, HtmlExportOptions? options = null)
+    public static string ConvertToHtml(string xlsxPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(xlsxPath);
-        return ConvertToHtml(stream, options);
+        return ConvertToHtml(stream, options, cancel);
     }
 
     /// <summary>Converts an XLSX stream to a normalized semantic HTML fragment.</summary>
-    public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options = null) =>
-        HtmlExporter.Export(Parse(xlsxStream, options), options);
+    public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
+        HtmlExporter.Export(Parse(xlsxStream, options), options, cancel);
 
     /// <summary>Converts an XLSX file to Markdown.</summary>
-    public static string ConvertToMarkdown(string xlsxPath, MarkdownExportOptions? options = null)
+    public static string ConvertToMarkdown(string xlsxPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(xlsxPath);
-        return ConvertToMarkdown(stream, options);
+        return ConvertToMarkdown(stream, options, cancel);
     }
 
     /// <summary>Converts an XLSX stream to Markdown.</summary>
-    public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options = null) =>
-        MarkdownExporter.Export(Parse(xlsxStream, options), options);
+    public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        MarkdownExporter.Export(Parse(xlsxStream, options), options, cancel);
 
     /// <summary>
     /// Parses a workbook. The font settings are needed at PARSE time, not only at render time:

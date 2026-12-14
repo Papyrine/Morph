@@ -12,4 +12,8 @@ public sealed record MarkdownExportOptions : ExportOptions
     /// once per distinct picture: one repeated at the same size and type reuses the first answer.
     /// </summary>
     public Func<EmbeddedImage, string>? ImageHandler { get; init; }
+
+    // The export's cancellation, set by the converters from their own cancel parameter and checked
+    // before each block is written.
+    internal Cancel Cancellation { get; init; }
 }

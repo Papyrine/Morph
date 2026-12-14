@@ -6,8 +6,17 @@
 /// </summary>
 static class MarkdownExporter
 {
+    public static string Export(ParsedDocument document, MarkdownExportOptions? options, Cancel cancel) =>
+        Export(
+            document,
+            (options ?? new()) with
+            {
+                Cancellation = cancel
+            });
+
     public static string Export(ParsedDocument document, MarkdownExportOptions? options = null)
     {
+        options?.Cancellation.ThrowIfCancellationRequested();
         var writer = new MarkdownWriter(options ?? new(), document.Footnotes, document.Endnotes, document.PageFieldsPreEvaluated, document.Comments);
         writer.WriteElements(document.Elements);
         writer.WriteNoteDefinitions();
@@ -97,6 +106,7 @@ static class MarkdownExporter
 
         void WriteBlock(DocumentElement element)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
             switch (element)
             {
                 case ParagraphElement paragraph:

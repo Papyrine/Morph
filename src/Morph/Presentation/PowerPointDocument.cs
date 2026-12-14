@@ -28,10 +28,10 @@ public sealed class PowerPointDocument
         Document = PowerPointConverter.Parse(pptxStream, defaultFont);
 
     /// <summary>Exports the deck as a normalized semantic HTML fragment.</summary>
-    public string ExportToHtml(HtmlExportOptions? options = null) =>
-        HtmlExporter.Export(Document, options);
+    public string ExportToHtml(HtmlExportOptions? options = null, Cancel cancel = default) =>
+        HtmlExporter.Export(Document, options, cancel);
 
     /// <summary>Exports the deck as Markdown.</summary>
-    public string ExportToMarkdown(MarkdownExportOptions? options = null) =>
-        MarkdownExporter.Export(Document, options);
+    public string ExportToMarkdown(MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        MarkdownExporter.Export(Document, options, cancel);
 }

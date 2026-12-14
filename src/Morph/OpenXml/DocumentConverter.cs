@@ -275,26 +275,26 @@ public abstract class DocumentConverter
 
     /// <summary>Converts a DOCX file to a semantic HTML fragment.</summary>
     /// <returns>An HTML fragment (body-level content, no <c>&lt;html&gt;</c> wrapper).</returns>
-    public static string ConvertToHtml(string docxPath, HtmlExportOptions? options = null)
+    public static string ConvertToHtml(string docxPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(docxPath);
-        return ConvertToHtml(stream, options);
+        return ConvertToHtml(stream, options, cancel);
     }
 
     /// <summary>Converts a DOCX stream to a semantic HTML fragment.</summary>
-    public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options = null) =>
-        HtmlExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options);
+    public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
+        HtmlExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
 
     /// <summary>Converts a DOCX file to Markdown.</summary>
-    public static string ConvertToMarkdown(string docxPath, MarkdownExportOptions? options = null)
+    public static string ConvertToMarkdown(string docxPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(docxPath);
-        return ConvertToMarkdown(stream, options);
+        return ConvertToMarkdown(stream, options, cancel);
     }
 
     /// <summary>Converts a DOCX stream to Markdown.</summary>
-    public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options = null) =>
-        MarkdownExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options);
+    public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        MarkdownExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
 
     // captureSources stamps every run with where its text came from in the package (Run.Source). Only
     // the viewer asks for it, to tie a place on a page back to the markup a comment is anchored in.

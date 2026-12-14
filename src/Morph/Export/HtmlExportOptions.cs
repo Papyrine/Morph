@@ -57,4 +57,8 @@ public sealed record HtmlExportOptions : ExportOptions
     /// Null for no limit.
     /// </summary>
     public long? MaxOutputCharacters { get; init; } = 256L * 1024 * 1024;
+
+    // The export's cancellation, set by the converters from their own cancel parameter and checked
+    // before each block is written.
+    internal Cancel Cancellation { get; init; }
 }

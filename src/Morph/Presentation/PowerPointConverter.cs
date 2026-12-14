@@ -3,7 +3,7 @@ namespace Morph;
 /// <summary>
 /// Abstract base for the PPTX → raster converters (<c>SkiaPowerPointConverter</c> and
 /// <c>ImageSharpPowerPointConverter</c>). Also exposes the backend-free text exporters
-/// (<see cref="ConvertToHtml(string, HtmlExportOptions?)"/>, <see cref="ConvertToMarkdown(string, MarkdownExportOptions?)"/>)
+/// (<see cref="ConvertToHtml(string, HtmlExportOptions?, Cancel)"/>, <see cref="ConvertToMarkdown(string, MarkdownExportOptions?, Cancel)"/>)
 /// for callers that only need HTML or Markdown out of a deck. For multi-format export from a single
 /// parse, see <see cref="PowerPointDocument"/>.
 ///
@@ -55,26 +55,26 @@ public abstract class PowerPointConverter
     }
 
     /// <summary>Converts a PPTX file to a normalized semantic HTML fragment.</summary>
-    public static string ConvertToHtml(string pptxPath, HtmlExportOptions? options = null)
+    public static string ConvertToHtml(string pptxPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(pptxPath);
-        return ConvertToHtml(stream, options);
+        return ConvertToHtml(stream, options, cancel);
     }
 
     /// <summary>Converts a PPTX stream to a normalized semantic HTML fragment.</summary>
-    public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options = null) =>
-        HtmlExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options);
+    public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
+        HtmlExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
 
     /// <summary>Converts a PPTX file to Markdown.</summary>
-    public static string ConvertToMarkdown(string pptxPath, MarkdownExportOptions? options = null)
+    public static string ConvertToMarkdown(string pptxPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
         using var stream = File.OpenRead(pptxPath);
-        return ConvertToMarkdown(stream, options);
+        return ConvertToMarkdown(stream, options, cancel);
     }
 
     /// <summary>Converts a PPTX stream to Markdown.</summary>
-    public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options = null) =>
-        MarkdownExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options);
+    public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        MarkdownExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
 
     internal static ParsedDocument Parse(Stream pptxStream, string? defaultFont, CultureInfo? culture = null) =>
         new PresentationParser(defaultFont ?? DefaultFontSettings.DefaultFont, culture).Parse(pptxStream);
