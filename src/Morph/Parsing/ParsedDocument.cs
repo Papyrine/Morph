@@ -151,4 +151,7 @@ sealed class ParsedDocument
     /// Lets consumers decide whether to fall back to Word for the document.
     /// </summary>
     public DocumentFeatures Features { get; init; } = new();
+
+    /// <summary>The document's title, language and other properties.</summary>
+    public DocumentMetadata Metadata { get; init; } = new();
 }

@@ -613,7 +613,8 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
                 .GetFirstChild<EndnotePosition>()?.Val?.Value == EndnotePositionValues.SectionEnd,
             EmbeddedObjects = embeddedObjects,
             Watermarks = watermarks,
-            Features = features
+            Features = features,
+            Metadata = MetadataParser.Read(doc)
         };
     }
 

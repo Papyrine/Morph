@@ -59,6 +59,31 @@ static class HtmlExporter
                                      footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding: 6pt 0 0; }
                                      """;
 
+    // The page's title: the document's own (File › Info › Title), else the text of its first
+    // paragraph in Word's Title style; null when it has neither. The first heading is no stand-in:
+    // across the corpus it was as often a section of the document ("Call to order") as its name.
+    static string? DocumentTitle(ParsedDocument document)
+    {
+        if (document.Metadata.Title is { } title)
+        {
+            return title;
+        }
+
+        foreach (var element in document.Elements)
+        {
+            if (element is ParagraphElement {Properties.StyleId: "Title"} paragraph)
+            {
+                var text = Regex.Replace(string.Concat(paragraph.Runs.Where(_ => !_.Properties.Hidden).Select(_ => _.Text)), @"\s+", " ").Trim();
+                if (text.Length > 0)
+                {
+                    return text;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static string Export(ParsedDocument document, HtmlExportOptions? options = null)
     {
         options ??= new();
@@ -87,16 +112,30 @@ static class HtmlExporter
 
         // Everything the prelude needs is known before the body is written, so the writer
         // streams the body straight into the document builder.
+        // The head says what the page is: its language, for screen readers, hyphenation and the
+        // choice of CJK faces; its title, for the tab and for bookmarks; and that it is laid out
+        // for the device's own width, which a phone otherwise zooms out to a desktop's.
         var doc = new StringBuilder();
+        doc.Append("<!doctype html>\n<html");
+        if (document.Metadata.Language is { } language)
+        {
+            doc.Append(" lang=\"").Append(WebUtility.HtmlEncode(language)).Append('"');
+        }
+
         doc.Append(
             """
-            <!doctype html>
-            <html>
+            >
             <head>
             <meta charset="utf-8">
-            <style>
+            <meta name="viewport" content="width=device-width, initial-scale=1">
 
             """);
+        if (DocumentTitle(document) is { } title)
+        {
+            doc.Append("<title>").Append(WebUtility.HtmlEncode(title)).Append("</title>\n");
+        }
+
+        doc.Append("<style>\n");
         doc.Append(defaultStylesheet);
         doc.Append("\n</style>\n</head>\n<body");
 
