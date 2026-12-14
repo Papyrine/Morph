@@ -215,6 +215,54 @@ static class DocumentExportHelpers
     public static bool IsCodeBlock(IReadOnlyList<ParagraphElement> lines) =>
         lines.Count > 1 || IsCodeStyle(lines[0].Properties);
 
+    /// <summary>
+    /// Whether the paragraph is a caption: Word's Insert Caption writes it in the built-in
+    /// <c>Caption</c> style, above a table or below a figure by default.
+    /// </summary>
+    public static bool IsCaption(DocumentElement element) =>
+        element is ParagraphElement paragraph &&
+        !IsListItem(paragraph) &&
+        (paragraph.Properties.ResolvedStyleId ?? paragraph.Properties.StyleId) is { } styleId &&
+        styleId.Equals("Caption", StringComparison.OrdinalIgnoreCase) &&
+        paragraph.Runs.Any(_ => !string.IsNullOrWhiteSpace(_.Text));
+
+    /// <summary>
+    /// Whether the paragraph holds a picture, a drawing or a chart in the line and nothing else
+    /// but space: what a caption beside it names as a figure.
+    /// </summary>
+    public static bool IsFigureContent(DocumentElement element)
+    {
+        if (element is not ParagraphElement paragraph ||
+            IsListItem(paragraph))
+        {
+            return false;
+        }
+
+        var hasFigure = false;
+        foreach (var run in paragraph.Runs)
+        {
+            if (run.InlineImageData != null ||
+                run.InlineShapeGroup != null ||
+                run.InlineChart != null)
+            {
+                hasFigure = true;
+                continue;
+            }
+
+            if (run.Properties.Hidden)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(run.Text))
+            {
+                return false;
+            }
+        }
+
+        return hasFigure;
+    }
+
     public static bool IsQuote(ParagraphProperties properties)
     {
         if (properties.StyleId is not {Length: > 0} styleId)

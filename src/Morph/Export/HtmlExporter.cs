@@ -713,6 +713,10 @@ static class HtmlExporter
         int tableNesting;
         bool outputExceeded;
 
+        // The caption paragraph WriteElements found beside the table it is writing next, and whether
+        // it stands below the table.
+        (ParagraphElement Paragraph, bool Below)? tableCaption;
+
         bool imagesLeftOutReported;
 
         // The paragraph siblings either side of the one currently being written, where the caller
@@ -1246,6 +1250,51 @@ static class HtmlExporter
 
                     index--;
                     WriteList(DocumentExportHelpers.BuildListForest(SpacedItems(items)), depth);
+                    continue;
+                }
+
+                // A caption beside what it names: a figure's (below it by Word's default, else
+                // above) makes the two a <figure>, and a table's (above it by default, else below)
+                // becomes the table's <caption>.
+                var following = index + 1 < end && !offPaper.Contains(elements[index + 1]) ? elements[index + 1] : null;
+                if (following != null &&
+                    DocumentExportHelpers.IsFigureContent(element) &&
+                    DocumentExportHelpers.IsCaption(following))
+                {
+                    WriteFigure((ParagraphElement) element, (ParagraphElement) following, captionFirst: false, depth);
+                    index++;
+                    continue;
+                }
+
+                if (following != null &&
+                    DocumentExportHelpers.IsCaption(element))
+                {
+                    if (DocumentExportHelpers.IsFigureContent(following))
+                    {
+                        WriteFigure((ParagraphElement) following, (ParagraphElement) element, captionFirst: true, depth);
+                        index++;
+                        continue;
+                    }
+
+                    if (following is TableElement captionedTable)
+                    {
+                        tableCaption = ((ParagraphElement) element, false);
+                        WriteBlock(captionedTable, depth);
+                        tableCaption = null;
+                        index++;
+                        continue;
+                    }
+                }
+
+                if (element is TableElement tableAbove &&
+                    following != null &&
+                    DocumentExportHelpers.IsCaption(following) &&
+                    !(index + 2 < end && elements[index + 2] is TableElement))
+                {
+                    tableCaption = ((ParagraphElement) following, true);
+                    WriteBlock(tableAbove, depth);
+                    tableCaption = null;
+                    index++;
                     continue;
                 }
 
@@ -3028,8 +3077,44 @@ static class HtmlExporter
         void LimitExceeded(string message) =>
             options.OnWarning?.Invoke(new(WarningKind.LimitExceeded, message));
 
+        // A figure and its caption (DocumentExportHelpers.IsFigureContent, IsCaption). The figure's
+        // margin is taken off, as the paragraphs inside carry Word's spacing.
+        void WriteFigure(ParagraphElement figure, ParagraphElement caption, bool captionFirst, int depth)
+        {
+            Indent(depth).Append("<figure style=\"margin: 0\">\n");
+            if (captionFirst)
+            {
+                WriteCaption(caption, "figcaption", null, depth + 1);
+            }
+
+            WriteBlock(figure, depth + 1);
+            if (!captionFirst)
+            {
+                WriteCaption(caption, "figcaption", null, depth + 1);
+            }
+
+            Indent(depth).Append("</figure>\n");
+        }
+
+        // The caption's paragraph, as written anywhere else, inside the element that makes it one.
+        void WriteCaption(ParagraphElement caption, string tag, string? style, int depth)
+        {
+            Indent(depth).Append('<').Append(tag);
+            if (style != null)
+            {
+                builder.Append(" style=\"").Append(style).Append('"');
+            }
+
+            builder.Append(">\n");
+            WriteBlock(caption, depth + 1);
+            Indent(depth).Append("</").Append(tag).Append(">\n");
+        }
+
         void WriteTableUnbounded(TableElement table, int depth)
         {
+            // The caption WriteElements found beside this table, taken before a nested table can.
+            var captionBeside = tableCaption;
+            tableCaption = null;
             Indent(depth).Append("<table");
 
             // Word's Alt Text for a table: its title names the table to a screen reader and its
@@ -3101,6 +3186,12 @@ static class HtmlExporter
             }
 
             builder.Append(">\n");
+
+            // A browser centres a caption; the paragraph inside carries Word's alignment.
+            if (captionBeside is var (captionParagraph, below))
+            {
+                WriteCaption(captionParagraph, "caption", below ? "text-align: start; caption-side: bottom" : "text-align: start", depth + 1);
+            }
 
             var rows = table.Rows;
             var totalColumns = 0;
