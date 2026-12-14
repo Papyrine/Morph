@@ -4690,20 +4690,22 @@ static class HtmlExporter
             {
                 // No browser draws a metafile, so one is embedded as the SVG of what it draws.
                 var (_, _, fullWidth, fullHeight) = crop is {IsCropped: true} ? crop.Expand(0, 0, widthPoints, heightPoints) : (0, 0, widthPoints, heightPoints);
-                if (MetafileSvg.IsMetafile(contentType) &&
-                    MetafileSvg.Write(data, fullWidth, fullHeight) is { } svg)
+
+                // A picture repeated (a logo in every row, one image part cited many times) is the
+                // same byte array each time; it is encoded once. A metafile is drawn at its size, so
+                // the size is part of what it encodes to.
+                var key = (contentType, MetafileSvg.IsMetafile(contentType) ? fullWidth : 0, MetafileSvg.IsMetafile(contentType) ? fullHeight : 0);
+                if (!encodedImages.TryGetValue(data, out var encodings))
                 {
-                    return $"data:image/svg+xml;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(svg))}";
+                    encodedImages[data] = encodings = [];
                 }
 
-                if (contentType == SvgDrawing.ContentType &&
-                    SvgStretch.Apply(data) is { } stretched)
+                if (!encodings.TryGetValue(key, out var encoded))
                 {
-                    return $"data:image/svg+xml;base64,{Convert.ToBase64String(stretched)}";
+                    encodings[key] = encoded = EncodeImage(data, contentType, fullWidth, fullHeight);
                 }
 
-                var mime = string.IsNullOrEmpty(contentType) ? "image/png" : contentType;
-                return $"data:{mime};base64,{Convert.ToBase64String(data)}";
+                return encoded;
             }
 
             if (!imagesLeftOutReported)
@@ -4713,6 +4715,27 @@ static class HtmlExporter
             }
 
             return null;
+        }
+
+        // Each image's data URIs, by the array the parser read it into.
+        Dictionary<byte[], Dictionary<(string? ContentType, double Width, double Height), string>> encodedImages = new(ReferenceEqualityComparer.Instance);
+
+        static string EncodeImage(byte[] data, string? contentType, double fullWidth, double fullHeight)
+        {
+            if (MetafileSvg.IsMetafile(contentType) &&
+                MetafileSvg.Write(data, fullWidth, fullHeight) is { } svg)
+            {
+                return $"data:image/svg+xml;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(svg))}";
+            }
+
+            if (contentType == SvgDrawing.ContentType &&
+                SvgStretch.Apply(data) is { } stretched)
+            {
+                return $"data:image/svg+xml;base64,{Convert.ToBase64String(stretched)}";
+            }
+
+            var mime = string.IsNullOrEmpty(contentType) ? "image/png" : contentType;
+            return $"data:{mime};base64,{Convert.ToBase64String(data)}";
         }
 
         /// <summary>The opening div of a text box, carrying its chrome — fill, frame and Word's
