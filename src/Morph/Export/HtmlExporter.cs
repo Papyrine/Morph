@@ -3236,8 +3236,56 @@ static class HtmlExporter
 
                         AppendImage(
                             floatingImage.ImageData, floatingImage.ContentType, floatingImage.WidthPoints, floatingImage.HeightPoints, floatingImage.Description,
-                            floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical);
+                            floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical,
+                            ImageRecolor.For(floatingImage.ColorEffect, floatingImage.DuotoneColorHex, floatingImage.DuotoneLightColorHex), floatingImage.Opacity,
+                            PictureClip(floatingImage.ClipToEllipse, floatingImage.ClipSubpaths));
                         separatorPending = true;
+                        break;
+                    case ContentControlElement contentControl:
+                        // A content control's text is a line of the cell as a paragraph's is — a
+                        // template's fill-in fields (a name, a date, a contact block) live in
+                        // cells, and fell off this switch with no output. CellParagraph is what
+                        // the layout sets in a cell: the control's runs, its text, or its date.
+                        if (contentControl.CellParagraph is { } controlParagraph)
+                        {
+                            AppendCellLine(() => AppendInline(controlParagraph.Runs));
+                        }
+
+                        break;
+                    case TextFormFieldElement textField:
+                        AppendCellLine(() => builder.Append(EncodeText(textField.Value.Length > 0 ? textField.Value : textField.DefaultText ?? "")));
+                        break;
+                    case DropDownFormFieldElement dropDown:
+                        AppendCellLine(() => builder.Append(EncodeText(SelectedItem(dropDown))));
+                        break;
+                    case CheckBoxFormFieldElement checkBox:
+                        AppendCellLine(() => builder.Append(checkBox.Checked ? "☑" : "☐"));
+                        break;
+                    case HorizontalRuleElement:
+                        builder.Append("<hr />");
+                        separatorPending = false;
+                        break;
+                    case PositionedFrameElement frame:
+                        builder.Append('\n');
+                        Indent(depth + 1).Append("<div>\n");
+                        WriteElements(frame.Content, depth + 2);
+                        Indent(depth + 1).Append("</div>\n");
+                        Indent(depth);
+                        separatorPending = false;
+                        break;
+                    case FloatingChartElement chart:
+                        // The parser detaches pictures, shapes, text boxes and WordArt into the
+                        // cell's floats, but not charts: one stays in the content and is drawn in
+                        // the cell's flow, in its box.
+                        AppendCellLine(() => AppendInlineChart(chart.Chart, chart.WidthPoints, chart.HeightPoints, chart.Scale));
+                        break;
+                    case PageBreakElement or ColumnBreakElement or SectionBreakElement or LineBreakElement:
+                        break;
+                    default:
+                        options.OnWarning?.Invoke(
+                            new(
+                                WarningKind.UnsupportedElement,
+                                $"{element.GetType().Name} in a table cell cannot be represented in the HTML export and was dropped."));
                         break;
                     case WordArtElement wordArt:
                         // A WordArt inside cell content fell off this switch with no output at
@@ -3290,6 +3338,18 @@ static class HtmlExporter
 
                 builder.Append(parts.Count == 0 ? "<div>&nbsp;</div>" : $"<div style=\"{string.Join("; ", parts)}\">&nbsp;</div>");
             }
+
+            // A line of the cell joined to the one before it, as a plain cell paragraph is.
+            void AppendCellLine(Action write)
+            {
+                if (separatorPending)
+                {
+                    builder.Append("<br />");
+                }
+
+                write();
+                separatorPending = true;
+            }
         }
 
         /// <summary>
@@ -3301,6 +3361,52 @@ static class HtmlExporter
         /// cell, which Word also does (<c>wp:anchor@layoutInCell</c>, default true), and the cell
         /// carries <c>position: relative</c> for them.
         /// </summary>
+        // A picture in a cell that the cell's text wraps around (square, tight, through) or that
+        // stands between its lines (top and bottom), which fell through AppendCellFloats with no
+        // output. It floats to the side of the cell its centre is on, with its wrap distances as
+        // margins, as one in the body does (WriteFloatingImage); a top-and-bottom one is a block.
+        void AppendCellWrappedImage(FloatingImageElement image, TableCell cell)
+        {
+            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop);
+            if (source == null)
+            {
+                return;
+            }
+
+            string style;
+            if (image.WrapType == WrapType.TopAndBottom)
+            {
+                style = "display: block";
+            }
+            else
+            {
+                var side = image.WrapTextSide switch
+                {
+                    WrapTextSide.Left => "right",
+                    WrapTextSide.Right => "left",
+                    _ => cell.Properties.WidthPoints is { } cellWidth &&
+                         image.HorizontalPositionPoints + image.WidthPoints / 2 > cellWidth / 2
+                        ? "right"
+                        : "left"
+                };
+                style = $"float: {side}; clear: {side}";
+            }
+
+            if (image.WrapDistanceTopPoints > 0.01 ||
+                image.WrapDistanceRightPoints > 0.01 ||
+                image.WrapDistanceBottomPoints > 0.01 ||
+                image.WrapDistanceLeftPoints > 0.01)
+            {
+                style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
+            }
+
+            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths);
+            AppendImageTag(
+                source, image.WidthPoints, image.HeightPoints, image.Description, style,
+                image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
+                ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+        }
+
         void AppendCellFloats(TableCell cell)
         {
             foreach (var element in cell.Floats)
@@ -3318,6 +3424,10 @@ static class HtmlExporter
                         source, image.WidthPoints, image.HeightPoints, image.Description, style,
                         image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
                         ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                }
+                else if (element is FloatingImageElement wrapped)
+                {
+                    AppendCellWrappedImage(wrapped, cell);
                 }
                 else if (element is FloatingShapeElement shape)
                 {
@@ -4431,7 +4541,7 @@ static class HtmlExporter
         // A chart in a run (Run.InlineChart) sits on the line in the box the run reserves, as an
         // inline picture does. A pie or doughnut also has its slices as the run's shape group,
         // which AppendRun draws instead.
-        void AppendInlineChart(ChartModel chart, double width, double height)
+        void AppendInlineChart(ChartModel chart, double width, double height, double scale = 1)
         {
             if (width <= 0.01 || height <= 0.01)
             {
@@ -4439,7 +4549,7 @@ static class HtmlExporter
             }
 
             builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
-            AppendChart(chart, width, height, 1);
+            AppendChart(chart, width, height, scale);
             builder.Append("</svg>");
         }
 
