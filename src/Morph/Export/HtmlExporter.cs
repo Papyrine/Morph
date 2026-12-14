@@ -1179,7 +1179,8 @@ static class HtmlExporter
                     source.FirstPageFooter,
                     source.EvenPageHeader,
                     source.EvenPageFooter,
-                    bookmarks: source.Bookmarks);
+                    bookmarks: source.Bookmarks,
+                    cancel: options.Cancellation);
                 foreach (var page in laidOut.Pages)
                 {
                     foreach (var item in page.Items)

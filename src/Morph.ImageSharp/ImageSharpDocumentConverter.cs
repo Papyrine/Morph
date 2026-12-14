@@ -76,9 +76,11 @@ public sealed class ImageSharpDocumentConverter : DocumentConverter
     // the tree is in points — so the same LaidOutDocument serves every context CreateContext makes.
     internal static LaidOutDocument Layout(ParsedDocument document, ImageExportOptions options)
     {
+        // A cancel is heard between the steps, as Fragmenter.Layout hears it.
         LaidOutDocument? laidOut = null;
         foreach (var step in LayoutSteps(document, options))
         {
+            options.Cancellation.ThrowIfCancellationRequested();
             laidOut = step;
         }
 

@@ -29,7 +29,8 @@ static class PdfRenderer
                 document.EvenPageFooter,
                 DocumentNotes.From(document),
                 document.Bookmarks,
-                ProgressReports.Layout(options.OnProgress))
+                ProgressReports.Layout(options.OnProgress),
+                cancel: cancel)
             .WithComments(document, measurer, options.ShowComments);
         cancel.ThrowIfCancellationRequested();
 

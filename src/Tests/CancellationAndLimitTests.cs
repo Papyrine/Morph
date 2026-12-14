@@ -105,6 +105,70 @@ public class CancellationAndLimitTests
             .Throws<OperationCanceledException>();
     }
 
+    // The layout of a long document is most of its conversion, so a cancel made while it runs stops it
+    // there, rather than once every page is laid out: cancelled as page 2 is finished, an 18-page
+    // document goes no further than the element that finished it.
+    [Test]
+    public async Task A_word_pdf_conversion_cancelled_during_layout_stops_there()
+    {
+        using var source = new CancelSource();
+        var laidOut = 0;
+
+        await Assert.That(() => PdfDocumentConverter.ConvertToPdf(Input("word", "business-plans/12"), new()
+            {
+                FontDirectory = fonts,
+                OnProgress = CancelAtPageTwo(source, _ => laidOut = _)
+            }, source.Token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(laidOut).IsLessThanOrEqualTo(3);
+    }
+
+    [Test]
+    public async Task A_skia_word_conversion_cancelled_during_layout_stops_there()
+    {
+        using var source = new CancelSource();
+        var laidOut = 0;
+
+        await Assert.That(() => new SkiaDocumentConverter().ConvertToImageData(Input("word", "business-plans/12"), new()
+            {
+                FontDirectory = fonts,
+                OnProgress = CancelAtPageTwo(source, _ => laidOut = _)
+            }, source.Token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(laidOut).IsLessThanOrEqualTo(3);
+    }
+
+    [Test]
+    public async Task An_imagesharp_word_conversion_cancelled_during_layout_stops_there()
+    {
+        using var source = new CancelSource();
+        var laidOut = 0;
+
+        await Assert.That(() => new ImageSharpDocumentConverter().ConvertToImageData(Input("word", "business-plans/12"), new()
+            {
+                FontDirectory = fonts,
+                OnProgress = CancelAtPageTwo(source, _ => laidOut = _)
+            }, source.Token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(laidOut).IsLessThanOrEqualTo(3);
+    }
+
+    // Tells laidOut each page the layout finishes, and cancels as it finishes the second.
+    static Action<ExportProgress> CancelAtPageTwo(CancelSource source, Action<int> laidOut) =>
+        _ =>
+        {
+            if (_.Stage != ExportStage.Layout)
+            {
+                return;
+            }
+
+            laidOut(_.Page);
+            if (_.Page == 2)
+            {
+                source.Cancel();
+            }
+        };
+
     [Test]
     public async Task An_ordinary_page_paints_at_the_resolution_asked_for()
     {

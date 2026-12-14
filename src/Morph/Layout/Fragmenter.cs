@@ -35,11 +35,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         DocumentNotes? notes = null,
         IReadOnlyList<Bookmark>? bookmarks = null,
         Action<int>? onPage = null,
-        int? lastPage = null)
+        int? lastPage = null,
+        Cancel cancel = default)
     {
+        // A cancel is heard between the steps, each an element or a table row: the layout of a long
+        // document is most of its conversion, so it is not left to run to its end first.
         LaidOutDocument? laidOut = null;
         foreach (var step in Steps(elements, page, header, footer, firstPageHeader, firstPageFooter, evenPageHeader, evenPageFooter, notes, bookmarks, onPage, lastPage))
         {
+            cancel.ThrowIfCancellationRequested();
             laidOut = step;
         }
 

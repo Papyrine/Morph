@@ -26,7 +26,8 @@ public sealed class SkiaDocumentConverter : DocumentConverter
                 document.EvenPageFooter,
                 DocumentNotes.From(document),
                 document.Bookmarks,
-                ProgressReports.Layout(options.OnProgress))
+                ProgressReports.Layout(options.OnProgress),
+                cancel: options.Cancellation)
             .WithComments(document, measurer, options.ShowComments)
             .FitToContent(options.Dpi)
             .Restrict(options.Pages);

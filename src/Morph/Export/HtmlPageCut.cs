@@ -128,7 +128,8 @@ static class HtmlPageCut
             document.EvenPageFooter,
             DocumentNotes.From(document),
             document.Bookmarks,
-            lastPage: range.End);
+            lastPage: range.End,
+            cancel: options.Cancellation);
         options.Cancellation.ThrowIfCancellationRequested();
         return laidOut;
     }
