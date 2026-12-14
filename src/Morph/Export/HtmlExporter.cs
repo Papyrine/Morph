@@ -2948,6 +2948,18 @@ static class HtmlExporter
         {
             Indent(depth).Append("<table");
 
+            // Word's Alt Text for a table: its title names the table to a screen reader and its
+            // description says more.
+            if (table.Properties.Caption is { } caption)
+            {
+                builder.Append(" aria-label=\"").Append(EncodeAttribute(caption)).Append('"');
+            }
+
+            if (table.Properties.Description is { } description)
+            {
+                builder.Append(" aria-description=\"").Append(EncodeAttribute(description)).Append('"');
+            }
+
             // Table-level geometry the stylesheet can't know: w:jc rides on the margins (a
             // centred/right table otherwise renders flush left), w:tblInd indents a left table,
             // and a pct-width table (w:tblW type="pct") fills its container instead of hugging
@@ -3054,13 +3066,28 @@ static class HtmlExporter
                 Indent(depth + 1).Append("</thead>\n");
             }
 
+            // A look that sets the last row apart makes it a total row: a <tfoot>, where a body is
+            // left above it and no cell merges down into it (a rowspan cannot cross from <tbody>
+            // into <tfoot>: brochures/04's layout table lost its quote's column that way).
+            var bodyEnd = table.Properties.HasTotalRow &&
+                          rows.Count - headerRowCount > 1 &&
+                          rows[^1].Cells.All(_ => _.Properties.VerticalMerge != VerticalMergeType.Continue)
+                ? rows.Count - 1
+                : rows.Count;
             Indent(depth + 1).Append("<tbody>\n");
-            for (var rowIndex = headerRowCount; rowIndex < rows.Count; rowIndex++)
+            for (var rowIndex = headerRowCount; rowIndex < bodyEnd; rowIndex++)
             {
                 WriteRow(table, rowIndex, depth + 2, header: false, totalColumns);
             }
 
             Indent(depth + 1).Append("</tbody>\n");
+            if (bodyEnd < rows.Count)
+            {
+                Indent(depth + 1).Append("<tfoot>\n");
+                WriteRow(table, bodyEnd, depth + 2, header: false, totalColumns);
+                Indent(depth + 1).Append("</tfoot>\n");
+            }
+
             Indent(depth).Append("</table>\n");
         }
 
@@ -3116,6 +3143,11 @@ static class HtmlExporter
 
                 var tag = header ? "th" : "td";
                 Indent(depth + 1).Append('<').Append(tag);
+                if (header)
+                {
+                    builder.Append(span > 1 ? " scope=\"colgroup\"" : " scope=\"col\"");
+                }
+
                 if (span > 1)
                 {
                     builder.Append(" colspan=\"").Append(span).Append('"');

@@ -831,6 +831,10 @@ sealed partial class DocumentParser
             Rows = rows,
             Properties = new()
             {
+                Caption = tableProps?.GetFirstChild<TableCaption>()?.Val?.Value is {Length: > 0} caption ? caption : null,
+                Description = tableProps?.GetFirstChild<TableDescription>()?.Val?.Value is {Length: > 0} description ? description : null,
+                HasTotalRow = tableProps?.GetFirstChild<TableLook>() != null &&
+                              tableLookMask.HasFlag(ConditionalFormatFlags.LastRow),
                 IsFloating = isFloating,
                 FloatingYOffsetPoints = floatingYOffsetPoints,
                 FloatingXOffsetPoints = floatingXOffsetPoints,

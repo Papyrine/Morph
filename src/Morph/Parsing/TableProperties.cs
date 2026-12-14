@@ -29,6 +29,17 @@ enum FloatingTableHorizontalAnchor
 /// </summary>
 sealed record TableProperties
 {
+    /// <summary>The table's title for assistive technology (<c>w:tblCaption</c>, Word's Alt Text title).</summary>
+    public string? Caption { get; init; }
+
+    /// <summary>The table's description for assistive technology (<c>w:tblDescription</c>).</summary>
+    public string? Description { get; init; }
+
+    /// <summary>
+    /// Whether the table's look sets its last row apart as a total row (<c>w:tblLook/@w:lastRow</c>).
+    /// </summary>
+    public bool HasTotalRow { get; init; }
+
     /// <summary>Whether this table is a floating table with absolute positioning (w:tblpPr).</summary>
     public bool IsFloating { get; init; }
 

@@ -241,6 +241,7 @@
       }
     ],
     "Properties": {
+      "HasTotalRow": false,
       "IsFloating": false,
       "IsSheetGrid": false,
       "FloatingDistance": {},
