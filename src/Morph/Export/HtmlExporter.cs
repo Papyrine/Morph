@@ -102,7 +102,7 @@ static class HtmlExporter
 
         if (!options.EmitDocument)
         {
-            var fragmentWriter = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
+            using var fragmentWriter = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
             WriteHeaderFooter(fragmentWriter, headerContent, "header", "doc-header");
             fragmentWriter.WriteBody(document.Elements);
             fragmentWriter.WriteNoteDefinitions();
@@ -202,7 +202,7 @@ static class HtmlExporter
         }
 
         doc.Append(">\n");
-        var writer = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document)
+        using var writer = new HtmlWriter(options, bodyFont, document.PageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document)
         {
             BackdropOnBody = backdrop != null
         };
@@ -596,7 +596,7 @@ static class HtmlExporter
         return Length(top);
     }
 
-    sealed class HtmlWriter(HtmlExportOptions options, string? bodyFont, PageSettings pageSettings, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, StringBuilder? output = null, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null, ParsedDocument? source = null)
+    sealed class HtmlWriter(HtmlExportOptions options, string? bodyFont, PageSettings pageSettings, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, StringBuilder? output = null, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null, ParsedDocument? source = null) : IDisposable
     {
         // Mirrors the body font-size in DefaultStylesheet — runs at this size inherit it and need no
         // inline override.
@@ -920,8 +920,7 @@ static class HtmlExporter
             if (laidOutTops == null)
             {
                 laidOutTops = new(ReferenceEqualityComparer.Instance);
-                using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-                var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), DefaultFontSettings.FontWidthScale, source.Compatibility, LayoutFonts.Covers(fontResolver));
+                var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(LineFonts), DefaultFontSettings.FontWidthScale, source.Compatibility, LayoutFonts.Covers(LineFonts));
                 var laidOut = new Fragmenter(measurer, source.Compatibility).Layout(
                     source.Elements,
                     source.PageSettings,
@@ -1828,6 +1827,17 @@ static class HtmlExporter
         // (HeadingLineEms). Built on first use, since most exports never ask.
         FontResolver<FontMetrics>? lineFonts;
 
+        // The one metrics resolver of the export — line heights, WordArt, the layout pass and every
+        // chart's labels — since building one scans the font directory.
+        FontResolver<FontMetrics> LineFonts =>
+            lineFonts ??= LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
+
+        public void Dispose()
+        {
+            lineFonts?.Dispose();
+            outlineFonts?.Dispose();
+        }
+
         // Word's Auto line multiple scales the face's own single line (ascent and descent from
         // its metrics, FontMetrics.LinePitchPoints) where a CSS line-height number scales the em:
         // business-plans/07's 70pt title at 0.75 is a 64pt line in Word (0.75 x 70 x 1.2207 for
@@ -1894,10 +1904,9 @@ static class HtmlExporter
                 return null;
             }
 
-            lineFonts ??= LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
             try
             {
-                var metrics = lineFonts.Resolve(family, bold, false);
+                var metrics = LineFonts.Resolve(family, bold, false);
                 return (double) metrics.LineBoxUnits / metrics.UnitsPerEm;
             }
             catch (InvalidOperationException)
@@ -4216,10 +4225,9 @@ static class HtmlExporter
                 return null;
             }
 
-            lineFonts ??= LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
             try
             {
-                return lineFonts.Resolve(family, properties.Bold || context.Bold, properties.Italic);
+                return LineFonts.Resolve(family, properties.Bold || context.Bold, properties.Italic);
             }
             catch (InvalidOperationException)
             {
@@ -4803,11 +4811,10 @@ static class HtmlExporter
             var textTop = (float) insets.Top;
             var textWidth = (float) (wordArt.WidthPoints - insets.Left - insets.Right);
             var textHeight = (float) (wordArt.HeightPoints - insets.Top - insets.Bottom);
-            lineFonts ??= LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
             FontMetrics? metrics;
             try
             {
-                metrics = lineFonts.Resolve(wordArt.FontFamily, wordArt.Bold, wordArt.Italic);
+                metrics = LineFonts.Resolve(wordArt.FontFamily, wordArt.Bold, wordArt.Italic);
             }
             catch (InvalidOperationException)
             {
@@ -5133,17 +5140,13 @@ static class HtmlExporter
         void AppendChart(ChartModel chart, double width, double height, double scale)
         {
             List<(IReadOnlyList<DocumentElement> Content, float X, float Y, float Width, float Height, CellVerticalAlignment Alignment)> labels = [];
-            List<PlacedItem> items;
-            using (var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback))
+            var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(LineFonts), DefaultFontSettings.FontWidthScale, null, LayoutFonts.Covers(LineFonts));
+            var composer = new ChartComposer(measurer, (content, x, y, boxWidth, boxHeight, alignment) =>
             {
-                var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), DefaultFontSettings.FontWidthScale, null, LayoutFonts.Covers(fontResolver));
-                var composer = new ChartComposer(measurer, (content, x, y, boxWidth, boxHeight, alignment) =>
-                {
-                    labels.Add((content, x, y, boxWidth, boxHeight, alignment));
-                    return [];
-                });
-                items = composer.Compose(chart, 0, 0, (float) width, (float) height, scale);
-            }
+                labels.Add((content, x, y, boxWidth, boxHeight, alignment));
+                return [];
+            });
+            var items = composer.Compose(chart, 0, 0, (float) width, (float) height, scale);
 
             foreach (var item in items)
             {
