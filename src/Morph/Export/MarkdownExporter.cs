@@ -18,7 +18,7 @@ static class MarkdownExporter
     sealed class MarkdownWriter(MarkdownExportOptions options, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null)
     {
         StringBuilder builder = new();
-        int imageIndex;
+        HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
 
         Dictionary<string, string> footnoteTexts = footnotes.GroupBy(_ => _.Id).ToDictionary(_ => _.Key, _ => _.First().Text);
         Dictionary<string, string> endnoteTexts = endnotes.GroupBy(_ => _.Id).ToDictionary(_ => _.Key, _ => _.First().Text);
@@ -807,7 +807,6 @@ static class MarkdownExporter
 
         void AppendImage(StringBuilder target, byte[] data, string? contentType, double widthPoints, double heightPoints, string? description)
         {
-            var index = imageIndex++;
             if (!string.IsNullOrEmpty(description))
             {
                 target.Append($"![{EscapeImageAlt(description)}](");
@@ -817,9 +816,9 @@ static class MarkdownExporter
                 target.Append("![](");
             }
 
-            if (options.ImageHandler != null)
+            if (handledImages != null)
             {
-                target.Append(EscapeUrl(options.ImageHandler(new(data, contentType, widthPoints, heightPoints, index))));
+                target.Append(EscapeUrl(handledImages.Source(data, contentType, widthPoints, heightPoints)));
             }
             else
             {

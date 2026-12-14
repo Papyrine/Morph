@@ -31,7 +31,9 @@ public sealed record HtmlExportOptions : ExportOptions
     /// Optional callback that decides how each image is referenced in the output. Receives the
     /// image bytes and metadata; returns the value to place in <c>src=</c> (an absolute URL, a
     /// relative path the caller has written to disk, a data URI of its choosing, etc.). When set
-    /// it takes precedence over <see cref="EmbedImagesAsBase64"/>.
+    /// it takes precedence over <see cref="EmbedImagesAsBase64"/>. It is asked once per distinct
+    /// picture: one repeated at the same size and type (a logo in every table row) reuses the first
+    /// answer, so a handler writing files writes each picture once.
     /// </summary>
     public Func<EmbeddedImage, string>? ImageHandler { get; init; }
 

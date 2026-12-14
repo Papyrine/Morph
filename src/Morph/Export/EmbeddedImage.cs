@@ -11,7 +11,9 @@ namespace Morph;
 /// when the source didn't declare one.</param>
 /// <param name="WidthPoints">Display width in points (1/72 inch); zero when unspecified.</param>
 /// <param name="HeightPoints">Display height in points; zero when unspecified.</param>
-/// <param name="Index">Zero-based index of this image in encounter order across the document.</param>
+/// <param name="Index">Zero-based index of this image in encounter order across the document. The
+/// handler is asked once per distinct picture: the same image repeated at the same size and type
+/// reuses the first answer, so the index counts distinct pictures.</param>
 public sealed record EmbeddedImage(
     byte[] Data,
     string? ContentType,

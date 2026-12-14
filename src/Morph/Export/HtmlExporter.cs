@@ -655,7 +655,7 @@ static class HtmlExporter
         // id. CSS has no duotone, so each becomes an SVG feColorMatrix the images reference and
         // WriteRecolorFilters emits once at the end.
         List<ImageRecolor> recolorFilters = [];
-        int imageIndex;
+        HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
         int shapeIndex;
 
         // The export's resource limits (HtmlExportOptions.MaxTableNesting, MaxOutputCharacters): how
@@ -4784,7 +4784,6 @@ static class HtmlExporter
         // frame's size squeezed into it showed letters/10's signature as one stray glyph.
         string? ResolveImageSource(byte[] data, string? contentType, double widthPoints, double heightPoints, ImageCrop? crop = null)
         {
-            var index = imageIndex++;
             if (data.Length > options.MaxImageBytes)
             {
                 LimitExceeded($"An image of {data.Length} bytes was left out (HtmlExportOptions.MaxImageBytes is {options.MaxImageBytes}).");
@@ -4800,9 +4799,9 @@ static class HtmlExporter
                 return null;
             }
 
-            if (options.ImageHandler != null)
+            if (handledImages != null)
             {
-                return options.ImageHandler(new(data, contentType, widthPoints, heightPoints, index));
+                return handledImages.Source(data, contentType, widthPoints, heightPoints);
             }
 
             if (options.EmbedImagesAsBase64)
