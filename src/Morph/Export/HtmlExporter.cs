@@ -66,6 +66,17 @@ static class HtmlExporter
     // The page's title: the document's own (File › Info › Title), else the text of its first
     // paragraph in Word's Title style; null when it has neither. The first heading is no stand-in:
     // across the corpus it was as often a section of the document ("Call to order") as its name.
+    static void AppendMeta(StringBuilder head, string name, string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return;
+        }
+
+        head.Append("<meta name=\"").Append(WebUtility.HtmlEncode(name))
+            .Append("\" content=\"").Append(WebUtility.HtmlEncode(content)).Append("\">\n");
+    }
+
     static string? DocumentTitle(ParsedDocument document)
     {
         if (document.Metadata.Title is { } title)
@@ -148,6 +159,27 @@ static class HtmlExporter
         if (DocumentTitle(document) is { } title)
         {
             doc.Append("<title>").Append(WebUtility.HtmlEncode(title)).Append("</title>\n");
+        }
+
+        // The document's properties (File › Info), as OfficeIMO names them: the core properties
+        // under the names search engines read, and, when asked for, each custom property as
+        // word:custom:<name>. Those are left out unless asked for: in the corpus they are SharePoint's
+        // content type and sensitivity labels, whose _Owner is a person's email address.
+        if (options.WriteDocumentProperties)
+        {
+            var metadata = document.Metadata;
+            AppendMeta(doc, "author", metadata.Author);
+            AppendMeta(doc, "description", metadata.Description);
+            AppendMeta(doc, "keywords", metadata.Keywords);
+            AppendMeta(doc, "subject", metadata.Subject);
+        }
+
+        if (options.WriteCustomProperties)
+        {
+            foreach (var (name, value) in document.Metadata.CustomProperties)
+            {
+                AppendMeta(doc, "word:custom:" + name, value);
+            }
         }
 
         doc.Append("<style>\n");

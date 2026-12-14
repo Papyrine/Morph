@@ -21,6 +21,20 @@ public sealed record HtmlExportOptions : ExportOptions
     public bool EmitDocument { get; init; } = true;
 
     /// <summary>
+    /// When true (default) and <see cref="EmitDocument"/> is on, the head carries the document's
+    /// core properties as <c>&lt;meta&gt;</c> tags: author, description, keywords and subject. Turn
+    /// it off to publish a page without the author's name.
+    /// </summary>
+    public bool WriteDocumentProperties { get; init; } = true;
+
+    /// <summary>
+    /// When true and <see cref="EmitDocument"/> is on, the head also carries each custom property as
+    /// <c>&lt;meta name="word:custom:&lt;name&gt;"&gt;</c>. Off by default: custom properties are mostly
+    /// what a workflow left in the file, and a sensitivity label's carry its owner's email address.
+    /// </summary>
+    public bool WriteCustomProperties { get; init; }
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).
