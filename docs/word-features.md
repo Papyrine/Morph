@@ -3035,6 +3035,8 @@ Content controls are modern form fields introduced in Word 2007, using Structure
 Model: `ContentControlElement` in `DocumentElements.cs`.
 Parse: `DocumentParser` — SDT parsing with type detection.
 
+> **Contributors — a block-level control can hold another directly.** A form that wraps a template's control in one of its own nests `w:sdt` > `w:sdtContent` > `w:sdt` > `w:sdtContent` > `w:p`, and the inner control's paragraphs and tables print like any other. The body and table-cell paths unwrapped only the outer control and took its direct `w:p`/`w:tbl` children, so an inner control and everything in it vanished without a trace: a briefing's whole answer, and the division in its clearance table, so the date below it moved up into the division's line. Both now read `SdtBlock.ContentBlocks()` (`OpenXmlExtensions`), which unwraps nested controls however deep, in document order; the header/footer path already recursed. Spec test: `NestedContentControlTests`.
+
 
 #### Rich Text Content Control `DONE`
 

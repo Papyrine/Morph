@@ -43,6 +43,30 @@ static class OpenXmlExtensions
     }
 
     /// <summary>
+    /// The paragraphs, tables and other blocks a block-level content control holds, in document order,
+    /// with each control nested directly in it unwrapped in turn. Word nests one block-level control in
+    /// another, as a form does that wraps a template's control in one of its own, and the inner control's
+    /// blocks print like any other: reading only the outer control's own children dropped them.
+    /// </summary>
+    public static IEnumerable<OpenXmlElement> ContentBlocks(this SdtBlock control)
+    {
+        foreach (var child in control.SdtContentBlock?.ChildElements ?? [])
+        {
+            if (child is SdtBlock nested)
+            {
+                foreach (var block in nested.ContentBlocks())
+                {
+                    yield return block;
+                }
+
+                continue;
+            }
+
+            yield return child;
+        }
+    }
+
+    /// <summary>
     /// Returns true when an OnOff-style element is present and not explicitly set to false.
     /// OOXML semantics: a bare element (no w:val) is "on", w:val="false"/"0" is "off".
     /// </summary>

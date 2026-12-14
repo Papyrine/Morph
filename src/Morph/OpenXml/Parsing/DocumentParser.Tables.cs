@@ -315,8 +315,9 @@ sealed partial class DocumentParser
 
                             break;
                         case SdtBlock sdtBlock:
-                            // Block-level content control - extract and parse paragraphs from its content
-                            foreach (var sdtChild in sdtBlock.SdtContentBlock?.ChildElements ?? [])
+                            // Block-level content control - extract and parse paragraphs from its content,
+                            // that of any control nested in it included
+                            foreach (var sdtChild in sdtBlock.ContentBlocks())
                             {
                                 if (sdtChild is Paragraph sdtPara)
                                 {
