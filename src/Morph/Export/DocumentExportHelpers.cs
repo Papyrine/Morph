@@ -405,9 +405,11 @@ static class DocumentExportHelpers
     /// separated only by hidden text merge, and keeps hidden text out of hyperlink groups.
     /// Tab, inline-image, inline-shape, chart and fraction runs are never merged — they are atomic
     /// and carry payload beyond <see cref="Run.Text"/>, which the merged run does not keep: a
-    /// fraction or a chart beside text of the same formatting was lost whole.
+    /// fraction or a chart beside text of the same formatting was lost whole. With
+    /// <paramref name="keepLanguages"/> (HTML, which writes each run's <c>lang</c>), runs in
+    /// different languages stay apart too.
     /// </summary>
-    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs)
+    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs, bool keepLanguages = false)
     {
         var merged = new List<Run>(runs.Count);
         var index = 0;
@@ -435,7 +437,7 @@ static class DocumentExportHelpers
                     continue;
                 }
 
-                if (!CanMerge(run, next))
+                if (!CanMerge(run, next, keepLanguages))
                 {
                     break;
                 }
@@ -464,7 +466,7 @@ static class DocumentExportHelpers
         return merged;
     }
 
-    static bool CanMerge(Run left, Run right)
+    static bool CanMerge(Run left, Run right, bool keepLanguages)
     {
         if (left.IsTab || right.IsTab ||
             left.PageField != PageFieldKind.None || right.PageField != PageFieldKind.None ||
@@ -479,6 +481,7 @@ static class DocumentExportHelpers
         }
 
         return left.HyperlinkUrl == right.HyperlinkUrl &&
+               (!keepLanguages || Equals(left.Properties.Languages, right.Properties.Languages)) &&
                SameFormatting(left.Properties, right.Properties);
     }
 

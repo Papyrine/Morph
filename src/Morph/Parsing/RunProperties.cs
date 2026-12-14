@@ -115,6 +115,9 @@ sealed record RunProperties
     /// </summary>
     public bool IsRightToLeft { get; init; }
 
+    /// <summary>The languages the run's text is in (<c>w:lang</c>), as the style chain and the run declare them.</summary>
+    public LanguageTags? Languages { get; init; }
+
     /// <summary>Stroke around glyph outlines (w14:textOutline). Null = no outline.</summary>
     public TextOutline? Outline { get; init; }
 

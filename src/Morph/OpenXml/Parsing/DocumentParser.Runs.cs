@@ -1005,6 +1005,7 @@ sealed partial class DocumentParser
         var doubleStrikethrough = styleDefaults?.DoubleStrikethrough ?? false;
         var allCaps = styleDefaults?.AllCaps ?? false;
         var smallCaps = styleDefaults?.SmallCaps ?? false;
+        var languages = styleDefaults?.Languages;
         var color = styleDefaults?.ColorHex ?? defaultRunColorHex ?? automaticRunColorHex;
         var kerningMinFontSize = styleDefaults?.KerningMinFontSizePoints ?? effectiveDefaultKerningMinPoints;
 
@@ -1055,6 +1056,7 @@ sealed partial class DocumentParser
         DoubleStrike? doubleStrikeElement = null;
         Caps? capsElement = null;
         SmallCaps? smallCapsElement = null;
+        Languages? languagesElement = null;
         Spacing? spacingElement = null;
         CharacterScale? characterScaleElement = null;
         Kern? kernElement = null;
@@ -1108,6 +1110,9 @@ sealed partial class DocumentParser
                     break;
                 case SmallCaps element:
                     smallCapsElement ??= element;
+                    break;
+                case Languages element:
+                    languagesElement ??= element;
                     break;
                 case Spacing element:
                     spacingElement ??= element;
@@ -1379,6 +1384,8 @@ sealed partial class DocumentParser
                 fontSize = runStyleProps.FontSizePoints;
             }
 
+            languages = LanguageTags.Over(languages, originalRPr?.GetFirstChild<Languages>());
+
             // w:b, w:i, w:strike, w:caps and w:smallCaps are TOGGLE properties (ECMA-376
             // §17.7.3): declared ON in a character style they FLIP the paragraph-chain state
             // rather than asserting it — resumes/18's "NotBold" style is a bare <w:b/> applied
@@ -1588,6 +1595,7 @@ sealed partial class DocumentParser
             Strikethrough = strikethrough,
             AllCaps = allCaps,
             SmallCaps = smallCaps,
+            Languages = LanguageTags.Over(languages, languagesElement),
             ColorHex = color,
             BackgroundColorHex = backgroundColor,
             CharacterSpacingPoints = characterSpacing,

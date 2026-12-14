@@ -4018,7 +4018,7 @@ static class HtmlExporter
         {
             TakeAnchors(sourceRuns);
             WritePendingAnchors();
-            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns);
+            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns, keepLanguages: true);
             var index = 0;
             Comment? open = null;
             while (index < runs.Count)
@@ -4332,7 +4332,7 @@ static class HtmlExporter
                 builder.Append($"""<span style="word-spacing: {Length((scale - 1) * space)}">""");
             }
 
-            var tags = AppendOpenTags(properties, context);
+            var tags = AppendOpenTags(properties, context, text);
 
             // AllCaps is handled by CSS (text-transform: uppercase) on the wrapping span — see
             // InlineStyle — so the source text stays intact rather than being eagerly uppercased.
@@ -4520,15 +4520,27 @@ static class HtmlExporter
         // Opens the run's formatting tags directly into the output; the returned flags drive
         // AppendCloseTags (exact reverse order). Replaces a per-run pair of StringBuilders
         // that assembled the same fixed tag strings via Insert(0).
-        RunTags AppendOpenTags(RunProperties properties, TextContext context)
+        RunTags AppendOpenTags(RunProperties properties, TextContext context, string text)
         {
             // A right-to-left run (w:rtl) says so, or a browser orders its characters as the
-            // paragraph's direction has it.
+            // paragraph's direction has it. A run in another language than the document's says
+            // which (w:lang, for the script its text is in), for screen readers, spelling and
+            // hyphenation; Word stamps the document's own on most runs, which says nothing.
             var style = InlineStyle(properties, context, bodyFont);
-            var span = style != null || properties.IsRightToLeft;
+            var language = source?.Metadata.Language is { } documentLanguage &&
+                           properties.Languages?.For(text, properties.IsRightToLeft) is { } tag &&
+                           !string.Equals(tag, documentLanguage, StringComparison.OrdinalIgnoreCase)
+                ? tag
+                : null;
+            var span = style != null || properties.IsRightToLeft || language != null;
             if (span)
             {
                 builder.Append("<span");
+                if (language != null)
+                {
+                    builder.Append(" lang=\"").Append(EncodeAttribute(language)).Append('"');
+                }
+
                 if (properties.IsRightToLeft)
                 {
                     builder.Append(" dir=\"rtl\"");

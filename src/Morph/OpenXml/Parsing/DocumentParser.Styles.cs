@@ -211,6 +211,7 @@ sealed partial class DocumentParser
                 var doubleStrikethrough = baseProps?.DoubleStrikethrough ?? false;
                 var allCaps = baseProps?.AllCaps ?? false;
                 var smallCaps = baseProps?.SmallCaps ?? false;
+                var languages = baseProps?.Languages;
                 var color = baseProps?.ColorHex ?? defaultRunColorHex;
                 var backgroundColor = baseProps?.BackgroundColorHex;
                 var characterSpacing = baseProps?.CharacterSpacingPoints ?? 0.0;
@@ -247,6 +248,7 @@ sealed partial class DocumentParser
                         DoubleStrikethrough = doubleStrikethrough,
                         AllCaps = allCaps,
                         SmallCaps = smallCaps,
+                        Languages = languages,
                         ColorHex = color,
                         BackgroundColorHex = backgroundColor,
                         CharacterSpacingPoints = characterSpacing,
@@ -335,6 +337,8 @@ sealed partial class DocumentParser
                     smallCaps = smallCapsElement.IsOn();
                 }
 
+                languages = LanguageTags.Over(languages, runProps.GetFirstChild<Languages>());
+
                 var spacingElement = runProps.GetFirstChild<Spacing>();
                 if (spacingElement?.Val?.HasValue == true)
                 {
@@ -417,6 +421,7 @@ sealed partial class DocumentParser
                     DoubleStrikethrough = doubleStrikethrough,
                     AllCaps = allCaps,
                     SmallCaps = smallCaps,
+                    Languages = languages,
                     ColorHex = color,
                     BackgroundColorHex = backgroundColor,
                     CharacterSpacingPoints = characterSpacing,
