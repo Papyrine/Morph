@@ -524,6 +524,10 @@ static class HtmlExporter
 
     static string Length(double points) => $"{Number(points)}pt";
 
+    // A colour at an alpha percent: itself when opaque, else mixed with transparent.
+    static string Translucent(string color, int alphaPercent) =>
+        alphaPercent >= 100 ? color : $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
+
     // EMU = English Metric Units. 1 point = 12700 EMU. Inline shape groups keep their geometry in
 
     // Shortest CSS box shorthand for top/right/bottom/left: one value when all four match,
@@ -3813,7 +3817,6 @@ static class HtmlExporter
             }
 
             var properties = run.Properties;
-            var tags = AppendOpenTags(properties, context);
 
             // A page-numbering field in a pageless export evaluates as a one-page document —
             // "Page 1 of 1" — rather than shipping whatever total the source cached ("Page 1 of
@@ -3821,11 +3824,99 @@ static class HtmlExporter
             // Word's number: a contents entry reading "1" for every heading says nothing.
             var text = run.PageField is PageFieldKind.None or PageFieldKind.PageReference || pageFieldsPreEvaluated ? run.Text : "1";
 
+            // w:w stretches or condenses the glyphs across. A transform does that, but CSS lays a
+            // transformed box out at its unscaled width, and only an inline block takes one, which
+            // a line cannot break inside: so each word is a block of its own, scaled, with the
+            // width it gives back or takes (its measured width, less or more) as a margin, and the
+            // spaces between are scaled by word-spacing.
+            var size = properties.FontSizePoints > 0 ? properties.FontSizePoints : context.FontSizePoints;
+            var scale = properties.CharacterScalePercent / 100;
+            var scaled = Math.Abs(scale - 1) > 0.0001 &&
+                         scale > 0 &&
+                         ScaleMetrics(properties, context) != null;
+            if (scaled)
+            {
+                var space = CanonicalTextMeasurer.MeasureWidthPoints(ScaleMetrics(properties, context)!, " ", size);
+                builder.Append($"""<span style="word-spacing: {Length((scale - 1) * space)}">""");
+            }
+
+            var tags = AppendOpenTags(properties, context);
+
             // AllCaps is handled by CSS (text-transform: uppercase) on the wrapping span — see
             // InlineStyle — so the source text stays intact rather than being eagerly uppercased.
-            AppendEncodedWithBreaks(KeepSpaceRuns(SoftenNoBreakSpaces(text)));
+            var written = KeepSpaceRuns(SoftenNoBreakSpaces(text));
+            if (tags.WordsUnderline != null ||
+                scaled)
+            {
+                // w:u="words" underlines the words and not the spaces between them, which no
+                // text-decoration says: each word takes its own <u>.
+                foreach (var segment in Regex.Split(written, @"(\s+)"))
+                {
+                    if (segment.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (char.IsWhiteSpace(segment[0]))
+                    {
+                        AppendEncodedWithBreaks(segment);
+                        continue;
+                    }
+
+                    if (scaled)
+                    {
+                        var shown = properties.AllCaps ? segment.ToUpperInvariant() : segment;
+                        var width = CanonicalTextMeasurer.MeasureWidthPoints(ScaleMetrics(properties, context)!, shown, size);
+                        builder.Append($"""<span style="display: inline-block; transform: scaleX({Number(scale)}); transform-origin: 0 0; margin-right: {Length((scale - 1) * width)}">""");
+                    }
+
+                    if (tags.WordsUnderline is { } underline)
+                    {
+                        builder.Append(underline);
+                        AppendEncodedWithBreaks(segment);
+                        builder.Append("</u>");
+                    }
+                    else
+                    {
+                        AppendEncodedWithBreaks(segment);
+                    }
+
+                    if (scaled)
+                    {
+                        builder.Append("</span>");
+                    }
+                }
+            }
+            else
+            {
+                AppendEncodedWithBreaks(written);
+            }
 
             AppendCloseTags(tags);
+            if (scaled)
+            {
+                builder.Append("</span>");
+            }
+        }
+
+        // The face a scaled run is measured in, or null where none resolves.
+        FontMetrics? ScaleMetrics(RunProperties properties, TextContext context)
+        {
+            var family = string.IsNullOrEmpty(properties.FontFamily) ? context.FontFamily ?? bodyFont : properties.FontFamily;
+            if (string.IsNullOrEmpty(family))
+            {
+                return null;
+            }
+
+            lineFonts ??= LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
+            try
+            {
+                return lineFonts.Resolve(family, properties.Bold || context.Bold, properties.Italic);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
         }
 
         // Word draws every space of a run of them, where HTML collapses the run to one:
@@ -3903,17 +3994,33 @@ static class HtmlExporter
             }
         }
 
-        readonly record struct RunTags(bool HasStyle, bool Strong, bool Em, bool U, bool S, bool Sup, bool Sub);
+        // WordsUnderline is the <u> a w:u="words" run opens round each of its words, which the run's
+        // own tags leave out.
+        readonly record struct RunTags(bool HasStyle, bool Strong, bool Em, bool U, bool S, bool Sup, bool Sub, string? WordsUnderline = null);
 
         // Opens the run's formatting tags directly into the output; the returned flags drive
         // AppendCloseTags (exact reverse order). Replaces a per-run pair of StringBuilders
         // that assembled the same fixed tag strings via Insert(0).
         RunTags AppendOpenTags(RunProperties properties, TextContext context)
         {
+            // A right-to-left run (w:rtl) says so, or a browser orders its characters as the
+            // paragraph's direction has it.
             var style = InlineStyle(properties, context, bodyFont);
-            if (style != null)
+            var span = style != null || properties.IsRightToLeft;
+            if (span)
             {
-                builder.Append($"""<span style="{style}">""");
+                builder.Append("<span");
+                if (properties.IsRightToLeft)
+                {
+                    builder.Append(" dir=\"rtl\"");
+                }
+
+                if (style != null)
+                {
+                    builder.Append(" style=\"").Append(style).Append('"');
+                }
+
+                builder.Append('>');
             }
 
             // A heading is bold by default — both the stylesheet's h1-h6 rule and every browser's
@@ -3933,32 +4040,45 @@ static class HtmlExporter
                 builder.Append("<em>");
             }
 
+            // w:u's style and w:u/@w:color ride on the <u> as text-decoration overrides; a plain
+            // underline stays a bare tag.
+            string? underline = null;
             if (properties.Underline)
             {
-                // w:u/@w:color and w:u/@w:val="double" ride on the <u> as text-decoration
-                // overrides; a plain underline stays a bare tag.
-                if (properties.UnderlineColorHex != null || properties.DoubleUnderline)
+                var decorations = new List<string>();
+                if (UnderlineDecorationStyle(properties.UnderlineStyle) is { } decorationStyle)
                 {
-                    var decorations = new List<string>();
-                    if (properties.DoubleUnderline)
-                    {
-                        decorations.Add("text-decoration-style: double");
-                    }
-
-                    if (properties.UnderlineColorHex != null)
-                    {
-                        decorations.Add($"text-decoration-color: {DocumentExportHelpers.NormalizeColor(properties.UnderlineColorHex)}");
-                    }
-
-                    builder.Append($"""<u style="{string.Join("; ", decorations)}">""");
+                    decorations.Add($"text-decoration-style: {decorationStyle}");
                 }
-                else
+
+                if (properties.UnderlineStyle is UnderlineStyle.Thick or UnderlineStyle.DottedHeavy or UnderlineStyle.DashedHeavy or
+                    UnderlineStyle.DashLongHeavy or UnderlineStyle.DashDotHeavy or UnderlineStyle.DashDotDotHeavy or UnderlineStyle.WavyHeavy)
                 {
-                    builder.Append("<u>");
+                    decorations.Add("text-decoration-thickness: 0.1em");
                 }
+
+                if (properties.UnderlineColorHex != null)
+                {
+                    decorations.Add($"text-decoration-color: {DocumentExportHelpers.NormalizeColor(properties.UnderlineColorHex)}");
+                }
+
+                underline = decorations.Count > 0 ? $"""<u style="{string.Join("; ", decorations)}">""" : "<u>";
             }
 
-            if (properties.Strikethrough)
+            var words = properties.UnderlineStyle == UnderlineStyle.Words ? underline : null;
+            if (underline != null &&
+                words == null)
+            {
+                builder.Append(underline);
+            }
+
+            // w:dstrike draws two strike rules, and alone when w:strike is on too.
+            var strike = properties.Strikethrough || properties.DoubleStrikethrough;
+            if (properties.DoubleStrikethrough)
+            {
+                builder.Append("""<s style="text-decoration-style: double">""");
+            }
+            else if (strike)
             {
                 builder.Append("<s>");
             }
@@ -3974,8 +4094,21 @@ static class HtmlExporter
                 builder.Append("<sub>");
             }
 
-            return new(style != null, strong, properties.Italic, properties.Underline, properties.Strikethrough, sup, sub);
+            return new(span, strong, properties.Italic, underline != null && words == null, strike, sup, sub, words);
         }
+
+        // The CSS line an underline style draws with: Word's dotted, dashed and wavy families as
+        // CSS has them (dot-dash patterns as dashes), and null for a plain line.
+        static string? UnderlineDecorationStyle(UnderlineStyle style) =>
+            style switch
+            {
+                UnderlineStyle.Double => "double",
+                UnderlineStyle.Dotted or UnderlineStyle.DottedHeavy => "dotted",
+                UnderlineStyle.Dash or UnderlineStyle.DashedHeavy or UnderlineStyle.DashLong or UnderlineStyle.DashLongHeavy or
+                    UnderlineStyle.DotDash or UnderlineStyle.DashDotHeavy or UnderlineStyle.DotDotDash or UnderlineStyle.DashDotDotHeavy => "dashed",
+                UnderlineStyle.Wave or UnderlineStyle.WavyHeavy or UnderlineStyle.WavyDouble => "wavy",
+                _ => null
+            };
 
         void AppendCloseTags(RunTags tags)
         {
@@ -4086,13 +4219,17 @@ static class HtmlExporter
             // Word. Zero is the default and stays clean.
             var hasLetterSpacing = Math.Abs(properties.CharacterSpacingPoints) > 0.01;
 
+            var hasShift = Math.Abs(properties.BaselineShiftPoints) > 0.01;
+            var border = properties.Border is {IsVisible: true} edge ? edge : null;
             if (color == null &&
                 background == null &&
-                properties is {SmallCaps: false, AllCaps: false} &&
+                properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null} &&
                 !hasFontSize &&
                 !overrideWeight &&
                 !hasFont &&
                 !hasLetterSpacing &&
+                !hasShift &&
+                border == null &&
                 !TextRelief.Applies(properties))
             {
                 return null;
@@ -4135,10 +4272,12 @@ static class HtmlExporter
             // Emboss and imprint as TextRelief draws them, seen from the text: a black copy one
             // 1.2pt step up and left of it (emboss) or down and right (imprint), and a grey copy one
             // step the other way. The first shadow is drawn on top, as the black copy is.
+            var shadows = new List<string>();
             if (TextRelief.Applies(properties))
             {
                 var step = properties.Emboss ? -1.2 : 1.2;
-                style.Append($"text-shadow: {Length(step)} {Length(step)} 0 #000000, {Length(-step)} {Length(-step)} 0 #999999; ");
+                shadows.Add($"{Length(step)} {Length(step)} 0 #000000");
+                shadows.Add($"{Length(-step)} {Length(-step)} 0 #999999");
             }
             else if (properties.Shadow is { } shadow &&
                      DocumentExportHelpers.NormalizeColor(shadow.ColorHex) is { } shadowColor)
@@ -4146,8 +4285,19 @@ static class HtmlExporter
                 // w14:shadow as the painters draw it (TextEffectGeometry): offset along its direction,
                 // blurred by its radius.
                 var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
-                var shadowPaint = shadow.AlphaPercent >= 100 ? shadowColor : $"color-mix(in srgb, {shadowColor} {Number(shadow.AlphaPercent)}%, transparent)";
-                style.Append($"text-shadow: {Length(offsetX)} {Length(offsetY)} {Length(shadow.BlurPoints)} {shadowPaint}; ");
+                shadows.Add($"{Length(offsetX)} {Length(offsetY)} {Length(shadow.BlurPoints)} {Translucent(shadowColor, shadow.AlphaPercent)}");
+            }
+
+            // w14:glow: a halo of its radius all round the glyphs, drawn under any shadow.
+            if (properties.Glow is { } glow &&
+                DocumentExportHelpers.NormalizeColor(glow.ColorHex) is { } glowColor)
+            {
+                shadows.Add($"0 0 {Length(glow.RadiusPoints)} {Translucent(glowColor, glow.AlphaPercent)}");
+            }
+
+            if (shadows.Count > 0)
+            {
+                style.Append($"text-shadow: {string.Join(", ", shadows)}; ");
             }
 
             // w14:textOutline: a stroke centred on the glyph outlines.
@@ -4155,6 +4305,28 @@ static class HtmlExporter
                 DocumentExportHelpers.NormalizeColor(textOutline.ColorHex) is { } outlineColor)
             {
                 style.Append($"-webkit-text-stroke: {Length(textOutline.WidthPoints)} {outlineColor}; paint-order: stroke fill; ");
+            }
+            else if (properties.OutlineOnly)
+            {
+                // w:outline: the glyphs' outlines in the text's colour, and nothing inside them.
+                style.Append("-webkit-text-stroke: 0.04em currentColor; -webkit-text-fill-color: transparent; ");
+            }
+
+            // w:position raises or lowers the text without moving the line, as a relative
+            // offset does.
+            if (hasShift)
+            {
+                style.Append($"position: relative; top: {Length(-properties.BaselineShiftPoints)}; ");
+            }
+
+            // w:bdr: a box round the run, w:space clear of its text.
+            if (border != null)
+            {
+                style.Append($"border: {BorderCss(border)}; ");
+                if (border.SpacePoints > 0.01)
+                {
+                    style.Append($"padding: 0 {Length(border.SpacePoints)}; ");
+                }
             }
 
             if (properties.SmallCaps)

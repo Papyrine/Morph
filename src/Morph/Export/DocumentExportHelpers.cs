@@ -419,7 +419,15 @@ static class DocumentExportHelpers
         left.Shadow == right.Shadow &&
         left.Outline == right.Outline &&
         left.Emboss == right.Emboss &&
-        left.Imprint == right.Imprint;
+        left.Imprint == right.Imprint &&
+        left.DoubleStrikethrough == right.DoubleStrikethrough &&
+        (!left.Underline || left.UnderlineStyle == right.UnderlineStyle) &&
+        Math.Abs(left.BaselineShiftPoints - right.BaselineShiftPoints) < 0.01 &&
+        Math.Abs(left.CharacterScalePercent - right.CharacterScalePercent) < 0.01 &&
+        left.Border == right.Border &&
+        left.Glow == right.Glow &&
+        left.OutlineOnly == right.OutlineOnly &&
+        left.IsRightToLeft == right.IsRightToLeft;
 
     /// <summary>
     /// The ordinal an ordered list starts at, recovered from the first item's rendered marker text
