@@ -722,6 +722,12 @@ static class HtmlExporter
         FormControl? writtenFormControl;
         int formControlLists;
 
+        // A regenerated table of contents (GatherContents): its entries, the ids it gave the body's
+        // headings, and whether Word's own entries are being written inside its <nav>.
+        List<ContentsEntry>? contents;
+        Dictionary<IReadOnlyList<Run>, string>? givenHeadingIds;
+        bool writingContents;
+
         bool imagesLeftOutReported;
 
         // The paragraph siblings either side of the one currently being written, where the caller
@@ -815,6 +821,12 @@ static class HtmlExporter
         public void WriteBody(IReadOnlyList<DocumentElement> elements)
         {
             section = pageSettings;
+            if (options.RegenerateTableOfContents &&
+                elements.Any(DocumentExportHelpers.IsContentsEntry))
+            {
+                GatherContents(elements);
+            }
+
             var start = 0;
             var wrapOpen = false;
             while (start < elements.Count)
@@ -1241,6 +1253,36 @@ static class HtmlExporter
                 if (OutputExceeded())
                 {
                     return;
+                }
+
+                // A table of contents' entries are a <nav>: Word's own, or written afresh from the
+                // headings (HtmlExportOptions.RegenerateTableOfContents).
+                if (!writingContents &&
+                    DocumentExportHelpers.IsContentsEntry(element))
+                {
+                    var contentsEnd = index;
+                    while (contentsEnd < end &&
+                           !offPaper.Contains(elements[contentsEnd]) &&
+                           DocumentExportHelpers.IsContentsEntry(elements[contentsEnd]))
+                    {
+                        contentsEnd++;
+                    }
+
+                    Indent(depth).Append("<nav aria-label=\"Table of contents\">\n");
+                    if (contents is {Count: > 0})
+                    {
+                        WriteContents(contents, depth + 1, nested: false);
+                    }
+                    else
+                    {
+                        writingContents = true;
+                        WriteElements(elements, depth + 1, index, contentsEnd);
+                        writingContents = false;
+                    }
+
+                    Indent(depth).Append("</nav>\n");
+                    index = contentsEnd - 1;
+                    continue;
                 }
 
                 if (DocumentExportHelpers.IsListItem(element))
@@ -1947,7 +1989,7 @@ static class HtmlExporter
         void AppendHeading(ParagraphElement paragraph, int level)
         {
             TakeAnchors(paragraph.Runs);
-            var id = UniqueHeadingId(PlainText(paragraph.Runs));
+            var id = givenHeadingIds?.TryGetValue(paragraph.Runs, out var given) == true ? given : UniqueHeadingId(PlainText(paragraph.Runs));
             builder.Append("<h").Append(level);
             if (id.Length > 0)
             {
@@ -3200,6 +3242,76 @@ static class HtmlExporter
 
         void LimitExceeded(string message) =>
             options.OnWarning?.Invoke(new(WarningKind.LimitExceeded, message));
+
+        // The body's headings at the levels the table of contents lists, as a tree, for it to be
+        // written from (HtmlExportOptions.RegenerateTableOfContents). The contents come before the
+        // headings they link to, so every body heading's id is given here, in order, for
+        // AppendHeading to write.
+        void GatherContents(IReadOnlyList<DocumentElement> elements)
+        {
+            var (first, last) = DocumentExportHelpers.ContentsLevels(source?.FieldCodes ?? []);
+            givenHeadingIds = new(ReferenceEqualityComparer.Instance);
+            contents = [];
+            var open = new Stack<ContentsEntry>();
+            foreach (var element in elements)
+            {
+                if (element is not ParagraphElement paragraph ||
+                    DocumentExportHelpers.TryGetHeadingLevel(paragraph.Properties) is not { } level)
+                {
+                    continue;
+                }
+
+                var text = PlainText(paragraph.Runs);
+                var id = UniqueHeadingId(text);
+                givenHeadingIds[paragraph.Runs] = id;
+                if (level < first ||
+                    level > last ||
+                    id.Length == 0)
+                {
+                    continue;
+                }
+
+                if (DocumentExportHelpers.HeadingNumber(paragraph.Properties) is {Length: > 0} number)
+                {
+                    text = $"{number.Trim()} {text}";
+                }
+
+                var entry = new ContentsEntry(level, text.Trim(), id);
+                while (open.Count > 0 &&
+                       open.Peek().Level >= level)
+                {
+                    open.Pop();
+                }
+
+                (open.Count > 0 ? open.Peek().Children : contents).Add(entry);
+                open.Push(entry);
+            }
+        }
+
+        void WriteContents(List<ContentsEntry> entries, int depth, bool nested)
+        {
+            Indent(depth).Append(nested ? "<ul style=\"list-style: none; margin: 0; padding-left: 1.5em\">\n" : "<ul style=\"list-style: none; margin: 0; padding: 0\">\n");
+            foreach (var entry in entries)
+            {
+                Indent(depth + 1).Append("<li><a href=\"#").Append(EncodeAttribute(entry.Id)).Append("\">").Append(EncodeText(entry.Text)).Append("</a>");
+                if (entry.Children.Count > 0)
+                {
+                    builder.Append('\n');
+                    WriteContents(entry.Children, depth + 2, nested: true);
+                    Indent(depth + 1);
+                }
+
+                builder.Append("</li>\n");
+            }
+
+            Indent(depth).Append("</ul>\n");
+        }
+
+        // A heading the regenerated table of contents lists, and those under it.
+        sealed record ContentsEntry(int Level, string Text, string Id)
+        {
+            public List<ContentsEntry> Children { get; } = [];
+        }
 
         // A figure and its caption (DocumentExportHelpers.IsFigureContent, IsCaption). The figure's
         // margin is taken off, as the paragraphs inside carry Word's spacing.
@@ -4598,7 +4710,18 @@ static class HtmlExporter
             // "Page 1 of 1" — rather than shipping whatever total the source cached ("Page 1 of
             // 3", or a header reading "Page 2 of 2"). The reflow really is one page. A PAGEREF keeps
             // Word's number: a contents entry reading "1" for every heading says nothing.
-            var text = run.PageField is PageFieldKind.None or PageFieldKind.PageReference || pageFieldsPreEvaluated ? run.Text : "1";
+            var text = run.PageField is PageFieldKind.None or PageFieldKind.PageReference || pageFieldsPreEvaluated
+                ? run.Text
+                : options.PageFields switch
+                {
+                    HtmlPageFields.Cached => run.Text,
+                    HtmlPageFields.Omitted => "",
+                    _ => "1"
+                };
+            if (text.Length == 0)
+            {
+                return;
+            }
 
             // w:w stretches or condenses the glyphs across. A transform does that, but CSS lays a
             // transformed box out at its unscaled width, and only an inline block takes one, which

@@ -45,6 +45,21 @@ public sealed record HtmlExportOptions : ExportOptions
     public bool WriteFormControls { get; init; }
 
     /// <summary>
+    /// When true, a table of contents (its entries' paragraphs, in Word's TOC 1 to TOC 9 styles) is
+    /// written afresh from the document's headings, as nested lists of links without page numbers,
+    /// rather than as the entries Word last stored. A table of contents not updated since the
+    /// headings changed, or never filled in, then lists them as they are; the levels are the TOC
+    /// field's <c>\o</c>, else 1 to 3. Either way it is a <c>&lt;nav&gt;</c>.
+    /// </summary>
+    public bool RegenerateTableOfContents { get; init; }
+
+    /// <summary>
+    /// What a page-numbering field writes. Defaults to <see cref="HtmlPageFields.OnePage"/>: the export
+    /// reflows into one page.
+    /// </summary>
+    public HtmlPageFields PageFields { get; init; } = HtmlPageFields.OnePage;
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).

@@ -215,6 +215,40 @@ static class DocumentExportHelpers
     public static bool IsCodeBlock(IReadOnlyList<ParagraphElement> lines) =>
         lines.Count > 1 || IsCodeStyle(lines[0].Properties);
 
+    /// <summary>
+    /// Whether the paragraph is an entry of a table of contents: Word writes each in its TOC 1 to
+    /// TOC 9 style, by the level of the heading it lists.
+    /// </summary>
+    public static bool IsContentsEntry(DocumentElement element) =>
+        element is ParagraphElement paragraph &&
+        (paragraph.Properties.ResolvedStyleId ?? paragraph.Properties.StyleId) is {Length: 4} styleId &&
+        styleId.StartsWith("TOC", StringComparison.OrdinalIgnoreCase) &&
+        styleId[3] is >= '1' and <= '9';
+
+    /// <summary>
+    /// The heading levels a table of contents lists: its TOC field's <c>\o "1-3"</c>, else Word's
+    /// default of 1 to 3.
+    /// </summary>
+    public static (int First, int Last) ContentsLevels(IReadOnlyList<FieldCode> fieldCodes)
+    {
+        foreach (var fieldCode in fieldCodes)
+        {
+            if (fieldCode.Keyword == "TOC" &&
+                Regex.Match(fieldCode.Instruction, """\\o\s+"(\d)-(\d)""") is {Success: true} match)
+            {
+                var first = match.Groups[1].Value[0] - '0';
+                var last = match.Groups[2].Value[0] - '0';
+                if (first >= 1 &&
+                    last >= first)
+                {
+                    return (first, last);
+                }
+            }
+        }
+
+        return (1, 3);
+    }
+
     /// <summary>The style id the HTML import gives a <c>&lt;dt&gt;</c>'s paragraph.</summary>
     public const string DefinitionTermStyle = "DefinitionTerm";
 
