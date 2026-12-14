@@ -15,6 +15,14 @@ static class LayoutFonts
     // ligatures, which every layout paid for five faces over before it measured a word.
     static readonly Lazy<((string Name, int Weight, bool Italic) Key, FontMetrics Font)[]> bundled = new(() => [.. FontResolver<FontMetrics>.BuildBundledSeed(bytes => FontMetricsReader.Read(new MemoryStream(bytes))!)]);
 
+    // The bundled faces' glyph outlines, read once for the process like their metrics: an outline set is
+    // what the face's bytes say, held in arrays nothing writes to after reading.
+    static readonly Lazy<((string Name, int Weight, bool Italic) Key, GlyphOutlines Font)[]> bundledOutlines = new(() =>
+    [
+        .. FontResolver<GlyphOutlines>.BuildBundledSeed(bytes => GlyphOutlines.Read(new MemoryStream(bytes))!)
+            .Where(_ => _.Font != null)
+    ]);
+
     public static FontResolver<FontMetrics> CreateResolver(string? fontDirectory, Func<string, string?>? fontFallback) =>
         new(
             loadFace: (face, _) => FontMetricsReader.Read(face.Path, face.Index),
@@ -35,8 +43,7 @@ static class LayoutFonts
             releaseFont: null,
             fontDirectory: fontDirectory,
             fontFallback: fontFallback,
-            seed: FontResolver<GlyphOutlines>.BuildBundledSeed(bytes => GlyphOutlines.Read(new MemoryStream(bytes))!)
-                .Where(_ => _.Font != null));
+            seed: bundledOutlines.Value);
 
     /// <summary>
     /// Adapts <see cref="FontResolver{TFont}.Resolve"/> to the measurer's contract. A family the resolver
