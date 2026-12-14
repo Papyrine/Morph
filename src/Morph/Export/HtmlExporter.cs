@@ -528,6 +528,9 @@ static class HtmlExporter
     static string Translucent(string color, int alphaPercent) =>
         alphaPercent >= 100 ? color : $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
 
+    // A note cited in the text: its place in its kind's sequence, the mark Word shows for it, and its body.
+    sealed record CitedNote(int Number, string Mark, string Text, IReadOnlyList<DocumentElement> Elements);
+
     // EMU = English Metric Units. 1 point = 12700 EMU. Inline shape groups keep their geometry in
 
     // Shortest CSS box shorthand for top/right/bottom/left: one value when all four match,
@@ -619,16 +622,19 @@ static class HtmlExporter
         ParagraphProperties? borderGroupPrevious;
         ParagraphProperties? borderGroupNext;
 
-        Dictionary<string, string> footnoteTexts = footnotes
+        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements)> footnoteBodies = footnotes
             .GroupBy(_ => _.Id)
-            .ToDictionary(_ => _.Key, _ => _.First().Text);
+            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements));
 
-        Dictionary<string, string> endnoteTexts = endnotes
+        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements)> endnoteBodies = endnotes
             .GroupBy(_ => _.Id)
-            .ToDictionary(_ => _.Key, _ => _.First().Text);
+            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements));
 
-        List<(int Number, string Text)> notes = [];
-        Dictionary<string, int> noteNumbers = [];
+        // The notes cited, each kind in its own sequence (fn-1, fn-2 ... and en-1, en-2 ...), in
+        // first-citation order, with the mark Word shows for each.
+        List<CitedNote> citedFootnotes = [];
+        List<CitedNote> citedEndnotes = [];
+        Dictionary<string, CitedNote> citedNotes = [];
 
         // The comments shown (ExportOptions.ShowComments), by id, and those whose range has been
         // written, in the order their ranges ended.
@@ -1946,49 +1952,85 @@ static class HtmlExporter
         }
 
         // A footnote / endnote reference becomes a <sup> link to its entry in the trailing notes
-        // section. n counts up in first-reference order across footnotes and endnotes together;
-        // repeat references to one note reuse its number, and a reference whose note body is
-        // missing emits nothing.
-        string NoteMarker(string id, bool endnote)
+        // section. Footnotes and endnotes count in sequences of their own (fn-n / en-n), in
+        // first-reference order, and the link shows the mark Word shows — the citation number in the
+        // document's format (endnotes are i, ii, iii by default), restarted where Word restarts it.
+        // Repeat references to one note reuse its entry, and a reference whose note body is missing
+        // emits nothing.
+        string NoteMarker(Run run, string id, bool endnote)
         {
             var key = (endnote ? "e" : "f") + id;
+            var prefix = endnote ? "en" : "fn";
+            var cssClass = endnote ? "endnote-ref" : "footnote-ref";
 
-            // A repeat reference links to the note but omits the fnref id — the back-link already
+            // A repeat reference links to the note but omits the reference id — the back-link already
             // targets the first citation, and a duplicate id would be invalid HTML.
-            if (noteNumbers.TryGetValue(key, out var existing))
+            if (citedNotes.TryGetValue(key, out var existing))
             {
-                return $"<sup class=\"footnote-ref\"><a href=\"#fn-{existing}\">{existing}</a></sup>";
+                return $"<sup class=\"{cssClass}\"><a href=\"#{prefix}-{existing.Number}\">{EncodeText(existing.Mark)}</a></sup>";
             }
 
-            var texts = endnote ? endnoteTexts : footnoteTexts;
-            if (!texts.TryGetValue(id, out var text))
+            var bodies = endnote ? endnoteBodies : footnoteBodies;
+            if (!bodies.TryGetValue(id, out var body))
             {
                 return "";
             }
 
-            var number = notes.Count + 1;
-            noteNumbers[key] = number;
-            notes.Add((number, text));
-            return $"<sup class=\"footnote-ref\"><a href=\"#fn-{number}\" id=\"fnref-{number}\">{number}</a></sup>";
+            var cited = endnote ? citedEndnotes : citedFootnotes;
+            var number = cited.Count + 1;
+            var mark = run.Text is {Length: > 0} text ? text : number.ToString(CultureInfo.InvariantCulture);
+            var note = new CitedNote(number, mark, body.Text, body.Elements);
+            citedNotes[key] = note;
+            cited.Add(note);
+            return $"<sup class=\"{cssClass}\"><a href=\"#{prefix}-{number}\" id=\"{prefix}ref-{number}\">{EncodeText(mark)}</a></sup>";
         }
 
-        // Emits the trailing notes section (referenced footnotes and endnotes, in reference order),
-        // each list item carrying a back-link to its citation. Nothing is emitted when no note was
-        // referenced.
+        // Emits the trailing notes sections — the footnotes cited, then the endnotes — each entry the
+        // note's own paragraphs (formatting, links, lists and tables kept; its w:footnoteRef run shows
+        // its number, so the list draws none) with a back-link to its citation. A section with no
+        // note cited is left out.
         public void WriteNoteDefinitions()
         {
-            if (notes.Count == 0)
+            WriteNotes(citedFootnotes, "footnotes", "fn");
+            WriteNotes(citedEndnotes, "endnotes", "en");
+        }
+
+        void WriteNotes(List<CitedNote> cited, string cssClass, string prefix)
+        {
+            if (cited.Count == 0)
             {
                 return;
             }
 
-            Indent(0).Append("<section class=\"footnotes\">\n");
-            Indent(1).Append("<ol>\n");
-            foreach (var (number, text) in notes)
+            Indent(0).Append($"<section class=\"{cssClass}\">\n");
+            Indent(1).Append("<ol style=\"list-style: none; padding-left: 0\">\n");
+
+            // A note can cite another, which joins the list while it is written.
+            for (var index = 0; index < cited.Count; index++)
             {
-                Indent(2)
-                    .Append($"""<li id="fn-{number}">{EncodeText(text)} <a href="#fnref-{number}">↩</a></li>""")
-                    .Append('\n');
+                var note = cited[index];
+                var backLink = $"""<a href="#{prefix}ref-{note.Number}">↩</a>""";
+                Indent(2).Append($"<li id=\"{prefix}-{note.Number}\">\n");
+                if (note.Elements.Count == 0)
+                {
+                    Indent(3).Append($"<p><sup>{EncodeText(note.Mark)}</sup> {EncodeText(note.Text)} {backLink}</p>\n");
+                }
+                else
+                {
+                    var start = builder.Length;
+                    WriteElements(note.Elements, 3);
+                    var lastParagraphEnd = builder.ToString(start, builder.Length - start).LastIndexOf("</p>", StringComparison.Ordinal);
+                    if (lastParagraphEnd >= 0)
+                    {
+                        builder.Insert(start + lastParagraphEnd, $" {backLink}");
+                    }
+                    else
+                    {
+                        Indent(3).Append(backLink).Append('\n');
+                    }
+                }
+
+                Indent(2).Append("</li>\n");
             }
 
             Indent(1).Append("</ol>\n");
@@ -3869,13 +3911,13 @@ static class HtmlExporter
 
             if (run.FootnoteReferenceId is { } footnoteId)
             {
-                builder.Append(NoteMarker(footnoteId, endnote: false));
+                builder.Append(NoteMarker(run, footnoteId, endnote: false));
                 return;
             }
 
             if (run.EndnoteReferenceId is { } endnoteId)
             {
-                builder.Append(NoteMarker(endnoteId, endnote: true));
+                builder.Append(NoteMarker(run, endnoteId, endnote: true));
                 return;
             }
 

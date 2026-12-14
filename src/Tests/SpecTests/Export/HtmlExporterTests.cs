@@ -419,8 +419,9 @@ public class HtmlExporterTests
 
     [Test]
     public Task FootnotesAndEndnotes() =>
-        // Footnote and endnote citations become <sup> links, numbered together in reference order,
-        // plus a trailing <section class="footnotes"> of definitions with back-links.
+        // Footnote and endnote citations become <sup> links, each kind numbered in its own sequence,
+        // plus trailing <section class="footnotes"> and <section class="endnotes"> of definitions
+        // with back-links.
         VerifyHtml(
             new()
             {
