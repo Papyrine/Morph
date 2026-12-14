@@ -23,9 +23,26 @@ static class LayoutFonts
             .Where(_ => _.Font != null)
     ]);
 
+    // The faces read from disk, kept for the process as the bundled ones are: each export and layout
+    // builds a resolver of its own, and a document in a face the directory holds read that face's whole
+    // character map, kerning and ligatures again every time. Keyed by the file's write time and length
+    // too, so a font replaced on disk is read afresh.
+    static readonly ConcurrentDictionary<(string Path, int Index, DateTime Written, long Length), FontMetrics?> loaded = new();
+
+    static FontMetrics? Load(string path, int index)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists)
+        {
+            return FontMetricsReader.Read(path, index);
+        }
+
+        return loaded.GetOrAdd((file.FullName, index, file.LastWriteTimeUtc, file.Length), key => FontMetricsReader.Read(key.Path, key.Index));
+    }
+
     public static FontResolver<FontMetrics> CreateResolver(string? fontDirectory, Func<string, string?>? fontFallback) =>
         new(
-            loadFace: (face, _) => FontMetricsReader.Read(face.Path, face.Index),
+            loadFace: (face, _) => Load(face.Path, face.Index),
             systemFallback: null,
             releaseFont: null,
             fontDirectory: fontDirectory,
