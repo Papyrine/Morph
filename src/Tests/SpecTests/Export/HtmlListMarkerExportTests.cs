@@ -119,4 +119,38 @@ public class HtmlListMarkerExportTests
             Text = "1.",
             Level = level
         }, runs);
+
+    static ParagraphElement Counted(string text, string counter, ListNumberFormat format = ListNumberFormat.Decimal) =>
+        Item(text, new()
+        {
+            Text = text,
+            LevelNumber = counter,
+            Format = format
+        }, TextRun("item"));
+
+    /// <summary>
+    /// An &lt;ol&gt; draws its counter and a period. A marker that reads any other way — a
+    /// multilevel number, a word before it, a bracket after it, a leading zero — is written as
+    /// it reads.
+    /// </summary>
+    [Test]
+    [Arguments("2.1", "1")]
+    [Arguments("Step 3", "3")]
+    [Arguments("a)", "a")]
+    [Arguments("07.", "07")]
+    public async Task AMarkerTheCounterCannotDraw_IsWrittenAsItReads(string text, string counter)
+    {
+        var html = Export(Counted(text, counter));
+
+        await Assert.That(html).Contains($"""<li style="list-style-type: '{text} '">item</li>""");
+    }
+
+    [Test]
+    public async Task AMarkerTheCounterDraws_IsTheCounters()
+    {
+        var html = Export(Counted("iv.", "iv", ListNumberFormat.LowerRoman), Counted("v.", "v", ListNumberFormat.LowerRoman));
+
+        await Assert.That(html).Contains("""<ol style="list-style-type: lower-roman" start="4">""");
+        await Assert.That(html).Contains("<li>item</li>");
+    }
 }

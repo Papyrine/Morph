@@ -2515,6 +2515,15 @@ static class HtmlExporter
             var item = MarkerContext(node.Paragraph, context);
             var parts = MarkerStyle(item, context);
 
+            // The <ol>'s counter draws "N." in its style. A marker that reads otherwise — a
+            // multilevel "2.1", "Step 3", "a)", "(iv)", "07." — is written as it reads.
+            if (node.Ordered &&
+                node.Paragraph.Properties.Numbering is {LevelNumber: { } counter} numbering &&
+                !CounterDraws(numbering, counter))
+            {
+                parts.Add($"list-style-type: {CssString($"{numbering.Text} ")}");
+            }
+
             // A slide's bullets are paragraphs with PowerPoint's spacing between them: Basic.pptx's
             // layouts put 10pt before each, and the stylesheet's bare li ran its lists together.
             // The item's size is its text's, so the line scales the right em.
@@ -2553,6 +2562,25 @@ static class HtmlExporter
             }
 
             builder.Append("</li>\n");
+        }
+
+        // Whether an <ol> in the level's counter style draws the marker as Word does: the counter
+        // and a period, the counter in a style CSS has (ListStyleType) and written as CSS writes
+        // it, which a decimal with a leading zero is not.
+        static bool CounterDraws(NumberingInfo numbering, string counter)
+        {
+            if (numbering.Text != $"{counter}.")
+            {
+                return false;
+            }
+
+            return numbering.Format switch
+            {
+                ListNumberFormat.Decimal => int.TryParse(counter, NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
+                                            value.ToString(CultureInfo.InvariantCulture) == counter,
+                ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman or ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => true,
+                _ => false
+            };
         }
 
         // The CSS a marker's formatting needs over the context it sits in: what differs in
