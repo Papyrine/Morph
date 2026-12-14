@@ -87,6 +87,10 @@ sealed class Run
     /// exporter writes <c>&lt;ruby&gt;</c>.</summary>
     public string? RubyText { get; init; }
 
+    /// <summary>When set, this run is (part of) the shown value of a form control: a checkbox, drop-down,
+    /// combo box or date. Every run of one control holds the same instance.</summary>
+    public FormControl? FormControl { get; init; }
+
     /// <summary>When set, this run is a footnote-reference marker (empty <see cref="Text"/>); the
     /// id keys into <see cref="ParsedDocument.Footnotes"/>. The raster renderers ignore it; the
     /// text exporters emit an inline marker and collect the note into a trailing notes section.</summary>
@@ -184,6 +188,7 @@ sealed class Run
         PositionalTab = source.PositionalTab;
         Symbol = source.Symbol;
         RubyText = source.RubyText;
+        FormControl = source.FormControl;
         FootnoteReferenceId = source.FootnoteReferenceId;
         EndnoteReferenceId = source.EndnoteReferenceId;
         HyperlinkUrl = source.HyperlinkUrl;
@@ -227,5 +232,12 @@ sealed class Run
         new(this)
         {
             HyperlinkUrl = url
+        };
+
+    /// <summary>A copy of this run showing the value of <paramref name="formControl"/>.</summary>
+    public Run WithFormControl(FormControl formControl) =>
+        new(this)
+        {
+            FormControl = formControl
         };
 }

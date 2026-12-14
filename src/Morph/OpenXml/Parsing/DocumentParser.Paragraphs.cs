@@ -803,6 +803,10 @@ sealed partial class DocumentParser
                     var sdtRunContent = sdtRun.SdtContentRun;
                     if (sdtRunContent != null)
                     {
+                        // A checkbox, drop-down, combo box or date: the runs added from here on show
+                        // its value, and each is told so below.
+                        var controlFrom = runs.Count;
+                        var controlSplit = false;
                         foreach (var sdtChildRun in sdtRunContent.Descendants<OoxmlRun>())
                         {
                             // Page-number fields (Word wraps them in a "Page Numbers" content
@@ -866,7 +870,19 @@ sealed partial class DocumentParser
                                     }
 
                                     result.AddRange(imageElements);
+                                    controlSplit = true;
                                 }
+                            }
+                        }
+
+                        // A drawing that split the paragraph split the control with it, which is left
+                        // as its text.
+                        if (!controlSplit &&
+                            FormControlOf(sdtRun.SdtProperties, string.Concat(runs.Skip(controlFrom).Select(_ => _.Text))) is { } formControl)
+                        {
+                            for (var index = controlFrom; index < runs.Count; index++)
+                            {
+                                runs[index] = runs[index].WithFormControl(formControl);
                             }
                         }
                     }
@@ -1029,11 +1045,18 @@ sealed partial class DocumentParser
                             };
                         }
 
+                        var checkBoxText = checkBoxField.Checked ? "☒" : "☐";
                         runs.Add(
                             new()
                             {
-                                Text = checkBoxField.Checked ? "☒" : "☐",
-                                Properties = checkBoxProperties
+                                Text = checkBoxText,
+                                Properties = checkBoxProperties,
+                                FormControl = new()
+                                {
+                                    Kind = FormControlKind.CheckBox,
+                                    Checked = checkBoxField.Checked,
+                                    Value = checkBoxText
+                                }
                             });
                         break;
                     }

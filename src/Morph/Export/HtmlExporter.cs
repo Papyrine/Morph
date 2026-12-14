@@ -717,6 +717,11 @@ static class HtmlExporter
         // it stands below the table.
         (ParagraphElement Paragraph, bool Below)? tableCaption;
 
+        // The form control the run before wrote (AppendRun), and how many choice lists have been
+        // written, for each its own id.
+        FormControl? writtenFormControl;
+        int formControlLists;
+
         bool imagesLeftOutReported;
 
         // The paragraph siblings either side of the one currently being written, where the caller
@@ -2592,8 +2597,104 @@ static class HtmlExporter
         double PageTop(VerticalAnchor anchor, double offsetPoints) =>
             (anchor == VerticalAnchor.Page ? 0 : pageSettings.MarginTop) + offsetPoints;
 
+        // A date control is written as one only with the date it holds; without, it is its text.
+        static bool CanWrite(FormControl formControl) =>
+            formControl.Kind != FormControlKind.Date || formControl.Date != null;
+
+        // A form control as the disabled element it is (HtmlExportOptions.WriteFormControls).
+        void AppendFormControl(FormControl formControl)
+        {
+            var label = formControl.Title is { Length: > 0 } title ? $" aria-label=\"{EncodeAttribute(title)}\"" : "";
+            switch (formControl.Kind)
+            {
+                case FormControlKind.CheckBox:
+                    builder.Append("<input type=\"checkbox\" disabled");
+                    if (formControl.Checked)
+                    {
+                        builder.Append(" checked");
+                    }
+
+                    builder.Append(label).Append('>');
+                    break;
+                case FormControlKind.DropDown:
+                    builder.Append("<select disabled").Append(label).Append('>');
+                    // What is shown that is no item — Word's "Choose an item." — stands first, chosen.
+                    if (!formControl.Items.Contains(formControl.Value))
+                    {
+                        builder.Append("<option selected>").Append(EncodeText(formControl.Value)).Append("</option>");
+                    }
+
+                    foreach (var item in formControl.Items)
+                    {
+                        builder.Append(item == formControl.Value ? "<option selected>" : "<option>").Append(EncodeText(item)).Append("</option>");
+                    }
+
+                    builder.Append("</select>");
+                    break;
+                case FormControlKind.ComboBox:
+                    var listId = $"morph-choices-{++formControlLists}";
+                    builder.Append("<input type=\"text\" disabled value=\"").Append(EncodeAttribute(formControl.Value))
+                        .Append("\" list=\"").Append(listId).Append('"').Append(label).Append('>')
+                        .Append("<datalist id=\"").Append(listId).Append("\">");
+                    foreach (var item in formControl.Items)
+                    {
+                        builder.Append("<option value=\"").Append(EncodeAttribute(item)).Append("\"></option>");
+                    }
+
+                    builder.Append("</datalist>");
+                    break;
+                case FormControlKind.Date:
+                    builder.Append("<input type=\"date\" disabled value=\"")
+                        .Append(formControl.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                        .Append('"').Append(label).Append('>');
+                    break;
+            }
+        }
+
+        // An empty checkbox, drop-down, combo box or date control, as the form control it is.
+        static FormControl? FormControlOf(ContentControlElement contentControl) =>
+            contentControl.ControlType switch
+            {
+                ContentControlType.CheckBox => new()
+                {
+                    Kind = FormControlKind.CheckBox,
+                    Checked = contentControl.Checked == true,
+                    Title = contentControl.Title
+                },
+                ContentControlType.DropDownList => new()
+                {
+                    Kind = FormControlKind.DropDown,
+                    Items = contentControl.ListItems ?? [],
+                    Value = contentControl.Content,
+                    Title = contentControl.Title
+                },
+                ContentControlType.ComboBox => new()
+                {
+                    Kind = FormControlKind.ComboBox,
+                    Items = contentControl.ListItems ?? [],
+                    Value = contentControl.Content,
+                    Title = contentControl.Title
+                },
+                ContentControlType.Date when contentControl.DateValue != null => new()
+                {
+                    Kind = FormControlKind.Date,
+                    Date = contentControl.DateValue,
+                    Title = contentControl.Title
+                },
+                _ => null
+            };
+
         void WriteContentControl(ContentControlElement contentControl, int depth)
         {
+            if (options.WriteFormControls &&
+                FormControlOf(contentControl) is { } formControl)
+            {
+                Indent(depth).Append("<p>");
+                AppendFormControl(formControl);
+                builder.Append("</p>\n");
+                return;
+            }
+
             if (contentControl.Runs is {Count: > 0} runs)
             {
                 Indent(depth).Append("<p>");
@@ -4186,7 +4287,7 @@ static class HtmlExporter
         {
             TakeAnchors(sourceRuns);
             WritePendingAnchors();
-            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns, keepLanguages: true);
+            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns, keepLanguages: true, keepFormControls: options.WriteFormControls);
             var index = 0;
             Comment? open = null;
             while (index < runs.Count)
@@ -4425,6 +4526,21 @@ static class HtmlExporter
 
         void AppendRun(Run run, TextContext context)
         {
+            // A form control's runs are its value: the first writes the control, the rest nothing.
+            if (options.WriteFormControls &&
+                run.FormControl is { } formControl &&
+                CanWrite(formControl))
+            {
+                if (!ReferenceEquals(formControl, writtenFormControl))
+                {
+                    AppendFormControl(formControl);
+                    writtenFormControl = formControl;
+                }
+
+                return;
+            }
+
+            writtenFormControl = null;
             if (run.InlineFraction is { } fraction)
             {
                 AppendFraction(fraction);

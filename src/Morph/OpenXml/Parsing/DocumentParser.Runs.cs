@@ -252,6 +252,68 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
+    /// The form control an inline content control is, for the runs that show its value, or null for
+    /// one that is not a checkbox, drop-down, combo box or date.
+    /// </summary>
+    static FormControl? FormControlOf(SdtProperties? properties, string value)
+    {
+        if (properties == null)
+        {
+            return null;
+        }
+
+        var title = properties.GetFirstChild<SdtAlias>()?.Val?.Value;
+        if (properties.Descendants().FirstOrDefault(_ => _.LocalName == "checkbox") is { } checkBox)
+        {
+            return new()
+            {
+                Kind = FormControlKind.CheckBox,
+                Checked = checkBox.Descendants().FirstOrDefault(_ => _.LocalName == "checked")?.AttributeValue("val") is "1" or "true",
+                Value = value,
+                Title = title
+            };
+        }
+
+        static List<string> Items(OpenXmlElement? list) =>
+            list?.Elements<ListItem>().Select(_ => _.DisplayText?.Value ?? _.Value?.Value ?? "").ToList() ?? [];
+
+        if (properties.GetFirstChild<SdtContentDropDownList>() is { } dropDown)
+        {
+            return new()
+            {
+                Kind = FormControlKind.DropDown,
+                Items = Items(dropDown),
+                Value = value,
+                Title = title
+            };
+        }
+
+        if (properties.GetFirstChild<SdtContentComboBox>() is { } comboBox)
+        {
+            return new()
+            {
+                Kind = FormControlKind.ComboBox,
+                Items = Items(comboBox),
+                Value = value,
+                Title = title
+            };
+        }
+
+        if (properties.GetFirstChild<SdtContentDate>() is { } date)
+        {
+            return new()
+            {
+                Kind = FormControlKind.Date,
+                Date = date.FullDate?.Value,
+                Value = value,
+                Title = title
+            };
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Parses a content control (SdtRun) to extract form control information.
     /// </summary>
     ContentControlElement? ParseSdtRun(SdtRun sdtRun, MainDocumentPart mainPart, string? paragraphStyleId = null)

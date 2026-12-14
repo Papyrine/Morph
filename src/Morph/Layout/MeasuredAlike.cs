@@ -71,7 +71,8 @@ static class MeasuredAlike
     };
 
     /// <summary>
-    /// The properties left out: where the text came from, what is worked out from the rest, and what
+    /// The properties left out: where the text came from, what is worked out from the rest, what the
+    /// HTML export alone makes of a form control (its runs carry the text layout draws), and what
     /// describes a picture, which no run compared here has.
     /// </summary>
     public static IReadOnlySet<string> Ignored { get; } = new HashSet<string>
@@ -79,6 +80,7 @@ static class MeasuredAlike
         "ParagraphElement.Source",
         "ParagraphElement.Parsed",
         "Run.Source",
+        "Run.FormControl",
         "Run.InlineImageWidthPoints",
         "Run.InlineImageHeightPoints",
         "Run.InlineImageContentType",

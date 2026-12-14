@@ -493,9 +493,10 @@ static class DocumentExportHelpers
     /// and carry payload beyond <see cref="Run.Text"/>, which the merged run does not keep: a
     /// fraction or a chart beside text of the same formatting was lost whole. With
     /// <paramref name="keepLanguages"/> (HTML, which writes each run's <c>lang</c>), runs in
-    /// different languages stay apart too.
+    /// different languages stay apart too; with <paramref name="keepFormControls"/> (HTML writing
+    /// form controls), runs of different controls stay apart, and a merged run keeps its control.
     /// </summary>
-    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs, bool keepLanguages = false)
+    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs, bool keepLanguages = false, bool keepFormControls = false)
     {
         var merged = new List<Run>(runs.Count);
         var index = 0;
@@ -523,7 +524,8 @@ static class DocumentExportHelpers
                     continue;
                 }
 
-                if (!CanMerge(run, next, keepLanguages))
+                if (!CanMerge(run, next, keepLanguages) ||
+                    keepFormControls && !ReferenceEquals(run.FormControl, next.FormControl))
                 {
                     break;
                 }
@@ -544,7 +546,8 @@ static class DocumentExportHelpers
                     {
                         Text = combined.ToString(),
                         Properties = run.Properties,
-                        HyperlinkUrl = run.HyperlinkUrl
+                        HyperlinkUrl = run.HyperlinkUrl,
+                        FormControl = keepFormControls ? run.FormControl : null
                     });
             }
         }

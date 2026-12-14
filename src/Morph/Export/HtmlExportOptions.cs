@@ -35,6 +35,16 @@ public sealed record HtmlExportOptions : ExportOptions
     public bool WriteCustomProperties { get; init; }
 
     /// <summary>
+    /// When true, a checkbox, drop-down, combo box or date content control, and a legacy checkbox form
+    /// field, is written as a disabled form element (<c>&lt;input type="checkbox"&gt;</c>,
+    /// <c>&lt;select&gt;</c>, <c>&lt;input&gt;</c> with a <c>&lt;datalist&gt;</c>,
+    /// <c>&lt;input type="date"&gt;</c>), which a screen reader announces as the control it is. Off by
+    /// default: each is then the text Word prints for it (☒, the chosen item, the date as shown),
+    /// which looks like Word's page where a browser's own controls do not.
+    /// </summary>
+    public bool WriteFormControls { get; init; }
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).
