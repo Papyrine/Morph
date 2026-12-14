@@ -17,7 +17,10 @@ static class MarkdownExporter
     public static string Export(ParsedDocument document, MarkdownExportOptions? options = null)
     {
         options?.Cancellation.ThrowIfCancellationRequested();
-        var writer = new MarkdownWriter(options ?? new(), document.Footnotes, document.Endnotes, document.PageFieldsPreEvaluated, document.Comments);
+        var writer = new MarkdownWriter(options ?? new(), document.Footnotes, document.Endnotes, document.PageFieldsPreEvaluated, document.Comments)
+        {
+            MonospaceBody = DocumentExportHelpers.IsMonospace(HtmlExporter.DominantFont(document.Elements))
+        };
         writer.WriteElements(document.Elements);
         writer.WriteNoteDefinitions();
         writer.WriteCommentDefinitions();
@@ -44,6 +47,9 @@ static class MarkdownExporter
             : [];
 
         List<Comment> commentsWritten = [];
+
+        // Whether the document's body is set in a fixed-width face (DocumentExportHelpers.IsCodeParagraph).
+        public bool MonospaceBody { get; init; }
 
         public string Finish()
         {
@@ -83,6 +89,24 @@ static class MarkdownExporter
                     continue;
                 }
 
+                if (DocumentExportHelpers.IsCodeParagraph(element, MonospaceBody))
+                {
+                    var lines = new List<ParagraphElement>();
+                    while (index < elements.Count &&
+                           DocumentExportHelpers.IsCodeParagraph(elements[index], MonospaceBody))
+                    {
+                        lines.Add((ParagraphElement) elements[index]);
+                        index++;
+                    }
+
+                    index--;
+                    if (DocumentExportHelpers.IsCodeBlock(lines))
+                    {
+                        WriteCodeBlock(lines);
+                        continue;
+                    }
+                }
+
                 if (element is ParagraphElement { } quoteParagraph &&
                     DocumentExportHelpers.IsQuote(quoteParagraph.Properties))
                 {
@@ -102,6 +126,23 @@ static class MarkdownExporter
 
                 WriteBlock(element);
             }
+        }
+
+        // Lines of code in a row are one fenced block, its text as typed. The fence is longer than
+        // any run of backticks inside it, so the code cannot close it.
+        void WriteCodeBlock(IReadOnlyList<ParagraphElement> lines)
+        {
+            var text = string.Join('\n', lines.Select(_ => string.Concat(_.Runs.Select(run => run.IsTab ? "\t" : run.Text))));
+            var longest = 0;
+            var current = 0;
+            foreach (var ch in text)
+            {
+                current = ch == '`' ? current + 1 : 0;
+                longest = Math.Max(longest, current);
+            }
+
+            var fence = new string('`', Math.Max(3, longest + 1));
+            builder.Append(fence).Append('\n').Append(text).Append('\n').Append(fence).Append("\n\n");
         }
 
         void WriteBlock(DocumentElement element)

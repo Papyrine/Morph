@@ -136,6 +136,85 @@ static class DocumentExportHelpers
     /// paragraphs the exporters gather into a block quote. Custom template quote styles
     /// (e.g. "Quotecentred") are deliberately not matched.
     /// </summary>
+    // The fixed-width faces code is set in. Word has no notion of code, so a paragraph is taken as
+    // code from its style or from being set wholly in one of these.
+    static readonly HashSet<string> monospaceFaces = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Andale Mono", "Cascadia Code", "Cascadia Mono", "Consolas", "Courier", "Courier New",
+        "DejaVu Sans Mono", "Fira Code", "Fira Mono", "IBM Plex Mono", "Inconsolata", "JetBrains Mono",
+        "Liberation Mono", "Lucida Console", "Lucida Sans Typewriter", "Menlo", "Monaco", "Noto Sans Mono",
+        "Roboto Mono", "SF Mono", "Source Code Pro", "Ubuntu Mono"
+    };
+
+    public static bool IsMonospace(string? face) =>
+        face != null && monospaceFaces.Contains(face);
+
+    /// <summary>
+    /// Whether a paragraph is a line of code: in Word's Code or HTML Preformatted style (or a
+    /// <c>CodeLang_</c> style), or holding text set wholly in a fixed-width face, in a document
+    /// whose body is not itself set in one (a letter typed in Courier is prose). A paragraph with
+    /// anything but text in it — a picture, a note, a link, a field — is not.
+    /// </summary>
+    public static bool IsCodeParagraph(DocumentElement element, bool monospaceBody)
+    {
+        if (element is not ParagraphElement paragraph ||
+            IsListItem(paragraph) ||
+            IsQuote(paragraph.Properties) ||
+            TryGetHeadingLevel(paragraph.Properties) != null)
+        {
+            return false;
+        }
+
+        var hasText = false;
+        foreach (var run in paragraph.Runs)
+        {
+            if (run.InlineImageData != null ||
+                run.InlineShapeGroup != null ||
+                run.InlineChart != null ||
+                run.InlineFraction != null ||
+                run.InlineMetafile != null ||
+                run.FootnoteReferenceId != null ||
+                run.EndnoteReferenceId != null ||
+                run.HyperlinkUrl != null ||
+                run.PositionalTab != null ||
+                run.Symbol != null ||
+                run.PageField != PageFieldKind.None)
+            {
+                return false;
+            }
+
+            hasText |= run.Text.Trim().Length > 0;
+        }
+
+        if (!hasText)
+        {
+            return false;
+        }
+
+        if (IsCodeStyle(paragraph.Properties))
+        {
+            return true;
+        }
+
+        return !monospaceBody &&
+               paragraph.Runs.Where(_ => _.Text.Trim().Length > 0).All(_ => IsMonospace(_.Properties.FontFamily));
+    }
+
+    /// <summary>Whether a paragraph is in Word's Code or HTML Preformatted style, or a <c>CodeLang_</c> one.</summary>
+    public static bool IsCodeStyle(ParagraphProperties properties) =>
+        (properties.ResolvedStyleId ?? properties.StyleId) is { } styleId &&
+        (styleId.Equals("Code", StringComparison.OrdinalIgnoreCase) ||
+         styleId.Equals("HTMLPreformatted", StringComparison.OrdinalIgnoreCase) ||
+         styleId.StartsWith("CodeLang_", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether lines that each pass <see cref="IsCodeParagraph"/> make a code block. A single
+    /// fixed-width line is a code block only in a code style: alone, it is as often a face shown
+    /// off in a font sample or a typewriter heading.
+    /// </summary>
+    public static bool IsCodeBlock(IReadOnlyList<ParagraphElement> lines) =>
+        lines.Count > 1 || IsCodeStyle(lines[0].Properties);
+
     public static bool IsQuote(ParagraphProperties properties)
     {
         if (properties.StyleId is not {Length: > 0} styleId)

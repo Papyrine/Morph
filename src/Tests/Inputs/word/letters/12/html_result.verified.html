@@ -7,6 +7,10 @@
 <style>
 body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
+/* A code block's runs carry the face Word set them in; the block keeps a paragraph's margin
+   and wraps as one does, rather than the browser's monospace and 1em margins. */
+pre.code { margin: 0 0 8pt; font: inherit; white-space: pre-wrap; }
+pre.code code { font: inherit; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
    forced italic onto every h4/h6 whose style is upright — of the 12 corpus scenarios using

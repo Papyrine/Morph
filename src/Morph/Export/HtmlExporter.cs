@@ -30,6 +30,10 @@ static class HtmlExporter
     const string defaultStylesheet = """
                                      body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
                                      p { margin: 0 0 8pt; }
+                                     /* A code block's runs carry the face Word set them in; the block keeps a paragraph's margin
+                                        and wraps as one does, rather than the browser's monospace and 1em margins. */
+                                     pre.code { margin: 0 0 8pt; font: inherit; white-space: pre-wrap; }
+                                     pre.code code { font: inherit; }
                                      /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
                                         an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
                                         forced italic onto every h4/h6 whose style is upright — of the 12 corpus scenarios using
@@ -390,7 +394,7 @@ static class HtmlExporter
     /// The most-used run font in the document, weighted by text length so a long body in one font
     /// wins over a few short headings in another. Returns null for a document with no text runs.
     /// </summary>
-    static string? DominantFont(IReadOnlyList<DocumentElement> elements)
+    internal static string? DominantFont(IReadOnlyList<DocumentElement> elements)
     {
         var weights = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         AccumulateFontWeights(elements, weights);
@@ -666,6 +670,10 @@ static class HtmlExporter
         List<ImageRecolor> recolorFilters = [];
         HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
         int shapeIndex;
+
+        // Whether the document's body is itself set in a fixed-width face, where a fixed-width
+        // paragraph says nothing about being code (DocumentExportHelpers.IsCodeParagraph).
+        bool monospaceBody => DocumentExportHelpers.IsMonospace(bodyFont);
 
         // The export's resource limits (HtmlExportOptions.MaxTableNesting, MaxOutputCharacters): how
         // deep the table being written is nested, and whether the output has already run over, so
@@ -1207,6 +1215,25 @@ static class HtmlExporter
                     index--;
                     WriteList(DocumentExportHelpers.BuildListForest(SpacedItems(items)), depth);
                     continue;
+                }
+
+                if (DocumentExportHelpers.IsCodeParagraph(element, monospaceBody))
+                {
+                    var lines = new List<ParagraphElement>();
+                    while (index < end &&
+                           !offPaper.Contains(elements[index]) &&
+                           DocumentExportHelpers.IsCodeParagraph(elements[index], monospaceBody))
+                    {
+                        lines.Add((ParagraphElement) elements[index]);
+                        index++;
+                    }
+
+                    index--;
+                    if (DocumentExportHelpers.IsCodeBlock(lines))
+                    {
+                        WriteCodeBlock(lines, depth);
+                        continue;
+                    }
                 }
 
                 if (element is ParagraphElement quoteParagraph &&
@@ -2052,6 +2079,31 @@ static class HtmlExporter
         // children. The blockquote is the semantic stand-in for the Quote style's visual indent, so
         // the paragraph-level style (its indent / spacing) is dropped; run formatting — the style's
         // italic in particular — still flows through AppendInline.
+        // Lines of code (DocumentExportHelpers.IsCodeParagraph) in a row are one <pre><code>, a line
+        // to each paragraph. The block takes the first line's paragraph look and the last line's
+        // space after, and each run keeps its own face and colours, so it reads as Word set it.
+        void WriteCodeBlock(IReadOnlyList<ParagraphElement> lines, int depth)
+        {
+            var properties = lines[0].Properties with
+            {
+                SpacingAfterPoints = lines[^1].Properties.SpacingAfterPoints
+            };
+            Indent(depth).Append("<pre class=\"code\"");
+            AppendParagraphStyle(properties);
+            builder.Append("><code>");
+            for (var index = 0; index < lines.Count; index++)
+            {
+                if (index > 0)
+                {
+                    builder.Append('\n');
+                }
+
+                AppendInline(lines[index].Runs);
+            }
+
+            builder.Append("</code></pre>\n");
+        }
+
         void WriteBlockQuote(IReadOnlyList<ParagraphElement> paragraphs, int depth)
         {
             var visible = paragraphs.Where(_ => !IsBlankForHtml(_)).ToList();
