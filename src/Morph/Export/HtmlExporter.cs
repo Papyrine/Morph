@@ -422,9 +422,10 @@ static class HtmlExporter
                 : $"{dropped} of the document's header and footer variants (first page, even page) are not exported: one header and one footer stand for the whole document."));
         }
 
-        if (document.Features.HasMath)
+        if (document.Features.HasMath &&
+            !options.WriteMathMl)
         {
-            warn(new(WarningKind.UnsupportedElement, "Equations are written as text, with only fractions stacked; no MathML is produced."));
+            warn(new(WarningKind.UnsupportedElement, "Equations are written as text, with only fractions stacked; no MathML is produced (HtmlExportOptions.WriteMathMl)."));
         }
 
         if (document.PageSettings.LineNumbers != null ||
@@ -786,6 +787,9 @@ static class HtmlExporter
         // The form control the run before wrote (AppendRun), and how many choice lists have been
         // written, for each its own id.
         FormControl? writtenFormControl;
+
+        // The equation the run before wrote (AppendRunContent).
+        MathEquation? writtenEquation;
         int formControlLists;
 
         // A regenerated table of contents (GatherContents): its entries, the ids it gave the body's
@@ -4509,7 +4513,7 @@ static class HtmlExporter
         {
             TakeAnchors(sourceRuns);
             WritePendingAnchors();
-            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns, keepLanguages: true, keepFormControls: options.WriteFormControls);
+            var runs = DocumentExportHelpers.CoalesceRuns(sourceRuns, keepLanguages: true, keepFormControls: options.WriteFormControls, keepMath: options.WriteMathMl);
             var index = 0;
             Comment? open = null;
             while (index < runs.Count)
@@ -4779,6 +4783,21 @@ static class HtmlExporter
 
         void AppendRunContent(Run run, TextContext context)
         {
+            // An equation's runs are its linear text: the first writes its MathML, the rest nothing.
+            if (options.WriteMathMl &&
+                run.Math is { } equation)
+            {
+                if (!ReferenceEquals(equation, writtenEquation))
+                {
+                    builder.Append(equation.MathMl);
+                    writtenEquation = equation;
+                }
+
+                return;
+            }
+
+            writtenEquation = null;
+
             // A form control's runs are its value: the first writes the control, the rest nothing.
             if (options.WriteFormControls &&
                 run.FormControl is { } formControl &&

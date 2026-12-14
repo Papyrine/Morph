@@ -11,7 +11,8 @@ public class HtmlOptInCorpusTests
         SectionHeadersAndFooters = true,
         WriteCustomProperties = true,
         PageFields = HtmlPageFields.Cached,
-        TrackedChanges = HtmlTrackedChanges.Markup
+        TrackedChanges = HtmlTrackedChanges.Markup,
+        WriteMathMl = true
     };
 
     [Test]

@@ -528,9 +528,10 @@ static class DocumentExportHelpers
     /// fraction or a chart beside text of the same formatting was lost whole. With
     /// <paramref name="keepLanguages"/> (HTML, which writes each run's <c>lang</c>), runs in
     /// different languages stay apart too; with <paramref name="keepFormControls"/> (HTML writing
-    /// form controls), runs of different controls stay apart, and a merged run keeps its control.
+    /// form controls), runs of different controls stay apart, and a merged run keeps its control; and
+    /// likewise equations with <paramref name="keepMath"/> (HTML writing MathML).
     /// </summary>
-    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs, bool keepLanguages = false, bool keepFormControls = false)
+    public static List<Run> CoalesceRuns(IReadOnlyList<Run> runs, bool keepLanguages = false, bool keepFormControls = false, bool keepMath = false)
     {
         var merged = new List<Run>(runs.Count);
         var index = 0;
@@ -559,7 +560,8 @@ static class DocumentExportHelpers
                 }
 
                 if (!CanMerge(run, next, keepLanguages) ||
-                    keepFormControls && !ReferenceEquals(run.FormControl, next.FormControl))
+                    keepFormControls && !ReferenceEquals(run.FormControl, next.FormControl) ||
+                    keepMath && !ReferenceEquals(run.Math, next.Math))
                 {
                     break;
                 }
@@ -581,7 +583,8 @@ static class DocumentExportHelpers
                         Text = combined.ToString(),
                         Properties = run.Properties,
                         HyperlinkUrl = run.HyperlinkUrl,
-                        FormControl = keepFormControls ? run.FormControl : null
+                        FormControl = keepFormControls ? run.FormControl : null,
+                        Math = keepMath ? run.Math : null
                     });
             }
         }

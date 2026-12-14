@@ -4,7 +4,24 @@
 /// </summary>
 static class MathParser
 {
+    // Each run the equation adds also holds its MathML (Run.Math), one instance for them all.
     public static void AppendMathText(List<Run> runs, OpenXmlElement mathElement)
+    {
+        var start = runs.Count;
+        AppendLinearText(runs, mathElement);
+        if (runs.Count == start)
+        {
+            return;
+        }
+
+        var equation = new MathEquation(OmmlToMathMl.Convert(mathElement, display: mathElement.LocalName == "oMathPara"));
+        for (var index = start; index < runs.Count; index++)
+        {
+            runs[index] = runs[index].WithMath(equation);
+        }
+    }
+
+    static void AppendLinearText(List<Run> runs, OpenXmlElement mathElement)
     {
         // Math text inherits the surrounding run's font size when available so equations don't
         // collapse to the 11pt default, but sets in Cambria — Word's math face is Cambria Math

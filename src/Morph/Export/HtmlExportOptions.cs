@@ -76,6 +76,13 @@ public sealed record HtmlExportOptions : ExportOptions
     public HtmlTrackedChanges TrackedChanges { get; init; } = HtmlTrackedChanges.Printed;
 
     /// <summary>
+    /// When true, an equation is written as MathML (<c>&lt;math&gt;</c>), which a browser lays out as
+    /// mathematics and a screen reader reads as it. Off by default: an equation is then the linear text
+    /// Word's own linear format reads, with only fractions stacked.
+    /// </summary>
+    public bool WriteMathMl { get; init; }
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).
