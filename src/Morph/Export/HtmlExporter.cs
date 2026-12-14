@@ -670,13 +670,13 @@ static class HtmlExporter
         ParagraphProperties? borderGroupPrevious;
         ParagraphProperties? borderGroupNext;
 
-        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements)> footnoteBodies = footnotes
+        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements, bool CustomMark)> footnoteBodies = footnotes
             .GroupBy(_ => _.Id)
-            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements));
+            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements, _.First().CustomMark));
 
-        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements)> endnoteBodies = endnotes
+        Dictionary<string, (string Text, IReadOnlyList<DocumentElement> Elements, bool CustomMark)> endnoteBodies = endnotes
             .GroupBy(_ => _.Id)
-            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements));
+            .ToDictionary(_ => _.Key, _ => (_.First().Text, _.First().Elements, _.First().CustomMark));
 
         // The notes cited, each kind in its own sequence (fn-1, fn-2 ... and en-1, en-2 ...), in
         // first-citation order, with the mark Word shows for each.
@@ -2082,10 +2082,21 @@ static class HtmlExporter
 
             var cited = endnote ? citedEndnotes : citedFootnotes;
             var number = cited.Count + 1;
-            var mark = run.Text is {Length: > 0} text ? text : number.ToString(CultureInfo.InvariantCulture);
+            // A note cited with the author's own mark (w:customMarkFollows) shows no number: the text
+            // after the reference is its mark, and the link only anchors the note's back-link.
+            var mark = body.CustomMark
+                ? ""
+                : run.Text is {Length: > 0} text
+                    ? text
+                    : number.ToString(CultureInfo.InvariantCulture);
             var note = new CitedNote(number, mark, body.Text, body.Elements);
             citedNotes[key] = note;
             cited.Add(note);
+            if (body.CustomMark)
+            {
+                return $"<a class=\"{cssClass}\" href=\"#{prefix}-{number}\" id=\"{prefix}ref-{number}\" aria-label=\"Note\"></a>";
+            }
+
             return $"<sup class=\"{cssClass}\"><a href=\"#{prefix}-{number}\" id=\"{prefix}ref-{number}\">{EncodeText(mark)}</a></sup>";
         }
 
@@ -2117,7 +2128,8 @@ static class HtmlExporter
                 Indent(2).Append($"<li id=\"{prefix}-{note.Number}\">\n");
                 if (note.Elements.Count == 0)
                 {
-                    Indent(3).Append($"<p><sup>{EncodeText(note.Mark)}</sup> {EncodeText(note.Text)} {backLink}</p>\n");
+                    var shownMark = note.Mark.Length > 0 ? $"<sup>{EncodeText(note.Mark)}</sup> " : "";
+                    Indent(3).Append($"<p>{shownMark}{EncodeText(note.Text)} {backLink}</p>\n");
                 }
                 else
                 {

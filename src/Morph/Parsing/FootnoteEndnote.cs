@@ -14,6 +14,12 @@ sealed record Footnote
     /// citation number — what the layout engine stacks in the page-bottom footnote area.
     /// </summary>
     public IReadOnlyList<DocumentElement> Elements { get; init; } = [];
+
+    /// <summary>
+    /// The note is cited with a mark of the author's own (<c>w:customMarkFollows</c>): the text after
+    /// its reference is the mark, and the note takes no number.
+    /// </summary>
+    public bool CustomMark { get; init; }
 }
 
 /// <summary>
@@ -32,4 +38,10 @@ sealed record Endnote
     /// citation number — what the layout engine flows after the document body.
     /// </summary>
     public IReadOnlyList<DocumentElement> Elements { get; init; } = [];
+
+    /// <summary>
+    /// The note is cited with a mark of the author's own (<c>w:customMarkFollows</c>): the text after
+    /// its reference is the mark, and the note takes no number.
+    /// </summary>
+    public bool CustomMark { get; init; }
 }

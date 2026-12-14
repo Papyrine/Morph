@@ -804,6 +804,19 @@ sealed partial class DocumentParser
                 // body lives in footnotes.xml / endnotes.xml (ExtractFootnotes / ExtractEndnotes);
                 // here we only record the citation position as an empty marker run so the text
                 // exporters can emit a reference and a trailing notes section.
+                case FootnoteReference {Id.Value: var footnoteId, CustomMarkFollows.Value: true}:
+                    FlushText();
+                    customMarkFootnotes.Add(footnoteId.ToString());
+                    result.Add(
+                        new()
+                        {
+                            Text = "",
+                            Properties = GetProperties(),
+                            HyperlinkUrl = hyperlinkUrl,
+                            FootnoteReferenceId = footnoteId.ToString(),
+                            Source = SourceAt(position, atomic: true)
+                        });
+                    break;
                 case FootnoteReference {Id.Value: var footnoteId}:
                     FlushText();
                     var footnoteKey = footnoteId.ToString();
@@ -827,6 +840,19 @@ sealed partial class DocumentParser
                             },
                             HyperlinkUrl = hyperlinkUrl,
                             FootnoteReferenceId = footnoteKey,
+                            Source = SourceAt(position, atomic: true)
+                        });
+                    break;
+                case EndnoteReference {Id.Value: var endnoteId, CustomMarkFollows.Value: true}:
+                    FlushText();
+                    customMarkEndnotes.Add(endnoteId.ToString());
+                    result.Add(
+                        new()
+                        {
+                            Text = "",
+                            Properties = GetProperties(),
+                            HyperlinkUrl = hyperlinkUrl,
+                            EndnoteReferenceId = endnoteId.ToString(),
                             Source = SourceAt(position, atomic: true)
                         });
                     break;

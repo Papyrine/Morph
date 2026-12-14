@@ -139,6 +139,12 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
     readonly Dictionary<string, int> endnoteCitationNumbers = [];
 
+    // The notes cited with a mark of the author's own (w:customMarkFollows): the text after the
+    // reference is the mark, so the reference draws no number and takes none from the sequence.
+    readonly HashSet<string> customMarkFootnotes = [];
+
+    readonly HashSet<string> customMarkEndnotes = [];
+
     // The notes cited so far in the current numbering run: the whole document, or the section when its
     // w:footnotePr / w:endnotePr restarts each section (ParseSectionBreak resets them).
     int footnotesInSection;

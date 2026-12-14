@@ -185,7 +185,8 @@ sealed partial class DocumentParser
             {
                 Id = id,
                 Text = text,
-                Elements = elements
+                Elements = elements,
+                CustomMark = customMarkFootnotes.Contains(id)
             });
 
     (IReadOnlyList<Endnote> Notes, ParagraphElement? Separator, ParagraphElement? Continuation) ExtractEndnotes(MainDocumentPart mainPart) =>
@@ -198,6 +199,7 @@ sealed partial class DocumentParser
             {
                 Id = id,
                 Text = text,
+                CustomMark = customMarkEndnotes.Contains(id),
                 Elements = elements
             });
 
