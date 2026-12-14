@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -36,34 +36,34 @@ footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding:
 </style>
 </head>
 <body style="font-family: Aptos, sans-serif; max-width: 468pt; padding: 72pt">
-<p style="line-height: 1.16"><span style="font-size: 12pt;">Deeply nested list with 5 levels:</span></p>
+<p style="line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">Deeply nested list with 5 levels:</span></p>
 <ul style="list-style-type: disc">
-  <li style="font-size: 12pt; margin-bottom: 8pt">Level 1 - Item A
+  <li style="font-size: 12pt; margin-bottom: 8pt"><span style="font-kerning: normal;">Level 1 - Item A</span>
     <ul style="list-style-type: circle">
-      <li style="margin-bottom: 8pt">Level 2 - Item A.1
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 2 - Item A.1</span>
         <ul style="list-style-type: '■ '">
-          <li style="margin-bottom: 8pt">Level 3 - Item A.1.a
+          <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 3 - Item A.1.a</span>
             <ul style="list-style-type: '▪ '">
-              <li style="margin-bottom: 8pt">Level 4 - Item A.1.a.i
+              <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 4 - Item A.1.a.i</span>
                 <ul style="list-style-type: '▸ '">
-                  <li style="margin-bottom: 8pt">Level 5 - Item A.1.a.i.α</li>
-                  <li style="margin-bottom: 8pt">Level 5 - Item A.1.a.i.β</li>
+                  <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 5 - Item A.1.a.i.α</span></li>
+                  <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 5 - Item A.1.a.i.β</span></li>
                 </ul>
               </li>
-              <li style="margin-bottom: 8pt">Level 4 - Item A.1.a.ii</li>
+              <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 4 - Item A.1.a.ii</span></li>
             </ul>
           </li>
-          <li style="margin-bottom: 8pt">Level 3 - Item A.1.b</li>
+          <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 3 - Item A.1.b</span></li>
         </ul>
       </li>
-      <li style="margin-bottom: 8pt">Level 2 - Item A.2</li>
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 2 - Item A.2</span></li>
     </ul>
   </li>
-  <li style="font-size: 12pt; margin-bottom: 8pt">Level 1 - Item B
+  <li style="font-size: 12pt; margin-bottom: 8pt"><span style="font-kerning: normal;">Level 1 - Item B</span>
     <ul style="list-style-type: circle">
-      <li style="margin-bottom: 8pt">Level 2 - Item B.1
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 2 - Item B.1</span>
         <ul style="list-style-type: '■ '">
-          <li style="margin-bottom: 8pt">Level 3 - Item B.1.a</li>
+          <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Level 3 - Item B.1.a</span></li>
         </ul>
       </li>
     </ul>

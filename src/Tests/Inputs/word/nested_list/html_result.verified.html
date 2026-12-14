@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -36,19 +36,19 @@ footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding:
 </style>
 </head>
 <body style="font-family: Aptos, sans-serif; max-width: 468pt; padding: 72pt">
-<p style="line-height: 1.16"><span style="font-size: 12pt;">Nested list:</span></p>
+<p style="line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">Nested list:</span></p>
 <ul style="list-style-type: disc">
-  <li style="font-size: 12pt; margin-bottom: 8pt">Main item 1
+  <li style="font-size: 12pt; margin-bottom: 8pt"><span style="font-kerning: normal;">Main item 1</span>
     <ul style="list-style-type: circle">
-      <li style="margin-bottom: 8pt">Sub-item 1.1</li>
-      <li style="margin-bottom: 8pt">Sub-item 1.2</li>
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Sub-item 1.1</span></li>
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Sub-item 1.2</span></li>
     </ul>
   </li>
-  <li style="font-size: 12pt; margin-bottom: 8pt">Main item 2
+  <li style="font-size: 12pt; margin-bottom: 8pt"><span style="font-kerning: normal;">Main item 2</span>
     <ul style="list-style-type: circle">
-      <li style="margin-bottom: 8pt">Sub-item 2.1
+      <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Sub-item 2.1</span>
         <ul style="list-style-type: '■ '">
-          <li style="margin-bottom: 8pt">Sub-sub-item 2.1.1</li>
+          <li style="margin-bottom: 8pt"><span style="font-kerning: normal;">Sub-sub-item 2.1.1</span></li>
         </ul>
       </li>
     </ul>

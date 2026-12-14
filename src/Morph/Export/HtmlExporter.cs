@@ -28,7 +28,7 @@ static class HtmlExporter
     /// element — keeps the individual elements clean.
     /// </summary>
     const string defaultStylesheet = """
-                                     body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+                                     body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
                                      p { margin: 0 0 8pt; }
                                      /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
                                         an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -2501,6 +2501,13 @@ static class HtmlExporter
 
             AppendIndentStyle(parts, properties);
 
+            // Word hyphenates a paragraph where the document turns automatic hyphenation on and the
+            // paragraph does not suppress it; the browser hyphenates by the page's lang.
+            if (properties.AutoHyphenation != null)
+            {
+                parts.Add("hyphens: auto");
+            }
+
             // Line spacing. Auto → a unitless multiplier (the body default is 1.08); Exactly / AtLeast
             // → a fixed point height (CSS has no "at least", so AtLeast is approximated by the value).
             if (properties.LineSpacingRule == LineSpacingRule.Auto)
@@ -4633,6 +4640,10 @@ static class HtmlExporter
 
             var hasShift = Math.Abs(properties.BaselineShiftPoints) > 0.01;
             var border = properties.Border is {IsVisible: true} edge ? edge : null;
+
+            // Word kerns a run only where w:kern asks, at that size and above; the stylesheet turns
+            // the browser's own kerning off to match (CanonicalParagraphMeasurer.KerningEnabled).
+            var kerns = CanonicalParagraphMeasurer.KerningEnabled(properties);
             if (color == null &&
                 background == null &&
                 properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null} &&
@@ -4642,12 +4653,18 @@ static class HtmlExporter
                 !hasLetterSpacing &&
                 !hasShift &&
                 border == null &&
+                !kerns &&
                 !TextRelief.Applies(properties))
             {
                 return null;
             }
 
             var style = new StringBuilder();
+            if (kerns)
+            {
+                style.Append("font-kerning: normal; ");
+            }
+
             if (overrideWeight)
             {
                 style.Append($"font-weight: {CssWeight(weight)}; ");

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -36,9 +36,9 @@ footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding:
 </style>
 </head>
 <body style="font-family: Aptos, sans-serif; max-width: 468pt; padding: 72pt">
-<p style="line-height: 12pt"><span style="font-size: 12pt;">Exactly 12pt line spacing. Each line is exactly 12 points tall regardless of font size.</span></p>
-<p style="line-height: 18pt"><span style="font-size: 12pt;">Exactly 18pt line spacing. This has more space between lines.</span></p>
-<p style="line-height: 24pt"><span style="font-size: 12pt;">Exactly 24pt line spacing. Even more space, but text may clip if font is larger.</span></p>
-<p style="line-height: 36pt"><span style="font-size: 12pt;">Exactly 36pt line spacing. Large fixed spacing between lines.</span></p>
+<p style="line-height: 12pt"><span style="font-kerning: normal; font-size: 12pt;">Exactly 12pt line spacing. Each line is exactly 12 points tall regardless of font size.</span></p>
+<p style="line-height: 18pt"><span style="font-kerning: normal; font-size: 12pt;">Exactly 18pt line spacing. This has more space between lines.</span></p>
+<p style="line-height: 24pt"><span style="font-kerning: normal; font-size: 12pt;">Exactly 24pt line spacing. Even more space, but text may clip if font is larger.</span></p>
+<p style="line-height: 36pt"><span style="font-kerning: normal; font-size: 12pt;">Exactly 36pt line spacing. Large fixed spacing between lines.</span></p>
 </body>
 </html>

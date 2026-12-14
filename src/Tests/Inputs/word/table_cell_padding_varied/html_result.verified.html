@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -36,18 +36,18 @@ footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding:
 </style>
 </head>
 <body style="font-family: Aptos, sans-serif; max-width: 468pt; padding: 72pt">
-<p style="line-height: 1.16"><span style="font-size: 12pt;">Table with varied cell padding per cell:</span></p>
+<p style="line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">Table with varied cell padding per cell:</span></p>
 <table style="margin-left: -2.5pt">
   <tbody>
     <tr>
-      <td style="padding: 20pt 2.5pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">Small padding (2.5pt)</span></p></td>
-      <td style="padding: 20pt 10pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">Medium padding (10pt)</span></p></td>
-      <td style="padding: 20pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">Large padding (20pt)</span></p></td>
+      <td style="padding: 20pt 2.5pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">Small padding (2.5pt)</span></p></td>
+      <td style="padding: 20pt 10pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">Medium padding (10pt)</span></p></td>
+      <td style="padding: 20pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">Large padding (20pt)</span></p></td>
     </tr>
     <tr>
-      <td style="padding: 20pt 5pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">More top/bottom</span></p></td>
-      <td style="padding: 20pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">More left/right</span></p></td>
-      <td style="padding: 20pt 0pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-size: 12pt;">No padding</span></p></td>
+      <td style="padding: 20pt 5pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">More top/bottom</span></p></td>
+      <td style="padding: 20pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">More left/right</span></p></td>
+      <td style="padding: 20pt 0pt;border: 3pt solid #000000"><p style="margin: 0pt 0 8pt"><span style="font-kerning: normal; font-size: 12pt;">No padding</span></p></td>
     </tr>
   </tbody>
 </table>

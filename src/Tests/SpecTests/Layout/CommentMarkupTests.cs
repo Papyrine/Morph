@@ -135,7 +135,7 @@ public class CommentMarkupTests
                 ShowComments = true
             });
 
-        await Assert.That(html).Contains("""<mark class="comment" style="background-color: #F8DCDD"><span style="font-size: 12pt;">Some text with a review note attached.</span></mark><sup class="comment-ref"><a href="#comment-1">[R1]</a></sup>""");
+        await Assert.That(html).Contains("""<mark class="comment" style="background-color: #F8DCDD"><span style="font-kerning: normal; font-size: 12pt;">Some text with a review note attached.</span></mark><sup class="comment-ref"><a href="#comment-1">[R1]</a></sup>""");
         await Assert.That(html).Contains("<div id=\"comment-1\" class=\"comment\" data-author=\"Reviewer\"");
         await Assert.That(html).Contains("""<p><strong>Commented [R1]:</strong> Looks good to me.</p>""");
         await Assert.That(DocumentConverter.ConvertToHtml(Input("01"))).DoesNotContain("Looks good");

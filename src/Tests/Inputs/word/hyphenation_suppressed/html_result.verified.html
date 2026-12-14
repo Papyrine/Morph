@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; }
+body { font-family: Calibri, sans-serif; font-size: 11pt; line-height: 1.08; margin: 0; color: #000; font-kerning: none; }
 p { margin: 0 0 8pt; }
 /* Sizes only. Word's BUILT-IN Heading 4/6 are italic, but the document's own style decides:
    an italic one reaches us as italic runs, which emit <em>. Asserting it here instead
@@ -36,8 +36,8 @@ footer.doc-footer { border-top: 0.75pt solid #a0a0a0; margin: 12pt 0 0; padding:
 </style>
 </head>
 <body style="font-family: Aptos, sans-serif; max-width: 288pt; padding: 72pt">
-<p style="line-height: 1.16"><span style="font-size: 12pt;">This paragraph allows automatic hyphenation. Long words like internationalization may be hyphenated.</span></p>
-<p style="line-height: 1.16"><span style="font-size: 12pt;">This paragraph has hyphenation suppressed. Even long words like internationalization will not be hyphenated and will wrap to the next line instead.</span></p>
-<p style="line-height: 1.16"><span style="font-size: 12pt;">This paragraph allows hyphenation again. Telecommunications and electroencephalograph may break at syllables.</span></p>
+<p style="hyphens: auto; line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">This paragraph allows automatic hyphenation. Long words like internationalization may be hyphenated.</span></p>
+<p style="line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">This paragraph has hyphenation suppressed. Even long words like internationalization will not be hyphenated and will wrap to the next line instead.</span></p>
+<p style="hyphens: auto; line-height: 1.16"><span style="font-kerning: normal; font-size: 12pt;">This paragraph allows hyphenation again. Telecommunications and electroencephalograph may break at syllables.</span></p>
 </body>
 </html>
