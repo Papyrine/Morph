@@ -365,6 +365,7 @@ By default the HTML export reads as Word prints the document. These `HtmlExportO
 - `WriteMathMl`: equations as MathML rather than their linear text.
 - `WriteFormControls`: checkboxes, drop-downs, combo boxes and dates as disabled form elements rather than the text Word prints for them.
 - `SectionHeadersAndFooters`: each section's own header and footer, where they change, rather than one pair for the whole document.
+- `WriteHeadersAndFooters` (on by default): turn it off to write the body without any header or footer.
 - `RegenerateTableOfContents`: the table of contents written afresh from the headings, as links without page numbers. Either way it is a `<nav>`.
 - `PageFields`: what a page number field writes: `OnePage` (default, "Page 1 of 1"), `Cached` (Word's stored number) or `Omitted`.
 - `WriteDocumentProperties` (on by default) and `WriteCustomProperties`: the document's properties as `<meta>` tags in the head. Custom properties are off by default, as they often carry what a workflow left behind, email addresses included.

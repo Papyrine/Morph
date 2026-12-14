@@ -137,4 +137,20 @@ public class SectionHeaderFooterExportTests
         await Assert.That(html).Contains("Chapter two header");
         await Assert.That(html).DoesNotContain("Chapter one header");
     }
+
+    [Test]
+    public async Task WithoutHeadersAndFooters_NoSectionShowsOne()
+    {
+        var html = HtmlExporter.Export(TwoChapters(), new()
+        {
+            EmitDocument = false,
+            SectionHeadersAndFooters = true,
+            WriteHeadersAndFooters = false
+        });
+
+        await Assert.That(html).Contains("Chapter one text.");
+        await Assert.That(html).Contains("Chapter two text.");
+        await Assert.That(html).DoesNotContain("doc-header\">");
+        await Assert.That(html).DoesNotContain("doc-footer\">");
+    }
 }

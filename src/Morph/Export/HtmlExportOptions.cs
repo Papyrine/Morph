@@ -70,6 +70,16 @@ public sealed record HtmlExportOptions : ExportOptions
     public bool SectionHeadersAndFooters { get; init; }
 
     /// <summary>
+    /// When true (default), the document's header and footer are written: one pair for the whole
+    /// document, or each section's under <see cref="SectionHeadersAndFooters"/>. Turn it off to write
+    /// the body alone, as for a page that shows its own heading and footing around the export.
+    /// </summary>
+    public bool WriteHeadersAndFooters { get; init; } = true;
+
+    // Whether each section's header and footer is written where the sections change.
+    internal bool WritesSectionHeadersAndFooters => WriteHeadersAndFooters && SectionHeadersAndFooters;
+
+    /// <summary>
     /// How text a tracked change inserted or deleted is written. Defaults to
     /// <see cref="HtmlTrackedChanges.Printed"/>, as Word prints the document with its markup shown.
     /// </summary>

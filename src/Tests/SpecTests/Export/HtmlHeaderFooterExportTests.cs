@@ -89,4 +89,52 @@ public class HtmlHeaderFooterExportTests
 
         await Assert.That(html).DoesNotContain("doc-header\">");
     }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task WriteHeadersAndFootersOff_WritesTheBodyAlone(bool emitDocument)
+    {
+        var html = HtmlExporter.Export(
+            WithHeaderFooter(
+                header: Content(Para(TextRun("Top marking"))),
+                footer: Content(Para(TextRun("Bottom marking")))),
+            new()
+            {
+                EmitDocument = emitDocument,
+                WriteHeadersAndFooters = false
+            });
+
+        await Assert.That(html).Contains("Body");
+        await Assert.That(html).DoesNotContain("doc-header\">");
+        await Assert.That(html).DoesNotContain("doc-footer\">");
+        await Assert.That(html).DoesNotContain("Top marking");
+        await Assert.That(html).DoesNotContain("Bottom marking");
+    }
+
+    /// <summary>
+    /// Left out on request, no header or footer variant is reported as lost, as the first-page
+    /// variant the default header stands in for is when they are written.
+    /// </summary>
+    [Test]
+    public async Task WriteHeadersAndFootersOff_ReportsNoVariantLost()
+    {
+        var document = WithHeaderFooter(
+            header: Content(Para(TextRun("Default header"))),
+            firstPageHeader: Content(Para(TextRun("Cover header"))));
+
+        static List<string> Warnings(ParsedDocument document, bool write)
+        {
+            var warnings = new List<string>();
+            HtmlExporter.Export(document, new()
+            {
+                WriteHeadersAndFooters = write,
+                OnWarning = _ => warnings.Add(_.Message)
+            });
+            return warnings.Where(_ => _.Contains("header and footer variants")).ToList();
+        }
+
+        await Assert.That(Warnings(document, write: true)).Count().IsEqualTo(1);
+        await Assert.That(Warnings(document, write: false)).IsEmpty();
+    }
 }

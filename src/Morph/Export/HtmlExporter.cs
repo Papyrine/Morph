@@ -118,14 +118,20 @@ static class HtmlExporter
         // tagging every run with the same family.
         var bodyFont = DominantFont(document.Elements);
 
-        var firstPageOnly = document.PageSettings.DifferentFirstPage;
-        var headerContent = PickHeaderFooter(document.Header, document.FirstPageHeader, firstPageOnly);
-        var footerContent = PickHeaderFooter(document.Footer, document.FirstPageFooter, firstPageOnly);
+        HeaderFooterContent? headerContent = null;
+        HeaderFooterContent? footerContent = null;
+        if (options.WriteHeadersAndFooters)
+        {
+            var firstPageOnly = document.PageSettings.DifferentFirstPage;
+            headerContent = PickHeaderFooter(document.Header, document.FirstPageHeader, firstPageOnly);
+            footerContent = PickHeaderFooter(document.Footer, document.FirstPageFooter, firstPageOnly);
+        }
+
         HashSet<HeaderFooterContent> shown = [];
 
         // Section by section, the first section's header opens the export and the last's footer
         // closes it; the writer writes the rest where the sections change.
-        if (options.SectionHeadersAndFooters &&
+        if (options.WritesSectionHeadersAndFooters &&
             document.PageSettings.Bands != null)
         {
             var sections = SectionSettings(document);
@@ -408,14 +414,16 @@ static class HtmlExporter
 
         // One header and one footer stand for the whole document, or for each section under
         // SectionHeadersAndFooters: Word's first-page, even-page and default variants are pages
-        // apart, and the export has no pages.
+        // apart, and the export has no pages. Without WriteHeadersAndFooters none was asked for, so
+        // none is lost.
         HeaderFooterContent?[] variants =
         [
             document.Header, document.FirstPageHeader, document.EvenPageHeader,
             document.Footer, document.FirstPageFooter, document.EvenPageFooter
         ];
         var dropped = variants.Count(_ => HasContent(_) && !shown.Contains(_!));
-        if (dropped > 0)
+        if (dropped > 0 &&
+            options.WriteHeadersAndFooters)
         {
             warn(new(WarningKind.UnsupportedElement, options.SectionHeadersAndFooters
                 ? $"{dropped} of the document's header and footer variants (first page, even page) are not exported: each section shows the header and footer of its first page."
@@ -1010,7 +1018,7 @@ static class HtmlExporter
             {
                 if (elements[index] is SectionBreakElement {NewSectionSettings: { } next})
                 {
-                    if (options.SectionHeadersAndFooters &&
+                    if (options.WritesSectionHeadersAndFooters &&
                         section != null)
                     {
                         // The section's footer before its break, the next one's header after.
