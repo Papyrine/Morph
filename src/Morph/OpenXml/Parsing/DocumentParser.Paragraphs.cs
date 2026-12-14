@@ -1977,6 +1977,7 @@ sealed partial class DocumentParser
         // Pagination properties - get from style defaults
         var keepLines = styleDefaults?.KeepLines ?? false;
         var keepNext = styleDefaults?.KeepNext ?? false;
+        var outlineLevel = styleDefaults?.OutlineLevel;
         // Default is true per OpenXML spec
         var widowControl = styleDefaults?.WidowControl ?? true;
         var pageBreakBefore = styleDefaults?.PageBreakBefore ?? false;
@@ -2010,6 +2011,7 @@ sealed partial class DocumentParser
                 AutoHyphenation = AutoHyphenationFor(suppressAutoHyphens),
                 KeepLines = keepLines,
                 KeepNext = keepNext,
+                OutlineLevel = outlineLevel,
                 WidowControl = widowControl,
                 PageBreakBefore = pageBreakBefore,
                 ParagraphMarkRunProperties = paragraphMark,
@@ -2039,6 +2041,7 @@ sealed partial class DocumentParser
         ContextualSpacing? contextualSpacingElement = null;
         KeepLines? keepLinesElement = null;
         KeepNext? keepNextElement = null;
+        OutlineLevel? outlineLevelElement = null;
         WidowControl? widowControlEl = null;
         PageBreakBefore? pageBreakBeforeElement = null;
         MirrorIndents? mirrorIndentsElement = null;
@@ -2074,6 +2077,9 @@ sealed partial class DocumentParser
                     break;
                 case KeepNext element:
                     keepNextElement ??= element;
+                    break;
+                case OutlineLevel element:
+                    outlineLevelElement ??= element;
                     break;
                 case WidowControl element:
                     widowControlEl ??= element;
@@ -2186,6 +2192,11 @@ sealed partial class DocumentParser
         if (keepLinesElement != null)
         {
             keepLines = keepLinesElement.Val?.Value ?? true;
+        }
+
+        if (outlineLevelElement != null)
+        {
+            outlineLevel = outlineLevelElement.Val?.Value;
         }
 
         if (keepNextElement != null)
@@ -2379,6 +2390,7 @@ sealed partial class DocumentParser
             ContextualSpacing = contextualSpacing,
             KeepLines = keepLines,
             KeepNext = keepNext,
+            OutlineLevel = outlineLevel,
             WidowControl = widowControl,
             PageBreakBefore = pageBreakBefore,
             ParagraphMarkFontSizePoints = paragraphMarkFontSize,

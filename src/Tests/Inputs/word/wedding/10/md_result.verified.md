@@ -2,7 +2,7 @@
 
 # Wedding
 
-photo checklist
+# photo checklist
 
 | Pre-ceremony  |
 | --- |

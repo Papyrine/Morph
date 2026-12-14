@@ -98,6 +98,13 @@ static class DocumentExportHelpers
 
     public static int? TryGetHeadingLevel(ParagraphProperties properties)
     {
+        // An outline level makes a heading of any style, as Word's navigation pane and table of
+        // contents read it; 9 is body text. HTML stops at h6, so levels 6 to 8 share it.
+        if (properties.OutlineLevel is >= 0 and <= 8 and var outlineLevel)
+        {
+            return Math.Min(outlineLevel + 1, 6);
+        }
+
         if (properties.StyleId is not {Length: > 0} styleId)
         {
             return null;

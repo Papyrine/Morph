@@ -4,11 +4,7 @@
 
 **313.555.0100   |   donna@example.com    |    www.greatsiteaddress.com**
 
-**4 April 20XX\
-Hiring Manager\
-ESG Financial Services\
-5678 Mountain Drive\
-Denver, CO 12345**
+# 4 April 20XX<br>Hiring Manager<br>ESG Financial Services<br>5678 Mountain Drive<br>Denver, CO 12345
 
 # DEAR LILLI ALLIK,
 

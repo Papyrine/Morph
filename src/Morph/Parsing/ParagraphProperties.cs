@@ -114,6 +114,12 @@ sealed record ParagraphProperties
     public bool KeepNext { get; init; }
 
     /// <summary>
+    /// The paragraph's outline level (<c>w:outlineLvl</c>), from its own properties or its style's:
+    /// 0 is a top-level heading, 8 the lowest, and 9 (or null) body text.
+    /// </summary>
+    public int? OutlineLevel { get; init; }
+
+    /// <summary>
     /// When true, prevents widow/orphan lines at page breaks.
     /// A widow is the last line of a paragraph appearing alone at the top of a page.
     /// An orphan is the first line of a paragraph appearing alone at the bottom of a page.

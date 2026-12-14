@@ -2,7 +2,7 @@
 
 # MARKETING & SALES TEAM 
 
-Meeting minutes
+# Meeting minutes
 
 | **LOCATION:**  | Conference Room B  |
 | --- | --- |

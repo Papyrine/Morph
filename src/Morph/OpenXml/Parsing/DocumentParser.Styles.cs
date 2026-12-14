@@ -663,6 +663,7 @@ sealed partial class DocumentParser
                 // (_probe_bp10_pbboff); business-plans/10's "Campaign Sign-off" page 5.
                 var keepLines = baseProps?.KeepLines ?? false;
                 var keepNext = baseProps?.KeepNext ?? false;
+                var outlineLevel = baseProps?.OutlineLevel;
                 var widowControl = baseProps?.WidowControl ?? true;
                 var pageBreakBefore = baseProps?.PageBreakBefore ?? false;
                 var backgroundColor = baseProps?.BackgroundColorHex;
@@ -696,6 +697,7 @@ sealed partial class DocumentParser
                         MirrorIndents = mirrorIndents,
                         KeepLines = keepLines,
                         KeepNext = keepNext,
+                        OutlineLevel = outlineLevel,
                         WidowControl = widowControl,
                         BackgroundColorHex = backgroundColor,
                         TabStops = baseProps?.TabStops ?? [],
@@ -851,6 +853,11 @@ sealed partial class DocumentParser
                     pageBreakBefore = stylePageBreakBefore.Val?.Value ?? true;
                 }
 
+                if (paraProps.GetFirstChild<OutlineLevel>() is { } styleOutlineLevel)
+                {
+                    outlineLevel = styleOutlineLevel.Val?.Value;
+                }
+
                 if (paraProps.GetFirstChild<KeepNext>() is { } styleKeepNext)
                 {
                     keepNext = styleKeepNext.Val?.Value ?? true;
@@ -934,6 +941,7 @@ sealed partial class DocumentParser
                     MirrorIndents = mirrorIndents,
                     KeepLines = keepLines,
                     KeepNext = keepNext,
+                    OutlineLevel = outlineLevel,
                     WidowControl = widowControl,
                     BackgroundColorHex = backgroundColor,
                     Borders = borders,
