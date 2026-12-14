@@ -60,6 +60,16 @@ public sealed record HtmlExportOptions : ExportOptions
     public HtmlPageFields PageFields { get; init; } = HtmlPageFields.OnePage;
 
     /// <summary>
+    /// When true, each section of a Word document shows its own header and footer: the first
+    /// section's header opens the export, a section whose header differs from the one before has it
+    /// written where it starts, a section whose footer differs from the one after has it written
+    /// where it ends, and the last section's footer closes the export. Each section shows what its
+    /// first page does (the first-page variant under "Different first page"). Off by default: one
+    /// header and one footer stand for the whole document.
+    /// </summary>
+    public bool SectionHeadersAndFooters { get; init; }
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).

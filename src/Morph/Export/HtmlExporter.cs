@@ -121,8 +121,41 @@ static class HtmlExporter
         var firstPageOnly = document.PageSettings.DifferentFirstPage;
         var headerContent = PickHeaderFooter(document.Header, document.FirstPageHeader, firstPageOnly);
         var footerContent = PickHeaderFooter(document.Footer, document.FirstPageFooter, firstPageOnly);
+        HashSet<HeaderFooterContent> shown = [];
 
-        ReportLosses(document, options, headerContent, footerContent);
+        // Section by section, the first section's header opens the export and the last's footer
+        // closes it; the writer writes the rest where the sections change.
+        if (options.SectionHeadersAndFooters &&
+            document.PageSettings.Bands != null)
+        {
+            var sections = SectionSettings(document);
+            headerContent = SectionBand(sections[0], footer: false);
+            footerContent = SectionBand(sections[^1], footer: true);
+            foreach (var settings in sections)
+            {
+                if (SectionBand(settings, footer: false) is { } sectionHeader)
+                {
+                    shown.Add(sectionHeader);
+                }
+
+                if (SectionBand(settings, footer: true) is { } sectionFooter)
+                {
+                    shown.Add(sectionFooter);
+                }
+            }
+        }
+
+        if (headerContent != null)
+        {
+            shown.Add(headerContent);
+        }
+
+        if (footerContent != null)
+        {
+            shown.Add(footerContent);
+        }
+
+        ReportLosses(document, options, shown);
 
         if (!options.EmitDocument)
         {
@@ -330,9 +363,38 @@ static class HtmlExporter
         return null;
     }
 
+    // The header or footer a section shows in the export (HtmlExportOptions.SectionHeadersAndFooters):
+    // the one its first page shows, as the export is one page of each section.
+    internal static HeaderFooterContent? SectionBand(PageSettings settings, bool footer)
+    {
+        if (settings.Bands is not { } bands)
+        {
+            return null;
+        }
+
+        return footer
+            ? PickHeaderFooter(bands.Footer, bands.FirstPageFooter, settings.DifferentFirstPage)
+            : PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
+    }
+
+    // Each section's settings, in order: the document's first, then each break's next.
+    static List<PageSettings> SectionSettings(ParsedDocument document)
+    {
+        var settings = new List<PageSettings> {document.PageSettings};
+        foreach (var element in document.Elements)
+        {
+            if (element is SectionBreakElement {NewSectionSettings: { } next})
+            {
+                settings.Add(next);
+            }
+        }
+
+        return settings;
+    }
+
     // What the export leaves out of a whole document, said once each through OnWarning: what it
     // cannot show in a reflowed page, and what it shows otherwise than Word does.
-    static void ReportLosses(ParsedDocument document, HtmlExportOptions options, HeaderFooterContent? header, HeaderFooterContent? footer)
+    static void ReportLosses(ParsedDocument document, HtmlExportOptions options, IReadOnlySet<HeaderFooterContent> shown)
     {
         if (options.OnWarning is not { } warn)
         {
@@ -344,17 +406,20 @@ static class HtmlExporter
             warn(new(WarningKind.UnsupportedElement, "The document's watermark is not exported."));
         }
 
-        // One header and one footer stand for the whole document: Word's first-page, even-page and
-        // default variants are pages apart, and the export has no pages.
+        // One header and one footer stand for the whole document, or for each section under
+        // SectionHeadersAndFooters: Word's first-page, even-page and default variants are pages
+        // apart, and the export has no pages.
         HeaderFooterContent?[] variants =
         [
             document.Header, document.FirstPageHeader, document.EvenPageHeader,
             document.Footer, document.FirstPageFooter, document.EvenPageFooter
         ];
-        var dropped = variants.Count(_ => HasContent(_) && _ != header && _ != footer);
+        var dropped = variants.Count(_ => HasContent(_) && !shown.Contains(_!));
         if (dropped > 0)
         {
-            warn(new(WarningKind.UnsupportedElement, $"{dropped} of the document's header and footer variants (first page, even page) are not exported: one header and one footer stand for the whole document."));
+            warn(new(WarningKind.UnsupportedElement, options.SectionHeadersAndFooters
+                ? $"{dropped} of the document's header and footer variants (first page, even page) are not exported: each section shows the header and footer of its first page."
+                : $"{dropped} of the document's header and footer variants (first page, even page) are not exported: one header and one footer stand for the whole document."));
         }
 
         if (document.Features.HasMath)
@@ -940,13 +1005,57 @@ static class HtmlExporter
             {
                 if (elements[index] is SectionBreakElement {NewSectionSettings: { } next})
                 {
-                    WriteColumns(elements, depth, segmentStart, index + 1);
+                    if (options.SectionHeadersAndFooters &&
+                        section != null)
+                    {
+                        // The section's footer before its break, the next one's header after.
+                        WriteColumns(elements, depth, segmentStart, index);
+                        WriteSectionFooter(section, next, depth);
+                        WriteColumns(elements, depth, index, index + 1);
+                        WriteSectionHeader(section, next, depth);
+                    }
+                    else
+                    {
+                        WriteColumns(elements, depth, segmentStart, index + 1);
+                    }
+
                     section = next;
                     segmentStart = index + 1;
                 }
             }
 
             WriteColumns(elements, depth, segmentStart, end);
+        }
+
+        // Where one section ends (HtmlExportOptions.SectionHeadersAndFooters): its footer, when the
+        // next section shows another, else the same footer is still to come.
+        void WriteSectionFooter(PageSettings ending, PageSettings next, int depth)
+        {
+            if (SectionBand(ending, footer: true) is not { } footer ||
+                ReferenceEquals(footer, SectionBand(next, footer: true)))
+            {
+                return;
+            }
+
+            Indent(depth).Append("<footer class=\"doc-footer\">\n");
+            flowPageTop = ending.HeightPoints - ending.MarginBottom;
+            WriteElements(footer.Elements, depth + 1);
+            flowPageTop = null;
+            Indent(depth).Append("</footer>\n");
+        }
+
+        // Where the next section starts: its header, when the section before showed another.
+        void WriteSectionHeader(PageSettings ending, PageSettings next, int depth)
+        {
+            if (SectionBand(next, footer: false) is not { } header ||
+                ReferenceEquals(header, SectionBand(ending, footer: false)))
+            {
+                return;
+            }
+
+            Indent(depth).Append("<header class=\"doc-header\">\n");
+            WriteElements(header.Elements, depth + 1);
+            Indent(depth).Append("</header>\n");
         }
 
         void WriteColumns(IReadOnlyList<DocumentElement> elements, int depth, int start, int end)
