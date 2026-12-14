@@ -145,6 +145,56 @@ public class HtmlListMarkerExportTests
         await Assert.That(html).Contains($"""<li style="list-style-type: '{text} '">item</li>""");
     }
 
+    /// <summary>
+    /// A list item is a paragraph: a centred, shaded, bordered one keeps all three, and the
+    /// spacing Word leaves round it.
+    /// </summary>
+    [Test]
+    public async Task AnItem_KeepsItsParagraphsFormatting()
+    {
+        var item = Item("•", null, TextRun("item"));
+        var html = Export(new ParagraphElement
+        {
+            Runs = item.Runs,
+            Properties = item.Properties with
+            {
+                Alignment = TextAlignment.Center,
+                BackgroundColorHex = "FFFF00",
+                SpacingAfterPoints = 6
+            }
+        });
+
+        await Assert.That(html).Contains("""<li style="margin-bottom: 6pt; text-align: center; background-color: #ffff00">item</li>""");
+    }
+
+    /// <summary>
+    /// Items with contextual spacing (Word's List Paragraph) leave none between them, as two
+    /// paragraphs of one style do.
+    /// </summary>
+    [Test]
+    public async Task ContextualSpacing_LeavesNoneBetweenItems()
+    {
+        ParagraphElement Spaced(string text)
+        {
+            var item = Item("•", null, TextRun(text));
+            return new()
+            {
+                Runs = item.Runs,
+                Properties = item.Properties with
+                {
+                    StyleId = "ListParagraph",
+                    SpacingAfterPoints = 8,
+                    ContextualSpacing = true
+                }
+            };
+        }
+
+        var html = Export(Spaced("one"), Spaced("two"));
+
+        await Assert.That(html).Contains("<li>one</li>");
+        await Assert.That(html).Contains("""<li style="margin-bottom: 8pt">two</li>""");
+    }
+
     [Test]
     public async Task AMarkerTheCounterDraws_IsTheCounters()
     {

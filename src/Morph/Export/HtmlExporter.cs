@@ -1090,7 +1090,7 @@ static class HtmlExporter
                     }
 
                     index--;
-                    WriteList(DocumentExportHelpers.BuildListForest(items), depth);
+                    WriteList(DocumentExportHelpers.BuildListForest(SpacedItems(items)), depth);
                     continue;
                 }
 
@@ -1134,6 +1134,23 @@ static class HtmlExporter
         /// DECLARED after even where it was dropped, so the second paragraph's before is cut
         /// down by it.
         /// </summary>
+        // A list's items with the spacing Word leaves between them (WithContextualSpacing), each
+        // against the items either side. What is before the first and after the last is the
+        // list's own margin.
+        static List<ParagraphElement> SpacedItems(List<ParagraphElement> items)
+        {
+            var spaced = new List<ParagraphElement>(items.Count);
+            for (var index = 0; index < items.Count; index++)
+            {
+                spaced.Add(WithContextualSpacing(
+                    items[index],
+                    index > 0 ? items[index - 1] : null,
+                    index < items.Count - 1 ? items[index + 1] : null));
+            }
+
+            return spaced;
+        }
+
         static ParagraphElement WithContextualSpacing(ParagraphElement paragraph, ParagraphElement? previous, ParagraphElement? next)
         {
             var properties = paragraph.Properties;
@@ -2524,29 +2541,58 @@ static class HtmlExporter
                 parts.Add($"list-style-type: {CssString($"{numbering.Text} ")}");
             }
 
-            // A slide's bullets are paragraphs with PowerPoint's spacing between them: Basic.pptx's
-            // layouts put 10pt before each, and the stylesheet's bare li ran its lists together.
-            // The item's size is its text's, so the line scales the right em.
-            if (slideDeck)
+            // An item is a paragraph, with the spacing Word leaves round it (a slide's bullets have
+            // PowerPoint's: Basic.pptx's layouts put 10pt before each, and the stylesheet's bare
+            // li ran its lists together), its alignment, its right indent, its borders and its
+            // shading. Its left indent is the list's nesting.
+            var properties = node.Paragraph.Properties;
+            if (properties.SpacingBeforePoints > 0.01)
             {
-                var properties = node.Paragraph.Properties;
-                if (properties.SpacingBeforePoints > 0.01)
-                {
-                    parts.Add($"margin-top: {Length(properties.SpacingBeforePoints)}");
-                }
+                parts.Add($"margin-top: {Length(properties.SpacingBeforePoints)}");
+            }
 
-                if (properties.SpacingAfterPoints > 0.01)
-                {
-                    parts.Add($"margin-bottom: {Length(properties.SpacingAfterPoints)}");
-                }
+            if (properties.SpacingAfterPoints > 0.01)
+            {
+                parts.Add($"margin-bottom: {Length(properties.SpacingAfterPoints)}");
+            }
 
-                if (SlideLineEms(node.Paragraph) is { } ems)
-                {
-                    parts.Add($"line-height: {Number(properties.LineSpacingMultiplier * ems)}");
-                }
+            // The item's size is its text's, so the line scales the right em.
+            if (slideDeck &&
+                SlideLineEms(node.Paragraph) is { } ems)
+            {
+                parts.Add($"line-height: {Number(properties.LineSpacingMultiplier * ems)}");
+            }
+
+            switch (properties.Alignment)
+            {
+                case TextAlignment.Center:
+                    parts.Add("text-align: center");
+                    break;
+                case TextAlignment.Right:
+                    parts.Add("text-align: right");
+                    break;
+                case TextAlignment.Justify:
+                    parts.Add("text-align: justify");
+                    break;
+            }
+
+            if (properties.RightIndentPoints > 0.01)
+            {
+                parts.Add($"margin-right: {Length(properties.RightIndentPoints)}");
+            }
+
+            AppendParagraphBorderStyle(parts, properties);
+            if (DocumentExportHelpers.NormalizeColor(properties.BackgroundColorHex) is { } shading)
+            {
+                parts.Add($"background-color: {shading}");
             }
 
             Indent(depth).Append("<li");
+            if (properties.IsRightToLeft)
+            {
+                builder.Append(" dir=\"rtl\"");
+            }
+
             if (parts.Count > 0)
             {
                 builder.Append(" style=\"").Append(string.Join("; ", parts)).Append('"');
@@ -3203,7 +3249,7 @@ static class HtmlExporter
 
                     index--;
                     builder.Append('\n');
-                    WriteList(DocumentExportHelpers.BuildListForest(items), depth + 1);
+                    WriteList(DocumentExportHelpers.BuildListForest(SpacedItems(items)), depth + 1);
                     Indent(depth);
                     separatorPending = false;
                     continue;
