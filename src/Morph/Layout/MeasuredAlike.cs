@@ -40,6 +40,7 @@ static class MeasuredAlike
         "Run.IsTab",
         "Run.PositionalTab",
         "Run.Symbol",
+        "Run.RubyText",
         "Run.FootnoteReferenceId",
         "Run.EndnoteReferenceId",
         "Run.HyperlinkUrl",
@@ -263,6 +264,7 @@ static class MeasuredAlike
         before.HyperlinkUrl == now.HyperlinkUrl &&
         Equals(before.PositionalTab, now.PositionalTab) &&
         Equals(before.Symbol, now.Symbol) &&
+        before.RubyText == now.RubyText &&
         before.Properties.Equals(now.Properties);
 
     // Text and nothing set in it.

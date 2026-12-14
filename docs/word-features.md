@@ -552,6 +552,20 @@ Dot or circle mark drawn above or below each glyph for emphasis (Chinese/Japanes
 - **Source**: identified via scan in `src/missingTags.md`
 
 
+#### Ruby (Phonetic Guide) `PARTIAL`
+
+A phonetic guide (furigana, pinyin) set in small type above its base text (Home > Phonetic Guide).
+
+- **OOXML**: `w:ruby` inside a `w:r`: `w:rubyPr`, the guide's runs in `w:rt`, the base's in `w:rubyBase`
+- **Spec**: ECMA-376 Part 1, §17.3.3.25 `ruby` (Phonetic Guide)
+- **Model**: one `Run` holding the base runs' text in the first base run's formatting, with `Run.RubyText` the guide's text. A ruby with no guide text, or whose base holds a tab, symbol or note reference, leaves its base runs as they are.
+- **Parse**: `DocumentParser.ParseRun` (`case Ruby`), each base `w:r` read through `ParseRun` itself. `w:rubyPr` (alignment, guide size, raise) is not read.
+- **Render**: the raster and PDF backends draw the base text only; the guide is not drawn. The HTML export writes `<ruby>` with the guide in `<rt>`; the Markdown export writes the same inline HTML, as it does for underline.
+- **Test**: `RubyExportTests`
+
+> **Consumers**: until 2026-12-14 a `w:ruby` was read past, so its base text vanished from every output along with the guide.
+
+
 #### Baseline Shift (Position) `DONE`
 
 Raises or lowers a run relative to the baseline without resizing. Distinct from superscript/subscript, which also resizes the glyph. Stacks additively with `w:vertAlign` for combined shifts.
@@ -3851,7 +3865,7 @@ Read-only mode, form protection, and editing restrictions.
 
 | Category | Done | Partial | Todo | Wontfix | Total |
 |----------|------|---------|------|---------|-------|
-| 1. Text Formatting | 28 | 0 | 3 | 0 | 31 |
+| 1. Text Formatting | 28 | 1 | 3 | 0 | 32 |
 | 2. Paragraph Formatting | 25 | 1 | 0 | 0 | 26 |
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
@@ -3863,7 +3877,7 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 6 | 0 | 0 | 0 | 6 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 0 | 0 | 0 | 2 |
-| **Total** | **169** | **5** | **5** | **1** | **180** |
+| **Total** | **169** | **6** | **5** | **1** | **181** |
 
 
 ### Coverage
@@ -3871,12 +3885,12 @@ Read-only mode, form protection, and editing restrictions.
 ```mermaid
 pie title Feature Implementation Status
     "Done" : 169
-    "Partial" : 5
+    "Partial" : 6
     "Todo" : 5
     "Wontfix" : 1
 ```
 
-**Overall coverage: ~94% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
+**Overall coverage: ~93% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
 
 
 Priority areas for future implementation:

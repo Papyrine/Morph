@@ -82,6 +82,11 @@ sealed class Run
     /// equivalent) when it is not.</summary>
     public RunSymbol? Symbol { get; init; }
 
+    /// <summary>When set, this run is the base text of a <c>w:ruby</c> (a phonetic guide), and this is
+    /// the guide's own text (<c>w:rt</c>), set above it. Layout draws the base text only; the HTML
+    /// exporter writes <c>&lt;ruby&gt;</c>.</summary>
+    public string? RubyText { get; init; }
+
     /// <summary>When set, this run is a footnote-reference marker (empty <see cref="Text"/>); the
     /// id keys into <see cref="ParsedDocument.Footnotes"/>. The raster renderers ignore it; the
     /// text exporters emit an inline marker and collect the note into a trailing notes section.</summary>
@@ -178,6 +183,7 @@ sealed class Run
         IsTab = source.IsTab;
         PositionalTab = source.PositionalTab;
         Symbol = source.Symbol;
+        RubyText = source.RubyText;
         FootnoteReferenceId = source.FootnoteReferenceId;
         EndnoteReferenceId = source.EndnoteReferenceId;
         HyperlinkUrl = source.HyperlinkUrl;

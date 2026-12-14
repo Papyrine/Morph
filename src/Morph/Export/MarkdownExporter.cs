@@ -652,6 +652,15 @@ static class MarkdownExporter
             // shipping the source's cached total — mirroring the HTML export.
             var raw = run.PageField is PageFieldKind.None or PageFieldKind.PageReference || pageFieldsPreEvaluated ? run.Text : "1";
 
+            // A phonetic guide has no Markdown syntax: it falls back to inline HTML, as underline does.
+            if (run.RubyText is { } guide)
+            {
+                target.Append("<ruby>");
+                AppendDecorated(target, EscapeInline(raw, inTable), run.Properties, suppressBold: inHeading);
+                target.Append("<rt>").Append(EscapeInline(guide, inTable)).Append("</rt></ruby>");
+                return;
+            }
+
             var leadingLength = LeadingWhitespaceLength(raw);
             var trailingLength = TrailingWhitespaceLength(raw, leadingLength);
             if (leadingLength + trailingLength >= raw.Length)

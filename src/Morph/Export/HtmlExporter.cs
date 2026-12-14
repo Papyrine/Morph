@@ -4353,6 +4353,13 @@ static class HtmlExporter
             // a line cannot break inside: so each word is a block of its own, scaled, with the
             // width it gives back or takes (its measured width, less or more) as a margin, and the
             // spaces between are scaled by word-spacing.
+            // A phonetic guide: the base text in <ruby>, the guide in its <rt>, which takes the base's
+            // formatting from the ruby around it.
+            if (run.RubyText != null)
+            {
+                builder.Append("<ruby>");
+            }
+
             var size = properties.FontSizePoints > 0 ? properties.FontSizePoints : context.FontSizePoints;
             var scale = properties.CharacterScalePercent / 100;
             var scaled = Math.Abs(scale - 1) > 0.0001 &&
@@ -4420,6 +4427,13 @@ static class HtmlExporter
             if (scaled)
             {
                 builder.Append("</span>");
+            }
+
+            if (run.RubyText is { } guide)
+            {
+                builder.Append("<rt>");
+                AppendEncodedWithBreaks(guide);
+                builder.Append("</rt></ruby>");
             }
         }
 

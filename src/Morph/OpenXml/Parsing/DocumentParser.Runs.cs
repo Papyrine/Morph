@@ -768,6 +768,35 @@ sealed partial class DocumentParser
                             HyperlinkUrl = hyperlinkUrl
                         });
                     break;
+                // A w:ruby — a phonetic guide (furigana, pinyin) over its base text. The base runs
+                // join into one run in the first one's formatting, carrying the guide's text; without
+                // a guide the base runs stand as they are.
+                case Ruby ruby:
+                    FlushText();
+                    var baseRuns = new List<Run>();
+                    foreach (var baseRun in ruby.GetFirstChild<RubyBase>()?.Elements<OoxmlRun>() ?? [])
+                    {
+                        baseRuns.AddRange(ParseRun(baseRun, mainPart, paragraphStyleId, hyperlinkUrl));
+                    }
+
+                    var guide = string.Concat(ruby.GetFirstChild<RubyContent>()?.Descendants<Text>().Select(_ => _.Text) ?? []);
+                    if (guide.Length == 0 ||
+                        baseRuns.Count == 0 ||
+                        baseRuns.Any(_ => _.IsTab || _.Symbol != null || _.FootnoteReferenceId != null || _.EndnoteReferenceId != null))
+                    {
+                        result.AddRange(baseRuns);
+                        break;
+                    }
+
+                    result.Add(
+                        new()
+                        {
+                            Text = string.Concat(baseRuns.Select(_ => _.Text)),
+                            Properties = baseRuns[0].Properties,
+                            RubyText = guide,
+                            HyperlinkUrl = hyperlinkUrl
+                        });
+                    break;
                 case TabChar:
                     FlushText();
                     result.Add(
