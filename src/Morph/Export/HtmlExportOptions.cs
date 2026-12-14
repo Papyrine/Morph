@@ -70,6 +70,12 @@ public sealed record HtmlExportOptions : ExportOptions
     public bool SectionHeadersAndFooters { get; init; }
 
     /// <summary>
+    /// How text a tracked change inserted or deleted is written. Defaults to
+    /// <see cref="HtmlTrackedChanges.Printed"/>, as Word prints the document with its markup shown.
+    /// </summary>
+    public HtmlTrackedChanges TrackedChanges { get; init; } = HtmlTrackedChanges.Printed;
+
+    /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a
     /// single self-contained file. When false and no <see cref="ImageHandler"/> is supplied, image
     /// references are omitted (the surrounding paragraph is preserved).

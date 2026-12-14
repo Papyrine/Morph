@@ -615,13 +615,17 @@ sealed partial class DocumentParser
             {
                 ColorHex = revisionColorHex,
                 Underline = true,
-                IsRevisionMark = true
+                IsRevisionMark = true,
+                Revision = TrackedRevision.Inserted,
+                Unmarked = properties
             },
             RevisionMark.Deleted => properties with
             {
                 ColorHex = revisionColorHex,
                 Strikethrough = true,
-                IsRevisionMark = true
+                IsRevisionMark = true,
+                Revision = TrackedRevision.Deleted,
+                Unmarked = properties
             },
             _ => properties
         };

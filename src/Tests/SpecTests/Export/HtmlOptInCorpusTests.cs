@@ -10,7 +10,8 @@ public class HtmlOptInCorpusTests
         RegenerateTableOfContents = true,
         SectionHeadersAndFooters = true,
         WriteCustomProperties = true,
-        PageFields = HtmlPageFields.Cached
+        PageFields = HtmlPageFields.Cached,
+        TrackedChanges = HtmlTrackedChanges.Markup
     };
 
     [Test]

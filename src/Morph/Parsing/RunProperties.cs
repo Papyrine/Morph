@@ -43,6 +43,32 @@ sealed record RunProperties
     public bool IsRevisionMark { get; init; }
 
     /// <summary>
+    /// Whether the run is text a tracked change inserted or deleted. Its look is then Word's markup
+    /// (recoloured, underlined or struck through), and <see cref="Unmarked"/> is its own.
+    /// </summary>
+    public TrackedRevision Revision { get; init; }
+
+    /// <summary>
+    /// For an inserted or deleted run, its properties before Word's markup was laid over them. The
+    /// markup sets only the colour, the underline and the strike, so those of these are how the run
+    /// reads once the change is accepted or rejected (<see cref="WithoutRevisionMarkup"/>); its other
+    /// properties may have been worked on since. Null otherwise.
+    /// </summary>
+    public RunProperties? Unmarked { get; init; }
+
+    /// <summary>These properties without Word's markup of a tracked insertion or deletion.</summary>
+    public RunProperties WithoutRevisionMarkup() =>
+        Unmarked is { } unmarked
+            ? this with
+            {
+                ColorHex = unmarked.ColorHex,
+                Underline = unmarked.Underline,
+                Strikethrough = unmarked.Strikethrough,
+                Unmarked = null
+            }
+            : this;
+
+    /// <summary>
     /// The id (<c>w:id</c>) of the comment whose range holds the run, the innermost where ranges nest;
     /// null outside every comment. Read only when the comment markup is drawn
     /// (<see cref="ExportOptions.ShowComments"/>), which highlights the range and ties its balloon

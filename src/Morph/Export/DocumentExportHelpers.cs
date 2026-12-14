@@ -640,7 +640,11 @@ static class DocumentExportHelpers
         left.Border == right.Border &&
         left.Glow == right.Glow &&
         left.OutlineOnly == right.OutlineOnly &&
-        left.IsRightToLeft == right.IsRightToLeft;
+        left.IsRightToLeft == right.IsRightToLeft &&
+        left.Revision == right.Revision &&
+        left.Unmarked?.ColorHex == right.Unmarked?.ColorHex &&
+        left.Unmarked?.Underline == right.Unmarked?.Underline &&
+        left.Unmarked?.Strikethrough == right.Unmarked?.Strikethrough;
 
     /// <summary>
     /// The ordinal an ordered list starts at, recovered from the first item's rendered marker text

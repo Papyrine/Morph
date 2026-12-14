@@ -433,7 +433,8 @@ static class HtmlExporter
             warn(new(WarningKind.UnsupportedElement, "Line numbering is not exported: the export reflows its text, so Word's numbered lines are not its lines."));
         }
 
-        if (document.TrackedChanges.Count > 0)
+        if (document.TrackedChanges.Count > 0 &&
+            options.TrackedChanges == HtmlTrackedChanges.Printed)
         {
             warn(new(WarningKind.UnsupportedElement, $"{document.TrackedChanges.Count} tracked changes are shown as Word prints them, coloured and struck through, rather than marked as insertions and deletions."));
         }
@@ -4745,7 +4746,38 @@ static class HtmlExporter
             }
         }
 
+        // A run, with text a tracked change inserted or deleted written as HtmlExportOptions.TrackedChanges
+        // says: Word's printed markup, <ins>/<del>, or the text accepted or rejected.
         void AppendRun(Run run, TextContext context)
+        {
+            var revision = run.Properties.Revision;
+            if (revision == TrackedRevision.None ||
+                options.TrackedChanges == HtmlTrackedChanges.Printed)
+            {
+                AppendRunContent(run, context);
+                return;
+            }
+
+            if (options.TrackedChanges == HtmlTrackedChanges.Accepted && revision == TrackedRevision.Deleted ||
+                options.TrackedChanges == HtmlTrackedChanges.Rejected && revision == TrackedRevision.Inserted)
+            {
+                return;
+            }
+
+            var unmarked = run.WithProperties(run.Properties.WithoutRevisionMarkup());
+            if (options.TrackedChanges != HtmlTrackedChanges.Markup)
+            {
+                AppendRunContent(unmarked, context);
+                return;
+            }
+
+            var tag = revision == TrackedRevision.Inserted ? "ins" : "del";
+            builder.Append('<').Append(tag).Append('>');
+            AppendRunContent(unmarked, context);
+            builder.Append("</").Append(tag).Append('>');
+        }
+
+        void AppendRunContent(Run run, TextContext context)
         {
             // A form control's runs are its value: the first writes the control, the rest nothing.
             if (options.WriteFormControls &&
