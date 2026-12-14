@@ -45,13 +45,13 @@ static class TextExporter
             for (var index = 0; index < elements.Count; index++)
             {
                 var element = elements[index];
-                if (element is ParagraphElement {Properties.Numbering: not null})
+                if (DocumentExportHelpers.IsListItem(element))
                 {
                     var items = new List<ParagraphElement>();
                     while (index < elements.Count &&
-                           elements[index] is ParagraphElement {Properties.Numbering: not null} item)
+                           DocumentExportHelpers.IsListItem(elements[index]))
                     {
-                        items.Add(item);
+                        items.Add((ParagraphElement) elements[index]);
                         index++;
                     }
 
@@ -137,11 +137,22 @@ static class TextExporter
         // An empty paragraph is a line of its own in the export (a spacer), which reads as a blank
         // line: after a paragraph that already has one it adds nothing, after a list or a table it
         // parts them from what follows.
+        // A numbered heading is written as a heading rather than a list item, its number before
+        // its text as Word draws it.
+        void AppendHeadingNumber(ParagraphElement paragraph)
+        {
+            if (DocumentExportHelpers.HeadingNumber(paragraph.Properties) is { } number)
+            {
+                AppendText(number);
+            }
+        }
+
         void WriteParagraph(ParagraphElement paragraph)
         {
             NewLine();
             if (!DocumentExportHelpers.IsBlank(paragraph, lineBreaksRender: true))
             {
+                AppendHeadingNumber(paragraph);
                 AppendInline(paragraph.Runs);
             }
 
@@ -260,13 +271,13 @@ static class TextExporter
             for (var index = 0; index < content.Count; index++)
             {
                 var element = content[index];
-                if (element is ParagraphElement {Properties.Numbering: not null})
+                if (DocumentExportHelpers.IsListItem(element))
                 {
                     var items = new List<ParagraphElement>();
                     while (index < content.Count &&
-                           content[index] is ParagraphElement {Properties.Numbering: not null} item)
+                           DocumentExportHelpers.IsListItem(content[index]))
                     {
-                        items.Add(item);
+                        items.Add((ParagraphElement) content[index]);
                         index++;
                     }
 
@@ -286,6 +297,7 @@ static class TextExporter
                             builder.Append('\n');
                         }
 
+                        AppendHeadingNumber(paragraph);
                         AppendInline(paragraph.Runs);
                         builder.Append('\n');
                         written = true;

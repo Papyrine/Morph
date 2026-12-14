@@ -70,6 +70,32 @@ static class DocumentExportHelpers
     /// and 2 — otherwise the document's own title exports as an ordinary paragraph while
     /// template-styled section labels below it become headings.
     /// </summary>
+    /// <summary>
+    /// Whether a numbered paragraph is written as an item of a list. A heading numbered by its
+    /// style or its own w:numPr (the "1. Introduction" outline) is not: it stays a heading, which
+    /// keeps its level, its id and its size, and carries its number as text
+    /// (<see cref="HeadingNumber"/>).
+    /// </summary>
+    public static bool IsListItem(DocumentElement element) =>
+        element is ParagraphElement {Properties.Numbering: not null} paragraph &&
+        TryGetHeadingLevel(paragraph.Properties) == null;
+
+    /// <summary>
+    /// A numbered heading's number as it reads before the heading's text ("1. ", "2.3 "), with
+    /// the space its suffix puts after it (a tab reads as a space); null for a heading with no
+    /// number and for a paragraph that is not a heading.
+    /// </summary>
+    public static string? HeadingNumber(ParagraphProperties properties)
+    {
+        if (properties.Numbering is not {Text.Length: > 0} numbering ||
+            TryGetHeadingLevel(properties) == null)
+        {
+            return null;
+        }
+
+        return numbering.Suffix == ListMarkerSuffix.Nothing ? numbering.Text : $"{numbering.Text} ";
+    }
+
     public static int? TryGetHeadingLevel(ParagraphProperties properties)
     {
         if (properties.StyleId is not {Length: > 0} styleId)

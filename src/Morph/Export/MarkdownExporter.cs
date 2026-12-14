@@ -58,13 +58,13 @@ static class MarkdownExporter
             {
                 var element = elements[index];
 
-                if (element is ParagraphElement {Properties.Numbering: not null})
+                if (DocumentExportHelpers.IsListItem(element))
                 {
                     var items = new List<ParagraphElement>();
                     while (index < elements.Count &&
-                           elements[index] is ParagraphElement {Properties.Numbering: not null} listItem)
+                           DocumentExportHelpers.IsListItem(elements[index]))
                     {
-                        items.Add(listItem);
+                        items.Add((ParagraphElement) elements[index]);
                         index++;
                     }
 
@@ -172,7 +172,8 @@ static class MarkdownExporter
 
             if (level != null)
             {
-                AppendBlock($"{new string('#', level.Value)} {HtmlBreaks(inline)}");
+                var number = DocumentExportHelpers.HeadingNumber(paragraph.Properties) is { } heading ? EscapeInline(heading, inTable: false) : "";
+                AppendBlock($"{new string('#', level.Value)} {number}{HtmlBreaks(inline)}");
                 return;
             }
 

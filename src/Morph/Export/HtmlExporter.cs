@@ -1036,19 +1036,13 @@ static class HtmlExporter
                     continue;
                 }
 
-                if (element is ParagraphElement
-                    {
-                        Properties.Numbering: not null
-                    })
+                if (DocumentExportHelpers.IsListItem(element))
                 {
                     var items = new List<ParagraphElement>();
                     while (index < end &&
-                           elements[index] is ParagraphElement
-                           {
-                               Properties.Numbering: not null
-                           } listItem)
+                           DocumentExportHelpers.IsListItem(elements[index]))
                     {
-                        items.Add(listItem);
+                        items.Add((ParagraphElement) elements[index]);
                         index++;
                     }
 
@@ -1664,13 +1658,31 @@ static class HtmlExporter
                 tabPlan != null ? "display: flex" : null,
                 HeadingLineEms(paragraph));
             builder.Append('>');
+
+            // A numbered heading is a heading, not a list item, so its number is text before its
+            // own, as Word draws it: "1. Introduction". It is formatted as a list item's marker
+            // is (menus/03's gold step numbers, agendas-minutes/04's grey "a.").
+            var headingContext = new TextContext(true, effectiveSize);
+            if (DocumentExportHelpers.HeadingNumber(paragraph.Properties) is { } number)
+            {
+                WritePendingAnchors();
+                builder.Append("<span class=\"heading-number\"");
+                var numberStyle = MarkerStyle(MarkerContext(paragraph, headingContext), headingContext);
+                if (numberStyle.Count > 0)
+                {
+                    builder.Append(" style=\"").Append(string.Join("; ", numberStyle)).Append('"');
+                }
+
+                builder.Append('>').Append(EncodeText(number)).Append("</span>");
+            }
+
             if (tabPlan is { } plan)
             {
-                WriteTabbedSegments(plan.Segments, plan.Stops, new(true, effectiveSize), pageSettings.ContentWidth);
+                WriteTabbedSegments(plan.Segments, plan.Stops, headingContext, pageSettings.ContentWidth);
             }
             else
             {
-                AppendInline(paragraph.Runs, new(true, effectiveSize));
+                AppendInline(paragraph.Runs, headingContext);
             }
 
             builder.Append($"</h{level}>");
@@ -2443,27 +2455,7 @@ static class HtmlExporter
         void WriteListItem(ListNode node, int depth, TextContext context)
         {
             var item = MarkerContext(node.Paragraph, context);
-            var parts = new List<string>();
-            var itemWeight = ElementWeight(item, bodyFont);
-            if (itemWeight != ElementWeight(context, bodyFont))
-            {
-                parts.Add($"font-weight: {CssWeight(itemWeight)}");
-            }
-
-            if (item.FontFamily != context.FontFamily)
-            {
-                parts.Add($"font-family: {CssFontStack(item.FontFamily ?? bodyFont ?? "sans-serif")}");
-            }
-
-            if (item.Color != context.Color)
-            {
-                parts.Add($"color: {item.Color ?? "#000000"}");
-            }
-
-            if (Math.Abs(item.FontSizePoints - context.FontSizePoints) > 0.01)
-            {
-                parts.Add($"font-size: {Length(item.FontSizePoints)}");
-            }
+            var parts = MarkerStyle(item, context);
 
             // A slide's bullets are paragraphs with PowerPoint's spacing between them: Basic.pptx's
             // layouts put 10pt before each, and the stylesheet's bare li ran its lists together.
@@ -2503,6 +2495,35 @@ static class HtmlExporter
             }
 
             builder.Append("</li>\n");
+        }
+
+        // The CSS a marker's formatting needs over the context it sits in: what differs in
+        // weight, family, colour and size.
+        List<string> MarkerStyle(TextContext marker, TextContext context)
+        {
+            var parts = new List<string>();
+            var markerWeight = ElementWeight(marker, bodyFont);
+            if (markerWeight != ElementWeight(context, bodyFont))
+            {
+                parts.Add($"font-weight: {CssWeight(markerWeight)}");
+            }
+
+            if (marker.FontFamily != context.FontFamily)
+            {
+                parts.Add($"font-family: {CssFontStack(marker.FontFamily ?? bodyFont ?? "sans-serif")}");
+            }
+
+            if (marker.Color != context.Color)
+            {
+                parts.Add($"color: {marker.Color ?? "#000000"}");
+            }
+
+            if (Math.Abs(marker.FontSizePoints - context.FontSizePoints) > 0.01)
+            {
+                parts.Add($"font-size: {Length(marker.FontSizePoints)}");
+            }
+
+            return parts;
         }
 
         // What a list item sets for its text: its marker's formatting, by the layout engine's
@@ -3084,13 +3105,13 @@ static class HtmlExporter
                 // Consecutive numbered paragraphs become a real <ul>/<ol>, exactly as at body
                 // level — a bulleted cell keeps its bullets. Lists are block-level, so like
                 // headings they need no <br /> on either side.
-                if (element is ParagraphElement {Properties.Numbering: not null})
+                if (DocumentExportHelpers.IsListItem(element))
                 {
                     var items = new List<ParagraphElement>();
                     while (index < content.Count &&
-                           content[index] is ParagraphElement {Properties.Numbering: not null} listItem)
+                           DocumentExportHelpers.IsListItem(content[index]))
                     {
-                        items.Add(listItem);
+                        items.Add((ParagraphElement) content[index]);
                         index++;
                     }
 

@@ -1,6 +1,6 @@
 ﻿# Lorem ipsum 
 
-- **Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nunc ac faucibus odio.** 
+# Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nunc ac faucibus odio. 
 
 Vestibulum neque massa, scelerisque sit amet ligula eu, congue molestie mi. Praesent ut varius sem. Nullam at porttitor arcu, nec lacinia nisi. Ut ac dolor vitae odio interdum condimentum. **Vivamus dapibus sodales ex, vitae malesuada ipsum cursus convallis. Maecenas sed egestas nulla, ac condimentum orci.** Mauris diam felis, vulputate ac suscipit et, iaculis non est. Curabitur semper arcu ac ligula semper, nec luctus nisl blandit. Integer lacinia ante ac libero lobortis imperdiet. *Nullam mollis convallis ipsum, ac accumsan nunc vehicula vitae.* Nulla eget justo in felis tristique fringilla.
 
@@ -18,7 +18,7 @@ In non mauris justo. Duis vehicula mi vel mi pretium, a viverra erat efficitur. 
 
 In eleifend velit vitae libero sollicitudin euismod. Fusce vitae vestibulum velit. Pellentesque vulputate lectus quis pellentesque commodo. Aliquam erat volutpat. Vestibulum in egestas velit. Pellentesque fermentum nisl vitae fringilla venenatis. Etiam id mauris vitae orci maximus ultricies. 
 
-- **Cras fringilla ipsum magna, in fringilla dui commodo a.**
+# Cras fringilla ipsum magna, in fringilla dui commodo a.
 
 |  | Lorem ipsum | Lorem ipsum | Lorem ipsum |
 | --- | --- | --- | --- |

@@ -6,13 +6,22 @@
 
 # Agenda details 
 
-1. **Introductions** 
-    1. Sarah will read the minutes from last month’s meeting 
-    2. John will take attendance 
-2. **New business** 
-    1. Ordering new office chairs 
-    2. Holiday bonuses 
-3. **Old business** 
-    1. Volunteers for holiday food drive 
-4. **Conclusion** 
-    1. Next meeting will be held on February 6, 20XX 
+## I. Introductions 
+
+### a. Sarah will read the minutes from last month’s meeting 
+
+### b. John will take attendance 
+
+## II. New business 
+
+### a. Ordering new office chairs 
+
+### b. Holiday bonuses 
+
+## III. Old business 
+
+### a. Volunteers for holiday food drive 
+
+## IV. Conclusion 
+
+### a. Next meeting will be held on February 6, 20XX 
