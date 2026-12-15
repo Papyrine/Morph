@@ -43,9 +43,6 @@ public sealed class PdfDocumentConverter
     public static void ConvertToPdf(Stream docxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
         PdfRenderer.Render(Parse(docxStream, options, cancel), options, output, cancel);
 
-    static ParsedDocument Parse(Stream docxStream, PdfExportOptions? options, Cancel cancel)
-    {
-        cancel.ThrowIfCancellationRequested();
-        return new DocumentParser(options?.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, culture: options?.Culture).Parse(docxStream);
-    }
+    static ParsedDocument Parse(Stream docxStream, PdfExportOptions? options, Cancel cancel) =>
+        new DocumentParser(options?.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, culture: options?.Culture, cancel: cancel).Parse(docxStream);
 }

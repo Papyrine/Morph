@@ -257,6 +257,7 @@ sealed partial class DocumentParser
 
         for (var rowIndex = 0; rowIndex < rowList.Count; rowIndex++)
         {
+            cancel.ThrowIfCancellationRequested();
             var row = rowList[rowIndex];
             var cells = new List<TableCell>();
             var (gridBefore, gridAfter) = RowGridSkips(row);

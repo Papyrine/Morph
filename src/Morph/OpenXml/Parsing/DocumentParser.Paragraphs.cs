@@ -237,6 +237,7 @@ sealed partial class DocumentParser
 
         foreach (var element in body.ChildElements)
         {
+            cancel.ThrowIfCancellationRequested();
             switch (element)
             {
                 case Paragraph para:

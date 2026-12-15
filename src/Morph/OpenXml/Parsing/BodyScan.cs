@@ -38,7 +38,8 @@ sealed class BodyScan
 
     Dictionary<Paragraph, int>? paragraphOrdinals;
 
-    public BodyScan(Body body)
+    // The walk checks cancel at each paragraph.
+    public BodyScan(Body body, Cancel cancel)
     {
         var openComments = new List<string>();
         foreach (var element in body.Descendants())
@@ -46,6 +47,7 @@ sealed class BodyScan
             switch (element)
             {
                 case Paragraph paragraph:
+                    cancel.ThrowIfCancellationRequested();
                     Paragraphs.Add(paragraph);
                     break;
                 case OoxmlRun run:

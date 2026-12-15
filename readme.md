@@ -377,7 +377,7 @@ By default the HTML export reads as Word prints the document. These `HtmlExportO
 - `PageFields`: what a page number field writes: `OnePage` (default, "Page 1 of 1"), `Cached` (Word's stored number) or `Omitted`.
 - `WriteDocumentProperties` (on by default) and `WriteCustomProperties`: the document's properties as `<meta>` tags in the head. Custom properties are off by default, as they often carry what a workflow left behind, email addresses included.
 
-Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `CancellationToken`.
+Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `CancellationToken`. A Word document's parse checks it too, at each paragraph and table row, so a long document stops part way through being read; `new WordDocument(path, defaultFont, cancel)` takes one for the parse alone. What it cannot stop part way is the Open XML SDK's load of the body's XML, which for a document of millions of paragraphs takes seconds of its own.
 
 
 #### PDF page range

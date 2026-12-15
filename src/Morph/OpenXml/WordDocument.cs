@@ -22,14 +22,29 @@ public sealed class WordDocument
     /// customized <see cref="DefaultFontSettings.DefaultFont"/> is used, else the parser's
     /// built-in.</param>
     public WordDocument(string docxPath, string? defaultFont = null)
+        : this(docxPath, defaultFont, Cancel.None)
+    {
+    }
+
+    /// <summary>Loads a DOCX file from disk, stopping when <paramref name="cancel"/> is cancelled.</summary>
+    public WordDocument(string docxPath, string? defaultFont, Cancel cancel)
     {
         using var stream = File.OpenRead(docxPath);
-        Document = new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont).Parse(stream);
+        Document = Parse(stream, defaultFont, cancel);
     }
 
     /// <summary>Loads a DOCX from a stream.</summary>
-    public WordDocument(Stream docxStream, string? defaultFont = null) =>
-        Document = new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont).Parse(docxStream);
+    public WordDocument(Stream docxStream, string? defaultFont = null)
+        : this(docxStream, defaultFont, Cancel.None)
+    {
+    }
+
+    /// <summary>Loads a DOCX from a stream, stopping when <paramref name="cancel"/> is cancelled.</summary>
+    public WordDocument(Stream docxStream, string? defaultFont, Cancel cancel) =>
+        Document = Parse(docxStream, defaultFont, cancel);
+
+    static ParsedDocument Parse(Stream docxStream, string? defaultFont, Cancel cancel) =>
+        new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont, cancel: cancel).Parse(docxStream);
 
     /// <summary>Exports the document as a semantic HTML fragment.</summary>
     public string ExportToHtml(HtmlExportOptions? options = null, Cancel cancel = default) =>

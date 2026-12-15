@@ -22,7 +22,7 @@ public abstract class DocumentConverter
         };
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
-        var document = new DocumentParser(options.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, options.UseLetterPageSize, culture: options.Culture).Parse(docxStream);
+        var document = new DocumentParser(options.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, options.UseLetterPageSize, culture: options.Culture, cancel: cancel).Parse(docxStream);
         return PageSink.ToDirectory(
             outputDirectory,
             sink => RenderPages(document, options, sink));
@@ -45,7 +45,7 @@ public abstract class DocumentConverter
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
 
-        var document = new DocumentParser(options.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, options.UseLetterPageSize, culture: options.Culture).Parse(docxStream);
+        var document = new DocumentParser(options.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, options.UseLetterPageSize, culture: options.Culture, cancel: cancel).Parse(docxStream);
         return PageSink.ToMemory(sink => RenderPages(document, options, sink));
     }
 
@@ -290,7 +290,7 @@ public abstract class DocumentConverter
 
     /// <summary>Converts a DOCX stream to a semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
-        HtmlExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
+        HtmlExporter.Export(Read(docxStream, options, cancel), options, cancel);
 
     /// <summary>Converts a DOCX stream to a semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options) =>
@@ -304,7 +304,7 @@ public abstract class DocumentConverter
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToHtml(string docxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(docxPath, options);
+        var document = Read(docxPath, options, cancel);
         TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -319,7 +319,7 @@ public abstract class DocumentConverter
     /// </remarks>
     public static void ConvertToHtml(Stream docxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(docxStream, options);
+        var document = Read(docxStream, options, cancel);
         TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -339,7 +339,7 @@ public abstract class DocumentConverter
 
     /// <summary>Converts a DOCX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
-        MarkdownExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
+        MarkdownExporter.Export(Read(docxStream, options, cancel), options, cancel);
 
     /// <summary>Converts a DOCX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options) =>
@@ -353,7 +353,7 @@ public abstract class DocumentConverter
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToMarkdown(string docxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(docxPath, options);
+        var document = Read(docxPath, options, cancel);
         TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
@@ -368,28 +368,28 @@ public abstract class DocumentConverter
     /// </remarks>
     public static void ConvertToMarkdown(Stream docxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(docxStream, options);
+        var document = Read(docxStream, options, cancel);
         TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
     // The document an HTML or Markdown export converts, parsed as its options say.
-    static ParsedDocument Read(Stream docxStream, ExportOptions? options) =>
-        Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture);
+    static ParsedDocument Read(Stream docxStream, ExportOptions? options, Cancel cancel) =>
+        Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture, cancel: cancel);
 
-    static ParsedDocument Read(string docxPath, ExportOptions? options)
+    static ParsedDocument Read(string docxPath, ExportOptions? options, Cancel cancel)
     {
         using var stream = File.OpenRead(docxPath);
-        return Read(stream, options);
+        return Read(stream, options, cancel);
     }
 
     // captureSources stamps every run with where its text came from in the package (Run.Source). Only
     // the viewer asks for it, to tie a place on a page back to the markup a comment is anchored in.
-    internal static ParsedDocument Parse(Stream docxStream, string? defaultFont, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null) =>
-        new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont, useLetterPageSize, captureSources, culture).Parse(docxStream);
+    internal static ParsedDocument Parse(Stream docxStream, string? defaultFont, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null, Cancel cancel = default) =>
+        new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont, useLetterPageSize, captureSources, culture, cancel).Parse(docxStream);
 
     // A package someone else holds open, read as it stands and left as it was (DocumentParser.Parse).
-    internal static ParsedDocument Parse(WordprocessingDocument document, string? defaultFont, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null) =>
-        new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont, useLetterPageSize, captureSources, culture).Parse(document);
+    internal static ParsedDocument Parse(WordprocessingDocument document, string? defaultFont, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null, Cancel cancel = default) =>
+        new DocumentParser(defaultFont ?? DefaultFontSettings.CustomizedDefaultFont, useLetterPageSize, captureSources, culture, cancel).Parse(document);
 
     /// <summary>
     /// Renders a parsed document, invoking <paramref name="pageCallback"/> for each page (the

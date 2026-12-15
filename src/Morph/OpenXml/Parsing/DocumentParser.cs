@@ -5,7 +5,7 @@
 /// </summary>
 [SuppressMessage("Style", "IDE0028:Simplify collection initialization")]
 [SuppressMessage("Style", "IDE0306:Simplify collection initialization")]
-sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null)
+sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null, Cancel cancel = default)
 {
     // Word's built-in defaults, supplied when a document declares no styles part or no
     // docDefaults at all: APTOS 12pt with w:spacing w:line="278" w:lineRule="auto" w:after="160".
@@ -345,6 +345,8 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
     public ParsedDocument Parse(Stream stream)
     {
+        cancel.ThrowIfCancellationRequested();
+
         // Translate ISO 29500 Strict documents to Transitional first; the SDK's typed DOM only binds
         // Transitional namespaces. For the common Transitional case Normalize returns the input stream
         // unchanged (no copy), so only dispose the result when it produced a fresh buffer — never the
@@ -392,15 +394,22 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         }
     }
 
+    // The parse checks its cancellation before it starts, and then at each paragraph of the body scan,
+    // each element of the body and each row of a table: between them those take all but a second of
+    // the rest of a large document's parse. Loading the body's XML (mainPart.Document) is the SDK's,
+    // and nothing can stop it part way: the SDK reads the whole package as it opens it, so even a
+    // stream that checks as it is read has been read by then, and the load is 18 of the 47 seconds
+    // of large.docx's parse. A cancellation during it takes effect at the scan's first paragraph.
     ParsedDocument ParseDocument(WordprocessingDocument doc)
     {
+        cancel.ThrowIfCancellationRequested();
         var mainPart = doc.MainDocumentPart
                        ?? throw new InvalidOperationException("Document has no main part");
 
         var body = mainPart.Document?.Body
                    ?? throw new InvalidOperationException("Document has no body");
 
-        var scan = new BodyScan(body);
+        var scan = new BodyScan(body, cancel);
         commentedRuns = scan.CommentedRuns;
         lastRenderedPageBreakCount = scan.LastRenderedPageBreaks;
         // Sources are counted across the body, the headers and footers, and the notes, the body first,
