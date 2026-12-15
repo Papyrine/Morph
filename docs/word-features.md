@@ -3810,7 +3810,7 @@ Auto-generated listing of headings with page numbers.
 
 > **Contributors**: Two scope-bounded gaps remain: (1) regenerating from headings when the cache is missing — only happens for documents that disabled cache persistence, very rare in the wild; (2) live hyperlink navigation from TOC entry to anchor — only useful for interactive PDF, not for raster image output, which is the renderer's target.
 
-> **HTML export (2026-12-14).** The entries (paragraphs in the TOC 1 to TOC 9 styles) are a `<nav aria-label="Table of contents">`. With `HtmlExportOptions.RegenerateTableOfContents` they are written afresh from the body's headings, at the levels of the TOC field's `\o` (else 1 to 3), as nested lists of links without page numbers, which also covers gap (1) for the HTML export (`TableOfContentsExportTests`).
+> **HTML export (2026-12-14).** The entries (paragraphs in the TOC 1 to TOC 9 styles) are a `<nav aria-label="Table of contents">`, in the flow or in a table cell (a brochure's contents panel). With `HtmlExportOptions.RegenerateTableOfContents` they are written afresh from the body's headings, at the levels of the TOC field's `\o` (else 1 to 3), as nested lists of links without page numbers, which also covers gap (1) for the HTML export (`TableOfContentsExportTests`).
 
 
 ### 11.6 Field Codes

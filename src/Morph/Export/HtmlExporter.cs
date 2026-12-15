@@ -909,7 +909,7 @@ static class HtmlExporter
         {
             section = pageSettings;
             if (options.RegenerateTableOfContents &&
-                elements.Any(DocumentExportHelpers.IsContentsEntry))
+                HasContentsEntry(elements))
             {
                 GatherContents(elements);
             }
@@ -1411,7 +1411,7 @@ static class HtmlExporter
                 // A table of contents' entries are a <nav>: Word's own, or written afresh from the
                 // headings (HtmlExportOptions.RegenerateTableOfContents).
                 if (!writingContents &&
-                    DocumentExportHelpers.IsContentsEntry(element))
+                    IsContentsGroup(elements, index))
                 {
                     var contentsEnd = index;
                     while (contentsEnd < end &&
@@ -3401,6 +3401,27 @@ static class HtmlExporter
         void LimitExceeded(string message) =>
             options.OnWarning?.Invoke(new(WarningKind.LimitExceeded, message));
 
+        // Whether the entries from here on are a table of contents: in a TOC style, and with text in
+        // one of them. A blank paragraph left in a TOC style (newsletters/12's panel) is no contents.
+        static bool IsContentsGroup(IReadOnlyList<DocumentElement> elements, int start)
+        {
+            for (var index = start; index < elements.Count && DocumentExportHelpers.IsContentsEntry(elements[index]); index++)
+            {
+                if (!IsBlankForHtml((ParagraphElement) elements[index]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Whether a table of contents stands in the flow or in a table's cell, at any depth.
+        static bool HasContentsEntry(IReadOnlyList<DocumentElement> elements) =>
+            elements.Any(_ => DocumentExportHelpers.IsContentsEntry(_) ||
+                              _ is TableElement table &&
+                              table.Rows.Any(row => row.Cells.Any(cell => HasContentsEntry(cell.Content))));
+
         // The body's headings at the levels the table of contents lists, as a tree, for it to be
         // written from (HtmlExportOptions.RegenerateTableOfContents). The contents come before the
         // headings they link to, so every body heading's id is given here, in order, for
@@ -4095,6 +4116,41 @@ static class HtmlExporter
                 if (element is ParagraphElement withdrawn &&
                     Withdrawn(withdrawn))
                 {
+                    continue;
+                }
+
+                // A table of contents set in a cell (table_of_contents/03, brochures/05's panel) is a
+                // <nav> as one in the flow is: block-level, so it needs no <br /> either side.
+                if (!writingContents &&
+                    IsContentsGroup(content, index))
+                {
+                    var entries = new List<DocumentElement>();
+                    while (index < content.Count &&
+                           DocumentExportHelpers.IsContentsEntry(content[index]))
+                    {
+                        entries.Add(content[index]);
+                        index++;
+                    }
+
+                    index--;
+                    builder.Append('\n');
+                    Indent(depth + 1).Append("<nav aria-label=\"Table of contents\">\n");
+                    if (contents is {Count: > 0})
+                    {
+                        WriteContents(contents, depth + 2, nested: false);
+                    }
+                    else
+                    {
+                        writingContents = true;
+                        Indent(depth + 2);
+                        AppendCellContent(entries, depth + 2, measure, heightIsRows);
+                        builder.Append('\n');
+                        writingContents = false;
+                    }
+
+                    Indent(depth + 1).Append("</nav>\n");
+                    Indent(depth);
+                    separatorPending = false;
                     continue;
                 }
 

@@ -183,4 +183,73 @@ public class TableOfContentsExportTests
 
         await Assert.That(html).Contains("<p>Page  of </p>");
     }
+
+    // A contents panel in a table cell, beside prose in another (as brochures/05 sets one).
+    static ParsedDocument CellDocument() =>
+        new()
+        {
+            PageSettings = new(),
+            Elements =
+            [
+                Table(
+                    new TableRow
+                    {
+                        Cells =
+                        [
+                            new()
+                            {
+                                Content = [Para(TextRun("Contents")), Entry("Old introduction"), Entry("Old detail", "TOC2"), prose]
+                            },
+                            Cell("Beside")
+                        ]
+                    }),
+                Styled("Introduction", "Heading1")
+            ]
+        };
+
+    [Test]
+    public async Task EntriesInACell_AreANav()
+    {
+        var html = Html(CellDocument(), regenerate: false);
+
+        await Assert.That(html.Split("<nav").Length - 1).IsEqualTo(1);
+        var nav = html[html.IndexOf("<nav", StringComparison.Ordinal)..html.IndexOf("</nav>", StringComparison.Ordinal)];
+        await Assert.That(nav).Contains("Old introduction");
+        await Assert.That(nav).Contains("Old detail");
+        await Assert.That(nav).DoesNotContain("Contents");
+        await Assert.That(nav).DoesNotContain("prose");
+        await Assert.That(html.IndexOf("<nav", StringComparison.Ordinal)).IsLessThan(html.IndexOf("<td", html.IndexOf("</nav>", StringComparison.Ordinal), StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task EntriesInACell_Regenerated_ListTheHeadings()
+    {
+        var html = Html(CellDocument(), regenerate: true);
+
+        await Assert.That(html).DoesNotContain("Old introduction");
+        await Assert.That(html).Contains("<li><a href=\"#introduction\">Introduction</a>");
+    }
+
+    // A blank paragraph left in a TOC style is no table of contents.
+    [Test]
+    public async Task ABlankEntry_IsNoNav()
+    {
+        var blank = new ParagraphElement
+        {
+            Runs = [],
+            Properties = new()
+            {
+                StyleId = "TOC1"
+            }
+        };
+        var html = Html(
+            new()
+            {
+                PageSettings = new(),
+                Elements = [blank, prose]
+            },
+            regenerate: false);
+
+        await Assert.That(html).DoesNotContain("<nav");
+    }
 }
