@@ -145,6 +145,116 @@ public class TrackedChangeExportTests
         await Assert.That(Paragraphs(html)).IsEqualTo(4);
     }
 
+    // A centred paragraph whose mark alone was deleted, then a right-aligned one, as Word's markup has them
+    // before the second takes the first's properties (Word-probed: accepting keeps the first's).
+    const string centred = "<w:jc w:val=\"center\"/>";
+
+    static readonly byte[] deletedMark = Build(
+        "<w:p>" + Mark("del", "Ann", 9, centred) + R("First part") + "</w:p>" +
+        P(R("second part")).Replace("<w:p>", "<w:p><w:pPr><w:jc w:val=\"right\"/></w:pPr>") +
+        P(R("third")));
+
+    // An Enter typed in "First partsecond part": the first paragraph's mark inserted.
+    static readonly byte[] insertedMark = Build(
+        "<w:p>" + Mark("ins", "Ann", 10, centred) + R("First part") + "</w:p>" +
+        P(R("second part")) +
+        P(R("third")));
+
+    static string MarkHtml(byte[] package, HtmlTrackedChanges trackedChanges)
+    {
+        using var stream = new MemoryStream(package);
+        return DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
+        {
+            EmitDocument = false,
+            TrackedChanges = trackedChanges
+        });
+    }
+
+    [Test]
+    public async Task Accepted_JoinsAParagraphWhoseMarkWasDeleted_ToTheNext()
+    {
+        var html = MarkHtml(deletedMark, HtmlTrackedChanges.Accepted);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(2);
+        await Assert.That(html).Contains("First partsecond part");
+        await Assert.That(html).Contains("text-align: center");
+        await Assert.That(html).DoesNotContain("text-align: right");
+    }
+
+    [Test]
+    public async Task Rejected_KeepsAParagraphWhoseMarkWasDeleted()
+    {
+        var html = MarkHtml(deletedMark, HtmlTrackedChanges.Rejected);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Rejected_JoinsAParagraphWhoseMarkWasInserted_ToTheNext()
+    {
+        var html = MarkHtml(insertedMark, HtmlTrackedChanges.Rejected);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(2);
+        await Assert.That(html).Contains("First partsecond part");
+        await Assert.That(html).Contains("text-align: center");
+    }
+
+    [Test]
+    public async Task Accepted_KeepsAParagraphWhoseMarkWasInserted()
+    {
+        var html = MarkHtml(insertedMark, HtmlTrackedChanges.Accepted);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Markup_KeepsAParagraphWhoseMarkWasDeleted()
+    {
+        var html = MarkHtml(deletedMark, HtmlTrackedChanges.Markup);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(3);
+    }
+
+    // Marks deleted one after another join all three.
+    [Test]
+    public async Task Accepted_JoinsARunOfDeletedMarks()
+    {
+        var html = MarkHtml(
+            Build(
+                "<w:p>" + Mark("del", "Ann", 11) + R("One ") + "</w:p>" +
+                "<w:p>" + Mark("del", "Ann", 12) + R("two ") + "</w:p>" +
+                P(R("three"))),
+            HtmlTrackedChanges.Accepted);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(1);
+        await Assert.That(html).Contains("One two three");
+    }
+
+    // Word records no deletion of a mark before a table; one that says so anyway has nothing to join.
+    [Test]
+    public async Task Accepted_LeavesADeletedMarkBeforeATable()
+    {
+        var html = MarkHtml(
+            Build(
+                "<w:p>" + Mark("del", "Ann", 13) + R("Before") + "</w:p>" +
+                "<w:tbl><w:tr><w:tc>" + P(R("cell")) + "</w:tc></w:tr></w:tbl>" +
+                P(R("after"))),
+            HtmlTrackedChanges.Accepted);
+
+        await Assert.That(html).Contains("Before");
+        await Assert.That(html).Contains("cell");
+    }
+
+    [Test]
+    public async Task Accepted_JoinsADeletedMark_InACell()
+    {
+        var cell = "<w:p>" + Mark("del", "Ann", 14) + R("Cell one ") + "</w:p>" + P(R("cell two"));
+        var html = MarkHtml(Build($"<w:tbl><w:tr><w:tc>{cell}</w:tc></w:tr></w:tbl>"), HtmlTrackedChanges.Accepted);
+
+        await Assert.That(html).Contains("Cell one cell two");
+        await Assert.That(html).DoesNotContain("<br");
+    }
+
     [Test]
     public async Task Accepted_TakesAParagraphDeletedWhole_OutOfACell()
     {

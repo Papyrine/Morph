@@ -1425,19 +1425,109 @@ static class HtmlExporter
         // it would leave an empty one.
         bool Withdrawn(ParagraphElement paragraph)
         {
-            var removed = options.TrackedChanges switch
-            {
-                HtmlTrackedChanges.Accepted => TrackedRevision.Deleted,
-                HtmlTrackedChanges.Rejected => TrackedRevision.Inserted,
-                _ => TrackedRevision.None
-            };
+            var removed = Removed();
             return removed != TrackedRevision.None &&
                    paragraph.MarkRevision == removed &&
                    paragraph.Runs.All(_ => _.Properties.Revision == removed || _.Text.Length == 0 && _.InlineImageData == null);
         }
 
+        // The tracked change HtmlExportOptions.TrackedChanges takes away: deleted text when accepted,
+        // inserted text when rejected, and nothing for markup or Word's printed look.
+        TrackedRevision Removed() =>
+            options.TrackedChanges switch
+            {
+                HtmlTrackedChanges.Accepted => TrackedRevision.Deleted,
+                HtmlTrackedChanges.Rejected => TrackedRevision.Inserted,
+                _ => TrackedRevision.None
+            };
+
+        // Whether the paragraph at index loses its mark to the change taken away and has a paragraph after
+        // it to join: what is left of it is written whole (Withdrawn), and a mark before a table or at the
+        // end of the elements has nothing to join (Word records no deletion of a mark before a table).
+        bool JoinsNext(IReadOnlyList<DocumentElement> elements, int index, int end) =>
+            elements[index] is ParagraphElement paragraph &&
+            Removed() is var removed and not TrackedRevision.None &&
+            paragraph.MarkRevision == removed &&
+            !Withdrawn(paragraph) &&
+            index + 1 < end &&
+            elements[index + 1] is ParagraphElement;
+
+        // The elements from start to end with each paragraph whose mark the change took away joined to the
+        // paragraph after it, as Word joins them when the change is accepted or rejected. The joined
+        // paragraph keeps the FIRST one's properties, its style and alignment and indents, and ends with the
+        // second's mark (which may join on in turn). Word-probed over COM (Word 16, 2026-12-15): with the
+        // first paragraph's mark deleted under tracking, accepting left one paragraph in the first's
+        // Heading 1, centred and indented 36pt, whichever of Heading 1 or Normal the second was in, as
+        // deleting the mark untracked does; Word had already set the second in the first's properties, under
+        // a w:pPrChange. An Enter typed under tracking and rejected joined the two the same way. A paragraph
+        // deleted whole, its text and its mark, leaves the next as it was (Withdrawn, Skipped).
+        List<DocumentElement> Joined(IReadOnlyList<DocumentElement> elements, int start, int end)
+        {
+            var joined = new List<DocumentElement>(end - start);
+            for (var index = start; index < end; index++)
+            {
+                if (!JoinsNext(elements, index, end))
+                {
+                    joined.Add(elements[index]);
+                    continue;
+                }
+
+                var first = (ParagraphElement) elements[index];
+                var runs = new List<Run>(first.Runs);
+                var last = first;
+                while (JoinsNext(elements, index, end))
+                {
+                    index++;
+                    last = (ParagraphElement) elements[index];
+                    runs.AddRange(last.Runs);
+                }
+
+                // A heading's id, given ahead for the contents that link to it (GatherContents), is the
+                // first paragraph's, as its properties are.
+                if (givenHeadingIds != null &&
+                    givenHeadingIds.TryGetValue(first.Runs, out var headingId))
+                {
+                    givenHeadingIds[runs] = headingId;
+                }
+
+                joined.Add(
+                    new ParagraphElement
+                    {
+                        Runs = runs,
+                        Properties = first.Properties,
+                        IsAnchorOnlyMark = first.IsAnchorOnlyMark && last.IsAnchorOnlyMark,
+                        PropertiesRevised = first.PropertiesRevised,
+                        MarkRevised = last.MarkRevised,
+                        MarkRevision = last.MarkRevision,
+                        Source = first.Source
+                    });
+            }
+
+            return joined;
+        }
+
+        bool JoinsAny(IReadOnlyList<DocumentElement> elements, int start, int end)
+        {
+            for (var index = start; index < end; index++)
+            {
+                if (JoinsNext(elements, index, end))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         void WriteElements(IReadOnlyList<DocumentElement> elements, int depth, int start, int end)
         {
+            if (JoinsAny(elements, start, end))
+            {
+                var joined = Joined(elements, start, end);
+                WriteElements(joined, depth, 0, joined.Count);
+                return;
+            }
+
             for (var index = start; index < end; index++)
             {
                 var element = elements[index];
@@ -4155,6 +4245,11 @@ static class HtmlExporter
 
         void AppendCellContent(IReadOnlyList<DocumentElement> content, int depth, double measure, bool heightIsRows = false)
         {
+            if (JoinsAny(content, 0, content.Count))
+            {
+                content = Joined(content, 0, content.Count);
+            }
+
             // Cell paragraphs render inline (separated by <br />) except heading-styled ones, which
             // emit as real <hN> blocks — a heading inside a table cell stays a heading
             // ("<td><h1>SCHEDULE</h1></td>"). Headings being block-level also mean no <br /> is needed
