@@ -27,7 +27,8 @@ public sealed class SkiaDocumentConverter : DocumentConverter
                 DocumentNotes.From(document),
                 document.Bookmarks,
                 ProgressReports.Layout(options.OnProgress),
-                cancel: options.Cancellation)
+                Fragmenter.LastPageDrawn(document, options.Pages),
+                options.Cancellation)
             .WithComments(document, measurer, options.ShowComments)
             .FitToContent(options.Dpi)
             .Restrict(options.Pages);

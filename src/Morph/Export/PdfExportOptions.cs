@@ -20,7 +20,10 @@ public sealed record PdfExportOptions : ExportOptions
 
     /// <summary>
     /// When set, only pages within this 1-based inclusive range are rendered. Null (default)
-    /// renders every page.
+    /// renders every page. The layout stops at the range's last page, so the first pages of a long
+    /// document come without laying out the rest, unless a field in the body reads a page number, or
+    /// a header or footer reads the page count (NUMPAGES or SECTIONPAGES), which only the whole
+    /// document knows.
     /// </summary>
     public PageRange? Pages { get; init; }
 

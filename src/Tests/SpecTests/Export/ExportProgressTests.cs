@@ -111,6 +111,7 @@ public class ExportProgressTests
         await Assert.That(Text(reports)).IsEqualTo(Expected(18));
     }
 
+    // Layout stops at the range's last page, and paint counts only the pages the range draws.
     [Test]
     public async Task An_image_page_range_paints_only_its_own_pages()
     {
@@ -118,8 +119,7 @@ public class ExportProgressTests
 
         new SkiaDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports, new(3, 5)));
 
-        await Assert.That(Text(reports.Where(_ => _.Stage == ExportStage.Paint))).IsEqualTo("P1/3 P2/3 P3/3");
-        await Assert.That(reports.Count(_ => _.Stage == ExportStage.Layout)).IsEqualTo(18);
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 L4 L5 P1/3 P2/3 P3/3");
     }
 
     static string Text(IEnumerable<ExportProgress> reports) =>
@@ -186,7 +186,7 @@ public class ExportProgressTests
         await Assert.That(Text(reports)).IsEqualTo(Expected(18));
     }
 
-    // Layout still walks every page, but paint counts only the pages the range draws.
+    // Layout stops at the range's last page, and paint counts only the pages the range draws.
     [Test]
     public async Task A_page_range_paints_only_its_own_pages()
     {
@@ -194,8 +194,7 @@ public class ExportProgressTests
 
         PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports, new(3, 5)));
 
-        await Assert.That(Text(reports.Where(_ => _.Stage == ExportStage.Paint))).IsEqualTo("P1/3 P2/3 P3/3");
-        await Assert.That(reports.Count(_ => _.Stage == ExportStage.Layout)).IsEqualTo(18);
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 L4 L5 P1/3 P2/3 P3/3");
     }
 
     // A PAGE field in the body lays the document out twice; the second pass must not start the count

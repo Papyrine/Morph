@@ -51,6 +51,57 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     }
 
     /// <summary>
+    /// The lastPage (<see cref="Steps"/>) of an export that draws <paramref name="range"/> of the
+    /// document's pages, headers and footers with them: the range's last page, or null to lay the
+    /// document out whole when a header or footer reads the page total (NUMPAGES) or its section's pages
+    /// (SECTIONPAGES), which the pages of the range show and only the whole flow knows. The HTML export
+    /// writes its own page numbers, so it stops at the range's last page whatever the bands read.
+    /// </summary>
+    public static int? LastPageDrawn(ParsedDocument document, PageRange? range)
+    {
+        if (range is not { } pages ||
+            AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements)))
+        {
+            return null;
+        }
+
+        return pages.End;
+    }
+
+    // Every header and footer of every section
+    static IEnumerable<HeaderFooterContent> AllBands(ParsedDocument document)
+    {
+        IEnumerable<HeaderFooterContent?> bands =
+        [
+            document.Header,
+            document.Footer,
+            document.FirstPageHeader,
+            document.FirstPageFooter,
+            document.EvenPageHeader,
+            document.EvenPageFooter
+        ];
+        var sections = document.Elements
+            .OfType<SectionBreakElement>()
+            .Select(_ => _.NewSectionSettings?.Bands)
+            .Prepend(document.PageSettings.Bands)
+            .OfType<SectionBands>();
+        foreach (var section in sections)
+        {
+            bands = bands.Concat(
+            [
+                section.Header,
+                section.Footer,
+                section.FirstPageHeader,
+                section.FirstPageFooter,
+                section.EvenPageHeader,
+                section.EvenPageFooter
+            ]);
+        }
+
+        return bands.OfType<HeaderFooterContent>();
+    }
+
+    /// <summary>
     /// <see cref="Layout"/> as steps, for a caller that shares its thread and can leave the work between
     /// them: null after each element and each row of a table, and the laid-out document last. There is
     /// one flow, so however the steps are taken they come to the same pages.
@@ -6029,6 +6080,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             {
                 ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField != PageFieldKind.None),
                 TableElement table => table.Rows.Any(row => row.Cells.Any(cell => HasPageField(cell.Content))),
+                _ => false
+            });
+
+        // Whether any of these elements, where HasPageField looks, reads the page total or its
+        // section's pages: what a header or footer can only show once the whole flow is laid out
+        // (SubstitutePageFields).
+        public static bool ReadsPageCount(IReadOnlyList<DocumentElement> elements) =>
+            elements.Any(_ => _ switch
+            {
+                ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages),
+                TableElement table => table.Rows.Any(row => row.Cells.Any(cell => ReadsPageCount(cell.Content))),
                 _ => false
             });
 

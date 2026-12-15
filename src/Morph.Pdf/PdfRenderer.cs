@@ -52,7 +52,8 @@ static class PdfRenderer
                 DocumentNotes.From(document),
                 document.Bookmarks,
                 ProgressReports.Layout(options.OnProgress),
-                cancel: cancel)
+                Fragmenter.LastPageDrawn(document, options.Pages),
+                cancel)
             .WithComments(document, measurer, options.ShowComments);
         cancel.ThrowIfCancellationRequested();
 

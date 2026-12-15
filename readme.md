@@ -382,7 +382,7 @@ Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `Cancellatio
 
 #### PDF page range
 
-Render only specific pages — useful for previews / thumbnails.
+Render only specific pages — useful for previews / thumbnails. The layout stops at the range's last page, so the first pages of a long document come without laying out the rest. It lays out every page when a field in the body reads a page number, or when a header or footer reads the page count (`NUMPAGES` or `SECTIONPAGES`), which only the whole document knows. Image export's `Pages` does the same.
 
 <!-- snippet: PdfPageRange -->
 <a id='snippet-PdfPageRange'></a>

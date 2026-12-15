@@ -114,7 +114,8 @@ public sealed class ImageSharpDocumentConverter : DocumentConverter
             document.EvenPageFooter,
             DocumentNotes.From(document),
             document.Bookmarks,
-            ProgressReports.Layout(options.OnProgress));
+            ProgressReports.Layout(options.OnProgress),
+            Fragmenter.LastPageDrawn(document, options.Pages));
         foreach (var step in steps)
         {
             yield return step?
