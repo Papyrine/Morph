@@ -31,6 +31,11 @@ static class TabStopResolver
     /// compatibility mode 15 clamps; the measurer passes null in older modes, where Word sets the
     /// text at the stop wherever it lies (<see cref="CompatibilitySettings.ClampsTabStops"/>).
     /// </param>
+    /// <param name="indentEndX">
+    /// Optional X (absolute, in points) of the paragraph's right indent: the content area's edge less
+    /// the right indent. Centre or decimal text that would run past it from a stop at or inside it is
+    /// pulled back to end there (<see cref="PullBackEnd"/>).
+    /// </param>
     /// <returns>
     /// <c>destinationX</c> in points, the matched <see cref="TabStop"/> (null for default-tab
     /// snap), and <c>suppressFollowing</c> (always false today; retained so callers keep their
@@ -44,7 +49,8 @@ static class TabStopResolver
         double defaultTabStopPoints,
         double leftIndentPoints,
         double? decimalPrefixWidth = null,
-        double? availableEndX = null)
+        double? availableEndX = null,
+        double? indentEndX = null)
     {
         double? measuredFollowingWidth = null;
         double FollowingWidth() => measuredFollowingWidth ??= measureFollowingWidth();
@@ -61,6 +67,7 @@ static class TabStopResolver
             }
 
             var stopPosition = stop.PositionPoints;
+            var pullBackEnd = PullBackEnd(stopPosition, availableEndX, indentEndX);
 
             // Word CLAMPS a Right/Center/Decimal stop past the paragraph's wrap width to the wrap
             // width itself: business-plans/12's TOC cell inherits TOC1's 539.5pt stop inside a
@@ -87,6 +94,16 @@ static class TabStopResolver
                 TabAlignment.Decimal => stopPosition - (decimalPrefixWidth ?? FollowingWidth()),
                 _ => stopPosition
             };
+
+            // Centre or decimal text that would run past the end it may reach is pulled back to end there,
+            // set as a right stop at that end would set it — and so, like one, collapses on to the next
+            // stop when that leaves it behind the pen (Word then wraps the tab, as it does a right one).
+            if (pullBackEnd is { } end &&
+                stop.Alignment is TabAlignment.Center or TabAlignment.Decimal &&
+                destination + FollowingWidth() > end)
+            {
+                destination = end - FollowingWidth();
+            }
 
             if (stopPosition <= cursorX)
             {
@@ -131,6 +148,27 @@ static class TabStopResolver
         }
 
         return (destinationX, null, false);
+    }
+
+    /// <summary>
+    /// Where centre or decimal text from a stop at <paramref name="stopPosition"/> has to end, or null where
+    /// it may run on. Word-probed over COM (Word 16, Arial 12 on a 468pt measure, 2026-12-15), with
+    /// "Name⇥" then text 32pt and 82pt too long for a centre stop at 400pt, and a decimal one: both modes 14
+    /// and 15 end the text at the margin, exactly where a right stop at 468pt sets it (centre 268.2 and 168.0,
+    /// decimal 358.2 and 298.2); with a 36pt right indent, a centre stop at 380pt ends it at 432, the
+    /// indent. A stop past the indent is where the modes part: at 440pt (past 432) or 500pt (past the
+    /// margin) mode 14 centres the text on the stop and lets it run over, while mode 15, which clamps
+    /// such a stop to the margin (<paramref name="availableEndX"/>), ends it at the margin.
+    /// </summary>
+    static double? PullBackEnd(double stopPosition, double? availableEndX, double? indentEndX)
+    {
+        if (indentEndX is { } indentEnd &&
+            stopPosition <= indentEnd + 0.01)
+        {
+            return indentEnd;
+        }
+
+        return availableEndX;
     }
 
     /// <summary>

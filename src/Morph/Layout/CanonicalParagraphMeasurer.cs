@@ -1155,6 +1155,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
+                paragraph.Properties.RightIndentPoints,
                 maxWidth,
                 lines.Count == 0 ? FirstLineTextStart(paragraph) : 0,
                 measureOnly: true);
@@ -1373,6 +1374,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
+                paragraph.Properties.RightIndentPoints,
                 maxWidth,
                 lines.Count == 0 ? FirstLineTextStart(paragraph) : 0);
 
@@ -1736,6 +1738,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         IReadOnlyList<TabStop> tabStops,
         double defaultTabStopPoints,
         double leftIndentPoints,
+        double rightIndentPoints,
         double columnWidthPoints,
         double lineStartPoints,
         bool measureOnly = false)
@@ -1847,7 +1850,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         defaultTabStopPoints,
                         leftIndentPoints,
                         decimalPrefixWidth: tabStops.Any(_ => _.Alignment == TabAlignment.Decimal) ? MeasureDecimalPrefix(linePieces, afterTab) : null,
-                        availableEndX: clampsTabStops ? columnWidthPoints : null);
+                        availableEndX: clampsTabStops ? columnWidthPoints : null,
+                        indentEndX: columnWidthPoints - rightIndentPoints);
                 }
 
                 var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
