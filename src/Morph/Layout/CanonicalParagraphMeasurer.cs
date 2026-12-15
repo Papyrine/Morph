@@ -1822,6 +1822,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
                 double destinationFromMargin;
                 TabStop? matchedStop;
+                var runsOver = false;
                 if (piece.Positional is { } positional)
                 {
                     // w:ptab snaps to no stop list — it jumps to a position taken from the text area
@@ -1848,7 +1849,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
                 else
                 {
-                    (destinationFromMargin, matchedStop, _) = TabStopResolver.Resolve(
+                    (destinationFromMargin, matchedStop, runsOver) = TabStopResolver.Resolve(
                         cursorFromMargin,
                         () => MeasureFollowing(linePieces, afterTab),
                         tabStops,
@@ -1866,6 +1867,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 if (aligned)
                 {
                     alignedAdvance += Math.Max(0, advanced - cursor);
+
+                    // Text that runs over (mode 14, a stop at the right indent: TabStopResolver.RunsOver)
+                    // is not charged at all, so it never wraps the line, however far it runs.
+                    if (runsOver)
+                    {
+                        alignedAdvance += CanonicalTextMeasurer.PixelsFromPoints((float) MeasureFollowing(linePieces, afterTab));
+                    }
                 }
                 else
                 {

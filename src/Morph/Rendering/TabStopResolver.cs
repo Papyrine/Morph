@@ -34,15 +34,16 @@ static class TabStopResolver
     /// <param name="indentEndX">
     /// Optional X (absolute, in points) of the paragraph's right indent: the content area's edge less
     /// the right indent. Centre or decimal text that would run past it from a stop at or inside it is
-    /// pulled back to end there (<see cref="PullBackEnd"/>).
+    /// pulled back to end there (<see cref="PullBackEnd"/>), except in mode 14, where a stop at it runs
+    /// over (<see cref="RunsOver"/>).
     /// </param>
     /// <returns>
     /// <c>destinationX</c> in points, the matched <see cref="TabStop"/> (null for default-tab
-    /// snap), and <c>suppressFollowing</c> (always false today; retained so callers keep their
-    /// drop-content plumbing for any future suppression case). If no valid destination is found
-    /// past the cursor, returns <c>(cursorX, null, false)</c> — the tab collapses.
+    /// snap), and <c>runsOver</c>: whether the text after the tab is set as the stop says however far
+    /// it runs, so the line is not charged for it (<see cref="RunsOver"/>). If no valid destination is
+    /// found past the cursor, returns <c>(cursorX, null, false)</c> — the tab collapses.
     /// </returns>
-    public static (double destinationX, TabStop? stop, bool suppressFollowing) Resolve(
+    public static (double destinationX, TabStop? stop, bool runsOver) Resolve(
         double cursorX,
         Func<double> measureFollowingWidth,
         IReadOnlyList<TabStop> tabStops,
@@ -94,6 +95,14 @@ static class TabStopResolver
                 TabAlignment.Decimal => stopPosition - (decimalPrefixWidth ?? FollowingWidth()),
                 _ => stopPosition
             };
+
+            // Compatibility mode 14 sets the text of a right, centre or decimal stop at or past the right
+            // indent as the stop says, wherever it runs, and never wraps the line for it: a right stop's
+            // text that does not fit before the stop starts at the pen instead (RunsOver).
+            if (RunsOver(stop, stopPosition, cursorX, availableEndX, indentEndX))
+            {
+                return (Math.Max(destination, cursorX), stop, true);
+            }
 
             // Centre or decimal text that would run past the end it may reach is pulled back to end there,
             // set as a right stop at that end would set it — and so, like one, collapses on to the next
@@ -160,6 +169,25 @@ static class TabStopResolver
     /// margin) mode 14 centres the text on the stop and lets it run over, while mode 15, which clamps
     /// such a stop to the margin (<paramref name="availableEndX"/>), ends it at the margin.
     /// </summary>
+    /// <summary>
+    /// Whether the text after a tab to <paramref name="stop"/> runs on as the stop sets it, uncharged.
+    /// Only compatibility mode 14 does this (the mode that does not clamp, <paramref name="availableEndX"/>
+    /// null), and only for a right, centre or decimal stop ahead of the pen and at or past the right indent
+    /// (the margin without one). Word-probed by rendering (Word 16, 2026-12-15, read off its XPS):
+    /// "NameName…" (eight, 256pt) then a tab and 300pt of "M", Arial 12 on a 468pt measure. A right stop at
+    /// 468 or 500pt, or at 432, 440 or 468pt under a 36pt right indent, set the text at the pen and ran it
+    /// past the margin on the one line, as it did six spaced words and, after "Name", twelve; a later left
+    /// or right stop was not used. A centre stop at 468pt centred the text on it (from 315pt) and a decimal
+    /// one stood its point on it, each past the margin. A right stop at 467 or 460pt sent the tab to the
+    /// next line, as mode 15 does at any of these stops.
+    /// </summary>
+    static bool RunsOver(TabStop stop, double stopPosition, double cursorX, double? availableEndX, double? indentEndX) =>
+        availableEndX == null &&
+        indentEndX is { } indentEnd &&
+        stopPosition >= indentEnd - 0.01 &&
+        stopPosition > cursorX &&
+        stop.Alignment is TabAlignment.Right or TabAlignment.Center or TabAlignment.Decimal;
+
     static double? PullBackEnd(double stopPosition, double? availableEndX, double? indentEndX)
     {
         if (indentEndX is { } indentEnd &&

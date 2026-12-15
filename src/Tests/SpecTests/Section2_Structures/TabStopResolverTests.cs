@@ -238,13 +238,13 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, suppressFollowing) = TabStopResolver.Resolve(
+        var (dest, stop, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 8, stops,
             defaultTabStopPoints: 36, leftIndentPoints: 0,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(242.0);
-        await Assert.That(suppressFollowing).IsFalse();
+        await Assert.That(runsOver).IsFalse();
         await Assert.That(stop!.Leader).IsEqualTo(TabLeader.Dot);
     }
 
@@ -263,13 +263,13 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, suppressFollowing) = TabStopResolver.Resolve(
+        var (dest, stop, runsOver) = TabStopResolver.Resolve(
             cursorX: 55, measureFollowingWidth: () => 7, stops,
             defaultTabStopPoints: 36, leftIndentPoints: 0,
             availableEndX: 244);
 
         await Assert.That(dest).IsEqualTo(237.0);
-        await Assert.That(suppressFollowing).IsFalse();
+        await Assert.That(runsOver).IsFalse();
         await Assert.That(stop!.PositionPoints).IsEqualTo(245.0);
     }
 
@@ -286,13 +286,13 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, _, suppressFollowing) = TabStopResolver.Resolve(
+        var (dest, _, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 8, stops,
             defaultTabStopPoints: 36, leftIndentPoints: 0,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(192.0);
-        await Assert.That(suppressFollowing).IsFalse();
+        await Assert.That(runsOver).IsFalse();
     }
 
     [Test]
@@ -309,13 +309,13 @@ public class TabStopResolverTests
 
         // The 540pt centre stop clamps to the 250pt edge, and the centred text (60pt), which would then run
         // 30pt past it, is pulled back to end there: it starts at 250 − 60 (Word-probed, TabPullBackTests).
-        var (dest, _, suppressFollowing) = TabStopResolver.Resolve(
+        var (dest, _, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 60, stops,
             defaultTabStopPoints: 36, leftIndentPoints: 0,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(190.0);
-        await Assert.That(suppressFollowing).IsFalse();
+        await Assert.That(runsOver).IsFalse();
     }
 
     [Test]
