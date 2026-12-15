@@ -149,7 +149,7 @@ public class Samples
         var document = new WordDocument("document.docx");
 
         File.WriteAllText("document.html", document.ExportToHtml());
-        File.WriteAllText("document.md", document.ExportToMarkdown());
+        document.ExportToMarkdown("document.md");
         // extension method from Morph.Pdf
         document.ExportToPdf("document.pdf");
 

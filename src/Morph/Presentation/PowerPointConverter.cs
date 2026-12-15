@@ -72,9 +72,56 @@ public abstract class PowerPointConverter
         return ConvertToMarkdown(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToMarkdown(pptxPath, new() { ... }) fills every
+    // parameter and wins over the overload that writes a file, which would otherwise make it
+    // ambiguous. The same goes for each of these.
+    /// <summary>Converts a PPTX file to Markdown.</summary>
+    public static string ConvertToMarkdown(string pptxPath, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(pptxPath, options, Cancel.None);
+
     /// <summary>Converts a PPTX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
         MarkdownExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
+
+    /// <summary>Converts a PPTX stream to Markdown.</summary>
+    public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(pptxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts a PPTX file to a Markdown file, in UTF-8 with no byte order mark. The Markdown is
+    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToMarkdown(string pptxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(pptxPath, options);
+        TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts a PPTX stream to Markdown written to <paramref name="output"/>, in UTF-8 with no
+    /// byte order mark. The Markdown is written as the export goes rather than held as a string, so
+    /// its length has no ceiling.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToMarkdown(Stream pptxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(pptxStream, options);
+        TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    // The deck an HTML or Markdown export converts, parsed as its options say.
+    static ParsedDocument Read(Stream pptxStream, ExportOptions? options) =>
+        Parse(pptxStream, options?.DefaultFont, options?.Culture);
+
+    static ParsedDocument Read(string pptxPath, ExportOptions? options)
+    {
+        using var stream = File.OpenRead(pptxPath);
+        return Read(stream, options);
+    }
 
     internal static ParsedDocument Parse(Stream pptxStream, string? defaultFont, CultureInfo? culture = null) =>
         new PresentationParser(defaultFont ?? DefaultFontSettings.DefaultFont, culture).Parse(pptxStream);

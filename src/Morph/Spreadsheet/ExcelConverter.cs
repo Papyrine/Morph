@@ -74,9 +74,53 @@ public abstract class ExcelConverter
         return ConvertToMarkdown(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToMarkdown(xlsxPath, new() { ... }) fills every
+    // parameter and wins over the overload that writes a file, which would otherwise make it
+    // ambiguous. The same goes for each of these.
+    /// <summary>Converts an XLSX file to Markdown.</summary>
+    public static string ConvertToMarkdown(string xlsxPath, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(xlsxPath, options, Cancel.None);
+
     /// <summary>Converts an XLSX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
         MarkdownExporter.Export(Parse(xlsxStream, options), options, cancel);
+
+    /// <summary>Converts an XLSX stream to Markdown.</summary>
+    public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(xlsxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts an XLSX file to a Markdown file, in UTF-8 with no byte order mark. The Markdown is
+    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToMarkdown(string xlsxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(xlsxPath, options);
+        TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts an XLSX stream to Markdown written to <paramref name="output"/>, in UTF-8 with no
+    /// byte order mark. The Markdown is written as the export goes rather than held as a string, so
+    /// its length has no ceiling.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToMarkdown(Stream xlsxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Parse(xlsxStream, options);
+        TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    // The workbook an HTML or Markdown export of a file converts.
+    static ParsedDocument Read(string xlsxPath, ExportOptions? options)
+    {
+        using var stream = File.OpenRead(xlsxPath);
+        return Parse(stream, options);
+    }
 
     /// <summary>
     /// Parses a workbook. The font settings are needed at PARSE time, not only at render time:

@@ -14,10 +14,28 @@ static class MarkdownExporter
                 Cancellation = cancel
             });
 
-    public static string Export(ParsedDocument document, MarkdownExportOptions? options = null)
+    public static string Export(ParsedDocument document, MarkdownExportOptions? options = null) =>
+        Write(document, options, null).ToString();
+
+    // Writes the export to output as it goes (TextOutput), so the document is never held whole.
+    public static void Export(ParsedDocument document, MarkdownExportOptions? options, TextWriter output, Cancel cancel)
+    {
+        var rest = Write(
+            document,
+            (options ?? new()) with
+            {
+                Cancellation = cancel
+            },
+            output);
+        TextOutput.Spill(rest, rest.Length, output);
+    }
+
+    // Writes the export, handing it on to output as it goes when there is one, and returns what it
+    // has not handed on.
+    static StringBuilder Write(ParsedDocument document, MarkdownExportOptions? options, TextWriter? output)
     {
         options?.Cancellation.ThrowIfCancellationRequested();
-        var writer = new MarkdownWriter(options ?? new(), document.Footnotes, document.Endnotes, document.PageFieldsPreEvaluated, document.Comments)
+        var writer = new MarkdownWriter(options ?? new(), document.Footnotes, document.Endnotes, document.PageFieldsPreEvaluated, document.Comments, output)
         {
             MonospaceBody = DocumentExportHelpers.IsMonospace(HtmlExporter.DominantFont(document.Elements))
         };
@@ -27,7 +45,7 @@ static class MarkdownExporter
         return writer.Finish();
     }
 
-    sealed class MarkdownWriter(MarkdownExportOptions options, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null)
+    sealed class MarkdownWriter(MarkdownExportOptions options, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null, TextWriter? output = null)
     {
         StringBuilder builder = new();
         HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
@@ -51,7 +69,8 @@ static class MarkdownExporter
         // Whether the document's body is set in a fixed-width face (DocumentExportHelpers.IsCodeParagraph).
         public bool MonospaceBody { get; init; }
 
-        public string Finish()
+        // Ends the document on one newline, and returns what has not been handed on (Spill).
+        public StringBuilder Finish()
         {
             // Trim trailing newlines in place — ToString().TrimEnd() duplicated the whole
             // document to drop a few characters.
@@ -64,7 +83,29 @@ static class MarkdownExporter
 
             builder.Length = length;
             builder.Append('\n');
-            return builder.ToString();
+            return builder;
+        }
+
+        // Hands what has been written on to the output the export streams to, once there is
+        // TextOutput.SpillAt of it. The newlines it ends with stay, and the two characters before
+        // them: EnsureBlankLine reads them, and Finish trims the newlines the document ends with.
+        void Spill()
+        {
+            if (output == null ||
+                builder.Length < TextOutput.SpillAt)
+            {
+                return;
+            }
+
+            var newlines = 0;
+            while (newlines < builder.Length &&
+                   builder[builder.Length - 1 - newlines] == '\n')
+            {
+                newlines++;
+            }
+
+            var keep = Math.Min(builder.Length, newlines + 2);
+            TextOutput.Spill(builder, builder.Length - keep, output);
         }
 
         public void WriteElements(IReadOnlyList<DocumentElement> elements)
@@ -148,6 +189,7 @@ static class MarkdownExporter
         void WriteBlock(DocumentElement element)
         {
             options.Cancellation.ThrowIfCancellationRequested();
+            Spill();
             switch (element)
             {
                 case ParagraphElement paragraph:
@@ -290,6 +332,7 @@ static class MarkdownExporter
                 }
 
                 ordinal++;
+                Spill();
                 var marker = node.Ordered ? $"{ordinal}. " : "- ";
                 var inline = EscapeLineStart(HardBreaks(Inline(node.Paragraph.Runs, inTable: false)));
                 builder.Append(indent).Append(marker).Append(inline).Append('\n');
@@ -355,6 +398,7 @@ static class MarkdownExporter
 
         void WriteTableRow(TableRow row, int columnCount)
         {
+            Spill();
             builder.Append('|');
             var column = 0;
 

@@ -262,6 +262,8 @@ File.WriteAllText("document.md", markdown);
 <sup><a href='/src/Tests/ReadmeSamples.cs#L125-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConvertToMarkdown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+`ConvertToMarkdown` and `ExportToMarkdown` also write to a file or a stream, in UTF-8 with no byte order mark. Those overloads write the Markdown as the export goes rather than building it as a string, so it is never held whole and is not limited to .NET's largest string, about a billion characters. A file the conversion fails or is cancelled part way through is deleted; a stream keeps what was written before it stopped.
+
 
 #### Basic — PDF
 
@@ -289,7 +291,7 @@ For multi-format export, `WordDocument` parses the source a single time and supp
 var document = new WordDocument("document.docx");
 
 File.WriteAllText("document.html", document.ExportToHtml());
-File.WriteAllText("document.md", document.ExportToMarkdown());
+document.ExportToMarkdown("document.md");
 // extension method from Morph.Pdf
 document.ExportToPdf("document.pdf");
 ```

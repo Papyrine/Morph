@@ -46,4 +46,30 @@ public sealed class HtmlDocument
     /// <summary>Exports the document as Markdown.</summary>
     public string ExportToMarkdown(MarkdownExportOptions? options = null, Cancel cancel = default) =>
         MarkdownExporter.Export(Document, options, cancel);
+
+    // An overload with no cancel, so ExportToMarkdown(new() { ... }) fills every parameter and wins
+    // over the overload that writes a file, which would otherwise make it ambiguous.
+    /// <summary>Exports the document as Markdown.</summary>
+    public string ExportToMarkdown(MarkdownExportOptions? options) =>
+        ExportToMarkdown(options, Cancel.None);
+
+    /// <summary>
+    /// Exports the document as a Markdown file, in UTF-8 with no byte order mark. The Markdown is
+    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// </summary>
+    /// <remarks>The file is deleted again if the export fails or is cancelled.</remarks>
+    public void ExportToMarkdown(string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(Document, options, _, cancel));
+
+    /// <summary>
+    /// Exports the document as Markdown written to <paramref name="output"/>, in UTF-8 with no byte
+    /// order mark. The Markdown is written as the export goes rather than held as a string, so its
+    /// length has no ceiling.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the export fails or
+    /// is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public void ExportToMarkdown(Stream output, MarkdownExportOptions? options = null, Cancel cancel = default) =>
+        TextOutput.ToStream(output, _ => MarkdownExporter.Export(Document, options, _, cancel));
 }

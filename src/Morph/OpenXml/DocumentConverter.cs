@@ -292,9 +292,56 @@ public abstract class DocumentConverter
         return ConvertToMarkdown(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToMarkdown(docxPath, new() { ... }) fills every
+    // parameter and wins over the overload that writes a file, which would otherwise make it
+    // ambiguous. The same goes for each of these.
+    /// <summary>Converts a DOCX file to Markdown.</summary>
+    public static string ConvertToMarkdown(string docxPath, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(docxPath, options, Cancel.None);
+
     /// <summary>Converts a DOCX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
         MarkdownExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
+
+    /// <summary>Converts a DOCX stream to Markdown.</summary>
+    public static string ConvertToMarkdown(Stream docxStream, MarkdownExportOptions? options) =>
+        ConvertToMarkdown(docxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts a DOCX file to a Markdown file, in UTF-8 with no byte order mark. The Markdown is
+    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToMarkdown(string docxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(docxPath, options);
+        TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts a DOCX stream to Markdown written to <paramref name="output"/>, in UTF-8 with no
+    /// byte order mark. The Markdown is written as the export goes rather than held as a string, so
+    /// its length has no ceiling.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToMarkdown(Stream docxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(docxStream, options);
+        TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
+    }
+
+    // The document an HTML or Markdown export converts, parsed as its options say.
+    static ParsedDocument Read(Stream docxStream, ExportOptions? options) =>
+        Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture);
+
+    static ParsedDocument Read(string docxPath, ExportOptions? options)
+    {
+        using var stream = File.OpenRead(docxPath);
+        return Read(stream, options);
+    }
 
     // captureSources stamps every run with where its text came from in the package (Run.Source). Only
     // the viewer asks for it, to tie a place on a page back to the markup a comment is anchored in.
