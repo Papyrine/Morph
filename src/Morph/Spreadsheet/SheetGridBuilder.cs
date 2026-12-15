@@ -9,7 +9,7 @@
 /// unit of length. And merges are declared once, in a separate list, for a region the grid must then
 /// be told about cell by cell.
 /// </summary>
-sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, string defaultFont, ColumnUnit columnUnit, ExcelRowHeights rowHeights, CultureInfo culture, DateSystem dateSystem, Func<string, bool, bool, FontMetrics?>? resolveFont = null, ThemeFonts? themeFonts = null)
+sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, string defaultFont, ColumnUnit columnUnit, ExcelRowHeights rowHeights, CultureInfo culture, DateSystem dateSystem, Func<string, bool, bool, FontMetrics?>? resolveFont = null, ThemeFonts? themeFonts = null, Cancel cancel = default)
 {
     const double pointsPerPixel = 72.0 / 96.0;
 
@@ -151,9 +151,12 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var heights = RowHeights(worksheet, scale, printed);
         var columnStyles = ColumnStyles(worksheet, range);
 
+        // Building the rows is most of a large sheet's parse, so the parse's cancellation is checked
+        // at each
         var rows = new List<TableRow>(range.RowCount);
         for (var rowIndex = range.FirstRow; rowIndex <= range.LastRow; rowIndex++)
         {
+            cancel.ThrowIfCancellationRequested();
             rowsByIndex.TryGetValue(rowIndex, out var row);
             var isHeader = titleRows is { } titles &&
                            rowIndex >= titles.First && rowIndex <= titles.Last;

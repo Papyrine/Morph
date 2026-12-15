@@ -18,14 +18,26 @@ public sealed class PowerPointDocument
 
     /// <summary>Parses a PPTX file from disk.</summary>
     public PowerPointDocument(string pptxPath, string? defaultFont = null)
+        : this(pptxPath, defaultFont, Cancel.None)
+    {
+    }
+
+    /// <summary>Parses a PPTX file from disk, stopping when <paramref name="cancel"/> is cancelled.</summary>
+    public PowerPointDocument(string pptxPath, string? defaultFont, Cancel cancel)
     {
         using var stream = File.OpenRead(pptxPath);
-        Document = PowerPointConverter.Parse(stream, defaultFont);
+        Document = PowerPointConverter.Parse(stream, defaultFont, cancel: cancel);
     }
 
     /// <summary>Parses a PPTX stream.</summary>
-    public PowerPointDocument(Stream pptxStream, string? defaultFont = null) =>
-        Document = PowerPointConverter.Parse(pptxStream, defaultFont);
+    public PowerPointDocument(Stream pptxStream, string? defaultFont = null)
+        : this(pptxStream, defaultFont, Cancel.None)
+    {
+    }
+
+    /// <summary>Parses a PPTX stream, stopping when <paramref name="cancel"/> is cancelled.</summary>
+    public PowerPointDocument(Stream pptxStream, string? defaultFont, Cancel cancel) =>
+        Document = PowerPointConverter.Parse(pptxStream, defaultFont, cancel: cancel);
 
     /// <summary>Exports the deck as a normalized semantic HTML fragment.</summary>
     public string ExportToHtml(HtmlExportOptions? options = null, Cancel cancel = default) =>

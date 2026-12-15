@@ -35,9 +35,23 @@ public sealed class ExcelDocument
         string? defaultFont = null,
         string? fontDirectory = null,
         Func<string, string?>? fontFallback = null)
+        : this(xlsxPath, defaultFont, fontDirectory, fontFallback, Cancel.None)
+    {
+    }
+
+    /// <summary>
+    /// Parses an XLSX file from disk, stopping when <paramref name="cancel"/> is cancelled. The other
+    /// parameters are the file overload's.
+    /// </summary>
+    public ExcelDocument(
+        string xlsxPath,
+        string? defaultFont,
+        string? fontDirectory,
+        Func<string, string?>? fontFallback,
+        Cancel cancel)
     {
         using var stream = File.OpenRead(xlsxPath);
-        Document = ExcelConverter.Parse(stream, defaultFont, fontDirectory, fontFallback);
+        Document = ExcelConverter.Parse(stream, defaultFont, fontDirectory, fontFallback, cancel: cancel);
     }
 
     /// <summary>Parses an XLSX stream.</summary>
@@ -49,8 +63,22 @@ public sealed class ExcelDocument
         Stream xlsxStream,
         string? defaultFont = null,
         string? fontDirectory = null,
-        Func<string, string?>? fontFallback = null) =>
-        Document = ExcelConverter.Parse(xlsxStream, defaultFont, fontDirectory, fontFallback);
+        Func<string, string?>? fontFallback = null)
+        : this(xlsxStream, defaultFont, fontDirectory, fontFallback, Cancel.None)
+    {
+    }
+
+    /// <summary>
+    /// Parses an XLSX stream, stopping when <paramref name="cancel"/> is cancelled. The other
+    /// parameters are the file overload's.
+    /// </summary>
+    public ExcelDocument(
+        Stream xlsxStream,
+        string? defaultFont,
+        string? fontDirectory,
+        Func<string, string?>? fontFallback,
+        Cancel cancel) =>
+        Document = ExcelConverter.Parse(xlsxStream, defaultFont, fontDirectory, fontFallback, cancel: cancel);
 
     /// <summary>Exports the workbook as a normalized semantic HTML fragment.</summary>
     public string ExportToHtml(HtmlExportOptions? options = null, Cancel cancel = default) =>

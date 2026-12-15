@@ -6,7 +6,7 @@
 /// </summary>
 public class ParseCancellationTests
 {
-    static Cancel Cancelled()
+    internal static Cancel Cancelled()
     {
         using var source = new CancelSource();
         source.Cancel();
@@ -112,14 +112,7 @@ public class ParseCancellationTests
     {
         using var source = new CancelSource();
         using var stream = new WatchedStream(package);
-        stream.AfterRead = () =>
-        {
-            if (stream.LastReadStart <= picture &&
-                picture < stream.LastReadEnd)
-            {
-                source.Cancel();
-            }
-        };
+        stream.CancelOnReading(picture, source);
         using var document = WordprocessingDocument.Open(
             stream,
             true,
@@ -265,10 +258,34 @@ public class ParseCancellationTests
         yield return ("word/media/picture.png", picture, CompressionLevel.NoCompression);
     }
 
-    static (string Name, byte[] Content, CompressionLevel Compression) Xml(string name, string content) =>
+    internal static (string Name, byte[] Content, CompressionLevel Compression) Xml(string name, string content) =>
         (name, Encoding.UTF8.GetBytes(content), CompressionLevel.Optimal);
 
-    static byte[] Zip(IEnumerable<(string Name, byte[] Content, CompressionLevel Compression)> parts)
+    // A part stored as it is rather than compressed, so text in it is found in the package
+    internal static (string Name, byte[] Content, CompressionLevel Compression) StoredXml(string name, string content) =>
+        (name, Encoding.UTF8.GetBytes(content), CompressionLevel.NoCompression);
+
+    // 64 KB of hex for an XML comment in a part stored as it is: where it is in the package says when
+    // the part is read.
+    internal static string Noise(int seed)
+    {
+        var bytes = new byte[32 * 1024];
+        new Random(seed).NextBytes(bytes);
+        return Convert.ToHexString(bytes);
+    }
+
+    internal static long Offset(byte[] package, string noise)
+    {
+        var at = package.AsSpan().IndexOf(Encoding.UTF8.GetBytes(noise[..64]));
+        if (at < 0)
+        {
+            throw new InvalidOperationException("The noise is not in the package as it is.");
+        }
+
+        return at;
+    }
+
+    internal static byte[] Zip(IEnumerable<(string Name, byte[] Content, CompressionLevel Compression)> parts)
     {
         var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -286,7 +303,7 @@ public class ParseCancellationTests
     // A package's bytes, counting the reads made of them and what each took, with a callback after
     // each read. It can be written, and grow, as a package held open for editing writes itself back
     // when it closes.
-    sealed class WatchedStream : MemoryStream
+    internal sealed class WatchedStream : MemoryStream
     {
         public WatchedStream(byte[] bytes)
         {
@@ -303,6 +320,17 @@ public class ParseCancellationTests
         public long LastReadEnd { get; private set; }
 
         public Action? AfterRead { get; set; }
+
+        // Cancels the source once a read takes in the byte at offset
+        public void CancelOnReading(long offset, CancelSource source) =>
+            AfterRead = () =>
+            {
+                if (LastReadStart <= offset &&
+                    offset < LastReadEnd)
+                {
+                    source.Cancel();
+                }
+            };
 
         public override int Read(byte[] buffer, int offset, int count)
         {

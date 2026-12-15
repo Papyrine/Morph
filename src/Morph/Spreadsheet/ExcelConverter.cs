@@ -29,7 +29,7 @@ public abstract class ExcelConverter
         };
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
-        var document = Parse(xlsxStream, options);
+        var document = Parse(xlsxStream, options, cancel);
         return PageSink.ToDirectory(
             outputDirectory,
             sink => RenderPages(document, options, sink));
@@ -52,7 +52,7 @@ public abstract class ExcelConverter
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
 
-        var document = Parse(xlsxStream, options);
+        var document = Parse(xlsxStream, options, cancel);
         return PageSink.ToMemory(sink => RenderPages(document, options, sink));
     }
 
@@ -72,7 +72,7 @@ public abstract class ExcelConverter
 
     /// <summary>Converts an XLSX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
-        HtmlExporter.Export(Parse(xlsxStream, options), options, cancel);
+        HtmlExporter.Export(Parse(xlsxStream, options, cancel), options, cancel);
 
     /// <summary>Converts an XLSX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options) =>
@@ -86,7 +86,7 @@ public abstract class ExcelConverter
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToHtml(string xlsxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(xlsxPath, options);
+        var document = Read(xlsxPath, options, cancel);
         TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -101,7 +101,7 @@ public abstract class ExcelConverter
     /// </remarks>
     public static void ConvertToHtml(Stream xlsxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Parse(xlsxStream, options);
+        var document = Parse(xlsxStream, options, cancel);
         TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -121,7 +121,7 @@ public abstract class ExcelConverter
 
     /// <summary>Converts an XLSX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
-        MarkdownExporter.Export(Parse(xlsxStream, options), options, cancel);
+        MarkdownExporter.Export(Parse(xlsxStream, options, cancel), options, cancel);
 
     /// <summary>Converts an XLSX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream xlsxStream, MarkdownExportOptions? options) =>
@@ -135,7 +135,7 @@ public abstract class ExcelConverter
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToMarkdown(string xlsxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(xlsxPath, options);
+        var document = Read(xlsxPath, options, cancel);
         TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
@@ -150,15 +150,15 @@ public abstract class ExcelConverter
     /// </remarks>
     public static void ConvertToMarkdown(Stream xlsxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Parse(xlsxStream, options);
+        var document = Parse(xlsxStream, options, cancel);
         TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
     // The workbook an HTML or Markdown export of a file converts.
-    static ParsedDocument Read(string xlsxPath, ExportOptions? options)
+    static ParsedDocument Read(string xlsxPath, ExportOptions? options, Cancel cancel)
     {
         using var stream = File.OpenRead(xlsxPath);
-        return Parse(stream, options);
+        return Parse(stream, options, cancel);
     }
 
     /// <summary>
@@ -168,7 +168,7 @@ public abstract class ExcelConverter
     /// That includes <see cref="ExportOptions.FontFallback"/>: it is what decides the face for a
     /// family the directory does not hold, which is the common case for a substituting caller.
     /// </summary>
-    internal static ParsedDocument Parse(Stream xlsxStream, ExportOptions? options) =>
+    internal static ParsedDocument Parse(Stream xlsxStream, ExportOptions? options, Cancel cancel = default) =>
         Parse(
             xlsxStream,
             options?.DefaultFont,
@@ -179,7 +179,8 @@ public abstract class ExcelConverter
             // is handed, not something a painter can change afterwards
             options is ImageExportOptions {SheetPagination: SheetPagination.OnePagePerSheet},
             options?.Culture,
-            options?.PrintTime);
+            options?.PrintTime,
+            cancel);
 
     internal static ParsedDocument Parse(
         Stream xlsxStream,
@@ -189,8 +190,9 @@ public abstract class ExcelConverter
         bool? useLetterPageSize = null,
         bool onePagePerSheet = false,
         CultureInfo? culture = null,
-        DateTime? printTime = null) =>
-        new SpreadsheetParser(defaultFont ?? DefaultFontSettings.DefaultFont, fontDirectory, fontFallback, useLetterPageSize, onePagePerSheet, culture, printTime)
+        DateTime? printTime = null,
+        Cancel cancel = default) =>
+        new SpreadsheetParser(defaultFont ?? DefaultFontSettings.DefaultFont, fontDirectory, fontFallback, useLetterPageSize, onePagePerSheet, culture, printTime, cancel)
             .Parse(xlsxStream);
 
     /// <summary>
