@@ -1518,8 +1518,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
             // Gather the whole word — every adjacent non-space piece, even across a run boundary (but not
             // across a forced break). A piece marked BreaksBefore ends the gather: it is the text after a
-            // hyphen, which Word may move to the next line. The first piece is always taken, so a word
-            // that begins at a break opportunity still advances.
+            // hyphen, which Word may move to the next line. So does a tab: Word breaks a line before a tab
+            // whose text does not fit, even inside a word, and the tab goes on with that text as one word.
+            // Word-probed over COM (Word 16, modes 14 and 15, 2026-12-15, Arial 12 on a 468pt measure):
+            // "NameName…" (eight, 249.6pt) then a tab and 300pt of "M" sends the tab to the next line, from
+            // where the text stands at a left stop at 300pt or the 36pt default; with 100 or 160pt of "M",
+            // which fits after the stop, the tab stays. The first piece is always taken, so a word that
+            // begins at a break opportunity still advances.
             double wordPixels = 0;
             double wordFit = 0;
             float wordPitch = 0;
@@ -1528,7 +1533,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                    !pieces[index].IsSpace &&
                    !pieces[index].IsBreak &&
                    (wordPieces.Count == 0 ||
-                    !pieces[index].BreaksBefore))
+                    !(pieces[index].BreaksBefore || pieces[index].IsTab)))
             {
                 wordPixels += pieces[index].Pixels;
                 wordFit += pieces[index].FitPixels;

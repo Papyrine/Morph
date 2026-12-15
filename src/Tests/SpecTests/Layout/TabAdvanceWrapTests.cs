@@ -132,4 +132,80 @@ public class TabAdvanceWrapTests
         await Assert.That(firstLine.TrimEnd()).EndsWith(lastWord);
         await Assert.That(lines[0].Runs.Max(_ => _.X + _.Width)).IsLessThanOrEqualTo(measure);
     }
+
+    static readonly CanonicalParagraphMeasurer mode14 = new(
+        LayoutTestFonts.Resolve,
+        compatibility: new()
+        {
+            CompatibilityMode = 14
+        });
+
+    static ParagraphElement Glued(string after, double? leftStop) =>
+        new()
+        {
+            Properties = new()
+            {
+                TabStops = leftStop is { } stop
+                    ?
+                    [
+                        new()
+                        {
+                            PositionPoints = stop
+                        }
+                    ]
+                    : []
+            },
+            Runs = [Text(string.Concat(Enumerable.Repeat("Name", 8))), Tab(), Text(after)]
+        };
+
+    static string Line(LaidOutLine line) =>
+        string.Concat(line.Runs.Select(_ => _.Text)).Trim();
+
+    // Word-probed (COM, Word 16, modes 14 and 15, 2026-12-15): "NameName…" (eight, 249.6pt), a tab and then
+    // "M"s glued to both, in Arial 12 on a 468pt measure. Text that does not fit after the stop takes the tab
+    // to the next line, where it stands at the stop (300pt) or the first default one (36pt).
+    [Test]
+    [Arguments(14, 300.0, 30, 300.0)]
+    [Arguments(15, 300.0, 30, 300.0)]
+    [Arguments(14, null, 30, 36.0)]
+    [Arguments(15, null, 30, 36.0)]
+    public async Task A_tab_whose_text_does_not_fit_goes_to_the_next_line(int mode, double? stop, int count, double textStart)
+    {
+        var lines = (mode == 14 ? mode14 : measurer).LayoutLineContents(Glued(new('M', count), stop), 468);
+
+        await Assert.That(lines.Count).IsGreaterThanOrEqualTo(2);
+        await Assert.That(Line(lines[0])).IsEqualTo(string.Concat(Enumerable.Repeat("Name", 8)));
+        var text = lines[1].Runs.First(_ => _.Text.StartsWith('M'));
+        await Assert.That(Math.Abs((double) text.X - textStart)).IsLessThanOrEqualTo(1.0);
+    }
+
+    // ...and text that fits keeps it on the line: 100pt and 160pt of "M" from 300pt.
+    [Test]
+    [Arguments(14, 10)]
+    [Arguments(14, 16)]
+    [Arguments(15, 10)]
+    [Arguments(15, 16)]
+    public async Task A_tab_whose_text_fits_stays_on_the_line(int mode, int count)
+    {
+        var lines = (mode == 14 ? mode14 : measurer).LayoutLineContents(Glued(new('M', count), 300), 468);
+
+        await Assert.That(lines.Count).IsEqualTo(1);
+        var text = lines[0].Runs.First(_ => _.Text.StartsWith('M'));
+        await Assert.That(Math.Abs((double) text.X - 300)).IsLessThanOrEqualTo(1.0);
+    }
+
+    // Six words of "MMMMM" after the tab: the tab and the first three stay, from 300pt, and the last three
+    // wrap (Word's last "M" at 146.4pt on the second line).
+    [Test]
+    [Arguments(14)]
+    [Arguments(15)]
+    public async Task Words_after_a_glued_tab_wrap_as_words(int mode)
+    {
+        var words = string.Join(' ', Enumerable.Repeat("MMMMM", 6));
+        var lines = (mode == 14 ? mode14 : measurer).LayoutLineContents(Glued(words, 300), 468);
+
+        await Assert.That(lines.Count).IsEqualTo(2);
+        await Assert.That(Line(lines[0])).EndsWith("MMMMM MMMMM MMMMM");
+        await Assert.That(Line(lines[1])).IsEqualTo("MMMMM MMMMM MMMMM");
+    }
 }
