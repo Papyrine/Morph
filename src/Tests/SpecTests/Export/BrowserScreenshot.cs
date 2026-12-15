@@ -359,7 +359,22 @@ static class BrowserScreenshot
                         // no LCD subpixel AA, fixed sRGB profile.
                         "--font-render-hinting=none",
                         "--disable-lcd-text",
-                        "--force-color-profile=srgb"
+                        "--force-color-profile=srgb",
+                        // Draw the same pixels every time. Measured 2026-12-15 over 48 renders a page
+                        // (wedding/01, color-block), 8 at a time: without these, 7 of 48 of wedding/01
+                        // differed, and with them none did, in either page.
+                        // Partial raster redraws only what changed, such as the text once its web font
+                        // has loaded, over what was drawn before; the photo under it then blends
+                        // differently along the redrawn rectangle's edge (a 1px seam), depending on
+                        // whether the font arrived before the first raster.
+                        "--disable-partial-raster",
+                        // Several raster threads, or the GPU's, decode and scale a photo in whatever
+                        // order the tasks run, and a photo drawn smaller (color-block's, at half
+                        // scale) came out sampled differently now and then.
+                        "--num-raster-threads=1",
+                        "--disable-gpu",
+                        "--disable-gpu-rasterization",
+                        "--disable-gpu-compositing"
                     ]
                 });
             browser.Disconnected += (_, _) => Report("Chromium disconnected.");
