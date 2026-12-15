@@ -54,6 +54,7 @@
          package does. -->
     <PackageReference Include="IconifyBundle.Blazor" />
     <PackageReference Include="IconifyBundle.Lucide" />
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <!-- The converter itself: components, conversion services, and the fonts / samples / stylesheet /
          script they need, all as static web assets. Drags in Morph.ImageSharp (PNG — pure-managed, so it
          runs in WebAssembly); Skia is deliberately avoided, it needs a native WebAssembly build the NuGet

@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <ProjectReference Include="..\Morph\Morph.csproj" />
     <ProjectReference Include="..\Morph.Skia\Morph.Skia.csproj" />
     <ProjectReference Include="..\Morph.ImageSharp\Morph.ImageSharp.csproj" />

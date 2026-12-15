@@ -149,7 +149,7 @@ static partial class DocumentEditor
     /// after the break starts.
     /// </summary>
     public static EditResult InsertSectionBreak(byte[] docx, int paragraph, int offset, bool continuous, EditOptions options) =>
-        Edit(docx, options, edit => edit.SectionBreak(paragraph, offset, continuous));
+        Edit(docx, options, _ => _.SectionBreak(paragraph, offset, continuous));
 
     static PageSetup Setup(SectionProperties section)
     {

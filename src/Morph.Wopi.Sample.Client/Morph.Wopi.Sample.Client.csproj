@@ -23,6 +23,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <ProjectReference Include="..\Morph.Blazor\Morph.Blazor.csproj" />
   </ItemGroup>
 

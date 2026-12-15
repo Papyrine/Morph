@@ -11,6 +11,7 @@ public class LinkedPictureTests
     const string section =
         "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr>";
 
+    [Uri]
     const string address = "https://example.com/";
 
     // A real one-pixel PNG, so the parser reads it as a picture.

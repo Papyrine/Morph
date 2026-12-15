@@ -13,7 +13,7 @@ static partial class DocumentEditor
     /// the first. The place returned is after what was typed.
     /// </summary>
     public static EditResult TypeOver(byte[] docx, SourcePosition start, SourcePosition end, string text, EditOptions options) =>
-        Edit(docx, options, edit => edit.TypeOver(start, end, text));
+        Edit(docx, options, _ => _.TypeOver(start, end, text));
 
     sealed partial class Editing
     {

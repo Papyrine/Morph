@@ -428,8 +428,8 @@ static partial class NumberFormat
     // Scientific with at most so many decimals in the mantissa, the trailing zeros trimmed: 1.2E+07.
     static string Scientific(double value, int places)
     {
-        var code = places == 0 ? "0E+00" : "0." + new string('#', places) + "E+00";
-        return value.ToString(code, CultureInfo.InvariantCulture);
+        var numericFormat = places == 0 ? "0E+00" : "0." + new string('#', places) + "E+00";
+        return value.ToString(numericFormat, CultureInfo.InvariantCulture);
     }
 
     static string ApplyTextSection(string body, string text)

@@ -30,6 +30,7 @@ public record InputFormatInfo(
     /// <see cref="MorphAssets.ContentRoot">static web assets</see> and is fetched on demand, so it
     /// only downloads when a user actually asks for the sample.
     /// </summary>
+    [Uri]
     public string SampleAsset => $"{MorphAssets.ContentRoot}/sample/{SampleFileName}";
 
     /// <summary>File name the sample is presented under once loaded.</summary>

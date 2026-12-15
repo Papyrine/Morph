@@ -26,21 +26,21 @@ static partial class DocumentEditor
     /// if the section shows none. The place returned is the start of its first paragraph.
     /// </summary>
     public static EditResult EditHeader(byte[] docx, int paragraph, bool footer, EditOptions options) =>
-        Edit(docx, options, edit => edit.Band(paragraph, footer));
+        Edit(docx, options, _ => _.Band(paragraph, footer));
 
     /// <summary>
     /// Puts a footnote at a place: its reference there, and its note at the end of the footnotes. The
     /// place returned is the end of the note's paragraph, where its text is typed.
     /// </summary>
     public static EditResult InsertFootnote(byte[] docx, int paragraph, int offset, EditOptions options) =>
-        Edit(docx, options, edit => edit.Note(paragraph, offset, false));
+        Edit(docx, options, _ => _.Note(paragraph, offset, false));
 
     /// <summary>
     /// Puts an endnote at a place, as <see cref="InsertFootnote"/> puts a footnote: its reference there,
     /// its note at the end of the endnotes, and the place returned the end of the note's paragraph.
     /// </summary>
     public static EditResult InsertEndnote(byte[] docx, int paragraph, int offset, EditOptions options) =>
-        Edit(docx, options, edit => edit.Note(paragraph, offset, true));
+        Edit(docx, options, _ => _.Note(paragraph, offset, true));
 
     sealed partial class Editing
     {

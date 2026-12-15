@@ -16,6 +16,7 @@
   <ItemGroup>
     <!-- A package of its own rather than part of Morph.Blazor: Morph.Pdf brings Krilla, whose targets
          relink the runtime of every WebAssembly app that references it, however indirectly. -->
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <ProjectReference Include="..\Morph.Blazor\Morph.Blazor.csproj" />
     <ProjectReference Include="..\Morph.Pdf\Morph.Pdf.csproj" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />

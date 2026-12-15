@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 /// <summary>
 /// Locates an <see cref="IImageEffects"/> from an optional raster backend so the PDF engine can
 /// apply Word's blip effects — the Recolor transforms and <c>a:alphaModFix</c> transparency —

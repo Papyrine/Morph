@@ -28,7 +28,7 @@ static partial class DocumentEditor
             throw new InvalidOperationException("A bookmark's name starts with a letter, and holds only letters, numbers and underscores, at most 40.");
         }
 
-        return Edit(docx, options, edit => edit.Bookmark(paragraph, offset, start, end, name));
+        return Edit(docx, options, _ => _.Bookmark(paragraph, offset, start, end, name));
     }
 
     /// <summary>Removes a bookmark, leaving its text.</summary>

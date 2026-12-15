@@ -1,5 +1,3 @@
-using System.Xml.Linq;
-
 /// <summary>
 /// Reads a document's <see cref="DocumentMetadata"/>: the core and custom properties, and the
 /// language of its text.
@@ -58,7 +56,7 @@ static class MetadataParser
             using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
             return XDocument.Load(stream);
         }
-        catch (System.Xml.XmlException)
+        catch (XmlException)
         {
             return null;
         }

@@ -39,7 +39,7 @@ static partial class DocumentEditor
     /// a field. The place returned is after it.
     /// </summary>
     public static EditResult InsertPageNumber(byte[] docx, int paragraph, int offset, bool total, EditOptions options) =>
-        Edit(docx, options, edit => edit.Field(paragraph, offset, total ? " NUMPAGES   \\* MERGEFORMAT " : " PAGE   \\* MERGEFORMAT ", "1"));
+        Edit(docx, options, _ => _.Field(paragraph, offset, total ? " NUMPAGES   \\* MERGEFORMAT " : " PAGE   \\* MERGEFORMAT ", "1"));
 
     /// <summary>
     /// Puts a date at a place, written in a format of Word's Date and Time dialog (<c>d MMMM yyyy</c>):
@@ -53,14 +53,15 @@ static partial class DocumentEditor
         var text = date.ToString(Literal(format), culture ?? CultureInfo.InvariantCulture);
         if (update)
         {
-            return Edit(docx, options, edit => edit.Field(paragraph, offset, $" DATE \\@ \"{format}\" ", text));
+            return Edit(docx, options, _ => _.Field(paragraph, offset, $" DATE \\@ \"{format}\" ", text));
         }
 
-        return Edit(docx, options, edit => edit.Text(paragraph, offset, text));
+        return Edit(docx, options, _ => _.Text(paragraph, offset, text));
     }
 
     // A format of Word's as .NET's custom format spells it: the separators .NET takes from the culture
     // escaped, outside the quoted text where they are already themselves.
+    [return: DateTimeFormat]
     internal static string Literal(string format)
     {
         var builder = new StringBuilder(format.Length);
@@ -88,7 +89,7 @@ static partial class DocumentEditor
     /// as <c>2:37 PM</c> (WordProbe E-100). The place returned is after it.
     /// </summary>
     public static EditResult InsertTime(byte[] docx, int paragraph, int offset, DateTime time, EditOptions options) =>
-        Edit(docx, options, edit => edit.Field(paragraph, offset, " TIME \\@ \"h:mm am/pm\" ", time.ToString("h:mm tt", CultureInfo.InvariantCulture)));
+        Edit(docx, options, _ => _.Field(paragraph, offset, " TIME \\@ \"h:mm am/pm\" ", time.ToString("h:mm tt", CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// Puts Word's Automatic Table 1 at a place: the paragraph is divided there and the table stands
@@ -96,7 +97,7 @@ static partial class DocumentEditor
     /// paragraph after it.
     /// </summary>
     public static EditResult InsertContents(byte[] docx, int paragraph, int offset, EditOptions options) =>
-        Edit(docx, options, edit => edit.Contents(paragraph, offset));
+        Edit(docx, options, _ => _.Contents(paragraph, offset));
 
     /// <summary>
     /// Lists the headings anew in every table of contents in the body, as Word's Update Table (Update

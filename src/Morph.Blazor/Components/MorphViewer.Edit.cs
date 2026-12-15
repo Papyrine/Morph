@@ -314,7 +314,7 @@ public partial class MorphViewer
     /// the step undo takes back is called by.
     /// </summary>
     [JSInvokable]
-    public Task OnEditCommit(int id, string payload, int then, string? name = null) =>
+    public Task OnEditCommit(int id, [Json] string payload, int then, string? name = null) =>
         InvokeAsync(async () =>
         {
             try
@@ -328,7 +328,7 @@ public partial class MorphViewer
             }
         });
 
-    async Task CommitEditAsync(int id, string payload, int then, string? name = null)
+    async Task CommitEditAsync(int id, [Json] string payload, int then, string? name = null)
     {
         // The session may have been overtaken by another edit's pages, which came while its box
         // was still on its way in: it is handed in all the same, if its paragraph is still there.

@@ -53,11 +53,11 @@ static partial class DocumentEditor
 
     /// <summary>Merges the cells the paragraphs from <paramref name="first"/> to <paramref name="last"/> are in, which have to make a rectangle.</summary>
     public static EditResult MergeCells(byte[] docx, int first, int last, EditOptions options) =>
-        Edit(docx, options, edit => edit.Merge(first, last));
+        Edit(docx, options, _ => _.Merge(first, last));
 
     /// <summary>Splits the cell the paragraph is in into columns and rows of cells.</summary>
     public static EditResult SplitCell(byte[] docx, int paragraph, int columns, int rows, EditOptions options) =>
-        Edit(docx, options, edit => edit.Split(paragraph, columns, rows));
+        Edit(docx, options, _ => _.Split(paragraph, columns, rows));
 
     /// <summary>Sets the width, in twips, of the column the paragraph's cell is in.</summary>
     public static byte[] SetColumnWidth(byte[] docx, int paragraph, int twips, EditOptions options) =>
