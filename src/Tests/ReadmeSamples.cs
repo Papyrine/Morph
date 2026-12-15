@@ -148,7 +148,7 @@ public class Samples
         // .docx is only opened and parsed a single time.
         var document = new WordDocument("document.docx");
 
-        File.WriteAllText("document.html", document.ExportToHtml());
+        document.ExportToHtml("document.html");
         document.ExportToMarkdown("document.md");
         // extension method from Morph.Pdf
         document.ExportToPdf("document.pdf");

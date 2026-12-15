@@ -262,7 +262,7 @@ File.WriteAllText("document.md", markdown);
 <sup><a href='/src/Tests/ReadmeSamples.cs#L125-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConvertToMarkdown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`ConvertToMarkdown` and `ExportToMarkdown` also write to a file or a stream, in UTF-8 with no byte order mark. Those overloads write the Markdown as the export goes rather than building it as a string, so it is never held whole and is not limited to .NET's largest string, about a billion characters. A file the conversion fails or is cancelled part way through is deleted; a stream keeps what was written before it stopped.
+`ConvertToHtml`, `ConvertToMarkdown`, `ExportToHtml` and `ExportToMarkdown` also write to a file or a stream, in UTF-8 with no byte order mark. Those overloads write the text as the export goes rather than building it as a string, so it is never held whole and is not limited to .NET's largest string, about a billion characters. HTML still stops at `HtmlExportOptions.MaxOutputCharacters`, 256 million characters by default; set it to `null` to write a larger document whole. A file the conversion fails or is cancelled part way through is deleted; a stream keeps what was written before it stopped.
 
 
 #### Basic — PDF
@@ -290,7 +290,7 @@ For multi-format export, `WordDocument` parses the source a single time and supp
 // .docx is only opened and parsed a single time.
 var document = new WordDocument("document.docx");
 
-File.WriteAllText("document.html", document.ExportToHtml());
+document.ExportToHtml("document.html");
 document.ExportToMarkdown("document.md");
 // extension method from Morph.Pdf
 document.ExportToPdf("document.pdf");
@@ -358,7 +358,7 @@ foreach (var warning in warnings)
 
 #### HTML resource limits
 
-The HTML export bounds what an untrusted document can make it write. `HtmlExportOptions.MaxImageBytes` (32 MiB) leaves out a larger image, `MaxTableNesting` (32) a table nested deeper, and `MaxOutputCharacters` (256 million) everything after the output passes that length. Each raises a `WarningKind.LimitExceeded` warning; set a limit to `null` to lift it.
+The HTML export bounds what an untrusted document can make it write. `HtmlExportOptions.MaxImageBytes` (32 MiB) leaves out a larger image, `MaxTableNesting` (32) a table nested deeper, and `MaxOutputCharacters` (256 million) everything after the output passes that length. Each raises a `WarningKind.LimitExceeded` warning; set a limit to `null` to lift it. `MaxOutputCharacters` counts the whole output, also when it is written to a file or a stream as it goes.
 
 
 #### HTML export choices

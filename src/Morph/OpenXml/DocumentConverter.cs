@@ -281,9 +281,47 @@ public abstract class DocumentConverter
         return ConvertToHtml(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToHtml(docxPath, new() { ... }) fills every parameter
+    // and wins over the overload that writes a file, which would otherwise make it ambiguous. The
+    // same goes for each of these.
+    /// <summary>Converts a DOCX file to a semantic HTML fragment.</summary>
+    public static string ConvertToHtml(string docxPath, HtmlExportOptions? options) =>
+        ConvertToHtml(docxPath, options, Cancel.None);
+
     /// <summary>Converts a DOCX stream to a semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
         HtmlExporter.Export(Parse(docxStream, options?.DefaultFont, options?.UseLetterPageSize, culture: options?.Culture), options, cancel);
+
+    /// <summary>Converts a DOCX stream to a semantic HTML fragment.</summary>
+    public static string ConvertToHtml(Stream docxStream, HtmlExportOptions? options) =>
+        ConvertToHtml(docxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts a DOCX file to an HTML file, in UTF-8 with no byte order mark. The HTML is written as
+    /// the export goes rather than held as a string, so its length is limited only by
+    /// <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToHtml(string docxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(docxPath, options);
+        TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts a DOCX stream to HTML written to <paramref name="output"/>, in UTF-8 with no byte
+    /// order mark. The HTML is written as the export goes rather than held as a string, so its length
+    /// is limited only by <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToHtml(Stream docxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(docxStream, options);
+        TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
 
     /// <summary>Converts a DOCX file to Markdown.</summary>
     public static string ConvertToMarkdown(string docxPath, MarkdownExportOptions? options = null, Cancel cancel = default)

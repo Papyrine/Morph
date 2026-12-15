@@ -14,6 +14,6 @@ public sealed record MarkdownExportOptions : ExportOptions
     public Func<EmbeddedImage, string>? ImageHandler { get; init; }
 
     // The export's cancellation, set by the converters from their own cancel parameter and checked
-    // before each block is written.
+    // before each block, list item and table row is written.
     internal Cancel Cancellation { get; init; }
 }

@@ -107,9 +107,26 @@ static class HtmlExporter
                 Cancellation = cancel
             });
 
-    public static string Export(ParsedDocument document, HtmlExportOptions? options = null)
+    public static string Export(ParsedDocument document, HtmlExportOptions? options = null) =>
+        Write(document, options ?? new(), null).ToString();
+
+    // Writes the export to output as it goes (TextOutput), so the document is never held whole.
+    public static void Export(ParsedDocument document, HtmlExportOptions? options, TextWriter output, Cancel cancel)
     {
-        options ??= new();
+        var rest = Write(
+            document,
+            (options ?? new()) with
+            {
+                Cancellation = cancel
+            },
+            output);
+        TextOutput.Spill(rest, rest.Length, output);
+    }
+
+    // Writes the export, handing it on to output as it goes when there is one, and returns what it
+    // has not handed on.
+    static StringBuilder Write(ParsedDocument document, HtmlExportOptions options, TextWriter? output)
+    {
         options.Cancellation.ThrowIfCancellationRequested();
 
         // Under Pages, the export is of what the layout puts on those pages, in the section the first
@@ -174,14 +191,15 @@ static class HtmlExporter
 
         if (!options.EmitDocument)
         {
-            using var fragmentWriter = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, pageFieldsPreEvaluated: document.PageFieldsPreEvaluated, comments: document.Comments, source: document);
+            var fragment = new StringBuilder();
+            using var fragmentWriter = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, fragment, document.PageFieldsPreEvaluated, document.Comments, document, output);
             WriteHeaderFooter(fragmentWriter, headerContent, "header", "doc-header");
             fragmentWriter.WriteBody(elements);
             fragmentWriter.WriteNoteDefinitions();
             fragmentWriter.WriteCommentDefinitions();
             WriteHeaderFooter(fragmentWriter, footerContent, "footer", "doc-footer");
             fragmentWriter.WriteRecolorFilters();
-            return fragmentWriter.ToString();
+            return fragment;
         }
 
         // Everything the prelude needs is known before the body is written, so the writer
@@ -295,7 +313,7 @@ static class HtmlExporter
         }
 
         doc.Append(">\n");
-        using var writer = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document)
+        using var writer = new HtmlWriter(options, bodyFont, pageSettings, document.Footnotes, document.Endnotes, doc, document.PageFieldsPreEvaluated, document.Comments, document, output)
         {
             BackdropOnBody = backdrop != null
         };
@@ -306,7 +324,7 @@ static class HtmlExporter
         WriteHeaderFooter(writer, footerContent, "footer", "doc-footer");
         writer.WriteRecolorFilters();
         doc.Append("</body>\n</html>");
-        return doc.ToString();
+        return doc;
     }
 
     /// <summary>
@@ -731,7 +749,7 @@ static class HtmlExporter
         return Length(top);
     }
 
-    sealed class HtmlWriter(HtmlExportOptions options, string? bodyFont, PageSettings pageSettings, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, StringBuilder? output = null, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null, ParsedDocument? source = null) : IDisposable
+    sealed class HtmlWriter(HtmlExportOptions options, string? bodyFont, PageSettings pageSettings, IReadOnlyList<Footnote> footnotes, IReadOnlyList<Endnote> endnotes, StringBuilder? output = null, bool pageFieldsPreEvaluated = false, IReadOnlyList<Comment>? comments = null, ParsedDocument? source = null, TextWriter? spillTo = null) : IDisposable
     {
         // Mirrors the body font-size in DefaultStylesheet — runs at this size inherit it and need no
         // inline override.
@@ -763,6 +781,13 @@ static class HtmlExporter
         // Full-document exports pass their prelude-seeded builder so the body streams straight
         // into the final output instead of being materialized and copied once more at the end.
         StringBuilder builder = output ?? new();
+
+        // An export to a TextWriter hands its text on as it goes (Spill), and counts what it has
+        // handed on, so MaxOutputCharacters measures the whole output. Footnotes hold it back while
+        // each note is written, as its back-link goes into the note's last paragraph afterwards.
+        long spilled;
+        bool holdSpill;
+
         HashSet<string> usedHeadingIds = [];
 
         // The bookmarks a link in the document points at (an internal w:hyperlink's w:anchor, as
@@ -863,10 +888,27 @@ static class HtmlExporter
         // paper (see MarkOffPaper): neither written nor reserved room for.
         readonly HashSet<DocumentElement> offPaper = [];
 
-        public override string ToString() => builder.ToString();
-
         /// <summary>Appends already-escaped markup (the header/footer wrapper elements).</summary>
         public void WriteRaw(string markup) => builder.Append(markup);
+
+        // How much the export has written, handed on or not.
+        long Written => spilled + builder.Length;
+
+        // Hands what has been written on to the TextWriter the export streams to, once there is
+        // TextOutput.SpillAt of it. Nothing written reads back what came before it, but a note's
+        // back-link (WriteNotes).
+        void Spill()
+        {
+            if (spillTo == null ||
+                holdSpill ||
+                builder.Length < TextOutput.SpillAt)
+            {
+                return;
+            }
+
+            spilled += builder.Length;
+            TextOutput.Spill(builder, builder.Length, spillTo);
+        }
 
         /// <summary>
         /// Writes the footer's content. The footer follows the body, so its place in the flow
@@ -1647,6 +1689,7 @@ static class HtmlExporter
         void WriteBlock(DocumentElement element, int depth)
         {
             options.Cancellation.ThrowIfCancellationRequested();
+            Spill();
             switch (element)
             {
                 case ParagraphElement paragraph:
@@ -2506,6 +2549,7 @@ static class HtmlExporter
                 }
                 else
                 {
+                    holdSpill = true;
                     var start = builder.Length;
                     WriteElements(note.Elements, 3);
                     var lastParagraphEnd = builder.ToString(start, builder.Length - start).LastIndexOf("</p>", StringComparison.Ordinal);
@@ -2517,6 +2561,8 @@ static class HtmlExporter
                     {
                         Indent(3).Append(backLink).Append('\n');
                     }
+
+                    holdSpill = false;
                 }
 
                 Indent(2).Append("</li>\n");
@@ -3182,6 +3228,8 @@ static class HtmlExporter
         /// </summary>
         void WriteListItem(ListNode node, int depth, TextContext context)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
+            Spill();
             var item = MarkerContext(node.Paragraph, context);
             var parts = MarkerStyle(item, context);
 
@@ -3389,7 +3437,7 @@ static class HtmlExporter
             }
 
             if (options.MaxOutputCharacters is not { } maximum ||
-                builder.Length <= maximum)
+                Written <= maximum)
             {
                 return false;
             }
@@ -3706,6 +3754,8 @@ static class HtmlExporter
 
         void WriteRow(TableElement table, int rowIndex, int depth, bool header, int totalColumns)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
+            Spill();
             var rows = table.Rows;
             Indent(depth).Append("<tr");
 
@@ -5591,7 +5641,7 @@ static class HtmlExporter
             // Base64 writes four characters for every three bytes.
             if (options.ImageHandler == null &&
                 options.EmbedImagesAsBase64 &&
-                (OutputExceeded() || builder.Length + data.Length / 3L * 4 > options.MaxOutputCharacters))
+                (OutputExceeded() || Written + data.Length / 3L * 4 > options.MaxOutputCharacters))
             {
                 LimitExceeded("An image was left out: embedding it would pass HtmlExportOptions.MaxOutputCharacters.");
                 return null;

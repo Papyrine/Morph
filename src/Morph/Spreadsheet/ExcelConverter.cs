@@ -63,9 +63,47 @@ public abstract class ExcelConverter
         return ConvertToHtml(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToHtml(xlsxPath, new() { ... }) fills every parameter
+    // and wins over the overload that writes a file, which would otherwise make it ambiguous. The
+    // same goes for each of these.
+    /// <summary>Converts an XLSX file to a normalized semantic HTML fragment.</summary>
+    public static string ConvertToHtml(string xlsxPath, HtmlExportOptions? options) =>
+        ConvertToHtml(xlsxPath, options, Cancel.None);
+
     /// <summary>Converts an XLSX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
         HtmlExporter.Export(Parse(xlsxStream, options), options, cancel);
+
+    /// <summary>Converts an XLSX stream to a normalized semantic HTML fragment.</summary>
+    public static string ConvertToHtml(Stream xlsxStream, HtmlExportOptions? options) =>
+        ConvertToHtml(xlsxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts an XLSX file to an HTML file, in UTF-8 with no byte order mark. The HTML is written as
+    /// the export goes rather than held as a string, so its length is limited only by
+    /// <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToHtml(string xlsxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(xlsxPath, options);
+        TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts an XLSX stream to HTML written to <paramref name="output"/>, in UTF-8 with no byte
+    /// order mark. The HTML is written as the export goes rather than held as a string, so its length
+    /// is limited only by <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToHtml(Stream xlsxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Parse(xlsxStream, options);
+        TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
 
     /// <summary>Converts an XLSX file to Markdown.</summary>
     public static string ConvertToMarkdown(string xlsxPath, MarkdownExportOptions? options = null, Cancel cancel = default)

@@ -1,7 +1,7 @@
 /// <summary>
-/// The Markdown overloads that write a file or a stream hand the export on as it is written rather
-/// than building it as a string, and write the same text the string overloads return, in UTF-8 with
-/// no byte order mark. A file the export fails or is cancelled part way through is deleted.
+/// The HTML and Markdown overloads that write a file or a stream hand the export on as it is written
+/// rather than building it as a string, and write the same text the string overloads return, in
+/// UTF-8 with no byte order mark. A file the export fails or is cancelled part way through is deleted.
 /// </summary>
 public class TextOutputTests
 {
@@ -129,11 +129,29 @@ public class TextOutputTests
     public async Task A_markdown_export_hands_its_text_on_before_it_ends()
     {
         var document = Long();
-        var whole = MarkdownExporter.Export(document);
+        await HandsOnBeforeItEnds(MarkdownExporter.Export(document), (output, cancel) => MarkdownExporter.Export(document, null, output, cancel));
+    }
 
+    // A document that is one long list, or one long table, is handed on between its items or rows.
+    [Test]
+    public async Task One_long_list_or_table_is_handed_on_before_it_ends()
+    {
+        var list = Doc([.. Enumerable.Range(1, 20000).Select(_ => ListItem("•", 36, $"Item {_}"))]);
+        var table = Doc(Table([Row(true, "Name", "Value"), .. Enumerable.Range(1, 20000).Select(_ => Row(false, $"Row {_}", $"{_ * 7}"))]));
+        foreach (var document in (ParsedDocument[]) [list, table])
+        {
+            await HandsOnBeforeItEnds(MarkdownExporter.Export(document), (output, cancel) => MarkdownExporter.Export(document, null, output, cancel));
+            await HandsOnBeforeItEnds(HtmlExporter.Export(document), (output, cancel) => HtmlExporter.Export(document, null, output, cancel));
+        }
+    }
+
+    // Cancels the export the first time it hands text on: by then it has handed on a part of the
+    // document, as it is written, and not the whole of it.
+    static async Task HandsOnBeforeItEnds(string whole, Action<TextWriter, Cancel> export)
+    {
         using var source = new CancelSource();
         using var output = new CancelOnFirstWrite(source);
-        await Assert.That(() => MarkdownExporter.Export(document, null, output, source.Token)).Throws<OperationCanceledException>();
+        await Assert.That(() => export(output, source.Token)).Throws<OperationCanceledException>();
 
         var written = output.ToString();
         await Assert.That(written.Length).IsGreaterThan(TextOutput.SpillAt / 2);
@@ -244,6 +262,191 @@ public class TextOutputTests
 
     // Cancels the export when it reaches its first picture, part way through the document.
     static MarkdownExportOptions CancelAtFirstImage(CancelSource source) =>
+        new()
+        {
+            ImageHandler = _ =>
+            {
+                source.Cancel();
+                return "picture.png";
+            }
+        };
+
+    [Test]
+    public async Task A_long_html_export_writes_the_same_text_as_it_goes()
+    {
+        var document = Long();
+        var expected = await Spills(HtmlExporter.Export(document));
+
+        using var output = new StringWriter();
+        HtmlExporter.Export(document, null, output, Cancel.None);
+
+        await IsSame(output.ToString(), expected);
+    }
+
+    [Test]
+    public async Task A_long_html_fragment_writes_the_same_text_as_it_goes()
+    {
+        var document = Long();
+        var options = new HtmlExportOptions
+        {
+            EmitDocument = false
+        };
+        var expected = await Spills(HtmlExporter.Export(document, options));
+
+        using var output = new StringWriter();
+        HtmlExporter.Export(document, options, output, Cancel.None);
+
+        await IsSame(output.ToString(), expected);
+    }
+
+    // The notes alone pass TextOutput.SpillAt, and each one's back-link goes into its last paragraph
+    // after the note is written.
+    [Test]
+    public async Task Footnotes_written_as_the_export_goes_keep_their_back_links()
+    {
+        var html = HtmlExporter.Export(Long());
+        var notes = html[html.IndexOf("""<section class="footnotes">""", StringComparison.Ordinal)..];
+
+        await Assert.That(notes.Length).IsGreaterThan(TextOutput.SpillAt);
+        await Assert.That(notes).Contains("""Note 600, its second paragraph. <a href="#fnref-600">↩</a></p>""");
+    }
+
+    [Test]
+    public async Task An_html_export_hands_its_text_on_before_it_ends()
+    {
+        var document = Long();
+        await HandsOnBeforeItEnds(HtmlExporter.Export(document), (output, cancel) => HtmlExporter.Export(document, null, output, cancel));
+    }
+
+    // MaxOutputCharacters counts what the export has handed on as well as what it holds, so the
+    // stream stops where the string does.
+    [Test]
+    public async Task An_html_export_stops_at_the_output_limit_as_it_goes()
+    {
+        var document = Long();
+        List<ExportWarning> stringWarnings = [];
+        List<ExportWarning> streamWarnings = [];
+        var limit = TextOutput.SpillAt * 3;
+        var expected = HtmlExporter.Export(document, Limited(stringWarnings));
+        await Assert.That(expected.Length).IsLessThan(HtmlExporter.Export(document).Length);
+
+        using var output = new StringWriter();
+        HtmlExporter.Export(document, Limited(streamWarnings), output, Cancel.None);
+
+        await IsSame(output.ToString(), expected);
+        await Assert.That(streamWarnings.Count(_ => _.Kind == WarningKind.LimitExceeded)).IsEqualTo(1);
+        await Assert.That(stringWarnings.Count(_ => _.Kind == WarningKind.LimitExceeded)).IsEqualTo(1);
+
+        HtmlExportOptions Limited(List<ExportWarning> warnings) =>
+            new()
+            {
+                MaxOutputCharacters = limit,
+                OnWarning = warnings.Add
+            };
+    }
+
+    [Test]
+    public async Task A_word_conversion_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var expected = await Spills(DocumentConverter.ConvertToHtml(word));
+
+        await IsSame(await ToFile(_ => DocumentConverter.ConvertToHtml(word, _)), expected);
+
+        using var input = File.OpenRead(word);
+        await IsSame(await ToStream(_ => DocumentConverter.ConvertToHtml(input, _)), expected);
+    }
+
+    [Test]
+    public async Task A_word_document_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var document = new WordDocument(word);
+        var expected = document.ExportToHtml();
+
+        await IsSame(await ToFile(_ => document.ExportToHtml(_)), expected);
+        await IsSame(await ToStream(_ => document.ExportToHtml(_)), expected);
+    }
+
+    [Test]
+    public async Task An_excel_conversion_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var expected = await Spills(ExcelConverter.ConvertToHtml(excel));
+
+        await IsSame(await ToFile(_ => ExcelConverter.ConvertToHtml(excel, _)), expected);
+
+        using var input = File.OpenRead(excel);
+        await IsSame(await ToStream(_ => ExcelConverter.ConvertToHtml(input, _)), expected);
+    }
+
+    [Test]
+    public async Task An_excel_document_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var document = new ExcelDocument(excel);
+        var expected = document.ExportToHtml();
+
+        await IsSame(await ToFile(_ => document.ExportToHtml(_)), expected);
+        await IsSame(await ToStream(_ => document.ExportToHtml(_)), expected);
+    }
+
+    [Test]
+    public async Task A_powerpoint_conversion_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var expected = await Spills(PowerPointConverter.ConvertToHtml(powerPoint));
+
+        await IsSame(await ToFile(_ => PowerPointConverter.ConvertToHtml(powerPoint, _)), expected);
+
+        using var input = File.OpenRead(powerPoint);
+        await IsSame(await ToStream(_ => PowerPointConverter.ConvertToHtml(input, _)), expected);
+    }
+
+    [Test]
+    public async Task A_powerpoint_document_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var document = new PowerPointDocument(powerPoint);
+        var expected = document.ExportToHtml();
+
+        await IsSame(await ToFile(_ => document.ExportToHtml(_)), expected);
+        await IsSame(await ToStream(_ => document.ExportToHtml(_)), expected);
+    }
+
+    [Test]
+    public async Task An_html_document_writes_the_same_html_to_a_file_and_a_stream()
+    {
+        var document = await HtmlDocument.LoadAsync(html);
+        var expected = document.ExportToHtml();
+
+        await IsSame(await ToFile(_ => document.ExportToHtml(_)), expected);
+        await IsSame(await ToStream(_ => document.ExportToHtml(_)), expected);
+    }
+
+    [Test]
+    public async Task An_html_file_cancelled_part_way_is_deleted()
+    {
+        var directory = Directory.CreateTempSubdirectory("morph-text-");
+
+        try
+        {
+            var converted = Path.Combine(directory.FullName, "converted.html");
+            using (var source = new CancelSource())
+            {
+                await Assert.That(() => DocumentConverter.ConvertToHtml(word, converted, CancelAtFirstHtmlImage(source), source.Token)).Throws<OperationCanceledException>();
+            }
+
+            var exported = Path.Combine(directory.FullName, "exported.html");
+            using (var source = new CancelSource())
+            {
+                await Assert.That(() => new WordDocument(word).ExportToHtml(exported, CancelAtFirstHtmlImage(source), source.Token)).Throws<OperationCanceledException>();
+            }
+
+            await Assert.That(File.Exists(converted)).IsFalse();
+            await Assert.That(File.Exists(exported)).IsFalse();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    static HtmlExportOptions CancelAtFirstHtmlImage(CancelSource source) =>
         new()
         {
             ImageHandler = _ =>

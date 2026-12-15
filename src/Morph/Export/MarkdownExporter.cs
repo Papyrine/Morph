@@ -332,6 +332,7 @@ static class MarkdownExporter
                 }
 
                 ordinal++;
+                options.Cancellation.ThrowIfCancellationRequested();
                 Spill();
                 var marker = node.Ordered ? $"{ordinal}. " : "- ";
                 var inline = EscapeLineStart(HardBreaks(Inline(node.Paragraph.Runs, inTable: false)));
@@ -398,6 +399,7 @@ static class MarkdownExporter
 
         void WriteTableRow(TableRow row, int columnCount)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
             Spill();
             builder.Append('|');
             var column = 0;

@@ -61,9 +61,47 @@ public abstract class PowerPointConverter
         return ConvertToHtml(stream, options, cancel);
     }
 
+    // An overload with no cancel, so ConvertToHtml(pptxPath, new() { ... }) fills every parameter
+    // and wins over the overload that writes a file, which would otherwise make it ambiguous. The
+    // same goes for each of these.
+    /// <summary>Converts a PPTX file to a normalized semantic HTML fragment.</summary>
+    public static string ConvertToHtml(string pptxPath, HtmlExportOptions? options) =>
+        ConvertToHtml(pptxPath, options, Cancel.None);
+
     /// <summary>Converts a PPTX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
         HtmlExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
+
+    /// <summary>Converts a PPTX stream to a normalized semantic HTML fragment.</summary>
+    public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options) =>
+        ConvertToHtml(pptxStream, options, Cancel.None);
+
+    /// <summary>
+    /// Converts a PPTX file to an HTML file, in UTF-8 with no byte order mark. The HTML is written as
+    /// the export goes rather than held as a string, so its length is limited only by
+    /// <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
+    public static void ConvertToHtml(string pptxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(pptxPath, options);
+        TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
+
+    /// <summary>
+    /// Converts a PPTX stream to HTML written to <paramref name="output"/>, in UTF-8 with no byte
+    /// order mark. The HTML is written as the export goes rather than held as a string, so its length
+    /// is limited only by <see cref="HtmlExportOptions.MaxOutputCharacters"/>.
+    /// </summary>
+    /// <remarks>
+    /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
+    /// or is cancelled, what was written before it stopped stays in the stream.
+    /// </remarks>
+    public static void ConvertToHtml(Stream pptxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
+    {
+        var document = Read(pptxStream, options);
+        TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
+    }
 
     /// <summary>Converts a PPTX file to Markdown.</summary>
     public static string ConvertToMarkdown(string pptxPath, MarkdownExportOptions? options = null, Cancel cancel = default)
