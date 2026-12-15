@@ -79,6 +79,7 @@ static class MeasuredAlike
     {
         "ParagraphElement.Source",
         "ParagraphElement.Parsed",
+        "ParagraphElement.MarkRevision",
         "Run.Source",
         "Run.FormControl",
         "Run.Math",

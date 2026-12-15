@@ -1371,12 +1371,34 @@ static class HtmlExporter
         public void WriteElements(IReadOnlyList<DocumentElement> elements, int depth) =>
             WriteElements(elements, depth, 0, elements.Count);
 
+        // Not written: what is off the paper, and a paragraph accepting or rejecting its tracked
+        // changes takes away whole (HtmlExportOptions.TrackedChanges).
+        bool Skipped(DocumentElement element) =>
+            offPaper.Contains(element) ||
+            element is ParagraphElement paragraph && Withdrawn(paragraph);
+
+        // A paragraph whose mark and every run the same tracked change made: deleted, when accepted;
+        // inserted, when rejected. Word takes the paragraph away whole, where writing what is left of
+        // it would leave an empty one.
+        bool Withdrawn(ParagraphElement paragraph)
+        {
+            var removed = options.TrackedChanges switch
+            {
+                HtmlTrackedChanges.Accepted => TrackedRevision.Deleted,
+                HtmlTrackedChanges.Rejected => TrackedRevision.Inserted,
+                _ => TrackedRevision.None
+            };
+            return removed != TrackedRevision.None &&
+                   paragraph.MarkRevision == removed &&
+                   paragraph.Runs.All(_ => _.Properties.Revision == removed || _.Text.Length == 0 && _.InlineImageData == null);
+        }
+
         void WriteElements(IReadOnlyList<DocumentElement> elements, int depth, int start, int end)
         {
             for (var index = start; index < end; index++)
             {
                 var element = elements[index];
-                if (offPaper.Contains(element))
+                if (Skipped(element))
                 {
                     continue;
                 }
@@ -1393,7 +1415,7 @@ static class HtmlExporter
                 {
                     var contentsEnd = index;
                     while (contentsEnd < end &&
-                           !offPaper.Contains(elements[contentsEnd]) &&
+                           !Skipped(elements[contentsEnd]) &&
                            DocumentExportHelpers.IsContentsEntry(elements[contentsEnd]))
                     {
                         contentsEnd++;
@@ -1434,7 +1456,7 @@ static class HtmlExporter
                 // A caption beside what it names: a figure's (below it by Word's default, else
                 // above) makes the two a <figure>, and a table's (above it by default, else below)
                 // becomes the table's <caption>.
-                var following = index + 1 < end && !offPaper.Contains(elements[index + 1]) ? elements[index + 1] : null;
+                var following = index + 1 < end && !Skipped(elements[index + 1]) ? elements[index + 1] : null;
                 if (following != null &&
                     DocumentExportHelpers.IsFigureContent(element) &&
                     DocumentExportHelpers.IsCaption(following))
@@ -1483,7 +1505,7 @@ static class HtmlExporter
                     var definitions = new List<ParagraphElement>();
                     var groupEnd = index;
                     while (groupEnd < end &&
-                           !offPaper.Contains(elements[groupEnd]) &&
+                           !Skipped(elements[groupEnd]) &&
                            DocumentExportHelpers.DefinitionRole(elements[groupEnd]) != null)
                     {
                         definitions.Add((ParagraphElement) elements[groupEnd]);
@@ -1503,7 +1525,7 @@ static class HtmlExporter
                 {
                     var lines = new List<ParagraphElement>();
                     while (index < end &&
-                           !offPaper.Contains(elements[index]) &&
+                           !Skipped(elements[index]) &&
                            DocumentExportHelpers.IsCodeParagraph(elements[index], monospaceBody))
                     {
                         lines.Add((ParagraphElement) elements[index]);
@@ -4070,6 +4092,11 @@ static class HtmlExporter
             for (var index = 0; index < content.Count; index++)
             {
                 var element = content[index];
+                if (element is ParagraphElement withdrawn &&
+                    Withdrawn(withdrawn))
+                {
+                    continue;
+                }
 
                 // Consecutive numbered paragraphs become a real <ul>/<ol>, exactly as at body
                 // level — a bulleted cell keeps its bullets. Lists are block-level, so like
@@ -4078,7 +4105,8 @@ static class HtmlExporter
                 {
                     var items = new List<ParagraphElement>();
                     while (index < content.Count &&
-                           DocumentExportHelpers.IsListItem(content[index]))
+                           DocumentExportHelpers.IsListItem(content[index]) &&
+                           !Withdrawn((ParagraphElement) content[index]))
                     {
                         items.Add((ParagraphElement) content[index]);
                         index++;

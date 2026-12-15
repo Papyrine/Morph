@@ -96,4 +96,68 @@ public class TrackedChangeExportTests
         await Assert.That(printed.Any(_ => _.Message.Contains("tracked changes"))).IsTrue();
         await Assert.That(markup.Any(_ => _.Message.Contains("tracked changes"))).IsFalse();
     }
+
+    // A paragraph deleted whole (its text and its mark) and one inserted whole, between two kept.
+    static readonly byte[] wholeParagraphs = Build(
+        P(R("Before.")) +
+        "<w:p>" + Mark("del", "Ann", 3) + Del("Ann", 4, "Gone.") + "</w:p>" +
+        "<w:p>" + Mark("ins", "Ann", 5) + Ins("Ann", 6, R("New.")) + "</w:p>" +
+        P(R("After.")));
+
+    static string WholeParagraphsHtml(HtmlTrackedChanges trackedChanges)
+    {
+        using var stream = new MemoryStream(wholeParagraphs);
+        return DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
+        {
+            EmitDocument = false,
+            TrackedChanges = trackedChanges
+        });
+    }
+
+    static int Paragraphs(string html) =>
+        html.Split("<p").Length - 1;
+
+    [Test]
+    public async Task Accepted_TakesAParagraphDeletedWhole_Away()
+    {
+        var html = WholeParagraphsHtml(HtmlTrackedChanges.Accepted);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(3);
+        await Assert.That(html).DoesNotContain("Gone.");
+        await Assert.That(html).Contains("New.");
+    }
+
+    [Test]
+    public async Task Rejected_TakesAParagraphInsertedWhole_Away()
+    {
+        var html = WholeParagraphsHtml(HtmlTrackedChanges.Rejected);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(3);
+        await Assert.That(html).Contains("Gone.");
+        await Assert.That(html).DoesNotContain("New.");
+    }
+
+    [Test]
+    public async Task Markup_KeepsBothParagraphs()
+    {
+        var html = WholeParagraphsHtml(HtmlTrackedChanges.Markup);
+
+        await Assert.That(Paragraphs(html)).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task Accepted_TakesAParagraphDeletedWhole_OutOfACell()
+    {
+        var cell = P(R("Kept.")) + "<w:p>" + Mark("del", "Ann", 7) + Del("Ann", 8, "Gone.") + "</w:p>";
+        using var stream = new MemoryStream(Build($"<w:tbl><w:tr><w:tc>{cell}</w:tc></w:tr></w:tbl>"));
+        var html = DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
+        {
+            EmitDocument = false,
+            TrackedChanges = HtmlTrackedChanges.Accepted
+        });
+
+        await Assert.That(html).Contains("Kept.");
+        await Assert.That(html).DoesNotContain("Gone.");
+        await Assert.That(html).DoesNotContain("<br");
+    }
 }

@@ -1678,6 +1678,12 @@ sealed partial class DocumentParser
             result.OfType<ParagraphElement>().LastOrDefault() is { } lastBuilt)
         {
             lastBuilt.MarkRevised = true;
+            lastBuilt.MarkRevision = paraProps!.ParagraphMarkRunProperties!.ChildElements switch
+            {
+                var marks when marks.Any(_ => _ is Deleted or MoveFrom) => TrackedRevision.Deleted,
+                var marks when marks.Any(_ => _ is Inserted or MoveTo) => TrackedRevision.Inserted,
+                _ => TrackedRevision.None
+            };
         }
 
         // Last, once every paragraph this call builds has its final form: a w:p split around a break

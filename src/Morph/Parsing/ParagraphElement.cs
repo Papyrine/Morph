@@ -61,6 +61,13 @@ sealed class ParagraphElement : DocumentElement
     public bool MarkRevised { get; set; }
 
     /// <summary>
+    /// Whether a tracked change inserted (<c>w:ins</c>, <c>w:moveTo</c>) or deleted (<c>w:del</c>,
+    /// <c>w:moveFrom</c>) the paragraph's mark, as the HTML export accepts or rejects it. Set with
+    /// <see cref="MarkRevised"/>.
+    /// </summary>
+    public TrackedRevision MarkRevision { get; set; }
+
+    /// <summary>
     /// The ordinal of the <c>w:p</c> this paragraph was read from, among the main document part's
     /// paragraphs in document order, when the parser was asked to record it (<c>captureSources</c>);
     /// null otherwise. One <c>w:p</c> split around a break is several paragraphs with one ordinal.
