@@ -8,10 +8,32 @@ public sealed class SkiaDocumentConverter : DocumentConverter
     private protected override int RenderPages(ParsedDocument document, ImageExportOptions options, Action<Action<Stream>> pageCallback) =>
         RenderPagesCounted(document, options, pageCallback);
 
-    // Paginate with the backend-independent Fragmenter and draw with SkiaPainter. The engine knows its
-    // own page total (LaidOutDocument.Pages.Count), so no NUMPAGES pre-count pass runs here; the count
-    // is returned for the callers that need it. Internal so tests can drive it with a synthesized ParsedDocument.
+    // Paginate with the backend-independent Fragmenter and draw with SkiaPainter, each page as the layout
+    // finishes it where it can be (StreamedPages), and otherwise once the whole document is laid out
+    // (RenderLaidOut). The engine knows its own page total, so no NUMPAGES pre-count pass runs here; the
+    // count is returned for the callers that need it. Internal so tests can drive it with a synthesized
+    // ParsedDocument.
     internal static int RenderPagesCounted(ParsedDocument document, ImageExportOptions options, Action<Action<Stream>> pageCallback)
+    {
+        if (!StreamedPages.Applies(document, options))
+        {
+            return RenderLaidOut(document, options, pageCallback);
+        }
+
+        using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
+        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        return StreamedPages.Paint(
+            document,
+            options,
+            measurer,
+            () => new SkiaRenderContext(document.PageSettings, options.Dpi, document.Compatibility, options.FontWidthScale, options.FontFallback, options.FontDirectory, options.DeterministicRendering),
+            (context, page, callback) => SkiaPainter.PaintPage(page, context, options.Crop, callback),
+            pageCallback);
+    }
+
+    // The document laid out whole, then painted: for pages whose size or resolution only the whole
+    // layout settles (StreamedPages.Applies), and for the tests that hold the streamed pages to these.
+    internal static int RenderLaidOut(ParsedDocument document, ImageExportOptions options, Action<Action<Stream>> pageCallback)
     {
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
         var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));

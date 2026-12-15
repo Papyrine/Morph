@@ -1557,6 +1557,41 @@ own. Word, production and the engine now all start band 0 within 1px of each oth
 shared line-pitch tail plus a single ~3px gap the engine loses higher up. Nothing here is a regression the
 space-before fix introduced.
 
+## Streamed image pages
+
+`Flow` keeps each finished page's body until the flow ends, because the bands are assembled only once
+the page count is known (`AssemblePages`). An image export does not need that wait when nothing on its
+pages reads the count, and holding every page cost large.docx (138,275 pages) 24–25 GB, against about
+11 GB for its parse. `Fragmenter.Pages` hands each page on instead, as soon as nothing can change it.
+
+- **When a page is final.** Every change the flow makes is to the page in progress, except a sheet's
+  drawings (`PlaceSheetUnderFloatsSteps`), which reach back only to the pages of their own sheet. So at
+  the end of each top-level element, every page finished by then is final. `Flow.OnPageReady` is told
+  each one there (`ReleaseFinishedPages`). The flow then empties its body and drops its body floats,
+  moving `floatRunStart` back by the floats it dropped ahead of it. Pages still in progress when the flow
+  ends come in its document, as before.
+- **Numbering.** A page handed on is numbered as `PageNumbers` would number it, counting on from the page
+  before (`DisplayedNumber`, which `PageNumbers` shares). Its fields are read without the total or the
+  section's pages. `Fragmenter.PagesStream` allows this only when nothing reads those: no page field in
+  the body (which lays the document out twice), no header or footer reading `NUMPAGES` or `SECTIONPAGES`,
+  and no section numbering by chapter (a page before the first chapter heading reads that heading's
+  number). Otherwise `Pages` lays the document out whole and yields its pages at the end.
+- **The measurer.** Its wrap cache would otherwise hold every paragraph of the document by the end.
+  `Pages` has it `Forget` once each batch of pages has gone. A wrap is a function of the paragraph and
+  the width alone, so a paragraph measured again comes out the same.
+- **Painting.** `StreamedPages` paints the pages as they come. It applies comments per page
+  (`CommentMarkup.ForPages`) and the options' range, at the `Dpi` asked for, in contexts made for the
+  document's first section. That is what painting the whole layout does whenever no section grows to its
+  content (`FitHeightToContent`) and no section's page is too large for `MaxPagePixels` at that `Dpi`
+  (`EffectiveDpi`). `StreamedPages.Applies` checks both, and the converters fall back to `RenderLaidOut`
+  otherwise. In parallel, `ParallelPages.PaintStream` takes eight pages per worker, paints them, hands
+  them over in order, then takes the next batch. Its render contexts are pooled across batches.
+
+`StreamedPagesTests` holds the pages to `Layout`'s for every Word scenario and for section restarts and
+fillers. It checks that a page is let go once handed on, and that the measurer forgets. It also checks
+that the images are byte for byte those of `RenderLaidOut`, on both backends, serial and parallel, with a
+range and with comments.
+
 ## Progress reporting
 
 `Fragmenter.Layout` takes an optional `onPage`, told the count of finished pages each time `Flow` keeps a
@@ -1568,8 +1603,11 @@ total). Its `Painting` then reports each page drawn as page x of the pages the e
 (`ExportStage.Paint`), which is the range-clipped count when `Pages` is set. `PdfPainter.Paint` and both raster
 backends' `RenderPagesCounted` call it after each page. When painting runs in parallel (`ParallelPages`),
 the workers call it as each page finishes. Its lock serializes the count and the call, so the host still
-sees 1..N one call at a time. `ExportProgressTests` pins the sequence for Word, Excel and PowerPoint, to
-PDF and to both raster backends. It also covers a page range, parallel painting and the two-pass case.
+sees 1..N one call at a time. An image export paints pages as the layout finishes them (above), so its Paint
+reports come between the Layout reports. They carry no total until the layout has reached the range's last
+page or ended (`Painting.Total`). `ExportProgressTests` pins the sequence for Word, Excel and PowerPoint, to
+PDF and to both raster backends. It also covers a page range, parallel painting in batches and the
+two-pass case.
 
 ## Testing strategy (a large secondary win)
 

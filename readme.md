@@ -169,6 +169,13 @@ foreach (var path in result.ImagePaths)
 <!-- endSnippet -->
 
 
+### Memory
+
+Image export paints each page as soon as the layout has finished it, writes it out, and lets it go, so `ConvertToImages` never holds a long document laid out whole. With `MaxDegreeOfParallelism` above 1, pages are painted in batches of eight for each thread. `ConvertToImageData` returns every image, so it holds them all.
+
+A document is laid out whole before its first page is painted when its pages read something only the whole layout knows: a header or footer that reads the page count (`NUMPAGES` or `SECTIONPAGES`), a field in the body that reads a page number, or a section that numbers its pages by chapter. The same goes when a page grows to fit its content, as an Excel sheet drawn to one image does, and when a section's page is too large for `MaxPagePixels` at the `Dpi` asked for.
+
+
 ### In-Memory Conversion
 
 <!-- snippet: InMemoryConversion -->
@@ -402,9 +409,11 @@ File.WriteAllBytes("document-preview.pdf", firstThreePages);
 
 #### Progress
 
-A long document can take a while to convert. Pass `OnProgress` to show "Page x of y" as it goes. It is on both `PdfExportOptions` and `ImageExportOptions`, so it works for every PDF and PNG export: Word, Excel, PowerPoint and HTML, on either raster backend, and for a parsed document's `ExportToPdf`. It is called once per page as the layout finishes it (`Stage` is `Layout` and `Total` is null, because the page count is not known yet), then once per page as it is drawn (`Stage` is `Paint`, with `Page` running 1 to `Total`). Parsing the source happens before the first call and is not reported.
+A long document can take a while to convert. Pass `OnProgress` to show "Page x of y" as it goes. It is on both `PdfExportOptions` and `ImageExportOptions`, so it works for every PDF and PNG export: Word, Excel, PowerPoint and HTML, on either raster backend, and for a parsed document's `ExportToPdf`. It is called once per page as the layout finishes it (`Stage` is `Layout` and `Total` is null, because the page count is not known yet), and once per page as it is drawn (`Stage` is `Paint`, with `Page` running 1 to the number of pages drawn). Parsing the source happens before the first call and is not reported.
 
-The callback runs synchronously, between pages, so the conversion waits for it. Keep it cheap. A host writing progress somewhere slow, such as a database, should throttle it itself. With `MaxDegreeOfParallelism` above 1, image export calls it from the painting threads, but never two at once, and `Page` still counts up 1 to `Total`.
+A PDF is drawn once the layout has finished, so every `Layout` report comes first and every `Paint` report carries the `Total`. Image export draws each page as soon as the layout has finished it (see [Memory](#memory)), so the two stages take turns, and a `Paint` report's `Total` is null until the layout has reached the last page drawn.
+
+The callback runs synchronously, between pages, so the conversion waits for it. Keep it cheap. A host writing progress somewhere slow, such as a database, should throttle it itself. With `MaxDegreeOfParallelism` above 1, image export calls it from the painting threads, but never two at once, and `Page` still counts up from 1.
 
 <!-- snippet: PdfProgress -->
 <a id='snippet-PdfProgress'></a>

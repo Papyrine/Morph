@@ -910,6 +910,20 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return carried;
     }
 
+    /// <summary>
+    /// Forgets every paragraph measured so far, for a layout that has let go of the pages they stand
+    /// on (<c>Fragmenter.Pages</c>): what is measured is a function of the paragraph and the width
+    /// alone, so one measured again comes out the same.
+    /// </summary>
+    public void Forget()
+    {
+        wrapCache.Clear();
+        longestTokenCache.Clear();
+    }
+
+    // How many wraps are kept, for the tests that see Forget let them go.
+    internal int WrapCount => wrapCache.Count;
+
     // A list paragraph's first line is as tall as its label needs: the label's ascent over the text's
     // descent, where that is more than the text's own box (LabelAscentPoints).
     IReadOnlyList<WrapLine> RaiseForLabel(ParagraphElement paragraph, IReadOnlyList<WrapLine> lines)

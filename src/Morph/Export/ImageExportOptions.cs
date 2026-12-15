@@ -55,9 +55,18 @@ public sealed record ImageExportOptions : ExportOptions
     /// <summary>
     /// How many pages are painted at once. The default, 1, paints them one after another and hands
     /// each to the caller as it is finished. Above 1, pages are painted on that many threads — each
-    /// with its own render context, so the output is identical — and handed over in page order once
-    /// all are painted. Layout is unaffected; only the painting and PNG encoding are spread. Worth
-    /// raising for a document of many pages when nothing else is competing for the cores.
+    /// with its own render context, so the output is identical — eight pages for each thread at a
+    /// time, each batch handed over in page order once it is painted. Layout is unaffected; only the
+    /// painting and PNG encoding are spread. Worth raising for a document of many pages when nothing
+    /// else is competing for the cores.
+    /// <para>
+    /// Either way a page is painted as soon as the layout has finished it, and let go once it is handed
+    /// over, so a long document is never held laid out whole. Not when its pages read what only the
+    /// whole layout knows — a header or footer reading the page count (NUMPAGES or SECTIONPAGES), a
+    /// field in the body reading a page number, a section numbering its pages by chapter — or when a
+    /// page grows to its content, or one is too large for <see cref="MaxPagePixels"/> at
+    /// <see cref="Dpi"/>: the document is then laid out whole before its first page is painted.
+    /// </para>
     /// </summary>
     public int MaxDegreeOfParallelism { get; init; } = 1;
 
@@ -67,9 +76,12 @@ public sealed record ImageExportOptions : ExportOptions
     /// Null (the default) reports nothing.
     /// <para>
     /// The sequence is: <see cref="ExportStage.Layout"/> once per page laid out (page 1, 2, … with no
-    /// total), then <see cref="ExportStage.Paint"/> once per page painted (page 1 of N up to N of N).
-    /// Parsing the source comes before the first call and reports nothing. Page numbers never go
-    /// backwards within a stage.
+    /// total), and <see cref="ExportStage.Paint"/> once per page painted (page 1 up to N). Pages are
+    /// painted as the layout finishes them (<see cref="MaxDegreeOfParallelism"/>), so the two stages
+    /// take turns, and a Paint report's total is null until the layout has found it: at the end of the
+    /// document, or at the last page of <see cref="Pages"/>. A document laid out whole first has every
+    /// Layout report come first, and every Paint report carry the total. Parsing the source comes
+    /// before the first call and reports nothing. Page numbers never go backwards within a stage.
     /// </para>
     /// <para>
     /// It runs synchronously, so the conversion waits for it: keep it cheap. A host that writes progress
