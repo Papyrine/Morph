@@ -4406,7 +4406,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     cell.Properties.VerticalAlignment,
                     start.Value,
                     budget,
-                    row);
+                    row,
+                    cellX + cellWidth);
 
                 continuations[cellIndex] = continuation;
                 anyContinues |= continuation != null;
@@ -4669,7 +4670,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var borders = TableLayout.ResolveCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
                 var (insetLeft, insetRight) = SideInsets(padding, borders);
                 var content = cell.Properties.TextDirection == CellTextDirection.LeftToRight
-                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row)
+                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row, boxX + boxWidth)
                     : LayoutRotatedCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge);
 
                 content = CutPicturesAtCellEdge(content, boxX + boxWidth);
@@ -5067,8 +5068,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return [new PlacedRotatedGroup(unrotatedLeft, unrotatedTop, contentHeight, contentWidth, items, rotation)];
         }
 
-        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null) =>
-            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row).Items;
+        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null, float? cellRight = null) =>
+            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row, cellRight).Items;
 
         /// <summary>
         /// Lays a cell's content out from <paramref name="start"/>, stopping once <paramref name="budget"/>
@@ -5086,7 +5087,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             CellVerticalAlignment verticalAlignment,
             CellSplitPoint start,
             float? budget,
-            TableRow? row = null)
+            TableRow? row = null,
+            float? cellRight = null)
         {
             var lines = new List<PlacedItem>();
             var cellY = contentTop;
@@ -5191,12 +5193,22 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     var floating = floatingTable.Properties;
                     var floatingWidth = TableLayout.CalculateColumnWidths(floatingTable, TableLayout.GetColumnCount(floatingTable), contentWidth, measurer).Sum();
-                    var floatingLeft = floating.FloatingHorizontalAnchor switch
+                    // Anchored to the text or to the margin, a table in a cell is measured from the cell's
+                    // text, then pushed left so it ends no further right than the cell does (Word-probed,
+                    // a 216pt cell whose text starts at 72.6: offsets of 72pt and 144pt put the nested text
+                    // at 145.2 and 216.0, 288pt still at 216.0, and a margin anchor at 72pt at 145.2 too).
+                    // agendas-minutes/14's address block is such a table, pushed back to end at its cell's edge.
+                    float floatingLeft;
+                    if (floating.FloatingHorizontalAnchor == FloatingTableHorizontalAnchor.Page)
                     {
-                        FloatingTableHorizontalAnchor.Page => (float) floating.FloatingXOffsetPoints,
-                        FloatingTableHorizontalAnchor.Margin => fullContentLeft + (float) floating.FloatingXOffsetPoints,
-                        _ => contentLeft + (float) floating.FloatingXOffsetPoints
-                    };
+                        floatingLeft = (float) floating.FloatingXOffsetPoints;
+                    }
+                    else
+                    {
+                        floatingLeft = contentLeft + (float) floating.FloatingXOffsetPoints;
+                        var right = cellRight ?? contentLeft + contentWidth;
+                        floatingLeft = Math.Min(floatingLeft, right - floatingWidth);
+                    }
                     var floatingTop = floating.FloatingVerticalAnchor switch
                     {
                         FloatingTableVerticalAnchor.Page => (float) floating.FloatingYOffsetPoints,

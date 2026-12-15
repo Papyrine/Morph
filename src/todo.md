@@ -35,10 +35,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 ## Per-scenario findings
 
-### agendas-minutes/14
-
-- MINOR | all | p1 | The framed Location / Date / Time block at the page's foot (`LocationDateTime` paragraphs, `w:framePr` with `vAnchor="margin"`, `yAlign="inline"`, an inline icon frame beside each text frame) stands lower and further right than Word's: its first line 11px under Word's, its text 17px right (x=912 against 895), its lines 40.8px apart against Word's 37. The line pitch came closer on 2026-11-25, when the line's space runs stopped setting its height (46.5px before, `BlankLineHeightTests`), which shortened the block and moved its top line further from Word's (SSIM 0.9427 → 0.9412 on Skia); the placement of the frame block itself is unmodelled. Probe the frame's anchoring before changing it
-
 ### wordart
 
 - MINOR | all | p2 | [known] "Arc Text Down" runs ~10px wider than Word's and the circle ~10px taller: Word spaces an arch either as modelled or 1.0217 times tighter, flipping between the two with changes of a few thousandths of a point in size and no order to it, and this box gets the tight one (`_probe_archfine`, 2026-10-31; `docs/word-features.md`, WordArt arches). Not modelled: only Word's own fit arithmetic decides it
