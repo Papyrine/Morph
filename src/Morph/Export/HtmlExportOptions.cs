@@ -97,11 +97,11 @@ public sealed record HtmlExportOptions : ExportOptions
     public HtmlTrackedChanges TrackedChanges { get; init; } = HtmlTrackedChanges.Printed;
 
     /// <summary>
-    /// When true, an equation is written as MathML (<c>&lt;math&gt;</c>), which a browser lays out as
-    /// mathematics and a screen reader reads as it. Off by default: an equation is then the linear text
-    /// Word's own linear format reads, with only fractions stacked.
+    /// When true (the default), an equation is written as MathML (<c>&lt;math&gt;</c>), which a browser
+    /// lays out as mathematics and a screen reader reads as it. Set it false for the linear text Word's
+    /// own linear format reads, with only fractions stacked, for a reader with no MathML.
     /// </summary>
-    public bool WriteMathMl { get; init; }
+    public bool WriteMathMl { get; init; } = true;
 
     /// <summary>
     /// When true (default), images are inlined as <c>data:</c> URIs so the produced HTML is a

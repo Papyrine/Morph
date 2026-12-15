@@ -109,10 +109,32 @@ public class MathMlExportTests
         var html = Html(writeMathMl: true);
 
         await Assert.That(html.Split("<math").Length - 1).IsEqualTo(2);
-        await Assert.That(html.IndexOf("Where", StringComparison.Ordinal)).IsLessThan(html.IndexOf("<math>", StringComparison.Ordinal));
+        await Assert.That(html.IndexOf("Where", StringComparison.Ordinal)).IsLessThan(html.IndexOf("<math", StringComparison.Ordinal));
         await Assert.That(html.IndexOf("</math>", StringComparison.Ordinal)).IsLessThan(html.IndexOf("holds.", StringComparison.Ordinal));
-        await Assert.That(html).Contains("<math display=\"block\">");
+        await Assert.That(html).Contains(" display=\"block\">");
         await Assert.That(html).Contains("<msup><mrow><mi>c</mi></mrow><mrow><mn>2</mn></mrow></msup>");
+    }
+
+    // Left to inherit, <math> took the body's size and the browser's math face, and stood smaller
+    // than the text around it.
+    [Test]
+    public async Task AnEquation_IsSetAtItsRunsSize_InWordsEquationFace()
+    {
+        var html = Html(writeMathMl: true);
+
+        await Assert.That(html).Contains("<math style=\"font-family: 'Cambria Math', math; font-size: 12pt\">");
+    }
+
+    [Test]
+    public async Task ByDefault_EquationsAreMathMl()
+    {
+        using var stream = new MemoryStream(document);
+        var html = DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
+        {
+            EmitDocument = false
+        });
+
+        await Assert.That(html.Split("<math").Length - 1).IsEqualTo(2);
     }
 
     [Test]

@@ -4806,7 +4806,11 @@ static class HtmlExporter
             {
                 if (!ReferenceEquals(equation, writtenEquation))
                 {
-                    builder.Append(equation.MathMl);
+                    // At the size of the equation's own runs and in Word's equation face: left to
+                    // inherit, <math> took the body's size and the browser's own math face, and
+                    // stood smaller than the text around it.
+                    var mathStyle = $" style=\"font-family: 'Cambria Math', math; font-size: {Length(run.Properties.FontSizePoints)}\"";
+                    builder.Append(equation.MathMl.Insert("<math".Length, mathStyle));
                     writtenEquation = equation;
                 }
 

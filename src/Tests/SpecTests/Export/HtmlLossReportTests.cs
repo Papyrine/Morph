@@ -42,32 +42,49 @@ public class HtmlLossReportTests
         await Assert.That(warning.Message).StartsWith("1 of the document's header and footer variants");
     }
 
+    static ParsedDocument EquationAndTrackedChange() =>
+        new()
+        {
+            PageSettings = new(),
+            Elements = [Para(TextRun("Text."))],
+            Features = new()
+            {
+                HasMath = true
+            },
+            TrackedChanges =
+            [
+                new()
+                {
+                    Id = "1",
+                    Type = TrackedChangeType.Insertion,
+                    Text = "added"
+                }
+            ]
+        };
+
     [Test]
     public async Task EquationsAndTrackedChanges_AreReported()
     {
         var warnings = Warnings(
+            EquationAndTrackedChange(),
             new()
             {
-                PageSettings = new(),
-                Elements = [Para(TextRun("Text."))],
-                Features = new()
-                {
-                    HasMath = true
-                },
-                TrackedChanges =
-                [
-                    new()
-                    {
-                        Id = "1",
-                        Type = TrackedChangeType.Insertion,
-                        Text = "added"
-                    }
-                ]
+                WriteMathMl = false
             });
 
         await Assert.That(warnings.Count).IsEqualTo(2);
         await Assert.That(warnings.Any(_ => _.Message.StartsWith("Equations"))).IsTrue();
         await Assert.That(warnings.Any(_ => _.Message.StartsWith("1 tracked changes"))).IsTrue();
+    }
+
+    // MathML is written by default, so equations lose nothing worth a warning.
+    [Test]
+    public async Task Equations_AreNotReported_ByDefault()
+    {
+        var warnings = Warnings(EquationAndTrackedChange());
+
+        await Assert.That(warnings.Count).IsEqualTo(1);
+        await Assert.That(warnings[0].Message).StartsWith("1 tracked changes");
     }
 
     [Test]

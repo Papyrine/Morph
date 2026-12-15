@@ -362,7 +362,7 @@ The HTML export bounds what an untrusted document can make it write. `HtmlExport
 By default the HTML export reads as Word prints the document. These `HtmlExportOptions` trade some of that likeness for structure a browser, a screen reader or another tool can use:
 
 - `TrackedChanges`: `Printed` (default, Word's coloured markup), `Markup` (`<ins>` and `<del>`), `Accepted` or `Rejected`.
-- `WriteMathMl`: equations as MathML rather than their linear text.
+- `WriteMathMl` (on by default): equations as MathML; turn it off for their linear text, with only fractions stacked.
 - `WriteFormControls`: checkboxes, drop-downs, combo boxes and dates as disabled form elements rather than the text Word prints for them.
 - `SectionHeadersAndFooters`: each section's own header and footer, where they change, rather than one pair for the whole document.
 - `WriteHeadersAndFooters` (on by default): turn it off to write the body without any header or footer.
