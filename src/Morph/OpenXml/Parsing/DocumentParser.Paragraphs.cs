@@ -415,6 +415,11 @@ sealed partial class DocumentParser
         public readonly StringBuilder ResultText = new();
         public RunProperties? ResultProperties;
         public RunProperties? SeparateProperties;
+
+        // A legacy FORMTEXT or FORMDROPDOWN: the control its cached result shows, and where in the
+        // paragraph's runs that result starts (from its separate).
+        public FormControl? Form;
+        public int FormResultStart = -1;
     }
 
     /// <summary>
@@ -547,12 +552,33 @@ sealed partial class DocumentParser
                 var type = fieldChar.FieldCharType?.Value;
                 if (type == FieldCharValues.Begin)
                 {
-                    fieldStack.Push(new());
+                    fieldStack.Push(
+                        new()
+                        {
+                            Form = FieldParser.ParseFormField(controlRun) switch
+                            {
+                                TextFormFieldElement => new()
+                                {
+                                    Kind = FormControlKind.Text
+                                },
+                                DropDownFormFieldElement dropDown => new()
+                                {
+                                    Kind = FormControlKind.DropDown,
+                                    Items = dropDown.Items
+                                },
+                                _ => null
+                            }
+                        });
                 }
                 else if (type == FieldCharValues.Separate &&
                          fieldStack.Count > 0)
                 {
                     var state = fieldStack.Peek();
+                    if (state.Form != null)
+                    {
+                        state.FormResultStart = runs.Count;
+                    }
+
                     (state.Kind, state.NumberFormat, state.Bookmark) = ClassifyPageField(state.Instruction.ToString());
                     if (state.Kind != PageFieldKind.None)
                     {
@@ -564,6 +590,23 @@ sealed partial class DocumentParser
                          fieldStack.Count > 0)
                 {
                     var state = fieldStack.Pop();
+
+                    // The cached result's runs are what the form field shows; they keep their text
+                    // (layout draws it as Word prints it) and share one control for the HTML export.
+                    // A result a drawing split the paragraph across is left as text.
+                    if (state is {Form: { } form, FormResultStart: >= 0 and var start} &&
+                        start < runs.Count)
+                    {
+                        var shown = form with
+                        {
+                            Value = string.Concat(runs.Skip(start).Select(_ => _.Text))
+                        };
+                        for (var index = start; index < runs.Count; index++)
+                        {
+                            runs[index] = runs[index].WithFormControl(shown);
+                        }
+                    }
+
                     if (state.Kind != PageFieldKind.None)
                     {
                         runs.Add(

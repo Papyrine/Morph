@@ -3147,6 +3147,7 @@ Text input form fields with type variants (regular, number, date, current date/t
 - **OOXML**: `w:ffData` > `w:textInput` with `w:type`
 - **Model**: `TextFormFieldElement` with `TextFormFieldType` enum, `MaxLength`, `DefaultText`, `Value`
 - **Render**: the cached result runs between the field's separate/end flow inline — "Date: 01/01/2024" on one line, exactly Word's print output. No block widget is emitted (drawing one double-rendered the value).
+- **HTML**: the result runs carry one `FormControl` (`FormControlKind.Text`, set at the field's end by the field tracker); with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<input type="text">` holding the result, as wide as it, once in their place (`FormControlExportTests`)
 - **Test**: `form_text_fields/`
 
 
@@ -3167,6 +3168,7 @@ Dropdown form fields with a list of options and selected index.
 - **OOXML**: `w:ffData` > `w:ddList` with `w:listEntry` items and `w:result`
 - **Model**: `DropDownFormFieldElement` with `Items` list and `SelectedIndex`
 - **Render**: like text fields, the selected entry's cached text flows inline; no dropdown chrome in print output.
+- **HTML**: as for text fields, the result runs share one `FormControl` holding the `w:listEntry` items; with `HtmlExportOptions.WriteFormControls` the export writes a disabled `<select>`, the shown entry chosen (`FormControlExportTests`)
 - **Test**: `form_dropdowns/`
 
 ---

@@ -4,7 +4,7 @@ using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 /// <summary>
 /// With <see cref="HtmlExportOptions.WriteFormControls"/>, a checkbox, drop-down, combo box or date
-/// content control, and a legacy checkbox form field, is written as the disabled form element it is,
+/// content control, and a legacy checkbox, text or drop-down form field, is written as the disabled form element it is,
 /// once for all the runs that show its value. Without, each is the text Word prints.
 /// </summary>
 public class FormControlExportTests
@@ -64,6 +64,31 @@ public class FormControlExportTests
         new W.Run(new W.FieldCode(" FORMCHECKBOX ")),
         new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.End})
     ];
+
+    // A legacy field: begin (with its ffData), instruction, separate, its cached result, end.
+    static OpenXmlElement[] LegacyField(W.FormFieldData data, string instruction, params string[] shown) =>
+    [
+        new W.Run(new W.FieldChar(data) {FieldCharType = W.FieldCharValues.Begin}),
+        new W.Run(new W.FieldCode(instruction)),
+        new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.Separate}),
+        .. shown.Select(_ => new W.Run(new W.Text(_) {Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve})),
+        new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.End})
+    ];
+
+    static OpenXmlElement[] LegacyText(params string[] shown) =>
+        LegacyField(new W.FormFieldData(new W.FormFieldName {Val = "Name"}, new W.TextInput()), " FORMTEXT ", shown);
+
+    static OpenXmlElement[] LegacyDropDown(string shown) =>
+        LegacyField(
+            new W.FormFieldData(
+                new W.FormFieldName {Val = "Size"},
+                new W.DropDownListFormField(
+                    new W.DropDownListSelection {Val = 1},
+                    new W.ListEntryFormField {Val = "Small"},
+                    new W.ListEntryFormField {Val = "Medium"},
+                    new W.ListEntryFormField {Val = "Large"})),
+            " FORMDROPDOWN ",
+            shown);
 
     static string Html(MemoryStream package, bool writeFormControls = true) =>
         DocumentConverter.ConvertToHtml(package, new HtmlExportOptions
@@ -162,6 +187,37 @@ public class FormControlExportTests
         await Assert.That(html).Contains("☒");
         await Assert.That(html).Contains("Medium");
         await Assert.That(html).Contains("☐");
+    }
+
+    [Test]
+    public async Task ALegacyTextField_IsADisabledTextInput_OnceForItsRuns()
+    {
+        var html = Html(Package([new W.Run(new W.Text("Name: ") {Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve}), .. LegacyText("Ada ", "Lovelace"), new W.Run(new W.Text("."))]));
+
+        await Assert.That(html).Contains("<input type=\"text\" disabled value=\"Ada Lovelace\" size=\"12\">");
+        await Assert.That(Count(html, "<input")).IsEqualTo(1);
+        await Assert.That(html).DoesNotContain(">Ada ");
+        await Assert.That(html.IndexOf("Name:", StringComparison.Ordinal)).IsLessThan(html.IndexOf("<input", StringComparison.Ordinal));
+        await Assert.That(html.IndexOf("<input", StringComparison.Ordinal)).IsLessThan(html.LastIndexOf('.'));
+    }
+
+    [Test]
+    public async Task ALegacyDropDown_IsADisabledSelect_WithItsChoiceChosen()
+    {
+        var html = Html(Package(LegacyDropDown("Medium")));
+
+        await Assert.That(html).Contains("<select disabled><option>Small</option><option selected>Medium</option><option>Large</option></select>");
+    }
+
+    [Test]
+    public async Task TurnedOff_LegacyFieldsAreTheirText()
+    {
+        var html = Html(Package([.. LegacyText("Ada"), .. LegacyDropDown("Medium")]), writeFormControls: false);
+
+        await Assert.That(html).DoesNotContain("<input");
+        await Assert.That(html).DoesNotContain("<select");
+        await Assert.That(html).Contains("Ada");
+        await Assert.That(html).Contains("Medium");
     }
 
     [Test]

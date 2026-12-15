@@ -4,5 +4,8 @@ enum FormControlKind
     CheckBox,
     DropDown,
     ComboBox,
-    Date
+    Date,
+
+    /// <summary>A legacy FORMTEXT field: text typed into the form.</summary>
+    Text
 }

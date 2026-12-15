@@ -1,7 +1,7 @@
 /// <summary>
 /// A form control a run is the shown value of: an inline content control (<c>w:sdt</c> with
 /// <c>w14:checkbox</c>, <c>w:comboBox</c>, <c>w:dropDownList</c> or <c>w:date</c>) or a legacy
-/// FORMCHECKBOX. Every run of one control holds the same instance, which is how the HTML export
+/// FORMCHECKBOX, FORMTEXT or FORMDROPDOWN. Every run of one control holds the same instance, which is how the HTML export
 /// writes the control once for them all (<see cref="HtmlExportOptions.WriteFormControls"/>). Layout
 /// draws the runs' text and never reads it.
 /// </summary>

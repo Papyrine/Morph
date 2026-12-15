@@ -2816,6 +2816,11 @@ static class HtmlExporter
 
                     builder.Append("</datalist>");
                     break;
+                case FormControlKind.Text:
+                    // As wide as what it holds, as Word's field is.
+                    builder.Append("<input type=\"text\" disabled value=\"").Append(EncodeAttribute(formControl.Value))
+                        .Append("\" size=\"").Append(Math.Max(1, formControl.Value.Length)).Append('"').Append(label).Append('>');
+                    break;
                 case FormControlKind.Date:
                     builder.Append("<input type=\"date\" disabled value=\"")
                         .Append(formControl.Date!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))

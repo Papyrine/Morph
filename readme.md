@@ -363,7 +363,7 @@ By default the HTML export reads as Word prints the document. These `HtmlExportO
 
 - `TrackedChanges`: `Printed` (default, Word's coloured markup), `Markup` (`<ins>` and `<del>`), `Accepted` or `Rejected`.
 - `WriteMathMl` (on by default): equations as MathML; turn it off for their linear text, with only fractions stacked.
-- `WriteFormControls`: checkboxes, drop-downs, combo boxes and dates as disabled form elements rather than the text Word prints for them.
+- `WriteFormControls`: checkboxes, drop-downs, combo boxes, dates and legacy text fields as disabled form elements rather than the text Word prints for them.
 - `SectionHeadersAndFooters`: each section's own header and footer, where they change, rather than one pair for the whole document.
 - `WriteHeadersAndFooters` (on by default): turn it off to write the body without any header or footer.
 - `Pages`: only what the layout puts on a `PageRange` of pages, the pages the PDF and image exports draw. The export reflows, so a paragraph on one of them is written whole and a table is cut between its rows.
