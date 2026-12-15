@@ -95,7 +95,8 @@ public sealed class ExcelDocument
 
     /// <summary>
     /// Exports the workbook as a Markdown file, in UTF-8 with no byte order mark. The Markdown is
-    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// written as the export goes rather than held as a string, so its length is limited only by
+    /// <see cref="MarkdownExportOptions.MaxOutputCharacters"/>.
     /// </summary>
     /// <remarks>The file is deleted again if the export fails or is cancelled.</remarks>
     public void ExportToMarkdown(string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default) =>
@@ -104,7 +105,7 @@ public sealed class ExcelDocument
     /// <summary>
     /// Exports the workbook as Markdown written to <paramref name="output"/>, in UTF-8 with no byte
     /// order mark. The Markdown is written as the export goes rather than held as a string, so its
-    /// length has no ceiling.
+    /// length is limited only by <see cref="MarkdownExportOptions.MaxOutputCharacters"/>.
     /// </summary>
     /// <remarks>
     /// Writing starts at the stream's position, and the stream is left open. If the export fails or

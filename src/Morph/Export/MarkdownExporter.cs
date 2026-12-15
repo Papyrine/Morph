@@ -105,13 +105,51 @@ static class MarkdownExporter
             }
 
             var keep = Math.Min(builder.Length, newlines + 2);
+            spilled += builder.Length - keep;
             TextOutput.Spill(builder, builder.Length - keep, output);
         }
+
+        // How much has been handed on (Spill), and whether the output has run over
+        // MarkdownExportOptions.MaxOutputCharacters, so the warning is raised once.
+        long spilled;
+        bool outputExceeded;
+
+        // How much the export has written, handed on or not.
+        long Written => spilled + builder.Length;
+
+        // Whether the output has run past MarkdownExportOptions.MaxOutputCharacters, warning the
+        // first time. Checked where cancellation is, so what follows is left out a block, a list item
+        // or a table row at a time.
+        bool OutputExceeded()
+        {
+            if (outputExceeded)
+            {
+                return true;
+            }
+
+            if (options.MaxOutputCharacters is not { } maximum ||
+                Written <= maximum)
+            {
+                return false;
+            }
+
+            outputExceeded = true;
+            LimitExceeded($"The output passed {maximum} characters, and what followed was left out (MarkdownExportOptions.MaxOutputCharacters).");
+            return true;
+        }
+
+        void LimitExceeded(string message) =>
+            options.OnWarning?.Invoke(new(WarningKind.LimitExceeded, message));
 
         public void WriteElements(IReadOnlyList<DocumentElement> elements)
         {
             for (var index = 0; index < elements.Count; index++)
             {
+                if (OutputExceeded())
+                {
+                    return;
+                }
+
                 var element = elements[index];
 
                 if (DocumentExportHelpers.IsListItem(element))
@@ -333,6 +371,11 @@ static class MarkdownExporter
 
                 ordinal++;
                 options.Cancellation.ThrowIfCancellationRequested();
+                if (OutputExceeded())
+                {
+                    return;
+                }
+
                 Spill();
                 var marker = node.Ordered ? $"{ordinal}. " : "- ";
                 var inline = EscapeLineStart(HardBreaks(Inline(node.Paragraph.Runs, inTable: false)));
@@ -391,6 +434,11 @@ static class MarkdownExporter
 
             for (var rowIndex = 1; rowIndex < table.Rows.Count; rowIndex++)
             {
+                if (OutputExceeded())
+                {
+                    break;
+                }
+
                 WriteTableRow(table.Rows[rowIndex], columnCount);
             }
 
@@ -913,6 +961,15 @@ static class MarkdownExporter
 
         void AppendImage(StringBuilder target, byte[] data, string? contentType, double widthPoints, double heightPoints, string? description)
         {
+            // Base64 writes four characters for every three bytes: an image repeated through a
+            // small document can otherwise make an output many times its size.
+            if (handledImages == null &&
+                (OutputExceeded() || Written + data.Length / 3L * 4 > options.MaxOutputCharacters))
+            {
+                LimitExceeded("An image was left out: embedding it would pass MarkdownExportOptions.MaxOutputCharacters.");
+                return;
+            }
+
             if (!string.IsNullOrEmpty(description))
             {
                 target.Append($"![{EscapeImageAlt(description)}](");
