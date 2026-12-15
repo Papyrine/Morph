@@ -34,10 +34,14 @@ public sealed class PdfEmailConverter
     public static void ConvertToPdf(string emailPath, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default) =>
         File.WriteAllBytes(outputPdfPath, ConvertToPdf(emailPath, options, cancel));
 
-    /// <summary>Converts an email stream and writes the resulting PDF to <paramref name="output"/>.</summary>
+    /// <summary>
+    /// Converts an email stream and writes the resulting PDF to <paramref name="output"/>, without holding
+    /// it as a byte array.
+    /// </summary>
     public static void ConvertToPdf(Stream emailStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default)
     {
-        var bytes = ConvertToPdf(emailStream, options, cancel);
-        output.Write(bytes, 0, bytes.Length);
+        cancel.ThrowIfCancellationRequested();
+        using var docx = EmailConverter.ToDocx(emailStream, options?.Culture, cancel);
+        PdfDocumentConverter.ConvertToPdf(docx, output, options, cancel);
     }
 }

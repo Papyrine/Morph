@@ -22,21 +22,30 @@ public sealed class PdfDocumentConverter
         ConvertToPdf(docxStream, options, Cancel.None);
 
     /// <summary>Converts a DOCX stream to a PDF byte array, stopping when <paramref name="cancel"/> is cancelled.</summary>
-    public static byte[] ConvertToPdf(Stream docxStream, PdfExportOptions? options, Cancel cancel)
+    public static byte[] ConvertToPdf(Stream docxStream, PdfExportOptions? options, Cancel cancel) =>
+        PdfRenderer.Render(Parse(docxStream, options, cancel), options, cancel);
+
+    /// <summary>
+    /// Converts a DOCX file and writes the resulting PDF to <paramref name="outputPdfPath"/>, without
+    /// holding it as a byte array. The file is created once the PDF is complete, so a conversion that
+    /// fails or is cancelled leaves none.
+    /// </summary>
+    public static void ConvertToPdf(string docxPath, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default)
     {
-        cancel.ThrowIfCancellationRequested();
-        var document = new DocumentParser(options?.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, culture: options?.Culture).Parse(docxStream);
-        return PdfRenderer.Render(document, options, cancel);
+        using var stream = File.OpenRead(docxPath);
+        PdfRenderer.Render(Parse(stream, options, cancel), options, outputPdfPath, cancel);
     }
 
-    /// <summary>Converts a DOCX file and writes the resulting PDF to <paramref name="outputPdfPath"/>.</summary>
-    public static void ConvertToPdf(string docxPath, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default) =>
-        File.WriteAllBytes(outputPdfPath, ConvertToPdf(docxPath, options, cancel));
+    /// <summary>
+    /// Converts a DOCX stream and writes the resulting PDF to <paramref name="output"/>, without holding
+    /// it as a byte array.
+    /// </summary>
+    public static void ConvertToPdf(Stream docxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
+        PdfRenderer.Render(Parse(docxStream, options, cancel), options, output, cancel);
 
-    /// <summary>Converts a DOCX stream and writes the resulting PDF to <paramref name="output"/>.</summary>
-    public static void ConvertToPdf(Stream docxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default)
+    static ParsedDocument Parse(Stream docxStream, PdfExportOptions? options, Cancel cancel)
     {
-        var bytes = ConvertToPdf(docxStream, options, cancel);
-        output.Write(bytes, 0, bytes.Length);
+        cancel.ThrowIfCancellationRequested();
+        return new DocumentParser(options?.DefaultFont ?? DefaultFontSettings.CustomizedDefaultFont, culture: options?.Culture).Parse(docxStream);
     }
 }

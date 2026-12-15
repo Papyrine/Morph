@@ -274,6 +274,8 @@ PdfDocumentConverter.ConvertToPdf("document.docx", outputPath);
 <sup><a href='/src/Tests/ReadmeSamples.cs#L135-L140' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConvertToPdf' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
+The overloads that write a file or a stream write the PDF straight from Krilla's buffer. The overloads that return a byte array copy it first, so for a large document, write to a file or a stream. A file is created only once the PDF is complete, so a conversion that fails or is cancelled leaves none.
+
 
 #### Parse once, export many
 

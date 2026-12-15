@@ -23,20 +23,30 @@ public sealed class PdfPowerPointConverter
         ConvertToPdf(pptxStream, options, Cancel.None);
 
     /// <summary>Converts a PPTX stream to a PDF byte array, stopping when <paramref name="cancel"/> is cancelled.</summary>
-    public static byte[] ConvertToPdf(Stream pptxStream, PdfExportOptions? options, Cancel cancel)
+    public static byte[] ConvertToPdf(Stream pptxStream, PdfExportOptions? options, Cancel cancel) =>
+        PdfRenderer.Render(Parse(pptxStream, options, cancel), options, cancel);
+
+    /// <summary>
+    /// Converts a PPTX file to a PDF written to <paramref name="outputPdfPath"/>, without holding it as a
+    /// byte array. The file is created once the PDF is complete, so a conversion that fails or is
+    /// cancelled leaves none.
+    /// </summary>
+    public static void ConvertToPdf(string pptxPath, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default)
     {
-        cancel.ThrowIfCancellationRequested();
-        return PdfRenderer.Render(PowerPointConverter.Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
+        using var stream = File.OpenRead(pptxPath);
+        PdfRenderer.Render(Parse(stream, options, cancel), options, outputPdfPath, cancel);
     }
 
-    /// <summary>Converts a PPTX file to a PDF written to <paramref name="outputPdfPath"/>.</summary>
-    public static void ConvertToPdf(string pptxPath, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default) =>
-        File.WriteAllBytes(outputPdfPath, ConvertToPdf(pptxPath, options, cancel));
+    /// <summary>
+    /// Converts a PPTX stream to a PDF written to <paramref name="output"/>, without holding it as a byte
+    /// array.
+    /// </summary>
+    public static void ConvertToPdf(Stream pptxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
+        PdfRenderer.Render(Parse(pptxStream, options, cancel), options, output, cancel);
 
-    /// <summary>Converts a PPTX stream to a PDF written to <paramref name="output"/>.</summary>
-    public static void ConvertToPdf(Stream pptxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default)
+    static ParsedDocument Parse(Stream pptxStream, PdfExportOptions? options, Cancel cancel)
     {
-        var pdf = ConvertToPdf(pptxStream, options, cancel);
-        output.Write(pdf, 0, pdf.Length);
+        cancel.ThrowIfCancellationRequested();
+        return PowerPointConverter.Parse(pptxStream, options?.DefaultFont, options?.Culture);
     }
 }

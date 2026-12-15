@@ -11,14 +11,18 @@ public static class WordDocumentPdfExtensions
     public static byte[] ExportToPdf(this WordDocument document, PdfExportOptions? options, Cancel cancel) =>
         PdfRenderer.Render(document.Document, options, cancel);
 
-    /// <summary>Renders the document and writes the PDF to <paramref name="outputPdfPath"/>.</summary>
+    /// <summary>
+    /// Renders the document and writes the PDF to <paramref name="outputPdfPath"/>, without holding it as
+    /// a byte array. The file is created once the PDF is complete, so a render that fails or is cancelled
+    /// leaves none.
+    /// </summary>
     public static void ExportToPdf(this WordDocument document, string outputPdfPath, PdfExportOptions? options = null, Cancel cancel = default) =>
-        File.WriteAllBytes(outputPdfPath, document.ExportToPdf(options, cancel));
+        PdfRenderer.Render(document.Document, options, outputPdfPath, cancel);
 
-    /// <summary>Renders the document and writes the PDF to <paramref name="output"/>.</summary>
-    public static void ExportToPdf(this WordDocument document, Stream output, PdfExportOptions? options = null, Cancel cancel = default)
-    {
-        var bytes = document.ExportToPdf(options, cancel);
-        output.Write(bytes, 0, bytes.Length);
-    }
+    /// <summary>
+    /// Renders the document and writes the PDF to <paramref name="output"/>, without holding it as a byte
+    /// array.
+    /// </summary>
+    public static void ExportToPdf(this WordDocument document, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
+        PdfRenderer.Render(document.Document, options, output, cancel);
 }
