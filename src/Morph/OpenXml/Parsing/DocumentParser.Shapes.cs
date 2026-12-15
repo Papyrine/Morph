@@ -668,7 +668,7 @@ sealed partial class DocumentParser
             InlineImageHeightPoints = heightPoints,
             // The line reserves the drawing's layout box (extent + wp:effectExtent), as for a picture —
             // the room Word keeps for the chevrons' 5pt round-capped stroke spilling past the extent.
-            InlineImageEffectExtent = ReadEffectExtent(drawing),
+            InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, ReadRotationDegrees(shapeXfrm)),
             InlineShapeGroup = new()
             {
                 ChildExtentX = childExtentX,

@@ -39,10 +39,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p2 | [known] "Arc Text Down" runs ~10px wider than Word's and the circle ~10px taller: Word spaces an arch either as modelled or 1.0217 times tighter, flipping between the two with changes of a few thousandths of a point in size and no order to it, and this box gets the tight one (`_probe_archfine`, 2026-10-31; `docs/word-features.md`, WordArt arches). Not modelled: only Word's own fit arithmetic decides it
 
-### inline_group_rotation
-
-- MINOR | all | p1 | The Dessert row's content stands 3.6pt low of Word's (its heading and its 200° group alike), where the rows above and below are within a pixel: not the group's turn, which matches Word's since 2026-11-29
-
 ### business-plans/12
 
 - MINOR | all | p2 | The TABLE OF CONTENTS heading stands 4.3pt low: the row above it, which holds the arrow icon (an inline group with 13pt effect edges, drawn at its inner box in mode 15), ends 4.3pt further below the icon than Word's, the icon itself where Word draws it
