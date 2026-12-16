@@ -485,14 +485,12 @@ static class SkiaPainter
             return;
         }
 
-        // A legacy VML WordArt's v:fill opacity (Word's semitransparent watermark) rides on the draw paint.
-        using var paint = SkiaImageEffects.Paint(null, wordArt.Opacity);
         var pad = (float) WordArtRasterPage.Padding(wordArt.Visual);
         canvas.DrawBitmap(bitmap, SKRect.Create(
             P(context, wordArt.X - pad),
             P(context, wordArt.Y - pad),
             P(context, wordArt.Width + 2 * pad),
-            P(context, wordArt.Height + 2 * pad)), paint);
+            P(context, wordArt.Height + 2 * pad)));
     }
 
     static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)

@@ -3548,7 +3548,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var width = (float) wordArt.WidthPoints;
             var height = (float) wordArt.HeightPoints;
             var items = wordArt.Transform != WordArtTransform.None
-                ? [new PlacedWordArt(boxX, boxY, width, height, wordArt, wordArt.FillAlpha)]
+                ? [new PlacedWordArt(boxX, boxY, width, height, wordArt)]
                 : LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, width, height);
             if (wordArt.RotationDegrees == 0 ||
                 items.Count == 0)

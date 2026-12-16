@@ -84,8 +84,13 @@ sealed partial class DocumentParser
         var italic = fontStyle.GetValueOrDefault("font-style") is "italic" or "oblique";
         if (fontStyle.GetValueOrDefault("font") is { } shorthand)
         {
-            foreach (var token in shorthand.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            // CSS's order: the style and weight, then the size (with an optional /line-height), then the
+            // family, which runs to the end and may have spaces in it ("Times New Roman", quoted or not)
+            // or be a list of which the first is taken.
+            var tokens = shorthand.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            for (var index = 0; index < tokens.Length; index++)
             {
+                var token = tokens[index];
                 if (token.Equals("bold", StringComparison.OrdinalIgnoreCase))
                 {
                     bold = true;
@@ -94,14 +99,22 @@ sealed partial class DocumentParser
                 {
                     italic = true;
                 }
-                else if (OlePreviewParser.Length(new(StringComparer.Ordinal) {["v"] = token}, "v") is { } size &&
-                         char.IsLetter(token[^1]))
+                else if (char.IsDigit(token[0]) ||
+                         token[0] == '.')
                 {
-                    fontSize = size;
-                }
-                else
-                {
-                    fontFamily = Unquote(token);
+                    // The size: a number, never a word, so a family named after a weight or a style is
+                    // not taken for one.
+                    if (OlePreviewParser.Length(new(StringComparer.Ordinal) {["v"] = token.Split('/')[0]}, "v") is { } size)
+                    {
+                        fontSize = size;
+                    }
+
+                    if (index + 1 < tokens.Length)
+                    {
+                        fontFamily = Unquote(string.Join(' ', tokens[(index + 1)..]).Split(',')[0]);
+                    }
+
+                    break;
                 }
             }
         }
@@ -138,8 +151,7 @@ sealed partial class DocumentParser
             FontSizePoints = fitsShape || fontSize is not > 0 ? 36 : fontSize.Value,
             Bold = bold,
             Italic = italic,
-            FillColorHex = OlePreviewParser.Fill(shape),
-            FillAlpha = Opacity(fill?.AttributeValue("opacity")),
+            FillColorHex = FillColor(OlePreviewParser.Fill(shape), Opacity(fill?.AttributeValue("opacity"))),
             OutlineColorHex = stroked ? HtmlParser.NormalizeColor(strokeColor) : null,
             OutlineWidthPoints = stroked ? strokeWeight : 0,
             Transform = fitsShape ? WordArtTransform.Plain : WordArtTransform.None,
@@ -151,6 +163,20 @@ sealed partial class DocumentParser
 
         static bool IsTrue(string? value) =>
             value is "t" or "true" or "1";
+
+        // The fill as the drawers read a WordArt's: RRGGBB when opaque, AARRGGBB with v:fill's opacity, so
+        // the opacity fades the fill alone and never the outline (VML's v:stroke has an opacity of its own).
+        // An unfilled shape (filled="f") is a transparent fill rather than null, which every drawer reads
+        // as WordArt's default black.
+        static string FillColor(string? color, double opacity)
+        {
+            if (color is not {Length: 6})
+            {
+                return "00FFFFFF";
+            }
+
+            return opacity >= 1 ? color : $"{(byte) Math.Round(opacity * 255):X2}{color}";
+        }
 
         static string? Unquote(string? value) =>
             value?.Trim().Trim('"', '\'').Trim() is {Length: > 0} unquoted ? unquoted : null;
@@ -208,11 +234,11 @@ sealed partial class DocumentParser
     /// (Design › Watermark) or <c>WordPictureWatermark…</c> / <c>WordTextWatermark…</c>, in its id or, in some
     /// templates, its <c>o:cls</c> or <c>class</c>.
     /// </summary>
-    internal static bool IsWatermarkShape(OpenXmlElement shape) =>
+    static bool IsWatermarkShape(OpenXmlElement shape) =>
         shape.GetAttributes()
             .Any(_ =>
-                _.Value is { } v &&
-                (v.Contains("WordPictureWatermark", StringComparison.OrdinalIgnoreCase) ||
-                 v.Contains("WordTextWatermark", StringComparison.OrdinalIgnoreCase) ||
-                 v.Contains("PowerPlusWaterMark", StringComparison.OrdinalIgnoreCase)));
+                _.Value is { } value &&
+                (value.Contains("WordPictureWatermark", StringComparison.OrdinalIgnoreCase) ||
+                 value.Contains("WordTextWatermark", StringComparison.OrdinalIgnoreCase) ||
+                 value.Contains("PowerPlusWaterMark", StringComparison.OrdinalIgnoreCase)));
 }

@@ -196,8 +196,9 @@ static class PdfPainter
     // either engine) and the PNG is embedded. The PNG is the box surrounded by WordArtRasterPage.Padding on
     // every side, since several warps draw past the declared box, so the draw origin steps back by that
     // padding and the rectangle grows to match — leaving the box region at (X, Y) with the overflow
-    // spilling onto the page. When no raster backend is present the shape is dropped rather than drawn
-    // wrong; the caller reserved its height either way, so pagination is unaffected.
+    // spilling onto the page. When no raster backend is present the text's outline is drawn as vector
+    // paths instead (PdfWordArtDrawing), without its shadow, glow or reflection; the caller reserved its
+    // height either way, so pagination is unaffected.
     static void PaintWordArt(PdfRenderContext context, Surface surface, PlacedWordArt wordArt, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
         if (!rasterizeWordArt)
@@ -215,7 +216,7 @@ static class PdfPainter
             if (!PdfWordArtDrawing.Draw(context, surface, wordArt, onWarning))
             {
                 onWarning?.Invoke(new(WarningKind.UnsupportedElement,
-                    "WordArt could not be drawn in the PDF: no raster backend (Morph.Skia or Morph.ImageSharp) is loaded and its face has no glyph outlines."));
+                    "WordArt could not be drawn in the PDF: no raster backend (Morph.Skia or Morph.ImageSharp) is loaded, and it could not be drawn as vector paths (its face has no glyph outlines, or its box or text is empty)."));
             }
 
             return;
@@ -250,7 +251,7 @@ static class PdfPainter
         }
 
         var pad = WordArtRasterPage.Padding(wordArt.Visual);
-        PdfPicture.Of(context.GetImage(png, opacity: wordArt.Opacity))?.Draw(surface, wordArt.X - pad, wordArt.Y - pad, wordArt.Width + 2 * pad, wordArt.Height + 2 * pad);
+        PdfPicture.Of(context.GetImage(png))?.Draw(surface, wordArt.X - pad, wordArt.Y - pad, wordArt.Width + 2 * pad, wordArt.Height + 2 * pad);
     }
 
     static void PaintLine(PdfRenderContext context, Surface surface, PlacedLine line)

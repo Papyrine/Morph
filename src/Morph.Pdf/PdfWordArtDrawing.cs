@@ -61,15 +61,18 @@ static class PdfWordArtDrawing
                 "WordArt effects (shadow, glow, reflection) were left out of the PDF: no raster backend (Morph.Skia or Morph.ImageSharp) is loaded."));
         }
 
-        var fill = (visual.FillColorHex is { } fillHex ? PdfRenderContext.ParseColor(fillHex) : PdfColor.Black);
-        fill = fill.WithAlpha(fill.Alpha * wordArt.Opacity);
-        PdfShapeDrawing.Fill(surface, Path(contours), context.GetFill(fill, FillRule.NonZero));
+        // The fill's opacity is in its colour (AARRGGBB), so it fades the fill and not the outline; an
+        // unfilled WordArt's fill is fully transparent and is not drawn at all.
+        var fill = visual.FillColorHex is { } fillHex ? PdfRenderContext.ParseColor(fillHex) : PdfColor.Black;
+        if (fill.Alpha > 0)
+        {
+            PdfShapeDrawing.Fill(surface, Path(contours), context.GetFill(fill, FillRule.NonZero));
+        }
+
         if (visual.OutlineColorHex is { } outlineHex &&
             visual.OutlineWidthPoints > 0)
         {
-            var outline = PdfRenderContext.ParseColor(outlineHex);
-            outline = outline.WithAlpha(outline.Alpha * wordArt.Opacity);
-            PdfShapeDrawing.Stroke(surface, Path(contours), context.GetStroke(outline, visual.OutlineWidthPoints));
+            PdfShapeDrawing.Stroke(surface, Path(contours), context.GetStroke(PdfRenderContext.ParseColor(outlineHex), visual.OutlineWidthPoints));
         }
 
         return true;
@@ -135,7 +138,7 @@ static class PdfWordArtDrawing
         var offsetX = left + (width - inkWidth * scale) / 2 - inkLeft * scale;
         var offsetY = top + (height - inkHeight * scale) / 2 - inkTop * scale;
         return contours
-            .Select(IReadOnlyList<(float X, float Y)> (contour) => contour.Select(_ => (offsetX + _.X * scale, offsetY + _.Y * scale)).ToList())
+            .Select(IReadOnlyList<(float X, float Y)> (_) => _.Select(point => (offsetX + point.X * scale, offsetY + point.Y * scale)).ToList())
             .ToList();
     }
 

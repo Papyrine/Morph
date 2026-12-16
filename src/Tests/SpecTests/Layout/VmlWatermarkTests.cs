@@ -25,7 +25,7 @@ public class VmlWatermarkTests
         </v:shape></w:pict></w:r></w:p>
         """;
 
-    static ParsedDocument Build()
+    static ParsedDocument Build(string pict = watermark)
     {
         using var stream = new MemoryStream();
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -33,7 +33,7 @@ public class VmlWatermarkTests
             var main = package.AddMainDocumentPart();
             var header = main.AddNewPart<HeaderPart>();
             var headerId = main.GetIdOfPart(header);
-            Write(header, $"<w:hdr {namespaces}>{watermark}</w:hdr>");
+            Write(header, $"<w:hdr {namespaces}>{pict}</w:hdr>");
             Write(
                 main,
                 $"""
@@ -65,8 +65,8 @@ public class VmlWatermarkTests
         await Assert.That(wordArt.IsWatermark).IsTrue();
         await Assert.That(wordArt.FontFamily).IsEqualTo("Calibri");
         await Assert.That(wordArt.RotationDegrees).IsEqualTo(315);
-        await Assert.That(wordArt.FillAlpha).IsEqualTo(0.5).Within(1e-9);
-        await Assert.That(wordArt.FillColorHex).IsNotNull();
+        // Silver at half opacity, as AARRGGBB: the opacity fades the fill alone.
+        await Assert.That(wordArt.FillColorHex).IsEqualTo("80C0C0C0");
         await Assert.That(wordArt.OutlineColorHex).IsNull();
         await Assert.That(wordArt.Transform).IsEqualTo(WordArtTransform.Plain);
         await Assert.That(wordArt.BehindText).IsTrue();
@@ -91,8 +91,47 @@ public class VmlWatermarkTests
         await Assert.That(group.Y).IsEqualTo(72 + (648 - 191.85f) / 2).Within(0.5f);
 
         var wordArt = group.Items.OfType<PlacedWordArt>().Single();
-        await Assert.That(wordArt.Opacity).IsEqualTo(0.5).Within(1e-9);
         await Assert.That(wordArt.Width).IsEqualTo(447.65f).Within(0.01f);
+    }
+
+    // A VML WordArt with no fitshape keeps its own size, set as text in its box: its fill's opacity still
+    // reaches the text's colour.
+    [Test]
+    public async Task Unstretched_WordArt_keeps_its_fill_opacity()
+    {
+        var laidOut = Layout(Build(watermark.Replace("fitshape=\"t\"", "fitshape=\"f\"").Replace("font-size:1pt", "font-size:36pt")));
+
+        var group = laidOut.Pages[0].Items.OfType<PlacedRotatedGroup>().Single();
+        var line = group.Items.OfType<PlacedLine>().Single();
+        await Assert.That(line.Runs.Select(_ => _.Properties.ColorHex ?? "").Distinct()).IsEquivalentTo(["80C0C0C0"]);
+    }
+
+    // filled="f": an outlined word with nothing inside, not the WordArt's default black fill.
+    [Test]
+    public async Task Unfilled_WordArt_has_a_transparent_fill()
+    {
+        var wordArt = Build(watermark.Replace("stroked=\"f\"", "filled=\"f\" strokecolor=\"red\"")).Header!.Elements.OfType<FloatingWordArtElement>().Single();
+
+        await Assert.That(wordArt.FillColorHex.TryParseArgb(out var alpha, out _, out _, out _)).IsTrue();
+        await Assert.That(alpha).IsEqualTo((byte) 0);
+        await Assert.That(wordArt.OutlineColorHex).IsEqualTo("FF0000");
+    }
+
+    [Test]
+    [Arguments("font:bold 36pt &quot;Times New Roman&quot;", "Times New Roman", true, false, 36)]
+    [Arguments("font:italic 24pt/30pt Times New Roman, serif", "Times New Roman", false, true, 24)]
+    [Arguments("font:48pt Arial", "Arial", false, false, 48)]
+    public async Task Font_shorthand_is_read(string style, string family, bool bold, bool italic, double size)
+    {
+        var pict = watermark
+            .Replace("fitshape=\"t\"", "fitshape=\"f\"")
+            .Replace("style=\"font-family:&quot;Calibri&quot;;font-size:1pt\"", $"style=\"{style}\"");
+        var wordArt = Build(pict).Header!.Elements.OfType<FloatingWordArtElement>().Single();
+
+        await Assert.That(wordArt.FontFamily).IsEqualTo(family);
+        await Assert.That(wordArt.Bold).IsEqualTo(bold);
+        await Assert.That(wordArt.Italic).IsEqualTo(italic);
+        await Assert.That(wordArt.FontSizePoints).IsEqualTo(size).Within(1e-9);
     }
 
     static LaidOutDocument Layout(ParsedDocument document) =>
@@ -216,8 +255,9 @@ public class VmlWatermarkTests
         using var context = ImageSharpDocumentConverter.CreateContext(parsed, options);
         var page = SvgPainter.PaintPage(laidOut.Pages[0], context, "Morph Text");
 
-        // The WordArt's picture in a group turned about the box's centre, at half opacity.
-        var match = Regex.Match(page.Markup, "<g transform=\"rotate\\(315 [^\"]*\\)\"><image [^>]*opacity=\"0.5\"");
+        // The WordArt's picture in a group turned about the box's centre; its half transparent fill is in
+        // the picture's own pixels.
+        var match = Regex.Match(page.Markup, "<g transform=\"rotate\\(315 [^\"]*\\)\"><image ");
         await Assert.That(match.Success).IsTrue();
         await Assert.That(page.Images.Count).IsEqualTo(1);
     }
@@ -225,14 +265,18 @@ public class VmlWatermarkTests
     [Test]
     public async Task Watermark_is_turned_and_faded_in_the_html()
     {
-        var html = HtmlExporter.Export(Build());
+        var warnings = new List<ExportWarning>();
+        var html = HtmlExporter.Export(Build(), new() {OnWarning = warnings.Add});
 
-        // The word bent onto its box as an SVG path, the box turned and half transparent.
-        var svg = Regex.Match(html, "<svg[^>]*aria-label=\"CONCEPT\"[^>]*>");
+        // The word bent onto its box as an SVG path, the box turned, its fill half transparent.
+        var svg = Regex.Match(html, "<svg[^>]*aria-label=\"CONCEPT\".*?</svg>", RegexOptions.Singleline);
         await Assert.That(svg.Success).IsTrue();
         await Assert.That(svg.Value).Contains("transform: rotate(315deg)");
-        await Assert.That(svg.Value).Contains("opacity: 0.5");
+        await Assert.That(svg.Value).Contains("fill=\"rgba(192, 192, 192, 0.502)\"");
         await Assert.That(svg.Value).Contains("z-index: -1");
+
+        // Written, so not reported as left out.
+        await Assert.That(warnings.Select(_ => _.Message)).DoesNotContain("The document's watermark is not exported.");
     }
 
     [Test]
