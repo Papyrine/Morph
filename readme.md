@@ -175,7 +175,7 @@ Image export paints each page as soon as the layout has finished it, writes it o
 
 A document is laid out whole before its first page is painted when its pages read something only the whole layout knows: a header or footer that reads the page count (`NUMPAGES` or `SECTIONPAGES`), a field in the body that reads a page number, or a section that numbers its pages by chapter. The same goes when a page grows to fit its content, as an Excel sheet drawn to one image does, and when a section's page is too large for `MaxPagePixels` at the `Dpi` asked for.
 
-A Word document is read whole before it is laid out. Runs, paragraphs and table cells formatted alike share one record of their formatting, so a long document's parse holds little more than its text and structure. As the parse reads the document's body it lets go of the Open XML SDK's tree of what it has read, so the two are never both held whole: a document whose XML runs to a gigabyte parses within a 5 GB heap, where it needed more than 8.
+A Word document is read whole before it is laid out. Runs, paragraphs and table cells formatted alike share one record of their formatting, and a run of text carries no room for what only a picture, a symbol or a field needs, so a long document's parse holds little more than its text and structure. As the parse reads the document's body it lets go of the Open XML SDK's tree of what it has read, so the two are never both held whole: a document whose XML runs to a gigabyte parses within a 5 GB heap, where it needed more than 8.
 
 
 ### In-Memory Conversion
