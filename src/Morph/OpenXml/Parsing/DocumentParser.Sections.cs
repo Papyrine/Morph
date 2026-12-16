@@ -22,15 +22,7 @@ sealed partial class DocumentParser
 
             foreach (var shape in headerPart.Header.Descendants<DocumentFormat.OpenXml.Vml.Shape>())
             {
-                // Word emits the watermark shape with id="WordPictureWatermark..." or
-                // id="WordTextWatermark...". Some templates also tag it via o:cls or class — match
-                // any attribute carrying the marker so all variants are detected.
-                var isWatermark = shape.GetAttributes()
-                    .Any(_ =>
-                        _.Value is { } v &&
-                        (v.Contains("WordPictureWatermark", StringComparison.OrdinalIgnoreCase) ||
-                         v.Contains("WordTextWatermark", StringComparison.OrdinalIgnoreCase)));
-                if (!isWatermark)
+                if (!IsWatermarkShape(shape))
                 {
                     continue;
                 }

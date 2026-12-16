@@ -67,6 +67,34 @@ sealed class PdfRenderContext : RenderContextBase,
         }
     }
 
+    // The faces' glyph outlines, for WordArt drawn as vector paths when no raster backend is loaded
+    // (PdfWordArtDrawing). Built on first use: most documents have no WordArt.
+    FontResolver<GlyphOutlines>? outlineFonts;
+
+    /// <summary>
+    /// The glyph outlines of the face a WordArt draws in, resolved as <see cref="GetFace(string, bool, bool)"/>
+    /// resolves it, or null when the face has no TrueType outlines.
+    /// </summary>
+    public GlyphOutlines? GetOutlines(string family, bool bold, bool italic)
+    {
+        outlineFonts ??= LayoutFonts.CreateOutlineResolver(FontDirectory, FontFallback);
+        try
+        {
+            return outlineFonts.Resolve(family, bold, italic);
+        }
+        catch (InvalidOperationException)
+        {
+            try
+            {
+                return outlineFonts.Resolve(DefaultFontSettings.DefaultFont, bold, italic);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+    }
+
     public PdfFace GetFace(RunProperties properties) =>
         GetFace(properties.FontFamily, properties.Bold, properties.Italic);
 
@@ -230,6 +258,7 @@ sealed class PdfRenderContext : RenderContextBase,
 
         paintCache.Clear();
         fonts.Dispose();
+        outlineFonts?.Dispose();
         foreach (var face in seededFaces)
         {
             face.Dispose();

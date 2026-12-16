@@ -434,7 +434,10 @@ static class HtmlExporter
             return;
         }
 
-        if (document.Watermarks.Count > 0)
+        // A text watermark is a VML WordArt of its header, written with the header; a picture watermark
+        // is never written.
+        var textWatermarkShown = shown.Any(_ => _.Elements.Any(element => element is FloatingWordArtElement {IsWatermark: true}));
+        if (document.Watermarks.Any(_ => _.Text == null || !textWatermarkShown))
         {
             warn(new(WarningKind.UnsupportedElement, "The document's watermark is not exported."));
         }
@@ -4666,7 +4669,7 @@ static class HtmlExporter
                 }
                 else if (element is FloatingWordArtElement wordArt)
                 {
-                    var wordArtStyle = $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}";
+                    var wordArtStyle = $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}{Turn(wordArt)}";
                     AppendWordArtParagraph(wordArt, wordArtStyle);
                 }
             }
@@ -6086,9 +6089,17 @@ static class HtmlExporter
             Indent(depth + 1);
             AppendWordArtParagraph(
                 wordArt,
-                $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}");
+                $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}{Turn(wordArt)}");
             Indent(depth).Append("</div>\n");
         }
+
+        // A VML WordArt's rotation (Word's watermark: 315deg), as CSS on its box: the box turns about its
+        // centre, as Word turns the shape. Its fill opacity is in the fill colour (AARRGGBB, written as
+        // rgba()), so it fades the fill and not the outline.
+        static string Turn(FloatingWordArtElement wordArt) =>
+            wordArt.RotationDegrees % 360 == 0
+                ? ""
+                : $"; transform: rotate({Number(wordArt.RotationDegrees)}deg)";
 
         // A background shape (w:drawing anchored behindDoc) becomes an absolutely-positioned inline
         // <svg> in the body's content-area coordinate space, drawn behind text via a negative

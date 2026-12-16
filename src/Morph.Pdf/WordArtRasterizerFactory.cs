@@ -3,7 +3,8 @@
 /// can embed high-fidelity WordArt without a compile-time dependency on either engine. Prefers
 /// <c>Morph.Skia</c>, falling back to <c>Morph.ImageSharp</c>. The probe runs at most once per
 /// process and its result (present or absent) is cached; when neither backend is deployed the PDF
-/// backend renders WordArt as plain text.
+/// backend draws WordArt's outline as vector paths (<see cref="PdfWordArtDrawing"/>), without its
+/// shadow, glow or reflection.
 /// </summary>
 static class WordArtRasterizerFactory
 {

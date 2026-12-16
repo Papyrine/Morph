@@ -285,6 +285,23 @@ public class TextLayerBuilderTests
         await Assert.That(box.GetProperty("t").GetString()).IsEqualTo("Grand Sale");
     }
 
+    // Word's watermark ("CONCEPT" across the page) is decoration, as the text exports treat it: there is
+    // nothing of it to select.
+    [Test]
+    public async Task Watermark_HasNoText()
+    {
+        var watermark = new FloatingWordArtElement
+        {
+            Text = "CONCEPT",
+            WidthPoints = 400,
+            HeightPoints = 150,
+            Transform = WordArtTransform.Plain,
+            IsWatermark = true
+        };
+
+        await Assert.That(Items(Build(new PlacedWordArt(100, 300, 400, 150, watermark))).GetArrayLength()).IsEqualTo(0);
+    }
+
     // A guard on the layout engine: a new kind of placed item fails here rather than silently dropping
     // its text from the layer. Four kinds carry text; four carry none.
     [Test]
