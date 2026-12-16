@@ -61,6 +61,10 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p1 | The tracked (0.5pt) Century Gothic 10pt lines' last glyph ends 9px short of the reference's, though their word starts agree: the reference's glyphs are drawn heavier. Today's Word draws this mode-12 document on a 600-dpi grid (an em of 9.96pt, advances of 10.8 and 4.4px) and ends the line 23px short of the reference, so the reference predates it and a fresh export cannot settle the rule (docs/word-features.md, Kerning)
 
+### business-plans/12
+
+- MINOR | all | p14 | The profit-and-loss table's column rules stand up to 2px left of Word's from JUN on. The table is autofit, and Word runs autofit again on its content when it opens the file, where Morph keeps the saved grid (which sums exactly to the 685.4pt `w:tblW`). `_probe_bp12table` (2026-12-16) set the table out three times, read off the XPS. As saved, Word's JUN and DEC columns each grow about 0.5pt and the table ends 0.93pt past its `w:tblW`. With the text emptied, each auto column takes about 9pt, and the two columns that declare a `w:tcW` split the rest in proportion to it (391.5 : 186.1 against 105.9 : 50.25). Morph lays out all three on the saved grid. Matching Word means running `ContentBasedColumnWidthSteps` over autofit tables that carry a grid, a corpus-wide change
+
 ---
 
 ## Clean scenarios (faithful on skia, imagesharp, pdf and html)
