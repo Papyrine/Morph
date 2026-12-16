@@ -193,7 +193,7 @@ public class MorphViewerTests : BunitTestContext
             Value = "the new Secretary"
         });
 
-        await cut.WaitForAssertionAsync(() => cut.Find(".viewer-find-status").TextContent.MarkupMatches("1 of 2"), TimeSpan.FromSeconds(10));
+        await cut.WaitForStateAsync(() => cut.Find(".viewer-find-status").TextContent == "1 of 2", TimeSpan.FromSeconds(10));
         var sent = controller.Invocations["setFindResults"][^1];
         var triples = (int[]) sent.Arguments[1]!;
         await Assert.That(triples.Length).IsEqualTo(6);
@@ -225,7 +225,7 @@ public class MorphViewerTests : BunitTestContext
             Value = "zebra crossing"
         });
 
-        await cut.WaitForAssertionAsync(() => cut.Find(".viewer-find-status").TextContent.MarkupMatches("No results"), TimeSpan.FromSeconds(10));
+        await cut.WaitForStateAsync(() => cut.Find(".viewer-find-status").TextContent == "No results", TimeSpan.FromSeconds(10));
     }
 
     // Print renders every page at the print resolution and streams it to the script, then opens the dialog.

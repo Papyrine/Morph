@@ -1,0 +1,7 @@
+# The repository's own .editorconfig is ProjectDefaults', written over on every build: what this
+# repository adds goes here.
+
+[*.cs]
+# TUnit's assertions take a string of any syntax but say none, so a [Uri] value asserted on is not a
+# mismatch, and the analyzer's fix (attributing the assertion) is out of reach.
+stringsyntax.suppressed_target_namespaces = System*,Microsoft*,TUnit*
