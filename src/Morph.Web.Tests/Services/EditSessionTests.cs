@@ -119,6 +119,27 @@ public class EditSessionTests
         Assert.Fail("No number of lines above it put the paragraph across a page break.");
     }
 
+    // A run's colour and shading are written into the box's CSS and into the HTML a copy puts on the
+    // clipboard, so the script is given six hex digits or nothing: a w:color that is not one once
+    // reached a data-morph-color attribute as it stood, quote and all.
+    [Test]
+    public async Task AColourThatIsNotHex_IsNotHandedOn()
+    {
+        var docx = Build(
+            P(
+                "",
+                "<w:r><w:rPr><w:color w:val=\"x&quot; onmouseover=&quot;y\"/><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"x&quot;;z\"/></w:rPr><w:t>Odd</w:t></w:r>",
+                "<w:r><w:rPr><w:color w:val=\"C00000\"/><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FFFF00\"/></w:rPr><w:t>Red</w:t></w:r>"));
+        var session = Open(docx, 0);
+
+        using var json = JsonDocument.Parse(session.Json(0, 0));
+        var units = json.RootElement.GetProperty("u").EnumerateArray()
+            .Select(_ => $"{_.GetProperty("t").GetString()} {_.GetProperty("c").GetString()} {(_.TryGetProperty("g", out var fill) ? fill.GetString() : "-")}")
+            .ToList();
+
+        await Assert.That(string.Join(" | ", units)).IsEqualTo("Odd 000000 - | Red C00000 FFFF00");
+    }
+
     [Test]
     public async Task WhatIsNotText_IsShown_AndSaidToBeWhatItIs()
     {

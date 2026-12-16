@@ -238,7 +238,7 @@ sealed class EditSession
             json.WriteNumber("face", (int) markFace);
             json.WriteString("font", mark?.FontFamily ?? Font());
             json.WriteString("color", Color(mark));
-            if (Block.Fill is { } fill)
+            if (Hex(Block.Fill) is { } fill)
             {
                 json.WriteString("fill", fill);
             }
@@ -357,7 +357,20 @@ sealed class EditSession
     }
 
     static string Color(RunProperties? properties) =>
-        properties?.ColorHex ?? "000000";
+        Hex(properties?.ColorHex) ?? "000000";
+
+    // The colours the script is given are written into CSS and into the HTML a copy puts on the
+    // clipboard, so only six hex digits go: a document's w:color is whatever its XML says.
+    static string? Hex(string? value)
+    {
+        if (value is not {Length: 6} ||
+            !value.All(char.IsAsciiHexDigit))
+        {
+            return null;
+        }
+
+        return value;
+    }
 
     void Unit(Utf8JsonWriter json, int index, string? author)
     {
@@ -428,7 +441,7 @@ sealed class EditSession
             Number(json, "a", advance);
         }
 
-        if (format?.BackgroundColorHex is { } highlight)
+        if (Hex(format?.BackgroundColorHex) is { } highlight)
         {
             json.WriteString("g", highlight);
         }

@@ -2624,7 +2624,12 @@ export class ParagraphEditor {
     // than one, their alignment, and the emphasis — none of the box's own styling, which is set to the
     // page on screen rather than to the text.
     htmlText(blocks) {
-        const escape = text => text.replace(/[&<>"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
+        const escape = text => String(text).replace(/[&<>"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
+        // The run's look comes from the document, so none of it is written in as it stands: a font's
+        // name is a CSS string with its quote and backslash escaped (and no line break, which ends one),
+        // and a colour is six hex digits or nothing. EditSession sends only those; this keeps it so.
+        const cssString = text => `'${String(text).replace(/[\\']/g, '\\$&').replace(/[\r\n\f]/g, ' ')}'`;
+        const hex = value => typeof value === 'string' && /^[0-9a-f]{6}$/i.test(value) ? value : null;
         const runs = block => block.items.map(item => {
             const unit = this.session.u[item.u];
             let html = escape(item.atom ? this.atomText(item) : item.t).replace(/\n/g, '<br>');
@@ -2649,22 +2654,24 @@ export class ParagraphEditor {
                 const styles = [];
                 if (unit.n && unit.n !== this.session.font) {
                     attributes.push(`data-morph-font="${escape(unit.n)}"`);
-                    styles.push(`font-family:'${unit.n}'`);
+                    styles.push(`font-family:${cssString(unit.n)}`);
                 }
 
-                if (unit.z && unit.z !== this.session.size) {
+                if (typeof unit.z === 'number' && unit.z && unit.z !== this.session.size) {
                     attributes.push(`data-morph-size="${unit.z}"`);
                     styles.push(`font-size:${unit.z}pt`);
                 }
 
-                if (unit.c && unit.c !== this.session.color) {
-                    attributes.push(`data-morph-color="${unit.c}"`);
-                    styles.push(`color:#${unit.c}`);
+                const color = hex(unit.c);
+                if (color && color !== this.session.color) {
+                    attributes.push(`data-morph-color="${color}"`);
+                    styles.push(`color:#${color}`);
                 }
 
-                if (unit.g) {
-                    attributes.push(`data-morph-highlight="${unit.g}"`);
-                    styles.push(`background-color:#${unit.g}`);
+                const highlight = hex(unit.g);
+                if (highlight) {
+                    attributes.push(`data-morph-highlight="${highlight}"`);
+                    styles.push(`background-color:#${highlight}`);
                 }
 
                 if (attributes.length) {
