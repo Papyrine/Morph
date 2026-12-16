@@ -2191,6 +2191,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     List<Piece> Flatten(ParagraphElement paragraph)
     {
         var pieces = new List<Piece>();
+        string? pendingFootnoteId = null;
+        string? pendingEndnoteId = null;
         // A small-caps run lays its lowercase out as smaller capitals (SmallCapsExpander), which the
         // engine never did until 2026-11-28: small_caps drew in plain mixed case
         foreach (var paragraphRun in SmallCapsExpander.Expand(paragraph.Runs))
@@ -2260,8 +2262,18 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 continue;
             }
 
-            if (run.Properties.Hidden || string.IsNullOrEmpty(run.Text))
+            if (run.Properties.Hidden)
             {
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(run.Text))
+            {
+                // A reference with a custom mark (w:customMarkFollows) is an empty run: the author's own
+                // text after it is the mark. The note it cites still has to reach a line, or its body is
+                // never placed, so it rides on the text that follows.
+                pendingFootnoteId ??= run.FootnoteReferenceId;
+                pendingEndnoteId ??= run.EndnoteReferenceId;
                 continue;
             }
 
@@ -2273,6 +2285,17 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
             var noteFootnoteId = run.FootnoteReferenceId;
             var noteEndnoteId = run.EndnoteReferenceId;
+            if (noteFootnoteId == null)
+            {
+                noteFootnoteId = pendingFootnoteId;
+                pendingFootnoteId = null;
+            }
+
+            if (noteEndnoteId == null)
+            {
+                noteEndnoteId = pendingEndnoteId;
+                pendingEndnoteId = null;
+            }
 
             // A bold run in a face that is not bold is emboldened by the painters (BoldSimulation). One
             // copy of the properties per run, so its pieces still coalesce into one segment.
@@ -2391,6 +2414,29 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             if (insetPixels > 0)
             {
                 pieces.Add(new(false, insetPixels, pitch, "", drawn, null, false, false, IsInset: true, FitPixels: insetFitPixels, Closes: true));
+            }
+        }
+
+        // A custom mark with no text after it in the paragraph (its mark a picture, or nothing) cites
+        // its note from the paragraph's last piece, so the note is still placed.
+        if (pendingFootnoteId != null || pendingEndnoteId != null)
+        {
+            for (var i = pieces.Count - 1; i >= 0; i--)
+            {
+                var piece = pieces[i];
+                if (piece.IsInset ||
+                    (pendingFootnoteId != null && piece.FootnoteReferenceId != null) ||
+                    (pendingEndnoteId != null && piece.EndnoteReferenceId != null))
+                {
+                    continue;
+                }
+
+                pieces[i] = piece with
+                {
+                    FootnoteReferenceId = piece.FootnoteReferenceId ?? pendingFootnoteId,
+                    EndnoteReferenceId = piece.EndnoteReferenceId ?? pendingEndnoteId
+                };
+                break;
             }
         }
 

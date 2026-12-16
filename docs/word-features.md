@@ -3768,6 +3768,8 @@ Insertions, deletions, and formatting changes tracked with author/date metadata.
 
 Numbered references with content at the bottom of the page.
 
+> **A note cited with a custom mark is placed (2026-12-17).** A `w:customMarkFollows` reference parses to an empty run that takes no number (the author's text after it is the mark), and the measurer skipped empty runs with the note's id, so no line cited the note and its body never reached the page bottom (or the endnotes). `CanonicalParagraphMeasurer.Flatten` now carries the id onto the text that follows, or onto the paragraph's last piece when none does. `CustomNoteMarkTests`; no corpus document has one.
+
 > **A table in a note stands in the note area whole (2026-11-01)**, as one row laid out as a nested table is (`NoteRowKind.Table`); it had been left out. It counts as the note's first content for keeping a reference with its note. Not Word-probed: no corpus document has one.
 
 - **OOXML**: `footnotes.xml` part, `w:footnoteReference` in document, `w:footnoteRef` in the note body, the `separator` / `continuationSeparator` entries

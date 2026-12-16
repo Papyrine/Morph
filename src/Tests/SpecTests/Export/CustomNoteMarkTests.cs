@@ -60,6 +60,24 @@ public class CustomNoteMarkTests
         await Assert.That(document.Footnotes.Single(_ => _.Id == "2").CustomMark).IsFalse();
     }
 
+    // The reference with a custom mark is an empty run, which the measurer once skipped with its note
+    // id: no line cited the note, so its body was never placed and the page had only the numbered one.
+    [Test]
+    public async Task TheLayout_PlacesTheCustomMarkedNote()
+    {
+        var document = new DocumentParser().Parse(Package());
+        var laidOut = new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility).Layout(
+            document.Elements,
+            document.PageSettings,
+            notes: DocumentNotes.From(document));
+
+        var texts = laidOut.Pages.SelectMany(_ => _.Items).OfType<PlacedLine>()
+            .Select(_ => string.Concat(_.Runs.Select(_ => _.Text)))
+            .ToList();
+        await Assert.That(texts).Contains(_ => _.Contains("The starred note."));
+        await Assert.That(texts).Contains(_ => _.Contains("The numbered note."));
+    }
+
     [Test]
     public async Task Html_ShowsTheAuthorsMark()
     {
