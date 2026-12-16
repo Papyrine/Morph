@@ -1102,7 +1102,7 @@ static class SvgPainter
                 }
 
                 var color = Shaded(ImageSharpRenderContext.ParseColor(line.Edge.ColorHex), line.Shade);
-                var dash = BorderStroke.DashPattern(line.Edge.Style, line.Thickness);
+                var dash = line.Pattern;
                 if (line.Horizontal)
                 {
                     Stroke(line.From, line.At, line.To, line.At, color, line.Thickness, dash);

@@ -365,7 +365,11 @@ static class BorderStroke
     /// <paramref name="From"/> to <paramref name="To"/> along the edge, at <paramref name="At"/>
     /// across it, <paramref name="Thickness"/> wide and shaded like a <see cref="Band"/>.
     /// </summary>
-    internal readonly record struct EdgeLine(BorderEdge Edge, bool Horizontal, double At, double From, double To, double Thickness, double Shade);
+    internal readonly record struct EdgeLine(BorderEdge Edge, bool Horizontal, double At, double From, double To, double Thickness, double Shade, bool Solid = false)
+    {
+        /// <summary>The dash pattern to stroke this line with, from its <see cref="From"/> end; null for a solid stroke.</summary>
+        internal float[]? Pattern => Solid ? null : DashPattern(Edge.Style, Thickness);
+    }
 
     /// <summary>
     /// The lines that stroke a cell's four edges around its box, in Word's cell geometry — XPS-read
@@ -406,11 +410,17 @@ static class BorderStroke
         var horizontalTo = rightExtent > 0 ? rightAnchor + rightExtent : x + width;
         var verticalTo = bottomExtent > 0 ? bottomAnchor + bottomExtent : y + height;
 
+        // Where a dashed edge's pattern runs: between the perpendicular edges' inner faces.
+        var horizontalInnerFrom = leftExtent > 0 ? leftAnchor + leftExtent : x;
+        var horizontalInnerTo = rightExtent > 0 ? rightAnchor : x + width;
+        var verticalInnerFrom = y + Sum(top);
+        var verticalInnerTo = bottomExtent > 0 ? bottomAnchor : y + height;
+
         var lines = new List<EdgeLine>();
-        Add(lines, borders.Top, top, horizontal: true, y, horizontalFrom, horizontalTo);
-        Add(lines, borders.Bottom, bottom, horizontal: true, bottomAnchor, horizontalFrom, horizontalTo);
-        Add(lines, borders.Left, left, horizontal: false, leftAnchor, VerticalFrom(borders.Left), VerticalTo(borders.Left));
-        Add(lines, borders.Right, right, horizontal: false, rightAnchor, VerticalFrom(borders.Right), VerticalTo(borders.Right));
+        Add(lines, borders.Top, top, horizontal: true, y, horizontalFrom, horizontalTo, horizontalInnerFrom, horizontalInnerTo);
+        Add(lines, borders.Bottom, bottom, horizontal: true, bottomAnchor, horizontalFrom, horizontalTo, horizontalInnerFrom, horizontalInnerTo);
+        Add(lines, borders.Left, left, horizontal: false, leftAnchor, VerticalFrom(borders.Left), VerticalTo(borders.Left), verticalInnerFrom, verticalInnerTo);
+        Add(lines, borders.Right, right, horizontal: false, rightAnchor, VerticalFrom(borders.Right), VerticalTo(borders.Right), verticalInnerFrom, verticalInnerTo);
         return lines;
 
         double VerticalFrom(BorderEdge edge) =>
@@ -430,18 +440,118 @@ static class BorderStroke
             return total;
         }
 
-        static void Add(List<EdgeLine> lines, BorderEdge edge, (double Thickness, double? Shade)[] stack, bool horizontal, double anchor, double from, double to)
+        // A dashed edge is stroked in up to three pieces, as Word's are (_probe_celldash, 2026-12-16,
+        // five dashed styles at sz 48 and 24 on 2x2 tables): solid across the perpendicular edges'
+        // bands at either end, a corner or a junction, and the pattern between their inner faces,
+        // starting at the left or top one — paragraph borders' rule (DashSpans).
+        static void Add(List<EdgeLine> lines, BorderEdge edge, (double Thickness, double? Shade)[] stack, bool horizontal, double anchor, double from, double to, double innerFrom, double innerTo)
         {
+            var dashed = DashPattern(edge.Style, 1) != null &&
+                         innerFrom >= from &&
+                         innerTo <= to &&
+                         innerTo > innerFrom;
             var at = anchor;
             foreach (var (thickness, shade) in stack)
             {
                 if (shade is { } visible)
                 {
-                    lines.Add(new(edge, horizontal, at + thickness / 2, from, to, thickness, visible));
+                    var centre = at + thickness / 2;
+                    if (dashed)
+                    {
+                        if (innerFrom > from)
+                        {
+                            lines.Add(new(edge, horizontal, centre, from, innerFrom, thickness, visible, Solid: true));
+                        }
+
+                        lines.Add(new(edge, horizontal, centre, innerFrom, innerTo, thickness, visible));
+                        if (to > innerTo)
+                        {
+                            lines.Add(new(edge, horizontal, centre, innerTo, to, thickness, visible, Solid: true));
+                        }
+                    }
+                    else
+                    {
+                        lines.Add(new(edge, horizontal, centre, from, to, thickness, visible));
+                    }
                 }
 
                 at += thickness;
             }
+        }
+    }
+
+    /// <summary>
+    /// Which of two visible borders Word draws on a line two cells share; <paramref name="first"/>
+    /// is the upper or left cell's. XPS-read on 2x2 tables whose cells declare all four sides
+    /// (<c>_probe_cellwin</c>, <c>_probe_cellrank</c>, <c>_probe_cellrank2</c>, 2026-12-16), which
+    /// is not ECMA-376's weight rule (17.4.66), width times style number for every style:
+    /// <list type="bullet">
+    /// <item>A solid style beats a dashed one whatever their widths: a 1pt `single`, and a 1pt
+    /// `triple`, over a 6pt `dotted`, a 1pt `single` over a 6pt `dashed`.</item>
+    /// <item>Among the dashed styles the style decides and the width does not: `dotted` under
+    /// `dashed` under `dotDotDash` under `dotDash`, with `dashSmallGap` over `dashed` and `dotted`
+    /// (a 1pt `dashed` over a 6pt `dotted`, a 3pt `dotDash` over a 6pt `dashed`, a 6pt `dotDash`
+    /// over a 1pt `dotDotDash`). Two edges of one dashed style give the upper or left one, the
+    /// thin or the thick.</item>
+    /// <item>Between solid styles the spec's weight holds: a 1.5pt `double` (36) over a 3pt
+    /// `single` (24), a 0.75pt `double` (18) over a 1.5pt `single` (12), a 6pt `single` over a 1pt,
+    /// a 0.75pt `wave` (108) over a 3pt `single`. At equal weight the darker colour wins (black
+    /// over red, above or below it), and then the first.</item>
+    /// </list>
+    /// </summary>
+    internal static BorderEdge Winner(BorderEdge first, BorderEdge second)
+    {
+        var firstRank = DashedRank(first.Style);
+        var secondRank = DashedRank(second.Style);
+        if (firstRank > 0 || secondRank > 0)
+        {
+            if (firstRank == 0)
+            {
+                return first;
+            }
+
+            if (secondRank == 0)
+            {
+                return second;
+            }
+
+            return secondRank > firstRank ? second : first;
+        }
+
+        var firstWeight = first.WidthPoints * StyleNumber(first.Style);
+        var secondWeight = second.WidthPoints * StyleNumber(second.Style);
+        if (Math.Abs(firstWeight - secondWeight) > 0.001)
+        {
+            return secondWeight > firstWeight ? second : first;
+        }
+
+        return Brightness(second.ColorHex) < Brightness(first.ColorHex) ? second : first;
+
+        static int DashedRank(BorderLineStyle style) => style switch
+        {
+            BorderLineStyle.Dotted => 1,
+            BorderLineStyle.Dashed => 2,
+            BorderLineStyle.DotDotDash => 3,
+            BorderLineStyle.DotDash => 4,
+            BorderLineStyle.DashSmallGap => 5,
+            _ => 0
+        };
+
+        // ST_Border's own numbering (single 1, thick 2, double 3 ... inset 25), which the enum keeps
+        // but for None in second place.
+        static int StyleNumber(BorderLineStyle style) =>
+            style == BorderLineStyle.Single ? 1 : (int) style;
+
+        // ECMA-376 17.4.66's brightness, R + B + 2G; auto reads as black.
+        static int Brightness(string? hex)
+        {
+            if (hex is not {Length: 6} ||
+                !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var value))
+            {
+                return 0;
+            }
+
+            return (value >> 16 & 0xFF) + (value & 0xFF) + 2 * (value >> 8 & 0xFF);
         }
     }
 

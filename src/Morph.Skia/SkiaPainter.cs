@@ -1054,7 +1054,7 @@ static class SkiaPainter
                 continue;
             }
 
-            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Thickness), line.Shade);
+            var pen = EdgePen(context, line.Edge, line.Thickness, line.Pattern, line.Shade);
             if (line.Horizontal)
             {
                 canvas.DrawLine(from, at, to, at, pen);

@@ -226,6 +226,74 @@ static class TableLayout
         return 0;
     }
 
+    /// <summary>
+    /// The edges a cell DRAWS: its own (<see cref="ResolveCellBorders"/>), with every interior edge
+    /// that its neighbour also draws, in a different border, settled to the one Word draws there
+    /// (<see cref="BorderStroke.Winner"/>). Word draws ONE border on a line two cells share. An edge
+    /// drawn on one side only is left as it is. Only the drawing changes: the rows keep the room
+    /// the loser reserved and the text keeps its inset — border_style_variants' wave row, under a
+    /// 2.25pt `triple` that loses to its `wave`, stands as tall in Word as the triple's stack makes
+    /// it, where the wave's own band would have taken it up by a third.
+    /// </summary>
+    internal static CellBorders? DrawnCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row, IReadOnlyList<TableRow>? rows)
+    {
+        var own = ResolveCellBorders(cellProps, tableProps, rowIndex, colIndex, totalRows, totalCols, row, rows);
+        if (own == null ||
+            row == null ||
+            rows == null ||
+            tableProps.CellSpacingPoints > 0)
+        {
+            return own;
+        }
+
+        var span = Math.Max(1, cellProps.GridSpan);
+        var merged = cellProps.VerticalMerge != VerticalMergeType.None;
+        var left = colIndex > 0 ? Facing(row, rowIndex, colIndex - 1, BorderSides.Right) : null;
+        var right = colIndex + span < totalCols ? Facing(row, rowIndex, colIndex + span, BorderSides.Left) : null;
+        var top = rowIndex > 0 && !merged ? Facing(RowAt(rows, rowIndex - 1), rowIndex - 1, colIndex, BorderSides.Bottom) : null;
+        var bottom = rowIndex < totalRows - 1 && !merged ? Facing(RowAt(rows, rowIndex + 1), rowIndex + 1, colIndex, BorderSides.Top) : null;
+
+        var settled = own with
+        {
+            Left = Settle(left, own.Left, theirsFirst: true),
+            Right = Settle(right, own.Right, theirsFirst: false),
+            Top = Settle(top, own.Top, theirsFirst: true),
+            Bottom = Settle(bottom, own.Bottom, theirsFirst: false)
+        };
+        return settled == own ? own : settled;
+
+        BorderEdge? Facing(TableRow? facingRow, int facingRowIndex, int gridColumn, BorderSides side)
+        {
+            if (Covering(facingRow, gridColumn) is not (var properties, var start))
+            {
+                return null;
+            }
+
+            if (side is BorderSides.Top or BorderSides.Bottom &&
+                properties.VerticalMerge != VerticalMergeType.None)
+            {
+                return null;
+            }
+
+            return ResolveCellBorders(properties, tableProps, facingRowIndex, start, totalRows, totalCols, facingRow, rows)?.Edge(side);
+        }
+
+        static BorderEdge Settle(BorderEdge? theirs, BorderEdge mine, bool theirsFirst)
+        {
+            if (theirs == null ||
+                !theirs.IsVisible ||
+                !mine.IsVisible ||
+                theirs == mine)
+            {
+                return mine;
+            }
+
+            return theirsFirst
+                ? BorderStroke.Winner(theirs, mine)
+                : BorderStroke.Winner(mine, theirs);
+        }
+    }
+
     internal static CellBorders? ResolveCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row = null, IReadOnlyList<TableRow>? rows = null)
     {
         // A cell's own w:tcBorders wins for every side it DECLARES; the sides it leaves out keep the
@@ -345,7 +413,11 @@ static class TableLayout
     }
 
     /// <summary>The cell whose grid span covers <paramref name="gridColumn"/>, or null.</summary>
-    static TableCellProperties? CellCovering(TableRow? row, int gridColumn)
+    static TableCellProperties? CellCovering(TableRow? row, int gridColumn) =>
+        Covering(row, gridColumn)?.Properties;
+
+    /// <summary>The cell whose grid span covers <paramref name="gridColumn"/> and the grid column it starts at, or null.</summary>
+    static (TableCellProperties Properties, int Start)? Covering(TableRow? row, int gridColumn)
     {
         if (row == null || gridColumn < row.GridBefore)
         {
@@ -358,7 +430,7 @@ static class TableLayout
             var width = Math.Max(1, cell.Properties.GridSpan);
             if (gridColumn < start + width)
             {
-                return cell.Properties;
+                return (cell.Properties, start);
             }
 
             start += width;

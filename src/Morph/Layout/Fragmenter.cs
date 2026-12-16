@@ -4755,11 +4755,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 var padding = TableLayout.GetEffectivePadding(cell.Properties, table.Properties, row);
                 var borders = FragmentBorders(cell, table, rowIndex, gridColIndex, colCount, row);
+                var drawn = TableLayout.DrawnCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
                 var start = starts[cellIndex];
                 if (start == null)
                 {
                     // This cell finished on an earlier fragment; it still draws its box and sides.
-                    cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, borders, [], BottomEdgeInset: bottomEdge, Diagonals: cell.Properties.Diagonals));
+                    cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, [], BottomEdgeInset: bottomEdge, Diagonals: cell.Properties.Diagonals));
                     dataBars.Add(null);
                     cellX += cellWidth;
                     gridColIndex += span;
@@ -4793,7 +4794,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     content = [.. content, .. frontShapes];
                 }
 
-                cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, borders, content, cell.Properties.ClipOverflow, (float) cell.Properties.ClipSpillLeftPoints, (float) cell.Properties.ClipSpillRightPoints, bottomEdge, cell.Properties.Diagonals, floatShapes));
+                cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, content, cell.Properties.ClipOverflow, (float) cell.Properties.ClipSpillLeftPoints, (float) cell.Properties.ClipSpillRightPoints, bottomEdge, cell.Properties.Diagonals, floatShapes));
                 dataBars.Add(isFirstFragment ? cell.Properties.DataBar : null);
 
                 cellX += cellWidth;
@@ -5069,7 +5070,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // Sides that agree down the span stay one box, so its corners join as any cell's do;
                 // sides that differ are drawn as a content-less box per row, after the merged cell so
                 // its shading stays underneath.
-                var drawnBorders = borders;
+                var drawnBorders = TableLayout.DrawnCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
                 CellBorders[]? sideSegments = null;
                 if (endRowIndex > rowIndex)
                 {
