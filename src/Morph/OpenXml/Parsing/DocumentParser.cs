@@ -316,6 +316,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // pass before rendering. A fresh DocumentParser is created per document, so this never leaks.
     bool requiresTotalPageCount;
 
+    // The run, paragraph and cell properties of the parse, one record of each value (SharedRecords).
+    readonly SharedRecords shared = new();
+
     // Document-default font family resolved from docDefaults; falls back to the constructor's
     // defaultFont when the document doesn't specify one. Used by every run that doesn't carry an explicit font.
     string effectiveDefaultFont = "";

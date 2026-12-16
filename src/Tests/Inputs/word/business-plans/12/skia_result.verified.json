@@ -37,7 +37,7 @@
     {
       "Page": 5,
       "ErrorMetric": 0.0869,
-      "Ssim": 0.918,
+      "Ssim": 0.9179,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "skia_result#page_0005.verified.png",
       "ReceivedFile": "skia_result#page_0005.received.png"
@@ -132,8 +132,8 @@
     },
     {
       "Page": 17,
-      "ErrorMetric": 0.0914,
-      "Ssim": 0.8448,
+      "ErrorMetric": 0.0913,
+      "Ssim": 0.845,
       "ExpectedFile": "expected_0017.png",
       "VerifiedFile": "skia_result#page_0017.verified.png",
       "ReceivedFile": "skia_result#page_0017.received.png"

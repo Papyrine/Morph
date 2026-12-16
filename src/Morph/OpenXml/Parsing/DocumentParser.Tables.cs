@@ -605,22 +605,23 @@ sealed partial class DocumentParser
                         Content = cellContent,
                         Floats = cellFloats ?? [],
                         FloatAnchorParagraphOrdinals = cellFloatOrdinals ?? [],
-                        Properties = new()
-                        {
-                            WidthPoints = width,
-                            WidthFraction = widthFraction,
-                            BackgroundColorHex = bgColor,
-                            Padding = cellPadding,
-                            Margin = cellMargin,
-                            Borders = cellBorders,
-                            Diagonals = cellDiagonals,
-                            HideMark = cellProps?.GetFirstChild<HideMark>() != null,
-                            NoWrap = cellProps?.GetFirstChild<NoWrap>() != null,
-                            GridSpan = gridSpan,
-                            VerticalAlignment = verticalAlign,
-                            VerticalMerge = verticalMerge,
-                            TextDirection = textDirection
-                        }
+                        Properties = shared.Share(
+                            new TableCellProperties
+                            {
+                                WidthPoints = width,
+                                WidthFraction = widthFraction,
+                                BackgroundColorHex = bgColor,
+                                Padding = cellPadding,
+                                Margin = cellMargin,
+                                Borders = cellBorders,
+                                Diagonals = cellDiagonals,
+                                HideMark = cellProps?.GetFirstChild<HideMark>() != null,
+                                NoWrap = cellProps?.GetFirstChild<NoWrap>() != null,
+                                GridSpan = gridSpan,
+                                VerticalAlignment = verticalAlign,
+                                VerticalMerge = verticalMerge,
+                                TextDirection = textDirection
+                            })
                     });
 
                 gridColIndex += gridSpan;

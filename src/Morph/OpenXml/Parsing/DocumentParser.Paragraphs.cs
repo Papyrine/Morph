@@ -761,6 +761,8 @@ sealed partial class DocumentParser
             };
         }
 
+        props = shared.Share(props);
+
         // Whether a run holds a page break, or a column break that is not ignored in a table.
         bool BreaksTheFlow(OoxmlRun breaking) =>
             breaking.ChildElements
@@ -1060,10 +1062,11 @@ sealed partial class DocumentParser
                             }
                         }
 
-                        props = props with
-                        {
-                            Alignment = mathAlignment
-                        };
+                        props = shared.Share(
+                            props with
+                            {
+                                Alignment = mathAlignment
+                            });
                     }
 
                     break;

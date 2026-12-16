@@ -1945,6 +1945,10 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 continue;
             }
 
+            // A segment runs on for as long as the pieces hold one properties record. The parse gives
+            // runs formatted alike one record (SharedRecords), so neighbouring runs formatted alike are
+            // one segment, drawn as Word's pen draws them, without starting over where a run ends. Scored
+            // against Word's renders of the corpus (2026-12-16), that stands closer than a segment per run.
             if (segmentFont == null)
             {
                 segmentFont = piece.Properties;
