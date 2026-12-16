@@ -218,6 +218,49 @@ public class BorderStrokeTests
     }
 
     [Test]
+    [Arguments(0.75)]
+    [Arguments(3.0)]
+    [Arguments(6.0)]
+    public async Task Tiled_styles_reserve_a_fixed_band_whatever_the_width(double widthPoints)
+    {
+        // Word fills these edges with bitmap tiles, never scaled by w:sz. _probe_bdrslope (twelve
+        // top-bordered paragraphs a page) charged 3.002pt an edge for `wave` at sz 6 and 48, 5.254 for
+        // `doubleWave` and 3.002 for `dashDotStroked` at sz 6, 24 and 48; _probe_bdrcell grew a
+        // cell row by the same. doubleWave's tile is 4.8pt, which the grid floor draws it at.
+        await Assert.That(BorderStroke.Extent(BorderLineStyle.Wave, widthPoints)).IsEqualTo(3).Within(0.0001);
+        await Assert.That(BorderStroke.Extent(BorderLineStyle.DoubleWave, widthPoints)).IsEqualTo(5.25).Within(0.0001);
+        await Assert.That(BorderStroke.Extent(BorderLineStyle.DashDotStroked, widthPoints)).IsEqualTo(3).Within(0.0001);
+        await Assert.That(BorderStroke.Extent(BorderLineStyle.Wave, widthPoints, BorderStroke.Scope.Cell)).IsEqualTo(3).Within(0.0001);
+
+        var wave = BorderStroke.Bands(BorderLineStyle.Wave, widthPoints);
+        var doubleWave = BorderStroke.Bands(BorderLineStyle.DoubleWave, widthPoints);
+        await Assert.That(wave.Length).IsEqualTo(1);
+        await Assert.That(wave[0].Thickness).IsEqualTo(3).Within(0.0001);
+        await Assert.That(doubleWave.Length).IsEqualTo(1);
+        await Assert.That(doubleWave[0].Thickness).IsEqualTo(8 * px).Within(0.0001);
+        await Assert.That(BorderStroke.Bands(BorderLineStyle.DashDotStroked, widthPoints)[0].Thickness).IsEqualTo(3).Within(0.0001);
+
+        // The tile's period, not a multiple of the width: 4.8pt.
+        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.DashDotStroked, widthPoints)!.Sum()).IsEqualTo(4.8f).Within(0.0001f);
+    }
+
+    [Test]
+    public async Task A_wave_box_draws_its_zigzags_in_the_band_outside_the_text()
+    {
+        // _probe_bdrwave: the wave tile's inner face sits on the box line and the band grows
+        // outward, as a 3pt single would. The zigzags draw about the band's centre line, so a top
+        // edge's squiggle reaches no more than 0.25pt past the box line (Word's own ink reaches
+        // 0.36, from the tile's extra pixel row). Centred on the box line, it had reached 1.68.
+        var bands = BorderStroke.Bands(BorderLineStyle.Wave, 3);
+        var shift = BorderStroke.OutwardShift(bands, BorderStroke.Scope.Paragraph);
+        var centre = bands[0].Offset + shift;
+        var lowest = BorderStroke.Waves(BorderLineStyle.Wave).Max(_ => -_.Offset + _.Amplitude / 2 + _.Thickness / 2);
+
+        await Assert.That(centre).IsEqualTo(1.5).Within(0.0001);
+        await Assert.That(centre - lowest).IsGreaterThan(-0.25);
+    }
+
+    [Test]
     public async Task A_narrow_multi_line_border_is_floored_rather_than_collapsed()
     {
         // sz=6 is 0.75pt, which split three ways would be 0.25pt a line — invisible at any DPI a

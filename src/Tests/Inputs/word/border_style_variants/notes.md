@@ -35,7 +35,10 @@ is the original fixture, kept verbatim. Keep the fat sizes when editing.
 
 `wave`/`doubleWave` render as zigzags since 2026-08-13. Word's squiggle is FIXED — declared at
 sz=6, 12, 24 and 48 it draws the identical shape every time, so nothing about it scales with
-`w:sz`. A single-width probe would have produced a scaling rule that does not exist.
+`w:sz`. A single-width probe would have produced a scaling rule that does not exist. Since
+2026-12-16 they and `dashDotStroked` reserve Word's fixed bands, 3 / 5.25 / 3pt an edge. Word
+draws all three as bitmap tiles (`docs/word-features.md`, Paragraph Borders). The wave boxes had
+charged 3.86pt an edge, which set section 2 2-3px low of Word's from the wave box down.
 
 **Still open**, and visible here:
 

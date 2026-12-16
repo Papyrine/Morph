@@ -1089,11 +1089,17 @@ static class SvgPainter
             }
         }
 
-        // Word's cell geometry, waves along the box edge (ImageSharpPainter.PaintCellEdges).
+        // Word's cell geometry, a wave's zigzags along its band (ImageSharpPainter.PaintCellEdges).
         void CellEdges(PlacedCell cell, CellBorders borders)
         {
             foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
             {
+                if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
+                {
+                    Waves(line.Edge, waves, line.Horizontal, line.From, line.To, line.At);
+                    continue;
+                }
+
                 var color = Shaded(ImageSharpRenderContext.ParseColor(line.Edge.ColorHex), line.Shade);
                 var dash = BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints);
                 if (line.Horizontal)
@@ -1103,21 +1109,6 @@ static class SvgPainter
                 else
                 {
                     Stroke(line.At, line.From, line.At, line.To, color, line.Thickness, dash);
-                }
-            }
-
-            double left = cell.X, top = cell.Y, right = cell.X + cell.Width, bottom = cell.Y + cell.Height;
-            Wave(borders.Top, horizontal: true, left, right, top, outward: -1);
-            Wave(borders.Bottom, horizontal: true, left, right, bottom, outward: 1);
-            Wave(borders.Left, horizontal: false, top, bottom, left, outward: -1);
-            Wave(borders.Right, horizontal: false, top, bottom, right, outward: 1);
-
-            void Wave(BorderEdge edge, bool horizontal, double from, double to, double at, int outward)
-            {
-                if (BorderStroke.Draws(edge) &&
-                    BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-                {
-                    Waves(edge, waves, horizontal, from, to, at, outward);
                 }
             }
         }
@@ -1144,12 +1135,7 @@ static class SvgPainter
                 return;
             }
 
-            if (BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-            {
-                Waves(edge, waves, horizontal, from, to, at, outward);
-                return;
-            }
-
+            var waves = BorderStroke.Waves(edge.Style);
             var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
             var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
             var shift = BorderStroke.OutwardShift(bands, scope);
@@ -1161,6 +1147,14 @@ static class SvgPainter
                 var line = at + outward * offset;
                 var start = from - offset - (extendStart ? half : 0);
                 var end = to + offset + (extendEnd ? half : 0);
+
+                // A wave's verticals run only between its horizontals (SkiaPainter.StrokeEdge).
+                if (waves.Length > 0)
+                {
+                    Waves(edge, waves, horizontal, horizontal ? start : from, horizontal ? end : to, line);
+                    continue;
+                }
+
                 var color = Shaded(baseColor, band.Shade);
                 if (horizontal)
                 {
@@ -1173,12 +1167,12 @@ static class SvgPainter
             }
         }
 
-        void Waves(BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, double from, double to, double at, int outward)
+        void Waves(BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, double from, double to, double at)
         {
             var color = ImageSharpRenderContext.ParseColor(edge.ColorHex);
             foreach (var wave in waves)
             {
-                var centre = at + outward * wave.Offset;
+                var centre = at + wave.Offset;
                 var points = BorderStroke.WavePoints(from, to, wave.Period, wave.Amplitude)
                     .Select(_ => horizontal ? (_.Along, centre + _.Across) : (centre + _.Across, _.Along))
                     .ToList();

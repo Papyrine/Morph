@@ -852,15 +852,21 @@ static class ImageSharpPainter
         }
     }
 
-    // See SkiaPainter.PaintCellEdges — Word's cell geometry, waves along the box edge.
+    // See SkiaPainter.PaintCellEdges — Word's cell geometry, a wave's zigzags along its band.
     static void PaintCellEdges(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedCell cell, CellBorders borders)
     {
         foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
         {
-            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
             var at = P(context, line.At);
             var from = P(context, line.From);
             var to = P(context, line.To);
+            if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
+            {
+                StrokeWaves(context, canvas, line.Edge, waves, line.Horizontal, from, to, at);
+                continue;
+            }
+
+            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
             if (line.Horizontal)
             {
                 canvas.DrawLine(pen, new PointF(from, at), new PointF(to, at));
@@ -868,21 +874,6 @@ static class ImageSharpPainter
             else
             {
                 canvas.DrawLine(pen, new PointF(at, from), new PointF(at, to));
-            }
-        }
-
-        float left = P(context, cell.X), top = P(context, cell.Y), right = P(context, cell.X + cell.Width), bottom = P(context, cell.Y + cell.Height);
-        Wave(borders.Top, horizontal: true, left, right, top, outward: -1);
-        Wave(borders.Bottom, horizontal: true, left, right, bottom, outward: 1);
-        Wave(borders.Left, horizontal: false, top, bottom, left, outward: -1);
-        Wave(borders.Right, horizontal: false, top, bottom, right, outward: 1);
-
-        void Wave(BorderEdge edge, bool horizontal, float from, float to, float at, int outward)
-        {
-            if (BorderStroke.Draws(edge) &&
-                BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-            {
-                StrokeWaves(context, canvas, edge, waves, horizontal, from, to, at, outward);
             }
         }
     }
@@ -905,13 +896,13 @@ static class ImageSharpPainter
         StrokeEdge(context, canvas, borders.Right, horizontal: false, top, bottom, right, scope, outward: 1, drawsTop, drawsBottom);
     }
 
-    // See SkiaPainter.StrokeWaves — a wave edge is a fixed-geometry zigzag, not a straight band.
-    static void StrokeWaves(ImageSharpRenderContext context, DrawingCanvas canvas, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, float from, float to, float at, int outward)
+    // See SkiaPainter.StrokeWaves — a wave edge is a fixed-geometry zigzag along its band.
+    static void StrokeWaves(ImageSharpRenderContext context, DrawingCanvas canvas, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, float from, float to, float at)
     {
         var color = ImageSharpRenderContext.ParseColor(edge.ColorHex);
         foreach (var wave in waves)
         {
-            var centre = at + outward * P(context, wave.Offset);
+            var centre = at + P(context, wave.Offset);
             var pen = context.GetPen(color, P(context, wave.Thickness));
             var points = new List<PointF>();
             foreach (var (along, across) in BorderStroke.WavePoints(from, to, P(context, wave.Period), P(context, wave.Amplitude)))
@@ -951,12 +942,7 @@ static class ImageSharpPainter
             return;
         }
 
-        if (BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-        {
-            StrokeWaves(context, canvas, edge, waves, horizontal, from, to, at, outward);
-            return;
-        }
-
+        var waves = BorderStroke.Waves(edge.Style);
         var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
@@ -967,6 +953,14 @@ static class ImageSharpPainter
             var line = at + outward * offset;
             var start = from - offset - (extendStart ? half : 0);
             var end = to + offset + (extendEnd ? half : 0);
+
+            // See SkiaPainter.StrokeEdge — a wave's verticals run only between its horizontals.
+            if (waves.Length > 0)
+            {
+                StrokeWaves(context, canvas, edge, waves, horizontal, horizontal ? start : from, horizontal ? end : to, line);
+                continue;
+            }
+
             var pen = EdgePen(context, edge, band.Thickness, dash, band.Shade);
             if (horizontal)
             {
