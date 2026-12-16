@@ -1,3 +1,5 @@
+using DocumentFormat.OpenXml.Wordprocessing;
+
 // The viewer's review pane: a Word document's comments and tracked changes, listed, chosen and edited.
 // The pages and their highlights are the script's; these tests pin what .NET does — what it reads from
 // the file, what it asks the script to paint, and what each edit leaves in the document.
@@ -599,7 +601,7 @@ public class MorphViewerReviewTests : BunitTestContext
     [Test]
     public async Task ADocumentsProtection_IsHonoured()
     {
-        var cut = await OpenPane(Protect(Tracked, DocumentFormat.OpenXml.Wordprocessing.DocumentProtectionValues.Comments));
+        var cut = await OpenPane(Protect(Tracked, DocumentProtectionValues.Comments));
 
         await Assert.That(cut.FindAll(".review-action-primary").Count).IsEqualTo(1);
         await Assert.That(cut.FindAll(".review-action").Count).IsEqualTo(1);
@@ -630,24 +632,24 @@ public class MorphViewerReviewTests : BunitTestContext
     static string Text(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return string.Concat(
             package.MainDocumentPart!.Document!
                 .Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>()
-                .Where(_ => !_.Ancestors<DocumentFormat.OpenXml.Wordprocessing.DeletedRun>().Any())
+                .Where(_ => !_.Ancestors<DeletedRun>().Any())
                 .Select(SourceRuns.Text));
     }
 
-    static byte[] Protect(byte[] docx, DocumentFormat.OpenXml.Wordprocessing.DocumentProtectionValues edit)
+    static byte[] Protect(byte[] docx, DocumentProtectionValues edit)
     {
         using var stream = new MemoryStream();
         stream.Write(docx);
-        using (var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, true))
+        using (var package = WordprocessingDocument.Open(stream, true))
         {
-            var part = package.MainDocumentPart!.DocumentSettingsPart ?? package.MainDocumentPart.AddNewPart<DocumentFormat.OpenXml.Packaging.DocumentSettingsPart>();
+            var part = package.MainDocumentPart!.DocumentSettingsPart ?? package.MainDocumentPart.AddNewPart<DocumentSettingsPart>();
             part.Settings =
             [
-                with(new DocumentFormat.OpenXml.Wordprocessing.DocumentProtection
+                with(new DocumentProtection
                 {
                     Edit = edit,
                     Enforcement = true

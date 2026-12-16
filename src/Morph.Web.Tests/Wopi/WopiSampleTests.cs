@@ -1,5 +1,3 @@
-
-
 // The WOPI sample as it is published, run as a process: its host page opens Report.docx in Morph's editor,
 // in a frame on another origin, where it is typed into and saved back to the host's folder. Every request
 // to the host carries a proof, which the sample's host requires.

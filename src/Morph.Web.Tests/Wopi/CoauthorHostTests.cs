@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
-using OfficeHost;
 using static WopiHostTests;
 
 // Coauthoring against a real WOPI host: OfficeHost and Morph.Wopi in one test server, as WopiHostTests has
@@ -149,7 +147,11 @@ public class CoauthorHostTests
         {
             return Text(await File.ReadAllBytesAsync(path));
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException)
+        catch (Exception exception)
+            when (exception is
+                      IOException or
+                      InvalidDataException or
+                      OpenXmlPackageException)
         {
             return "";
         }

@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using static EditFixtures;
 
 // A floating picture on the page: a click selects it and frames it, a corner sizes it in proportion,

@@ -839,7 +839,7 @@ public class MorphEditorTests : BunitTestContext
         await cut.FindAll(".editor-dialog .editor-button").First(_ => _.TextContent == "Insert").ClickAsync(new());
 
         await Assert.That(Body(reported!)).Contains("<w:t xml:space=\"preserve\">paragraph</w:t></w:r></w:hyperlink>");
-        await Assert.That(DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(reported!), false).MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())
+        await Assert.That(WordprocessingDocument.Open(new MemoryStream(reported!), false).MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())
             .IsEqualTo("https://example.com/docs");
     }
 
@@ -870,7 +870,7 @@ public class MorphEditorTests : BunitTestContext
         await cut.FindAll(".editor-dialog .editor-button").First(_ => _.TextContent == "Insert").ClickAsync(new());
 
         await Assert.That(Body(reported!)).Contains("<w:t xml:space=\"preserve\">the docs</w:t></w:r></w:hyperlink>");
-        await Assert.That(DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(reported!), false).MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())
+        await Assert.That(WordprocessingDocument.Open(new MemoryStream(reported!), false).MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())
             .IsEqualTo("https://example.com/docs");
     }
 
@@ -1181,10 +1181,10 @@ public class MorphEditorTests : BunitTestContext
         await Assert.That(cut.Find(".editor-status").TextContent).Contains("9 words");
     }
 
-    static T Package<T>(byte[] docx, Func<DocumentFormat.OpenXml.Packaging.WordprocessingDocument, T> read)
+    static T Package<T>(byte[] docx, Func<WordprocessingDocument, T> read)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return read(package);
     }
 
@@ -1591,7 +1591,7 @@ public class MorphEditorTests : BunitTestContext
     static string Numbering(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return package.MainDocumentPart!.NumberingDefinitionsPart!.Numbering!.InnerXml.Replace(" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"", "");
     }
 
@@ -2123,7 +2123,7 @@ public class MorphEditorTests : BunitTestContext
     static string Body(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return package.MainDocumentPart!.Document!.Body!.InnerXml.Replace(" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"", "");
     }
 }

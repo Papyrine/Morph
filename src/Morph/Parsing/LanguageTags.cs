@@ -6,7 +6,7 @@
 sealed record LanguageTags(string? Latin, string? EastAsian, string? Complex)
 {
     /// <summary>The tags <paramref name="element"/> declares, over those of <paramref name="inherited"/>.</summary>
-    public static LanguageTags? Over(LanguageTags? inherited, DocumentFormat.OpenXml.Wordprocessing.Languages? element)
+    public static LanguageTags? Over(LanguageTags? inherited, Languages? element)
     {
         if (element == null)
         {

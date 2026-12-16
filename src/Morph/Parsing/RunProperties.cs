@@ -57,16 +57,21 @@ sealed record RunProperties
     public RunProperties? Unmarked { get; init; }
 
     /// <summary>These properties without Word's markup of a tracked insertion or deletion.</summary>
-    public RunProperties WithoutRevisionMarkup() =>
-        Unmarked is { } unmarked
-            ? this with
-            {
-                ColorHex = unmarked.ColorHex,
-                Underline = unmarked.Underline,
-                Strikethrough = unmarked.Strikethrough,
-                Unmarked = null
-            }
-            : this;
+    public RunProperties WithoutRevisionMarkup()
+    {
+        if (Unmarked == null)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            ColorHex = Unmarked.ColorHex,
+            Underline = Unmarked.Underline,
+            Strikethrough = Unmarked.Strikethrough,
+            Unmarked = null
+        };
+    }
 
     /// <summary>
     /// The id (<c>w:id</c>) of the comment whose range holds the run, the innermost where ranges nest;

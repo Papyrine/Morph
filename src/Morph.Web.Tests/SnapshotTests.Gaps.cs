@@ -409,7 +409,7 @@ public partial class SnapshotTests
     static string Relationships(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return string.Join(
             ' ',
             package.MainDocumentPart!.HyperlinkRelationships.Select(_ => _.Uri.ToString()));

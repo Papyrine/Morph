@@ -270,14 +270,14 @@ public partial class SnapshotTests
     static string DocumentNumbering(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return package.MainDocumentPart!.NumberingDefinitionsPart!.Numbering!.InnerXml;
     }
 
     static string DocumentBody(byte[] docx)
     {
         using var stream = new MemoryStream(docx);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         return package.MainDocumentPart!.Document!.Body!.InnerXml.Replace(" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"", "");
     }
 
@@ -541,7 +541,7 @@ public partial class SnapshotTests
 
         var saved = await SaveAsync(page);
         using var stream = new MemoryStream(saved);
-        using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+        using var package = WordprocessingDocument.Open(stream, false);
         await Assert.That(package.MainDocumentPart!.HeaderParts.Single().Header!.InnerText).IsEqualTo("Quarterly report, draft");
         await Assert.That(Read(saved)).Count().IsEqualTo(3);
     }

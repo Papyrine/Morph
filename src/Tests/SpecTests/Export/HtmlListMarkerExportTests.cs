@@ -174,7 +174,7 @@ public class HtmlListMarkerExportTests
     [Test]
     public async Task ContextualSpacing_LeavesNoneBetweenItems()
     {
-        ParagraphElement Spaced(string text)
+        static ParagraphElement Spaced(string text)
         {
             var item = Item("•", null, TextRun(text));
             return new()

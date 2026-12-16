@@ -71,7 +71,11 @@ public class FormControlExportTests
         new W.Run(new W.FieldChar(data) {FieldCharType = W.FieldCharValues.Begin}),
         new W.Run(new W.FieldCode(instruction)),
         new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.Separate}),
-        .. shown.Select(_ => new W.Run(new W.Text(_) {Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve})),
+        .. shown.Select(_ => new W.Run(
+            new W.Text(_)
+            {
+                Space = SpaceProcessingModeValues.Preserve
+            })),
         new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.End})
     ];
 
@@ -192,7 +196,14 @@ public class FormControlExportTests
     [Test]
     public async Task ALegacyTextField_IsADisabledTextInput_OnceForItsRuns()
     {
-        var html = Html(Package([new W.Run(new W.Text("Name: ") {Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve}), .. LegacyText("Ada ", "Lovelace"), new W.Run(new W.Text("."))]));
+        var html = Html(Package([
+            new W.Run(
+                new W.Text("Name: ")
+                {
+                    Space = SpaceProcessingModeValues.Preserve
+                }),
+            .. LegacyText("Ada ", "Lovelace"),
+            new W.Run(new W.Text("."))]));
 
         await Assert.That(html).Contains("<input type=\"text\" disabled value=\"Ada Lovelace\" size=\"12\">");
         await Assert.That(Count(html, "<input")).IsEqualTo(1);

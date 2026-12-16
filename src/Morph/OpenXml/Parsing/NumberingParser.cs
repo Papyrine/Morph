@@ -486,7 +486,7 @@ static class NumberingParser
             rest -= 400;
         }
 
-        ReadOnlySpan<char> hundreds = ['\0', 'ק', 'ר', 'ש'];
+        CharSpan hundreds = ['\0', 'ק', 'ר', 'ש'];
         result.Append(rest >= 100 ? hundreds[rest / 100].ToString() : "");
         rest %= 100;
         if (rest is 15 or 16)
@@ -495,8 +495,8 @@ static class NumberingParser
             return result.ToString();
         }
 
-        ReadOnlySpan<char> tens = ['\0', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
-        ReadOnlySpan<char> units = ['\0', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+        CharSpan tens = ['\0', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+        CharSpan units = ['\0', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
         if (rest >= 10)
         {
             result.Append(tens[rest / 10]);

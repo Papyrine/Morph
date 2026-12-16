@@ -27,7 +27,7 @@ public class SheetEditorTests : BunitTestContext
     static FormulaValue Value(byte[] xlsx, int row, int column)
     {
         using var stream = new MemoryStream(xlsx);
-        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+        using var document = SpreadsheetDocument.Open(stream, false);
         return FormulaWorkbook.Read(document.WorkbookPart!, DateTime.Now).Cell(0, row, column)?.Value ?? FormulaValue.Blank;
     }
 
@@ -164,7 +164,7 @@ public class SheetEditorTests : BunitTestContext
         await cut.InvokeAsync(() => grid.Instance.OnSheetPaste(text!));
 
         using var stream = new MemoryStream(changed!);
-        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+        using var document = SpreadsheetDocument.Open(stream, false);
         var formula = FormulaWorkbook.Read(document.WorkbookPart!, DateTime.Now).Cell(0, 18, 4)!.Formula;
         await Assert.That(formula).IsEqualTo("IFERROR(D15*(1+D16)+D17, \"\")");
     }
@@ -256,7 +256,7 @@ public class SheetEditorTests : BunitTestContext
     static string? Formula(byte[] xlsx, int row, int column)
     {
         using var stream = new MemoryStream(xlsx);
-        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+        using var document = SpreadsheetDocument.Open(stream, false);
         return FormulaWorkbook.Read(document.WorkbookPart!, DateTime.Now).Cell(0, row, column)?.Formula;
     }
 
@@ -361,7 +361,7 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(string.Join('|', Tabs(cut))).IsEqualTo("March invoice");
         await Assert.That(cut.FindAll(".sheet-tab-rename")).IsEmpty();
         using var stream = new MemoryStream(changed!);
-        using var document = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+        using var document = SpreadsheetDocument.Open(stream, false);
         await Assert.That(document.WorkbookPart!.Workbook!.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().Single().Name!.Value).IsEqualTo("March invoice");
     }
 
