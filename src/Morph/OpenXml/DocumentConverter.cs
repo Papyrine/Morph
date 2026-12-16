@@ -67,9 +67,10 @@ public abstract class DocumentConverter
     /// <para>
     /// It costs a layout pass and nothing more: the answer comes off the <see cref="Fragmenter"/>'s
     /// placed items, so no page is ever drawn and no backend is involved — the same pagination every
-    /// rendered output goes through, so a bookmark's reported page is the page it renders on. A bookmark
-    /// that cannot be placed (one outside the body flow) is absent from the result rather than reported
-    /// at a guessed page.
+    /// rendered output goes through, so a bookmark's reported page is the page it renders on. Each page
+    /// is let go as the layout finishes it, and the layout stops once every bookmark has its page. A
+    /// bookmark that cannot be placed (one outside the body flow) is absent from the result rather
+    /// than reported at a guessed page.
     /// </para>
     /// </remarks>
     public static IReadOnlyDictionary<string, int> GetBookmarkPages(Stream docxStream, ImageExportOptions? options = null)
@@ -84,7 +85,8 @@ public abstract class DocumentConverter
         }
 
         DefaultFontSettings.MarkRenderOccurred();
-        var paragraphPages = ParagraphPages(document, options);
+        using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
+        var paragraphPages = ParagraphPages(document, Pages(document, options, fontResolver));
 
         // A bookmark knows the paragraph it sits in; layout knows where that paragraph landed.
         // Counting paragraphs instead does not agree: a table's cells hold paragraphs too, and a
@@ -208,8 +210,9 @@ public abstract class DocumentConverter
     /// Where a page ends is a product of pagination, so the text of a document can only be divided
     /// by page once it is laid out. This paginates it, as
     /// <see cref="GetBookmarkPages(Stream, ImageExportOptions?)"/> does and at the same cost: a
-    /// layout pass, with no page drawn and no backend involved. It is the pagination every rendered
-    /// output goes through, so the text of a page is the text drawn on it.
+    /// layout pass, with no page drawn and no backend involved, and each page let go once its text is
+    /// read. It is the pagination every rendered output goes through, so the text of a page is the
+    /// text drawn on it.
     /// <para>
     /// The text is that of the body, in document order, with a line (<c>\n</c>) for each paragraph
     /// and for each row of a table, whose cells are separated by tabs. A paragraph or a row that
@@ -225,48 +228,49 @@ public abstract class DocumentConverter
 
         DefaultFontSettings.MarkRenderOccurred();
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        return PageTextReader.Read(document, Layout(document, options, fontResolver));
+        return PageTextReader.Read(document, Pages(document, options, fontResolver));
     }
 
-    static LaidOutDocument Layout(ParsedDocument document, ImageExportOptions options, FontResolver<FontMetrics> fontResolver)
+    // The document's pages as the layout finishes them, each let go once it is handed on
+    // (Fragmenter.Pages), and laid out as every export lays them out: with the room the page's notes
+    // take kept off its body.
+    static IEnumerable<LaidOutPage> Pages(ParsedDocument document, ImageExportOptions options, FontResolver<FontMetrics> fontResolver)
     {
         var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
-        return new Fragmenter(measurer, document.Compatibility).Layout(
-            document.Elements,
-            document.PageSettings,
-            document.Header,
-            document.Footer,
-            document.FirstPageHeader,
-            document.FirstPageFooter,
-            document.EvenPageHeader,
-            document.EvenPageFooter,
-            bookmarks: document.Bookmarks);
+        return new Fragmenter(measurer, document.Compatibility).Pages(document);
     }
 
-    // The page each paragraph starts on, read straight off the laid-out tree: a placed line is
-    // anchored back to the paragraph it came from, and the page it sits on knows its own number. A
-    // paragraph split across a page boundary contributes lines to both, so the lowest page wins —
-    // a cross-reference points at where the paragraph begins. That minimum is also what keeps a
-    // w:tblHeader row honest: its cells are re-emitted on every continuation page carrying the same
-    // ParagraphElement instances, and a bookmark in one belongs to the page the header first drew on.
-    static Dictionary<ParagraphElement, int> ParagraphPages(ParsedDocument document, ImageExportOptions options)
+    // The page each paragraph holding a bookmark starts on, read straight off the laid-out pages: a
+    // placed line is anchored back to the paragraph it came from, and the page it sits on knows its
+    // own number. A paragraph split across a page boundary contributes lines to both, and the pages
+    // come in order, so the first page it is seen on wins — a cross-reference points at where the
+    // paragraph begins. That is also what keeps a w:tblHeader row honest: its cells are re-emitted on
+    // every continuation page carrying the same ParagraphElement instances, and a bookmark in one
+    // belongs to the page the header first drew on. Nothing after a page moves what is on it, so once
+    // every one of these paragraphs has its page, the layout stops.
+    internal static Dictionary<ParagraphElement, int> ParagraphPages(ParsedDocument document, IEnumerable<LaidOutPage> laidOut)
     {
-        using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var laidOut = Layout(document, options, fontResolver);
-
+        var bookmarked = document.Bookmarks
+            .Select(_ => _.Paragraph)
+            .OfType<ParagraphElement>()
+            .ToHashSet();
         var pages = new Dictionary<ParagraphElement, int>();
-        foreach (var page in laidOut.Pages)
+        foreach (var page in laidOut)
         {
             foreach (var line in Lines(page.Items))
             {
                 // A paragraph holding a page field is placed as the copy the layout rebuilt it as,
                 // and a bookmark knows the parsed one
                 var paragraph = line.Paragraph.Parsed;
-                if (!pages.TryGetValue(paragraph, out var existing) ||
-                    page.Number < existing)
+                if (bookmarked.Contains(paragraph))
                 {
-                    pages[paragraph] = page.Number;
+                    pages.TryAdd(paragraph, page.Number);
                 }
+            }
+
+            if (pages.Count == bookmarked.Count)
+            {
+                break;
             }
         }
 

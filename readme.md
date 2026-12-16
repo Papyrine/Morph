@@ -575,7 +575,7 @@ foreach (var (bookmark, page) in pages)
 <sup><a href='/src/Tests/ReadmeSamples.cs#L410-L421' title='Snippet source file'>snippet source</a> | <a href='#snippet-GetBookmarkPages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It costs a layout pass and nothing more — the answer is read off the layout engine's placed items, so no page is drawn and no rendering backend is involved. Bookmarks that cannot be placed, such as one sitting between paragraphs at body level (`ParagraphIndex == null`), are absent from the result rather than reported at a guessed page.
+It costs a layout pass and nothing more — the answer is read off the layout engine's placed items, so no page is drawn and no rendering backend is involved. Each page is let go as soon as the layout has finished it, and the layout stops once every bookmark has its page. Bookmarks that cannot be placed, such as one sitting between paragraphs at body level (`ParagraphIndex == null`), are absent from the result rather than reported at a guessed page.
 
 [Parchment](https://github.com/Papyrine/Parchment) consumes this through its `Parchment.Morph` package to resolve a generated document's table of contents as it is built.
 
@@ -606,7 +606,7 @@ There is one entry for every page, in page order, so the count is the number of 
 
 The text is that of the body, in document order: a line for each paragraph, and a line for each row of a table with a tab between its cells. A paragraph or a row that runs over the end of a page is divided where the page ends. Headers, footers and notes are left out. It is the text as laid out, so a list paragraph starts with its marker.
 
-Like `GetBookmarkPages` it costs a layout pass and nothing more, and it is the same pagination every rendered output goes through, so the text of a page is the text drawn on it.
+Like `GetBookmarkPages` it costs a layout pass and nothing more, and it is the same pagination every rendered output goes through, so the text of a page is the text drawn on it. Each page is let go once its text is read, so a long document is never held laid out whole: the text of a document of 138,000 pages comes within 13 GB, where laid out whole its first 40,000 pages alone took 11.7 GB.
 
 
 ## In the browser

@@ -7,15 +7,16 @@
 /// ends. The order it is read in comes from the document instead: a page's items are in paint
 /// order, with its header and footer bands and its floats among them, and text read in that order
 /// is not text in reading order. So the body is walked as it was parsed, and each paragraph gives
-/// each page the lines of it that landed there.
+/// each page the lines of it that landed there. Only the text of a page's lines is kept, so the
+/// pages can come one at a time, each let go once it is read.
 /// </remarks>
 static class PageTextReader
 {
-    public static IReadOnlyList<string> Read(ParsedDocument document, LaidOutDocument laidOut)
+    public static IReadOnlyList<string> Read(ParsedDocument document, IEnumerable<LaidOutPage> laidOut)
     {
         var pageCount = 0;
         var placed = new Dictionary<ParagraphElement, SortedDictionary<int, SortedDictionary<int, string>>>();
-        foreach (var page in laidOut.Pages)
+        foreach (var page in laidOut)
         {
             pageCount = Math.Max(pageCount, page.Number);
             foreach (var line in DocumentConverter.Lines(page.Items))
