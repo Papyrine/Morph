@@ -1655,6 +1655,8 @@ Vertical positioning of content within a cell: top, center, or bottom.
 
 > **Contributors**: Special handling for vertically merged cells — alignment calculated across the full merged span. A cell holding a nested table aligns it with the rest of its content (`Fragmenter.ShiftDown` moves the nested rows); before 2026-10-01 such a cell was always top-aligned (see Nested Tables). The alignment moves EVERYTHING the cell's flow placed, the frame of an inline text box included: until 2026-10-12 only lines and nested rows moved, and brochures/08's "Contoso Logo" stood 39pt below its frame in a bottom-aligned cell (`ShiftDown` is `ShiftItem`; `CellContentPlacementTests`).
 
+> **The last paragraph's space-after is content, even an empty paragraph's (2026-12-16, `CellTrailingAfterTests`).** `_probe_cellafter` (a 200pt row of 120pt cells, Arial 12 single lines, Word 16's XPS): bottom-aligned, text over an empty paragraph with 48pt after stood 61.85pt above text alone, a 13.8pt line and the 48pt, exactly as text over a paragraph of text with 48pt after did; text with 48pt after of its own stood 48.03pt up; centred, each half as far. Morph had left a trailing EMPTY paragraph's after out of the content it aligns, a rule carried over from the old renderer in 2026-08 and never probed, which set business-plans/12's table of contents (bottom-aligned, ending on an empty TOC 1 paragraph with 5pt after) 4.4pt low.
+
 
 ### 4.3 Layout & Sizing
 

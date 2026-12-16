@@ -5272,7 +5272,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var lines = new List<PlacedItem>();
             var cellY = contentTop;
             var lastCellAfter = 0f;
-            var lastCellVisibleAfter = 0f;
             var lastCellContextual = false;
             var lastCellIsParagraph = false;
             string? lastCellStyleId = null;
@@ -5416,7 +5415,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     lines.AddRange(nestedItems);
                     cellY += nestedHeight;
                     lastCellAfter = 0;
-                    lastCellVisibleAfter = 0;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
                     continue;
@@ -5455,7 +5453,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     cellY += (float) cellWordArt.HeightPoints;
                     lastCellAfter = (float) cellWordArt.SpacingAfterPoints;
-                    lastCellVisibleAfter = lastCellAfter;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
                     continue;
@@ -5564,7 +5561,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // leaves an over-long line at the left edge).
                 var wrapWidth = cell.Properties.SingleLine ? TableHeightCalculator.UnboundedWidth : contentWidth;
                 var paragraphLines = measurer.LayoutLineContents(paragraph, wrapWidth);
-                var isEmpty = paragraphLines is [{Width: <= 0} _];
                 var textLeft = contentLeft + (float) properties.LeftIndentPoints;
                 var availableWidth = contentWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
 
@@ -5705,11 +5701,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     FlushCellBorderRun();
                 }
 
-                // An empty paragraph's after-spacing still separates it from the NEXT paragraph
-                // (cover-letters/09's empty 42pt-after paragraph before the salutation), but a TRAILING
-                // empty's after does not count as content space for centre/bottom alignment.
                 lastCellAfter = (float) properties.SpacingAfterPoints;
-                lastCellVisibleAfter = isEmpty ? 0 : lastCellAfter;
                 lastCellContextual = properties.ContextualSpacing;
                 lastCellIsParagraph = true;
                 lastCellStyleId = ParagraphGap.StyleKey(properties);
@@ -5720,12 +5712,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             FlushCellBorderRun();
 
             // The trailing after-spacing counts as content space in full, as MeasureCellHeight sizes the
-            // row with it (labels/12's bottom-aligned label cells). A trailing EMPTY paragraph's after is
-            // excluded. A fragment that continues overleaf has no trailing paragraph yet, so it charges none.
+            // row with it (labels/12's bottom-aligned label cells), an empty paragraph's as well as any
+            // other's. Word-probed (_probe_cellafter, Word 16, 2026-12-16): in a 200pt bottom-aligned row,
+            // text over an empty paragraph with 48pt after stands 13.8 + 48pt above text alone, as text
+            // over a paragraph of text with 48pt after does, and half that in a centred row. Excluding an
+            // empty one's, as Morph did until then, set business-plans/12's table of contents, which ends
+            // on an empty TOC 1 paragraph, 4.4pt low. A fragment that continues overleaf has no trailing
+            // paragraph yet, so it charges none.
             if (continuation == null &&
                 !ParagraphGap.DropsCellEndAfter(row, cell))
             {
-                cellY += lastCellVisibleAfter;
+                cellY += lastCellAfter;
             }
 
             // The content reaches the foot of every floating table the text wraps round, whatever stands
