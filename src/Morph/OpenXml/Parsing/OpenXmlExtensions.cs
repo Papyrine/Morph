@@ -458,7 +458,7 @@ static class OpenXmlExtensions
     /// extent leaves a letter-size sidebar declared 100% of the page's height 50pt short of an A4
     /// page's foot (cover-letters/09, resumes/04), and menus/09's 93%-wide chalkboard 9pt narrow.
     /// Every reader of an anchor's size goes through its extent, and a group's children scale by it,
-    /// so the fold is made once, on the element, before the part is parsed. Given
+    /// so the fold is made once, on the element, before it is parsed. Given
     /// <paramref name="restore"/>, how to put each extent back is added to it.
     /// </summary>
     public static void FoldRelativeSizes(this OpenXmlElement root, PageSettings page, List<Action>? restore = null)

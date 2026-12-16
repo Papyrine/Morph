@@ -918,7 +918,7 @@ sealed partial class DocumentParser
     // an explicit "nothing" (null) that later sections inherit. Even parts are dropped when the document
     // does not set w:evenAndOddHeaders — Word ignores them then (_probe_sect_c). A part shared by
     // several sections is parsed once, so the engine's paragraph-keyed caches see one instance.
-    List<SectionBands> ExtractSectionBands(List<SectionProperties> sectionPropsList, MainDocumentPart mainPart, bool evenAndOddHeaders)
+    List<SectionBands> ExtractSectionBands(IReadOnlyList<SectionProperties> sectionPropsList, MainDocumentPart mainPart, bool evenAndOddHeaders)
     {
         var parsedParts = new Dictionary<string, HeaderFooterContent?>();
 

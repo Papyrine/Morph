@@ -7,6 +7,9 @@
 [SuppressMessage("Style", "IDE0306:Simplify collection initialization")]
 sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterPageSize = null, bool captureSources = false, CultureInfo? culture = null, Cancel cancel = default)
 {
+    /// <summary>How much of the body's XML an owned parse reads at a time (<see cref="BodyReader"/>).</summary>
+    public int BodyStretchBytes { get; init; } = BodyReader.StretchBytes;
+
     // Word's built-in defaults, supplied when a document declares no styles part or no
     // docDefaults at all: APTOS 12pt with w:spacing w:line="278" w:lineRule="auto" w:after="160".
     // The family follows the Word build (an October 2026 build gave Calibri); Word 16.0.20527 gives
@@ -370,13 +373,13 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     }
 
     /// <summary>
-    /// Parses a package no one else holds, which the parse may take apart: the body's elements are let
-    /// go as they are read (<see cref="ParseElements"/>), so the SDK's tree of the body and the parsed
-    /// document are never both held whole. Not when sources are captured, whose ordinals are counted
-    /// across the whole tree and keep it.
+    /// Parses a package no one else holds, whose main part's tree is not loaded: the body is read from
+    /// the part's XML a stretch at a time (<see cref="BodyReader"/>) and each of its elements let go once
+    /// read (<see cref="ParseElements"/>), so the SDK's tree of the whole body is never held. Not when
+    /// sources are captured, whose ordinals are counted across the whole tree.
     /// </summary>
     public ParsedDocument ParseOwned(WordprocessingDocument document) =>
-        ParseDocument(document, release: !captureSources);
+        ParseDocument(document, streamed: !captureSources);
 
     // Set while a borrowed package is parsed: how to undo each change parsing makes to its tree.
     List<Action>? restore;
@@ -393,7 +396,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         restore = [];
         try
         {
-            return ParseDocument(document, release: false);
+            return ParseDocument(document, streamed: false);
         }
         finally
         {
@@ -406,26 +409,42 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         }
     }
 
-    // The parse checks its cancellation before it starts, and then at each paragraph of the body scan,
-    // each element of the body and each row of a table: between them those take all but a second of
-    // the rest of a large document's parse. Loading the body's XML (mainPart.Document) is the SDK's,
-    // and nothing can stop it part way: the SDK reads the whole package as it opens it, so even a
-    // stream that checks as it is read has been read by then, and the load is 18 of the 47 seconds
-    // of large.docx's parse. A cancellation during it takes effect at the scan's first paragraph.
+    // The parse checks its cancellation before it starts, every 4096 paragraphs of the outline's pass
+    // over the part, and then at each element of the body, each paragraph in it and each row of a
+    // table. Loading a whole body's tree (mainPart.Document), as a borrowed package's is, is the SDK's,
+    // and nothing can stop it part way.
     //
-    // release: let the body's elements go as they are read (ParseOwned).
-    ParsedDocument ParseDocument(WordprocessingDocument doc, bool release)
+    // streamed: read the body from the part a stretch at a time, and let each of its elements go once
+    // read (ParseOwned).
+    ParsedDocument ParseDocument(WordprocessingDocument doc, bool streamed)
     {
         cancel.ThrowIfCancellationRequested();
         var mainPart = doc.MainDocumentPart
                        ?? throw new InvalidOperationException("Document has no main part");
 
-        var body = mainPart.Document?.Body
+        using var loader = streamed ? new PartLoader() : null;
+        var readOutline = loader == null ? null : BodyOutline.Read(mainPart, loader, cancel);
+        using var reader = loader == null ? null : new BodyReader(mainPart, loader, BodyStretchBytes);
+        BodyOutline outline;
+        Body body;
+        if (reader == null)
+        {
+            var document = mainPart.Document;
+            body = document?.Body
                    ?? throw new InvalidOperationException("Document has no body");
+            outline = BodyOutline.Of(document!, body);
+        }
+        else
+        {
+            body = reader.HasBody
+                ? reader.Body
+                : throw new InvalidOperationException("Document has no body");
+            outline = readOutline!;
+        }
 
-        var scan = new BodyScan(body, cancel);
+        var scan = new BodyScan(cancel);
         commentedRuns = scan.CommentedRuns;
-        lastRenderedPageBreakCount = scan.LastRenderedPageBreaks;
+        lastRenderedPageBreakCount = outline.LastRenderedPageBreaks;
         // Sources are counted across the body, the headers and footers, and the notes, the body first,
         // so that what an editor opens anywhere on a page can be found again in the markup.
         var stories = captureSources ? SourceRuns.Stories(doc) : [];
@@ -452,11 +471,11 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         documentHyphenation = ExtractHyphenationSettings(mainPart);
 
         // Extract document-level background color (w:background element)
-        documentBackgroundColor = ExtractDocumentBackgroundColor(mainPart.Document);
+        documentBackgroundColor = ExtractDocumentBackgroundColor(outline.Background);
         automaticRunColorHex = ComputeAutomaticRunColor(documentBackgroundColor);
 
         // The document grid, before anything resolves a spacing counted in lines.
-        documentGridPitchPoints = body.GetFirstChild<SectionProperties>() is { } bodySection ? GridLinePitchPoints(bodySection) : 0;
+        documentGridPitchPoints = outline.BodySection is { } bodySection ? GridLinePitchPoints(bodySection) : 0;
         adjustLineHeightInTable = mainPart.DocumentSettingsPart?.Settings?
             .GetFirstChild<Compatibility>()?.GetFirstChild<AdjustLineHeightInTable>() != null;
 
@@ -480,7 +499,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
         // SectionProperties (sectPr) describes the section it belongs to, and the section break is stored
         // on the last paragraph of the section. The next section's properties are stored in the next sectPr.
-        var sectionPropsList = scan.Sections;
+        var sectionPropsList = outline.Sections;
         stylesById = null;
         hyperlinkUrlsByRelId = null;
         imagePartBytes.Clear();
@@ -505,10 +524,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         // slightly off — acceptable: align-positioned art overwhelmingly sits in section 1
         // covers/headers, and multi-section documents rarely change the page box.
         anchorAlignmentPage = pageSettings;
-        if (scan.HasAnchors)
-        {
-            FoldRelativeSizes(body, pageSettings);
-        }
+        var firstSectionPage = pageSettings;
 
         styleRunProperties = ExtractStyleRunProperties(mainPart);
 
@@ -553,16 +569,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         }
 
         bookmarkParagraphs = null;
-        foreach (var (start, _) in scan.BookmarkStarts)
-        {
-            if (start.Ancestors<Paragraph>().FirstOrDefault() is { } bookmarked)
-            {
-                bookmarkParagraphs ??= [];
-                bookmarkParagraphs[bookmarked] = null;
-            }
-        }
-
-        var elements = ParseElements(body, mainPart, release);
+        var elements = ParseElements(body, mainPart, reader, outline, scan, firstSectionPage);
 
         // A page break that ends the document makes no page: Word keeps the final paragraph's mark on
         // the page before it. Word 16.0.20527's own page count over COM (2026-11-08, compatibility
@@ -957,9 +964,8 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         return (int) ((299 * ((rgb >> 16) & 0xFF) + 587 * ((rgb >> 8) & 0xFF) + 114 * (rgb & 0xFF)) / 1000);
     }
 
-    string? ExtractDocumentBackgroundColor(DocumentFormat.OpenXml.Wordprocessing.Document document)
+    string? ExtractDocumentBackgroundColor(DocumentBackground? background)
     {
-        var background = document.GetFirstChild<DocumentBackground>();
         if (background == null)
         {
             return null;

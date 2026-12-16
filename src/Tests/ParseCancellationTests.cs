@@ -1,8 +1,8 @@
 /// <summary>
-/// A Word document's parse checks its cancellation before it starts, and then at each paragraph of the
-/// body scan, each element of the body and each row of a table, so a long document stops part way
-/// through being read rather than once it has been. Each conversion that takes a cancellation hands it
-/// to the parse.
+/// A Word document's parse checks its cancellation before it starts, every 4096 paragraphs of its first
+/// pass over the body's XML (BodyOutline), and then at each element of the body, each paragraph in it and
+/// each row of a table, so a long document stops part way through being read rather than once it has been.
+/// Each conversion that takes a cancellation hands it to the parse.
 /// </summary>
 public class ParseCancellationTests
 {
@@ -143,8 +143,24 @@ public class ParseCancellationTests
         using var document = WordprocessingDocument.Open(stream, false);
         var body = document.MainDocumentPart!.Document!.Body!;
 
-        await Assert.That(() => new BodyScan(body, Cancelled()))
+        await Assert.That(() => new BodyScan(Cancelled()).Read(body.FirstChild!))
             .Throws<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task The_outline_checks_every_4096_paragraphs()
+    {
+        await Assert.That(() => ReadOutline(4095)).ThrowsNothing();
+        await Assert.That(() => ReadOutline(4096))
+            .Throws<OperationCanceledException>();
+
+        static void ReadOutline(int paragraphs)
+        {
+            using var stream = new MemoryStream(Package(TextParagraphs(paragraphs)));
+            using var document = WordprocessingDocument.Open(stream, false);
+            using var loader = new PartLoader();
+            BodyOutline.Read(document.MainDocumentPart!, loader, Cancelled());
+        }
     }
 
     [Test]

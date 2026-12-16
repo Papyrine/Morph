@@ -1,0 +1,98 @@
+using OoxmlDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
+
+/// <summary>
+/// Loads WordprocessingML into the SDK's tree as the SDK loads a package's main part, through the main part
+/// of a package of its own, in memory. The SDK reads a package's part as Transitional when the package is,
+/// as every package Morph reads is (StrictToTransitional comes first), but it reads XML given it any other
+/// way (an element's InnerXml or constructor, OpenXmlReader) as ISO Strict, translating it to Transitional:
+/// a Transitional <c>w:ind</c>'s <c>w:left</c> then reads as <c>w:start</c>, and <c>w:tblLook</c>'s
+/// <c>w:firstRow</c> is folded into its <c>w:val</c>. So a body read a stretch at a time
+/// (<see cref="BodyReader"/>) has each stretch loaded here, and reads as the whole part would have.
+/// </summary>
+sealed class PartLoader : IDisposable
+{
+    static readonly XmlWriterSettings writerSettings = new()
+    {
+        Encoding = new UTF8Encoding(false),
+        CloseOutput = false,
+        // Text keeps its line feeds as they are, and a carriage return or an attribute's line break is
+        // written as a character reference, so each reads back as it was.
+        NewLineHandling = NewLineHandling.Entitize
+    };
+
+    readonly MemoryStream packageStream = new();
+    readonly WordprocessingDocument package;
+    readonly MainDocumentPart part;
+    readonly MemoryStream xml = new();
+
+    public PartLoader()
+    {
+        package = WordprocessingDocument.Create(packageStream, WordprocessingDocumentType.Document, false);
+        part = package.AddMainDocumentPart();
+    }
+
+    /// <summary>The bytes of XML the current load has written so far.</summary>
+    public long Written => xml.Length;
+
+    /// <summary>
+    /// Loads a document whose element is <paramref name="root"/>, holding what <paramref name="write"/> writes.
+    /// The document's tree is the loader's until the next load.
+    /// </summary>
+    public OoxmlDocument Load(ElementStart root, Action<XmlWriter> write)
+    {
+        xml.SetLength(0);
+        using (var writer = XmlWriter.Create(xml, writerSettings))
+        {
+            root.Write(writer);
+            write(writer);
+            writer.WriteEndElement();
+        }
+
+        xml.Position = 0;
+        part.UnloadRootElement();
+        part.FeedData(xml);
+        return part.Document ?? throw new InvalidOperationException("The loaded part has no document.");
+    }
+
+    public void Dispose()
+    {
+        package.Dispose();
+        packageStream.Dispose();
+        xml.Dispose();
+    }
+}
+
+/// <summary>An element's start tag as it was read, to be written again.</summary>
+sealed class ElementStart
+{
+    readonly string prefix;
+    readonly string localName;
+    readonly string namespaceUri;
+    readonly List<(string Prefix, string LocalName, string Namespace, string Value)> attributes = [];
+
+    // reader: on the element. It is left there.
+    public ElementStart(XmlReader reader)
+    {
+        prefix = reader.Prefix;
+        localName = reader.LocalName;
+        namespaceUri = reader.NamespaceURI;
+        if (reader.MoveToFirstAttribute())
+        {
+            do
+            {
+                attributes.Add((reader.Prefix, reader.LocalName, reader.NamespaceURI, reader.Value));
+            } while (reader.MoveToNextAttribute());
+
+            reader.MoveToElement();
+        }
+    }
+
+    public void Write(XmlWriter writer)
+    {
+        writer.WriteStartElement(prefix, localName, namespaceUri);
+        foreach (var (attributePrefix, attributeName, attributeNamespace, value) in attributes)
+        {
+            writer.WriteAttributeString(attributePrefix, attributeName, attributeNamespace, value);
+        }
+    }
+}
