@@ -987,7 +987,7 @@ static class PdfPainter
         {
             if (BorderStroke.DiagonalThickness(edge) is > 0 and var thickness)
             {
-                PdfShapeDrawing.StrokeLine(surface, EdgeStroke(context, edge, thickness, BorderStroke.DashPattern(edge.Style, edge.WidthPoints), 1), x0, y0, x1, y1);
+                PdfShapeDrawing.StrokeLine(surface, EdgeStroke(context, edge, thickness, BorderStroke.DashPattern(edge.Style, thickness), 1), x0, y0, x1, y1);
             }
         }
     }
@@ -1004,7 +1004,7 @@ static class PdfPainter
                 continue;
             }
 
-            var stroke = EdgeStroke(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
+            var stroke = EdgeStroke(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Thickness), line.Shade);
             if (line.Horizontal)
             {
                 PdfShapeDrawing.StrokeLine(surface, stroke, line.From, line.At, line.To, line.At);
@@ -1075,7 +1075,6 @@ static class PdfPainter
         }
 
         var waves = BorderStroke.Waves(edge.Style);
-        var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
         foreach (var band in bands)
@@ -1093,14 +1092,29 @@ static class PdfPainter
                 continue;
             }
 
-            var stroke = EdgeStroke(context, edge, band.Thickness, dash, band.Shade);
-            if (horizontal)
+            // Solid corners, the pattern from the inner corner (SkiaPainter.StrokeEdge).
+            if (BorderStroke.DashPattern(edge.Style, band.Thickness) is { } dash)
             {
-                PdfShapeDrawing.StrokeLine(surface, stroke, start, line, end, line);
+                foreach (var span in BorderStroke.DashSpans(edge.Style, start, end, band.Thickness, horizontal, extendStart, extendEnd))
+                {
+                    Line(EdgeStroke(context, edge, band.Thickness, span.Solid ? null : dash, band.Shade), span.From, span.To);
+                }
+
+                continue;
             }
-            else
+
+            Line(EdgeStroke(context, edge, band.Thickness, null, band.Shade), start, end);
+
+            void Line(Stroke stroke, double lineStart, double lineEnd)
             {
-                PdfShapeDrawing.StrokeLine(surface, stroke, line, start, line, end);
+                if (horizontal)
+                {
+                    PdfShapeDrawing.StrokeLine(surface, stroke, lineStart, line, lineEnd, line);
+                }
+                else
+                {
+                    PdfShapeDrawing.StrokeLine(surface, stroke, line, lineStart, line, lineEnd);
+                }
             }
         }
     }

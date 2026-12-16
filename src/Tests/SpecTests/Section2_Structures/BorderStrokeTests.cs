@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 /// <summary>
 /// Covers <see cref="BorderStroke"/>, the shared recipe the three painters stroke a
 /// <c>w:pBdr</c>/<c>w:tcBorders</c> edge from. The paragraph-scope numbers are Word's own, read
@@ -455,19 +457,21 @@ public class BorderStrokeTests
     }
 
     [Test]
-    public async Task Dash_patterns_scale_with_the_declared_width()
+    public async Task Dash_patterns_scale_with_the_drawn_width()
     {
         // Word's dashes grow with the border: a 3pt dashed edge has visibly longer dashes than a
         // 0.5pt one, so the pattern is expressed in multiples of the width rather than absolutely.
-        var thin = BorderStroke.DashPattern(BorderLineStyle.Dashed, 1)!;
-        var thick = BorderStroke.DashPattern(BorderLineStyle.Dashed, 3)!;
+        // _probe_dashes' XPS gives the multiples, of the width the band is drawn at: dashed is 3 1
+        // at 6pt and at 1pt, which Word strokes 0.6pt thick.
+        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.Dashed, 6)).IsEquivalentTo([18f, 6f], CollectionOrdering.Matching);
+        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.Dashed, px)![1]).IsEqualTo(0.6f).Within(0.0001f);
 
-        await Assert.That(thin[0]).IsEqualTo(3).Within(0.0001f);
-        await Assert.That(thick[0]).IsEqualTo(9).Within(0.0001f);
+        // dashSmallGap's tile is 5 widths: a dash of 4 and a gap of 1.
+        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.DashSmallGap, 6)).IsEquivalentTo([24f, 6f], CollectionOrdering.Matching);
 
         // Dotted is on/off square; dotDotDash carries the two dots before its dash.
         await Assert.That(BorderStroke.DashPattern(BorderLineStyle.Dotted, 1)).IsEquivalentTo([1f, 1f]);
-        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.DotDotDash, 1)!.Length).IsEqualTo(6);
+        await Assert.That(BorderStroke.DashPattern(BorderLineStyle.DotDotDash, 1)).IsEquivalentTo([3f, 1f, 1f, 1f, 1f, 1f], CollectionOrdering.Matching);
         // Solid styles opt out entirely.
         await Assert.That(BorderStroke.DashPattern(BorderLineStyle.Single, 1)).IsNull();
         await Assert.That(BorderStroke.DashPattern(BorderLineStyle.Double, 1)).IsNull();

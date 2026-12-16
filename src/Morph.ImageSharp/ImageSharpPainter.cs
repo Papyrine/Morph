@@ -848,7 +848,7 @@ static class ImageSharpPainter
         {
             if (BorderStroke.DiagonalThickness(edge) is > 0 and var thickness)
             {
-                canvas.DrawLine(EdgePen(context, edge, thickness, BorderStroke.DashPattern(edge.Style, edge.WidthPoints), 1), new PointF(x0, y0), new PointF(x1, y1));
+                canvas.DrawLine(EdgePen(context, edge, thickness, BorderStroke.DashPattern(edge.Style, thickness), 1), new PointF(x0, y0), new PointF(x1, y1));
             }
         }
     }
@@ -867,7 +867,7 @@ static class ImageSharpPainter
                 continue;
             }
 
-            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
+            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Thickness), line.Shade);
             if (line.Horizontal)
             {
                 canvas.DrawLine(pen, new PointF(from, at), new PointF(to, at));
@@ -944,7 +944,6 @@ static class ImageSharpPainter
         }
 
         var waves = BorderStroke.Waves(edge.Style);
-        var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
         foreach (var band in bands)
@@ -962,14 +961,29 @@ static class ImageSharpPainter
                 continue;
             }
 
-            var pen = EdgePen(context, edge, band.Thickness, dash, band.Shade);
-            if (horizontal)
+            // See SkiaPainter.StrokeEdge — solid corners, the pattern from the inner corner.
+            if (BorderStroke.DashPattern(edge.Style, band.Thickness) is { } dash)
             {
-                canvas.DrawLine(pen, new PointF(start, line), new PointF(end, line));
+                foreach (var span in BorderStroke.DashSpans(edge.Style, start, end, P(context, band.Thickness), horizontal, extendStart, extendEnd))
+                {
+                    Line(EdgePen(context, edge, band.Thickness, span.Solid ? null : dash, band.Shade), (float) span.From, (float) span.To);
+                }
+
+                continue;
             }
-            else
+
+            Line(EdgePen(context, edge, band.Thickness, null, band.Shade), start, end);
+
+            void Line(Pen pen, float lineStart, float lineEnd)
             {
-                canvas.DrawLine(pen, new PointF(line, start), new PointF(line, end));
+                if (horizontal)
+                {
+                    canvas.DrawLine(pen, new PointF(lineStart, line), new PointF(lineEnd, line));
+                }
+                else
+                {
+                    canvas.DrawLine(pen, new PointF(line, lineStart), new PointF(line, lineEnd));
+                }
             }
         }
     }

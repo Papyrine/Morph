@@ -1086,7 +1086,7 @@ static class SvgPainter
         {
             if (BorderStroke.DiagonalThickness(edge) is > 0 and var thickness)
             {
-                Stroke(x0, y0, x1, y1, Shaded(ImageSharpRenderContext.ParseColor(edge.ColorHex), 1), thickness, BorderStroke.DashPattern(edge.Style, edge.WidthPoints));
+                Stroke(x0, y0, x1, y1, Shaded(ImageSharpRenderContext.ParseColor(edge.ColorHex), 1), thickness, BorderStroke.DashPattern(edge.Style, thickness));
             }
         }
 
@@ -1102,7 +1102,7 @@ static class SvgPainter
                 }
 
                 var color = Shaded(ImageSharpRenderContext.ParseColor(line.Edge.ColorHex), line.Shade);
-                var dash = BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints);
+                var dash = BorderStroke.DashPattern(line.Edge.Style, line.Thickness);
                 if (line.Horizontal)
                 {
                     Stroke(line.From, line.At, line.To, line.At, color, line.Thickness, dash);
@@ -1137,7 +1137,6 @@ static class SvgPainter
             }
 
             var waves = BorderStroke.Waves(edge.Style);
-            var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
             var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
             var shift = BorderStroke.OutwardShift(bands, scope);
             var baseColor = ImageSharpRenderContext.ParseColor(edge.ColorHex);
@@ -1157,13 +1156,30 @@ static class SvgPainter
                 }
 
                 var color = Shaded(baseColor, band.Shade);
-                if (horizontal)
+
+                // Solid corners, the pattern from the inner corner (SkiaPainter.StrokeEdge).
+                if (BorderStroke.DashPattern(edge.Style, band.Thickness) is { } dash)
                 {
-                    Stroke(start, line, end, line, color, band.Thickness, dash);
+                    foreach (var span in BorderStroke.DashSpans(edge.Style, start, end, band.Thickness, horizontal, extendStart, extendEnd))
+                    {
+                        Line(span.From, span.To, span.Solid ? null : dash);
+                    }
+
+                    continue;
                 }
-                else
+
+                Line(start, end, null);
+
+                void Line(double lineStart, double lineEnd, float[]? pattern)
                 {
-                    Stroke(line, start, line, end, color, band.Thickness, dash);
+                    if (horizontal)
+                    {
+                        Stroke(lineStart, line, lineEnd, line, color, band.Thickness, pattern);
+                    }
+                    else
+                    {
+                        Stroke(line, lineStart, line, lineEnd, color, band.Thickness, pattern);
+                    }
                 }
             }
         }

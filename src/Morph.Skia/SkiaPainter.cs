@@ -1033,7 +1033,7 @@ static class SkiaPainter
         {
             if (BorderStroke.DiagonalThickness(edge) is > 0 and var thickness)
             {
-                canvas.DrawLine(x0, y0, x1, y1, EdgePen(context, edge, thickness, BorderStroke.DashPattern(edge.Style, edge.WidthPoints), 1));
+                canvas.DrawLine(x0, y0, x1, y1, EdgePen(context, edge, thickness, BorderStroke.DashPattern(edge.Style, thickness), 1));
             }
         }
     }
@@ -1054,7 +1054,7 @@ static class SkiaPainter
                 continue;
             }
 
-            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
+            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Thickness), line.Shade);
             if (line.Horizontal)
             {
                 canvas.DrawLine(from, at, to, at, pen);
@@ -1146,7 +1146,6 @@ static class SkiaPainter
         }
 
         var waves = BorderStroke.Waves(edge.Style);
-        var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
         foreach (var band in bands)
@@ -1165,14 +1164,30 @@ static class SkiaPainter
                 continue;
             }
 
-            var pen = EdgePen(context, edge, band.Thickness, dash, band.Shade);
-            if (horizontal)
+            // A dashed band's corners are solid and its pattern starts at the inner corner
+            // (BorderStroke.DashSpans, _probe_dashes).
+            if (BorderStroke.DashPattern(edge.Style, band.Thickness) is { } dash)
             {
-                canvas.DrawLine(start, line, end, line, pen);
+                foreach (var span in BorderStroke.DashSpans(edge.Style, start, end, P(context, band.Thickness), horizontal, extendStart, extendEnd))
+                {
+                    Line(EdgePen(context, edge, band.Thickness, span.Solid ? null : dash, band.Shade), (float) span.From, (float) span.To);
+                }
+
+                continue;
             }
-            else
+
+            Line(EdgePen(context, edge, band.Thickness, null, band.Shade), start, end);
+
+            void Line(SKPaint pen, float lineStart, float lineEnd)
             {
-                canvas.DrawLine(line, start, line, end, pen);
+                if (horizontal)
+                {
+                    canvas.DrawLine(lineStart, line, lineEnd, line, pen);
+                }
+                else
+                {
+                    canvas.DrawLine(line, lineStart, line, lineEnd, pen);
+                }
             }
         }
     }

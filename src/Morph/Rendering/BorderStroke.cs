@@ -11,8 +11,11 @@
 /// come back relative to the edge's box line, innermost band first, so a plain <c>single</c> draws
 /// one band at offset 0.</para>
 ///
-/// <para><b>Dashes.</b> Patterns are multiples of the declared width, which is how Word scales
-/// them: a 3pt dashed border has visibly longer dashes than a 0.5pt one.</para>
+/// <para><b>Dashes.</b> Patterns are multiples of the width a band is DRAWN at, which is how Word
+/// scales them: a 3pt dashed border has visibly longer dashes than a 0.5pt one, and a 1pt one,
+/// drawn as one 0.6pt pixel, has the dashes of 0.6pt. Word strokes each edge between its inner
+/// corners with the pattern starting at the first of them, and draws the corners solid — see
+/// <see cref="DashSpans"/>.</para>
 ///
 /// <para><b>Bevels.</b> <c>threeDEngrave</c> and <c>threeDEmboss</c> are NOT a line/gap layout —
 /// Word draws one contiguous block of three shades (a paragraph's exact rectangles are in
@@ -449,26 +452,94 @@ static class BorderStroke
 
     /// <summary>
     /// The dash pattern for this style as alternating on/off lengths in points, or null for a
-    /// solid stroke.
+    /// solid stroke. <paramref name="thickness"/> is the width the band is drawn at (a
+    /// <see cref="Band"/>'s, a <see cref="EdgeLine"/>'s), not the declared <c>w:sz</c>: Word's
+    /// XPS strokes these with a <c>StrokeDashArray</c>, which counts in the stroke's own thickness,
+    /// and a 1pt border is stroked 0.6pt thick (<c>_probe_dashes</c>, 2026-12-16: five styles as
+    /// paragraph boxes at sz 8 and 48). <c>dotted</c> is 1 1, <c>dashed</c> 3 1, <c>dotDash</c>
+    /// 3 1 1 1 and <c>dotDotDash</c> 3 1 1 1 1 1 at both. <c>dashSmallGap</c> is a tile, not a
+    /// stroke: 5 widths long, a dash of 4 and a gap of 1 (<see cref="DashSpans"/> has its phase).
     /// </summary>
-    internal static float[]? DashPattern(BorderLineStyle style, double totalWidth)
+    internal static float[]? DashPattern(BorderLineStyle style, double thickness)
     {
-        if (totalWidth <= 0)
+        if (thickness <= 0)
         {
             return null;
         }
 
-        var w = (float) totalWidth;
+        var w = (float) thickness;
         return style switch
         {
             BorderLineStyle.Dotted => [w, w],
-            BorderLineStyle.Dashed => [w * 3, w * 2],
-            BorderLineStyle.DashSmallGap => [w * 3, w],
+            BorderLineStyle.Dashed => [w * 3, w],
+            BorderLineStyle.DashSmallGap => [w * 4, w],
             BorderLineStyle.DashDotStroked => dashDotStrokedPattern,
             BorderLineStyle.DotDash => [w * 3, w, w, w],
             BorderLineStyle.DotDotDash => [w * 3, w, w, w, w, w],
             _ => null
         };
+    }
+
+    /// <summary>
+    /// One stretch of a dashed band, in the painter's own units: drawn solid, or stroked with the
+    /// style's <see cref="DashPattern"/> starting afresh at <paramref name="From"/>.
+    /// </summary>
+    internal readonly record struct DashSpan(double From, double To, bool Solid);
+
+    /// <summary>
+    /// Where a dashed band of a box edge is drawn solid and where its pattern runs.
+    /// <paramref name="start"/> and <paramref name="end"/> are the band's span as the painter
+    /// strokes it, already grown over a corner where the perpendicular edge draws too
+    /// (<paramref name="cornerAtStart"/>, <paramref name="cornerAtEnd"/>), and
+    /// <paramref name="thickness"/> is the band's, in the same units.
+    ///
+    /// <para>Word's XPS (<c>_probe_dashes</c>) draws each corner as its own solid square, a width
+    /// on a side, and strokes each edge between the inner corners with the pattern starting at the
+    /// left or top one, unshifted, and cut off wherever it ends at the other. A dot or a dash
+    /// therefore always opens an edge, right beside the corner. Morph had started the pattern at
+    /// the outer corner, so at 3pt every dotted edge sat half a period off Word's. The horizontals
+    /// draw the corners here and the verticals run between them, as Word's do.</para>
+    ///
+    /// <para><c>dashSmallGap</c> is tiled from the inner corner, and on the horizontals its tile
+    /// is a dash of 2, the gap and a dash of 2 (<c>##.##</c> at 1pt, 18/10/22 pixels at 6pt), so
+    /// the first dash is half of one. Its verticals' phase did not follow that rule in the probe
+    /// (<c>###.#</c> at 1pt, a 41-pixel run opening with 2 of dash at 6pt), and they are drawn as the
+    /// horizontals are. <c>dashDotStroked</c>, a tile of its own (<c>_probe_bdrwave</c>), keeps one
+    /// stretch across the whole span.</para>
+    /// </summary>
+    internal static List<DashSpan> DashSpans(BorderLineStyle style, double start, double end, double thickness, bool horizontal, bool cornerAtStart, bool cornerAtEnd)
+    {
+        if (style == BorderLineStyle.DashDotStroked)
+        {
+            return [new(start, end, false)];
+        }
+
+        var spans = new List<DashSpan>(4);
+        var from = cornerAtStart ? start + thickness : start;
+        var to = cornerAtEnd ? end - thickness : end;
+        if (horizontal && cornerAtStart)
+        {
+            spans.Add(new(start, Math.Min(from, end), true));
+        }
+
+        if (horizontal && cornerAtEnd)
+        {
+            spans.Add(new(Math.Max(to, start), end, true));
+        }
+
+        if (style == BorderLineStyle.DashSmallGap && to > from)
+        {
+            var lead = Math.Min(from + thickness * 2, to);
+            spans.Add(new(from, lead, true));
+            from = lead + thickness;
+        }
+
+        if (to > from)
+        {
+            spans.Add(new(from, to, false));
+        }
+
+        return spans;
     }
 
     /// <summary>
