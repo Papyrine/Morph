@@ -233,11 +233,12 @@ public abstract class DocumentConverter
 
     // The document's pages as the layout finishes them, each let go once it is handed on
     // (Fragmenter.Pages), and laid out as every export lays them out: with the room the page's notes
-    // take kept off its body.
-    static IEnumerable<LaidOutPage> Pages(ParsedDocument document, ImageExportOptions options, FontResolver<FontMetrics> fontResolver)
+    // take kept off its body. Only the bodies are read, so a header or footer that reads the page count
+    // does not hold the pages back.
+    internal static IEnumerable<LaidOutPage> Pages(ParsedDocument document, ImageExportOptions options, FontResolver<FontMetrics> fontResolver, Action<int>? onPage = null)
     {
         var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
-        return new Fragmenter(measurer, document.Compatibility).Pages(document);
+        return new Fragmenter(measurer, document.Compatibility).Pages(document, onPage, bands: false);
     }
 
     // The page each paragraph holding a bookmark starts on, read straight off the laid-out pages: a
