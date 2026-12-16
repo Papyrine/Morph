@@ -1566,10 +1566,16 @@ pages reads the count, and holding every page cost large.docx (138,275 pages) 24
 
 - **When a page is final.** Every change the flow makes is to the page in progress, except a sheet's
   drawings (`PlaceSheetUnderFloatsSteps`), which reach back only to the pages of their own sheet. So at
-  the end of each top-level element, every page finished by then is final. `Flow.OnPageReady` is told
-  each one there (`ReleaseFinishedPages`). The flow then empties its body and drops its body floats,
+  the end of each top-level element, every page finished by then is final. So is every page a table
+  has finished once its next row has started: a row is placed, split or moved on the page in progress,
+  and a break before it finishes the page above (`BreakTable`, which cuts a sheet's merges at its foot
+  first). A sheet's drawings are hung on each page at the step after the break that finished it, before
+  that page goes. `Flow.OnPageReady` is told each final page there (`ReleaseFinishedPages`): after each
+  element and at each step of a table. The flow then empties its body and drops its body floats,
   moving `floatRunStart` back by the floats it dropped ahead of it. Pages still in progress when the flow
-  ends come in its document, as before.
+  ends come in its document, as before. A sheet of 100,000 rows (3,226 pages) held 300 MB laid out
+  until the sheet's end, the measured rows of its cells among it; let go a page at a time, the layout
+  adds about 20 MB to what the parsed workbook holds.
 - **Numbering.** A page handed on is numbered as `PageNumbers` would number it, counting on from the page
   before (`DisplayedNumber`, which `PageNumbers` shares). Its fields are read without the total or the
   section's pages. `Fragmenter.PagesStream` allows this only when nothing reads those: no page field in
@@ -1578,7 +1584,9 @@ pages reads the count, and holding every page cost large.docx (138,275 pages) 24
   number). Otherwise `Pages` lays the document out whole and yields its pages at the end.
 - **The measurer.** Its wrap cache would otherwise hold every paragraph of the document by the end.
   `Pages` has it `Forget` once each batch of pages has gone. A wrap is a function of the paragraph and
-  the width alone, so a paragraph measured again comes out the same.
+  the width alone, so a paragraph measured again comes out the same. A table measures every row before
+  it places one (`TableGeometrySteps`), so the cells of the rows after a page goes are measured again
+  as they are placed: on the sheet of 100,000 rows that is 0.3 s on a layout of 5.4 s.
 - **Painting.** `StreamedPages` paints the pages as they come. It applies comments per page
   (`CommentMarkup.ForPages`) and the options' range, at the `Dpi` asked for, in contexts made for the
   document's first section. That is what painting the whole layout does whenever no section grows to its
@@ -1587,8 +1595,9 @@ pages reads the count, and holding every page cost large.docx (138,275 pages) 24
   otherwise. In parallel, `ParallelPages.PaintStream` takes eight pages per worker, paints them, hands
   them over in order, then takes the next batch. Its render contexts are pooled across batches.
 
-`StreamedPagesTests` holds the pages to `Layout`'s for every Word scenario and for section restarts and
-fillers. It checks that a page is let go once handed on, and that the measurer forgets. It also checks
+`StreamedPagesTests` holds the pages to `Layout`'s for every Word and Excel scenario, for section
+restarts and fillers, and for a long table, sheet and sheet under drawings, whose pages come as their
+rows finish them. It checks that a page is let go once handed on, and that the measurer forgets. It also checks
 that the images are byte for byte those of `RenderLaidOut`, on both backends, serial and parallel, with a
 range and with comments.
 

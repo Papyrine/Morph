@@ -2,7 +2,8 @@ using System.Runtime.CompilerServices;
 
 /// <summary>
 /// <see cref="Fragmenter.Pages"/> hands each page on once nothing can change it, at the end of the
-/// element it ends in, and lets it go, so an image or PDF export paints a long document without holding
+/// element it ends in or, in a table, once the next row has started, and lets it go, so an image or PDF
+/// export paints a long document without holding
 /// it laid out whole (<see cref="StreamedPages"/>). The pages are those <see cref="Fragmenter.Layout"/>
 /// lays out, and the images and PDF those painted from the whole layout. A document whose pages read what only
 /// the whole flow knows (the page total, a body page field, chapter numbers) has them all come at the
@@ -78,7 +79,7 @@ public class StreamedPagesTests
             PageField = kind
         };
 
-    // What a page is: its number, size, and each item's kind, place and text
+    // What a page is: its number, size, and each item's kind, place and text, and what a clip group holds
     static List<string> Signature(LaidOutPage page) =>
     [
         $"page {page.Number} {page.Settings.WidthPoints}x{page.Settings.HeightPoints}",
@@ -91,6 +92,10 @@ public class StreamedPagesTests
         if (item is PlacedLine line)
         {
             text = string.Concat(line.Runs.Select(_ => _.Text));
+        }
+        else if (item is PlacedClipGroup group)
+        {
+            text = $"[{string.Join("; ", group.Items.Select(Signature))}]";
         }
 
         return $"{item.GetType().Name} {item.X} {item.Y} {item.Width} {item.Height} {text}";
@@ -276,6 +281,127 @@ public class StreamedPagesTests
 
         await AssertSamePages(streamed.Pages, whole);
         await Assert.That(whole.SelectMany(_ => _.Items).OfType<PlacedClipGroup>().Count()).IsGreaterThan(0);
+    }
+
+    // The page a sheet ends on gets its drawings once the sheet is placed, as no row after it finishes
+    // that page: a sheet of one page has every drawing there.
+    [Test]
+    public async Task A_sheets_last_page_has_its_drawings()
+    {
+        var sheet = new TableElement
+        {
+            Properties = new()
+            {
+                IsSheetGrid = true
+            },
+            Rows = [.. Enumerable.Range(0, 5).Select(_ => Row(false, $"A{_}", $"B{_}"))]
+        };
+        var document = Paragraphs(
+            body:
+            [
+                .. new[] { "FF0000", "00FF00" }.Select(_ => new FloatingShapeElement
+                {
+                    WidthPoints = 20,
+                    HeightPoints = 20,
+                    FillColorHex = _
+                }),
+                sheet
+            ]);
+
+        var whole = Layout(document).Pages;
+        var streamed = Come(document);
+
+        await AssertSamePages(streamed.Pages, whole);
+        await Assert.That(whole.Count).IsEqualTo(1);
+        await Assert.That(whole[0].Items.OfType<PlacedClipGroup>().Count()).IsEqualTo(2);
+    }
+
+    // A table's rows are placed one by one, and nothing reaches back to a page a row has left, so a
+    // long table's pages come as its rows finish them rather than at its end: a sheet, and the drawings
+    // that stand over its rows, with them. A drawing over a page's foot is on both pages, in two pieces.
+    [Test]
+    [Arguments("table")]
+    [Arguments("sheet")]
+    [Arguments("sheet under drawings")]
+    public async Task A_long_tables_pages_come_as_its_rows_finish_them(string table)
+    {
+        static FloatingShapeElement Shape(string color, double y) =>
+            new()
+            {
+                WidthPoints = 80,
+                HeightPoints = 120,
+                VerticalPositionPoints = y,
+                FillColorHex = color
+            };
+
+        var rows = new TableElement
+        {
+            Properties = new()
+            {
+                IsSheetGrid = table != "table"
+            },
+            Rows = [.. Enumerable.Range(0, 400).Select(_ => Row(false, $"A{_}", $"B{_}"))]
+        };
+        List<DocumentElement> body = [Para(TextRun("Before")), rows, Para(TextRun("After"))];
+        if (table == "sheet under drawings")
+        {
+            // Every 500 points down the sheet, so some stand over a page's foot
+            body.InsertRange(1, Enumerable.Range(0, 12).Select(_ => Shape(_ % 2 == 0 ? "FF0000" : "00FF00", _ * 500)));
+        }
+
+        var document = Paragraphs(body: body);
+
+        var streamed = Come(document);
+        var whole = Layout(document).Pages;
+
+        await AssertSamePages(streamed.Pages, whole);
+        await Assert.That(whole.Count).IsGreaterThan(8);
+
+        // Each page but the last comes once the row after it has started the page that follows
+        await Assert.That(streamed.BeforeTheEnd).IsEqualTo(whole.Count - 1);
+        await Assert.That(string.Join(' ', streamed.FinishedWhenCome.Take(whole.Count - 1)))
+            .IsEqualTo(string.Join(' ', Enumerable.Range(1, whole.Count - 1)));
+
+        if (table == "sheet under drawings")
+        {
+            var pieces = whole.Select(_ => _.Items.OfType<PlacedClipGroup>().Count()).ToList();
+            await Assert.That(pieces.Sum()).IsGreaterThan(12);
+        }
+    }
+
+    // A workbook's pages, its sheets' drawings among them, come as the whole flow lays them out
+    [Test]
+    public async Task Every_workbooks_pages_are_those_of_the_whole_flow()
+    {
+        var differences = new List<string>();
+        var drawn = 0;
+        foreach (var directory in ScenarioInputs.Directories(ScenarioFormat.Excel))
+        {
+            var document = new ExcelDocument(ScenarioInputs.InputFile(directory), fontDirectory: fonts).Document;
+            var whole = Layout(document).Pages;
+            var streamed = Come(document);
+            if (whole.Any(_ => _.Items.OfType<PlacedClipGroup>().Any()))
+            {
+                drawn++;
+            }
+
+            if (streamed.Pages.Count != whole.Count)
+            {
+                differences.Add($"{ScenarioInputs.ScenarioName(directory)}: {streamed.Pages.Count} pages, not {whole.Count}");
+                continue;
+            }
+
+            for (var page = 0; page < whole.Count; page++)
+            {
+                if (!Signature(streamed.Pages[page]).SequenceEqual(Signature(whole[page])))
+                {
+                    differences.Add($"{ScenarioInputs.ScenarioName(directory)} page {page + 1}");
+                }
+            }
+        }
+
+        await Assert.That(differences).IsEmpty();
+        await Assert.That(drawn).IsGreaterThan(5);
     }
 
     // What only the whole flow knows has every page wait for it

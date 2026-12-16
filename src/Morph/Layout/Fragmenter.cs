@@ -113,8 +113,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     /// <summary>
     /// The document's pages, each handed on as soon as nothing can change it any more, for an export
     /// that draws a page and lets it go: a long document is then never held laid out whole. A page is
-    /// final once the flow has finished it and the element it ended in, as nothing reaches back further
-    /// than an element's own pages (Flow.PlaceSheetUnderFloatsSteps). Where a page cannot be final
+    /// final once the flow has finished it and moved on: past the element it ended in, or for a table,
+    /// to the next row, as nothing reaches back further than an element's own pages and no row to a page
+    /// before its own (Flow.PlaceSheetUnderFloatsSteps hangs a sheet's drawings on each page as the
+    /// grid finishes it). A long table, a sheet's grid among them, is so let go of a page at a time.
+    /// Where a page cannot be final
     /// until every page is (<see cref="PagesStream"/>), they all come once the flow ends, as
     /// <see cref="Layout"/> lays them out. Either way they are the same pages.
     ///
@@ -446,7 +449,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         public int? LastPage { get; init; }
 
         // Handed each page as soon as nothing can change it any more (Fragmenter.Pages): at the end of
-        // each element, every page finished by then, which the flow then lets go of. Its page fields
+        // each element and of each table row, every page finished by then, which the flow then lets go
+        // of. Its page fields
         // are read without the page total or the section's pages, as the caller sets this only for a
         // document where nothing reads them (Fragmenter.PagesStream). The pages unfinished when the
         // flow ends come in its document, as they all do without it.
@@ -1679,9 +1683,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         PlaceFloatingTable(table);
                         break;
 
+                    // A table's pages are let go as its rows leave them, not at its end: no row reaches
+                    // back to a page a break has finished, and a sheet's drawings are hung on each page
+                    // as the grid finishes it.
                     case TableElement {Properties.IsSheetGrid: true} sheet when bodyFloats.Count > floatRunStart:
                         foreach (var _ in PlaceSheetUnderFloatsSteps(sheet, KeepAfter(elements, index)))
                         {
+                            ReleaseFinishedPages();
                             yield return null;
                         }
 
@@ -1690,6 +1698,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     case TableElement table:
                         foreach (var _ in PlaceTableSteps(table, KeepAfter(elements, index)))
                         {
+                            ReleaseFinishedPages();
                             yield return null;
                         }
 
@@ -2281,9 +2290,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // Hands the pages finished since the last call to OnPageReady, numbered as PageNumbers numbers
-        // them, and lets go of what the flow kept of each: its items and its floats. Nothing places
-        // anything on a page once the element it ended in is done: what reaches back, a sheet's
-        // drawings (PlaceSheetUnderFloatsSteps), reaches only the pages of its own element.
+        // them, and lets go of what the flow kept of each: its items and its floats. Called after each
+        // element, and in a table before each row: nothing places anything on a page once the element
+        // it ended in is done, and in a table nothing once the next row has started; what reaches back,
+        // a sheet's drawings (PlaceSheetUnderFloatsSteps), is hung on a page before the step that lets
+        // it go.
         void ReleaseFinishedPages()
         {
             if (OnPageReady is not { } ready ||
@@ -2813,70 +2824,88 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // floats are taken back, the grid is placed, and each page gets the floats shifted to where its rows
         // put them, clipped to those rows (PlacedClipGroup). Repeated print-title rows are not part of the
         // band: the sheet carries on under them.
+        //
+        // A page gets its floats as soon as the grid has finished it, at the step after the break that
+        // finished it, so it can be let go then (ReleaseFinishedPages) rather than at the sheet's end; the
+        // page the grid ends on gets them once it is placed.
         IEnumerable<int> PlaceSheetUnderFloatsSteps(TableElement sheet, float keepAfter)
         {
             var floats = bodyFloats.GetRange(floatRunStart, bodyFloats.Count - floatRunStart);
             bodyFloats.RemoveRange(floatRunStart, floats.Count);
-            var firstPage = floats[0].Page;
+            var nextPage = floats[0].Page;
             var origin = y;
+
+            // How much of the sheet the pages before the next have shown.
+            var shown = 0f;
             foreach (var row in PlaceTableSteps(sheet, keepAfter))
             {
+                for (; nextPage < bodies.Count; nextPage++)
+                {
+                    shown = HangSheetFloats(sheet, floats, nextPage, bodies[nextPage].Items, origin, shown);
+                }
+
                 yield return row;
             }
 
-            // How much of the sheet the pages before this one have shown.
-            var shown = 0f;
-            for (var pageIndex = firstPage; pageIndex <= bodies.Count; pageIndex++)
+            for (; nextPage < bodies.Count; nextPage++)
             {
-                var pageItems = pageIndex < bodies.Count ? bodies[pageIndex].Items : items;
-                var top = float.MaxValue;
-                var bottom = float.MinValue;
-                var left = float.MaxValue;
-                var right = float.MinValue;
-                foreach (var item in pageItems)
-                {
-                    if (item is PlacedTableRow {IsRepeatedHeader: false} row &&
-                        ReferenceEquals(row.Table, sheet))
-                    {
-                        top = Math.Min(top, row.Y);
-                        bottom = Math.Max(bottom, row.Y + row.Height);
-                        left = Math.Min(left, row.X);
-                        right = Math.Max(right, row.X + row.Width);
-                    }
-                }
+                shown = HangSheetFloats(sheet, floats, nextPage, bodies[nextPage].Items, origin, shown);
+            }
 
-                if (bottom <= top)
+            HangSheetFloats(sheet, floats, bodies.Count, items, origin, shown);
+            floatRunStart = bodyFloats.Count;
+        }
+
+        // One page's pieces of a sheet's drawings: each float the page's rows stand under, shifted to
+        // where they put it and clipped to them. Returns how much of the sheet the pages up to this one
+        // have shown.
+        float HangSheetFloats(TableElement sheet, List<(int Page, PlacedItem Item, bool Behind, int Order)> floats, int pageIndex, IReadOnlyList<PlacedItem> pageItems, float origin, float shown)
+        {
+            var top = float.MaxValue;
+            var bottom = float.MinValue;
+            var left = float.MaxValue;
+            var right = float.MinValue;
+            foreach (var item in pageItems)
+            {
+                if (item is PlacedTableRow {IsRepeatedHeader: false} row &&
+                    ReferenceEquals(row.Table, sheet))
+                {
+                    top = Math.Min(top, row.Y);
+                    bottom = Math.Max(bottom, row.Y + row.Height);
+                    left = Math.Min(left, row.X);
+                    right = Math.Max(right, row.X + row.Width);
+                }
+            }
+
+            if (bottom <= top)
+            {
+                return shown;
+            }
+
+            var bandTop = origin + shown;
+            var bandBottom = bandTop + (bottom - top);
+            var shift = top - bandTop;
+            foreach (var (_, item, behind, order) in floats)
+            {
+                // A turned picture reaches outside its own box, by half its longer side at most.
+                var reach = item is PlacedImage {RotationDegrees: not 0} ? Math.Max(item.Width, item.Height) / 2 : 0;
+                if (item.Y + item.Height + reach < bandTop || item.Y - reach > bandBottom)
                 {
                     continue;
                 }
 
-                var bandTop = origin + shown;
-                var bandBottom = bandTop + (bottom - top);
-                var shift = top - bandTop;
-                foreach (var (_, item, behind, order) in floats)
+                // Clipped to the print area's columns as well as the page's rows: to-do-list's
+                // chart and progress bar run past column M, its last, and Excel cuts them there
+                if (item.X + item.Width + reach < left || item.X - reach > right)
                 {
-                    // A turned picture reaches outside its own box, by half its longer side at most.
-                    var reach = item is PlacedImage {RotationDegrees: not 0} ? Math.Max(item.Width, item.Height) / 2 : 0;
-                    if (item.Y + item.Height + reach < bandTop || item.Y - reach > bandBottom)
-                    {
-                        continue;
-                    }
-
-                    // Clipped to the print area's columns as well as the page's rows: to-do-list's
-                    // chart and progress bar run past column M, its last, and Excel cuts them there
-                    if (item.X + item.Width + reach < left || item.X - reach > right)
-                    {
-                        continue;
-                    }
-
-                    var moved = shift == 0 ? item : ShiftItem(item, shift);
-                    bodyFloats.Add((pageIndex, new PlacedClipGroup(left, top, right - left, bottom - top, [moved]), behind, order));
+                    continue;
                 }
 
-                shown += bottom - top;
+                var moved = shift == 0 ? item : ShiftItem(item, shift);
+                bodyFloats.Add((pageIndex, new PlacedClipGroup(left, top, right - left, bottom - top, [moved]), behind, order));
             }
 
-            floatRunStart = bodyFloats.Count;
+            return shown + (bottom - top);
         }
 
         // Records a body float. An absolutely-positioned one defers until the next visible line/row reveals its
