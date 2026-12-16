@@ -3,7 +3,7 @@
 /// is handed over, for the image exports: a long document is then never held whole, laid out or
 /// painted. The pages are those an export of the whole layout draws (comments, the options' page
 /// range), at the same resolution and in a render context of the same size, so the images are the
-/// same images.
+/// same images. The PDF export takes its pages from <see cref="Pages"/> too.
 ///
 /// <para>That needs the resolution and the context's size settled before the first page comes, which
 /// they are unless a page grows to its content (<see cref="PageSettings.FitHeightToContent"/>), or a
@@ -41,27 +41,7 @@ static class StreamedPages
         var cancel = options.Cancellation;
         var range = options.Pages;
         var painting = ProgressReports.Paint(options.OnProgress, null);
-        var layout = ProgressReports.Layout(options.OnProgress);
-        Action<int>? onPage = null;
-        Action<int>? onLaidOut = null;
-        if (layout != null &&
-            painting != null)
-        {
-            // Once the layout reaches the range's last page, every page the range draws is known.
-            onPage = _ =>
-            {
-                layout(_);
-                if (range is { } bounds &&
-                    _ == bounds.End)
-                {
-                    painting.Total(Drawn(range, _));
-                }
-            };
-            onLaidOut = _ => painting.Total(Drawn(range, _));
-        }
-
-        var pages = new Fragmenter(measurer, document.Compatibility)
-            .Pages(document, onPage, Fragmenter.LastPageDrawn(document, range), onLaidOut, cancel)
+        var pages = Pages(document, measurer, range, options.OnProgress, painting, cancel)
             .Where(_ => range is not { } bounds || bounds.Contains(_.Number));
         if (options.ShowComments &&
             CommentMarkup.ForPages(document, measurer) is { } markup)
@@ -85,6 +65,43 @@ static class StreamedPages
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// The document's pages as the layout finishes them, up to the last <paramref name="range"/> draws,
+    /// the pages before the range among them. Each is reported to <paramref name="onProgress"/> as it
+    /// is laid out, and <paramref name="painting"/> is told how many pages the range draws once the
+    /// layout knows: at the range's last page, or at the end of the document.
+    /// </summary>
+    public static IEnumerable<LaidOutPage> Pages(
+        ParsedDocument document,
+        CanonicalParagraphMeasurer measurer,
+        PageRange? range,
+        Action<ExportProgress>? onProgress,
+        ProgressReports.Painting? painting,
+        Cancel cancel)
+    {
+        var layout = ProgressReports.Layout(onProgress);
+        Action<int>? onPage = null;
+        Action<int>? onLaidOut = null;
+        if (layout != null &&
+            painting != null)
+        {
+            // Once the layout reaches the range's last page, every page the range draws is known.
+            onPage = _ =>
+            {
+                layout(_);
+                if (range is { } bounds &&
+                    _ == bounds.End)
+                {
+                    painting.Total(Drawn(range, _));
+                }
+            };
+            onLaidOut = _ => painting.Total(Drawn(range, _));
+        }
+
+        return new Fragmenter(measurer, document.Compatibility)
+            .Pages(document, onPage, Fragmenter.LastPageDrawn(document, range), onLaidOut, cancel);
     }
 
     // How many of a layout's first `pages` pages the range draws: all of them where there is none.

@@ -1,8 +1,8 @@
 /// <summary>
 /// <see cref="PdfExportOptions.OnProgress"/> and <see cref="ImageExportOptions.OnProgress"/> tell a host
 /// how far an export has got: each page as layout finishes it, with no total yet, and each page as it
-/// is drawn, as page x of the total once the layout has found it. A PDF is drawn once the layout ends;
-/// an image export draws each page as it comes (StreamedPages). Reports are compared as text — <c>L3</c>
+/// is drawn, as page x of the total once the layout has found it. Each page is drawn as it comes
+/// (StreamedPages), unless the document is laid out whole first. Reports are compared as text — <c>L3</c>
 /// for page 3 laid out, <c>P3/18</c> for page 3 of 18 drawn, <c>P3/?</c> for page 3 drawn before the
 /// total is known — so a failure shows the whole sequence.
 /// </summary>
@@ -186,15 +186,17 @@ public class ExportProgressTests
                 }));
 
     [Test]
-    public async Task Word_reports_each_page_laid_out_then_drawn()
+    public async Task Word_reports_each_page_drawn_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
+    // The workbook's footer reads "Page &P of &N", which only the whole layout knows, so every page is
+    // laid out before the first is drawn.
     [Test]
     public async Task Excel_reports_each_page_laid_out_then_drawn()
     {
@@ -207,14 +209,14 @@ public class ExportProgressTests
     }
 
     [Test]
-    public async Task PowerPoint_reports_each_slide_laid_out_then_drawn()
+    public async Task PowerPoint_reports_each_slide_drawn_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         PdfPowerPointConverter.ConvertToPdf(Input("powerpoint/pebble/input.pptx"), Options(reports));
 
         // Twelve slides whole; the scenario snapshots stop at two (ScenarioInputs.Pages).
-        await Assert.That(Text(reports)).IsEqualTo(Expected(12));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(12));
     }
 
     [Test]
@@ -225,10 +227,11 @@ public class ExportProgressTests
 
         document.ExportToPdf(Options(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
-    // Layout stops at the range's last page, and paint counts only the pages the range draws.
+    // Layout stops at the range's last page, and paint counts only the pages the range draws, which
+    // are all known once the layout reaches the last of them.
     [Test]
     public async Task A_page_range_paints_only_its_own_pages()
     {
@@ -236,7 +239,7 @@ public class ExportProgressTests
 
         PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports, new(3, 5)));
 
-        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 L4 L5 P1/3 P2/3 P3/3");
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3");
     }
 
     // A PAGE field in the body lays the document out twice; the second pass must not start the count

@@ -29,41 +29,59 @@ static class PdfRenderer
         Render(document, optionsOrNull, cancel, _ => _.Save(path));
 
     // Paginate with the backend-independent Fragmenter and draw with PdfPainter
-    // (docs/layout-engine.md). The engine knows its own page total
-    // (LaidOutDocument.Pages.Count), so no NUMPAGES pre-count pass runs here (the deleted
-    // CountPagesIfRequired laid the whole document out a second time); PAGE restarts and SECTIONPAGES resolve
-    // per section inside the engine (Fragmenter.PageNumbers).
+    // (docs/layout-engine.md), each page as the layout finishes it (StreamedPages.Pages), so a long
+    // document is never held laid out whole. Where a page cannot be final until every page is (a
+    // NUMPAGES footer, say), the pages all come once the layout ends, as the whole layout lays them
+    // out. The engine knows its own page total, so no NUMPAGES pre-count pass runs here; PAGE restarts
+    // and SECTIONPAGES resolve per section inside the engine (Fragmenter.PageNumbers).
     static void Render(ParsedDocument document, PdfExportOptions? optionsOrNull, Cancel cancel, Action<KrillaDocument> finish)
     {
         cancel.ThrowIfCancellationRequested();
         var options = optionsOrNull ?? new PdfExportOptions();
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
         var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
-        var laidOut = new Fragmenter(measurer, document.Compatibility)
-            .Layout(
-                document.Elements,
-                document.PageSettings,
-                document.Header,
-                document.Footer,
-                document.FirstPageHeader,
-                document.FirstPageFooter,
-                document.EvenPageHeader,
-                document.EvenPageFooter,
-                DocumentNotes.From(document),
-                document.Bookmarks,
-                ProgressReports.Layout(options.OnProgress),
-                Fragmenter.LastPageDrawn(document, options.Pages),
-                cancel)
-            .WithComments(document, measurer, options.ShowComments);
-        cancel.ThrowIfCancellationRequested();
+        var range = options.Pages;
+        var painting = ProgressReports.Paint(options.OnProgress, null);
+        Func<LaidOutPage, LaidOutPage>? markup = null;
+        if (options.ShowComments)
+        {
+            markup = CommentMarkup.ForPages(document, measurer);
+        }
 
         // The painter's context resolves fonts with the conversion's own width scale, fallback and
         // compatibility settings — the same values LayoutFonts gave the measurer above. They have to agree:
         // the measurer decides where a line breaks, the painter draws it, and a painter resolving a different
-        // face would put text off its measured line.
-        // A page range draws only the pages in it; the page numbers in the PDF run 1..N over them.
-        using var context = PdfPainter.NewContext(laidOut, document.Compatibility, options.FontWidthScale, options.FontFallback, options.FontDirectory);
-        PdfPainter.Paint(laidOut, context, options.RasterizeWordArt, options.OnWarning, options.Pages, cancel, options.OnProgress);
-        finish(context.Document);
+        // face would put text off its measured line. It is made for the document's first page, which comes
+        // before any other, whether a page range draws it or not (PdfPainter.NewContext).
+        PdfRenderContext? context = null;
+        try
+        {
+            foreach (var page in StreamedPages.Pages(document, measurer, range, options.OnProgress, painting, cancel))
+            {
+                context ??= NewContext(page.Settings);
+
+                // A page range draws only the pages in it; the page numbers in the PDF run 1..N over them.
+                if (range is { } bounds &&
+                    !bounds.Contains(page.Number))
+                {
+                    continue;
+                }
+
+                cancel.ThrowIfCancellationRequested();
+                PdfPainter.PaintPage(context, markup?.Invoke(page) ?? page, options.RasterizeWordArt, options.OnWarning);
+                painting?.Painted();
+            }
+
+            context ??= NewContext(new());
+            cancel.ThrowIfCancellationRequested();
+            finish(context.Document);
+        }
+        finally
+        {
+            context?.Dispose();
+        }
+
+        PdfRenderContext NewContext(PageSettings firstPage) =>
+            PdfPainter.NewContext(firstPage, document.Compatibility, options.FontWidthScale, options.FontFallback, options.FontDirectory);
     }
 }

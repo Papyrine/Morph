@@ -27,9 +27,7 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// The context is created once for the fonts, caches and Krilla document; its PageSettings is only a
-    /// constructor formality here (each page's size comes from the tree, positions are absolute, and the
-    /// painter never measures), so the first page's settings serve.
+    /// A context for <paramref name="document"/>, made for its first page (<see cref="NewContext(PageSettings, CompatibilitySettings?, double, Func{string, string?}?, string?)"/>).
     /// </summary>
     public static PdfRenderContext NewContext(
         LaidOutDocument document,
@@ -40,7 +38,8 @@ static class PdfPainter
     {
         var pages = document.Pages;
 
-        return new(pages.Count > 0 ? pages[0].Settings : new(),
+        return NewContext(
+            pages.Count > 0 ? pages[0].Settings : new(),
             compatibility,
             fontWidthScale,
             fontFallback,
@@ -48,75 +47,81 @@ static class PdfPainter
     }
 
     /// <summary>
-    /// Draws the tree onto <paramref name="context"/>'s document. The caller owns the context so it can
-    /// resolve fonts with the conversion's own width scale, fallback and compatibility settings — the
-    /// measurer already does, and a painter resolving a different face would draw text off its measured
-    /// line. Only the pages in <paramref name="pages"/> (1-based, inclusive) are drawn, when given.
+    /// The context is created once for the fonts, caches and Krilla document. Each page's size comes
+    /// from the tree, and positions are absolute, but the context's PageSettings, those of the
+    /// document's first page, still place a change bar (half its left margin in) and bound a leader
+    /// (its width), on every page drawn: a page range drawn from page 3 draws them as page 1 would.
+    /// </summary>
+    public static PdfRenderContext NewContext(
+        PageSettings firstPage,
+        CompatibilitySettings? compatibility,
+        double fontWidthScale,
+        Func<string, string?>? fontFallback,
+        string? fontDirectory) =>
+        new(firstPage,
+            compatibility,
+            fontWidthScale,
+            fontFallback,
+            fontDirectory);
+
+    /// <summary>
+    /// Draws the tree onto <paramref name="context"/>'s document, every page of it. The caller owns the
+    /// context so it can resolve fonts with the conversion's own width scale, fallback and compatibility
+    /// settings — the measurer already does, and a painter resolving a different face would draw text
+    /// off its measured line.
     /// </summary>
     public static void Paint(
         LaidOutDocument document,
         PdfRenderContext context,
         bool rasterizeWordArt = true,
-        Action<ExportWarning>? onWarning = null,
-        PageRange? pages = null,
-        Cancel cancel = default,
-        Action<ExportProgress>? onProgress = null)
+        Action<ExportWarning>? onWarning = null)
     {
-        var progress = ProgressReports.Paint(onProgress, PagesToDraw(document.Pages.Count, pages));
-        for (var index = 0; index < document.Pages.Count; index++)
+        foreach (var page in document.Pages)
         {
-            var number = index + 1;
-            if (pages is { } range &&
-                (number < range.Start || number > range.End))
-            {
-                continue;
-            }
-
-            cancel.ThrowIfCancellationRequested();
-
-            var laidOutPage = document.Pages[index];
-            var settings = laidOutPage.Settings;
-            var width = settings.WidthPoints;
-            var height = settings.HeightPoints;
-            using var page = context.Document.StartPage((float) width, (float) height);
-            var surface = page.Surface;
-            context.Surface = surface;
-
-            // Page background fill (w:background) behind everything — without it a dark-themed page's
-            // white text lands invisibly on white.
-            var background = settings.BackgroundColorHex;
-            if (!string.IsNullOrEmpty(background))
-            {
-                PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(background), 0, 0, width, height);
-            }
-
-            foreach (var item in laidOutPage.Items)
-            {
-                PaintItem(context, surface, item, rasterizeWordArt, onWarning);
-            }
-
-            // Decorative page borders (w:pgBorders) frame every page, over the content (Word's
-            // default zOrder is front). Geometry is shared via PageBorders.EdgeRect.
-            if (settings.PageBorders is {HasAnyBorder: true} pageBorders)
-            {
-                var (borderX, borderY, borderWidth, borderHeight) = pageBorders.EdgeRect(settings);
-                PaintBorder(context, surface, new((float) borderX, (float) borderY, (float) borderWidth, (float) borderHeight, pageBorders.Edges), BorderStroke.Scope.Page);
-            }
-
-            context.Surface = null;
-            progress?.Painted();
+            PaintPage(context, page, rasterizeWordArt, onWarning);
         }
     }
 
-    // How many pages Paint draws: every page, or those of them inside the range.
-    static int PagesToDraw(int count, PageRange? pages)
+    /// <summary>
+    /// Draws one page onto the end of <paramref name="context"/>'s document. Krilla compresses the
+    /// page's content as the page ends, and keeps that until the document finishes, so
+    /// <paramref name="laidOutPage"/> can go once this returns.
+    /// </summary>
+    public static void PaintPage(
+        PdfRenderContext context,
+        LaidOutPage laidOutPage,
+        bool rasterizeWordArt = true,
+        Action<ExportWarning>? onWarning = null)
     {
-        if (pages is not { } range)
+        var settings = laidOutPage.Settings;
+        var width = settings.WidthPoints;
+        var height = settings.HeightPoints;
+        using var page = context.Document.StartPage((float) width, (float) height);
+        var surface = page.Surface;
+        context.Surface = surface;
+
+        // Page background fill (w:background) behind everything — without it a dark-themed page's
+        // white text lands invisibly on white.
+        var background = settings.BackgroundColorHex;
+        if (!string.IsNullOrEmpty(background))
         {
-            return count;
+            PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(background), 0, 0, width, height);
         }
 
-        return Math.Max(0, Math.Min(range.End, count) - Math.Max(range.Start, 1) + 1);
+        foreach (var item in laidOutPage.Items)
+        {
+            PaintItem(context, surface, item, rasterizeWordArt, onWarning);
+        }
+
+        // Decorative page borders (w:pgBorders) frame every page, over the content (Word's
+        // default zOrder is front). Geometry is shared via PageBorders.EdgeRect.
+        if (settings.PageBorders is {HasAnyBorder: true} pageBorders)
+        {
+            var (borderX, borderY, borderWidth, borderHeight) = pageBorders.EdgeRect(settings);
+            PaintBorder(context, surface, new((float) borderX, (float) borderY, (float) borderWidth, (float) borderHeight, pageBorders.Edges), BorderStroke.Scope.Page);
+        }
+
+        context.Surface = null;
     }
 
     static void PaintItem(PdfRenderContext context, Surface surface, PlacedItem item, bool rasterizeWordArt = true, Action<ExportWarning>? onWarning = null)

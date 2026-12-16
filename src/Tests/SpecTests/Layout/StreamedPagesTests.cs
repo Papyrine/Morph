@@ -2,9 +2,9 @@ using System.Runtime.CompilerServices;
 
 /// <summary>
 /// <see cref="Fragmenter.Pages"/> hands each page on once nothing can change it, at the end of the
-/// element it ends in, and lets it go, so an image export paints a long document without holding it
-/// laid out whole (<see cref="StreamedPages"/>). The pages are those <see cref="Fragmenter.Layout"/>
-/// lays out, and the images those painted from the whole layout. A document whose pages read what only
+/// element it ends in, and lets it go, so an image or PDF export paints a long document without holding
+/// it laid out whole (<see cref="StreamedPages"/>). The pages are those <see cref="Fragmenter.Layout"/>
+/// lays out, and the images and PDF those painted from the whole layout. A document whose pages read what only
 /// the whole flow knows (the page total, a body page field, chapter numbers) has them all come at the
 /// end.
 /// </summary>
@@ -433,6 +433,88 @@ public class StreamedPagesTests
         }
 
         return images;
+    }
+
+    // Drawn as they come, the PDF is the one drawn from the whole layout: every page, a range of them,
+    // pages drawn with their comments, a workbook and a document laid out whole as their footers read
+    // the page count, and a range in a section whose left margin is not the first page's, which a
+    // change bar is still drawn half of in from the page's edge, as on the first page
+    // (PdfPainter.NewContext).
+    [Test]
+    [Arguments("whole")]
+    [Arguments("range")]
+    [Arguments("comments")]
+    [Arguments("workbook")]
+    [Arguments("page count")]
+    [Arguments("change bar")]
+    public async Task The_pdf_is_that_of_the_whole_layout(string drawn)
+    {
+        var input = ProjectFiles.ProjectDirectory + "Inputs";
+        var revised = Para(TextRun("Revised"));
+        revised.PropertiesRevised = true;
+        var document = drawn switch
+        {
+            "comments" => new DocumentParser().Parse(input + "word/comments/01/input.docx"),
+            "workbook" => new ExcelDocument(input + "excel/personal-budget/input.xlsx", fontDirectory: fonts).Document,
+            "page count" => Paragraphs(footer: Band(Field(PageFieldKind.NumberOfPages))),
+            "change bar" => Paragraphs(
+                body:
+                [
+                    Para(TextRun("First")),
+                    new SectionBreakElement
+                    {
+                        BreakType = SectionBreakType.NextPage,
+                        NewSectionSettings = new()
+                        {
+                            MarginLeft = 216
+                        }
+                    },
+                    revised
+                ]),
+            _ => new DocumentParser().Parse(input + "word/business-plans/12/input.docx")
+        };
+        var options = new PdfExportOptions
+        {
+            FontDirectory = fonts,
+            Pages = drawn switch
+            {
+                "range" => new PageRange(3, 7),
+                "page count" => new PageRange(2, 4),
+                "change bar" => new PageRange(2, 2),
+                _ => null
+            },
+            ShowComments = drawn == "comments"
+        };
+
+        var streamed = PdfRenderer.Render(document, options);
+        var whole = WholePdf(document, options);
+
+        await Assert.That(streamed.Length).IsGreaterThan(0);
+        await Assert.That(streamed.SequenceEqual(whole)).IsTrue();
+    }
+
+    // The PDF as it was drawn before its pages streamed: the document laid out whole, the context made
+    // for its first page, then the range's pages drawn.
+    static byte[] WholePdf(ParsedDocument document, PdfExportOptions options)
+    {
+        using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
+        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var laidOut = new Fragmenter(measurer, document.Compatibility)
+            .Layout(
+                document.Elements,
+                document.PageSettings,
+                document.Header,
+                document.Footer,
+                document.FirstPageHeader,
+                document.FirstPageFooter,
+                document.EvenPageHeader,
+                document.EvenPageFooter,
+                DocumentNotes.From(document),
+                document.Bookmarks)
+            .WithComments(document, measurer, options.ShowComments);
+        using var context = PdfPainter.NewContext(laidOut, document.Compatibility, options.FontWidthScale, options.FontFallback, options.FontDirectory);
+        PdfPainter.Paint(laidOut.Restrict(options.Pages), context, options.RasterizeWordArt, options.OnWarning);
+        return context.Document.Finish();
     }
 
     // A page that grows to its content, or one too large for the pixel budget, has its size or its

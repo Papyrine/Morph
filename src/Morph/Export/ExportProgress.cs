@@ -13,10 +13,11 @@ namespace Morph;
 /// </param>
 /// <param name="Total">
 /// How many pages there will be, or <c>null</c> while it is not yet known: throughout
-/// <see cref="ExportStage.Layout"/>, and during an image export's <see cref="ExportStage.Paint"/>
-/// until the layout has found it, as an image export paints each page as soon as it is laid out
-/// (<see cref="ImageExportOptions.OnProgress"/>). During <see cref="ExportStage.Paint"/> it is the
-/// number of pages the export draws: every page, or only those in the options' <c>Pages</c> range.
+/// <see cref="ExportStage.Layout"/>, and during <see cref="ExportStage.Paint"/> until the layout has
+/// found it, as an export draws each page as soon as it is laid out
+/// (<see cref="PdfExportOptions.OnProgress"/>, <see cref="ImageExportOptions.OnProgress"/>). During
+/// <see cref="ExportStage.Paint"/> it is the number of pages the export draws: every page, or only
+/// those in the options' <c>Pages</c> range.
 /// </param>
 public sealed record ExportProgress(ExportStage Stage, int Page, int? Total);
 
@@ -30,9 +31,10 @@ public enum ExportStage
     Layout,
 
     /// <summary>
-    /// Drawing the laid-out pages, one at a time. A PDF is drawn once the layout has ended, with the
-    /// total known; an image export draws each page as soon as the layout has finished it, so its
-    /// reports come between the layout's, with the total once the layout has found it.
+    /// Drawing the laid-out pages, one at a time. Each page is drawn as soon as the layout has finished
+    /// it, so these reports come between the layout's, with the total once the layout has found it. A
+    /// document laid out whole first, as one whose footer reads the page count is, has every page drawn
+    /// once the layout has ended, with the total known.
     /// </summary>
     Paint
 }
