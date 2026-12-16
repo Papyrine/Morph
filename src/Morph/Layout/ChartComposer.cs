@@ -1481,7 +1481,14 @@ sealed partial class ChartComposer(
         var pitch = across ? lineHeight : lineHeight * 1.48f;
         var sideGap = across ? 0f : (float) style.SizePoints;
 
-        var blockWidth = across ? widths.Sum() + entryGap * (entries.Count - 1) : widths.Max();
+        // A Word legend across the chart keeps the swatch-to-text gap before its first swatch too, and
+        // centres the whole: probed in Word 16 (_probe_leg10/20/30, 2026-12-16) on chart_anchored's
+        // bottom legend at 10, 20 and 30pt, read off the XPS, the block from first swatch to last text
+        // stood 2.09, 3.48 and 4.85pt right of the chart's centre, and 3.49 at 20pt with entries of 12
+        // letters and 1 (_probe_legwide). Half that gap is 1.32, 2.69 and 4.05: the rest, 0.78pt at
+        // every size, is not modelled (src/todo.md).
+        var lead = across && squares ? keyGap : 0f;
+        var blockWidth = across ? lead + widths.Sum() + entryGap * (entries.Count - 1) : widths.Max();
         var blockHeight = across ? lineHeight : pitch * (entries.Count - 1) + lineHeight;
 
         // A legend across the top or the foot of a Word chart is a box 4.1pt taller than its line at each
@@ -1522,7 +1529,7 @@ sealed partial class ChartComposer(
         }
 
         // The entries are centred in the legend's area, in a row or a column.
-        var x = area.X + (area.Width - blockWidth) / 2;
+        var x = area.X + (area.Width - blockWidth) / 2 + lead;
         var y = area.Y + (area.Height - (blockHeight - 2 * acrossInset)) / 2;
         for (var index = 0; index < entries.Count; index++)
         {

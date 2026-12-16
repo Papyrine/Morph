@@ -43,7 +43,7 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 ### chart_anchored
 
-- MINOR | all | p1 | The bottom legend stands 4px (150 dpi) left of Word's, its keys, the gaps beside them and the entries' pitch Word's since 2026-11-29: the legend's block is wider than Word's, or centred in a different area
+- MINOR | all | p1 | The bottom legend stands about 1.5px (0.78pt) left of Word's. Word centres its block 0.78pt further right than half the swatch-to-text gap the composer now leads with, the same at legends of 10, 20 and 30pt and whatever the entries' text (`_probe_leg10`/`20`/`30`, `_probe_legwide`, 2026-12-16). The title also stands 0.45pt right of centre in Word's XPS, so the chart's own centre may be the cause: a chart of another width, or anchored elsewhere, would tell
 
 ### inventory-list-with-highlighting
 

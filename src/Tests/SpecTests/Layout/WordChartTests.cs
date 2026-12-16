@@ -80,6 +80,27 @@ public class WordChartTests
         await Assert.That((double) (legend.X - key.X - key.Width)).IsEqualTo(2.7).Within(0.01);
     }
 
+    // A legend across a Word chart keeps its swatch-to-text gap before its first swatch too and
+    // centres the whole (_probe_leg10/20/30): the column chart's 10pt legend, from North's swatch to
+    // the end of "South", stands half that 2.7pt gap right of the chart's centre.
+    [Test]
+    public async Task A_legend_across_the_chart_is_centred_with_a_gap_before_its_first_swatch()
+    {
+        var document = Parse("chart_column_line");
+        var laidOut = new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+            .Layout(document.Elements, document.PageSettings);
+        var column = laidOut.Pages[0].Items.OfType<PlacedLine>().SelectMany(_ => _.Images).First(_ => _.Composed != null);
+        var north = column.Composed!.OfType<PlacedLine>().First(_ => _.Runs.Any(_ => _.Text == "North"));
+        var south = column.Composed!.OfType<PlacedLine>().First(_ => _.Runs.Any(_ => _.Text == "South"));
+        var key = column.Composed!.OfType<PlacedShape>()
+            .Where(_ => _.Y >= north.Y && _.Y + _.Height <= north.Y + north.Height && _.X + _.Width <= north.X + 0.01f)
+            .MaxBy(_ => _.X)!;
+        var end = south.Runs[^1].X + south.Runs[^1].Width;
+
+        // The placed run is the drawn text, about 0.14pt wider than the width the composer centred.
+        await Assert.That((double) ((key.X + end) / 2 - (column.X + column.Width / 2))).IsEqualTo(1.35).Within(0.2);
+    }
+
     [Test]
     public async Task An_anchored_chart_floats_at_its_anchor()
     {
