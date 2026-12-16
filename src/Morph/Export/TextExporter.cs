@@ -116,6 +116,9 @@ static class TextExporter
                     }
 
                     break;
+                // Word's watermark ("CONCEPT" behind every page) is decoration, not text of the document.
+                case FloatingWordArtElement {IsWatermark: true}:
+                    break;
                 case IWordArtVisual wordArt:
                     WriteTextParagraph(wordArt.Text);
                     break;
@@ -244,7 +247,7 @@ static class TextExporter
                     case FloatingTextBoxElement textBox:
                         WriteBox(textBox.Content);
                         break;
-                    case FloatingWordArtElement wordArt:
+                    case FloatingWordArtElement {IsWatermark: false} wordArt:
                         WriteTextParagraph(wordArt.Text);
                         break;
                 }

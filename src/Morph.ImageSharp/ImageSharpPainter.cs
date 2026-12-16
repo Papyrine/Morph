@@ -451,7 +451,7 @@ static class ImageSharpPainter
         var pad = WordArtRasterPage.Padding(wordArt.Visual);
         var width = (int) Math.Round(P(context, wordArt.Width + 2 * pad));
         var height = (int) Math.Round(P(context, wordArt.Height + 2 * pad));
-        if (context.GetProcessedImage(png, width, height, null, recolor: null, 0) is not { } processed)
+        if (context.GetProcessedImage(png, width, height, null, recolor: null, 0, opacity: wordArt.Opacity) is not { } processed)
         {
             return;
         }

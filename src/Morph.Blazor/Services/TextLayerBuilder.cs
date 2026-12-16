@@ -115,6 +115,9 @@ static class TextLayerBuilder
                     // lays out no markup, so this layer never meets one.
                     nodes.AddRange(Container(scaled.Items, sources));
                     break;
+                case PlacedWordArt {Visual: FloatingWordArtElement {IsWatermark: true}}:
+                    // Word's watermark is page decoration, not text to select, as the text exports leave it out.
+                    break;
                 case PlacedWordArt {Visual.Text.Length: > 0} wordArt:
                     // A warp draws as one figure with no line geometry; the whole box stands in for its text.
                     nodes.Add(new BoxNode(wordArt.X, wordArt.Y, wordArt.Width, wordArt.Height, wordArt.Visual.Text));

@@ -1,0 +1,250 @@
+using Morph.PDFium;
+
+/// <summary>
+/// Word's text watermark (Design › Watermark, "CONCEPT"): a legacy VML WordArt in the header, a
+/// <c>v:shape</c> of type <c>_x0000_t136</c> with a <c>v:textpath</c>, centred on the margin box, turned
+/// 315° and filled half transparent silver. Morph drew no VML WordArt, so the watermark was lost; it is
+/// read as a <see cref="FloatingWordArtElement"/> of the header, drawn behind the text of every page and
+/// left out of the text exports.
+/// </summary>
+public class VmlWatermarkTests
+{
+    const string namespaces =
+        """xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" """;
+
+    // As Word writes it: the shapetype carries on/fitshape, the shape only the string and the font.
+    const string watermark =
+        """
+        <w:p><w:r><w:pict>
+        <v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@6,21600e">
+        <v:path textpathok="t" o:connecttype="custom"/><v:textpath on="t" fitshape="t"/></v:shapetype>
+        <v:shape id="PowerPlusWaterMarkObject1" o:spid="_x0000_s1025" type="#_x0000_t136"
+          style="position:absolute;margin-left:0;margin-top:0;width:447.65pt;height:191.85pt;rotation:315;z-index:-251653120;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin"
+          o:allowincell="f" fillcolor="silver" stroked="f">
+        <v:fill opacity=".5"/><v:textpath style="font-family:&quot;Calibri&quot;;font-size:1pt" string="CONCEPT"/>
+        </v:shape></w:pict></w:r></w:p>
+        """;
+
+    static ParsedDocument Build()
+    {
+        using var stream = new MemoryStream();
+        using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = package.AddMainDocumentPart();
+            var header = main.AddNewPart<HeaderPart>();
+            var headerId = main.GetIdOfPart(header);
+            Write(header, $"<w:hdr {namespaces}>{watermark}</w:hdr>");
+            Write(
+                main,
+                $"""
+                 <w:document {namespaces}><w:body><w:p><w:r><w:t>Body text.</w:t></w:r></w:p>
+                 <w:sectPr><w:headerReference w:type="default" r:id="{headerId}"/><w:pgSz w:w="12240" w:h="15840"/>
+                 <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>
+                 </w:body></w:document>
+                 """);
+        }
+
+        stream.Position = 0;
+        return new DocumentParser().Parse(stream);
+    }
+
+    static void Write(OpenXmlPart part, string xml)
+    {
+        using var writer = new StreamWriter(part.GetStream(FileMode.Create));
+        writer.Write(xml);
+    }
+
+    [Test]
+    public async Task Watermark_is_read_as_a_rotated_translucent_WordArt_of_the_header()
+    {
+        var document = Build();
+
+        var wordArt = document.Header!.Elements.OfType<FloatingWordArtElement>().SingleOrDefault();
+        await Assert.That(wordArt).IsNotNull();
+        await Assert.That(wordArt!.Text).IsEqualTo("CONCEPT");
+        await Assert.That(wordArt.IsWatermark).IsTrue();
+        await Assert.That(wordArt.FontFamily).IsEqualTo("Calibri");
+        await Assert.That(wordArt.RotationDegrees).IsEqualTo(315);
+        await Assert.That(wordArt.FillAlpha).IsEqualTo(0.5).Within(1e-9);
+        await Assert.That(wordArt.FillColorHex).IsNotNull();
+        await Assert.That(wordArt.OutlineColorHex).IsNull();
+        await Assert.That(wordArt.Transform).IsEqualTo(WordArtTransform.Plain);
+        await Assert.That(wordArt.BehindText).IsTrue();
+        await Assert.That(wordArt.WidthPoints).IsEqualTo(447.65).Within(0.01);
+        await Assert.That(wordArt.HeightPoints).IsEqualTo(191.85).Within(0.01);
+
+        // Still reported as the document's watermark, too.
+        await Assert.That(document.Watermarks.Select(_ => _.Text ?? "")).IsEquivalentTo(["CONCEPT"]);
+    }
+
+    [Test]
+    public async Task Watermark_is_drawn_turned_and_centred_on_the_margin_box()
+    {
+        var laidOut = Layout(Build());
+
+        var group = laidOut.Pages[0].Items.OfType<PlacedRotatedGroup>().SingleOrDefault();
+        await Assert.That(group).IsNotNull();
+        await Assert.That(group!.RotationDegrees).IsEqualTo(315);
+
+        // Letter, 72pt margins: a 468 x 648 margin box, the 447.65 x 191.85 shape centred in it.
+        await Assert.That(group.X).IsEqualTo(72 + (468 - 447.65f) / 2).Within(0.5f);
+        await Assert.That(group.Y).IsEqualTo(72 + (648 - 191.85f) / 2).Within(0.5f);
+
+        var wordArt = group.Items.OfType<PlacedWordArt>().Single();
+        await Assert.That(wordArt.Opacity).IsEqualTo(0.5).Within(1e-9);
+        await Assert.That(wordArt.Width).IsEqualTo(447.65f).Within(0.01f);
+    }
+
+    static LaidOutDocument Layout(ParsedDocument document) =>
+        new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+            .Layout(
+                document.Elements, document.PageSettings, document.Header, document.Footer,
+                document.FirstPageHeader, document.FirstPageFooter, document.EvenPageHeader, document.EvenPageFooter,
+                DocumentNotes.From(document));
+
+    const int dpi = 48;
+
+    // The page as a backend draws it.
+    static Image<Rgba32> Render(string backend, ParsedDocument document)
+    {
+        if (backend == "pdf")
+        {
+            using var pdf = PdfiumDocument.Load(PdfRenderer.Render(document, new() {FontDirectory = ProjectFonts.Directory}));
+            return Image.Load<Rgba32>(pdf.RenderPage(0, dpi));
+        }
+
+        var options = new ImageExportOptions
+        {
+            Dpi = dpi,
+            FontDirectory = ProjectFonts.Directory
+        };
+        byte[]? page = null;
+
+        void Keep(Action<Stream> write)
+        {
+            using var stream = new MemoryStream();
+            write(stream);
+            page ??= stream.ToArray();
+        }
+
+        if (backend == "skia")
+        {
+            SkiaDocumentConverter.RenderPagesCounted(document, options, Keep);
+        }
+        else
+        {
+            ImageSharpDocumentConverter.RenderPagesCounted(document, options, Keep);
+        }
+
+        return Image.Load<Rgba32>(page!);
+    }
+
+    // The pixels of the half transparent silver over white (#C0C0C0 at 0.5 is #E0E0E0): light, neutral
+    // grey, neither the white page nor the black body text.
+    static int Watermarked(Image<Rgba32> page, double left, double top, double right, double bottom)
+    {
+        var count = 0;
+        for (var y = (int) (top * dpi / 72); y < (int) (bottom * dpi / 72); y++)
+        {
+            for (var x = (int) (left * dpi / 72); x < (int) (right * dpi / 72); x++)
+            {
+                var pixel = page[x, y];
+                if (pixel.R is > 200 and < 240 &&
+                    Math.Abs(pixel.R - pixel.G) < 8 &&
+                    Math.Abs(pixel.R - pixel.B) < 8)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    [Test]
+    [Arguments("skia")]
+    [Arguments("imagesharp")]
+    [Arguments("pdf")]
+    public async Task Watermark_is_drawn_light_across_the_middle_of_the_page(string backend)
+    {
+        using var page = Render(backend, Build());
+
+        // The middle of a Letter page, where the turned word crosses; the band above the margin box, and
+        // its corners, stay white.
+        await Assert.That(Watermarked(page, 206, 296, 406, 496)).IsGreaterThan(200);
+        await Assert.That(Watermarked(page, 0, 0, 612, 60)).IsEqualTo(0);
+        await Assert.That(Watermarked(page, 72, 650, 200, 720)).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Watermark_is_drawn_as_vector_paths_in_a_pdf_with_no_raster_backend()
+    {
+        // With neither Morph.Skia nor Morph.ImageSharp to rasterize the WordArt.
+        var laidOut = Layout(Build());
+        var wordArt = laidOut.Pages[0].Items.OfType<PlacedRotatedGroup>().Single().Items.OfType<PlacedWordArt>().Single();
+        var warnings = new List<ExportWarning>();
+        using var context = PdfPainter.NewContext(laidOut, null, 1, null, ProjectFonts.Directory);
+        bool drawn;
+        using (var pdfPage = context.Document.StartPage(612, 792))
+        {
+            drawn = PdfWordArtDrawing.Draw(context, pdfPage.Surface, wordArt, warnings.Add);
+        }
+
+        await Assert.That(drawn).IsTrue();
+        await Assert.That(warnings).IsEmpty();
+
+        using var pdf = PdfiumDocument.Load(context.Document.Finish());
+        using var page = Image.Load<Rgba32>(pdf.RenderPage(0, dpi));
+
+        // Unturned here: the word fills its 447.65 x 191.85 box, centred on the margin box.
+        const double left = 72 + (468 - 447.65) / 2;
+        const double top = 72 + (648 - 191.85) / 2;
+        await Assert.That(Watermarked(page, left, top, left + 447.65, top + 191.85)).IsGreaterThan(2000);
+        await Assert.That(Watermarked(page, 0, 0, 612, top - 2)).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Watermark_is_turned_and_faded_in_the_svg()
+    {
+        var parsed = Build();
+        var options = new ImageExportOptions
+        {
+            Dpi = 96,
+            FontDirectory = ProjectFonts.Directory
+        };
+        var laidOut = ImageSharpDocumentConverter.Layout(parsed, options);
+        using var context = ImageSharpDocumentConverter.CreateContext(parsed, options);
+        var page = SvgPainter.PaintPage(laidOut.Pages[0], context, "Morph Text");
+
+        // The WordArt's picture in a group turned about the box's centre, at half opacity.
+        var match = Regex.Match(page.Markup, "<g transform=\"rotate\\(315 [^\"]*\\)\"><image [^>]*opacity=\"0.5\"");
+        await Assert.That(match.Success).IsTrue();
+        await Assert.That(page.Images.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Watermark_is_turned_and_faded_in_the_html()
+    {
+        var html = HtmlExporter.Export(Build());
+
+        // The word bent onto its box as an SVG path, the box turned and half transparent.
+        var svg = Regex.Match(html, "<svg[^>]*aria-label=\"CONCEPT\"[^>]*>");
+        await Assert.That(svg.Success).IsTrue();
+        await Assert.That(svg.Value).Contains("transform: rotate(315deg)");
+        await Assert.That(svg.Value).Contains("opacity: 0.5");
+        await Assert.That(svg.Value).Contains("z-index: -1");
+    }
+
+    [Test]
+    public async Task Watermark_is_not_text_of_the_document()
+    {
+        var document = Build();
+
+        var text = TextExporter.Export(document, new());
+        await Assert.That(text).Contains("Body text.");
+        await Assert.That(text).DoesNotContain("CONCEPT");
+
+        var markdown = MarkdownExporter.Export(document, new());
+        await Assert.That(markdown).DoesNotContain("CONCEPT");
+    }
+}

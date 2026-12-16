@@ -4666,7 +4666,7 @@ static class HtmlExporter
                 }
                 else if (element is FloatingWordArtElement wordArt)
                 {
-                    var wordArtStyle = $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}";
+                    var wordArtStyle = $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}{TurnAndFade(wordArt)}";
                     AppendWordArtParagraph(wordArt, wordArtStyle);
                 }
             }
@@ -6086,8 +6086,26 @@ static class HtmlExporter
             Indent(depth + 1);
             AppendWordArtParagraph(
                 wordArt,
-                $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}");
+                $"position: absolute; left: {Length(wordArt.HorizontalPositionPoints)}; top: {Length(wordArt.VerticalPositionPoints)}; z-index: {(wordArt.BehindText ? "-1" : "1")}{TurnAndFade(wordArt)}");
             Indent(depth).Append("</div>\n");
+        }
+
+        // A VML WordArt's rotation and fill opacity (Word's watermark: 315deg, half transparent), as
+        // CSS on its box: the box turns about its centre, as Word turns the shape.
+        static string TurnAndFade(FloatingWordArtElement wordArt)
+        {
+            var style = new StringBuilder();
+            if (wordArt.RotationDegrees % 360 != 0)
+            {
+                style.Append($"; transform: rotate({Number(wordArt.RotationDegrees)}deg)");
+            }
+
+            if (wordArt.FillAlpha < 1)
+            {
+                style.Append($"; opacity: {Number(wordArt.FillAlpha)}");
+            }
+
+            return style.ToString();
         }
 
         // A background shape (w:drawing anchored behindDoc) becomes an absolutely-positioned inline

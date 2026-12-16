@@ -501,7 +501,7 @@ static class SvgPainter
             }
 
             var pad = WordArtRasterPage.Padding(wordArt.Visual);
-            ImageElement(AddImage(png), wordArt.X - pad, wordArt.Y - pad, wordArt.Width + 2 * pad, wordArt.Height + 2 * pad, 1);
+            ImageElement(AddImage(png), wordArt.X - pad, wordArt.Y - pad, wordArt.Width + 2 * pad, wordArt.Height + 2 * pad, wordArt.Opacity);
         }
 
         void Image(PlacedImage image)

@@ -5,11 +5,13 @@
 /// (<see cref="PlacedShape"/>) plus centred text (<see cref="PlacedLine"/>), since it is just Word's inline
 /// text box. A warp is a single opaque figure instead — text on an arc, an envelope, a wave — so it stays
 /// one item and the painter rasterizes it through its backend's <c>IWordArtRasterizer</c>, reusing the warp
-/// geometry rather than reimplementing it.
+/// geometry rather than reimplementing it. <see cref="Opacity"/> is the whole figure's (a legacy VML
+/// WordArt's <c>v:fill opacity</c>, Word's semitransparent watermark), applied as the raster is drawn.
 /// </summary>
 sealed record PlacedWordArt(
     float X,
     float Y,
     float Width,
     float Height,
-    IWordArtVisual Visual) : PlacedItem(X, Y, Width, Height);
+    IWordArtVisual Visual,
+    double Opacity = 1) : PlacedItem(X, Y, Width, Height);

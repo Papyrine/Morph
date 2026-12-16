@@ -3534,16 +3534,29 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var boxX = FloatX(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, currentColumn);
             var boxY = FloatY(wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent);
             var absoluteY = IsAbsoluteY(wordArt.VerticalAnchor);
-            if (wordArt.Transform != WordArtTransform.None)
-            {
-                AddBodyFloat(new PlacedWordArt(boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints, wordArt), wordArt.BehindText, absoluteY);
-                return;
-            }
-
-            foreach (var item in LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints))
+            foreach (var item in FloatingWordArtItems(wordArt, boxX, boxY))
             {
                 AddBodyFloat(item, wordArt.BehindText, absoluteY);
             }
+        }
+
+        // What a floating WordArt places in its box at (boxX, boxY), in the body or in a band: a warp as one
+        // figure, an unwarped one as centred text. A rotated one (a legacy VML WordArt's rotation, Word's
+        // 315° watermark) turns about the box centre, as a rotated text box does.
+        IReadOnlyList<PlacedItem> FloatingWordArtItems(FloatingWordArtElement wordArt, float boxX, float boxY)
+        {
+            var width = (float) wordArt.WidthPoints;
+            var height = (float) wordArt.HeightPoints;
+            var items = wordArt.Transform != WordArtTransform.None
+                ? [new PlacedWordArt(boxX, boxY, width, height, wordArt, wordArt.FillAlpha)]
+                : LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, width, height);
+            if (wordArt.RotationDegrees == 0 ||
+                items.Count == 0)
+            {
+                return items;
+            }
+
+            return [new PlacedRotatedGroup(boxX, boxY, width, height, items, wordArt.RotationDegrees)];
         }
 
         // What a painter can draw of a floating picture. A raster picture is its bytes. An SVG picture is
@@ -6673,14 +6686,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 else if (element is FloatingWordArtElement wordArt)
                 {
                     var (boxX, boxY) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, wordArt.VerticalStrip, anchor);
-                    if (wordArt.Transform != WordArtTransform.None)
-                    {
-                        items.Add(new PlacedWordArt(boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints, wordArt));
-                    }
-                    else
-                    {
-                        items.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints));
-                    }
+                    items.AddRange(FloatingWordArtItems(wordArt, boxX, boxY));
                 }
                 // A band text box places its chrome and content as PlaceTextBox does a body one.
                 else if (element is FloatingTextBoxElement textBox)

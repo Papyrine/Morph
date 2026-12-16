@@ -105,6 +105,26 @@ sealed class FloatingWordArtElement : DocumentElement,
     /// </summary>
     public MarginStrip? VerticalStrip { get; init; }
 
+    /// <summary>
+    /// Clockwise rotation in degrees about the box centre. A legacy VML WordArt carries it in its
+    /// style's <c>rotation</c>: Word's text watermark is a 315° (rising to the right) "CONCEPT" or
+    /// "DRAFT" across the page.
+    /// </summary>
+    public double RotationDegrees { get; init; }
+
+    /// <summary>
+    /// Opacity of the text fill, 0..1. A legacy VML WordArt's <c>v:fill opacity</c>: Word's
+    /// "semitransparent" text watermark writes 0.5.
+    /// </summary>
+    public double FillAlpha { get; init; } = 1;
+
+    /// <summary>
+    /// Whether this is the document's text watermark (a header's VML WordArt Word wrote through
+    /// Design › Watermark). It is drawn on the pages; the text exports leave it out, as Word's
+    /// own does, and report it through <see cref="ParsedDocument.Watermarks"/>.
+    /// </summary>
+    public bool IsWatermark { get; init; }
+
 
     /// <summary>
     /// Copy re-anchored at an absolute page position — used by the table renderer to place
@@ -140,5 +160,8 @@ sealed class FloatingWordArtElement : DocumentElement,
             WarpAdjust = WarpAdjust,
             Insets = Insets,
             TextAlignment = TextAlignment,
+            RotationDegrees = RotationDegrees,
+            FillAlpha = FillAlpha,
+            IsWatermark = IsWatermark,
         };
 }
