@@ -322,6 +322,15 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // The run, paragraph and cell properties of the parse, one record of each value (SharedRecords).
     readonly SharedRecords shared = new();
 
+    // Formatting that most of a long document's runs and paragraphs resolve to, made once instead of
+    // once each for Share to drop: a run or mark with no w:rPr and no style (plainRun), one whose style
+    // chain names no colour (recolouredStyleRuns, by the style's record), and a paragraph with no w:pPr
+    // (plainParagraphs). Each is keyed by everything it reads besides the document's settings, and
+    // emptied once a parse has read those, before its first paragraph.
+    RunProperties? plainRun;
+    readonly Dictionary<RunProperties, RunProperties> recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<(string? Style, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun), ParagraphProperties> plainParagraphs = [];
+
     // Document-default font family resolved from docDefaults; falls back to the constructor's
     // defaultFont when the document doesn't specify one. Used by every run that doesn't carry an explicit font.
     string effectiveDefaultFont = "";
@@ -541,6 +550,12 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var compatibility = ExtractCompatibilitySettings(mainPart);
         compatibilityMode = compatibility.CompatibilityMode;
         usesFixedAutoSpacing = compatibility.UsesFixedAutoSpacing;
+
+        // Every document setting the plain formatting is made from has been read by here, and nothing
+        // has been parsed yet; a parser given a second document makes its own (plainRun).
+        plainRun = null;
+        recolouredStyleRuns.Clear();
+        plainParagraphs.Clear();
 
         // Each section's header/footer set, inheritance applied, folded into the section settings the
         // section breaks will carry — so it has to exist before the body parses (ParseSectionBreak reads

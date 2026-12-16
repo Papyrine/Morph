@@ -4,7 +4,16 @@
 sealed class ParagraphElement : DocumentElement
 {
     public required IReadOnlyList<Run> Runs { get; init; }
-    public ParagraphProperties Properties { get; init; } = new();
+
+    // Made when first read, not by an initializer that made a record per paragraph for the parse to
+    // replace (Run.Properties).
+    ParagraphProperties? properties;
+
+    public ParagraphProperties Properties
+    {
+        get => LazyInitializer.EnsureInitialized(ref properties, static () => new());
+        init => properties = value;
+    }
 
     /// <summary>
     /// Set when this paragraph is a residual mark for one whose runs contained only

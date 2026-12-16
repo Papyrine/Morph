@@ -4,7 +4,17 @@
 sealed class Run
 {
     public required string Text { get; init; }
-    public RunProperties Properties { get; init; } = new();
+
+    // Made when first read, not by an initializer: the parse gives nearly every run its properties, so
+    // an initializer made a record per run only for it to be replaced, 4.6 million on large.docx. A run
+    // given none still has a record of its own, as the layout tells runs' formatting apart by record.
+    RunProperties? properties;
+
+    public RunProperties Properties
+    {
+        get => LazyInitializer.EnsureInitialized(ref properties, static () => new());
+        init => properties = value;
+    }
 
     // What only some runs have, a picture's, a symbol's, a note reference's, a field's and the like, is
     // kept apart, made when a run is given any of it, so that a run of text, which has none of it, does

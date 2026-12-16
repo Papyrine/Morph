@@ -20,5 +20,13 @@ sealed class TableCell
     /// </summary>
     public IReadOnlyList<int> FloatAnchorParagraphOrdinals { get; init; } = [];
 
-    public TableCellProperties Properties { get; init; } = new();
+    // Made when first read, not by an initializer that made a record per cell for the parse to replace
+    // (Run.Properties).
+    TableCellProperties? properties;
+
+    public TableCellProperties Properties
+    {
+        get => LazyInitializer.EnsureInitialized(ref properties, static () => new());
+        init => properties = value;
+    }
 }

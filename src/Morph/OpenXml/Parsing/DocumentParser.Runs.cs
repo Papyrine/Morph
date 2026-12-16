@@ -1076,19 +1076,27 @@ sealed partial class DocumentParser
                     return styleDefaults;
                 }
 
-                return styleDefaults with
+                if (!recolouredStyleRuns.TryGetValue(styleDefaults, out var recoloured))
                 {
-                    ColorHex = styleColor
-                };
+                    recoloured = shared.Share(
+                        styleDefaults with
+                        {
+                            ColorHex = styleColor
+                        });
+                    recolouredStyleRuns[styleDefaults] = recoloured;
+                }
+
+                return recoloured;
             }
 
-            return new()
-            {
-                FontFamily = effectiveDefaultFont,
-                FontSizePoints = effectiveDefaultFontSizePoints,
-                KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
-                ColorHex = defaultRunColorHex ?? automaticRunColorHex
-            };
+            return plainRun ??= shared.Share(
+                new RunProperties
+                {
+                    FontFamily = effectiveDefaultFont,
+                    FontSizePoints = effectiveDefaultFontSizePoints,
+                    KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
+                    ColorHex = defaultRunColorHex ?? automaticRunColorHex
+                });
         }
 
         // Start with style defaults or built-in defaults

@@ -2069,6 +2069,15 @@ sealed partial class DocumentParser
 
     ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, MainDocumentPart mainPart, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null)
     {
+        // A paragraph with no w:pPr resolves from its style, whether its mark is left out and the table
+        // it is in, the same for every paragraph that shares those (plainParagraphs).
+        var plainKey = (styleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults);
+        if (props == null &&
+            plainParagraphs.TryGetValue(plainKey, out var plain))
+        {
+            return plain;
+        }
+
         // Get style defaults if available. Paragraphs without an explicit w:pStyle still
         // inherit the document's default paragraph style (the one with w:default="1",
         // typically Normal) — without this, properties like ind=0 from Normal don't
@@ -2194,7 +2203,7 @@ sealed partial class DocumentParser
         if (props == null)
         {
             var bareMark = ParseRunProperties(null, mainPart, styleId);
-            return new()
+            return plainParagraphs[plainKey] = shared.Share(new ParagraphProperties
             {
                 Alignment = alignment,
                 ParagraphMarkFontSizePoints = bareMark.FontSizePoints,
@@ -2233,7 +2242,7 @@ sealed partial class DocumentParser
                 BorderBetweenSpacePoints = styleDefaults?.BorderBetweenSpacePoints ?? 0,
                 TabStops = styleDefaults?.TabStops ?? [],
                 DefaultTabStopPoints = defaultTabStopPoints
-            };
+            });
         }
 
         // Override with inline properties, read in one pass over the children; ??= keeps

@@ -161,6 +161,155 @@ public class SharedRecordsTests
         await Assert.That(runs[2].Properties).IsSameReferenceAs(runs[0].Properties);
     }
 
+    [Test]
+    public async Task A_bare_paragraph_in_a_cell_leaves_out_the_mark_one_outside_has()
+    {
+        // A paragraph with no w:pPr is resolved once for each style, mark and table it can have; a cell's
+        // leaves its mark out, so it is not the record of the bare paragraph before it.
+        var document = Parse(
+            "",
+            """
+            <w:p><w:r><w:t>body</w:t></w:r></w:p>
+            <w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+            """);
+
+        await Assert.That(document.Elements.FirstParagraph().Properties.ParagraphMarkRunProperties).IsNotNull();
+        await Assert.That(Cells(document)[0].Properties.ParagraphMarkRunProperties).IsNull();
+    }
+
+    [Test]
+    public async Task A_bare_paragraph_in_a_styled_table_takes_its_spacing_after_one_in_a_plain_table()
+    {
+        var document = Parse(
+            """
+            <w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="200"/></w:pPr></w:pPrDefault></w:docDefaults>
+            <w:style w:type="table" w:styleId="Tight"><w:pPr><w:spacing w:after="0"/></w:pPr></w:style>
+            """,
+            """
+            <w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+            <w:tbl><w:tblPr><w:tblStyle w:val="Tight"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+            """);
+        var cells = Cells(document);
+
+        await Assert.That(cells[0].Properties.SpacingAfterPoints).IsEqualTo(10);
+        await Assert.That(cells[1].Properties.SpacingAfterPoints).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_bare_paragraph_takes_its_rows_table_style_run_size()
+    {
+        // The two rows' paragraphs differ only in the run properties their table style gives the row.
+        var document = Parse(
+            """
+            <w:style w:type="table" w:styleId="Header">
+              <w:tblStylePr w:type="firstRow"><w:rPr><w:sz w:val="40"/></w:rPr></w:tblStylePr>
+            </w:style>
+            """,
+            """
+            <w:tbl>
+              <w:tblPr><w:tblStyle w:val="Header"/></w:tblPr>
+              <w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>
+              <w:tr><w:tc><w:p/></w:tc></w:tr>
+              <w:tr><w:tc><w:p/></w:tc></w:tr>
+            </w:tbl>
+            """);
+        var cells = Cells(document);
+
+        await Assert.That(cells[0].Properties.ParagraphMarkFontSizePoints).IsEqualTo(20);
+        await Assert.That(cells[1].Properties.ParagraphMarkFontSizePoints).IsNotEqualTo(20);
+    }
+
+    [Test]
+    public async Task Runs_of_a_style_with_an_automatic_colour_take_their_own_styles_size()
+    {
+        // A run with no w:rPr whose style chain says w:color w:val="auto" takes its style's record
+        // recoloured, made once for each style.
+        var document = Parse(
+            """
+            <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:color w:val="auto"/><w:sz w:val="22"/></w:rPr></w:style>
+            <w:style w:type="paragraph" w:styleId="Big"><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="40"/></w:rPr></w:style>
+            """,
+            """
+            <w:p><w:r><w:t>normal</w:t></w:r></w:p>
+            <w:p><w:pPr><w:pStyle w:val="Big"/></w:pPr><w:r><w:t>big</w:t></w:r></w:p>
+            <w:p><w:r><w:t>normal</w:t></w:r></w:p>
+            """);
+        var runs = document.Elements.Paragraphs().Select(_ => _.Runs[0].Properties).ToList();
+
+        await Assert.That(runs[0].FontSizePoints).IsEqualTo(11);
+        await Assert.That(runs[1].FontSizePoints).IsEqualTo(20);
+        await Assert.That(runs[0].ColorHex).IsNull();
+        await Assert.That(runs[2]).IsSameReferenceAs(runs[0]);
+    }
+
+    [Test]
+    public async Task A_parser_given_a_second_document_resolves_its_plain_formatting_afresh()
+    {
+        // The formatting a run with no w:rPr or a paragraph with no w:pPr takes is made once per parse,
+        // from that document's defaults.
+        var parser = new DocumentParser();
+        Parse(parser, """<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults>""");
+        var second = Parse(parser, """<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="40"/></w:rPr></w:rPrDefault></w:docDefaults>""");
+        var paragraph = second.Elements.FirstParagraph();
+
+        await Assert.That(paragraph.Runs[0].Properties.FontSizePoints).IsEqualTo(20);
+        await Assert.That(paragraph.Properties.ParagraphMarkFontSizePoints).IsEqualTo(20);
+
+        static ParsedDocument Parse(DocumentParser parser, string styles) =>
+            SharedRecordsTests.Parse(styles, "<w:p><w:r><w:t>plain</w:t></w:r></w:p>", parser);
+    }
+
+    [Test]
+    public async Task What_is_given_no_properties_has_a_record_of_its_own()
+    {
+        // The layout tells runs' formatting apart by record, so two runs given none are not one segment.
+        var run = new Run
+        {
+            Text = "one"
+        };
+        var other = new Run
+        {
+            Text = "two"
+        };
+        var paragraph = new ParagraphElement
+        {
+            Runs = []
+        };
+        var cell = new TableCell
+        {
+            Content = []
+        };
+
+        await Assert.That(run.Properties).IsSameReferenceAs(run.Properties);
+        await Assert.That(other.Properties).IsNotSameReferenceAs(run.Properties);
+        await Assert.That(run.WithText("copy").Properties).IsSameReferenceAs(run.Properties);
+        await Assert.That(paragraph.Properties).IsSameReferenceAs(paragraph.Properties);
+        await Assert.That(cell.Properties).IsSameReferenceAs(cell.Properties);
+    }
+
+    static List<ParagraphElement> Cells(ParsedDocument document) =>
+        document.Elements
+            .OfType<TableElement>()
+            .SelectMany(_ => _.Rows)
+            .SelectMany(_ => _.Cells)
+            .SelectMany(_ => _.Content.OfType<ParagraphElement>())
+            .ToList();
+
+    static ParsedDocument Parse(string styles, string body, DocumentParser? parser = null)
+    {
+        const string wNs = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        using var stream = new MemoryStream();
+        using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var main = package.AddMainDocumentPart();
+            main.Document = new(new W.Body($"<w:body {wNs}>{body}</w:body>"));
+            main.AddNewPart<StyleDefinitionsPart>().Styles = new($"<w:styles {wNs}>{styles}</w:styles>");
+        }
+
+        stream.Position = 0;
+        return (parser ?? new DocumentParser()).Parse(stream);
+    }
+
     static W.RunFonts Hinted() =>
         new()
         {
