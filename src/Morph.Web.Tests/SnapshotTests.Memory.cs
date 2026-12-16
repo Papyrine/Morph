@@ -16,6 +16,9 @@
 //
 // Measured 2026-12-05 this way, the SVG pictures drawn as paths rather than bitmaps, and the label
 // sheet's repeated pictures written once (src/Morph.Blazor/README.md, "Pages drawn as SVG").
+
+using Lock = System.Threading.Lock;
+
 public partial class SnapshotTests
 {
     // The illustrated documents, alone and repeated over 30 copies with a page break between, which

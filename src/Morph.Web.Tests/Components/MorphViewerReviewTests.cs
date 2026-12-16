@@ -1,5 +1,3 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-
 // The viewer's review pane: a Word document's comments and tracked changes, listed, chosen and edited.
 // The pages and their highlights are the script's; these tests pin what .NET does — what it reads from
 // the file, what it asks the script to paint, and what each edit leaves in the document.
@@ -7,7 +5,6 @@ using DocumentFormat.OpenXml.Wordprocessing;
 // Two fixtures, both one line on one page:
 //   tracked_changes   "Hello inserted world removed."   an insertion (run 1) and a deletion (run 3)
 //   comments          "Some text with a review note attached."   one comment on all of it
-
 public class MorphViewerReviewTests : BunitTestContext
 {
     readonly BunitJSModuleInterop controller;

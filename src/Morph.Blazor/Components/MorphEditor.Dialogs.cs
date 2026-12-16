@@ -1,5 +1,3 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-
 namespace Morph;
 
 // Word's Paragraph and Font dialogs, opened from the launcher at the foot of their ribbon groups. Each

@@ -1,4 +1,3 @@
-using DocumentFormat.OpenXml.Wordprocessing;
 using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
 using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
 using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;

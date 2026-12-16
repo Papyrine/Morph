@@ -24,6 +24,7 @@ global using Microsoft.Playwright;
 global using Bunit;
 global using DocumentFormat.OpenXml;
 global using DocumentFormat.OpenXml.Packaging;
+global using DocumentFormat.OpenXml.Wordprocessing;
 global using Microsoft.AspNetCore.Components.Rendering;
 global using Microsoft.AspNetCore.Components.Web;
 global using Microsoft.AspNetCore.Http;

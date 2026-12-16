@@ -1,4 +1,3 @@
-using DocumentFormat.OpenXml.Wordprocessing;
 using static EditFixtures;
 
 // Drag and drop of text, as Word's (WordProbe M-80 to M-85, C-22): selected text dragged and let go
