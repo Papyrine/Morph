@@ -59,7 +59,7 @@ public class TextOutputTests
         {
             var path = Path.Combine(directory.FullName, "output");
             write(path);
-            return await Text(File.ReadAllBytes(path));
+            return await Text(await File.ReadAllBytesAsync(path));
         }
         finally
         {
@@ -126,10 +126,10 @@ public class TextOutputTests
     }
 
     [Test]
-    public async Task A_markdown_export_hands_its_text_on_before_it_ends()
+    public Task A_markdown_export_hands_its_text_on_before_it_ends()
     {
         var document = Long();
-        await HandsOnBeforeItEnds(MarkdownExporter.Export(document), (output, cancel) => MarkdownExporter.Export(document, null, output, cancel));
+        return HandsOnBeforeItEnds(MarkdownExporter.Export(document), (output, cancel) => MarkdownExporter.Export(document, null, output, cancel));
     }
 
     // A document that is one long list, or one long table, is handed on between its items or rows.
@@ -312,10 +312,10 @@ public class TextOutputTests
     }
 
     [Test]
-    public async Task An_html_export_hands_its_text_on_before_it_ends()
+    public Task An_html_export_hands_its_text_on_before_it_ends()
     {
         var document = Long();
-        await HandsOnBeforeItEnds(HtmlExporter.Export(document), (output, cancel) => HtmlExporter.Export(document, null, output, cancel));
+        return HandsOnBeforeItEnds(HtmlExporter.Export(document), (output, cancel) => HtmlExporter.Export(document, null, output, cancel));
     }
 
     // MaxOutputCharacters counts what the export has handed on as well as what it holds, so the
@@ -485,7 +485,7 @@ public class TextOutputTests
     // export had got by then.
     sealed class CancelOnFirstWrite(CancelSource source) : StringWriter
     {
-        public override void Write(ReadOnlySpan<char> buffer)
+        public override void Write(CharSpan buffer)
         {
             source.Cancel();
             base.Write(buffer);

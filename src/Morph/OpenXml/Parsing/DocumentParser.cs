@@ -432,7 +432,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             var document = mainPart.Document;
             body = document?.Body
                    ?? throw new InvalidOperationException("Document has no body");
-            outline = BodyOutline.Of(document!, body);
+            outline = BodyOutline.Of(document, body);
         }
         else
         {

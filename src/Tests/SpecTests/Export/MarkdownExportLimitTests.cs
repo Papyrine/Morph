@@ -28,7 +28,7 @@ public class MarkdownExportLimitTests
     public async Task OutputPastTheLimit_StopsTheExport()
     {
         var paragraphs = Enumerable.Range(0, 200)
-            .Select(_ => (DocumentElement) Para(TextRun($"Paragraph {_} with some words in it.")))
+            .Select(DocumentElement (_) => Para(TextRun($"Paragraph {_} with some words in it.")))
             .ToArray();
 
         var (markdown, warnings) = Export(Doc(paragraphs), new()
@@ -46,7 +46,7 @@ public class MarkdownExportLimitTests
     public async Task A_long_list_stops_between_its_items()
     {
         var items = Enumerable.Range(0, 400)
-            .Select(_ => (DocumentElement) ListItem("•", 36, $"Item {_}"))
+            .Select(DocumentElement (_) => ListItem("•", 36, $"Item {_}"))
             .ToArray();
 
         var (markdown, warnings) = Export(Doc(items), new()
@@ -109,7 +109,7 @@ public class MarkdownExportLimitTests
     public async Task WithNoLimit_EverythingIsWritten()
     {
         var paragraphs = Enumerable.Range(0, 200)
-            .Select(_ => (DocumentElement) Para(TextRun($"Paragraph {_} with some words in it.")))
+            .Select(DocumentElement (_) => Para(TextRun($"Paragraph {_} with some words in it.")))
             .Append(Image(3000))
             .ToArray();
 

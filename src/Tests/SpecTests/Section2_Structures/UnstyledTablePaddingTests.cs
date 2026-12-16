@@ -1,5 +1,3 @@
-using System.Text;
-
 /// <summary>
 /// A table with no table style, neither a <c>w:tblStyle</c> of its own nor a default in the styles
 /// part, takes Word's bare padding: 0.5pt left and right, and an empty cell 0.3pt of content. Read

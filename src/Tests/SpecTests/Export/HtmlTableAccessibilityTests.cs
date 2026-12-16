@@ -58,7 +58,7 @@ public class HtmlTableAccessibilityTests
         var html = Html(Parse("", HeaderRow("Name", "Age"), Row("Ann", "30")));
 
         await Assert.That(html).Contains("""<th scope="col" """);
-        await Assert.That(html).DoesNotContain("""<td scope""");
+        await Assert.That(html).DoesNotContain("<td scope");
     }
 
     [Test]

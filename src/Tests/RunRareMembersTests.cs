@@ -50,11 +50,11 @@ public class RunRareMembersTests
     }
 
     [Test]
-    public async Task A_run_given_none_of_them_reads_their_defaults()
+    public Task A_run_given_none_of_them_reads_their_defaults()
     {
         var run = new Run { Text = "a" };
 
-        await AssertDefaults(run);
+        return AssertDefaults(run);
     }
 
     [Test]

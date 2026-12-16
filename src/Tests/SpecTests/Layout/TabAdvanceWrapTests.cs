@@ -176,7 +176,7 @@ public class TabAdvanceWrapTests
         await Assert.That(lines.Count).IsGreaterThanOrEqualTo(2);
         await Assert.That(Line(lines[0])).IsEqualTo(string.Concat(Enumerable.Repeat("Name", 8)));
         var text = lines[1].Runs.First(_ => _.Text.StartsWith('M'));
-        await Assert.That(Math.Abs((double) text.X - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(text.X - textStart)).IsLessThanOrEqualTo(1.0);
     }
 
     // ...and text that fits keeps it on the line: 100pt and 160pt of "M" from 300pt.

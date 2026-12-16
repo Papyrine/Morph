@@ -139,8 +139,7 @@ sealed class BodyOutline
                         Section();
                         continue;
                     case "sectPr" when At(path, "p", "pPr"):
-                        if (path.Count == 4 &&
-                            path[1] == "body")
+                        if (path is [_, "body", _, _])
                         {
                             blockSections.Add(sections);
                         }

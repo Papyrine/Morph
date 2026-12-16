@@ -1200,9 +1200,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 return null;
             }
 
-            var sequence = new List<Piece>(before.Count + lastTab + 1);
-            sequence.AddRange(before);
-            sequence.AddRange(word.GetRange(0, lastTab + 1));
+            List<Piece> sequence =
+            [
+                .. before,
+                .. word.GetRange(0, lastTab + 1)
+            ];
             var (used, _, reachPixels) = TabbedPixels(sequence);
             foreach (var piece in sequence)
             {
@@ -1776,7 +1778,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
                 else if (reachPixels > lineReach &&
                          HasTab(wordPieces) &&
-                         BreakTabbedWord([..linePieces, ..gapPieces], wordPieces) is { } broken)
+                         BreakTabbedWord([.. linePieces, .. gapPieces], wordPieces) is { } broken)
                 {
                     // The word's tab went to a stop that lets the line reach the margin, and the tab stays
                     // on the line: what follows it is broken at the margin.
@@ -1880,7 +1882,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             {
                 PositionPoints = leftIndentPoints
             },
-            ..tabStops
+            .. tabStops
         ];
         stops.Sort((a, b) => a.PositionPoints.CompareTo(b.PositionPoints));
         return stops;
@@ -2025,7 +2027,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
                 var aligned = piece.Positional is { } ptab
                     ? ptab.Alignment != TabAlignment.Left
-                    : matchedStop is { Alignment: not TabAlignment.Left };
+                    : matchedStop is {Alignment: not TabAlignment.Left};
                 if (aligned || runsOver)
                 {
                     alignedAdvance += Math.Max(0, advanced - cursor);

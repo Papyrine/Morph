@@ -1,4 +1,3 @@
-using DocumentFormat.OpenXml;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
 /// <summary>
@@ -132,7 +131,7 @@ public class StreamedBodyTests
         var expected = BodyOutline.Of(document, document.Body!);
         using var package = Open(body, background: """<w:background w:color="FFEEDD"/>""");
         using var loader = new PartLoader();
-        var outline = BodyOutline.Read(package.MainDocumentPart!, loader, CancellationToken.None);
+        var outline = BodyOutline.Read(package.MainDocumentPart!, loader, Cancel.None);
 
         await Assert.That(expected.Sections.Count).IsEqualTo(4);
         await Assert.That(string.Join("\n", outline.Sections.Select(_ => _.OuterXml))).IsEqualTo(string.Join("\n", expected.Sections.Select(_ => _.OuterXml)));

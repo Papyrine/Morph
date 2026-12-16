@@ -90,7 +90,7 @@ public class HtmlLossReportTests
     [Test]
     public async Task ImagesWithNowhereToGo_AreReportedOnce()
     {
-        ImageElement Image() =>
+        static ImageElement Image() =>
             new()
             {
                 ImageData = [1, 2, 3],

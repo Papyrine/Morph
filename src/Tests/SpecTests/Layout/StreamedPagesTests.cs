@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// <see cref="Fragmenter.Pages"/> hands each page on once nothing can change it, at the end of the
 /// element it ends in or, in a table, once the next row has started, and lets it go, so an image or PDF
@@ -143,13 +141,13 @@ public class StreamedPagesTests
     }
 
     [Test]
-    public async Task The_pages_are_those_the_whole_flow_lays_out()
+    public Task The_pages_are_those_the_whole_flow_lays_out()
     {
         var document = Paragraphs(footer: Band(TextRun("Page "), Field(PageFieldKind.Page)));
 
         var streamed = Come(document);
 
-        await AssertSamePages(streamed.Pages, Layout(document).Pages);
+        return AssertSamePages(streamed.Pages, Layout(document).Pages);
     }
 
     // Whatever a document holds, its pages come as the whole flow lays them out: a flow that went back

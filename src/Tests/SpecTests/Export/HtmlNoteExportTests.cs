@@ -87,7 +87,7 @@ public class HtmlNoteExportTests
         var html = Html(Cited());
 
         await Assert.That(html).Contains("<strong>Bold</strong>");
-        await Assert.That(html).Contains("""<sup>1</sup>""");
+        await Assert.That(html).Contains("<sup>1</sup>");
         await Assert.That(html).Contains(""" and a link. <a href="#fnref-1">↩</a></p>""");
         // The note's own number is drawn by its body; the list draws none.
         await Assert.That(html).Contains("""<ol style="list-style: none; padding-left: 0">""");

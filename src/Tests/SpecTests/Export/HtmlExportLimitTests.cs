@@ -72,7 +72,7 @@ public class HtmlExportLimitTests
     public async Task OutputPastTheLimit_StopsTheExport()
     {
         var paragraphs = Enumerable.Range(0, 200)
-            .Select(_ => (DocumentElement) Para(TextRun($"Paragraph {_} with some words in it.")))
+            .Select(DocumentElement (_) => Para(TextRun($"Paragraph {_} with some words in it.")))
             .ToArray();
 
         var (html, warnings) = Export(Doc(paragraphs), new()
