@@ -100,8 +100,10 @@ static class StreamedPages
             onLaidOut = _ => painting.Total(Drawn(range, _));
         }
 
+        // The range's last page: where a header or footer reads the page count, Pages counts every page
+        // first and lays them out again only as far as that.
         return new Fragmenter(measurer, document.Compatibility)
-            .Pages(document, onPage, Fragmenter.LastPageDrawn(document, range), onLaidOut, cancel);
+            .Pages(document, onPage, range?.End, onLaidOut, cancel);
     }
 
     // How many of a layout's first `pages` pages the range draws: all of them where there is none.

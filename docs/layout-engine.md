@@ -1581,7 +1581,21 @@ pages reads the count, and holding every page cost large.docx (138,275 pages) 24
   section's pages. `Fragmenter.PagesStream` allows this only when nothing reads those: no page field in
   the body (which lays the document out twice), no header or footer reading `NUMPAGES` or `SECTIONPAGES`,
   and no section numbering by chapter (a page before the first chapter heading reads that heading's
-  number). Otherwise `Pages` lays the document out whole and yields its pages at the end.
+  number). Otherwise `Pages` lays the document out whole and yields its pages at the end, except where
+  only a header or footer reads the page count (below). A caller that reads the bodies alone, as the
+  page texts and bookmark pages do (`bands: false`), waits only for a page field in the body.
+- **Counting first.** A header or footer reading `NUMPAGES` or `SECTIONPAGES`, with no body page field
+  and no chapter numbering (`Fragmenter.PagesCounted`), has `Pages` run two flows (`CountedPages`). The
+  first counts the pages: past `HeldPages` (500) finished pages it lets each go at the points the
+  streamed flow hands pages on (`Flow.CountPast`), the measurer forgetting with them, and it does not
+  stop at `lastPage`. The second is a streamed flow given the first's `PageNumbers` (`Flow.Numbering`),
+  so the pages it hands on read the total and their sections' pages. A band is measured with its fields'
+  text as parsed (`BandHeight`), never with what they come to read, so both flows come to the pages the
+  whole layout does. A document that ends within `HeldPages` pages was held by the first flow, and comes
+  from it whole: one layout, as before. `onLaidOut` is told the count once the first flow ends, and only
+  the first reports its pages to `onPage`. On 100,000 paragraphs (9,506 pages) with a "Page X of Y"
+  footer, the two flows took 225 s and peaked 70 MB over the document; held whole, the one flow took
+  116 s and peaked 450 MB over it.
 - **The measurer.** Its wrap cache would otherwise hold every paragraph of the document by the end.
   `Pages` has it `Forget` once each batch of pages has gone. A wrap is a function of the paragraph and
   the width alone, so a paragraph measured again comes out the same. A table measures every row before
@@ -1597,7 +1611,9 @@ pages reads the count, and holding every page cost large.docx (138,275 pages) 24
 
 `StreamedPagesTests` holds the pages to `Layout`'s for every Word and Excel scenario, for section
 restarts and fillers, and for a long table, sheet and sheet under drawings, whose pages come as their
-rows finish them. It checks that a page is let go once handed on, and that the measurer forgets. It also checks
+rows finish them. The scenarios run with `HeldPages` at 3, so those whose bands read the page count are
+counted first, as are four sections whose footers read the page, the count and the section's pages. It
+checks that a page is let go once handed on, or once counted, and that the measurer forgets. It also checks
 that the images are byte for byte those of `RenderLaidOut`, on both backends, serial and parallel, with a
 range and with comments.
 
@@ -1606,7 +1622,9 @@ range and with comments.
 `Fragmenter.Layout` takes an optional `onPage`, told the count of finished pages each time `Flow` keeps a
 page body (`bodies.Add`). The total is not known until the flow ends, so layout reports carry none. When a
 body PAGE/NUMPAGES/SECTIONPAGES field forces the second pass, the second pass stays quiet until it passes
-the first pass's count, so the number never runs backwards. `ProgressReports` turns it into
+the first pass's count, so the number never runs backwards. Where `Pages` counts the pages first
+(`CountedPages`), its second flow reports none: the layout's reports reach the count, and the pages then
+come to be painted. `ProgressReports` turns it into
 `OnProgress` reports on `PdfExportOptions` and `ImageExportOptions` alike (`ExportStage.Layout`, page, no
 total). Its `Painting` then reports each page drawn as page x of the pages the export draws
 (`ExportStage.Paint`), which is the range-clipped count when `Pages` is set. `PdfPainter.Paint` and both raster

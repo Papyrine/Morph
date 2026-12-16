@@ -23,6 +23,13 @@
 /// </summary>
 sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettings? compatibility = null)
 {
+    /// <summary>
+    /// The most pages <see cref="Pages"/> holds laid out for a document whose headers or footers read
+    /// the page count, which only the whole flow knows: one of more is laid out twice, to count its
+    /// pages and then to hand them on, rather than held whole.
+    /// </summary>
+    public int HeldPages { get; init; } = 500;
+
     public LaidOutDocument Layout(
         IReadOnlyList<DocumentElement> elements,
         PageSettings page,
@@ -60,13 +67,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     public static int? LastPageDrawn(ParsedDocument document, PageRange? range)
     {
         if (range is not { } pages ||
-            AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements)))
+            BandsReadPageCount(document))
         {
             return null;
         }
 
         return pages.End;
     }
+
+    // Whether a header or footer of any section reads the page total (NUMPAGES) or its section's
+    // pages (SECTIONPAGES)
+    static bool BandsReadPageCount(ParsedDocument document) =>
+        AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements));
 
     // Every header and footer of every section
     static IEnumerable<HeaderFooterContent> AllBands(ParsedDocument document)
@@ -117,53 +129,59 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     /// to the next row, as nothing reaches back further than an element's own pages and no row to a page
     /// before its own (Flow.PlaceSheetUnderFloatsSteps hangs a sheet's drawings on each page as the
     /// grid finishes it). A long table, a sheet's grid among them, is so let go of a page at a time.
-    /// Where a page cannot be final
-    /// until every page is (<see cref="PagesStream"/>), they all come once the flow ends, as
-    /// <see cref="Layout"/> lays them out. Either way they are the same pages.
+    /// Where a page cannot be final until every page is (<see cref="PagesStream"/>), they all come once
+    /// the flow ends, as <see cref="Layout"/> lays them out, but for a header or footer that reads the
+    /// page count: past <see cref="HeldPages"/> pages, that document is laid out once to count its pages
+    /// and again to hand each on (CountedPages). Whichever way they come they are the same pages.
     ///
     /// <para>The measurer forgets what it measured as the pages it measured it for go
     /// (<see cref="CanonicalParagraphMeasurer.Forget"/>), so it is best one of the export's own, not one
     /// that remembers a document between edits (MeasureMemory).</para>
     ///
-    /// <para>onPage and lastPage are <see cref="Layout"/>'s; onLaidOut is told how many pages there are
-    /// once the flow ends, before the last of them come.</para>
+    /// <para>onPage and lastPage are <see cref="Layout"/>'s, but that a layout counting the pages goes
+    /// past lastPage to the end, and its second does not report its pages again. onLaidOut is told how
+    /// many pages there are once the flow ends, before the last of them come. Where bands is false the
+    /// caller reads the pages' bodies alone: what the headers and footers read holds nothing back, and
+    /// they read neither the page count nor a chapter.</para>
     /// </summary>
     public IEnumerable<LaidOutPage> Pages(
         ParsedDocument document,
         Action<int>? onPage = null,
         int? lastPage = null,
         Action<int>? onLaidOut = null,
-        Cancel cancel = default)
+        Cancel cancel = default,
+        bool bands = true)
     {
-        if (!PagesStream(document))
+        if (bands &&
+            PagesCounted(document))
         {
-            var laidOut = Layout(
-                document.Elements,
-                document.PageSettings,
-                document.Header,
-                document.Footer,
-                document.FirstPageHeader,
-                document.FirstPageFooter,
-                document.EvenPageHeader,
-                document.EvenPageFooter,
-                DocumentNotes.From(document),
-                document.Bookmarks,
-                onPage,
-                lastPage,
-                cancel);
-            onLaidOut?.Invoke(laidOut.Pages.Count);
-            foreach (var page in laidOut.Pages)
-            {
-                yield return page;
-            }
-
-            yield break;
+            return CountedPages(document, onPage, lastPage, onLaidOut, cancel);
         }
 
-        var ready = new Queue<LaidOutPage>();
-        var flow = new Flow(
-            measurer,
-            compatibility ?? new(),
+        if (Flow.HasPageField(document.Elements) ||
+            (bands && Sections(document).Any(_ => _.ChapterStyle != null)))
+        {
+            return Whole(document, onPage, lastPage, onLaidOut, cancel);
+        }
+
+        return Streamed(document, onPage, lastPage, onLaidOut, null, cancel);
+    }
+
+    /// <summary>
+    /// Whether <see cref="Pages"/> has a flow count the document's pages before another hands them on:
+    /// where a header or footer reads the page count, and nothing else has the pages wait for the whole
+    /// flow (<see cref="PagesStream"/>).
+    /// </summary>
+    public static bool PagesCounted(ParsedDocument document) =>
+        BandsReadPageCount(document) &&
+        !Flow.HasPageField(document.Elements) &&
+        Sections(document).All(_ => _.ChapterStyle == null);
+
+    // The pages of the document laid out whole, once the layout ends
+    IEnumerable<LaidOutPage> Whole(ParsedDocument document, Action<int>? onPage, int? lastPage, Action<int>? onLaidOut, Cancel cancel)
+    {
+        var laidOut = Layout(
+            document.Elements,
             document.PageSettings,
             document.Header,
             document.Footer,
@@ -171,12 +189,84 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             document.FirstPageFooter,
             document.EvenPageHeader,
             document.EvenPageFooter,
-            DocumentNotes.From(document))
+            DocumentNotes.From(document),
+            document.Bookmarks,
+            onPage,
+            lastPage,
+            cancel);
+        onLaidOut?.Invoke(laidOut.Pages.Count);
+        foreach (var page in laidOut.Pages)
         {
-            OnPage = onPage,
-            LastPage = lastPage,
-            OnPageReady = ready.Enqueue
-        };
+            yield return page;
+        }
+    }
+
+    // The pages of a document whose headers or footers read the page count, which only the whole flow
+    // knows. One flow counts the pages, and past HeldPages it lets each go as it finishes it
+    // (Flow.CountPast), as a streamed flow does once it has handed the page on. A second then lays the
+    // document out again and hands each page on as it finishes it, numbered as the first counted them
+    // (Flow.Numbering). A band is measured with its fields' text as parsed (BandHeight), not with what
+    // they come to read, so the second comes to the same pages. That is twice the layout, and never the
+    // document held laid out whole. A document that ends within HeldPages pages was held, and comes
+    // from its one flow, as Layout lays it out. The flow counting goes to the end, past lastPage; the
+    // second stops there.
+    IEnumerable<LaidOutPage> CountedPages(ParsedDocument document, Action<int>? onPage, int? lastPage, Action<int>? onLaidOut, Cancel cancel)
+    {
+        var (held, numbering) = Count(document, onPage, cancel);
+        if (held != null)
+        {
+            onLaidOut?.Invoke(held.Pages.Count);
+            foreach (var page in held.Pages)
+            {
+                yield return page;
+            }
+
+            yield break;
+        }
+
+        onLaidOut?.Invoke(numbering.Length);
+        foreach (var page in Streamed(document, null, lastPage, null, numbering, cancel))
+        {
+            yield return page;
+        }
+    }
+
+    // The first flow of CountedPages: the document laid out whole where it ended within HeldPages, and
+    // otherwise what each of its pages reads, the pages themselves let go as it went
+    (LaidOutDocument? Held, Flow.PageNumbering[] Numbering) Count(ParsedDocument document, Action<int>? onPage, Cancel cancel)
+    {
+        var counting = DocumentFlow(document, onPage, countPast: HeldPages);
+        LaidOutDocument? laidOut = null;
+        var forgotten = 0;
+        foreach (var step in counting.Run(document.Elements))
+        {
+            cancel.ThrowIfCancellationRequested();
+
+            // What the measurer kept of the paragraphs on the pages let go goes with them, as for the
+            // pages a streamed flow hands on.
+            if (counting.Released > forgotten)
+            {
+                forgotten = counting.Released;
+                measurer.Forget();
+            }
+
+            laidOut = step;
+        }
+
+        if (counting.Released == 0)
+        {
+            return (laidOut, []);
+        }
+
+        return (null, counting.PageNumbers());
+    }
+
+    // The pages of a flow that hands each on as soon as it has finished it (Flow.OnPageReady), numbered
+    // as `numbering` has them where an earlier flow counted them, and otherwise without the page count.
+    IEnumerable<LaidOutPage> Streamed(ParsedDocument document, Action<int>? onPage, int? lastPage, Action<int>? onLaidOut, Flow.PageNumbering[]? numbering, Cancel cancel)
+    {
+        var ready = new Queue<LaidOutPage>();
+        var flow = DocumentFlow(document, onPage, lastPage, ready.Enqueue, numbering: numbering);
         foreach (var step in flow.Run(document.Elements))
         {
             cancel.ThrowIfCancellationRequested();
@@ -205,6 +295,33 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
     }
 
+    // A flow of the document, with its own headers, footers and notes
+    Flow DocumentFlow(
+        ParsedDocument document,
+        Action<int>? onPage = null,
+        int? lastPage = null,
+        Action<LaidOutPage>? onPageReady = null,
+        int? countPast = null,
+        Flow.PageNumbering[]? numbering = null) =>
+        new(
+            measurer,
+            compatibility ?? new(),
+            document.PageSettings,
+            document.Header,
+            document.Footer,
+            document.FirstPageHeader,
+            document.FirstPageFooter,
+            document.EvenPageHeader,
+            document.EvenPageFooter,
+            DocumentNotes.From(document))
+        {
+            OnPage = onPage,
+            LastPage = lastPage,
+            OnPageReady = onPageReady,
+            CountPast = countPast,
+            Numbering = numbering
+        };
+
     /// <summary>
     /// Whether a page of the document is final once the flow is done with it (<see cref="Pages"/>).
     /// Not when a field in the body reads a page number, which lays the document out a second time
@@ -214,7 +331,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     /// </summary>
     public static bool PagesStream(ParsedDocument document) =>
         !Flow.HasPageField(document.Elements) &&
-        !AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements)) &&
+        !BandsReadPageCount(document) &&
         Sections(document).All(_ => _.ChapterStyle == null);
 
     /// <summary>
@@ -450,15 +567,29 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // Handed each page as soon as nothing can change it any more (Fragmenter.Pages): at the end of
         // each element and of each table row, every page finished by then, which the flow then lets go
-        // of. Its page fields
-        // are read without the page total or the section's pages, as the caller sets this only for a
-        // document where nothing reads them (Fragmenter.PagesStream). The pages unfinished when the
-        // flow ends come in its document, as they all do without it.
+        // of. Its page fields read the page total and the section's pages from Numbering, and without
+        // it they are read without them, as the caller then sets this only for a document where nothing
+        // reads them (Fragmenter.PagesStream). The pages unfinished when the flow ends come in its
+        // document, as they all do without it.
         public Action<LaidOutPage>? OnPageReady { get; init; }
 
-        // How many pages have gone to OnPageReady, and the number the next counts on from (PageNumbers).
+        // Past this many finished pages, a flow that hands none on (OnPageReady) lets each go as it
+        // finishes it, as one that hands them on does, to count the pages rather than keep them
+        // (Fragmenter.CountedPages): its document then holds only the pages unfinished at its end.
+        // Null keeps every page.
+        public int? CountPast { get; init; }
+
+        // What each page's fields read, where an earlier flow of the same document counted its pages
+        // (Fragmenter.CountedPages): the pages this one hands on read the page total and their
+        // sections' pages from it.
+        public PageNumbering[]? Numbering { get; init; }
+
+        // How many pages have been let go (OnPageReady, CountPast), and the number the next counts on
+        // from (PageNumbers).
         int released;
         int releasedNumber;
+
+        public int Released => released;
 
         // The pages finished so far.
         public int PageCount => bodies.Count;
@@ -2277,10 +2408,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // Wraps each page body in its header background, header/footer text bands and — now the total is
         // known — its resolved page-number fields, producing the final pages: those not already handed
-        // to OnPageReady.
+        // to OnPageReady or let go to count them (CountPast).
         List<LaidOutPage> AssemblePages()
         {
-            var numbering = PageNumbers();
+            var numbering = Counted() ?? PageNumbers();
             for (var index = released; index < bodies.Count; index++)
             {
                 pages.Add(AssemblePage(index, numbering[index]));
@@ -2289,30 +2420,62 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return pages;
         }
 
+        // The numbering an earlier flow counted (Numbering), where it numbers every page this one has
+        // finished, as it does unless the two flows came to different pages
+        PageNumbering[]? Counted()
+        {
+            if (Numbering is { } counted &&
+                counted.Length >= bodies.Count)
+            {
+                return counted;
+            }
+
+            return null;
+        }
+
         // Hands the pages finished since the last call to OnPageReady, numbered as PageNumbers numbers
-        // them, and lets go of what the flow kept of each: its items and its floats. Called after each
-        // element, and in a table before each row: nothing places anything on a page once the element
-        // it ended in is done, and in a table nothing once the next row has started; what reaches back,
-        // a sheet's drawings (PlaceSheetUnderFloatsSteps), is hung on a page before the step that lets
-        // it go.
+        // them, and lets go of what the flow kept of each: its items and its floats. Past CountPast
+        // pages, a flow that hands none on lets them go all the same. Called after each element, and in
+        // a table before each row: nothing places anything on a page once the element it ended in is
+        // done, and in a table nothing once the next row has started; what reaches back, a sheet's
+        // drawings (PlaceSheetUnderFloatsSteps), is hung on a page before the step that lets it go.
         void ReleaseFinishedPages()
         {
-            if (OnPageReady is not { } ready ||
-                released == bodies.Count)
+            if (released == bodies.Count)
             {
                 return;
             }
 
-            for (; released < bodies.Count; released++)
+            if (OnPageReady is { } ready)
             {
-                var body = bodies[released];
-                var displayed = DisplayedNumber(released, body, releasedNumber);
-                ready(AssemblePage(released, new(displayed, Total: 0, SectionPages: 0, ChapterSeparator: body.Started.ChapterSeparator)));
-                bodies[released] = body with
+                var counted = Counted();
+                for (; released < bodies.Count; released++)
                 {
-                    Items = []
-                };
-                releasedNumber = body.RestartAfter ?? displayed;
+                    var body = bodies[released];
+                    var displayed = DisplayedNumber(released, body, releasedNumber);
+                    var numbering = counted?[released] ?? new(displayed, Total: 0, SectionPages: 0, ChapterSeparator: body.Started.ChapterSeparator);
+                    ready(AssemblePage(released, numbering));
+                    bodies[released] = body with
+                    {
+                        Items = []
+                    };
+                    releasedNumber = body.RestartAfter ?? displayed;
+                }
+            }
+            else if (CountPast is { } held &&
+                     bodies.Count > held)
+            {
+                for (; released < bodies.Count; released++)
+                {
+                    bodies[released] = bodies[released] with
+                    {
+                        Items = []
+                    };
+                }
+            }
+            else
+            {
+                return;
             }
 
             var kept = 0;
@@ -5949,7 +6112,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     : Chapter + ChapterSeparator + PageNumberFormatting.Format(Displayed, format);
         }
 
-        PageNumbering[] PageNumbers()
+        // Read off the pages' sections and restarts alone, so a flow that let its pages go
+        // (OnPageReady, CountPast) numbers them all, but for the chapter a page's PAGE field leads with,
+        // which the headings on the pages give (ChapterOn).
+        public PageNumbering[] PageNumbers()
         {
             var displayed = new int[bodies.Count];
             var sectionOf = new int[bodies.Count];

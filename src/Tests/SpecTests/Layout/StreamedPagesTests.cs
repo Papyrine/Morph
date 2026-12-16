@@ -7,7 +7,9 @@ using System.Runtime.CompilerServices;
 /// it laid out whole (<see cref="StreamedPages"/>). The pages are those <see cref="Fragmenter.Layout"/>
 /// lays out, and the images and PDF those painted from the whole layout. A document whose pages read what only
 /// the whole flow knows (the page total, a body page field, chapter numbers) has them all come at the
-/// end.
+/// end, but for one whose headers or footers read the page total past
+/// <see cref="Fragmenter.HeldPages"/> pages: one flow counts its pages, letting each go, and a second
+/// hands them on.
 /// </summary>
 public class StreamedPagesTests
 {
@@ -35,15 +37,15 @@ public class StreamedPagesTests
     // before the flow ended, and the count it ended with
     sealed record Came(List<LaidOutPage> Pages, List<int> FinishedWhenCome, int BeforeTheEnd, int? Total);
 
-    static Came Come(ParsedDocument document, CanonicalParagraphMeasurer? measurer = null)
+    static Came Come(ParsedDocument document, int? held = null, int? lastPage = null, bool bands = true)
     {
         var finished = 0;
         int? total = null;
         var pages = new List<LaidOutPage>();
         var finishedWhenCome = new List<int>();
         var before = 0;
-        var flow = new Fragmenter(measurer ?? Measurer(), document.Compatibility)
-            .Pages(document, _ => finished = _, onLaidOut: _ => total = _);
+        var flow = FragmenterOf(document, Measurer(), held)
+            .Pages(document, _ => finished = _, lastPage, _ => total = _, bands: bands);
         foreach (var page in flow)
         {
             pages.Add(page);
@@ -55,6 +57,21 @@ public class StreamedPagesTests
         }
 
         return new(pages, finishedWhenCome, before, total);
+    }
+
+    // A fragmenter holding at most `held` pages of a document whose bands read the page count, or
+    // Pages' own number of them
+    static Fragmenter FragmenterOf(ParsedDocument document, CanonicalParagraphMeasurer measurer, int? held = null)
+    {
+        if (held is { } most)
+        {
+            return new(measurer, document.Compatibility)
+            {
+                HeldPages = most
+            };
+        }
+
+        return new(measurer, document.Compatibility);
     }
 
     static ParsedDocument Paragraphs(int count = 300, HeaderFooterContent? footer = null, IEnumerable<DocumentElement>? body = null, PageSettings? settings = null) =>
@@ -136,20 +153,28 @@ public class StreamedPagesTests
     }
 
     // Whatever a document holds, its pages come as the whole flow lays them out: a flow that went back
-    // to change a page it had finished would show here.
+    // to change a page it had finished would show here. Held to three pages, a document whose bands
+    // read the page count is counted and laid out again (CountedPages).
     [Test]
     public async Task Every_word_documents_pages_are_those_of_the_whole_flow()
     {
         var differences = new List<string>();
         var streaming = 0;
+        var counted = 0;
         foreach (var directory in ScenarioInputs.Directories(ScenarioFormat.Word))
         {
             var document = new DocumentParser().Parse(ScenarioInputs.InputFile(directory));
             var whole = Layout(document).Pages;
-            var streamed = Come(document);
+            var streamed = Come(document, held: 3);
             if (streamed.BeforeTheEnd > 0)
             {
                 streaming++;
+            }
+
+            if (Fragmenter.PagesCounted(document) &&
+                whole.Count > 3)
+            {
+                counted++;
             }
 
             if (streamed.Pages.Count != whole.Count)
@@ -169,20 +194,21 @@ public class StreamedPagesTests
 
         await Assert.That(differences).IsEmpty();
 
-        // Most of them have pages that come before the flow ends
+        // Most of them have pages that come before the flow ends, and some are counted first
         await Assert.That(streaming).IsGreaterThan(50);
+        await Assert.That(counted).IsGreaterThan(0);
     }
 
-    // The number a page shows counts on from the page before, restarts where a section restarts, and
-    // counts the bare filler page a restart at the wrong parity leaves (_probe_sect_b): as the whole
-    // flow numbers them.
-    [Test]
-    public async Task Pages_are_numbered_as_the_whole_flow_numbers_them()
+    // Four sections, each footer reading `fields` between "- " and " -", "even - " on an even page:
+    // page 1, then a restart at 7, odd, which page 2 is not, so page 2 is the bare filler and 7 is on
+    // page 3; a restart at 20; and a continuous section's restart at 40, numbering the page after the
+    // one it starts on.
+    static ParsedDocument Numbered(Func<IEnumerable<Run>> fields)
     {
-        static HeaderFooterContent Footer(string name) =>
-            Band(TextRun($"{name}- "), Field(PageFieldKind.Page), TextRun(" -"));
+        HeaderFooterContent Footer(string name) =>
+            Band([TextRun($"{name}- "), .. fields(), TextRun(" -")]);
 
-        static PageSettings Section(int? start = null) =>
+        PageSettings Section(int? start = null) =>
             new()
             {
                 PageNumberStart = start,
@@ -197,12 +223,11 @@ public class StreamedPagesTests
         static IEnumerable<DocumentElement> Text(string name, int count) =>
             Enumerable.Range(0, count).Select(_ => Para(TextRun($"{name} {_:000}")));
 
-        var document = new ParsedDocument
+        return new()
         {
             PageSettings = Section(),
             Elements =
             [
-                // Page 1, then a restart at 7, odd, which page 2 is not: the filler, then 7 on page 3
                 .. Text("one", 5),
                 new SectionBreakElement
                 {
@@ -216,7 +241,6 @@ public class StreamedPagesTests
                     NewSectionSettings = Section(start: 20)
                 },
                 .. Text("three", 80),
-                // Numbering the page after the one it starts on
                 new SectionBreakElement
                 {
                     BreakType = SectionBreakType.Continuous,
@@ -225,6 +249,23 @@ public class StreamedPagesTests
                 .. Text("four", 80)
             ]
         };
+    }
+
+    // The text of every line of the pages, their bands' among them
+    static List<string> Lines(IEnumerable<LaidOutPage> pages) =>
+    [
+        .. pages
+            .SelectMany(_ => _.Items.OfType<PlacedLine>())
+            .Select(_ => string.Concat(_.Runs.Select(_ => _.Text)))
+    ];
+
+    // The number a page shows counts on from the page before, restarts where a section restarts, and
+    // counts the bare filler page a restart at the wrong parity leaves (_probe_sect_b): as the whole
+    // flow numbers them.
+    [Test]
+    public async Task Pages_are_numbered_as_the_whole_flow_numbers_them()
+    {
+        var document = Numbered(() => [Field(PageFieldKind.Page)]);
 
         var streamed = Come(document);
         var whole = Layout(document).Pages;
@@ -233,14 +274,72 @@ public class StreamedPagesTests
         await Assert.That(streamed.BeforeTheEnd).IsGreaterThan(5);
 
         // The restarts and the filler are there to be numbered
-        var lines = whole
-            .SelectMany(_ => _.Items.OfType<PlacedLine>())
-            .Select(_ => string.Concat(_.Runs.Select(_ => _.Text)))
-            .ToList();
+        var lines = Lines(whole);
         await Assert.That(whole[1].Items.Count).IsEqualTo(0);
         await Assert.That(lines).Contains("- 7 -");
         await Assert.That(lines.Any(_ => _.EndsWith("- 20 -"))).IsTrue();
         await Assert.That(lines.Any(_ => _.EndsWith("- 41 -"))).IsTrue();
+    }
+
+    // A header or footer that reads the page count, which only the whole flow knows, has a document of
+    // more than HeldPages pages counted by one flow, which lets each page go as it counts it, and laid
+    // out again by a second, which hands each page on with the count read: the whole flow's pages,
+    // numbered as it numbers them, the count known before the first comes.
+    [Test]
+    public async Task Pages_whose_bands_read_the_page_count_are_counted_then_laid_out_again()
+    {
+        var document = Numbered(() => [Field(PageFieldKind.Page), TextRun(" of "), Field(PageFieldKind.NumberOfPages), TextRun(", "), Field(PageFieldKind.SectionPages)]);
+
+        var streamed = Come(document, held: 3);
+        var whole = Layout(document).Pages;
+
+        await AssertSamePages(streamed.Pages, whole);
+        await Assert.That(streamed.Total).IsEqualTo(whole.Count);
+        await Assert.That(streamed.BeforeTheEnd).IsEqualTo(0);
+
+        // Every page but the filler reads the count, and its section's pages: the first section's one,
+        // the filler not counted
+        var lines = Lines(whole);
+        await Assert.That(lines).Contains($"- 1 of {whole.Count}, 1 -");
+        await Assert.That(lines.Count(_ => _.Contains($" of {whole.Count}, "))).IsEqualTo(whole.Count - 1);
+    }
+
+    // The flow counting the pages goes to the end, but the second stops at the last page the caller
+    // reads
+    [Test]
+    public async Task Pages_counted_are_laid_out_again_only_as_far_as_the_last_page_read()
+    {
+        var document = Paragraphs(600, footer: Band(Field(PageFieldKind.NumberOfPages)));
+
+        var streamed = Come(document, held: 3, lastPage: 4);
+        var whole = Layout(document).Pages;
+
+        await Assert.That(streamed.Total).IsEqualTo(whole.Count);
+        await Assert.That(streamed.Pages.Count).IsBetween(4, 5);
+        await Assert.That(whole.Count).IsGreaterThan(10);
+        await AssertSamePages(streamed.Pages.Take(4).ToList(), whole.Take(4).ToList());
+
+        // The page left in progress where the second flow stops reads the count too
+        await Assert.That(Footers(streamed.Pages)).IsEquivalentTo(Enumerable.Repeat($"{whole.Count}", streamed.Pages.Count));
+    }
+
+    // What the pages' footers read, where they read only a number
+    static List<string> Footers(IEnumerable<LaidOutPage> pages) =>
+        [.. Lines(pages).Where(_ => _.All(char.IsDigit))];
+
+    // A range of a document whose footer reads the page count is painted from pages counted to the end
+    // of the document, and, past HeldPages, laid out again only as far as the range's last page
+    [Test]
+    public async Task A_range_of_pages_counted_is_laid_out_again_only_as_far_as_its_last_page()
+    {
+        var document = Paragraphs(18_000, footer: Band(Field(PageFieldKind.NumberOfPages)));
+
+        var pages = StreamedPages.Pages(document, Measurer(), new(2, 3), null, null, default).ToList();
+
+        var footers = Footers(pages);
+        await Assert.That(pages.Count).IsBetween(3, 4);
+        await Assert.That(footers.Count).IsEqualTo(pages.Count);
+        await Assert.That(int.Parse(footers[0])).IsGreaterThan(500);
     }
 
     // A sheet's drawings are placed with its rows (PlaceSheetUnderFloatsSteps) from where the floats
@@ -369,7 +468,8 @@ public class StreamedPagesTests
         }
     }
 
-    // A workbook's pages, its sheets' drawings among them, come as the whole flow lays them out
+    // A workbook's pages, its sheets' drawings among them, come as the whole flow lays them out,
+    // counted first where a header or footer reads the page count
     [Test]
     public async Task Every_workbooks_pages_are_those_of_the_whole_flow()
     {
@@ -379,7 +479,7 @@ public class StreamedPagesTests
         {
             var document = new ExcelDocument(ScenarioInputs.InputFile(directory), fontDirectory: fonts).Document;
             var whole = Layout(document).Pages;
-            var streamed = Come(document);
+            var streamed = Come(document, held: 3);
             if (whole.Any(_ => _.Items.OfType<PlacedClipGroup>().Any()))
             {
                 drawn++;
@@ -404,16 +504,8 @@ public class StreamedPagesTests
         await Assert.That(drawn).IsGreaterThan(5);
     }
 
-    // What only the whole flow knows has every page wait for it
-    [Test]
-    [Arguments("body page field", false)]
-    [Arguments("NUMPAGES footer", false)]
-    [Arguments("SECTIONPAGES footer", false)]
-    [Arguments("chapter numbers", false)]
-    [Arguments("PAGE footer", true)]
-    public async Task Pages_come_before_the_end_unless_they_read_what_only_the_whole_flow_knows(string reads, bool streams)
-    {
-        var document = reads switch
+    static ParsedDocument Reading(string reads) =>
+        reads switch
         {
             "body page field" => Paragraphs(body: [Para(TextRun("Page "), Field(PageFieldKind.Page)), .. Paragraphs().Elements]),
             "NUMPAGES footer" => Paragraphs(footer: Band(Field(PageFieldKind.NumberOfPages))),
@@ -427,12 +519,58 @@ public class StreamedPagesTests
             _ => throw new ArgumentException(reads)
         };
 
+    // What only the whole flow knows has every page wait for it, the page count too within HeldPages
+    // (past them, Pages_whose_bands_read_the_page_count_are_counted_then_laid_out_again)
+    [Test]
+    [Arguments("body page field", false)]
+    [Arguments("NUMPAGES footer", false)]
+    [Arguments("SECTIONPAGES footer", false)]
+    [Arguments("chapter numbers", false)]
+    [Arguments("PAGE footer", true)]
+    public async Task Pages_come_before_the_end_unless_they_read_what_only_the_whole_flow_knows(string reads, bool streams)
+    {
+        var document = Reading(reads);
+
         var streamed = Come(document);
 
         await Assert.That(Fragmenter.PagesStream(document)).IsEqualTo(streams);
         await Assert.That(streamed.Pages.Count).IsGreaterThan(4);
         await Assert.That(streamed.BeforeTheEnd > 0).IsEqualTo(streams);
         await AssertSamePages(streamed.Pages, Layout(document).Pages);
+    }
+
+    // Read for their bodies alone, as the page texts and bookmark pages are, the pages wait only for a
+    // page field in the body: what the headers and footers read holds nothing back
+    [Test]
+    [Arguments("body page field", false)]
+    [Arguments("NUMPAGES footer", true)]
+    [Arguments("SECTIONPAGES footer", true)]
+    [Arguments("chapter numbers", true)]
+    public async Task Pages_read_for_their_bodies_come_before_the_end_unless_a_body_field_reads_a_page(string reads, bool streams)
+    {
+        var document = Reading(reads);
+
+        var streamed = Come(document, bands: false);
+
+        await Assert.That(streamed.Pages.Count).IsEqualTo(Layout(document).Pages.Count);
+        await Assert.That(streamed.Pages.Count).IsGreaterThan(4);
+        await Assert.That(streamed.BeforeTheEnd > 0).IsEqualTo(streams);
+    }
+
+    // The page texts and bookmark pages are read off pages read for their bodies alone
+    [Test]
+    public async Task The_pages_the_text_is_read_off_come_as_they_are_finished_whatever_the_bands_read()
+    {
+        var document = Reading("NUMPAGES footer");
+        using var fontResolver = LayoutFonts.CreateResolver(fonts, null);
+        var finished = 0;
+
+        var finishedWhenCome = DocumentConverter.Pages(document, new(), fontResolver, _ => finished = _)
+            .Select(_ => finished)
+            .ToList();
+
+        await Assert.That(finishedWhenCome.Count).IsGreaterThan(4);
+        await Assert.That(finishedWhenCome[0]).IsEqualTo(1);
     }
 
     // A page handed on is held by nothing of the flow's, its floats included: a long document is not
@@ -458,10 +596,26 @@ public class StreamedPagesTests
         await Assert.That(alive).IsFalse();
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    static (bool Alive, int Items) FirstPageAliveFourPagesOn(ParsedDocument document)
+    // Where a footer reads the page count, a document of more than HeldPages pages is not kept laid
+    // out whole either: the flow that counts them lets each go, and the second hands each on. One within
+    // HeldPages is held whole, as Layout holds it.
+    [Test]
+    [Arguments(3, false)]
+    [Arguments(null, true)]
+    public async Task A_page_whose_footer_reads_the_page_count_is_let_go_past_HeldPages(int? held, bool kept)
     {
-        using var pages = new Fragmenter(Measurer(), document.Compatibility).Pages(document).GetEnumerator();
+        var document = Reading("NUMPAGES footer");
+
+        var (alive, items) = FirstPageAliveFourPagesOn(document, held);
+
+        await Assert.That(items).IsGreaterThan(1);
+        await Assert.That(alive).IsEqualTo(kept);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (bool Alive, int Items) FirstPageAliveFourPagesOn(ParsedDocument document, int? held = null)
+    {
+        using var pages = FragmenterOf(document, Measurer(), held).Pages(document).GetEnumerator();
         pages.MoveNext();
         var first = Weak(pages);
         for (var page = 0; page < 4; page++)
@@ -484,16 +638,22 @@ public class StreamedPagesTests
         .. pages.Current.Items.Select(_ => new WeakReference(_))
     ];
 
-    // What the measurer kept of a page's paragraphs goes with the page
+    // What the measurer kept of a page's paragraphs goes with the page: as the page is handed on, and,
+    // where a footer reads the page count, as the flow that counts the pages lets it go
     [Test]
-    public async Task The_measurer_forgets_the_paragraphs_of_pages_handed_on()
+    [Arguments(null)]
+    [Arguments("NUMPAGES footer")]
+    public async Task The_measurer_forgets_the_paragraphs_of_pages_handed_on(string? footer)
     {
-        var document = Paragraphs(600);
+        var document = Paragraphs(600, footer: footer == null ? null : Band(Field(PageFieldKind.NumberOfPages)));
         var measurer = Measurer();
         var most = 0;
-        foreach (var _ in new Fragmenter(measurer, document.Compatibility).Pages(document))
-        {
+        void Sample() =>
             most = Math.Max(most, measurer.WrapCount);
+
+        foreach (var _ in FragmenterOf(document, measurer, held: 1).Pages(document, _ => Sample()))
+        {
+            Sample();
         }
 
         var whole = Measurer();
