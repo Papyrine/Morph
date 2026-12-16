@@ -314,7 +314,7 @@ public partial class MorphConverter : IDisposable
             // Rendering needs the bundled fonts materialised into the in-memory filesystem first.
             var fontDirectory = await FontStore.EnsureAsync(Http);
             var dpi = PreviewDpi;
-            using var document = await Task.Run(() => PagedDocument.Open(bytes, info.Format, fontDirectory), cancel);
+            using var document = await Task.Run(() => PagedDocument.Open(bytes, info.Format, fontDirectory, cancel: cancel), cancel);
             cancel.ThrowIfCancellationRequested();
             pageCount = document.PageCount;
             var pages = new List<string>(pageCount);
@@ -531,7 +531,7 @@ public partial class MorphConverter : IDisposable
     // The count under the button moves with each page.
     async Task<DownloadPayload> RenderPngAsync(byte[] bytes, InputFormatInfo source, string fontDirectory, Cancel cancel)
     {
-        using var run = await Task.Run(() => ConversionService.StartPngPages(bytes, source.Format, image, fontDirectory), cancel);
+        using var run = await Task.Run(() => ConversionService.StartPngPages(bytes, source.Format, image, fontDirectory, cancel), cancel);
         cancel.ThrowIfCancellationRequested();
         var pages = new List<byte[]>(run.Count);
         for (var index = 0; index < run.Count; index++)

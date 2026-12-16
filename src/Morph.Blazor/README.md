@@ -611,6 +611,11 @@ blocks land on the same element:
 Rendering is CPU-bound and the WebAssembly runtime is single-threaded, so wrap a conversion in
 `Task.Run` — it yields once, which lets a busy state paint before the compute begins.
 
+Each conversion takes a `Cancel` as well, which the reading of the file hears as much as the rendering.
+On the browser's one thread nothing can ask for a cancel while a conversion holds the thread, so there
+it is heard where the work hands the thread back; under Blazor Server, where the work has a thread of
+its own, it is heard wherever the work has got to.
+
 ## Fonts
 
 Rendering needs real font files, and a browser has none of its own. The four **Aptos** faces (400/700,

@@ -293,6 +293,30 @@ public class ConversionServiceTests
             .Throws<OperationCanceledException>();
     }
 
+    // None of these looks at the token itself before the conversion does, so a cancelled one stopping
+    // them is the conversion hearing it: the parse, and for the text the parse alone.
+    [Test]
+    [MethodDataSource(typeof(Sample), nameof(Sample.Formats))]
+    public async Task TheConversions_HearTheCancel(InputFormat source)
+    {
+        using var cancelled = new CancelSource();
+        await cancelled.CancelAsync();
+        var bytes = Sample.BytesFor(source);
+        var token = cancelled.Token;
+
+        await Assert.That(() => ConversionService.ToHtml(bytes, source, Sample.FontDirectory, token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(() => ConversionService.ToMarkdown(bytes, source, Sample.FontDirectory, token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(() => ConversionService.ToText(bytes, source, Sample.FontDirectory, token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(() => ConversionService.StartPngPages(bytes, source, new()
+            {
+                Dpi = 96
+            }, Sample.FontDirectory, token))
+            .Throws<OperationCanceledException>();
+    }
+
     static int Width(byte[] png) =>
         (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
 }

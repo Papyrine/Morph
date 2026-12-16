@@ -572,7 +572,7 @@ public partial class MorphViewer : IAsyncDisposable
             var pacer = new Pacer(turn, () => PauseOpeningAsync(viewer, opening, info, pages));
             // What is measured of this file is kept for as long as it is open, for the layouts its edits ask for.
             var remembered = Remember(info.Format, fontDirectory);
-            var opened = await Task.Run(() => OpenFileAsync(bytes, info.Format, fontDirectory, !ReadOnly, pacer, _ => pages = _, remembered), lifetime.Token);
+            var opened = await Task.Run(() => OpenFileAsync(bytes, info.Format, fontDirectory, !ReadOnly, pacer, _ => pages = _, remembered, lifetime.Token), lifetime.Token);
             if (opening != generation || disposed)
             {
                 opened.Document.Dispose();
@@ -682,8 +682,8 @@ public partial class MorphViewer : IAsyncDisposable
     // A Word document is opened for editing first, and the parse and the reading of its review and
     // outline read that one package, which the first edit then starts from (DocumentReading.Prepare):
     // the body's XML is read once rather than three times. Where nothing will be edited the package is
-    // let go once read.
-    static async Task<OpenedDocument> OpenFileAsync(byte[] bytes, InputFormat format, string fontDirectory, bool keep, Pacer pacer, Action<int>? onPage = null, MeasureMemory? memory = null)
+    // let go once read. The cancel stops the parse, which has no pause for the pacer to end it at.
+    static async Task<OpenedDocument> OpenFileAsync(byte[] bytes, InputFormat format, string fontDirectory, bool keep, Pacer pacer, Action<int>? onPage = null, MeasureMemory? memory = null, Cancel cancel = default)
     {
         if (format == InputFormat.Docx)
         {
@@ -692,7 +692,7 @@ public partial class MorphViewer : IAsyncDisposable
 
         try
         {
-            return await LoadAsync(bytes, format, fontDirectory, pacer, onPage, memory);
+            return await LoadAsync(bytes, format, fontDirectory, pacer, onPage, memory, cancel);
         }
         finally
         {
@@ -703,9 +703,9 @@ public partial class MorphViewer : IAsyncDisposable
         }
     }
 
-    static async Task<OpenedDocument> LoadAsync(byte[] bytes, InputFormat format, string fontDirectory, Pacer pacer, Action<int>? onPage, MeasureMemory? memory)
+    static async Task<OpenedDocument> LoadAsync(byte[] bytes, InputFormat format, string fontDirectory, Pacer pacer, Action<int>? onPage, MeasureMemory? memory, Cancel cancel)
     {
-        var document = await PagedDocument.OpenAsync(bytes, format, fontDirectory, traceSources: true, pacer, onPage, memory);
+        var document = await PagedDocument.OpenAsync(bytes, format, fontDirectory, traceSources: true, pacer, onPage, memory, cancel);
         try
         {
             await document.TraceAsync(pacer);
