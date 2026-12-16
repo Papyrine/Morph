@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using static WopiHostTests;
 
 // A page's side of coauthoring (Coauthor) over a real session, with an editor that stands in for MorphViewer:

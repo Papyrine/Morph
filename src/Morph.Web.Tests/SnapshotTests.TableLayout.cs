@@ -1,4 +1,3 @@
-using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using WordRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
 using WordCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;

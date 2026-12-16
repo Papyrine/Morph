@@ -113,7 +113,7 @@ public partial class SnapshotTests
         for (var attempt = 0; attempt < 40; attempt++)
         {
             using var stream = new MemoryStream(await SaveAsync(page));
-            using var package = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, false);
+            using var package = WordprocessingDocument.Open(stream, false);
             if (package.MainDocumentPart?.NumberingDefinitionsPart?.Numbering?.OuterXml is { } xml &&
                 expected(xml))
             {

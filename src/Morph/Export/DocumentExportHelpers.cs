@@ -9,10 +9,11 @@ static class DocumentExportHelpers
     // The schemes a link may use: DOMPurify's default list, and file for the local links Word
     // documents carry. A link's target is the document's own text, so a crafted DOCX can point
     // one at javascript:, vbscript: or a data: page that runs script when the reader clicks it.
-    static readonly HashSet<string> linkSchemes = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static readonly HashSet<string> linkSchemes =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "file"
-    };
+    ];
 
     /// <summary>
     /// Whether a hyperlink target can be written as a link: a fragment, a relative reference, or
@@ -138,13 +139,14 @@ static class DocumentExportHelpers
     /// </summary>
     // The fixed-width faces code is set in. Word has no notion of code, so a paragraph is taken as
     // code from its style or from being set wholly in one of these.
-    static readonly HashSet<string> monospaceFaces = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static readonly HashSet<string> monospaceFaces =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Andale Mono", "Cascadia Code", "Cascadia Mono", "Consolas", "Courier", "Courier New",
         "DejaVu Sans Mono", "Fira Code", "Fira Mono", "IBM Plex Mono", "Inconsolata", "JetBrains Mono",
         "Liberation Mono", "Lucida Console", "Lucida Sans Typewriter", "Menlo", "Monaco", "Noto Sans Mono",
         "Roboto Mono", "SF Mono", "Source Code Pro", "Ubuntu Mono"
-    };
+    ];
 
     public static bool IsMonospace(string? face) =>
         face != null && monospaceFaces.Contains(face);

@@ -1,6 +1,3 @@
-using System.Collections.Concurrent;
-using Microsoft.AspNetCore.Http;
-
 // morph.js's request as the page goes away (unlockOnLeave), in a real browser: what reaches the host on
 // pagehide, as the host receives it. A plain page imports the published module, so no WebAssembly runtime
 // boots, and the host records each request's headers and bytes at /leave/{name}.

@@ -1,8 +1,3 @@
-using System.Security.Cryptography;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Options;
-using OfficeHost;
-
 // Morph.Wopi against a real WOPI host: OfficeHost's endpoints and Morph.Wopi's in one test server, the host
 // requiring every request to carry a proof that Morph's discovery keys validate. The host is http://host,
 // Morph http://morph; the test server answers both.
