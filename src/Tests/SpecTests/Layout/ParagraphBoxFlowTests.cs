@@ -52,8 +52,9 @@ public class ParagraphBoxFlowTests
         await Assert.That(fixture.Value.Pages[4].Items.OfType<PlacedLine>().Any(_ => _.Runs.Any(_ => _.Text.StartsWith("10. Table cell borders")))).IsTrue();
     }
 
-    // The shadow: a black band the edge's width, outside the right and bottom rules, each starting
-    // the opposite rule's width in. The frame-only box casts none.
+    // The shadow: a black band as wide as the edge DRAWS, flush outside the right and bottom rules,
+    // each starting the opposite rule's width in. A 1.5pt rule draws two of Word's 120-dpi pixels,
+    // 1.2pt, and so does its band (_probe_shadowbox, 2026-12-16). The frame-only box casts none.
     [Test]
     public async Task A_shadowed_box_casts_a_band_on_its_right_and_bottom()
     {
@@ -74,7 +75,7 @@ public class ParagraphBoxFlowTests
 
         var right = own.Single(_ => _.Height > _.Width);
         var bottom = own.Single(_ => _.Width > _.Height);
-        const float rule = 1.5f;
+        const float rule = 1.2f;
         await Assert.That(right.Width).IsEqualTo(rule).Within(0.01f);
         await Assert.That(bottom.Height).IsEqualTo(rule).Within(0.01f);
         await Assert.That(right.X).IsEqualTo(box.X + box.Width + rule).Within(0.01f);

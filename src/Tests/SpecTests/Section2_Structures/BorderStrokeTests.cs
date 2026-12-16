@@ -261,6 +261,27 @@ public class BorderStrokeTests
     }
 
     [Test]
+    [Arguments(1.5)]
+    [Arguments(6.0)]
+    public async Task A_shadowed_paragraph_edge_reserves_its_width_again(double widthPoints)
+    {
+        // _probe_shadowslope, ten boxes a page against unshadowed ones: a box flagged on all four
+        // edges stood 3.003 and 12.011pt taller at 1.5 and 6pt, one flagged on the top or the
+        // bottom edge alone 1.503 and 6.005. w:frame moved nothing.
+        var plain = new BorderEdge
+        {
+            IsVisible = true,
+            Style = BorderLineStyle.Single,
+            WidthPoints = widthPoints
+        };
+
+        await Assert.That(BorderStroke.ParagraphEdgeReserve(plain)).IsEqualTo(widthPoints).Within(0.0001);
+        await Assert.That(BorderStroke.ParagraphEdgeReserve(plain with { Shadow = true })).IsEqualTo(2 * widthPoints).Within(0.0001);
+        await Assert.That(BorderStroke.ParagraphEdgeReserve(plain with { Frame = true })).IsEqualTo(widthPoints).Within(0.0001);
+        await Assert.That(BorderStroke.ParagraphEdgeReserve(plain with { Shadow = true, Style = BorderLineStyle.None })).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task A_narrow_multi_line_border_is_floored_rather_than_collapsed()
     {
         // sz=6 is 0.75pt, which split three ways would be 0.25pt a line — invisible at any DPI a

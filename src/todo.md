@@ -37,10 +37,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p2 | [known] "Arc Text Down" runs ~10px wider than Word's and the circle ~10px taller: Word spaces an arch either as modelled or 1.0217 times tighter, flipping between the two with changes of a few thousandths of a point in size and no order to it, and this box gets the tight one (`_probe_archfine`, 2026-10-31; `docs/word-features.md`, WordArt arches). Not modelled: only Word's own fit arithmetic decides it
 
-### border_style_variants
-
-- MINOR | all | p4 | The `w:shadow` and `w:frame` paragraph boxes of section 9: Word draws a box's shadow flush with its bottom rule where Morph leaves a 1px gap, its boxes 2px shorter and 6px further apart. Needs an amplified probe
-
 ### newsletters/01
 
 - MINOR | all | p4 | The framed photos (7pt `a:ln` inside 10.5pt effect edges) stand about 3pt up and left of Word's

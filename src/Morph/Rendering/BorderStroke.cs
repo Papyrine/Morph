@@ -518,6 +518,26 @@ static class BorderStroke
     }
 
     /// <summary>
+    /// What a drawn paragraph edge takes from the flow, its <c>w:space</c> aside: its
+    /// <see cref="Extent"/>, and that again when the edge carries <c>w:shadow</c>. _probe_shadowslope
+    /// (2026-12-16, ten boxes a page against unshadowed ones, 1.5pt and 6pt single rules): a box with
+    /// the flag on all four edges stood 3.003 and 12.011pt taller, one with it on the top edge alone
+    /// or the bottom alone 1.503 and 6.005. The top edge's share opens above the rule, though only the
+    /// right and bottom draw a band; the bottom's is the band. The left and right flags, and
+    /// <c>w:frame</c>, move nothing.
+    /// </summary>
+    internal static double ParagraphEdgeReserve(BorderEdge edge)
+    {
+        if (!Draws(edge))
+        {
+            return 0;
+        }
+
+        var extent = Extent(edge.Style, edge.WidthPoints);
+        return edge.Shadow ? 2 * extent : extent;
+    }
+
+    /// <summary>
     /// How far OUTWARD the whole stack shifts so its inner face sits on the border box rather than
     /// straddling it, in points. Word strokes a paragraph border outward from the box edge:
     /// Word-probed at 3pt, 6pt and 12pt (<c>_probe_pbdr</c>), a left-only border's INNER edge stays
