@@ -242,8 +242,17 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // a:ln/@algn is not read: Word strokes a picture's line outside its extent for ctr and in alike.
-        return new(widthEmu / OoxmlUnits.EmusPerPoint, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill));
+        // Without a bevel Word strokes a picture's line outside its extent for ctr and in alike; a
+        // bevelled picture goes through Word's 3-D path, which lays the line as a:ln/@algn says.
+        var placement = ImageOutlinePlacement.Outside;
+        if (shapeProperties!.GetFirstChild<A.Shape3DType>()?.GetFirstChild<A.BevelTop>() != null)
+        {
+            placement = outline.Alignment?.Value == A.PenAlignmentValues.Insert
+                ? ImageOutlinePlacement.Inside
+                : ImageOutlinePlacement.Centred;
+        }
+
+        return new(widthEmu / OoxmlUnits.EmusPerPoint, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement);
     }
 
     // The a:blip extension that carries the vector original of an Office icon. When present the

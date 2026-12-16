@@ -541,15 +541,16 @@ static class ImageSharpPainter
 
         canvas.DrawImage(processed, new(left, top));
 
-        // The picture's a:ln (see SkiaPainter.PaintImageOutline): a band outside the unrotated box.
+        // The picture's a:ln (see SkiaPainter.PaintImageOutline): a band around the unrotated box,
+        // outside it, or for a bevelled picture centred on its edge or inside it.
         if (image.Outline is { } outline &&
             !cut)
         {
             var strokeWidth = P(context, (float) outline.WidthPoints);
-            var half = strokeWidth / 2;
+            var offset = P(context, (float) outline.PathOffset);
             canvas.Draw(
                 context.GetPen(ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha), strokeWidth),
-                new RectanglePolygon(P(context, image.X) - half, P(context, image.Y) - half, P(context, image.Width) + strokeWidth, P(context, image.Height) + strokeWidth));
+                new RectanglePolygon(P(context, image.X) - offset, P(context, image.Y) - offset, P(context, image.Width) + 2 * offset, P(context, image.Height) + 2 * offset));
         }
     }
 

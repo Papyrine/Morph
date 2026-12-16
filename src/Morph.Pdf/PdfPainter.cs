@@ -672,11 +672,11 @@ static class PdfPainter
             return;
         }
 
-        var half = outline.WidthPoints / 2;
+        var offset = outline.PathOffset;
         var color = PdfRenderContext.ParseColor(outline.ColorHex).WithAlpha(outline.Alpha);
         PdfShapeDrawing.Stroke(
             surface,
-            PdfShapeDrawing.Rectangle(image.X - half, image.Y - half, image.Width + outline.WidthPoints, image.Height + outline.WidthPoints),
+            PdfShapeDrawing.Rectangle(image.X - offset, image.Y - offset, image.Width + 2 * offset, image.Height + 2 * offset),
             context.GetStroke(color, outline.WidthPoints));
     }
 

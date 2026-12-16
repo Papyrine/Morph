@@ -680,17 +680,18 @@ static class SvgPainter
 
         void Outline(PlacedImage image, bool cut)
         {
-            // The picture's a:ln: a band outside the unrotated box (ImageSharpPainter.PaintImage).
+            // The picture's a:ln: a band around the unrotated box, outside it, or for a bevelled
+            // picture centred on its edge or inside it (ImageSharpPainter.PaintImage).
             if (image.Outline is { } outline &&
                 !cut)
             {
                 var strokeWidth = outline.WidthPoints;
-                var half = strokeWidth / 2;
+                var offset = outline.PathOffset;
                 svg.Append("<rect");
-                Attribute("x", image.X - half);
-                Attribute("y", image.Y - half);
-                Attribute("width", image.Width + strokeWidth);
-                Attribute("height", image.Height + strokeWidth);
+                Attribute("x", image.X - offset);
+                Attribute("y", image.Y - offset);
+                Attribute("width", image.Width + 2 * offset);
+                Attribute("height", image.Height + 2 * offset);
                 svg.Append(" fill=\"none\"");
                 Paint("stroke", ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha));
                 Attribute("stroke-width", strokeWidth);

@@ -37,10 +37,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p2 | [known] "Arc Text Down" runs ~10px wider than Word's and the circle ~10px taller: Word spaces an arch either as modelled or 1.0217 times tighter, flipping between the two with changes of a few thousandths of a point in size and no order to it, and this box gets the tight one (`_probe_archfine`, 2026-10-31; `docs/word-features.md`, WordArt arches). Not modelled: only Word's own fit arithmetic decides it
 
-### newsletters/01
-
-- MINOR | all | p4 | The framed photos (7pt `a:ln` inside 10.5pt effect edges) stand about 3pt up and left of Word's
-
 ### chart-bar-of-pie
 
 - MINOR | all | p1 | The pie and the secondary bar are drawn larger and further right than PowerPoint's: the bar-of-pie plot's automatic layout. Needs PowerPoint probes

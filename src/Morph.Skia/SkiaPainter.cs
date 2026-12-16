@@ -660,8 +660,9 @@ static class SkiaPainter
         canvas.DrawPath(clip, strokePaint);
     }
 
-    // The picture's a:ln, stroked after the bitmap (PlacedImage.Outline) as a band lying entirely
-    // outside the picture's box — from its edge to the line width beyond it (ImageOutline).
+    // The picture's a:ln, stroked after the bitmap (PlacedImage.Outline) around the picture's box: a
+    // band from its edge to the line width beyond it, or for a bevelled picture centred on the edge or
+    // inside it, over the picture (ImageOutline).
     static void PaintImageOutline(SkiaRenderContext context, SKCanvas canvas, PlacedImage image, SKRect box)
     {
         if (image.Outline is not { } outline)
@@ -670,6 +671,7 @@ static class SkiaPainter
         }
 
         var strokeWidth = P(context, (float) outline.WidthPoints);
+        var offset = P(context, (float) outline.PathOffset);
         using var strokePaint = new SKPaint
         {
             Color = SkiaShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha),
@@ -677,7 +679,7 @@ static class SkiaPainter
             StrokeWidth = strokeWidth,
             IsAntialias = true
         };
-        canvas.DrawRect(SKRect.Inflate(box, strokeWidth / 2, strokeWidth / 2), strokePaint);
+        canvas.DrawRect(SKRect.Inflate(box, offset, offset), strokePaint);
     }
 
     // An inline shape group (a grouped drawing embedded in a run): its child shapes scaled from the group's
