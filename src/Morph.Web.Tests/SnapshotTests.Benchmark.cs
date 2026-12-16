@@ -159,7 +159,7 @@ public partial class SnapshotTests
     // for each run every time a key is pressed.
     static byte[] Runs { get; } = Build(
         P("", R("Opening paragraph, plain.")) +
-        P("", Enumerable.Range(0, 200).Select(_ => R($"word{_} ", _ % 2 == 0 ? "<w:b/>" : "<w:i/>")).ToArray()) +
+        P("", [.. Enumerable.Range(0, 200).Select(_ => R($"word{_} ", _ % 2 == 0 ? "<w:b/>" : "<w:i/>"))]) +
         P("", R("Closing paragraph, plain.")));
 
     // The second paragraph of each is above the first: the editor open on the first grows down the page
@@ -564,8 +564,7 @@ public partial class SnapshotTests
             .GroupBy(_ => $"{FileOf(_.Source)} {_.Name} ← {_.Invoker}".Trim())
             .Select(_ => new ScriptTime(_.Key, _.Count(), _.Sum(script => script.Duration)))
             .OrderByDescending(_ => _.Duration)
-            .Take(8)
-            .ToList();
+            .Take(8)];
 
     static string FileOf(string? url) =>
         url == null ? "" : url[(url.LastIndexOf('/') + 1)..];
@@ -688,7 +687,7 @@ public partial class SnapshotTests
     }
 
     static double Median(IEnumerable<double> values) =>
-        Percentile(values.ToList(), 0.5);
+        Percentile([.. values], 0.5);
 
     // Nearest rank.
     static double Percentile(List<double> values, double fraction)

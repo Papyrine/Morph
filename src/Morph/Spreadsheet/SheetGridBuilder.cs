@@ -724,8 +724,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                         Properties = properties
                     }
                 }
-                .Where(_ => _.Text.Length > 0)
-                .ToArray();
+                .Where(_ => _.Text.Length > 0)];
         }
         else if (RichRuns(cell) is { } rich)
         {
@@ -735,8 +734,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                     Text = _.Text?.Text ?? string.Empty,
                     Properties = RichProperties(_.RunProperties, properties, overlay?.ColorHex, scale)
                 })
-                .Where(_ => _.Text.Length > 0)
-                .ToArray();
+                .Where(_ => _.Text.Length > 0)];
         }
         else
         {
@@ -777,8 +775,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                     Text = _.Text,
                     IsTab = _.IsTab,
                     Properties = Pitched(_.Properties, scale, style.VerticalAlignment)
-                })
-                .ToArray();
+                })];
         }
 
         var alignment = fill >= 0 ? TextAlignment.Left : style.HorizontalAlignment ?? DefaultAlignment(cell);
@@ -1240,8 +1237,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                 {
                     FontSizePoints = _.Properties.FontSizePoints * factor
                 }
-            })
-            .ToArray();
+            })];
     }
 
     /// <summary>

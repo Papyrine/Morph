@@ -230,7 +230,7 @@ public class DocumentCleanerTests
         public List<string> PartNames()
         {
             using var package = ZipFile.OpenRead(Path);
-            return package.Entries.Select(_ => _.FullName).ToList();
+            return [.. package.Entries.Select(_ => _.FullName)];
         }
 
         public string Text(string partName)

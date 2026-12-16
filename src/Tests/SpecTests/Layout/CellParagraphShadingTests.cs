@@ -83,7 +83,7 @@ public class CellParagraphShadingTests
         };
         return new Fragmenter(LayoutTestFonts.Measurer)
             .Layout([table], page).Pages[0].Items
-            .OfType<PlacedTableRow>().Single().Cells.Single().Content.ToList();
+            .OfType<PlacedTableRow>().Single().Cells.Single().Content];
     }
 
     static ParagraphElement Paragraph(string text, ParagraphProperties properties) => new()

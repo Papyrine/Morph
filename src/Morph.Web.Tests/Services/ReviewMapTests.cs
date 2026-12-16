@@ -174,7 +174,7 @@ public class ReviewMapTests
     {
         using var document = PagedDocument.Open(docx, InputFormat.Docx, Sample.FontDirectory, traceSources: true);
         var layers = Enumerable.Range(0, document.PageCount).Select(document.TextLayer).ToList();
-        return (new(layers.Select(_ => _.Sources)), layers.Select(_ => _.Text).ToArray());
+        return (new(layers.Select(_ => _.Sources)), [.. layers.Select(_ => _.Text)]);
     }
 
     static string Collapse(string text) =>

@@ -209,8 +209,7 @@ public class PictureOutlinePlacementTests
             .OfType<ParagraphElement>()
             .SelectMany(_ => _.Runs)
             .Select(_ => _.InlineImageOutline)
-            .OfType<ImageOutline>()
-            .ToList();
+            .OfType<ImageOutline>()];
     }
 
     static string Paragraph(string align, string threeD, string imageId, int identifier) =>

@@ -66,7 +66,7 @@ public class LivePackageTests
         byte[] fresh;
         using (DocumentReading.Capture())
         {
-            fresh = DocumentEditor.Rewrite(docx.ToArray(), paragraph.Ordinal, [Typed(paragraph, "x")], Plain).Document;
+            fresh = DocumentEditor.Rewrite([.. docx], paragraph.Ordinal, [Typed(paragraph, "x")], Plain).Document;
         }
 
         await Assert.That(borrowed).IsNotNull()
@@ -158,7 +158,7 @@ public class LivePackageTests
         using (DocumentReading.Capture())
         {
             var live = DocumentEditor.Rewrite(first, ordinal, [Typed(again, "y")], Plain).Document;
-            var fresh = DocumentEditor.Rewrite(first.ToArray(), ordinal, [Typed(again, "y")], Plain).Document;
+            var fresh = DocumentEditor.Rewrite([.. first], ordinal, [Typed(again, "y")], Plain).Document;
             return (live, fresh);
         }
     }

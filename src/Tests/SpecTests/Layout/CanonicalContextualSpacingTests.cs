@@ -56,8 +56,7 @@ public class CanonicalContextualSpacingTests
         return document.Pages
             .SelectMany(_ => _.Items)
             .OfType<PlacedLine>()
-            .Select(_ => _.Y)
-            .ToList();
+            .Select(_ => _.Y)];
     }
 
     [Test]
@@ -140,7 +139,7 @@ public class CanonicalContextualSpacingTests
         var plain = LineTops(Spaced("S", 0, 0, false), Spaced("S", 0, 0, false));
         var line = plain[1] - plain[0];
         var tops = LineTops(paragraphs);
-        return tops.Skip(1).Select((top, index) => top - tops[index] - line).ToList();
+        return [.. tops.Skip(1).Select((top, index) => top - tops[index] - line)];
     }
 
     // The pairs Word was asked about (_probe_ctx and _probe_ctx2, 2026-10-11): the first paragraph's

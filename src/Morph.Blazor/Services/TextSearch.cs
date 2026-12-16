@@ -29,7 +29,7 @@ sealed class TextSearch(Func<IEnumerable<string>> pageTexts)
             return matches;
         }
 
-        var pages = read ??= pageTexts().Select(Collapse).ToArray();
+        var pages = read ??= [.. pageTexts().Select(Collapse)];
         var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         for (var pageIndex = 0; pageIndex < pages.Length; pageIndex++)
         {

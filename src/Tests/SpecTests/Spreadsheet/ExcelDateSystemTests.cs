@@ -273,8 +273,7 @@ class ExcelDateSystemTests
                 _.Cells[0].Content
                     .Paragraphs()
                     .Runs()
-                    .Select(_ => _.Text)))
-            .ToList();
+                    .Select(_ => _.Text)))];
     }
 
     static MemoryStream Workbook(bool date1904, double? columnWidth, params S.Cell[] cells) =>

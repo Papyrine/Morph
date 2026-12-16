@@ -659,7 +659,7 @@ sealed class ImageSharpRenderContext : RenderContextBase,
                     polygons.Add(new Polygon(new LinearLineSegment(points)));
                 }
 
-                outline = polygons.Count == 1 ? polygons[0] : new ComplexPolygon(polygons.ToArray());
+                outline = polygons.Count == 1 ? polygons[0] : new ComplexPolygon([.. polygons]);
             }
 
             using var mask = new Image<Rgba32>(source.Width, source.Height, Color.Transparent.ToPixel<Rgba32>());

@@ -409,7 +409,7 @@ sealed partial class ChartComposer
                 top[category] = stacked ? below[category] + value : value;
             }
 
-            var bottom = stacked ? below : Enumerable.Repeat(baseline, categoryCount).ToArray();
+            var bottom = stacked ? below : [.. Enumerable.Repeat(baseline, categoryCount)];
             for (var category = 1; category < categoryCount; category++)
             {
                 AddShape(items, Polygon([frame.At(across(category - 1), up(top[category - 1]), front), frame.At(across(category), up(top[category]), front), frame.At(across(category), up(top[category]), back), frame.At(across(category - 1), up(top[category - 1]), back)], Shade(color, topShade), null));

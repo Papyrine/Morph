@@ -37,8 +37,7 @@ public class BulletCheckboxTests
             .Elements
             .Paragraphs()
             .Where(_ => _.Properties.Numbering != null)
-            .Select(_ => _.Properties.Numbering!.Text)
-            .ToList();
+            .Select(_ => _.Properties.Numbering!.Text)];
     }
 
     // One bullet list per level, each with its own numbering definition, and one paragraph in each.

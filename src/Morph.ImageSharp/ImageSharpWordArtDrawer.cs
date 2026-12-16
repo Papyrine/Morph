@@ -48,9 +48,7 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
                     continue;
                 }
 
-                builder.AddLines(contour
-                    .Select(_ => new PointF(x + (float) _.X * width, y + (float) _.Y * pixelHeight))
-                    .ToArray());
+                builder.AddLines([.. contour.Select(_ => new PointF(x + (float) _.X * width, y + (float) _.Y * pixelHeight))]);
                 builder.CloseFigure();
             }
 
@@ -366,7 +364,7 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
         foreach (var contour in warped)
         {
             pathBuilder.StartFigure();
-            pathBuilder.AddLines(contour.Select(_ => new PointF(_.X, _.Y)).ToArray());
+            pathBuilder.AddLines([.. contour.Select(_ => new PointF(_.X, _.Y))]);
             pathBuilder.CloseFigure();
         }
 

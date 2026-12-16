@@ -30,7 +30,7 @@ sealed class EditMap
     Dictionary<int, (float Width, int Characters)> drawn = [];
 
     EditMap(int pageCount) =>
-        pages = Enumerable.Range(0, pageCount).Select(_ => new List<EditBlock>()).ToArray();
+        pages = [.. Enumerable.Range(0, pageCount).Select(_ => new List<EditBlock>())];
 
     public static EditMap Empty { get; } = new(0);
 

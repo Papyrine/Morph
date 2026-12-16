@@ -91,7 +91,7 @@ public class SvgDrawingTests
         var read = SvgDrawing.For(first, "image/svg+xml");
 
         await Assert.That(read).IsNotNull();
-        await Assert.That(ReferenceEquals(SvgDrawing.For(first.ToArray(), "image/svg+xml"), read)).IsTrue();
+        await Assert.That(ReferenceEquals(SvgDrawing.For([.. first], "image/svg+xml"), read)).IsTrue();
 
         // As long, but not the same bytes: read for itself.
         var other = Encoding.UTF8.GetBytes(markup.Replace("#FF0000", "#00FF01"));

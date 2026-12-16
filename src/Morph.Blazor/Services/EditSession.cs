@@ -72,7 +72,7 @@ sealed class EditSession
         Paragraph = paragraph;
         Block = block;
         Map = map;
-        faces = paragraph.Units.Select(_ => FaceOf(map.Format(_.Run))).ToArray();
+        faces = [.. paragraph.Units.Select(_ => FaceOf(map.Format(_.Run)))];
         markFace = FaceOf(block.Element.Properties.ParagraphMarkRunProperties);
         fieldsDrawn = DrawnFields(paragraph, block.Element);
     }

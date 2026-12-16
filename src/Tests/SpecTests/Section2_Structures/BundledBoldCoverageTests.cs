@@ -172,7 +172,7 @@ public class BundledBoldCoverageTests
             }
         }
 
-        return seen.Select(_ => (_.Key, _.Value.Weight, _.Value.Scenario)).ToList();
+        return [.. seen.Select(_ => (_.Key, _.Value.Weight, _.Value.Scenario))];
     }
 
     /// <summary>

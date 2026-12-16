@@ -11,7 +11,7 @@ static class UndoFamily
 
     /// <summary>The same steps, count times over, for the depth probe.</summary>
     static string[] Repeated(int count, params string[] steps) =>
-        Enumerable.Range(0, count).SelectMany(_ => steps).ToArray();
+        [.. Enumerable.Range(0, count).SelectMany(_ => steps)];
 
     static IEnumerable<ScenarioBuilder> Scenarios()
     {

@@ -131,7 +131,7 @@ public class HtmlHeaderFooterExportTests
                 WriteHeadersAndFooters = write,
                 OnWarning = _ => warnings.Add(_.Message)
             });
-            return warnings.Where(_ => _.Contains("header and footer variants")).ToList();
+            return [.. warnings.Where(_ => _.Contains("header and footer variants"))];
         }
 
         await Assert.That(Warnings(document, write: true)).Count().IsEqualTo(1);

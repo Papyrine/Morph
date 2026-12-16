@@ -31,8 +31,7 @@ public class LastPageLayoutTests
     static List<(ParagraphElement, int)> Lines(LaidOutPage page) =>
         page.Items
             .OfType<PlacedLine>()
-            .Select(_ => (_.Paragraph, _.LineIndex))
-            .ToList();
+            .Select(_ => (_.Paragraph, _.LineIndex))];
 
     [Test]
     public async Task ThePagesUpToTheLastAreThoseOfTheWholeFlow()

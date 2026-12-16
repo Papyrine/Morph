@@ -215,7 +215,6 @@ public class SlideTextAndArtRulesTests
             $"""<p:txBody xmlns:p="{presentationNamespace}" xmlns:a="{drawingNamespace}"><a:bodyPr/>{string.Concat(paragraphs)}</p:txBody>""");
         return new DrawingTextParser(null, null, "Arial")
             .Parse(body, new([]))
-            .Cast<ParagraphElement>()
-            .ToList();
+            .Cast<ParagraphElement>()];
     }
 }

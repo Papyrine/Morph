@@ -80,8 +80,7 @@ public class RevisionMarkTests
         return DocumentConverter.Parse(stream, null)
             .Elements
             .Paragraphs()
-            .Runs()
-            .ToList();
+            .Runs()];
     }
 
     // Each run's text, led by + for one drawn inserted and - for one drawn deleted.

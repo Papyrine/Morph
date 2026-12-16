@@ -159,5 +159,5 @@ public class BandMarginStripTests
 
     // The band's shapes, top to bottom.
     static List<PlacedShape> Shapes(LaidOutPage page) =>
-        page.Items.OfType<PlacedShape>().OrderBy(_ => _.Y).ToList();
+        [.. page.Items.OfType<PlacedShape>().OrderBy(_ => _.Y)];
 }

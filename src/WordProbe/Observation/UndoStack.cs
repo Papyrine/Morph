@@ -108,7 +108,7 @@ static class UndoStack
             document.Redo(depth);
         }
 
-        return Enumerable.Repeat("?", depth).ToList();
+        return [.. Enumerable.Repeat("?", depth)];
     }
 
     public static void Reset() =>

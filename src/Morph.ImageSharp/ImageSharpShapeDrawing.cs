@@ -56,7 +56,7 @@ static class ImageSharpShapeDrawing
         {
             0 => null,
             1 => polygons[0],
-            _ => new ComplexPolygon(polygons.ToArray())
+            _ => new ComplexPolygon([.. polygons])
         };
     }
 

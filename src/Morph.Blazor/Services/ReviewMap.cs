@@ -37,7 +37,7 @@ sealed class ReviewMap
     int[] runs => EveryRun.Runs;
 
     public ReviewMap(IEnumerable<IReadOnlyList<LayerSource>> pageSources) :
-        this(pageSources.ToArray())
+        this([.. pageSources])
     {
     }
 

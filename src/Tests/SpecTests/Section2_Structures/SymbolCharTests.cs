@@ -249,8 +249,7 @@ public class SymbolCharTests
             .Pages[0]
             .Items
             .OfType<PlacedLine>()
-            .SelectMany(_ => _.Runs)
-            .ToList();
+            .SelectMany(_ => _.Runs)];
 
     static LaidOutDocument Layout(ParsedDocument document, string fontDirectory)
     {

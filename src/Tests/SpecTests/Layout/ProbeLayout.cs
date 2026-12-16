@@ -74,7 +74,7 @@ static class ProbeLayout
     {
         var lines = new List<(float, string)>();
         Collect(page.Items, lines);
-        return lines.OrderBy(_ => _.Item1).ToList();
+        return [.. lines.OrderBy(_ => _.Item1)];
     }
 
     static void Collect(IReadOnlyList<PlacedItem> items, List<(float, string)> lines)

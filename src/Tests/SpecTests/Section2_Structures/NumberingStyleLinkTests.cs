@@ -68,7 +68,7 @@ public class NumberingStyleLinkTests
         }
 
         stream.Position = 0;
-        return new DocumentParser().Parse(stream).Elements.Paragraphs().ToList();
+        return [.. new DocumentParser().Parse(stream).Elements.Paragraphs()];
     }
 
     static IEnumerable<string> Labels(List<ParagraphElement> paragraphs) =>
