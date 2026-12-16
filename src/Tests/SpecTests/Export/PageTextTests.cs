@@ -208,6 +208,127 @@ public class PageTextTests
         await Assert.That(bookmarks["target"]).IsEqualTo(3);
     }
 
+    // A footnote's text takes room at the foot of the page its reference is on, which the body gives
+    // up there, and the text and the bookmarks are laid out as every export lays the document out,
+    // notes and all. Laid out without its notes, the first page held more of the body than any export
+    // drew on it, and a bookmark among what it gained reported the wrong page.
+    [Test]
+    public async Task AFootnoteTakesItsRoomOffThePageItsReferenceIsOn()
+    {
+        var paragraphs = Enumerable
+            .Range(0, 120)
+            .Select(_ => Paragraph($"Paragraph {_:000}"))
+            .ToArray();
+        paragraphs[5].Append(
+            new W.Run(
+                new W.FootnoteReference
+                {
+                    Id = 1
+                }));
+        for (var index = 0; index < paragraphs.Length; index++)
+        {
+            paragraphs[index].Append(
+                new W.BookmarkStart
+                {
+                    Id = $"{index}",
+                    Name = $"p{index:000}"
+                },
+                new W.BookmarkEnd
+                {
+                    Id = $"{index}"
+                });
+        }
+
+        using var docx = WithFootnote(BuildDocument(paragraphs), Enumerable.Range(0, 30).Select(_ => $"Note line {_}"));
+
+        var pages = DocumentConverter.GetPageTexts(docx, Options);
+        docx.Position = 0;
+        var bookmarks = DocumentConverter.GetBookmarkPages(docx, Options);
+        docx.Position = 0;
+        var firstPage = DocumentConverter.ConvertToHtml(docx, new()
+        {
+            FontDirectory = fontsDirectory,
+            Pages = PageRange.Single(1)
+        });
+
+        for (var index = 0; index < paragraphs.Length; index++)
+        {
+            var text = $"Paragraph {index:000}";
+            var page = bookmarks[$"p{index:000}"];
+            await Assert.That(pages[page - 1]).Contains(text);
+            await Assert.That(firstPage.Contains(text)).IsEqualTo(page == 1);
+        }
+
+        // Without its notes the first page holds more of the body: the note is what moves it on.
+        docx.Position = 0;
+        var document = new DocumentParser().Parse(docx);
+        var withoutNotes = PageTextReader.Read(
+            document,
+            new Fragmenter(new(LayoutTestFonts.Resolve), document.Compatibility)
+                .Layout(document.Elements, document.PageSettings)
+                .Pages);
+        await Assert.That(withoutNotes[0].Split('\n').Length).IsGreaterThan(pages[0].Split('\n').Length);
+    }
+
+    // A cross-reference points at where its paragraph begins, so a bookmark in a paragraph over a page
+    // end reports the first of its pages, even where a bookmark after it keeps the layout going past
+    // the paragraph's last.
+    [Test]
+    public async Task ABookmarkInAParagraphOverAPageEndIsOnThePageItStartsOn()
+    {
+        var words = Enumerable.Range(0, 2000).Select(_ => $"word{_}").ToList();
+        var later = Paragraph("Later");
+        later.Append(
+            new W.BookmarkStart
+            {
+                Id = "2",
+                Name = "later"
+            },
+            new W.BookmarkEnd
+            {
+                Id = "2"
+            });
+        using var docx = BuildDocument(Paragraph("Before"), Bookmarked(Paragraph(string.Join(' ', words))), PageBreak(), later);
+
+        var pages = DocumentConverter.GetPageTexts(docx, Options);
+        docx.Position = 0;
+        var bookmarks = DocumentConverter.GetBookmarkPages(docx, Options);
+
+        await Assert.That(pages.Count(_ => _.Contains("word"))).IsGreaterThan(1);
+        await Assert.That(bookmarks["target"]).IsEqualTo(1);
+        await Assert.That(bookmarks["later"]).IsEqualTo(pages.Count);
+    }
+
+    // The document with a footnote of these lines, numbered 1.
+    static MemoryStream WithFootnote(MemoryStream docx, IEnumerable<string> lines)
+    {
+        using (var package = WordprocessingDocument.Open(docx, true))
+        {
+            var part = package.MainDocumentPart!.AddNewPart<FootnotesPart>();
+            part.Footnotes =
+            [
+                with(
+                    new W.Footnote(Paragraph(""))
+                    {
+                        Type = W.FootnoteEndnoteValues.Separator,
+                        Id = -1
+                    },
+                    new W.Footnote(Paragraph(""))
+                    {
+                        Type = W.FootnoteEndnoteValues.ContinuationSeparator,
+                        Id = 0
+                    },
+                    new W.Footnote(lines.Select(Paragraph))
+                    {
+                        Id = 1
+                    })
+            ];
+        }
+
+        docx.Position = 0;
+        return docx;
+    }
+
     static W.Paragraph Bookmarked(W.Paragraph paragraph)
     {
         paragraph.Append(

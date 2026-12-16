@@ -1,8 +1,10 @@
 /// <summary>
 /// <see cref="PdfExportOptions.OnProgress"/> and <see cref="ImageExportOptions.OnProgress"/> tell a host
-/// how far an export has got: each page as layout finishes it, with no total yet, then each page as it
-/// is drawn, as page x of the total. Reports are compared as text — <c>L3</c> for page 3 laid out,
-/// <c>P3/18</c> for page 3 of 18 drawn — so a failure shows the whole sequence.
+/// how far an export has got: each page as layout finishes it, with no total yet, and each page as it
+/// is drawn, as page x of the total once the layout has found it. Each page is drawn as it comes
+/// (StreamedPages), unless the document is laid out whole first. Reports are compared as text — <c>L3</c>
+/// for page 3 laid out, <c>P3/18</c> for page 3 of 18 drawn, <c>P3/?</c> for page 3 drawn before the
+/// total is known — so a failure shows the whole sequence.
 /// </summary>
 public class ExportProgressTests
 {
@@ -33,25 +35,27 @@ public class ExportProgressTests
         };
 
     [Test]
-    public async Task Skia_word_images_report_each_page_laid_out_then_painted()
+    public async Task Skia_word_images_report_each_page_painted_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         new SkiaDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
     [Test]
-    public async Task ImageSharp_word_images_report_each_page_laid_out_then_painted()
+    public async Task ImageSharp_word_images_report_each_page_painted_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         new ImageSharpDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
+    // The workbook's footer reads "Page &P of &N", which only the whole layout knows, so every page is
+    // laid out before the first is painted.
     [Test]
     public async Task Excel_images_report_each_page_laid_out_then_painted()
     {
@@ -63,17 +67,43 @@ public class ExportProgressTests
     }
 
     [Test]
-    public async Task PowerPoint_images_report_each_slide_laid_out_then_painted()
+    public async Task PowerPoint_images_report_each_slide_painted_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         new ImageSharpPowerPointConverter().ConvertToImageData(Input("powerpoint/pebble/input.pptx"), ImageOptions(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(12));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(12));
+    }
+
+    // Painted on several threads, pages are taken a batch at a time, eight for each thread, and the
+    // batch painted once it is whole: two threads take sixteen of the eighteen pages before the total
+    // is known, and the last two after.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Parallel_painting_paints_a_batch_at_a_time(bool skia)
+    {
+        var reports = new List<ExportProgress>();
+        var options = ImageOptions(reports, parallelism: 2);
+        var input = Input("word/business-plans/12/input.docx");
+
+        if (skia)
+        {
+            new SkiaDocumentConverter().ConvertToImageData(input, options);
+        }
+        else
+        {
+            new ImageSharpDocumentConverter().ConvertToImageData(input, options);
+        }
+
+        var layout = Enumerable.Range(1, 16).Select(_ => $"L{_}");
+        var batch = Enumerable.Range(1, 16).Select(_ => $"P{_}/?");
+        await Assert.That(Text(reports)).IsEqualTo(string.Join(' ', [.. layout, .. batch, "L17 L18 P17/18 P18/18"]));
     }
 
     // Pages finish in no fixed order across threads, but the count is taken under one lock, so the
-    // host still sees 1..N, one call at a time.
+    // host still sees 1..N, one call at a time. Four threads take all eighteen pages as one batch.
     [Test]
     [Arguments(true)]
     [Arguments(false)]
@@ -111,6 +141,8 @@ public class ExportProgressTests
         await Assert.That(Text(reports)).IsEqualTo(Expected(18));
     }
 
+    // Layout stops at the range's last page, and paint counts only the pages the range draws, which
+    // are all known once the layout reaches the last of them.
     [Test]
     public async Task An_image_page_range_paints_only_its_own_pages()
     {
@@ -118,8 +150,7 @@ public class ExportProgressTests
 
         new SkiaDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports, new(3, 5)));
 
-        await Assert.That(Text(reports.Where(_ => _.Stage == ExportStage.Paint))).IsEqualTo("P1/3 P2/3 P3/3");
-        await Assert.That(reports.Count(_ => _.Stage == ExportStage.Layout)).IsEqualTo(18);
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3");
     }
 
     static string Text(IEnumerable<ExportProgress> reports) =>
@@ -143,16 +174,29 @@ public class ExportProgressTests
             .. Enumerable.Range(1, pages).Select(_ => new ExportProgress(ExportStage.Paint, _, pages))
         ]);
 
+    // Each page painted once it is laid out, which in these documents is before the next is: with no
+    // total until the layout ends, which it does as it finishes the last page.
+    static string Streamed(int pages) =>
+        Text(
+            Enumerable.Range(1, pages)
+                .SelectMany(_ => new ExportProgress[]
+                {
+                    new(ExportStage.Layout, _, null),
+                    new(ExportStage.Paint, _, _ == pages ? pages : null)
+                }));
+
     [Test]
-    public async Task Word_reports_each_page_laid_out_then_drawn()
+    public async Task Word_reports_each_page_drawn_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
+    // The workbook's footer reads "Page &P of &N", which only the whole layout knows, so every page is
+    // laid out before the first is drawn.
     [Test]
     public async Task Excel_reports_each_page_laid_out_then_drawn()
     {
@@ -165,14 +209,14 @@ public class ExportProgressTests
     }
 
     [Test]
-    public async Task PowerPoint_reports_each_slide_laid_out_then_drawn()
+    public async Task PowerPoint_reports_each_slide_drawn_as_it_is_laid_out()
     {
         var reports = new List<ExportProgress>();
 
         PdfPowerPointConverter.ConvertToPdf(Input("powerpoint/pebble/input.pptx"), Options(reports));
 
         // Twelve slides whole; the scenario snapshots stop at two (ScenarioInputs.Pages).
-        await Assert.That(Text(reports)).IsEqualTo(Expected(12));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(12));
     }
 
     [Test]
@@ -183,10 +227,11 @@ public class ExportProgressTests
 
         document.ExportToPdf(Options(reports));
 
-        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
+        await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
-    // Layout still walks every page, but paint counts only the pages the range draws.
+    // Layout stops at the range's last page, and paint counts only the pages the range draws, which
+    // are all known once the layout reaches the last of them.
     [Test]
     public async Task A_page_range_paints_only_its_own_pages()
     {
@@ -194,8 +239,7 @@ public class ExportProgressTests
 
         PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports, new(3, 5)));
 
-        await Assert.That(Text(reports.Where(_ => _.Stage == ExportStage.Paint))).IsEqualTo("P1/3 P2/3 P3/3");
-        await Assert.That(reports.Count(_ => _.Stage == ExportStage.Layout)).IsEqualTo(18);
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3");
     }
 
     // A PAGE field in the body lays the document out twice; the second pass must not start the count

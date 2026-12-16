@@ -246,6 +246,10 @@
                         {
                             <button type="button" class="viewer-overlay-cancel" @onclick="CancelPrint">Cancel</button>
                         }
+                        else if (openCancel != null)
+                        {
+                            <button type="button" class="viewer-overlay-cancel" @onclick="CancelOpening">Cancel</button>
+                        }
                     </div>
                 }
             </div>

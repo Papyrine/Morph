@@ -19,7 +19,7 @@ using P = DocumentFormat.OpenXml.Presentation;
 /// Slide size is a presentation-level property, so no section breaks are needed: every page in a deck
 /// shares one geometry.
 /// </summary>
-sealed class PresentationParser(string defaultFont, CultureInfo? culture = null)
+sealed class PresentationParser(string defaultFont, CultureInfo? culture = null, Cancel cancel = default)
 {
     /// <summary>Default 4:3 slide, used when a package declares no <c>p:sldSz</c>.</summary>
     const long defaultSlideWidthEmu = 9144000;
@@ -41,6 +41,7 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null)
 
     public ParsedDocument Parse(Stream stream)
     {
+        cancel.ThrowIfCancellationRequested();
         var normalized = StrictToTransitional.Normalize(stream);
         try
         {
@@ -56,7 +57,9 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null)
         }
     }
 
-    ParsedDocument ParsePresentation(PresentationDocument document)
+    // The parse checks its cancellation before it starts and before each slide, whose XML the SDK
+    // loads as the slide is read. Internal so tests can parse a package they hold open.
+    internal ParsedDocument ParsePresentation(PresentationDocument document)
     {
         var presentationPart = document.PresentationPart ??
                                throw new InvalidOperationException("The package has no presentation part.");
@@ -113,6 +116,7 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null)
         var slideParts = OrderedSlideParts(presentationPart).ToArray();
         for (var index = 0; index < slideParts.Length; index++)
         {
+            cancel.ThrowIfCancellationRequested();
             if (index > 0)
             {
                 elements.Add(new PageBreakElement());

@@ -99,6 +99,47 @@ public class CellFloatingTableTests
         await Assert.That(after.X).IsEqualTo(top.X).Within(0.01f);
     }
 
+    [Test]
+    public async Task Anchored_to_the_text_the_table_stands_its_offset_from_the_cells_text()
+    {
+        // Word (_probe_nestedfloat, a 216pt cell): offsets of 1 twip, 72pt and 144pt put the table's
+        // text 0.6, 72.6 and 143.4 right of the cell's own.
+        var row = Row(P("TOP"), Float(100, offsetX: 72), P("AFTER"));
+        var (top, table) = (Line(row, "TOP"), Table(row));
+
+        await Assert.That(table.X).IsEqualTo(top.X + 72f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task Anchored_to_the_margin_the_table_is_still_measured_from_the_cell()
+    {
+        // Word: horzAnchor="margin" at 72pt sets the table where the text anchor does, not 72pt in from
+        // the page's margin.
+        var row = Row(P("TOP"), Float(100, offsetX: 72, horizontalAnchor: FloatingTableHorizontalAnchor.Margin), P("AFTER"));
+        var (top, table) = (Line(row, "TOP"), Table(row));
+
+        await Assert.That(table.X).IsEqualTo(top.X + 72f).Within(0.01f);
+    }
+
+    [Test]
+    public async Task An_offset_past_the_cell_is_pulled_back_to_end_at_the_cells_edge()
+    {
+        // Word: offsets of 144pt and 288pt both end the table at the cell's right edge
+        // (agendas-minutes/14's address block too).
+        var row = Row(P("TOP"), Float(100, offsetX: 288), P("AFTER"));
+        var (cell, table) = (row.Cells[0], Table(row));
+
+        await Assert.That(table.X + table.Width).IsEqualTo(cell.X + cell.Width).Within(0.01f);
+    }
+
+    [Test]
+    public async Task Anchored_to_the_page_the_table_stands_its_offset_from_the_page()
+    {
+        var row = Row(P("TOP"), Float(100, offsetX: 72, horizontalAnchor: FloatingTableHorizontalAnchor.Page), P("AFTER"));
+
+        await Assert.That(Table(row).X).IsEqualTo(72f).Within(0.01f);
+    }
+
     static PlacedTableRow Row(params DocumentElement[] content) =>
         new Fragmenter(LayoutTestFonts.Measurer)
             .Layout(
@@ -142,7 +183,7 @@ public class CellFloatingTableTests
         row.Cells[0].Content.OfType<PlacedTableRow>().Single();
 
     // A floating table anchored to the text both ways: one row, as tall as its one 72pt line.
-    static TableElement Float(double width, CellSpacing? distance = null, double offsetY = 0) => new()
+    static TableElement Float(double width, CellSpacing? distance = null, double offsetY = 0, double offsetX = 0, FloatingTableHorizontalAnchor horizontalAnchor = FloatingTableHorizontalAnchor.Text) => new()
     {
         Rows =
         [
@@ -167,8 +208,9 @@ public class CellFloatingTableTests
             IsAutoFit = false,
             IsFloating = true,
             FloatingVerticalAnchor = FloatingTableVerticalAnchor.Text,
-            FloatingHorizontalAnchor = FloatingTableHorizontalAnchor.Text,
+            FloatingHorizontalAnchor = horizontalAnchor,
             FloatingYOffsetPoints = offsetY,
+            FloatingXOffsetPoints = offsetX,
             FloatingDistance = distance ?? new()
         }
     };

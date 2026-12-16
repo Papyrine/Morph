@@ -29,7 +29,8 @@ sealed class SpreadsheetParser(
     bool? useLetterPageSize = null,
     bool onePagePerSheet = false,
     CultureInfo? culture = null,
-    DateTime? printTime = null)
+    DateTime? printTime = null,
+    Cancel cancel = default)
 {
     const double pointsPerInch = 72.0;
 
@@ -62,6 +63,7 @@ sealed class SpreadsheetParser(
 
     public ParsedDocument Parse(Stream stream)
     {
+        cancel.ThrowIfCancellationRequested();
         var normalized = StrictToTransitional.Normalize(stream);
         try
         {
@@ -77,7 +79,8 @@ sealed class SpreadsheetParser(
         }
     }
 
-    ParsedDocument ParseWorkbook(SpreadsheetDocument document)
+    // Internal so tests can parse a package they hold open.
+    internal ParsedDocument ParseWorkbook(SpreadsheetDocument document)
     {
         var workbookPart = document.WorkbookPart ??
                            throw new InvalidOperationException("The package has no workbook part.");
@@ -102,7 +105,7 @@ sealed class SpreadsheetParser(
         // Row heights are the body font's too: Excel prints a row through the ratio of the body
         // font's standard heights on its printer and its screen (ExcelRowHeights)
         var rowHeights = new ExcelRowHeights(bodyFamily, bodySize, LayoutFonts.ToDelegate(fontResolver));
-        var builder = new SheetGridBuilder(styles, new(workbookPart), defaultFont, columnUnit, rowHeights, culture ?? CultureInfo.InvariantCulture, ExcelSerials.Read(workbookPart), LayoutFonts.ToDelegate(fontResolver), themeFonts);
+        var builder = new SheetGridBuilder(styles, new(workbookPart), defaultFont, columnUnit, rowHeights, culture ?? CultureInfo.InvariantCulture, ExcelSerials.Read(workbookPart), LayoutFonts.ToDelegate(fontResolver), themeFonts, cancel);
         var drawings = new SheetDrawingParser(
             themeColors,
             themeFonts,
@@ -124,6 +127,8 @@ sealed class SpreadsheetParser(
         FormulaWorkbook? formulaBook = null;
         foreach (var sheet in VisibleSheets(workbookPart))
         {
+            // Before the SDK loads the sheet's XML, which nothing stops part way
+            cancel.ThrowIfCancellationRequested();
             var worksheetPart = workbookPart.GetPartById(sheet.Id!.Value!) as WorksheetPart;
             var worksheet = worksheetPart?.Worksheet;
             if (worksheet == null)
@@ -140,7 +145,7 @@ sealed class SpreadsheetParser(
                 worksheet = [with(new S.SheetData())];
             }
 
-            AssignImpliedReferences(worksheet);
+            AssignImpliedReferences(worksheet, cancel);
 
             var name = sheet.Name?.Value ?? string.Empty;
             var conditional = new ConditionalFormats(worksheet, workbookPart.WorkbookStylesPart?.Stylesheet, themeColors, () =>
@@ -666,8 +671,11 @@ sealed class SpreadsheetParser(
     /// Normalising once here rather than teaching each reader to infer keeps the rule in one place,
     /// and costs a pass over cells that already carry a reference. The DOM is in memory and never
     /// saved, so the source package is unchanged.
+    ///
+    /// It is the first walk of the sheet's rows once the SDK has loaded them, so it checks
+    /// <paramref name="cancel"/> at each: a parse cancelled during the load stops as it ends.
     /// </summary>
-    static void AssignImpliedReferences(S.Worksheet worksheet)
+    static void AssignImpliedReferences(S.Worksheet worksheet, Cancel cancel)
     {
         var sheetData = worksheet.GetFirstChild<S.SheetData>();
         if (sheetData == null)
@@ -678,6 +686,7 @@ sealed class SpreadsheetParser(
         var row = 0;
         foreach (var element in sheetData.Elements<S.Row>())
         {
+            cancel.ThrowIfCancellationRequested();
             row = element.RowIndex?.Value is { } stated ? (int) stated : row + 1;
             element.RowIndex = (uint) row;
 

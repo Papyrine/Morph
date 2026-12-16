@@ -169,6 +169,17 @@ foreach (var path in result.ImagePaths)
 <!-- endSnippet -->
 
 
+### Memory
+
+Image export paints each page as soon as the layout has finished it, writes it out, and lets it go, so `ConvertToImages` never holds a long document laid out whole. With `MaxDegreeOfParallelism` above 1, pages are painted in batches of eight for each thread. `ConvertToImageData` returns every image, so it holds them all.
+
+PDF export draws each page as soon as the layout has finished it, too, and lets it go. Krilla keeps each page's compressed content until it writes the PDF, so the export holds the PDF itself, but never the document laid out whole: a document of 138,000 pages becomes a 1 GB PDF within 8.3 GB, where laid out whole its first 40,000 pages alone took 10.8 GB.
+
+A document is laid out whole before its first page is painted when its pages read something only the whole layout knows: a header or footer that reads the page count (`NUMPAGES` or `SECTIONPAGES`), a field in the body that reads a page number, or a section that numbers its pages by chapter. The same goes when a page grows to fit its content, as an Excel sheet drawn to one image does, and when a section's page is too large for `MaxPagePixels` at the `Dpi` asked for.
+
+A Word document is read whole before it is laid out. Runs, paragraphs and table cells formatted alike share one record of their formatting, and a run of text carries no room for what only a picture, a symbol or a field needs, so a long document's parse holds little more than its text and structure. The Open XML SDK's tree of the document's body is never held whole: the parse reads the body's XML 64 KB at a time and lets go of what it has read, so a document whose XML runs to a gigabyte parses within a 3 GB heap, little more than the parsed document itself, where it needed more than 8.
+
+
 ### In-Memory Conversion
 
 <!-- snippet: InMemoryConversion -->
@@ -262,7 +273,7 @@ File.WriteAllText("document.md", markdown);
 <sup><a href='/src/Tests/ReadmeSamples.cs#L125-L130' title='Snippet source file'>snippet source</a> | <a href='#snippet-ConvertToMarkdown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-`ConvertToHtml`, `ConvertToMarkdown`, `ExportToHtml` and `ExportToMarkdown` also write to a file or a stream, in UTF-8 with no byte order mark. Those overloads write the text as the export goes rather than building it as a string, so it is never held whole and is not limited to .NET's largest string, about a billion characters. HTML still stops at `HtmlExportOptions.MaxOutputCharacters`, 256 million characters by default; set it to `null` to write a larger document whole. A file the conversion fails or is cancelled part way through is deleted; a stream keeps what was written before it stopped.
+`ConvertToHtml`, `ConvertToMarkdown`, `ExportToHtml` and `ExportToMarkdown` also write to a file or a stream, in UTF-8 with no byte order mark. Those overloads write the text as the export goes rather than building it as a string, so it is never held whole and is not limited to .NET's largest string, about a billion characters. Both still stop at their `MaxOutputCharacters`, 256 million characters by default; set it to `null` to write a larger document whole. A file the conversion fails or is cancelled part way through is deleted; a stream keeps what was written before it stopped.
 
 
 #### Basic — PDF
@@ -356,9 +367,11 @@ foreach (var warning in warnings)
 <!-- endSnippet -->
 
 
-#### HTML resource limits
+#### HTML and Markdown resource limits
 
 The HTML export bounds what an untrusted document can make it write. `HtmlExportOptions.MaxImageBytes` (32 MiB) leaves out a larger image, `MaxTableNesting` (32) a table nested deeper, and `MaxOutputCharacters` (256 million) everything after the output passes that length. Each raises a `WarningKind.LimitExceeded` warning; set a limit to `null` to lift it. `MaxOutputCharacters` counts the whole output, also when it is written to a file or a stream as it goes.
+
+`MarkdownExportOptions.MaxOutputCharacters` does the same for Markdown, with the same default. Past it, the export leaves out the blocks, list items and table rows that follow, and an image whose embedded data would take it past the limit.
 
 
 #### HTML export choices
@@ -375,12 +388,12 @@ By default the HTML export reads as Word prints the document. These `HtmlExportO
 - `PageFields`: what a page number field writes: `OnePage` (default, "Page 1 of 1"), `Cached` (Word's stored number) or `Omitted`.
 - `WriteDocumentProperties` (on by default) and `WriteCustomProperties`: the document's properties as `<meta>` tags in the head. Custom properties are off by default, as they often carry what a workflow left behind, email addresses included.
 
-Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `CancellationToken`.
+Each converter and `ExportToHtml` / `ExportToMarkdown` also takes a `CancellationToken`. The parse checks it too, so a long document stops part way through being read: a Word document's at each paragraph and table row, a workbook's before each sheet and at each of its rows, and a deck's before each slide. `new WordDocument(path, defaultFont, cancel)`, `new ExcelDocument(path, defaultFont, fontDirectory, fontFallback, cancel)` and `new PowerPointDocument(path, defaultFont, cancel)` take one for the parse alone. What the parse cannot stop part way is the Open XML SDK's load of a part's XML, which for a Word body of millions of paragraphs, or a sheet of millions of cells, takes seconds of its own.
 
 
 #### PDF page range
 
-Render only specific pages — useful for previews / thumbnails.
+Render only specific pages — useful for previews / thumbnails. The layout stops at the range's last page, so the first pages of a long document come without laying out the rest. It lays out every page when a field in the body reads a page number, or when a header or footer reads the page count (`NUMPAGES` or `SECTIONPAGES`), which only the whole document knows. Image export's `Pages` does the same.
 
 <!-- snippet: PdfPageRange -->
 <a id='snippet-PdfPageRange'></a>
@@ -400,9 +413,11 @@ File.WriteAllBytes("document-preview.pdf", firstThreePages);
 
 #### Progress
 
-A long document can take a while to convert. Pass `OnProgress` to show "Page x of y" as it goes. It is on both `PdfExportOptions` and `ImageExportOptions`, so it works for every PDF and PNG export: Word, Excel, PowerPoint and HTML, on either raster backend, and for a parsed document's `ExportToPdf`. It is called once per page as the layout finishes it (`Stage` is `Layout` and `Total` is null, because the page count is not known yet), then once per page as it is drawn (`Stage` is `Paint`, with `Page` running 1 to `Total`). Parsing the source happens before the first call and is not reported.
+A long document can take a while to convert. Pass `OnProgress` to show "Page x of y" as it goes. It is on both `PdfExportOptions` and `ImageExportOptions`, so it works for every PDF and PNG export: Word, Excel, PowerPoint and HTML, on either raster backend, and for a parsed document's `ExportToPdf`. It is called once per page as the layout finishes it (`Stage` is `Layout` and `Total` is null, because the page count is not known yet), and once per page as it is drawn (`Stage` is `Paint`, with `Page` running 1 to the number of pages drawn). Parsing the source happens before the first call and is not reported.
 
-The callback runs synchronously, between pages, so the conversion waits for it. Keep it cheap. A host writing progress somewhere slow, such as a database, should throttle it itself. With `MaxDegreeOfParallelism` above 1, image export calls it from the painting threads, but never two at once, and `Page` still counts up 1 to `Total`.
+Each page is drawn as soon as the layout has finished it, so the two stages take turns, and a `Paint` report's `Total` is null until the layout has reached the last page drawn. A document laid out whole first (see [Memory](#memory)) has every `Layout` report come first, and every `Paint` report carry the `Total`.
+
+The callback runs synchronously, between pages, so the conversion waits for it. Keep it cheap. A host writing progress somewhere slow, such as a database, should throttle it itself. With `MaxDegreeOfParallelism` above 1, image export calls it from the painting threads, but never two at once, and `Page` still counts up from 1.
 
 <!-- snippet: PdfProgress -->
 <a id='snippet-PdfProgress'></a>
@@ -414,18 +429,22 @@ var pdf = PdfDocumentConverter.ConvertToPdf(
         // Runs on the converting thread between pages: keep it cheap.
         OnProgress = _ =>
         {
-            if (_.Total is { } total)
+            if (_.Stage == ExportStage.Layout)
             {
-                Console.WriteLine($"Drawing page {_.Page} of {total}");
+                Console.WriteLine($"Laid out {_.Page} pages");
+            }
+            else if (_.Total is { } total)
+            {
+                Console.WriteLine($"Drawn page {_.Page} of {total}");
             }
             else
             {
-                Console.WriteLine($"Laid out {_.Page} pages");
+                Console.WriteLine($"Drawn page {_.Page}");
             }
         }
     });
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L227-L247' title='Snippet source file'>snippet source</a> | <a href='#snippet-PdfProgress' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L227-L251' title='Snippet source file'>snippet source</a> | <a href='#snippet-PdfProgress' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -451,7 +470,7 @@ foreach (var path in result.ImagePaths)
     Console.WriteLine($"Created: {path}");
 }
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L252-L266' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToImages' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L256-L270' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToImages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -469,7 +488,7 @@ foreach (var pngBytes in imageData)
     // Use the PNG byte array as needed
 }
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L271-L282' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToImageData' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L275-L286' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToImageData' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -486,7 +505,7 @@ The same exporters are available for an HTML source: `HtmlConverter.ConvertToHtm
 var markdown = await HtmlConverter.ConvertToMarkdown("<h1>Hello</h1><p>World</p>");
 await File.WriteAllTextAsync("page.md", markdown);
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L287-L292' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToMarkdown' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L291-L296' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToMarkdown' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -498,7 +517,7 @@ await File.WriteAllTextAsync("page.md", markdown);
 var pdf = await PdfHtmlConverter.ConvertToPdf("<h1>Hello</h1><p>World</p>");
 await File.WriteAllBytesAsync("page.pdf", pdf);
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L297-L302' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToPdf' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L301-L306' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlToPdf' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -518,7 +537,7 @@ await File.WriteAllTextAsync("page.md", document.ExportToMarkdown());
 // extension method from Morph.Pdf
 document.ExportToPdf("page.pdf");
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L307-L318' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlParseOnceExportMany' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L311-L322' title='Snippet source file'>snippet source</a> | <a href='#snippet-HtmlParseOnceExportMany' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 
@@ -553,10 +572,10 @@ foreach (var (bookmark, page) in pages)
     Console.WriteLine($"{bookmark} is on page {page}");
 }
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L406-L417' title='Snippet source file'>snippet source</a> | <a href='#snippet-GetBookmarkPages' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L410-L421' title='Snippet source file'>snippet source</a> | <a href='#snippet-GetBookmarkPages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-It costs a layout pass and nothing more — the answer is read off the layout engine's placed items, so no page is drawn and no rendering backend is involved. Bookmarks that cannot be placed, such as one sitting between paragraphs at body level (`ParagraphIndex == null`), are absent from the result rather than reported at a guessed page.
+It costs a layout pass and nothing more — the answer is read off the layout engine's placed items, so no page is drawn and no rendering backend is involved. Each page is let go as soon as the layout has finished it, and the layout stops once every bookmark has its page. Bookmarks that cannot be placed, such as one sitting between paragraphs at body level (`ParagraphIndex == null`), are absent from the result rather than reported at a guessed page.
 
 [Parchment](https://github.com/Papyrine/Parchment) consumes this through its `Parchment.Morph` package to resolve a generated document's table of contents as it is built.
 
@@ -580,14 +599,14 @@ for (var index = 0; index < pages.Count; index++)
     Console.WriteLine(pages[index]);
 }
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L422-L434' title='Snippet source file'>snippet source</a> | <a href='#snippet-GetPageTexts' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L426-L438' title='Snippet source file'>snippet source</a> | <a href='#snippet-GetPageTexts' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 There is one entry for every page, in page order, so the count is the number of pages and a page with no text has an empty entry.
 
 The text is that of the body, in document order: a line for each paragraph, and a line for each row of a table with a tab between its cells. A paragraph or a row that runs over the end of a page is divided where the page ends. Headers, footers and notes are left out. It is the text as laid out, so a list paragraph starts with its marker.
 
-Like `GetBookmarkPages` it costs a layout pass and nothing more, and it is the same pagination every rendered output goes through, so the text of a page is the text drawn on it.
+Like `GetBookmarkPages` it costs a layout pass and nothing more, and it is the same pagination every rendered output goes through, so the text of a page is the text drawn on it. Each page is let go once its text is read, so a long document is never held laid out whole: the text of a document of 138,000 pages comes within 13 GB, where laid out whole its first 40,000 pages alone took 11.7 GB.
 
 
 ## In the browser
@@ -656,7 +675,7 @@ var removed = DocumentCleaner.Remove("document.docx");
 
 Console.WriteLine($"Removed: {removed}");
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L323-L332' title='Snippet source file'>snippet source</a> | <a href='#snippet-ShrinkDocx' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L327-L336' title='Snippet source file'>snippet source</a> | <a href='#snippet-ShrinkDocx' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 `DocumentParts` is a `[Flags]` enum, so a subset can be selected, and `Find` reports what a package holds without touching it:
@@ -679,7 +698,7 @@ using var source = File.OpenRead("document.docx");
 using var target = File.Create("document-clean.docx");
 DocumentCleaner.Remove(source, target, DocumentParts.Thumbnail | DocumentParts.Glossary);
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L337-L354' title='Snippet source file'>snippet source</a> | <a href='#snippet-ShrinkDocxSelectively' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L341-L358' title='Snippet source file'>snippet source</a> | <a href='#snippet-ShrinkDocxSelectively' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 One caveat on `CustomXml`: a content control can carry a `w:dataBinding` into a data island. The bound value is also cached inline in `word/document.xml` — which is what Morph, and Word until it refreshes, actually reads — but if the island and the cache have drifted apart, removing the island changes what Word eventually shows.
@@ -703,7 +722,7 @@ var result = ImageCompressor.Compress("document.docx");
 
 Console.WriteLine($"Saved {result.Saved} bytes across {result.Images.Count} images");
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L359-L368' title='Snippet source file'>snippet source</a> | <a href='#snippet-CompressImages' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L363-L372' title='Snippet source file'>snippet source</a> | <a href='#snippet-CompressImages' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 Formats that cannot survive a raster round trip are copied across untouched: SVG, EMF and WMF metafiles, JPEG XR (`.wdp`), GIF, TIFF and BMP. Nothing keys off the file extension either — image parts are found through `[Content_Types].xml` and sized through DrawingML, so `.xlsx` and `.pptx` are handled by the same walk.
@@ -737,7 +756,7 @@ using var source = File.OpenRead("document.docx");
 using var target = File.Create("document-small.docx");
 ImageCompressor.Compress(source, target);
 ```
-<sup><a href='/src/Tests/ReadmeSamples.cs#L373-L401' title='Snippet source file'>snippet source</a> | <a href='#snippet-CompressImagesSelectively' title='Start of snippet'>anchor</a></sup>
+<sup><a href='/src/Tests/ReadmeSamples.cs#L377-L405' title='Snippet source file'>snippet source</a> | <a href='#snippet-CompressImagesSelectively' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
 The encoding is done by an `ImageCodec`, because the core `Morph` package has no imaging dependency. Referencing `Morph.ImageSharp` or `Morph.Skia` is enough for one to be found — ImageSharp is preferred, since SkiaSharp's PNG encoder exposes no compression level. Set `ImageCompressionOptions.Codec` to supply a different one.

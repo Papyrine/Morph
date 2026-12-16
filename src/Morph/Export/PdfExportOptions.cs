@@ -20,7 +20,10 @@ public sealed record PdfExportOptions : ExportOptions
 
     /// <summary>
     /// When set, only pages within this 1-based inclusive range are rendered. Null (default)
-    /// renders every page.
+    /// renders every page. The layout stops at the range's last page, so the first pages of a long
+    /// document come without laying out the rest, unless a field in the body reads a page number, or
+    /// a header or footer reads the page count (NUMPAGES or SECTIONPAGES), which only the whole
+    /// document knows.
     /// </summary>
     public PageRange? Pages { get; init; }
 
@@ -40,9 +43,13 @@ public sealed record PdfExportOptions : ExportOptions
     /// default) reports nothing.
     /// <para>
     /// The sequence is: <see cref="ExportStage.Layout"/> once per page laid out (page 1, 2, … with
-    /// no total), then <see cref="ExportStage.Paint"/> once per page drawn (page 1 of N up to N of N).
-    /// Parsing the source comes before the first call and reports nothing. Page numbers never go
-    /// backwards within a stage.
+    /// no total), and <see cref="ExportStage.Paint"/> once per page drawn (page 1 up to N). Pages are
+    /// drawn as the layout finishes them, so the two stages take turns, and a Paint report's total is
+    /// null until the layout has found it: at the end of the document, or at the last page of
+    /// <see cref="Pages"/>. A document laid out whole first (a header or footer that reads the page
+    /// count, a field in the body that reads a page number, chapter page numbers) has every Layout
+    /// report come first, and every Paint report carry the total. Parsing the source comes before the
+    /// first call and reports nothing. Page numbers never go backwards within a stage.
     /// </para>
     /// <para>
     /// It runs synchronously on the converting thread, between pages, so the conversion waits for it:

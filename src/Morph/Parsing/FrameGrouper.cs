@@ -2,12 +2,16 @@
 /// Post-processes a parsed element tree, pulling <c>w:framePr</c>-positioned paragraphs out of
 /// normal flow into <see cref="PositionedFrameElement"/>s (Word's text-frame feature).
 ///
-/// Framed paragraphs are collected document-wide and grouped by frame value: every paragraph
-/// sharing the same <see cref="ParagraphFrame"/> forms one frame, even when the paragraphs are
-/// scattered across separate table cells (the common template layout — each icon/label pair lives
-/// in its own cell of a full-width layout table). They are lifted to the top level because a
-/// frame's anchors (page / margin) resolve against the page, not the cell, mirroring how floating
-/// tables are lifted. Lifted frames are appended after the in-flow content so they paint on top.
+/// Framed paragraphs are collected from the body and grouped by frame value: every paragraph
+/// sharing the same <see cref="ParagraphFrame"/> forms one frame. Lifted frames are appended after
+/// the in-flow content so they paint on top.
+///
+/// A framed paragraph in a table cell is no frame: Word makes none there, and lays the paragraph out
+/// in its cell like any other. Word-probed over COM (Word 16, 2026-12-15): agendas-minutes/14's
+/// Location / Date / Time block is a floating table nested in a cell, every one of its paragraphs
+/// framed (in its style and directly), and Word reports no frames in the document, with each icon and
+/// label in its own cell, 18pt rows apart. Lifted into one frame, the icons and labels were set on
+/// shared lines 19.6pt apart and the block stood 5.5pt low.
 ///
 /// Within a group, Word collapses the authored paragraphs into the visual lines a frame shows:
 /// empty paragraphs are dropped, and an icon-only paragraph (runs are only inline images, no
@@ -68,7 +72,7 @@ static class FrameGrouper
     }
 
     /// <summary>
-    /// Walks the tree (body elements and table cells), appending each framed paragraph to the group
+    /// Walks the body's elements, not table cells', appending each framed paragraph to the group
     /// matching its frame value. Returns true when any framed paragraph was found.
     /// </summary>
     static bool CollectFramed(IReadOnlyList<DocumentElement> elements, List<(ParagraphFrame Frame, List<ParagraphElement> Paragraphs)> groups)
@@ -76,22 +80,11 @@ static class FrameGrouper
         var found = false;
         foreach (var element in elements)
         {
-            switch (element)
+            if (element is ParagraphElement {Properties.Frame: { } frame} paragraph &&
+                ShouldLift(frame))
             {
-                case ParagraphElement {Properties.Frame: { } frame} paragraph when ShouldLift(frame):
-                    found = true;
-                    GroupFor(groups, frame).Add(paragraph);
-                    break;
-                case TableElement table:
-                    foreach (var row in table.Rows)
-                    {
-                        foreach (var cell in row.Cells)
-                        {
-                            found |= CollectFramed(cell.Content, groups);
-                        }
-                    }
-
-                    break;
+                found = true;
+                GroupFor(groups, frame).Add(paragraph);
             }
         }
 
@@ -113,7 +106,7 @@ static class FrameGrouper
         return paragraphs;
     }
 
-    /// <summary>Rebuilds the tree with every framed paragraph removed (they become lifted frames).</summary>
+    /// <summary>Rebuilds the body with every framed paragraph removed (they become lifted frames).</summary>
     static List<DocumentElement> Strip(IReadOnlyList<DocumentElement> elements)
     {
         var result = new List<DocumentElement>(elements.Count);
@@ -124,9 +117,6 @@ static class FrameGrouper
                 case ParagraphElement {Properties.Frame: { } frame} when ShouldLift(frame):
                     // Dropped from flow; re-emitted as a lifted PositionedFrameElement.
                     break;
-                case TableElement table:
-                    result.Add(StripTable(table));
-                    break;
                 default:
                     result.Add(element);
                     break;
@@ -134,37 +124,6 @@ static class FrameGrouper
         }
 
         return result;
-    }
-
-    static TableElement StripTable(TableElement table)
-    {
-        var rows = new List<TableRow>(table.Rows.Count);
-        foreach (var row in table.Rows)
-        {
-            var cells = new List<TableCell>(row.Cells.Count);
-            foreach (var cell in row.Cells)
-            {
-                cells.Add(new()
-                {
-                    Content = Strip(cell.Content),
-                    Properties = cell.Properties
-                });
-            }
-
-            rows.Add(new()
-            {
-                Cells = cells,
-                HeightPoints = row.HeightPoints,
-                IsExactHeight = row.IsExactHeight,
-                IsHeader = row.IsHeader
-            });
-        }
-
-        return new()
-        {
-            Rows = rows,
-            Properties = table.Properties
-        };
     }
 
     /// <summary>

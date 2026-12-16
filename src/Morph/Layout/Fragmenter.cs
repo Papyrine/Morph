@@ -51,6 +51,170 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     }
 
     /// <summary>
+    /// The lastPage (<see cref="Steps"/>) of an export that draws <paramref name="range"/> of the
+    /// document's pages, headers and footers with them: the range's last page, or null to lay the
+    /// document out whole when a header or footer reads the page total (NUMPAGES) or its section's pages
+    /// (SECTIONPAGES), which the pages of the range show and only the whole flow knows. The HTML export
+    /// writes its own page numbers, so it stops at the range's last page whatever the bands read.
+    /// </summary>
+    public static int? LastPageDrawn(ParsedDocument document, PageRange? range)
+    {
+        if (range is not { } pages ||
+            AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements)))
+        {
+            return null;
+        }
+
+        return pages.End;
+    }
+
+    // Every header and footer of every section
+    static IEnumerable<HeaderFooterContent> AllBands(ParsedDocument document)
+    {
+        IEnumerable<HeaderFooterContent?> bands =
+        [
+            document.Header,
+            document.Footer,
+            document.FirstPageHeader,
+            document.FirstPageFooter,
+            document.EvenPageHeader,
+            document.EvenPageFooter
+        ];
+        var sections = Sections(document)
+            .Select(_ => _.Bands)
+            .OfType<SectionBands>();
+        foreach (var section in sections)
+        {
+            bands = bands.Concat(
+            [
+                section.Header,
+                section.Footer,
+                section.FirstPageHeader,
+                section.FirstPageFooter,
+                section.EvenPageHeader,
+                section.EvenPageFooter
+            ]);
+        }
+
+        return bands.OfType<HeaderFooterContent>();
+    }
+
+    /// <summary>
+    /// The settings of each of the document's sections, the first's first: every page is laid out to
+    /// one of them.
+    /// </summary>
+    public static IEnumerable<PageSettings> Sections(ParsedDocument document) =>
+        document.Elements
+            .OfType<SectionBreakElement>()
+            .Select(_ => _.NewSectionSettings)
+            .OfType<PageSettings>()
+            .Prepend(document.PageSettings);
+
+    /// <summary>
+    /// The document's pages, each handed on as soon as nothing can change it any more, for an export
+    /// that draws a page and lets it go: a long document is then never held laid out whole. A page is
+    /// final once the flow has finished it and the element it ended in, as nothing reaches back further
+    /// than an element's own pages (Flow.PlaceSheetUnderFloatsSteps). Where a page cannot be final
+    /// until every page is (<see cref="PagesStream"/>), they all come once the flow ends, as
+    /// <see cref="Layout"/> lays them out. Either way they are the same pages.
+    ///
+    /// <para>The measurer forgets what it measured as the pages it measured it for go
+    /// (<see cref="CanonicalParagraphMeasurer.Forget"/>), so it is best one of the export's own, not one
+    /// that remembers a document between edits (MeasureMemory).</para>
+    ///
+    /// <para>onPage and lastPage are <see cref="Layout"/>'s; onLaidOut is told how many pages there are
+    /// once the flow ends, before the last of them come.</para>
+    /// </summary>
+    public IEnumerable<LaidOutPage> Pages(
+        ParsedDocument document,
+        Action<int>? onPage = null,
+        int? lastPage = null,
+        Action<int>? onLaidOut = null,
+        Cancel cancel = default)
+    {
+        if (!PagesStream(document))
+        {
+            var laidOut = Layout(
+                document.Elements,
+                document.PageSettings,
+                document.Header,
+                document.Footer,
+                document.FirstPageHeader,
+                document.FirstPageFooter,
+                document.EvenPageHeader,
+                document.EvenPageFooter,
+                DocumentNotes.From(document),
+                document.Bookmarks,
+                onPage,
+                lastPage,
+                cancel);
+            onLaidOut?.Invoke(laidOut.Pages.Count);
+            foreach (var page in laidOut.Pages)
+            {
+                yield return page;
+            }
+
+            yield break;
+        }
+
+        var ready = new Queue<LaidOutPage>();
+        var flow = new Flow(
+            measurer,
+            compatibility ?? new(),
+            document.PageSettings,
+            document.Header,
+            document.Footer,
+            document.FirstPageHeader,
+            document.FirstPageFooter,
+            document.EvenPageHeader,
+            document.EvenPageFooter,
+            DocumentNotes.From(document))
+        {
+            OnPage = onPage,
+            LastPage = lastPage,
+            OnPageReady = ready.Enqueue
+        };
+        foreach (var step in flow.Run(document.Elements))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (ready.Count > 0)
+            {
+                while (ready.TryDequeue(out var page))
+                {
+                    yield return page;
+                }
+
+                // What the measurer kept of the paragraphs on them goes with them: kept, it would be
+                // every paragraph of the document by its end.
+                measurer.Forget();
+            }
+
+            if (step == null)
+            {
+                continue;
+            }
+
+            onLaidOut?.Invoke(flow.PageCount);
+            foreach (var page in step.Pages)
+            {
+                yield return page;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a page of the document is final once the flow is done with it (<see cref="Pages"/>).
+    /// Not when a field in the body reads a page number, which lays the document out a second time
+    /// (<see cref="Steps"/>); nor when a header or footer reads the page count, which only the last
+    /// page knows; nor when a section numbers its pages by chapter, as a page before the first
+    /// chapter heading reads that heading's number, wherever it falls (Flow.ChapterOn).
+    /// </summary>
+    public static bool PagesStream(ParsedDocument document) =>
+        !Flow.HasPageField(document.Elements) &&
+        !AllBands(document).Any(_ => Flow.ReadsPageCount(_.Elements)) &&
+        Sections(document).All(_ => _.ChapterStyle == null);
+
+    /// <summary>
     /// <see cref="Layout"/> as steps, for a caller that shares its thread and can leave the work between
     /// them: null after each element and each row of a table, and the laid-out document last. There is
     /// one flow, so however the steps are taken they come to the same pages.
@@ -280,6 +444,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // The last page the caller reads (Fragmenter.Layout's lastPage): once it is finished, the
         // elements after are not placed.
         public int? LastPage { get; init; }
+
+        // Handed each page as soon as nothing can change it any more (Fragmenter.Pages): at the end of
+        // each element, every page finished by then, which the flow then lets go of. Its page fields
+        // are read without the page total or the section's pages, as the caller sets this only for a
+        // document where nothing reads them (Fragmenter.PagesStream). The pages unfinished when the
+        // flow ends come in its document, as they all do without it.
+        public Action<LaidOutPage>? OnPageReady { get; init; }
+
+        // How many pages have gone to OnPageReady, and the number the next counts on from (PageNumbers).
+        int released;
+        int releasedNumber;
+
+        // The pages finished so far.
+        public int PageCount => bodies.Count;
 
         List<PlacedItem> items = [];
 
@@ -1596,6 +1774,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     floatRunStart = bodyFloats.Count;
                 }
 
+                ReleaseFinishedPages();
                 yield return null;
             }
 
@@ -2088,77 +2267,128 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // Wraps each page body in its header background, header/footer text bands and — now the total is
-        // known — its resolved page-number fields, producing the final pages.
+        // known — its resolved page-number fields, producing the final pages: those not already handed
+        // to OnPageReady.
         List<LaidOutPage> AssemblePages()
         {
             var numbering = PageNumbers();
-            for (var index = 0; index < bodies.Count; index++)
+            for (var index = released; index < bodies.Count; index++)
             {
-                var pageNumber = index + 1;
-                // The page is the section's it started in (pageStarted): its size and page border, and the
-                // header the body cleared and the top and bottom margins it kept. The columns a continuous
-                // break switched it to go with it as its regions.
-                var (body, _, started, regions, sectionFirst, filler, _) = bodies[index];
-
-                // A parity filler is bare: Word draws no band on it.
-                if (filler)
-                {
-                    pages.Add(new(pageNumber, started, body));
-                    continue;
-                }
-
-                // The behind-text header/footer images follow the same first/even-page variant as the band
-                // text, so a title page's decorative frame or illustration comes from its first-page header.
-                // They stand where the bands put them: a float anchored to a band paragraph from that
-                // paragraph's top, one anchored to a margin strip in the strip the header or footer leaves.
-                var paragraphTops = new Dictionary<ParagraphElement, float>(ReferenceEqualityComparer.Instance);
-                var headerBand = HeaderBand(pageNumber, sectionFirst, numbering[index], started, paragraphTops);
-                var footerBand = FooterBand(pageNumber, sectionFirst, numbering[index], started, paragraphTops, out var footerTop);
-                var headerContent = SelectVariant(started, sectionFirst, pageNumber, isHeader: true);
-                var frame = new BandFrame(
-                    paragraphTops,
-                    HeaderReservedTop(started, headerContent),
-                    Math.Min((float) (started.HeightPoints - started.MarginBottom), footerTop),
-                    footerTop);
-                var backgroundImages = ResolveBandImages(headerContent, started, isFooter: false, frame);
-                var footerImages = ResolveBandImages(SelectVariant(started, sectionFirst, pageNumber, isHeader: false), started, isFooter: true, frame);
-
-                // Body floats: behind-text ones paint under the body (over the header background), in-front
-                // ones over it. Anchored on the page they were reached on.
-                var pageFloats = index;
-                var behindFloats = bodyFloats
-                    .Where(_ => _.Page == pageFloats &&
-                                _.Behind)
-                    .OrderBy(_ => _.Order)
-                    .Select(_ => _.Item)
-                    .ToList();
-                var frontFloats = bodyFloats
-                    .Where(_ => _.Page == pageFloats &&
-                                !_.Behind)
-                    .OrderBy(_ => _.Order)
-                    .Select(_ => _.Item)
-                    .ToList();
-
-                // The whole header/footer story paints BELOW every body item, floats included — w:behindDoc
-                // orders a float against the body TEXT and says nothing about the bands, which are under it
-                // either way. Word-probed (_probe_footerz: opaque page-anchored rectangles, behindDoc="1"
-                // and "0", over a three-word footer both bury their word; business-plans/13's cover footer
-                // lies under its behind-text title rectangle).
-                var pageItems = backgroundImages.Count == 0 &&
-                                footerImages.Count == 0 &&
-                                headerBand.Count == 0 &&
-                                footerBand.Count == 0 &&
-                                behindFloats.Count == 0 &&
-                                frontFloats.Count == 0
-                    ? body
-                    : (IReadOnlyList<PlacedItem>) [.. backgroundImages, .. footerImages, .. headerBand, .. footerBand, .. behindFloats, .. body, .. frontFloats];
-                pages.Add(new(pageNumber, started, pageItems)
-                {
-                    ColumnRegions = regions
-                });
+                pages.Add(AssemblePage(index, numbering[index]));
             }
 
             return pages;
+        }
+
+        // Hands the pages finished since the last call to OnPageReady, numbered as PageNumbers numbers
+        // them, and lets go of what the flow kept of each: its items and its floats. Nothing places
+        // anything on a page once the element it ended in is done: what reaches back, a sheet's
+        // drawings (PlaceSheetUnderFloatsSteps), reaches only the pages of its own element.
+        void ReleaseFinishedPages()
+        {
+            if (OnPageReady is not { } ready ||
+                released == bodies.Count)
+            {
+                return;
+            }
+
+            for (; released < bodies.Count; released++)
+            {
+                var body = bodies[released];
+                var displayed = DisplayedNumber(released, body, releasedNumber);
+                ready(AssemblePage(released, new(displayed, Total: 0, SectionPages: 0, ChapterSeparator: body.Started.ChapterSeparator)));
+                bodies[released] = body with
+                {
+                    Items = []
+                };
+                releasedNumber = body.RestartAfter ?? displayed;
+            }
+
+            var kept = 0;
+            var runStart = floatRunStart;
+            for (var index = 0; index < bodyFloats.Count; index++)
+            {
+                if (bodyFloats[index].Page < released)
+                {
+                    if (index < floatRunStart)
+                    {
+                        runStart--;
+                    }
+
+                    continue;
+                }
+
+                bodyFloats[kept] = bodyFloats[index];
+                kept++;
+            }
+
+            bodyFloats.RemoveRange(kept, bodyFloats.Count - kept);
+            floatRunStart = runStart;
+        }
+
+        // One page body wrapped in its bands and floats.
+        LaidOutPage AssemblePage(int index, PageNumbering numbering)
+        {
+            var pageNumber = index + 1;
+            // The page is the section's it started in (pageStarted): its size and page border, and the
+            // header the body cleared and the top and bottom margins it kept. The columns a continuous
+            // break switched it to go with it as its regions.
+            var (body, _, started, regions, sectionFirst, filler, _) = bodies[index];
+
+            // A parity filler is bare: Word draws no band on it.
+            if (filler)
+            {
+                return new(pageNumber, started, body);
+            }
+
+            // The behind-text header/footer images follow the same first/even-page variant as the band
+            // text, so a title page's decorative frame or illustration comes from its first-page header.
+            // They stand where the bands put them: a float anchored to a band paragraph from that
+            // paragraph's top, one anchored to a margin strip in the strip the header or footer leaves.
+            var paragraphTops = new Dictionary<ParagraphElement, float>(ReferenceEqualityComparer.Instance);
+            var headerBand = HeaderBand(pageNumber, sectionFirst, numbering, started, paragraphTops);
+            var footerBand = FooterBand(pageNumber, sectionFirst, numbering, started, paragraphTops, out var footerTop);
+            var headerContent = SelectVariant(started, sectionFirst, pageNumber, isHeader: true);
+            var frame = new BandFrame(
+                paragraphTops,
+                HeaderReservedTop(started, headerContent),
+                Math.Min((float) (started.HeightPoints - started.MarginBottom), footerTop),
+                footerTop);
+            var backgroundImages = ResolveBandImages(headerContent, started, isFooter: false, frame);
+            var footerImages = ResolveBandImages(SelectVariant(started, sectionFirst, pageNumber, isHeader: false), started, isFooter: true, frame);
+
+            // Body floats: behind-text ones paint under the body (over the header background), in-front
+            // ones over it. Anchored on the page they were reached on.
+            var behindFloats = bodyFloats
+                .Where(_ => _.Page == index &&
+                            _.Behind)
+                .OrderBy(_ => _.Order)
+                .Select(_ => _.Item)
+                .ToList();
+            var frontFloats = bodyFloats
+                .Where(_ => _.Page == index &&
+                            !_.Behind)
+                .OrderBy(_ => _.Order)
+                .Select(_ => _.Item)
+                .ToList();
+
+            // The whole header/footer story paints BELOW every body item, floats included — w:behindDoc
+            // orders a float against the body TEXT and says nothing about the bands, which are under it
+            // either way. Word-probed (_probe_footerz: opaque page-anchored rectangles, behindDoc="1"
+            // and "0", over a three-word footer both bury their word; business-plans/13's cover footer
+            // lies under its behind-text title rectangle).
+            var pageItems = backgroundImages.Count == 0 &&
+                            footerImages.Count == 0 &&
+                            headerBand.Count == 0 &&
+                            footerBand.Count == 0 &&
+                            behindFloats.Count == 0 &&
+                            frontFloats.Count == 0
+                ? body
+                : (IReadOnlyList<PlacedItem>) [.. backgroundImages, .. footerImages, .. headerBand, .. footerBand, .. behindFloats, .. body, .. frontFloats];
+            return new(pageNumber, started, pageItems)
+            {
+                ColumnRegions = regions
+            };
         }
 
         // Each flow paragraph's PRE-SPACING top — the previous paragraph's bottom with the space-after it
@@ -4355,7 +4585,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     cell.Properties.VerticalAlignment,
                     start.Value,
                     budget,
-                    row);
+                    row,
+                    cellX + cellWidth);
 
                 continuations[cellIndex] = continuation;
                 anyContinues |= continuation != null;
@@ -4618,7 +4849,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var borders = TableLayout.ResolveCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
                 var (insetLeft, insetRight) = SideInsets(padding, borders);
                 var content = cell.Properties.TextDirection == CellTextDirection.LeftToRight
-                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row)
+                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row, boxX + boxWidth)
                     : LayoutRotatedCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge);
 
                 content = CutPicturesAtCellEdge(content, boxX + boxWidth);
@@ -5016,8 +5247,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return [new PlacedRotatedGroup(unrotatedLeft, unrotatedTop, contentHeight, contentWidth, items, rotation)];
         }
 
-        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null) =>
-            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row).Items;
+        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null, float? cellRight = null) =>
+            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row, cellRight).Items;
 
         /// <summary>
         /// Lays a cell's content out from <paramref name="start"/>, stopping once <paramref name="budget"/>
@@ -5035,12 +5266,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             CellVerticalAlignment verticalAlignment,
             CellSplitPoint start,
             float? budget,
-            TableRow? row = null)
+            TableRow? row = null,
+            float? cellRight = null)
         {
             var lines = new List<PlacedItem>();
             var cellY = contentTop;
             var lastCellAfter = 0f;
-            var lastCellVisibleAfter = 0f;
             var lastCellContextual = false;
             var lastCellIsParagraph = false;
             string? lastCellStyleId = null;
@@ -5140,12 +5371,22 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     var floating = floatingTable.Properties;
                     var floatingWidth = TableLayout.CalculateColumnWidths(floatingTable, TableLayout.GetColumnCount(floatingTable), contentWidth, measurer).Sum();
-                    var floatingLeft = floating.FloatingHorizontalAnchor switch
+                    // Anchored to the text or to the margin, a table in a cell is measured from the cell's
+                    // text, then pushed left so it ends no further right than the cell does (Word-probed,
+                    // a 216pt cell whose text starts at 72.6: offsets of 72pt and 144pt put the nested text
+                    // at 145.2 and 216.0, 288pt still at 216.0, and a margin anchor at 72pt at 145.2 too).
+                    // agendas-minutes/14's address block is such a table, pushed back to end at its cell's edge.
+                    float floatingLeft;
+                    if (floating.FloatingHorizontalAnchor == FloatingTableHorizontalAnchor.Page)
                     {
-                        FloatingTableHorizontalAnchor.Page => (float) floating.FloatingXOffsetPoints,
-                        FloatingTableHorizontalAnchor.Margin => fullContentLeft + (float) floating.FloatingXOffsetPoints,
-                        _ => contentLeft + (float) floating.FloatingXOffsetPoints
-                    };
+                        floatingLeft = (float) floating.FloatingXOffsetPoints;
+                    }
+                    else
+                    {
+                        floatingLeft = contentLeft + (float) floating.FloatingXOffsetPoints;
+                        var right = cellRight ?? contentLeft + contentWidth;
+                        floatingLeft = Math.Min(floatingLeft, right - floatingWidth);
+                    }
                     var floatingTop = floating.FloatingVerticalAnchor switch
                     {
                         FloatingTableVerticalAnchor.Page => (float) floating.FloatingYOffsetPoints,
@@ -5174,7 +5415,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     lines.AddRange(nestedItems);
                     cellY += nestedHeight;
                     lastCellAfter = 0;
-                    lastCellVisibleAfter = 0;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
                     continue;
@@ -5213,7 +5453,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     cellY += (float) cellWordArt.HeightPoints;
                     lastCellAfter = (float) cellWordArt.SpacingAfterPoints;
-                    lastCellVisibleAfter = lastCellAfter;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
                     continue;
@@ -5322,7 +5561,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // leaves an over-long line at the left edge).
                 var wrapWidth = cell.Properties.SingleLine ? TableHeightCalculator.UnboundedWidth : contentWidth;
                 var paragraphLines = measurer.LayoutLineContents(paragraph, wrapWidth);
-                var isEmpty = paragraphLines is [{Width: <= 0} _];
                 var textLeft = contentLeft + (float) properties.LeftIndentPoints;
                 var availableWidth = contentWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
 
@@ -5463,11 +5701,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     FlushCellBorderRun();
                 }
 
-                // An empty paragraph's after-spacing still separates it from the NEXT paragraph
-                // (cover-letters/09's empty 42pt-after paragraph before the salutation), but a TRAILING
-                // empty's after does not count as content space for centre/bottom alignment.
                 lastCellAfter = (float) properties.SpacingAfterPoints;
-                lastCellVisibleAfter = isEmpty ? 0 : lastCellAfter;
                 lastCellContextual = properties.ContextualSpacing;
                 lastCellIsParagraph = true;
                 lastCellStyleId = ParagraphGap.StyleKey(properties);
@@ -5478,12 +5712,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             FlushCellBorderRun();
 
             // The trailing after-spacing counts as content space in full, as MeasureCellHeight sizes the
-            // row with it (labels/12's bottom-aligned label cells). A trailing EMPTY paragraph's after is
-            // excluded. A fragment that continues overleaf has no trailing paragraph yet, so it charges none.
+            // row with it (labels/12's bottom-aligned label cells), an empty paragraph's as well as any
+            // other's. Word-probed (_probe_cellafter, Word 16, 2026-12-16): in a 200pt bottom-aligned row,
+            // text over an empty paragraph with 48pt after stands 13.8 + 48pt above text alone, as text
+            // over a paragraph of text with 48pt after does, and half that in a centred row. Excluding an
+            // empty one's, as Morph did until then, set business-plans/12's table of contents, which ends
+            // on an empty TOC 1 paragraph, 4.4pt low. A fragment that continues overleaf has no trailing
+            // paragraph yet, so it charges none.
             if (continuation == null &&
                 !ParagraphGap.DropsCellEndAfter(row, cell))
             {
-                cellY += lastCellVisibleAfter;
+                cellY += lastCellAfter;
             }
 
             // The content reaches the foot of every floating table the text wraps round, whatever stands
@@ -5693,13 +5932,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (index == 0 || body.SectionFirst)
                 {
                     sectionPages.Add(0);
-                    number = body.Started.PageNumberStart ?? (index == 0 ? 1 : number + 1);
-                }
-                else
-                {
-                    number++;
                 }
 
+                number = DisplayedNumber(index, body, number);
                 displayed[index] = number;
                 sectionOf[index] = sectionPages.Count - 1;
                 if (!body.Filler)
@@ -5721,6 +5956,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             return result;
+        }
+
+        // The number a page shows, counted on from `before`: what the page before it showed, or the
+        // restart a continuous section begun on that page carried (PageBody.RestartAfter), 0 before
+        // the first page. The first page of the document or of a section starts from its section's
+        // w:pgNumType/@w:start where it has one.
+        static int DisplayedNumber(int index, PageBody body, int before)
+        {
+            if ((index == 0 || body.SectionFirst) &&
+                body.Started.PageNumberStart is { } start)
+            {
+                return start;
+            }
+
+            return before + 1;
         }
 
         // The chapter a header's or footer's PAGE field reads on a page: the number of the last
@@ -6029,6 +6279,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             {
                 ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField != PageFieldKind.None),
                 TableElement table => table.Rows.Any(row => row.Cells.Any(cell => HasPageField(cell.Content))),
+                _ => false
+            });
+
+        // Whether any of these elements, where HasPageField looks, reads the page total or its
+        // section's pages: what a header or footer can only show once the whole flow is laid out
+        // (SubstitutePageFields).
+        public static bool ReadsPageCount(IReadOnlyList<DocumentElement> elements) =>
+            elements.Any(_ => _ switch
+            {
+                ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages),
+                TableElement table => table.Rows.Any(row => row.Cells.Any(cell => ReadsPageCount(cell.Content))),
                 _ => false
             });
 

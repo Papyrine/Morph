@@ -118,6 +118,36 @@ public class BookmarkPageTests
         await Assert.That(pages.ContainsKey("second")).IsTrue();
     }
 
+    // The pages come in order and nothing after a page moves what is on it, so the layout stops once
+    // every bookmark has its page: bookmarks near the start of a long document take only the pages up
+    // to the later one's, and the layout goes no further than the page after it.
+    [Test]
+    public async Task TheLayoutStopsOnceEveryBookmarkHasItsPage()
+    {
+        using var docx = BuildDocument(paragraphs: 600, bookmarkAt: 0, extraBookmarkAt: 60);
+        var document = new DocumentParser().Parse(docx);
+        var finished = 0;
+        var taken = 0;
+        var pages = new Fragmenter(new(LayoutTestFonts.Resolve), document.Compatibility)
+            .Pages(document, _ => finished = _)
+            .Select(_ =>
+            {
+                taken++;
+                return _;
+            });
+
+        var paragraphPages = DocumentConverter.ParagraphPages(document, pages);
+
+        var last = paragraphPages.Values.Max();
+        await Assert.That(paragraphPages.Count).IsEqualTo(2);
+        await Assert.That(last).IsGreaterThan(1);
+        await Assert.That(taken).IsEqualTo(last);
+        await Assert.That(finished).IsLessThanOrEqualTo(last + 1);
+
+        var whole = new Fragmenter(new(LayoutTestFonts.Resolve), document.Compatibility).Layout(document.Elements, document.PageSettings);
+        await Assert.That(whole.Pages.Count).IsGreaterThan(last + 5);
+    }
+
     static MemoryStream BuildDocument(
         int paragraphs,
         int? bookmarkAt,

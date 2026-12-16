@@ -25,8 +25,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 - **#8 Picture effects.** The colour transforms (duotone/greyscale/washout through one shared `ImageRecolor.Rows` recipe) and the `a:alphaModFix` transparency on shape fills landed 2026-08-29 on all four outputs (`docs/word-features.md`). Still open, none of it in the corpus: shape fills carry no COLOUR transforms (`FloatingShapeElement` has no effect fields); `a:clrChange` (Set Transparent Color) and `a:biLevel` parse to `None`, and are per-pixel rules the colour-matrix recipe cannot carry; soft-focus/blur is unmodelled. Office 2010's picture corrections (`a14:brightnessContrast`, `saturation`, `colorTemperature`, in business/04, labels/08, letters/03 and newsletters/03/09) need nothing: Word stores the corrected picture as the blip and the original as an HD Photo layer, and newsletters/07, once listed here for its warm tone, carries no effect at all and matches Word.
 - **#47 Charts** go through the sheet chart composer since 2026-10-21 (`docs/word-features.md`, Charts). Still open: 3-D charts with `c:rAngAx` 0 are drawn obliquely where PowerPoint draws them in perspective (`chart-3d-pie`'s 3-D line, `chart-3d-area`, `chart-surface`), and a 3-D line's ribbon and a 3-D area's slab depth are not measured; PowerPoint shades a 3-D surface's bands by their slope, and its contour plot overlays shading, where they are drawn flat; a 3-D bubble is shaded by a linear gradient where PowerPoint lights a sphere. An axis's labels stand 0.95 of their size beside the plot and 0.63 under it, as PowerPoint's do (probed 2026-11-22 at 8, 12 and 24pt, `ChartComposer.Beside` / `Under`); Excel's charts take the same and Excel's own gap is unmeasured.
 
-- **#49 A right stop at or past a right indent, in mode 15.** With a 36pt right indent and a right stop at 432, 440 or 468pt (at or past the indent's edge), "NameName…" (eight, 256pt) then a tab and 300pt of "M" in Arial 12 on a 468pt measure: Word sets the text at the pen and breaks the WORD at the margin, not the indent (21 "M"s, then 9 on the next line), where Morph sends the tab to the next line (rendered through Word 16 and read off its XPS, 2026-12-15). Without an indent mode 15 wraps the tab as Morph does, and mode 14 runs the text over (`TabStopResolver.RunsOver`). Probe a centre and a decimal stop there, and a stop past the margin with an indent, before modelling it.
-
 ### HTML export
 
 - **#25 (HTML) Anchored/floating objects** — the linearization closed 2026-08-07: wrap-none floats and cell-anchored art place absolutely against their anchor's place in the flow, and no export exceeds 2x Word's page height (median 0.75). Still open, and inherent rather than a placement bug: a page-RELATIVE float approximates its page top by the anchor's flow position, so a fixed-layout multi-panel document still overlaps where Word separates by page — `brochures/03` is the case, its whole design living in two anchored groups of 29 pictures positioned per page. Closing that needs the export to paginate, which it deliberately does not.
@@ -35,21 +33,9 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 ## Per-scenario findings
 
-### agendas-minutes/14
-
-- MINOR | all | p1 | The framed Location / Date / Time block at the page's foot (`LocationDateTime` paragraphs, `w:framePr` with `vAnchor="margin"`, `yAlign="inline"`, an inline icon frame beside each text frame) stands lower and further right than Word's: its first line 11px under Word's, its text 17px right (x=912 against 895), its lines 40.8px apart against Word's 37. The line pitch came closer on 2026-11-25, when the line's space runs stopped setting its height (46.5px before, `BlankLineHeightTests`), which shortened the block and moved its top line further from Word's (SSIM 0.9427 → 0.9412 on Skia); the placement of the frame block itself is unmodelled. Probe the frame's anchoring before changing it
-
 ### wordart
 
 - MINOR | all | p2 | [known] "Arc Text Down" runs ~10px wider than Word's and the circle ~10px taller: Word spaces an arch either as modelled or 1.0217 times tighter, flipping between the two with changes of a few thousandths of a point in size and no order to it, and this box gets the tight one (`_probe_archfine`, 2026-10-31; `docs/word-features.md`, WordArt arches). Not modelled: only Word's own fit arithmetic decides it
-
-### inline_group_rotation
-
-- MINOR | all | p1 | The Dessert row's content stands 3.6pt low of Word's (its heading and its 200° group alike), where the rows above and below are within a pixel: not the group's turn, which matches Word's since 2026-11-29
-
-### business-plans/12
-
-- MINOR | all | p2 | The TABLE OF CONTENTS heading stands 4.3pt low: the row above it, which holds the arrow icon (an inline group with 13pt effect edges, drawn at its inner box in mode 15), ends 4.3pt further below the icon than Word's, the icon itself where Word draws it
 
 ### border_style_variants
 
@@ -58,10 +44,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 ### newsletters/01
 
 - MINOR | all | p4 | The framed photos (7pt `a:ln` inside 10.5pt effect edges) stand about 3pt up and left of Word's
-
-### table_layout_tall_row
-
-- MINOR | all | p2 | "veniam," fits on Morph's line where Word wraps it, by a pixel: the cell's width comes from autofitting a table of jagged rows (four cells over two) with no grid declared
 
 ### chart-bar-of-pie
 

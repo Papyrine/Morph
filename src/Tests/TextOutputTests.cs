@@ -321,6 +321,31 @@ public class TextOutputTests
     // MaxOutputCharacters counts what the export has handed on as well as what it holds, so the
     // stream stops where the string does.
     [Test]
+    public async Task A_markdown_export_stops_at_the_output_limit_as_it_goes()
+    {
+        var document = Long();
+        List<ExportWarning> stringWarnings = [];
+        List<ExportWarning> streamWarnings = [];
+        var limit = TextOutput.SpillAt * 2;
+        var expected = MarkdownExporter.Export(document, Limited(stringWarnings));
+        await Assert.That(expected.Length).IsLessThan(MarkdownExporter.Export(document).Length);
+
+        using var output = new StringWriter();
+        MarkdownExporter.Export(document, Limited(streamWarnings), output, Cancel.None);
+
+        await IsSame(output.ToString(), expected);
+        await Assert.That(streamWarnings.Count(_ => _.Kind == WarningKind.LimitExceeded)).IsEqualTo(1);
+        await Assert.That(stringWarnings.Count(_ => _.Kind == WarningKind.LimitExceeded)).IsEqualTo(1);
+
+        MarkdownExportOptions Limited(List<ExportWarning> warnings) =>
+            new()
+            {
+                MaxOutputCharacters = limit,
+                OnWarning = warnings.Add
+            };
+    }
+
+    [Test]
     public async Task An_html_export_stops_at_the_output_limit_as_it_goes()
     {
         var document = Long();

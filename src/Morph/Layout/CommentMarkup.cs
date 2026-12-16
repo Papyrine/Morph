@@ -48,15 +48,29 @@ static class CommentMarkup
 
     public static LaidOutDocument Apply(LaidOutDocument laidOut, ParsedDocument document, CanonicalParagraphMeasurer measurer)
     {
+        if (ForPages(document, measurer) is not { } markup)
+        {
+            return laidOut;
+        }
+
+        return new([.. laidOut.Pages.Select(markup)]);
+    }
+
+    /// <summary>
+    /// What <see cref="Apply"/> does to each page, for pages that come one at a time
+    /// (<c>Fragmenter.Pages</c>); null when the document anchors no comment.
+    /// </summary>
+    public static Func<LaidOutPage, LaidOutPage>? ForPages(ParsedDocument document, CanonicalParagraphMeasurer measurer)
+    {
         var comments = document.Comments
             .Where(_ => _.Number != null)
             .ToDictionary(_ => _.Id, StringComparer.Ordinal);
         if (comments.Count == 0)
         {
-            return laidOut;
+            return null;
         }
 
-        return new([.. laidOut.Pages.Select(_ => Page(_, comments, measurer))]);
+        return _ => Page(_, comments, measurer);
     }
 
     static LaidOutPage Page(LaidOutPage page, Dictionary<string, Comment> comments, CanonicalParagraphMeasurer measurer)

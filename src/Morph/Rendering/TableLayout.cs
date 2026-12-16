@@ -3,6 +3,10 @@
 /// </summary>
 static class TableLayout
 {
+    // The content Word gives an empty cell when it fits columns to their content
+    // (ColumnContentWidthSteps).
+    const float emptyCellContentWidth = 0.3f;
+
     internal static int GetColumnCount(TableElement table)
     {
         if (table.Properties.GridColumnWidths?.Count > 0)
@@ -982,6 +986,13 @@ static class TableLayout
                     gridColIndex += span;
                     continue;
                 }
+
+                // An empty cell still holds 0.3pt of content. Read over COM (2026-12-16,
+                // _probe_emptycell, _probe_pad12, _probe_padnormal): an empty cell between Word's bare
+                // 0.5pt paddings is 1.3pt wide whether its mark is 4, 12 or 48pt and whether or not it
+                // holds an empty run, and 0.3 past its paddings under 0, 5.4 and 10.8pt ones too.
+                cellPref = Math.Max(cellPref, emptyCellContentWidth);
+                cellMin = Math.Max(cellMin, emptyCellContentWidth);
 
                 cellPref += horizontalChrome;
                 cellMin += horizontalChrome;

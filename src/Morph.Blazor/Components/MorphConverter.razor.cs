@@ -93,6 +93,11 @@ public partial class MorphConverter : IDisposable
     // the preview's pages still to render, and a conversion queued behind them, are.)
     CancelSource work = new();
 
+    // A PNG save's own, which its Cancel button asks for, linked to the work's (Save). Only that save is
+    // offered one: it paints a page at a time, handing the thread back between pages, where a click is
+    // heard; the other formats are written in one piece. Null while no such save is running.
+    CancelSource? saveCancel;
+
     FormatInfo? TargetInfo => ConversionService.Find(target);
 
     string RootClass
@@ -147,6 +152,20 @@ public partial class MorphConverter : IDisposable
         _ = WarmFontsAsync();
 
         userAgent = await Interop.UserAgentAsync();
+    }
+
+    // Where the renders' fonts come from: the bundled faces FontStore writes into the browser's
+    // filesystem. The tests hand in a directory of their own, FontStore's existing only in the browser.
+    internal Func<Task<string>>? fonts;
+
+    Task<string> FontsAsync()
+    {
+        if (fonts is { } own)
+        {
+            return own();
+        }
+
+        return FontStore.EnsureAsync(Http);
     }
 
     async Task WarmFontsAsync()
@@ -312,9 +331,9 @@ public partial class MorphConverter : IDisposable
         try
         {
             // Rendering needs the bundled fonts materialised into the in-memory filesystem first.
-            var fontDirectory = await FontStore.EnsureAsync(Http);
+            var fontDirectory = await FontsAsync();
             var dpi = PreviewDpi;
-            using var document = await Task.Run(() => PagedDocument.Open(bytes, info.Format, fontDirectory), cancel);
+            using var document = await Task.Run(() => PagedDocument.Open(bytes, info.Format, fontDirectory, cancel: cancel), cancel);
             cancel.ThrowIfCancellationRequested();
             pageCount = document.PageCount;
             var pages = new List<string>(pageCount);
@@ -389,7 +408,7 @@ public partial class MorphConverter : IDisposable
             var cancel = work.Token;
             try
             {
-                var fontDirectory = await FontStore.EnsureAsync(Http);
+                var fontDirectory = await FontsAsync();
                 var payload = await Task.Run(() => ConversionService.BuildDownload(bytes, source.Format, info.Format, image, fontDirectory, cancel), cancel);
                 var converted = await BuildResultPreviewAsync(info.Format, payload);
 
@@ -478,12 +497,21 @@ public partial class MorphConverter : IDisposable
             return;
         }
 
+        var replaced = work.Token;
+        using var saving = CancelSource.CreateLinkedTokenSource(replaced);
+        var cached = resultCache.GetValueOrDefault(info.Format);
+        if (info.Format == OutputFormat.Png &&
+            cached == null)
+        {
+            saveCancel = saving;
+        }
+
         BeginPhase(target == OutputFormat.Png ? "Rendering image…" : $"Converting to {info.DisplayName}…");
-        var cancel = work.Token;
+        var cancel = saving.Token;
         try
         {
             DownloadPayload payload;
-            if (resultCache.TryGetValue(info.Format, out var cached))
+            if (cached != null)
             {
                 // The result pane already produced exactly these bytes; don't convert twice.
                 payload = new(cached.Bytes, info.Extension, info.ContentType);
@@ -493,7 +521,7 @@ public partial class MorphConverter : IDisposable
                 // Every format resolves fonts against the bundled Aptos faces, materialised into the
                 // in-memory filesystem here — the text ones because a workbook's column widths are a
                 // multiple of its body font's widest digit.
-                var fontDirectory = await FontStore.EnsureAsync(Http);
+                var fontDirectory = await FontsAsync();
                 if (info.Format == OutputFormat.Png)
                 {
                     payload = await RenderPngAsync(bytes, source, fontDirectory, cancel);
@@ -510,7 +538,7 @@ public partial class MorphConverter : IDisposable
         catch (OperationCanceledException)
             when (cancel.IsCancellationRequested)
         {
-            // The source was replaced, or the component went, before the download was ready.
+            // Cancelled, the source replaced, or the component gone, before the download was ready.
         }
         catch (Exception exception)
         {
@@ -518,20 +546,29 @@ public partial class MorphConverter : IDisposable
         }
         finally
         {
-            // A cancelled save's state was already reset for the source that replaced it.
-            if (!cancel.IsCancellationRequested)
+            if (ReferenceEquals(saveCancel, saving))
+            {
+                saveCancel = null;
+            }
+
+            // A save ended by a new source had its state reset for that source already.
+            if (!replaced.IsCancellationRequested)
             {
                 isBusy = false;
             }
         }
     }
 
+    // The PNG save's Cancel: heard once the page being painted is done.
+    void CancelSave() =>
+        saveCancel?.Cancel();
+
     // The PNG save paints a page at a time for the same reason the preview does (RenderPreviewAsync):
     // at the save's resolution a 13-slide deck held the thread for longer than the preview ever did.
     // The count under the button moves with each page.
     async Task<DownloadPayload> RenderPngAsync(byte[] bytes, InputFormatInfo source, string fontDirectory, Cancel cancel)
     {
-        using var run = await Task.Run(() => ConversionService.StartPngPages(bytes, source.Format, image, fontDirectory), cancel);
+        using var run = await Task.Run(() => ConversionService.StartPngPages(bytes, source.Format, image, fontDirectory, cancel), cancel);
         cancel.ThrowIfCancellationRequested();
         var pages = new List<byte[]>(run.Count);
         for (var index = 0; index < run.Count; index++)
@@ -557,6 +594,7 @@ public partial class MorphConverter : IDisposable
         await work.CancelAsync();
         work.Dispose();
         work = new();
+        saveCancel = null;
 
         errorMessage = null;
         issueUrl = null;

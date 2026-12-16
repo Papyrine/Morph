@@ -44,9 +44,6 @@ public sealed class PdfPowerPointConverter
     public static void ConvertToPdf(Stream pptxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
         PdfRenderer.Render(Parse(pptxStream, options, cancel), options, output, cancel);
 
-    static ParsedDocument Parse(Stream pptxStream, PdfExportOptions? options, Cancel cancel)
-    {
-        cancel.ThrowIfCancellationRequested();
-        return PowerPointConverter.Parse(pptxStream, options?.DefaultFont, options?.Culture);
-    }
+    static ParsedDocument Parse(Stream pptxStream, PdfExportOptions? options, Cancel cancel) =>
+        PowerPointConverter.Parse(pptxStream, options?.DefaultFont, options?.Culture, cancel);
 }

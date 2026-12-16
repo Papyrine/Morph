@@ -477,6 +477,85 @@ public class MorphViewerTests : BunitTestContext
         await Assert.That(cut.Instance.HasDocument).IsFalse();
     }
 
+    // The reader can cancel an opening, which ends at its next pause, not after the pages nobody will see:
+    // nothing is open, nothing is reported, and another file can be opened.
+    [Test]
+    public async Task OpeningCancelled_OpensNothing()
+    {
+        var (cut, opening) = await PartWayThroughOpening();
+
+        await cut.Find(".viewer-overlay-cancel").ClickAsync(new());
+        await opening.WaitAsync(TimeSpan.FromSeconds(2));
+
+        await Assert.That(controller.Invocations["load"]).IsEmpty();
+        await Assert.That(cut.Instance.HasDocument).IsFalse();
+        await Assert.That(cut.FindAll(".error-message")).IsEmpty();
+        await Assert.That(cut.FindAll(".viewer-overlay")).IsEmpty();
+        await Assert.That(cut.FindAll(".viewer-empty").Count).IsEqualTo(1);
+
+        cut.Instance.turn = Timeout.InfiniteTimeSpan;
+        await cut.InvokeAsync(() => cut.Instance.OpenAsync(Sample.DocxBytes, "minutes.docx", Sample.FontDirectory));
+
+        await Assert.That(controller.Invocations["load"].Count).IsEqualTo(1);
+        await Assert.That(cut.Instance.fileName).IsEqualTo("minutes.docx");
+    }
+
+    // A cancel after the layout, while what is read off the pages is, ends the opening at its next pause
+    // as well, not once the rest is read: the layout no longer checks it, and those steps do not.
+    [Test]
+    public async Task OpeningCancelledAfterItsLayout_EndsAtItsNextPause()
+    {
+        var pauses = 0;
+        var cancelAt = int.MaxValue;
+        IRenderedComponent<MorphViewer>? cut = null;
+        Task? cancelling = null;
+        controller.SetupVoid(
+                "pause",
+                _ =>
+                {
+                    if (++pauses == cancelAt)
+                    {
+                        cancelling = cut!.Find(".viewer-overlay-cancel").ClickAsync(new());
+                    }
+
+                    return true;
+                })
+            .SetVoidResult();
+
+        // How many pauses the whole opening takes: the script asks for no pages here, so every pause is
+        // the opening's. Its last are the pages' pictures being found (PicturesAsync), one a page.
+        cut = Render<MorphViewer>();
+        cut.Instance.turn = TimeSpan.Zero;
+        await cut.InvokeAsync(() => cut.Instance.OpenAsync(ManyPages, "many.docx", Sample.FontDirectory));
+        var whole = pauses;
+        await Assert.That(cut.Instance.pageCount).IsGreaterThan(3);
+
+        pauses = 0;
+        cancelAt = whole - 3;
+        cut = Render<MorphViewer>();
+        cut.Instance.turn = TimeSpan.Zero;
+        await cut.InvokeAsync(() => cut.Instance.OpenAsync(ManyPages, "many.docx", Sample.FontDirectory));
+        await cancelling!;
+
+        // The click is heard at the pause after the one it came in
+        await Assert.That(pauses).IsLessThanOrEqualTo(cancelAt + 1);
+        await Assert.That(controller.Invocations["load"].Count).IsEqualTo(1);
+        await Assert.That(cut.Instance.HasDocument).IsFalse();
+        await Assert.That(cut.FindAll(".error-message")).IsEmpty();
+        await Assert.That(cut.FindAll(".viewer-overlay")).IsEmpty();
+    }
+
+    // A download is not the viewer's to cancel: its overlay has no Cancel.
+    [Test]
+    public async Task ADownload_OffersNoCancel()
+    {
+        var cut = Render<MorphViewer>();
+        await cut.InvokeAsync(() => cut.Instance.BeginBusy("Downloading minutes.docx…"));
+
+        await Assert.That(cut.FindAll(".viewer-overlay").Count).IsEqualTo(1);
+        await Assert.That(cut.FindAll(".viewer-overlay-cancel")).IsEmpty();
+    }
+
     [Test]
     public async Task OpeningInTurns_OpensTheSameDocument()
     {

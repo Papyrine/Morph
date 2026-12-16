@@ -166,7 +166,7 @@ sealed partial class DocumentParser
             InlineImageDuotoneLightColorHex = inlineDuotoneLightColorHex,
             InlineImageOpacity = inlineOpacity,
             InlineImageOutline = ReadPictureOutline(spPr),
-            InlineImageEffectExtent = ReadEffectExtent(drawing),
+            InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, rotationDegrees),
             InlineImageClipToEllipse = clipToEllipse,
             InlineImageClipSubpaths = clipSubpaths,
             Source = AnchorSource(drawing)
@@ -196,6 +196,33 @@ sealed partial class DocumentParser
         }
 
         return new(left, top, right, bottom);
+    }
+
+    /// <summary>
+    /// The layout box of an inline drawing turned a quarter: in compatibility modes 14 and 15 Word lays
+    /// a picture, shape or group turned into [45°, 135°) or [225°, 315°) out with its width and height
+    /// swapped, and draws it at its own size centred in that box. Word-probed (_probe_inlinerot, Word 16,
+    /// 2026-12-15): a 144x36pt rectangle, group or picture after "X" and before "Y" takes 144pt of the
+    /// line and a 36pt line at 0°, 30°, 44°, 136° and 200°, and 36pt and a 144pt line at 46°, 90°, 134°
+    /// and 270°, a 36x144pt one the other way round; never its turned bounding box. In mode 12, and in
+    /// a document that declares no mode, none is swapped. inline_group_rotation's Main Course group,
+    /// 126.9pt wide and 130.1pt tall and turned 90°, ends its line 3.2pt higher for it. The swap is
+    /// carried as the effect edges the box takes on each side, negative where it is narrower than the
+    /// drawing, so the line reserves the swapped box and the drawing keeps its place in the middle.
+    /// </summary>
+    ImageEffectExtent? QuarterTurned(ImageEffectExtent? effectExtent, double widthPoints, double heightPoints, double rotationDegrees)
+    {
+        var degrees = (rotationDegrees % 360 + 360) % 360;
+        if (compatibilityMode < 14 ||
+            !(degrees is >= 45 and < 135 or >= 225 and < 315) ||
+            widthPoints == heightPoints)
+        {
+            return effectExtent;
+        }
+
+        var grow = (heightPoints - widthPoints) / 2;
+        var edges = effectExtent ?? new(0, 0, 0, 0);
+        return new(edges.Left + grow, edges.Top - grow, edges.Right + grow, edges.Bottom - grow);
     }
 
     // A picture's own a:ln: the solid line Word's picture styles stroke on the picture edge (see
@@ -471,6 +498,8 @@ sealed partial class DocumentParser
             Properties = runProps,
             InlineImageWidthPoints = widthPoints,
             InlineImageHeightPoints = heightPoints,
+            // The group's effect edges are drawn inside its box here, so a quarter turn swaps the extent alone.
+            InlineImageEffectExtent = QuarterTurned(null, extent.Cx.Value / OoxmlUnits.EmusPerPoint, extent.Cy.Value / OoxmlUnits.EmusPerPoint, rotationDegrees),
             InlineShapeGroup = new()
             {
                 ChildExtentX = outerChildExtentX,

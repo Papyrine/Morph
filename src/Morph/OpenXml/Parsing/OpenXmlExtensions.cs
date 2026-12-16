@@ -457,8 +457,11 @@ static class OpenXmlExtensions
     /// beside it is only what that came to on the page the file was last saved for. Believing the
     /// extent leaves a letter-size sidebar declared 100% of the page's height 50pt short of an A4
     /// page's foot (cover-letters/09, resumes/04), and menus/09's 93%-wide chalkboard 9pt narrow.
-    /// Every reader of an anchor's size goes through its extent, and a group's children scale by it,
-    /// so the fold is made once, on the element, before the part is parsed. Given
+    /// The percentage sizes the object together with its <c>wp:effectExtent</c>, so the extent is
+    /// what is left once that is taken off: menus/08's full-page picture, with a 1.5pt effect on its
+    /// right, is drawn 790.5pt wide on a 792pt page, as are the card edges of cards/06 and the panels
+    /// of brochures/08. Every reader of an anchor's size goes through its extent, and a group's children scale by it,
+    /// so the fold is made once, on the element, before it is parsed. Given
     /// <paramref name="restore"/>, how to put each extent back is added to it.
     /// </summary>
     public static void FoldRelativeSizes(this OpenXmlElement root, PageSettings page, List<Action>? restore = null)
@@ -471,6 +474,7 @@ static class OpenXmlExtensions
                 continue;
             }
 
+            var effect = anchor.EffectExtent;
             foreach (var child in anchor.ChildElements)
             {
                 if (child.LocalName == "sizeRelH" &&
@@ -479,7 +483,8 @@ static class OpenXmlExtensions
                 {
                     var width = extent.Cx;
                     restore?.Add(() => extent.Cx = width);
-                    extent.Cx = (long) Math.Round(widthFraction * widthReference * OoxmlUnits.EmusPerPoint);
+                    var effectWidth = (effect?.LeftEdge?.Value ?? 0) + (effect?.RightEdge?.Value ?? 0);
+                    extent.Cx = Math.Max(0, (long) Math.Round(widthFraction * widthReference * OoxmlUnits.EmusPerPoint) - effectWidth);
                 }
                 else if (child.LocalName == "sizeRelV" &&
                          ParsePercentChild(child, "pctHeight") is { } heightFraction &&
@@ -487,7 +492,8 @@ static class OpenXmlExtensions
                 {
                     var height = extent.Cy;
                     restore?.Add(() => extent.Cy = height);
-                    extent.Cy = (long) Math.Round(heightFraction * heightReference * OoxmlUnits.EmusPerPoint);
+                    var effectHeight = (effect?.TopEdge?.Value ?? 0) + (effect?.BottomEdge?.Value ?? 0);
+                    extent.Cy = Math.Max(0, (long) Math.Round(heightFraction * heightReference * OoxmlUnits.EmusPerPoint) - effectHeight);
                 }
             }
         }

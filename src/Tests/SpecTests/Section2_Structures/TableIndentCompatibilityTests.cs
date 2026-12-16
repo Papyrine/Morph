@@ -5,8 +5,8 @@ using W = DocumentFormat.OpenXml.Wordprocessing;
 /// Where a table's left border sits, by compatibility mode — the XPS-read rule on
 /// <c>TableStyleParser.ResolveTableIndent</c>: mode 15 puts the border at margin + <c>w:tblInd</c>;
 /// modes 12 and 14 put the TEXT there and hang the border left by the first cell's own left margin.
-/// Word's built-in Normal Table declares <c>w:tblInd</c> 0, so under a styles part the indent is always
-/// declared; only a package with no styles part reaches the undeclared branch.
+/// Word's built-in Normal Table declares <c>w:tblInd</c> 0, so under it the indent is always declared.
+/// A table with no table style at all keeps its border on the margin in every mode.
 /// </summary>
 public class TableIndentCompatibilityTests
 {
@@ -45,10 +45,13 @@ public class TableIndentCompatibilityTests
     }
 
     [Test]
-    public async Task Without_a_styles_part_an_undeclared_indent_puts_the_border_on_the_margin_when_the_table_declares_its_margins()
+    [Arguments(720)]
+    [Arguments(null)]
+    public async Task Without_a_styles_part_an_undeclared_indent_puts_the_border_on_the_margin(int? tableMarginTwips)
     {
         // _probe_compat12 table F: w:tblCellMar 720, no w:tblInd, no styles — border at the margin.
-        using var stream = BuildDocument(12, null, styles: false, tableMarginTwips: 720, firstCellMarginTwips: null);
+        // _probe_pad12 table A: no w:tblCellMar, the bare 0.5pt padding — border at the margin too.
+        using var stream = BuildDocument(12, null, styles: false, tableMarginTwips: tableMarginTwips, firstCellMarginTwips: null);
         var table = new DocumentParser().Parse(stream).Elements.OfType<TableElement>().First();
 
         await Assert.That(table.Properties.IndentPoints).IsEqualTo(0d).Within(0.001);
@@ -250,10 +253,12 @@ public class TableIndentCompatibilityTests
         await Assert.That(TableStyleParser.ResolveTableIndent(12, 36, true, 72)).IsEqualTo(-36d);
         await Assert.That(TableStyleParser.ResolveTableIndent(12, 72, true, 0)).IsEqualTo(72d);
 
-        // Mode 12, undeclared: on the margin with declared table margins (A, E, F), the built-in
-        // margin to the left of it otherwise (O).
-        await Assert.That(TableStyleParser.ResolveTableIndent(12, null, true, 72)).IsEqualTo(0d);
-        await Assert.That(TableStyleParser.ResolveTableIndent(12, null, false, 5.4)).IsEqualTo(-5.4);
+        // Mode 12, undeclared: on the margin in a table with no table style, whatever its margins
+        // (_probe_pad12 A and C), and hung by them under a style that states no indent
+        // (_probe_padnormalnoind).
+        await Assert.That(TableStyleParser.ResolveTableIndent(12, null, false, 72)).IsEqualTo(0d);
+        await Assert.That(TableStyleParser.ResolveTableIndent(12, null, false, 0.5)).IsEqualTo(0d);
+        await Assert.That(TableStyleParser.ResolveTableIndent(12, null, true, 5.4)).IsEqualTo(-5.4);
     }
 
     static MemoryStream BuildDocument(int mode, int? indentTwips, bool styles, int? tableMarginTwips, int? firstCellMarginTwips)
