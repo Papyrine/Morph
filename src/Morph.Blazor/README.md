@@ -54,7 +54,8 @@ That is the whole widget — upload panel (click it, or drop a file anywhere on 
 three bundled samples), a live page-image preview,
 an output-format picker with per-format options, and a download button. On a viewport wider than 1200px
 it also shows the selected format's real output beside the preview: Markdown and plain text inline, HTML
-(and [PDF](#pdf), where it is added) in an iframe.
+(and [PDF](#pdf), where it is added) in an iframe. A PNG save, which paints every page, offers Cancel
+beside the download button while it does; a cancelled save saves nothing.
 
 ### `MorphConverter` parameters
 
@@ -127,7 +128,9 @@ beside it. Its text is not edited here: that is [`MorphEditor`](#editor)'s. The 
 is parsed and laid out once; after that only the pages in view are painted, one at a
 time, at the resolution the zoom and the screen's pixel density call for — so a long document opens fast
 and stays responsive on the single-threaded WebAssembly runtime, and zooming in sharpens the page rather
-than stretching it.
+than stretching it. While a file opens, its progress bar offers Cancel, which leaves nothing open. On
+WebAssembly the cancel is heard between two steps of the layout; under Blazor Server, where the work has
+a thread of its own, it is heard wherever the work has got to, the reading of the file included.
 
 The viewer fills its box: give it a height (the stylesheet's default is `80vh`). Its setup is the
 converter's — `AddMorph()`, a base-addressed `HttpClient` and the stylesheet.
@@ -610,6 +613,11 @@ blocks land on the same element:
 
 Rendering is CPU-bound and the WebAssembly runtime is single-threaded, so wrap a conversion in
 `Task.Run` — it yields once, which lets a busy state paint before the compute begins.
+
+Each conversion takes a `Cancel` as well, which the reading of the file hears as much as the rendering.
+On the browser's one thread nothing can ask for a cancel while a conversion holds the thread, so there
+it is heard where the work hands the thread back; under Blazor Server, where the work has a thread of
+its own, it is heard wherever the work has got to.
 
 ## Fonts
 

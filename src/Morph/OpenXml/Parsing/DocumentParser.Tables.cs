@@ -162,6 +162,10 @@ sealed partial class DocumentParser
             preferredWidthFraction = tblWPct / 5000.0;
         }
 
+        // A table with no table style at all, neither its own w:tblStyle nor a default the styles
+        // part declares, starts from Word's bare padding (TableStyleParser.UnstyledCellPadding).
+        var unstyledPadding = styleInfo == null ? TableStyleParser.UnstyledCellPadding : null;
+
         // Parse table-level default cell margins and floating table positioning
         CellSpacing? defaultCellMargin = null;
         CellSpacing? defaultCellPadding = null;
@@ -179,7 +183,7 @@ sealed partial class DocumentParser
                 // Merges with the table style's padding PER SIDE (Word probe, docs/word-features.md,
                 // Cell Padding): a w:tblCellMar of only top/bottom kept the style chain's 108-twip
                 // horizontal padding, while an explicit left/right of 0 rendered flush.
-                defaultCellPadding = TableStyleParser.MergeTableCellMargin(tblCellMar, styleInfo?.DefaultCellPadding);
+                defaultCellPadding = TableStyleParser.MergeTableCellMargin(tblCellMar, styleInfo?.DefaultCellPadding ?? unstyledPadding);
             }
 
             // Check for floating table positioning (tblpPr).
@@ -236,6 +240,9 @@ sealed partial class DocumentParser
             effectiveCellPadding = TableStyleParser.ParseCellMargin(styleCellMargin, effectiveCellPadding);
         }
 
+        var cellPaddingDeclared = effectiveCellPadding != null;
+        effectiveCellPadding ??= unstyledPadding;
+
         // tblLook gates which conditional flags can be derived from cell position when the
         // document doesn't carry explicit w:cnfStyle.
         var tableLookMask = TableStyleParser.ParseTableLookMask(tableProps?.GetFirstChild<TableLook>());
@@ -257,6 +264,7 @@ sealed partial class DocumentParser
 
         for (var rowIndex = 0; rowIndex < rowList.Count; rowIndex++)
         {
+            cancel.ThrowIfCancellationRequested();
             var row = rowList[rowIndex];
             var cells = new List<TableCell>();
             var (gridBefore, gridAfter) = RowGridSkips(row);
@@ -604,22 +612,23 @@ sealed partial class DocumentParser
                         Content = cellContent,
                         Floats = cellFloats ?? [],
                         FloatAnchorParagraphOrdinals = cellFloatOrdinals ?? [],
-                        Properties = new()
-                        {
-                            WidthPoints = width,
-                            WidthFraction = widthFraction,
-                            BackgroundColorHex = bgColor,
-                            Padding = cellPadding,
-                            Margin = cellMargin,
-                            Borders = cellBorders,
-                            Diagonals = cellDiagonals,
-                            HideMark = cellProps?.GetFirstChild<HideMark>() != null,
-                            NoWrap = cellProps?.GetFirstChild<NoWrap>() != null,
-                            GridSpan = gridSpan,
-                            VerticalAlignment = verticalAlign,
-                            VerticalMerge = verticalMerge,
-                            TextDirection = textDirection
-                        }
+                        Properties = shared.Share(
+                            new TableCellProperties
+                            {
+                                WidthPoints = width,
+                                WidthFraction = widthFraction,
+                                BackgroundColorHex = bgColor,
+                                Padding = cellPadding,
+                                Margin = cellMargin,
+                                Borders = cellBorders,
+                                Diagonals = cellDiagonals,
+                                HideMark = cellProps?.GetFirstChild<HideMark>() != null,
+                                NoWrap = cellProps?.GetFirstChild<NoWrap>() != null,
+                                GridSpan = gridSpan,
+                                VerticalAlignment = verticalAlign,
+                                VerticalMerge = verticalMerge,
+                                TextDirection = textDirection
+                            })
                     });
 
                 gridColIndex += gridSpan;
@@ -783,10 +792,10 @@ sealed partial class DocumentParser
         // padding: w:tcMar, else the row's w:tblPrEx, else the table/style default.
         var firstCell = rows[0].Cells.Count > 0 ? rows[0].Cells[0].Properties : null;
         var firstCellLeftMargin = firstCell?.Padding?.Left ?? rows[0].OverrideCellPadding?.Left ?? effectiveCellPadding?.Left ?? 0;
-        var indentPoints = TableStyleParser.ResolveTableIndent(compatibilityMode, declaredIndent, defaultCellPadding != null, firstCellLeftMargin);
+        var indentPoints = TableStyleParser.ResolveTableIndent(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin);
         var lastCell = rows[0].Cells.Count > 0 ? rows[0].Cells[^1].Properties : null;
         var lastCellRightMargin = lastCell?.Padding?.Right ?? rows[0].OverrideCellPadding?.Right ?? effectiveCellPadding?.Right ?? 0;
-        var widthOverhang = TableStyleParser.ResolveTableWidthOverhang(compatibilityMode, declaredIndent, defaultCellPadding != null, firstCellLeftMargin, lastCellRightMargin);
+        var widthOverhang = TableStyleParser.ResolveTableWidthOverhang(compatibilityMode, declaredIndent, styleInfo != null, fillContainer, firstCellLeftMargin, lastCellRightMargin);
 
         // A non-zero w:tblCellSpacing switches the table to the detached-border model.
         // Falls back to the table style's tblCellSpacing when the document doesn't override.
@@ -847,9 +856,10 @@ sealed partial class DocumentParser
                 // For tables without an explicit w:tblCellMar and no inherited style padding,
                 // vertical padding is 0, per the OOXML spec AND per Word's real render: an
                 // unstyled row measures exactly font-line + spacing-after (simple_table row
-                // pitch 52.02px at 150 DPI = 12pt Aptos line 16.97pt + 8pt after).
+                // pitch 52.02px at 150 DPI = 12pt Aptos line 16.97pt + 8pt after). The sides
+                // are 0.5pt in a table with no table style (UnstyledCellPadding), 0 in a styled one.
                 DefaultCellPadding = effectiveCellPadding ?? new CellSpacing(0),
-                DefaultCellPaddingDeclared = effectiveCellPadding != null,
+                DefaultCellPaddingDeclared = cellPaddingDeclared,
                 DefaultCellMargin = defaultCellMargin ?? new CellSpacing(0),
                 IndentPoints = indentPoints,
                 WidthOverhangPoints = widthOverhang,

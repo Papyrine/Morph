@@ -2542,7 +2542,7 @@ public partial class MorphViewer
         {
             BeginBusy($"Exporting {output.DisplayName}…");
             await Task.Delay(1, lifetime.Token);
-            var payload = await Task.Run(() => ConversionService.BuildDownload(bytes, info.Format, format, new(), fonts), lifetime.Token);
+            var payload = await Task.Run(() => ConversionService.BuildDownload(bytes, info.Format, format, new(), fonts, lifetime.Token), lifetime.Token);
             var name = Path.ChangeExtension(fileName ?? info.SampleFileName, payload.Extension);
             await Interop.DownloadAsync(name, payload.ContentType, payload.Bytes);
         }

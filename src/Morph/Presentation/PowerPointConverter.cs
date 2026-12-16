@@ -27,7 +27,7 @@ public abstract class PowerPointConverter
         };
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
-        var document = Parse(pptxStream, options.DefaultFont, options.Culture);
+        var document = Parse(pptxStream, options.DefaultFont, options.Culture, cancel);
         return PageSink.ToDirectory(
             outputDirectory,
             sink => RenderPages(document, options, sink));
@@ -50,7 +50,7 @@ public abstract class PowerPointConverter
         cancel.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
 
-        var document = Parse(pptxStream, options.DefaultFont, options.Culture);
+        var document = Parse(pptxStream, options.DefaultFont, options.Culture, cancel);
         return PageSink.ToMemory(sink => RenderPages(document, options, sink));
     }
 
@@ -70,7 +70,7 @@ public abstract class PowerPointConverter
 
     /// <summary>Converts a PPTX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options = null, Cancel cancel = default) =>
-        HtmlExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
+        HtmlExporter.Export(Read(pptxStream, options, cancel), options, cancel);
 
     /// <summary>Converts a PPTX stream to a normalized semantic HTML fragment.</summary>
     public static string ConvertToHtml(Stream pptxStream, HtmlExportOptions? options) =>
@@ -84,7 +84,7 @@ public abstract class PowerPointConverter
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToHtml(string pptxPath, string outputHtmlPath, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(pptxPath, options);
+        var document = Read(pptxPath, options, cancel);
         TextOutput.ToFile(outputHtmlPath, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -99,7 +99,7 @@ public abstract class PowerPointConverter
     /// </remarks>
     public static void ConvertToHtml(Stream pptxStream, Stream output, HtmlExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(pptxStream, options);
+        var document = Read(pptxStream, options, cancel);
         TextOutput.ToStream(output, _ => HtmlExporter.Export(document, options, _, cancel));
     }
 
@@ -119,7 +119,7 @@ public abstract class PowerPointConverter
 
     /// <summary>Converts a PPTX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options = null, Cancel cancel = default) =>
-        MarkdownExporter.Export(Parse(pptxStream, options?.DefaultFont, options?.Culture), options, cancel);
+        MarkdownExporter.Export(Read(pptxStream, options, cancel), options, cancel);
 
     /// <summary>Converts a PPTX stream to Markdown.</summary>
     public static string ConvertToMarkdown(Stream pptxStream, MarkdownExportOptions? options) =>
@@ -127,19 +127,20 @@ public abstract class PowerPointConverter
 
     /// <summary>
     /// Converts a PPTX file to a Markdown file, in UTF-8 with no byte order mark. The Markdown is
-    /// written as the export goes rather than held as a string, so its length has no ceiling.
+    /// written as the export goes rather than held as a string, so its length is limited only by
+    /// <see cref="MarkdownExportOptions.MaxOutputCharacters"/>.
     /// </summary>
     /// <remarks>The file is deleted again if the conversion fails or is cancelled.</remarks>
     public static void ConvertToMarkdown(string pptxPath, string outputMarkdownPath, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(pptxPath, options);
+        var document = Read(pptxPath, options, cancel);
         TextOutput.ToFile(outputMarkdownPath, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
     /// <summary>
     /// Converts a PPTX stream to Markdown written to <paramref name="output"/>, in UTF-8 with no
     /// byte order mark. The Markdown is written as the export goes rather than held as a string, so
-    /// its length has no ceiling.
+    /// its length is limited only by <see cref="MarkdownExportOptions.MaxOutputCharacters"/>.
     /// </summary>
     /// <remarks>
     /// Writing starts at the stream's position, and the stream is left open. If the conversion fails
@@ -147,22 +148,22 @@ public abstract class PowerPointConverter
     /// </remarks>
     public static void ConvertToMarkdown(Stream pptxStream, Stream output, MarkdownExportOptions? options = null, Cancel cancel = default)
     {
-        var document = Read(pptxStream, options);
+        var document = Read(pptxStream, options, cancel);
         TextOutput.ToStream(output, _ => MarkdownExporter.Export(document, options, _, cancel));
     }
 
     // The deck an HTML or Markdown export converts, parsed as its options say.
-    static ParsedDocument Read(Stream pptxStream, ExportOptions? options) =>
-        Parse(pptxStream, options?.DefaultFont, options?.Culture);
+    static ParsedDocument Read(Stream pptxStream, ExportOptions? options, Cancel cancel) =>
+        Parse(pptxStream, options?.DefaultFont, options?.Culture, cancel);
 
-    static ParsedDocument Read(string pptxPath, ExportOptions? options)
+    static ParsedDocument Read(string pptxPath, ExportOptions? options, Cancel cancel)
     {
         using var stream = File.OpenRead(pptxPath);
-        return Read(stream, options);
+        return Read(stream, options, cancel);
     }
 
-    internal static ParsedDocument Parse(Stream pptxStream, string? defaultFont, CultureInfo? culture = null) =>
-        new PresentationParser(defaultFont ?? DefaultFontSettings.DefaultFont, culture).Parse(pptxStream);
+    internal static ParsedDocument Parse(Stream pptxStream, string? defaultFont, CultureInfo? culture = null, Cancel cancel = default) =>
+        new PresentationParser(defaultFont ?? DefaultFontSettings.DefaultFont, culture, cancel).Parse(pptxStream);
 
     /// <summary>
     /// Renders a parsed deck, invoking <paramref name="pageCallback"/> for each slide (the callback

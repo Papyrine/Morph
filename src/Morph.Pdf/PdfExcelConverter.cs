@@ -43,9 +43,6 @@ public sealed class PdfExcelConverter
     public static void ConvertToPdf(Stream xlsxStream, Stream output, PdfExportOptions? options = null, Cancel cancel = default) =>
         PdfRenderer.Render(Parse(xlsxStream, options, cancel), options, output, cancel);
 
-    static ParsedDocument Parse(Stream xlsxStream, PdfExportOptions? options, Cancel cancel)
-    {
-        cancel.ThrowIfCancellationRequested();
-        return ExcelConverter.Parse(xlsxStream, options);
-    }
+    static ParsedDocument Parse(Stream xlsxStream, PdfExportOptions? options, Cancel cancel) =>
+        ExcelConverter.Parse(xlsxStream, options, cancel);
 }

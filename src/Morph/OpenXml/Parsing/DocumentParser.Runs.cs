@@ -714,10 +714,11 @@ sealed partial class DocumentParser
             return properties;
         }
 
-        return properties with
-        {
-            FontFamily = family
-        };
+        return shared.Share(
+            properties with
+            {
+                FontFamily = family
+            });
     }
 
     static bool IsEastAsiaHinted(char ch) =>
@@ -733,13 +734,14 @@ sealed partial class DocumentParser
         RunProperties? properties = null;
 
         RunProperties GetProperties() =>
-            properties ??= ApplyComment(
-                ApplyFormatRevision(
-                    ApplyRevisionMark(
-                        ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId),
-                        RevisionOf(run)),
-                    run),
-                run);
+            properties ??= shared.Share(
+                ApplyComment(
+                    ApplyFormatRevision(
+                        ApplyRevisionMark(
+                            ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId),
+                            RevisionOf(run)),
+                        run),
+                    run));
 
         // w:vanish — drop hidden runs at parse time so they don't enter
         // measurement or rendering. Cheaper than filtering at every render call site.

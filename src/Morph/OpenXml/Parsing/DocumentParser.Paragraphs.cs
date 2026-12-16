@@ -231,11 +231,145 @@ sealed partial class DocumentParser
         }
     }
 
-    List<DocumentElement> ParseElements(Body body, MainDocumentPart mainPart)
+    // The body's elements, each scanned (BodyScan.Read) and parsed in turn.
+    //
+    // reader: the body is read from its part a stretch at a time onto the end of body (BodyReader), and
+    // each element is taken out of it once a later block has been parsed, so that what was read can go
+    // while the rest is: the SDK's tree of a body is larger than the document parsed from it, and held
+    // whole it made the parse's peak the two together. A paragraph looks at the blocks either side of it
+    // (auto spacing's SharesListWith), so the last block parsed stays, and the reader reads on until a
+    // block follows the element about to be parsed.
+    List<DocumentElement> ParseElements(Body body, MainDocumentPart mainPart, BodyReader? reader, BodyOutline outline, BodyScan scan, PageSettings firstSectionPage)
     {
         var elements = new List<DocumentElement>();
 
-        foreach (var element in body.ChildElements)
+        // The section properties met so far. They are the outline's, in order, which a section break
+        // looks up the next section's settings by (nextSectionSettings).
+        var sectionsMet = 0;
+
+        // The body's paragraphs met so far that end a section, and the page of each section, which the
+        // percentage-sized anchors in it take their size from.
+        var blockSectionsMet = 0;
+        var sectionPages = new Dictionary<int, PageSettings>();
+
+        var bookmarksMet = 0;
+
+        while (body.FirstChild == null &&
+               reader?.ReadMore() == true)
+        {
+        }
+
+        for (var element = body.FirstChild; element != null;)
+        {
+            cancel.ThrowIfCancellationRequested();
+            while (reader != null &&
+                   !HasBlockAfter(element) &&
+                   reader.ReadMore())
+            {
+            }
+
+            var next = element.NextSibling();
+            Scan(element);
+            ParseElement(element);
+            if (reader != null &&
+                element is Paragraph or Table or SdtBlock)
+            {
+                while (body.FirstChild is { } first &&
+                       !ReferenceEquals(first, element))
+                {
+                    first.Remove();
+                }
+            }
+
+            element = next;
+        }
+
+        RemoveRedundantPaginationHintBreaks(elements);
+
+        return elements;
+
+        static bool HasBlockAfter(OpenXmlElement element)
+        {
+            for (var sibling = element.NextSibling(); sibling != null; sibling = sibling.NextSibling())
+            {
+                if (sibling is Paragraph or Table or SdtBlock)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // What the parse of element needs from the walk of it.
+        void Scan(OpenXmlElement element)
+        {
+            scan.Read(element);
+
+            // A body read a stretch at a time meets section properties that are not the outline's own
+            // elements, which it read in a pass of its own.
+            foreach (var section in scan.BlockSections)
+            {
+                if (sectionsMet < outline.Sections.Count &&
+                    outline.Sections[sectionsMet] is var known &&
+                    !ReferenceEquals(known, section))
+                {
+                    nextSectionSettings![section] = nextSectionSettings[known];
+                    nextSectionProps![section] = nextSectionProps[known];
+                }
+
+                sectionsMet++;
+            }
+
+            // The paragraphs a bookmark starts in, whose parsed paragraph the bookmark will take
+            // (ExtractBookmarks).
+            for (; bookmarksMet < scan.BookmarkStarts.Count; bookmarksMet++)
+            {
+                if (scan.BookmarkStarts[bookmarksMet].Start.Ancestors<Paragraph>().FirstOrDefault() is { } bookmarked)
+                {
+                    bookmarkParagraphs ??= [];
+                    bookmarkParagraphs[bookmarked] = null;
+                }
+            }
+
+            // Percentage-sized anchors take their size from the page of the section they stand in: a
+            // section ends at the paragraph carrying its w:sectPr, and the body's own w:sectPr is the
+            // last section's.
+            if (scan.BlockHasAnchors)
+            {
+                element.FoldRelativeSizes(SectionPage(), restore);
+            }
+
+            if (element is Paragraph {ParagraphProperties.SectionProperties: not null})
+            {
+                blockSectionsMet++;
+            }
+        }
+
+        PageSettings SectionPage()
+        {
+            if (!sectionPages.TryGetValue(blockSectionsMet, out var page))
+            {
+                if (blockSectionsMet < outline.BlockSections.Count)
+                {
+                    page = ExtractPageSettings(outline.BlockSections[blockSectionsMet]);
+                }
+                else if (outline.BodySection is { } last)
+                {
+                    page = ExtractPageSettings(last);
+                }
+                else
+                {
+                    page = firstSectionPage;
+                }
+
+                sectionPages[blockSectionsMet] = page;
+            }
+
+            return page;
+        }
+
+        void ParseElement(OpenXmlElement element)
         {
             switch (element)
             {
@@ -280,10 +414,6 @@ sealed partial class DocumentParser
                     break;
             }
         }
-
-        RemoveRedundantPaginationHintBreaks(elements);
-
-        return elements;
     }
 
     List<DocumentElement> ParseAltChunk(AltChunk altChunk, MainDocumentPart mainPart)
@@ -760,6 +890,8 @@ sealed partial class DocumentParser
             };
         }
 
+        props = shared.Share(props);
+
         // Whether a run holds a page break, or a column break that is not ignored in a table.
         bool BreaksTheFlow(OoxmlRun breaking) =>
             breaking.ChildElements
@@ -1059,10 +1191,11 @@ sealed partial class DocumentParser
                             }
                         }
 
-                        props = props with
-                        {
-                            Alignment = mathAlignment
-                        };
+                        props = shared.Share(
+                            props with
+                            {
+                                Alignment = mathAlignment
+                            });
                     }
 
                     break;

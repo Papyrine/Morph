@@ -2,8 +2,9 @@
 /// Where an HTML or Markdown export goes when it is not returned as a string: a stream or a file, in
 /// UTF-8 with no byte order mark. The exporters hand their text on as they write it
 /// (<see cref="Spill"/>), so the text of a long document is never held whole, and it has no ceiling
-/// but the one the caller sets (<see cref="HtmlExportOptions.MaxOutputCharacters"/>). As a string
-/// it would stop at .NET's largest string, about a billion characters.
+/// but the one the caller sets (<see cref="HtmlExportOptions.MaxOutputCharacters"/>,
+/// <see cref="MarkdownExportOptions.MaxOutputCharacters"/>). As a string it would stop at .NET's
+/// largest string, about a billion characters.
 /// </summary>
 static class TextOutput
 {

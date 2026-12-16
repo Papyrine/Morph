@@ -1465,24 +1465,6 @@ sealed partial class DocumentParser
         }
     }
 
-    // Percentage-sized anchors take their size from the page of the section they stand in: a section
-    // ends at the paragraph carrying its w:sectPr, and the body's own w:sectPr is the last section's.
-    void FoldRelativeSizes(Body body, PageSettings firstSection)
-    {
-        // Walked from the end, so that each element is under the section properties that close it.
-        var page = body.GetFirstChild<SectionProperties>() is { } last ? ExtractPageSettings(last) : firstSection;
-        for (var index = body.ChildElements.Count - 1; index >= 0; index--)
-        {
-            var child = body.ChildElements[index];
-            if (child is Paragraph {ParagraphProperties.SectionProperties: { } section})
-            {
-                page = ExtractPageSettings(section);
-            }
-
-            child.FoldRelativeSizes(page, restore);
-        }
-    }
-
     // Whether a style, or one it is based on, declares something in its own run properties. Bounded, so a
     // chain that loops back on itself ends.
     bool DeclaresUpChain(MainDocumentPart mainPart, Style? style, Func<StyleRunProperties, bool> declares)

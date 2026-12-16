@@ -910,6 +910,20 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return carried;
     }
 
+    /// <summary>
+    /// Forgets every paragraph measured so far, for a layout that has let go of the pages they stand
+    /// on (<c>Fragmenter.Pages</c>): what is measured is a function of the paragraph and the width
+    /// alone, so one measured again comes out the same.
+    /// </summary>
+    public void Forget()
+    {
+        wrapCache.Clear();
+        longestTokenCache.Clear();
+    }
+
+    // How many wraps are kept, for the tests that see Forget let them go.
+    internal int WrapCount => wrapCache.Count;
+
     // A list paragraph's first line is as tall as its label needs: the label's ascent over the text's
     // descent, where that is more than the text's own box (LabelAscentPoints).
     IReadOnlyList<WrapLine> RaiseForLabel(ParagraphElement paragraph, IReadOnlyList<WrapLine> lines)
@@ -1146,10 +1160,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         // (Word 16, modes 14 and 15, 2026-12-06, Arial 12 on a 468pt measure): "Title⇥WXYZ" to a right stop
         // at 520pt, and "Title⇥" then text to a centre or a decimal stop at 460pt that runs past the margin,
         // all stay on one line (table_of_contents/03's page numbers, aligned at a stop outside their cell,
-        // are the same rule). A left tab after them charges everything again (BuildLineItems).
-        (double FitPixels, bool EndsAligned) TabbedPixels(List<Piece> sequence)
+        // are the same rule). A left tab after them charges everything again (BuildLineItems). ReachPixels is
+        // how far past the measure the line may run (BuildLineItems), which the fit takes off what it charges.
+        (double FitPixels, bool EndsAligned, double ReachPixels) TabbedPixels(List<Piece> sequence)
         {
-            var (_, _, fitPixels, endsAligned) = BuildLineItems(
+            var (_, _, fitPixels, endsAligned, reachPixels) = BuildLineItems(
                 sequence,
                 0,
                 paragraph.Properties.TabStops,
@@ -1159,7 +1174,106 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 maxWidth,
                 lines.Count == 0 ? FirstLineTextStart(paragraph) : 0,
                 measureOnly: true);
-            return (fitPixels, endsAligned);
+            return (fitPixels, endsAligned, reachPixels);
+        }
+
+        // Whether a line charged these pixels, allowed to run this far past the measure, fits it.
+        bool FitsLine(double chargedPixels, double reachPixels) =>
+            LinearPoints(chargedPixels - reachPixels) <= LineWrapWidth() + fitTolerancePoints;
+
+        // A word that holds a tab, broken where the line it is set on overflows, when it cannot go on to a
+        // fresh line: at a line's start, or after a tab to a stop that lets the line reach the margin
+        // (TabStopResolver.ReachesMargin). The text after the word's tab is cut after the last character
+        // that fits, and what follows the cut opens the next line. Null where the word fits. Word-probed by rendering (Word 16, modes 14 and 15, 2026-12-16, read off
+        // its XPS): "NameName…" (eight, 256pt) then a tab and 300pt of "M", Arial 12 on a 468pt measure. A
+        // left stop at 440pt sent the tab to the next line with two "M"s, and the rest to the line after,
+        // although they would have fitted a line of their own; a left stop at the margin, or past it under a
+        // 36pt right indent, took the tab to a line of its own. A right stop at 432pt under the indent kept
+        // the tab and broke 300pt of "M" at the margin, 21 on the line. A word longer than the measure has
+        // already been cut into pieces as long as the measure (SplitOverlong), and is broken from those.
+        List<Piece>? BreakTabbedWord(List<Piece> before, List<Piece> word)
+        {
+            var lastTab = word.FindLastIndex(_ => _.IsTab);
+            if (lastTab < 0 ||
+                lastTab == word.Count - 1)
+            {
+                return null;
+            }
+
+            var sequence = new List<Piece>(before.Count + lastTab + 1);
+            sequence.AddRange(before);
+            sequence.AddRange(word.GetRange(0, lastTab + 1));
+            var (used, _, reachPixels) = TabbedPixels(sequence);
+            foreach (var piece in sequence)
+            {
+                used += piece.FitPixels;
+            }
+
+            for (var offset = lastTab + 1; offset < word.Count; offset++)
+            {
+                var piece = word[offset];
+                var next = used + piece.Pixels + piece.FitPixels;
+                if (FitsLine(next, reachPixels))
+                {
+                    used = next;
+                    continue;
+                }
+
+                // Only text was probed: a picture or a border's reserve that overflows leaves the word whole.
+                if (piece is not {IsTab: false, IsInset: false, Image: null})
+                {
+                    return null;
+                }
+
+                var take = 0;
+                if (piece.Text.Length > 1)
+                {
+                    take = piece.Text.Length - 1;
+                    while (take > 0 &&
+                           !FitsLine(used + TextPixels(piece.Properties, piece.Text[..take]), reachPixels))
+                    {
+                        take--;
+                    }
+
+                    if (take > 0 &&
+                        char.IsHighSurrogate(piece.Text[take - 1]))
+                    {
+                        take--;
+                    }
+                }
+
+                var broken = word.GetRange(0, offset);
+                if (take == 0)
+                {
+                    broken.Add(piece with
+                    {
+                        BreaksBefore = true
+                    });
+                }
+                else
+                {
+                    var head = piece.Text[..take];
+                    var tail = piece.Text[take..];
+                    broken.Add(piece with
+                    {
+                        Text = head,
+                        Pixels = TextPixels(piece.Properties, head)
+                    });
+                    broken.Add(piece with
+                    {
+                        Text = tail,
+                        Pixels = TextPixels(piece.Properties, tail),
+                        BreaksBefore = true,
+                        FootnoteReferenceId = null,
+                        EndnoteReferenceId = null
+                    });
+                }
+
+                broken.AddRange(word.GetRange(offset + 1, word.Count - offset - 1));
+                return broken;
+            }
+
+            return null;
         }
 
         // The line, gap and word laid out together for TabbedPixels, in one list kept for the paragraph
@@ -1189,6 +1303,14 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         // or default stop the pen is fixed, and each word only adds its pixels to it.
         var lineEndsAligned = false;
 
+        // How far past the measure the line may run (TabbedPixels).
+        double lineReach = 0;
+
+        // Whether the word about to open a line comes to it by a wrap, its gap left behind on the line before
+        // (OpenLine). A word with a tab that wraps is taken again as the first of the new line, where it may
+        // have to be broken (BreakTabbedWord).
+        var reopening = false;
+
         void StartLine(double wordPixels, double wordFit, float wordPitch, List<Piece> wordPieces)
         {
             linePixels = wordPixels;
@@ -1200,10 +1322,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             lineSpaces = 0;
             lineHasTab = HasTab(wordPieces);
             lineEndsAligned = false;
+            lineReach = 0;
             lineSqueezed = false;
             if (lineHasTab)
             {
-                (linePixels, lineEndsAligned) = TabbedPixels(linePieces);
+                (linePixels, lineEndsAligned, lineReach) = TabbedPixels(linePieces);
             }
         }
 
@@ -1368,7 +1491,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
             }
 
-            var (segments, images, _, _) = BuildLineItems(
+            var (segments, images, _, _, _) = BuildLineItems(
                 linePieces,
                 extraGapPixels,
                 paragraph.Properties.TabStops,
@@ -1597,9 +1720,21 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 closingReserve += 2 * (opening.Pixels + opening.FitPixels);
             }
 
+            var wordStart = index - wordPieces.Count;
             if (!lineHasWord)
             {
-                OpenLine(wordPixels, wordFit, wordPitch, wordPieces, wrapped: false);
+                // A word with a tab that overflows the line it opens has nowhere further to go, and is broken.
+                if (HasTab(wordPieces) &&
+                    BreakTabbedWord(reopening ? gapPieces.FindAll(_ => _.IsInset) : gapPieces, wordPieces) is { } broken)
+                {
+                    pieces.RemoveRange(wordStart, wordPieces.Count);
+                    pieces.InsertRange(wordStart, broken);
+                    index = wordStart;
+                    continue;
+                }
+
+                OpenLine(wordPixels, wordFit, wordPitch, wordPieces, wrapped: reopening);
+                reopening = false;
                 lineHasWord = true;
             }
             else
@@ -1608,6 +1743,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 // its own after a left or default tab only adds to it.
                 var penPixels = linePixels + gapPixels + wordPixels;
                 var endsAligned = lineEndsAligned;
+                var reachPixels = lineReach;
                 if (HasTab(wordPieces) ||
                     lineEndsAligned)
                 {
@@ -1615,11 +1751,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     tabbedSequence.AddRange(linePieces);
                     tabbedSequence.AddRange(gapPieces);
                     tabbedSequence.AddRange(wordPieces);
-                    (penPixels, endsAligned) = TabbedPixels(tabbedSequence);
+                    (penPixels, endsAligned, reachPixels) = TabbedPixels(tabbedSequence);
                 }
 
                 var candidatePixels = penPixels + lineFit + gapFit + wordFit + closingReserve;
-                var fits = closesAfterSpaces || LinearPoints(candidatePixels) <= LineWrapWidth() + fitTolerancePoints;
+                var fits = closesAfterSpaces || FitsLine(candidatePixels, reachPixels);
                 var squeezed = !fits &&
                                squeezes &&
                                FitsSqueezed(candidatePixels, wordPieces);
@@ -1635,7 +1771,19 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     lineSpaces += gapSpaces;
                     lineHasTab |= HasTab(wordPieces);
                     lineEndsAligned = endsAligned;
+                    lineReach = reachPixels;
                     lineSqueezed |= squeezed;
+                }
+                else if (reachPixels > lineReach &&
+                         HasTab(wordPieces) &&
+                         BreakTabbedWord([..linePieces, ..gapPieces], wordPieces) is { } broken)
+                {
+                    // The word's tab went to a stop that lets the line reach the margin, and the tab stays
+                    // on the line: what follows it is broken at the margin.
+                    pieces.RemoveRange(wordStart, wordPieces.Count);
+                    pieces.InsertRange(wordStart, broken);
+                    index = wordStart;
+                    continue;
                 }
                 else if (Hyphenate(wordPieces, linePixels + lineFit + gapPixels + gapFit) is var (head, tail))
                 {
@@ -1653,6 +1801,16 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 {
                     hyphenatedLines = 0;
                     CommitLine(justify: true);
+                    if (HasTab(wordPieces))
+                    {
+                        // Taken again as the first word of the new line, where it may not fit either.
+                        StartLine(0, 0, 0, []);
+                        lineHasWord = false;
+                        reopening = true;
+                        index = wordStart;
+                        continue;
+                    }
+
                     OpenLine(wordPixels, wordFit, wordPitch, wordPieces, wrapped: true);
                 }
             }
@@ -1734,10 +1892,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // painter draws each font (and each image) at the right offset and strokes decorations across the
     // right span. An image breaks any running text segment.
     //
-    // FitPixels is the pen the measure is charged for, and EndsAligned whether the line's last tab went to
-    // a right, centre or decimal stop (BuildWrap.TabbedPixels). Under measureOnly no segment or image is
-    // built, only those two worked out.
-    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, double FitPixels, bool EndsAligned) BuildLineItems(
+    // FitPixels is the pen the measure is charged for, EndsAligned whether the line's last tab went to a
+    // right, centre or decimal stop or runs over (BuildWrap.TabbedPixels), and ReachPixels how far past the
+    // measure the line may run: the right indent, once a tab on it went to a stop that reaches the margin
+    // (TabStopResolver.ReachesMargin). Under measureOnly no segment or image is built, only those worked out.
+    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, double FitPixels, bool EndsAligned, double ReachPixels) BuildLineItems(
         List<Piece> linePieces,
         double extraGapPixels,
         IReadOnlyList<TabStop> tabStops,
@@ -1756,6 +1915,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         // at its stop wherever the pen stood, so what follows it is charged from there and this starts over.
         double alignedAdvance = 0;
         var endsAligned = false;
+        var reachesMargin = false;
         // The line's origin from the margin, and the stops on it: a hanging first line starts left of the
         // LeftIndent and has the hanging indent's stop besides its own.
         var lineOrigin = leftIndentPoints + lineStartPoints;
@@ -1849,7 +2009,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
                 else
                 {
-                    (destinationFromMargin, matchedStop, runsOver) = TabStopResolver.Resolve(
+                    var resolution = TabStopResolver.Resolve(
                         cursorFromMargin,
                         () => MeasureFollowing(linePieces, afterTab),
                         tabStops,
@@ -1858,18 +2018,21 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         decimalPrefixWidth: tabStops.Any(_ => _.Alignment == TabAlignment.Decimal) ? MeasureDecimalPrefix(linePieces, afterTab) : null,
                         availableEndX: clampsTabStops ? columnWidthPoints : null,
                         indentEndX: columnWidthPoints - rightIndentPoints);
+                    (destinationFromMargin, matchedStop, runsOver) = resolution;
+                    reachesMargin |= resolution.ReachesMargin;
                 }
 
                 var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
                 var aligned = piece.Positional is { } ptab
                     ? ptab.Alignment != TabAlignment.Left
                     : matchedStop is { Alignment: not TabAlignment.Left };
-                if (aligned)
+                if (aligned || runsOver)
                 {
                     alignedAdvance += Math.Max(0, advanced - cursor);
 
                     // Text that runs over (mode 14, a stop at the right indent: TabStopResolver.RunsOver)
-                    // is not charged at all, so it never wraps the line, however far it runs.
+                    // is not charged at all, so it never wraps the line, however far it runs; nor, from a
+                    // left stop there, is the tab.
                     if (runsOver)
                     {
                         alignedAdvance += CanonicalTextMeasurer.PixelsFromPoints((float) MeasureFollowing(linePieces, afterTab));
@@ -1882,7 +2045,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     alignedAdvance = 0;
                 }
 
-                endsAligned = aligned;
+                endsAligned = aligned || runsOver;
                 cursor = Math.Max(cursor, advanced);
                 lastTabPen = cursor;
                 lastTabDestination = Math.Max(cursorFromMargin, destinationFromMargin);
@@ -1931,6 +2094,10 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 continue;
             }
 
+            // A segment runs on for as long as the pieces hold one properties record. The parse gives
+            // runs formatted alike one record (SharedRecords), so neighbouring runs formatted alike are
+            // one segment, drawn as Word's pen draws them, without starting over where a run ends. Scored
+            // against Word's renders of the corpus (2026-12-16), that stands closer than a segment per run.
             if (segmentFont == null)
             {
                 segmentFont = piece.Properties;
@@ -1957,7 +2124,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         FlushSegment();
-        return (segments, images, cursor - alignedAdvance, endsAligned);
+        var reachPixels = reachesMargin ? CanonicalTextMeasurer.PixelsFromPoints((float) rightIndentPoints) : 0;
+        return (segments, images, cursor - alignedAdvance, endsAligned, reachPixels);
     }
 
     // Points of text following a tab, up to the next tab or the line end — what a right / centre / decimal

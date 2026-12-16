@@ -57,16 +57,19 @@ sealed class PagedDocument : IDisposable
     /// <paramref name="traceSources"/> has a Word document's text layers say where in the file their text
     /// came from (<see cref="PageTextLayer.Sources"/>), which ties the viewer's comments and tracked
     /// changes to the page. It changes nothing that is drawn, and a preview has no use for it.
+    ///
+    /// <paramref name="cancel"/> stops the parse, as the converters' parses stop, and the layout between
+    /// its steps.
     /// </summary>
-    public static PagedDocument Open(byte[] bytes, InputFormat source, string fontDirectory, bool traceSources = false) =>
-        OpenAsync(bytes, source, fontDirectory, traceSources, Pacer.None).GetAwaiter().GetResult();
+    public static PagedDocument Open(byte[] bytes, InputFormat source, string fontDirectory, bool traceSources = false, Cancel cancel = default) =>
+        OpenAsync(bytes, source, fontDirectory, traceSources, Pacer.None, cancel: cancel).GetAwaiter().GetResult();
 
     /// <summary>
     /// <see cref="Open"/> in turns with the browser, as <paramref name="pacer"/> has it. Reading the file
     /// is one piece of work, whatever its size; laying it out is left wherever an element or a table's row
     /// ends. <paramref name="onPage"/> hears the count of pages laid out so far, as each one is.
     /// </summary>
-    public static async Task<PagedDocument> OpenAsync(byte[] bytes, InputFormat source, string fontDirectory, bool traceSources, Pacer pacer, Action<int>? onPage = null, MeasureMemory? memory = null)
+    public static async Task<PagedDocument> OpenAsync(byte[] bytes, InputFormat source, string fontDirectory, bool traceSources, Pacer pacer, Action<int>? onPage = null, MeasureMemory? memory = null, Cancel cancel = default)
     {
         // The DPI is irrelevant to parsing and layout; each render supplies its own.
         var options = ConversionService.ImageOptions(96, fontDirectory);
@@ -74,7 +77,7 @@ sealed class PagedDocument : IDisposable
         // What the public render entry points do before parsing: it locks the process-wide default font.
         DefaultFontSettings.MarkRenderOccurred();
 
-        var document = Parse(bytes, source, options, traceSources);
+        var document = Parse(bytes, source, options, traceSources, cancel);
         await pacer.StepAsync();
 
         // Only the layout reports: the options kept are every later render's too.
@@ -90,6 +93,7 @@ sealed class PagedDocument : IDisposable
         LaidOutDocument? laidOut = null;
         foreach (var step in Steps(document, reporting, memory))
         {
+            cancel.ThrowIfCancellationRequested();
             laidOut = step;
             await pacer.StepAsync();
         }
@@ -109,19 +113,19 @@ sealed class PagedDocument : IDisposable
         return ImageSharpDocumentConverter.LayoutSteps(document, options, memory.For(document));
     }
 
-    static ParsedDocument Parse(byte[] bytes, InputFormat source, ImageExportOptions options, bool traceSources)
+    static ParsedDocument Parse(byte[] bytes, InputFormat source, ImageExportOptions options, bool traceSources, Cancel cancel)
     {
         // A file the editor has just written is read from the package its edit still holds open, whose
         // tree is that file's: reading the body's XML again was half of the parse.
         if (source != InputFormat.Docx ||
-            !DocumentReading.Borrow(bytes, _ => DocumentConverter.Parse(_, options.DefaultFont, options.UseLetterPageSize, traceSources, options.Culture), out var document))
+            !DocumentReading.Borrow(bytes, _ => DocumentConverter.Parse(_, options.DefaultFont, options.UseLetterPageSize, traceSources, options.Culture, cancel), out var document))
         {
             using var stream = new MemoryStream(bytes);
             document = source switch
             {
-                InputFormat.Docx => DocumentConverter.Parse(stream, options.DefaultFont, options.UseLetterPageSize, traceSources, options.Culture),
-                InputFormat.Xlsx => ExcelConverter.Parse(stream, options),
-                InputFormat.Pptx => PowerPointConverter.Parse(stream, options.DefaultFont, options.Culture),
+                InputFormat.Docx => DocumentConverter.Parse(stream, options.DefaultFont, options.UseLetterPageSize, traceSources, options.Culture, cancel),
+                InputFormat.Xlsx => ExcelConverter.Parse(stream, options, cancel),
+                InputFormat.Pptx => PowerPointConverter.Parse(stream, options.DefaultFont, options.Culture, cancel),
                 _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown input format.")
             };
         }

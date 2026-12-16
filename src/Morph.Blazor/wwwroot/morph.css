@@ -522,6 +522,7 @@
 
 .download-row {
     display: flex;
+    gap: 0.5rem;
 }
 
 .btn-spinner {
@@ -592,6 +593,18 @@
 .convert-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+/* Beside Save while a PNG save paints, as the viewer's overlay Cancel: outlined, the save filled. */
+.convert-cancel-btn {
+    padding: 0.6rem 1.5rem;
+    border: 1px solid var(--morph-primary, #2b579a);
+    background: var(--morph-surface, #ffffff);
+    color: var(--morph-primary, #2b579a);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
 }
 
 /* Document content is designed against paper, so the error panel keeps its own light palette in both
@@ -1820,6 +1833,11 @@
 
     .convert-btn {
         width: 100%;
+    }
+
+    /* Save takes the row's width, so Cancel goes under it. */
+    .download-row {
+        flex-direction: column;
     }
 
     /* Two sample buttons fit a phone row and the third wraps alone, which reads as a mistake. Stack

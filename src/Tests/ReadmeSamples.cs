@@ -233,13 +233,17 @@ public class Samples
                 // Runs on the converting thread between pages: keep it cheap.
                 OnProgress = _ =>
                 {
-                    if (_.Total is { } total)
+                    if (_.Stage == ExportStage.Layout)
                     {
-                        Console.WriteLine($"Drawing page {_.Page} of {total}");
+                        Console.WriteLine($"Laid out {_.Page} pages");
+                    }
+                    else if (_.Total is { } total)
+                    {
+                        Console.WriteLine($"Drawn page {_.Page} of {total}");
                     }
                     else
                     {
-                        Console.WriteLine($"Laid out {_.Page} pages");
+                        Console.WriteLine($"Drawn page {_.Page}");
                     }
                 }
             });

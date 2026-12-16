@@ -17,8 +17,9 @@ static class ProgressReports
         return _ => onProgress(new(ExportStage.Layout, _, null));
     }
 
-    // Reports each page painted as page x of total; null when nobody listens.
-    public static Painting? Paint(Action<ExportProgress>? onProgress, int total)
+    // Reports each page painted as page x of total, or of no total while it is not yet known (Painting.Total);
+    // null when nobody listens.
+    public static Painting? Paint(Action<ExportProgress>? onProgress, int? total)
     {
         if (onProgress == null)
         {
@@ -33,17 +34,28 @@ static class ProgressReports
     /// call are taken under one lock, so the host's callback never runs twice at once and the page
     /// numbers it sees only rise.
     /// </summary>
-    public sealed class Painting(Action<ExportProgress> onProgress, int total)
+    public sealed class Painting(Action<ExportProgress> onProgress, int? total)
     {
         readonly System.Threading.Lock gate = new();
         int painted;
+        int? known = total;
+
+        // The number of pages to paint, for pages painted as the layout finishes them, which learns it
+        // only as it ends: the reports from here on carry it.
+        public void Total(int pages)
+        {
+            lock (gate)
+            {
+                known = pages;
+            }
+        }
 
         public void Painted()
         {
             lock (gate)
             {
                 painted++;
-                onProgress(new(ExportStage.Paint, painted, total));
+                onProgress(new(ExportStage.Paint, painted, known));
             }
         }
     }

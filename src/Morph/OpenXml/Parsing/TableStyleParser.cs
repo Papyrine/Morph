@@ -282,14 +282,19 @@ static class TableStyleParser
     /// states it, and Word's built-in Normal Table states 0: a corpus table under Table Grid
     /// therefore hangs 108 twips (5.4pt) left of the margin with its text on the margin, which is
     /// where <c>table_grid_styling_padding</c>'s Word reference draws it (x137 against a 149px
-    /// margin). Only a package with no styles part has an undeclared indent; there Word puts the
-    /// border on the margin when the table declares its own <c>w:tblCellMar</c> (text at margin +
-    /// margin) and 108 twips left of it otherwise (the built-in margin, text on the margin).</para>
+    /// margin).</para>
+    ///
+    /// <para>An undeclared indent hangs the border the same way when the table has a table style
+    /// (a Normal Table without <c>w:tblInd</c>: text on the margin, <c>_probe_padnormalnoind</c>), and
+    /// leaves it ON the margin when it has none, whatever its padding. XPS-read on
+    /// <c>_probe_pad12</c> and <c>_probe_padstyles</c> (2026-12-16; no styles part, and one with no
+    /// table style): the bare 0.5pt padding put the first cell's text at 72.5, and a declared 10.8pt
+    /// <c>w:tblCellMar</c> at 82.8, exactly where mode 15 puts them.</para>
     ///
     /// <para>Centred and right-aligned tables ignore the indent on either mode
     /// (<c>Fragmenter.ComputeTableX</c>).</para>
     /// </summary>
-    public static double ResolveTableIndent(int compatibilityMode, double? declaredIndent, bool tableDeclaresCellMargin, double firstCellLeftMargin)
+    public static double ResolveTableIndent(int compatibilityMode, double? declaredIndent, bool hasTableStyle, double firstCellLeftMargin)
     {
         if (compatibilityMode >= 15)
         {
@@ -301,12 +306,12 @@ static class TableStyleParser
             return indent - firstCellLeftMargin;
         }
 
-        if (tableDeclaresCellMargin)
+        if (hasTableStyle)
         {
-            return 0;
+            return -firstCellLeftMargin;
         }
 
-        return -firstCellLeftMargin;
+        return 0;
     }
 
     /// <summary>
@@ -321,22 +326,39 @@ static class TableStyleParser
     /// dxa width is the border box itself on either mode (200 for 4000 twips). In mode 15 the column
     /// bounds the border box: 468 at 100% whatever the margins, 234 at 50%.
     ///
-    /// <para>The left margin joins the overhang only when the border hangs left of the margin — the
-    /// declared-indent case of <see cref="ResolveTableIndent"/>. An undeclared indent over the table's
-    /// own <c>w:tblCellMar</c> puts the border ON the margin, and the box then runs only the right
-    /// margin past the column: <c>table_autofit_no_widths</c> (no styles part, direct 108-twip
-    /// margins) reads 474pt against a 468pt column in Word, not 479.</para>
+    /// <para>A table with no table style and no indent keeps its border ON the margin
+    /// (<see cref="ResolveTableIndent"/>), and then a percentage still takes both margins, so the box
+    /// runs both past the column's right edge: 100% is 469 under the bare 0.5pt padding and 489.6
+    /// under a declared 10.8pt (<c>_probe_pad12</c>, 2026-12-16, read over COM). An autofit table
+    /// grows past the column by the right margin alone: <c>table_autofit_no_widths</c> (no styles
+    /// part, direct 108-twip margins) reads 474pt against a 468pt column in Word, not 479, and a
+    /// table with no width under the bare padding 468.5 (<c>_probe_padgrid</c>).</para>
     /// </summary>
-    public static double ResolveTableWidthOverhang(int compatibilityMode, double? declaredIndent, bool tableDeclaresCellMargin, double firstCellLeftMargin, double lastCellRightMargin)
+    public static double ResolveTableWidthOverhang(int compatibilityMode, double? declaredIndent, bool hasTableStyle, bool percentWidth, double firstCellLeftMargin, double lastCellRightMargin)
     {
         if (compatibilityMode >= 15)
         {
             return 0;
         }
 
-        var leftHangs = declaredIndent != null || !tableDeclaresCellMargin;
-        return lastCellRightMargin + (leftHangs ? firstCellLeftMargin : 0);
+        var leftCounts = percentWidth || declaredIndent != null || hasTableStyle;
+        return lastCellRightMargin + (leftCounts ? firstCellLeftMargin : 0);
     }
+
+    /// <summary>
+    /// The padding of a table with no table style: neither a <c>w:tblStyle</c> of its own nor a
+    /// default table style in the styles part, which a package with no styles part never has. Word
+    /// gives it 0.5pt left and right and nothing top and bottom, where Normal Table's built-in
+    /// definition gives 5.4pt. Read over COM (2026-12-16, <c>_probe_pad12</c>, <c>_probe_pad15</c>,
+    /// <c>_probe_padstyles</c>, <c>_probe_padgrid</c>): 0.5 on every side-padding unstated in
+    /// compatibility modes 12 and 15, with a styles part holding no table style as without one,
+    /// with or without a grid, cell widths or a table width, and on every such table in the corpus
+    /// (simple_table, table_borders, table_indent, table_cell_spacing/01). A <c>w:tblCellMar</c>
+    /// stating only top and bottom keeps the 0.5 sides. A style of the document's own that states
+    /// no sides gives 0 (table_default_style), and a Normal Table that states none 5.4
+    /// (<c>_probe_padnormal</c>), which no corpus document has and the parser does not model.
+    /// </summary>
+    public static CellSpacing UnstyledCellPadding { get; } = new(0, 0.5, 0, 0.5);
 
     /// <summary>
     /// Resolves a table style's default cell padding by walking the <c>w:basedOn</c> chain and

@@ -278,6 +278,42 @@ public class PagedDocumentTests
         await Assert.That(pauses).IsEqualTo(3);
     }
 
+    // The parse has no pause for the pacer to end it at; the cancel ends it, before the first pause.
+    [Test]
+    [MethodDataSource(typeof(Sample), nameof(Sample.Formats))]
+    public async Task ACancelledOpening_EndsInTheParse(InputFormat source)
+    {
+        using var cancelled = new CancelSource();
+        await cancelled.CancelAsync();
+        var bytes = Sample.BytesFor(source);
+        var pauses = 0;
+
+        await Assert.That(async () => await PagedDocument.OpenAsync(bytes, source, Sample.FontDirectory, true, Counting(() => pauses++), cancel: cancelled.Token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(pauses).IsEqualTo(0);
+        await Assert.That(() => PagedDocument.Open(bytes, source, Sample.FontDirectory, cancel: cancelled.Token))
+            .Throws<OperationCanceledException>();
+    }
+
+    // A cancel heard while the layout is under way ends the opening at the layout's next step.
+    [Test]
+    public async Task ACancelDuringTheLayout_EndsTheOpeningAtItsNextStep()
+    {
+        using var cancelled = new CancelSource();
+        var pauses = 0;
+        var pacer = Counting(() =>
+        {
+            if (++pauses == 3)
+            {
+                cancelled.Cancel();
+            }
+        });
+
+        await Assert.That(async () => await PagedDocument.OpenAsync(Sample.DocxBytes, InputFormat.Docx, Sample.FontDirectory, true, pacer, cancel: cancelled.Token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(pauses).IsEqualTo(3);
+    }
+
     // Every turn is over at once, and each pause is told of; some give the thread up, as the browser's do.
     static Pacer Counting(Action paused)
     {
