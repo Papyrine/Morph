@@ -296,7 +296,8 @@ static class LayoutDump
         {
             properties[type] = found = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(_ => _.GetIndexParameters().Length == 0)
-                .OrderBy(_ => _.Name, StringComparer.Ordinal)];
+                .OrderBy(_ => _.Name, StringComparer.Ordinal)
+                .ToArray();
         }
 
         return found;

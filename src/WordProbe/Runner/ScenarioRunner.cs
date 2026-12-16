@@ -25,7 +25,7 @@ static class ScenarioRunner
                 var cases = family.Scenarios().SelectMany(CaseExpander.Expand).ToList();
                 if (options.ScenarioId != null)
                 {
-                    cases = [.. cases.Where(_ => _.Scenario.Id == options.ScenarioId || _.Id == options.ScenarioId || _.Id.StartsWith(options.ScenarioId, StringComparison.Ordinal))];
+                    cases = cases.Where(_ => _.Scenario.Id == options.ScenarioId || _.Id == options.ScenarioId || _.Id.StartsWith(options.ScenarioId, StringComparison.Ordinal)).ToList();
                 }
 
                 var pending = cases.Where(_ => (options.Force || !IsDone(results, _, build)) && !options.Skipped.Any(skip => _.Id.StartsWith(skip, StringComparison.Ordinal))).ToList();
@@ -136,7 +136,7 @@ static class ScenarioRunner
                 }
 
                 ResultStore.Save(results);
-                LogPhases(family.Id, [.. pending.Select(_ => results.Cases[_.Id])]);
+                LogPhases(family.Id, pending.Select(_ => results.Cases[_.Id]).ToList());
                 SaveEnvironment(session, calibration);
                 MarkdownRenderer.Render();
             }
@@ -455,7 +455,7 @@ static class ScenarioRunner
             probeCase.DefinitionHash,
             probeCase.Scenario.Title,
             probeCase.Fixture,
-            [.. probeCase.StepTexts],
+            probeCase.StepTexts.ToList(),
             probeCase.Options.ToDictionary(_ => _.Key, _ => _.Value, StringComparer.Ordinal),
             probeCase.Tracked,
             status,

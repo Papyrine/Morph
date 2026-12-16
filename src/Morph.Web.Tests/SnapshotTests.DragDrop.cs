@@ -430,7 +430,9 @@ public partial class SnapshotTests
 
     // Each floating picture's offsets from what it stands against, in points, in the body's order.
     static List<(double Right, double Down)> PictureOffsets(string body) =>
-        [.. Regex.Matches(body, "<wp:positionH[^>]*><wp:posOffset>(-?\\d+)</wp:posOffset></wp:positionH><wp:positionV[^>]*><wp:posOffset>(-?\\d+)</wp:posOffset>").Select(_ => (double.Parse(_.Groups[1].Value) / 12700, double.Parse(_.Groups[2].Value) / 12700))];
+        Regex.Matches(body, "<wp:positionH[^>]*><wp:posOffset>(-?\\d+)</wp:posOffset></wp:positionH><wp:positionV[^>]*><wp:posOffset>(-?\\d+)</wp:posOffset>")
+            .Select(_ => (double.Parse(_.Groups[1].Value) / 12700, double.Parse(_.Groups[2].Value) / 12700))
+            .ToList();
 
     // The body's paragraphs as they read, saved until they read as expected.
     static async Task WaitForTextsAsync(IPage page, string[] expected)

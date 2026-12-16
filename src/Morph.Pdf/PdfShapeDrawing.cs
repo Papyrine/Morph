@@ -239,7 +239,7 @@ static class PdfShapeDrawing
 
         return stroke with
         {
-            DashArray = [.. pattern.Select(_ => (float) (_ * stroke.Width))],
+            DashArray = pattern.Select(_ => (float) (_ * stroke.Width)).ToArray(),
             LineCap = LineCap.Butt
         };
     }

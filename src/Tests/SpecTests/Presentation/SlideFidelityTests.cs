@@ -406,6 +406,6 @@ public class SlideFidelityTests
         }
 
         stream.Position = 0;
-        return [.. PowerPointConverter.Parse(stream, null).Elements];
+        return PowerPointConverter.Parse(stream, null).Elements.ToList();
     }
 }

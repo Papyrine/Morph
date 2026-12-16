@@ -7,7 +7,9 @@ using static ProbeLayout;
 public class ColumnBreakTests
 {
     static List<string> PageTexts(LaidOutDocument laidOut) =>
-        [.. laidOut.Pages.Select(_ => string.Join("|", Lines(_).Select(_ => _.Text).Where(_ => _.Length > 0)))];
+        laidOut.Pages
+            .Select(_ => string.Join("|", Lines(_).Select(_ => _.Text).Where(_ => _.Length > 0)))
+            .ToList();
 
     [Test]
     public async Task A_column_break_starts_a_page()

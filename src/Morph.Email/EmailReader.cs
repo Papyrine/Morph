@@ -86,7 +86,8 @@ static class EmailReader
             .Where(_ => _.Type == type)
             .Select(_ => Format(_.DisplayName, _.Email))
             .Where(_ => _ != null)
-            .Select(_ => _!)];
+            .Select(_ => _!)
+            .ToList();
 
     static EmailMessage ReadMime(byte[] bytes)
     {
@@ -137,7 +138,8 @@ static class EmailReader
         (addresses ?? [])
         .Select(Format)
         .Where(_ => _ != null)
-        .Select(_ => _!)];
+        .Select(_ => _!)
+        .ToList();
 
     static string? Format(RfcMailAddress? address)
     {
@@ -178,7 +180,8 @@ static class EmailReader
         files
             .Where(_ => _.ContentId == null || !shown.Contains(_.ContentId.Trim('<', '>')))
             .Select(_ => _.Name)
-            .Where(_ => !string.IsNullOrWhiteSpace(_))];
+            .Where(_ => !string.IsNullOrWhiteSpace(_))
+            .ToList();
 
     /// <summary>
     /// The body as an HTML fragment: the HTML with every <c>cid:</c> picture it shows inlined, or the text

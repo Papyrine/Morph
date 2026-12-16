@@ -331,7 +331,7 @@ public class RenderExpectedTests
 
     static int SlideNumber(string path)
     {
-        var digits = new string([.. Path.GetFileNameWithoutExtension(path).Where(char.IsDigit)]);
+        var digits = new string(Path.GetFileNameWithoutExtension(path).Where(char.IsDigit).ToArray());
         if (digits.Length > 0)
         {
             return int.Parse(digits);

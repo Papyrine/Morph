@@ -167,7 +167,9 @@ public class EditCorpusTests
     // A text box's fallback copy reads as nothing: an edit to the box writes it again (TextBoxFallbacks),
     // which the box's own text says, and TextBoxFallbackTests checks.
     static List<string> Texts(DocumentOutline outline) =>
-        [.. outline.Paragraphs.Select(_ => _.Fallback ? "" : string.Concat(_.Units.Where(unit => unit.Editable).Select(unit => unit.Text)))];
+        outline.Paragraphs
+            .Select(_ => _.Fallback ? "" : string.Concat(_.Units.Where(unit => unit.Editable).Select(unit => unit.Text)))
+            .ToList();
 
     // What the viewer reads off an edit's own package (DocumentReading.Capture) has to be what reading
     // the edited file afresh gives, and capturing must not change a byte of the file.
@@ -199,7 +201,7 @@ public class EditCorpusTests
 
         // A copy of the array is not remembered, so it is read from the bytes.
         var (review, read) = DocumentReading.Read(captured);
-        var (freshReview, freshRead) = DocumentReading.Read([.. captured]);
+        var (freshReview, freshRead) = DocumentReading.Read(captured.ToArray());
         await Assert.That(Json(review)).IsEqualTo(Json(freshReview));
         await Assert.That(Json(read)).IsEqualTo(Json(freshRead));
     }
@@ -266,7 +268,8 @@ public class EditCorpusTests
         var other = Entries(second);
         return one.Keys.Union(other.Keys)
             .Where(_ => !one.TryGetValue(_, out var a) || !other.TryGetValue(_, out var b) || !a.SequenceEqual(b))
-            .Order(StringComparer.Ordinal)];
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 
     static Dictionary<string, byte[]> Entries(byte[] package)

@@ -10,7 +10,7 @@ public class LineShapeTests
         var path = ProjectFiles.ProjectDirectory + "Inputs" + "word" + "wedding" + "04" + "input.docx";
         using var stream = File.OpenRead(path);
         var document = new DocumentParser().Parse(stream);
-        return [.. document.Elements.OfType<FloatingShapeElement>().Where(_ => _.LineColorHex != null)];
+        return document.Elements.OfType<FloatingShapeElement>().Where(_ => _.LineColorHex != null).ToList();
     }
 
     [Test]

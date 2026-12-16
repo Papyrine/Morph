@@ -15,7 +15,7 @@ public class SheetMergePaginationTests
     }
 
     static List<PlacedTableRow> Rows(LaidOutPage page) =>
-        [.. page.Items.OfType<PlacedTableRow>().Where(_ => !_.IsRepeatedHeader)];
+        page.Items.OfType<PlacedTableRow>().Where(_ => !_.IsRepeatedHeader).ToList();
 
     [Test]
     public async Task A_merge_the_break_parts_is_cut_at_the_pages_foot()

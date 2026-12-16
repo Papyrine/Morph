@@ -126,7 +126,7 @@ public class ListKeyTests
             .ToList()));
 
     static List<int?> ListLevels(byte[] docx) =>
-        [.. DocumentOutline.Read(docx).Paragraphs.Select(_ => _.ListLevel)];
+        DocumentOutline.Read(docx).Paragraphs.Select(_ => _.ListLevel).ToList();
 
     // Backspace, again and again, at the start of a bulleted paragraph under another, as Word steps
     // it: the bullet goes; the text goes to where the bullet above stands; then to the margin; then

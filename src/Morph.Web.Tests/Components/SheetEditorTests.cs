@@ -319,7 +319,7 @@ public class SheetEditorTests : BunitTestContext
     }
 
     static List<string> Tabs(IRenderedComponent<MorphEditor> cut) =>
-        [.. cut.FindAll(".sheet-tab").Select(_ => _.TextContent)];
+        cut.FindAll(".sheet-tab").Select(_ => _.TextContent).ToList();
 
     // The + after the tabs adds a sheet after this one, named as Excel names it, and shows it; undone,
     // the workbook is as it was.

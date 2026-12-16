@@ -44,7 +44,7 @@ public class PageVerticalAlignmentTests
         };
 
     static List<PlacedLine> Lines(LaidOutDocument document, int pageIndex) =>
-        [.. document.Pages[pageIndex].Items.OfType<PlacedLine>().OrderBy(_ => _.Y)];
+        document.Pages[pageIndex].Items.OfType<PlacedLine>().OrderBy(_ => _.Y).ToList();
 
     static PlacedLine Line(LaidOutDocument document, string text) =>
         document.Pages.SelectMany(_ => _.Items).OfType<PlacedLine>().First(_ => _.Runs.Any(_ => _.Text == text));

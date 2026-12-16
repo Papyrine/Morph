@@ -180,7 +180,7 @@ sealed class SourceIndex
     sealed class Cursor(ParagraphElement paragraph)
     {
         readonly IReadOnlyList<Run> runs = paragraph.Runs;
-        readonly string?[] texts = [.. paragraph.Runs.Select(Drawn)];
+        readonly string?[] texts = paragraph.Runs.Select(Drawn).ToArray();
         int run;
         int character;
 

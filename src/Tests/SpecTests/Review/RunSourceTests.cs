@@ -123,7 +123,8 @@ public class RunSourceTests
         Parse(docx, captureSources)
             .Elements
             .Paragraphs()
-            .Runs()];
+            .Runs()
+            .ToList();
 
     static string Stamps(IEnumerable<Run> runs) =>
         string.Join(' ', runs.Select(Stamp));

@@ -665,7 +665,8 @@ static partial class DocumentEditor
                         {
                             Kind = StepKind.Delete
                         }
-                        : _)];
+                        : _)
+                    .ToList();
             }
 
             return steps;

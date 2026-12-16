@@ -7,8 +7,8 @@
 public class DocumentGridTests
 {
     static List<ParagraphElement> Paragraphs(string scenario) =>
-        [.. new DocumentParser().Parse(ProjectFiles.ProjectDirectory + "Inputs" + "word" + scenario + "input.docx")
-            .Elements.Paragraphs()];
+        new DocumentParser().Parse(ProjectFiles.ProjectDirectory + "Inputs" + "word" + scenario + "input.docx")
+            .Elements.Paragraphs().ToList();
 
     static ParagraphElement Labelled(List<ParagraphElement> paragraphs, string label) =>
         paragraphs.First(_ => _.Runs.Any(_ => _.Text.StartsWith(label)));

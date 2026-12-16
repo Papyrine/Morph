@@ -187,7 +187,7 @@ public partial class SnapshotTests
     static List<Process> BrowserProcesses(string kind)
     {
         string[] names = kind == "chromium" ? ["chrome-headless-shell", "chrome"] : ["WebKitWebProcess", "WebKitGPUProcess", "WebKitNetworkProcess", "Playwright"];
-        return [.. names.SelectMany(Process.GetProcessesByName)];
+        return names.SelectMany(Process.GetProcessesByName).ToList();
     }
 
     // Reads the private bytes of the processes a browser started (those not running before it), every

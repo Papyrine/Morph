@@ -29,7 +29,7 @@ static class Catalog
     {
         if (names.Count == 0)
         {
-            return [.. Families];
+            return Families.ToList();
         }
 
         var selected = new List<FamilyDefinition>();

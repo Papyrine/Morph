@@ -627,7 +627,7 @@ public class CanonicalFragmenterTests
     };
 
     static List<ParagraphElement> Fillers(int count) =>
-        [.. Enumerable.Range(0, count).Select(index => P($"Filler {index}"))];
+        Enumerable.Range(0, count).Select(index => P($"Filler {index}")).ToList();
 
     // A paragraph of exactly `count` lines at the test page's measure, grown a word at a time, so each
     // test states the line counts Word was probed with rather than word counts that happen to give them.
@@ -1938,7 +1938,8 @@ public class CanonicalFragmenterTests
                 .OfType<PlacedLine>()
                 .SelectMany(_ => _.Runs)
                 .Select(_ => _.Text)
-                .Where(_ => _ != "body")];
+                .Where(_ => _ != "body")
+                .ToArray();
 
         await Assert.That(Shown(hidesOverflow: true)).IsEquivalentTo(["first", "second"]);
         await Assert.That(Shown(hidesOverflow: false)).IsEquivalentTo(["first", "second", "third"]);
@@ -2756,7 +2757,7 @@ public class CanonicalFragmenterTests
             };
 
         static float[] Heights(TableElement table) =>
-            [.. fragmenter.Layout([table], Page(600)).Pages[0].Items.OfType<PlacedTableRow>().Select(_ => _.Height)];
+            fragmenter.Layout([table], Page(600)).Pages[0].Items.OfType<PlacedTableRow>().Select(_ => _.Height).ToArray();
 
         var single = Heights(Merged(null, null));
         var line = single[0];

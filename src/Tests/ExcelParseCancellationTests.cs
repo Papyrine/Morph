@@ -200,7 +200,7 @@ public class ExcelParseCancellationTests
 
     // A workbook of a sheet for each of the given rows, the sheets' XML stored as it is
     static byte[] Workbook(params string[] sheets) =>
-        Zip(Parts([.. sheets.Select(_ => $"<sheetData>{_}</sheetData>")]));
+        Zip(Parts(sheets.Select(_ => $"<sheetData>{_}</sheetData>").ToArray()));
 
     static byte[] WorkbookOf(params string[] worksheets) =>
         Zip(Parts(worksheets));

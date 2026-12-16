@@ -707,7 +707,7 @@ public class ImageCompressorTests
         public List<string> PartNames()
         {
             using var package = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-            return [.. package.Entries.Select(_ => _.FullName)];
+            return package.Entries.Select(_ => _.FullName).ToList();
         }
 
         public string Text(string partName) =>

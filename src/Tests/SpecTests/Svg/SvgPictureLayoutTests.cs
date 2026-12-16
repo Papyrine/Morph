@@ -96,7 +96,7 @@ public class SvgPictureLayoutTests
     }
 
     static List<PlacedImage> Images(LaidOutDocument document) =>
-        [.. document.Pages.SelectMany(_ => Images(_.Items))];
+        document.Pages.SelectMany(_ => Images(_.Items)).ToList();
 
     static string Input(string scenario)
     {

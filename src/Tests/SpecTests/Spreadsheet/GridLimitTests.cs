@@ -178,7 +178,8 @@ public class GridLimitTests
             .SelectMany(_ => _.Content.Paragraphs())
             .Runs()
             .Select(_ => _.Text)
-            .Where(_ => _.Length > 0)];
+            .Where(_ => _.Length > 0)
+            .ToArray();
     }
 
     static S.Cell Cell(string reference, string text) =>

@@ -916,7 +916,7 @@ static class ImageSharpPainter
             if (points.Count > 1)
             {
                 // DrawingCanvas has no polyline overload, so the zigzag goes through an open path.
-                canvas.Draw(pen, new SixLabors.ImageSharp.Drawing.Path(new LinearLineSegment([.. points])));
+                canvas.Draw(pen, new SixLabors.ImageSharp.Drawing.Path(new LinearLineSegment(points.ToArray())));
             }
         }
     }

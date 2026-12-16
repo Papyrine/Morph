@@ -16,7 +16,8 @@ public class NumberingTests
     static List<ParagraphElement> GetNumberedParagraphs(ParsedDocument doc) =>
         doc.Elements
             .Paragraphs()
-            .Where(_ => _.Properties.Numbering != null)];
+            .Where(_ => _.Properties.Numbering != null)
+            .ToList();
 
     // === Counter tracking ===
 

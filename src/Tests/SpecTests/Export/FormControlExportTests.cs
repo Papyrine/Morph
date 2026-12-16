@@ -25,7 +25,7 @@ public class FormControlExportTests
     static W.SdtRun Control(OpenXmlElement kind, string title, params string[] shown) =>
         new(
             new W.SdtProperties(new W.SdtAlias {Val = title}, kind),
-            new W.SdtContentRun([.. shown.Select(_ => new W.Run(new W.Text(_)))]));
+            new W.SdtContentRun(shown.Select(_ => new W.Run(new W.Text(_))).ToArray<OpenXmlElement>()));
 
     static W.SdtRun CheckBox(bool ticked) =>
         Control(

@@ -133,7 +133,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         };
 
         var series = new List<ChartSeries>();
-        List<string> categories = [];
+        IReadOnlyList<string> categories = [];
         foreach (var ser in plot.Elements().Where(_ => _.LocalName == "ser"))
         {
             if (categories.Count == 0)

@@ -18,7 +18,7 @@ sealed class SharedStrings
         items = workbookPart.SharedStringTablePart?.SharedStringTable?
             .Elements<S.SharedStringItem>()
             .ToArray() ?? [];
-        entries = [.. items.Select(Flatten)];
+        entries = items.Select(Flatten).ToArray();
     }
 
     /// <summary>The entry's formatted runs, or null when it is plain text.</summary>
