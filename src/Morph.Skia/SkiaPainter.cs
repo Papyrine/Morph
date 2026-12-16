@@ -660,8 +660,9 @@ static class SkiaPainter
         canvas.DrawPath(clip, strokePaint);
     }
 
-    // The picture's a:ln, stroked after the bitmap (PlacedImage.Outline) as a band lying entirely
-    // outside the picture's box — from its edge to the line width beyond it (ImageOutline).
+    // The picture's a:ln, stroked after the bitmap (PlacedImage.Outline) around the picture's box: a
+    // band from its edge to the line width beyond it, or for a bevelled picture centred on the edge or
+    // inside it, over the picture (ImageOutline).
     static void PaintImageOutline(SkiaRenderContext context, SKCanvas canvas, PlacedImage image, SKRect box)
     {
         if (image.Outline is not { } outline)
@@ -670,6 +671,7 @@ static class SkiaPainter
         }
 
         var strokeWidth = P(context, (float) outline.WidthPoints);
+        var offset = P(context, (float) outline.PathOffset);
         using var strokePaint = new SKPaint
         {
             Color = SkiaShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha),
@@ -677,7 +679,7 @@ static class SkiaPainter
             StrokeWidth = strokeWidth,
             IsAntialias = true
         };
-        canvas.DrawRect(SKRect.Inflate(box, strokeWidth / 2, strokeWidth / 2), strokePaint);
+        canvas.DrawRect(SKRect.Inflate(box, offset, offset), strokePaint);
     }
 
     // An inline shape group (a grouped drawing embedded in a run): its child shapes scaled from the group's
@@ -1037,16 +1039,22 @@ static class SkiaPainter
     }
 
     // A cell's edges in Word's cell geometry (BorderStroke.CellEdgeLines): the horizontals hang down from
-    // their grid line, the verticals are centred on theirs, and every band is on the 120-dpi grid. Only the
-    // waves keep the paragraph path along the box edge.
+    // their grid line, the verticals are centred on theirs, and every band is on the 120-dpi grid. A wave
+    // draws its zigzags along its band.
     static void PaintCellEdges(SkiaRenderContext context, SKCanvas canvas, PlacedCell cell, CellBorders borders)
     {
         foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
         {
-            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
             var at = P(context, line.At);
             var from = P(context, line.From);
             var to = P(context, line.To);
+            if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
+            {
+                StrokeWaves(context, canvas, line.Edge, waves, line.Horizontal, from, to, at);
+                continue;
+            }
+
+            var pen = EdgePen(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
             if (line.Horizontal)
             {
                 canvas.DrawLine(from, at, to, at, pen);
@@ -1054,21 +1062,6 @@ static class SkiaPainter
             else
             {
                 canvas.DrawLine(at, from, at, to, pen);
-            }
-        }
-
-        float left = P(context, cell.X), top = P(context, cell.Y), right = P(context, cell.X + cell.Width), bottom = P(context, cell.Y + cell.Height);
-        Wave(borders.Top, horizontal: true, left, right, top, outward: -1);
-        Wave(borders.Bottom, horizontal: true, left, right, bottom, outward: 1);
-        Wave(borders.Left, horizontal: false, top, bottom, left, outward: -1);
-        Wave(borders.Right, horizontal: false, top, bottom, right, outward: 1);
-
-        void Wave(BorderEdge edge, bool horizontal, float from, float to, float at, int outward)
-        {
-            if (BorderStroke.Draws(edge) &&
-                BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-            {
-                StrokeWaves(context, canvas, edge, waves, horizontal, from, to, at, outward);
             }
         }
     }
@@ -1108,15 +1101,15 @@ static class SkiaPainter
         return new((byte) (color.Red * shade), (byte) (color.Green * shade), (byte) (color.Blue * shade), color.Alpha);
     }
 
-    // A wave edge is a triangular zigzag of fixed geometry rather than a straight band — see
-    // BorderStroke.Waves. Each zigzag is one polyline; the shared vertex list keeps the three
-    // backends drawing the same squiggle.
-    static void StrokeWaves(SkiaRenderContext context, SKCanvas canvas, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, float from, float to, float at, int outward)
+    // A wave edge is a triangular zigzag of fixed geometry along its band rather than a solid one —
+    // see BorderStroke.Waves. Each zigzag is one polyline about the band's centre line (at); the
+    // shared vertex list keeps the backends drawing the same squiggle.
+    static void StrokeWaves(SkiaRenderContext context, SKCanvas canvas, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, float from, float to, float at)
     {
         var color = SkiaRenderContext.ParseColor(edge.ColorHex);
         foreach (var wave in waves)
         {
-            var centre = at + outward * P(context, wave.Offset);
+            var centre = at + P(context, wave.Offset);
             var pen = context.GetReusableRulePaint(color, P(context, wave.Thickness));
             using var path = new SKPath();
             var first = true;
@@ -1152,12 +1145,7 @@ static class SkiaPainter
             return;
         }
 
-        if (BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-        {
-            StrokeWaves(context, canvas, edge, waves, horizontal, from, to, at, outward);
-            return;
-        }
-
+        var waves = BorderStroke.Waves(edge.Style);
         var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
@@ -1168,6 +1156,15 @@ static class SkiaPainter
             var line = at + outward * offset;
             var start = from - offset - (extendStart ? half : 0);
             var end = to + offset + (extendEnd ? half : 0);
+
+            // A wave's horizontals run across the corners and its verticals only between them, as
+            // Word's tiles do (_probe_bdrwave), so two zigzags never cross in a corner.
+            if (waves.Length > 0)
+            {
+                StrokeWaves(context, canvas, edge, waves, horizontal, horizontal ? start : from, horizontal ? end : to, line);
+                continue;
+            }
+
             var pen = EdgePen(context, edge, band.Thickness, dash, band.Shade);
             if (horizontal)
             {

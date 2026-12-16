@@ -672,11 +672,11 @@ static class PdfPainter
             return;
         }
 
-        var half = outline.WidthPoints / 2;
+        var offset = outline.PathOffset;
         var color = PdfRenderContext.ParseColor(outline.ColorHex).WithAlpha(outline.Alpha);
         PdfShapeDrawing.Stroke(
             surface,
-            PdfShapeDrawing.Rectangle(image.X - half, image.Y - half, image.Width + outline.WidthPoints, image.Height + outline.WidthPoints),
+            PdfShapeDrawing.Rectangle(image.X - offset, image.Y - offset, image.Width + 2 * offset, image.Height + 2 * offset),
             context.GetStroke(color, outline.WidthPoints));
     }
 
@@ -992,12 +992,18 @@ static class PdfPainter
         }
     }
 
-    // See SkiaPainter.PaintCellEdges — Word's cell geometry (BorderStroke.CellEdgeLines), waves along the
-    // box edge.
+    // See SkiaPainter.PaintCellEdges — Word's cell geometry (BorderStroke.CellEdgeLines), a wave's zigzags
+    // along its band.
     static void PaintCellBorders(PdfRenderContext context, Surface surface, PlacedCell cell, CellBorders borders)
     {
         foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
         {
+            if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
+            {
+                StrokeWaves(context, surface, line.Edge, waves, line.Horizontal, line.From, line.To, line.At);
+                continue;
+            }
+
             var stroke = EdgeStroke(context, line.Edge, line.Thickness, BorderStroke.DashPattern(line.Edge.Style, line.Edge.WidthPoints), line.Shade);
             if (line.Horizontal)
             {
@@ -1006,21 +1012,6 @@ static class PdfPainter
             else
             {
                 PdfShapeDrawing.StrokeLine(surface, stroke, line.At, line.From, line.At, line.To);
-            }
-        }
-
-        float left = cell.X, top = cell.Y, right = cell.X + cell.Width, bottom = cell.Y + cell.Height;
-        Wave(borders.Top, horizontal: true, left, right, top, outward: -1);
-        Wave(borders.Bottom, horizontal: true, left, right, bottom, outward: 1);
-        Wave(borders.Left, horizontal: false, top, bottom, left, outward: -1);
-        Wave(borders.Right, horizontal: false, top, bottom, right, outward: 1);
-
-        void Wave(BorderEdge edge, bool horizontal, double from, double to, double at, int outward)
-        {
-            if (BorderStroke.Draws(edge) &&
-                BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-            {
-                StrokeWaves(context, surface, edge, waves, horizontal, from, to, at, outward);
             }
         }
     }
@@ -1046,12 +1037,12 @@ static class PdfPainter
     }
 
     // See SkiaPainter.StrokeWaves.
-    static void StrokeWaves(PdfRenderContext context, Surface surface, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, double from, double to, double at, int outward)
+    static void StrokeWaves(PdfRenderContext context, Surface surface, BorderEdge edge, BorderStroke.WaveBand[] waves, bool horizontal, double from, double to, double at)
     {
         var color = PdfRenderContext.ParseColor(edge.ColorHex ?? "000000");
         foreach (var wave in waves)
         {
-            var centre = at + outward * wave.Offset;
+            var centre = at + wave.Offset;
             var points = new List<(double X, double Y)>();
             foreach (var (along, across) in BorderStroke.WavePoints(from, to, wave.Period, wave.Amplitude))
             {
@@ -1083,12 +1074,7 @@ static class PdfPainter
             return;
         }
 
-        if (BorderStroke.Waves(edge.Style) is {Length: > 0} waves)
-        {
-            StrokeWaves(context, surface, edge, waves, horizontal, from, to, at, outward);
-            return;
-        }
-
+        var waves = BorderStroke.Waves(edge.Style);
         var dash = BorderStroke.DashPattern(edge.Style, edge.WidthPoints);
         var bands = BorderStroke.Bands(edge.Style, edge.WidthPoints, scope, trailingEdge: outward > 0);
         var shift = BorderStroke.OutwardShift(bands, scope);
@@ -1099,6 +1085,14 @@ static class PdfPainter
             var line = at + outward * offset;
             var start = from - offset - (extendStart ? half : 0);
             var end = to + offset + (extendEnd ? half : 0);
+
+            // A wave's verticals run only between its horizontals (SkiaPainter.StrokeEdge).
+            if (waves.Length > 0)
+            {
+                StrokeWaves(context, surface, edge, waves, horizontal, horizontal ? start : from, horizontal ? end : to, line);
+                continue;
+            }
+
             var stroke = EdgeStroke(context, edge, band.Thickness, dash, band.Shade);
             if (horizontal)
             {

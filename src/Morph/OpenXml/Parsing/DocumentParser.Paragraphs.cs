@@ -2498,10 +2498,22 @@ sealed partial class DocumentParser
         // business-plans/15's cost table (Univers marks with no w:sz, 9pt by the chain), business-plans/13
         // (marks whose w:rFonts names no w:ascii) and COMPASS's stocktake summary (an undefined TBLText
         // style, 9pt from the table style; Word's layout over COM, 2026-09-30) are the cases.
+        //
+        // The mark's own w:rStyle is a rung of that ladder too, above the paragraph style.
+        // newsletters/04 ends its byline with an empty paragraph whose mark names the 12pt "Brown
+        // Author Name" character style and nothing else. Word stands that line as a 12pt line: its
+        // XPS (2026-12-16) put its baseline the 13.2pt ascent of 12pt Euphemia below the line top, and
+        // the next line 15.6pt below the byline. Morph had measured the mark at the chain's 11pt.
         double? paragraphMarkFontSize;
         string? paragraphMarkFontFamily;
         var paragraphMarkRunProps = props.ParagraphMarkRunProperties;
-        var markLadder = ParseRunProperties(null, mainPart, styleId);
+        var markStyle = paragraphMarkRunProps?.GetFirstChild<RunStyle>();
+        var markLadder = ParseRunProperties(
+            markStyle == null
+                ? null
+                : new DocumentFormat.OpenXml.Wordprocessing.RunProperties(markStyle.CloneNode(true)),
+            mainPart,
+            styleId);
         if (paragraphMarkRunProps != null)
         {
             var fontSize = paragraphMarkRunProps.GetFirstChild<FontSize>();

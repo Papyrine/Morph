@@ -573,7 +573,7 @@ static class TableHeightCalculator
                 if (opensGroup &&
                     BorderStroke.Draws(paragraphBorders.Top))
                 {
-                    height += (float) (BorderStroke.Extent(paragraphBorders.Top.Style, paragraphBorders.Top.WidthPoints) + props.BorderTopSpacePoints);
+                    height += (float) (BorderStroke.ParagraphEdgeReserve(paragraphBorders.Top) + props.BorderTopSpacePoints);
                 }
 
                 // A member continuing the group under a w:between rule pays the rule and its space on
@@ -610,7 +610,7 @@ static class TableHeightCalculator
                 if (closesGroup &&
                     BorderStroke.Draws(paragraphBorders.Bottom))
                 {
-                    height += (float) (BorderStroke.Extent(paragraphBorders.Bottom.Style, paragraphBorders.Bottom.WidthPoints) + props.BorderBottomSpacePoints);
+                    height += (float) (BorderStroke.ParagraphEdgeReserve(paragraphBorders.Bottom) + props.BorderBottomSpacePoints);
                 }
             }
 

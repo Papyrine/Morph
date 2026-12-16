@@ -3397,7 +3397,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             if (BorderStroke.Draws(edge))
             {
-                return (float) (BorderStroke.Extent(edge.Style, edge.WidthPoints) + spacePoints);
+                return (float) (BorderStroke.ParagraphEdgeReserve(edge) + spacePoints);
             }
 
             // A none edge draws nothing but keeps its space (BorderEdge.HoldsSpace).
@@ -3467,19 +3467,19 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // 12pt rule is 24px of black where the rule is 26, runs from the left rule's INNER face to
             // the right band's outer one, and the right band from the top rule's inner face down to
             // the bottom band's foot; under the double it is the whole 9pt stack. A box flagged on its
-            // top edge alone got none.
-            var rightBand = borders.Right.Shadow &&
-                            BorderStroke.Draws(borders.Right)
-                ? (float) BorderStroke.Extent(borders.Right.Style, borders.Right.WidthPoints)
+            // top edge alone got none. Band and rule are both the DRAWN width: _probe_shadowbox
+            // (2026-12-16) put a 1.5pt rule's band at 1.2pt, flush on the rule's 1.2pt, where the
+            // declared width left a 0.3pt gap between them.
+            var rightBand = borders.Right.Shadow
+                ? (float) BorderStroke.DrawnStack(borders.Right)
                 : 0f;
-            var bottomBand = borders.Bottom.Shadow &&
-                             BorderStroke.Draws(borders.Bottom)
-                ? (float) BorderStroke.Extent(borders.Bottom.Style, borders.Bottom.WidthPoints)
+            var bottomBand = borders.Bottom.Shadow
+                ? (float) BorderStroke.DrawnStack(borders.Bottom)
                 : 0f;
             if (rightBand > 0 || bottomBand > 0)
             {
-                var outerRight = left + width + (BorderStroke.Draws(borders.Right) ? (float) BorderStroke.Extent(borders.Right.Style, borders.Right.WidthPoints) : 0f);
-                var outerBottom = top + height + (BorderStroke.Draws(borders.Bottom) ? (float) BorderStroke.Extent(borders.Bottom.Style, borders.Bottom.WidthPoints) : 0f);
+                var outerRight = left + width + (float) BorderStroke.DrawnStack(borders.Right);
+                var outerBottom = top + height + (float) BorderStroke.DrawnStack(borders.Bottom);
                 if (rightBand > 0)
                 {
                     items.Add(new PlacedShading(outerRight, top, rightBand, outerBottom + bottomBand - top, "000000"));

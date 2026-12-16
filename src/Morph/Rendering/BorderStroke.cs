@@ -23,9 +23,11 @@
 /// that size suggested a highlight that does not exist.</para>
 ///
 /// <para><b>Waves.</b> <c>wave</c> and <c>doubleWave</c> are a triangular zigzag of FIXED geometry —
-/// Word ignores <c>w:sz</c> for them entirely, which is only visible if the probe sweeps widths.
-/// <see cref="Waves"/> carries the measurements and <see cref="WavePoints"/> generates the shared
-/// vertex list, so the three painters cannot draw different squiggles.</para>
+/// Word ignores <c>w:sz</c> for them entirely, which is only visible if the probe sweeps widths. Each
+/// is ONE band of a fixed reserve (<see cref="ParagraphLayout"/>), placed like any band, with the
+/// zigzag drawn along it in place of a solid line. <see cref="Waves"/> carries the measurements and
+/// <see cref="WavePoints"/> generates the shared vertex list, so the painters cannot draw different
+/// squiggles.</para>
 /// </summary>
 static class BorderStroke
 {
@@ -47,8 +49,9 @@ static class BorderStroke
     static readonly Band[] singleBand = [new(0, 1)];
 
     /// <summary>
-    /// One zigzag within a <c>wave</c>/<c>doubleWave</c> edge. <paramref name="Offset"/> is the
-    /// outward displacement of its centre line from the border box, as for <see cref="Band"/>.
+    /// One zigzag within a <c>wave</c>/<c>doubleWave</c> edge. <paramref name="Offset"/> is how far
+    /// its centre line sits from the centre line of the band it is drawn in (<see cref="Bands"/>,
+    /// <see cref="CellEdgeLines"/>), in points across the edge.
     /// </summary>
     internal readonly record struct WaveBand(double Offset, double Amplitude, double Period, double Thickness);
 
@@ -58,20 +61,22 @@ static class BorderStroke
     // `doubleWave` at 150 DPI. Peak-to-peak spacing averaged over 67 and 84 cycles is 12.51px
     // (6.00pt) and 10.01px (4.81pt). Each zigzag runs peak-to-trough about 5px (2.4pt) for `wave`
     // and 4px (1.92pt) for the two in `doubleWave`, which sit 5px (2.4pt) apart, and both stroke at
-    // roughly a hairline.
+    // roughly a hairline. The XPS says why (_probe_bdrwave, 2026-12-16): Word fills each edge with
+    // bitmap tiles of 0.75pt pixels — 6 x 3pt for `wave` and 4.8 x 4.8pt for `doubleWave` — so the
+    // period is the tile's and the zigzags fill the band the tile occupies (ParagraphLayout).
     const double waveStrokePoints = 0.5;
 
     static readonly WaveBand[] singleWave = [new(0, 2.86, 6.0, waveStrokePoints)];
 
     static readonly WaveBand[] doubleWave =
     [
-        new(0, 1.92, 4.81, waveStrokePoints),
-        new(2.4, 1.92, 4.81, waveStrokePoints)
+        new(-1.2, 1.92, 4.8, waveStrokePoints),
+        new(1.2, 1.92, 4.8, waveStrokePoints)
     ];
 
     /// <summary>
-    /// The zigzags making up a wave edge, innermost first, or empty for every other style. A
-    /// painter that gets a non-empty result strokes these instead of <see cref="Bands"/>.
+    /// The zigzags making up a wave edge, or empty for every other style. A painter that gets a
+    /// non-empty result strokes these along the edge's band, in place of a solid line.
     /// </summary>
     internal static WaveBand[] Waves(BorderLineStyle style) => style switch
     {
@@ -228,6 +233,16 @@ static class BorderStroke
     const double hairPoints = 0.75;
     const double twoPoints = 1.5;
 
+    // What the tiled styles reserve an edge, whatever w:sz declares. _probe_bdrslope (2026-12-16):
+    // twelve top-bordered paragraphs a page, the per-edge charge read off the page's last baseline —
+    // 3.002 for `wave` at sz 6 and 48, 5.254 for `doubleWave` at both, 3.002 for `dashDotStroked`
+    // at sz 6, 24 and 48, against 0.752 and 6.007 for `single` at sz 6 and 48. _probe_bdrcell: a
+    // cell row grows by the same, and the bitmap tile Word draws hugs the box or grid line — 3pt
+    // for `wave` and `dashDotStroked`, 4.8pt for `doubleWave`, its other 0.45 left clear.
+    const double waveReserve = 3.0;
+    const double doubleWaveReserve = 5.25;
+    const double dashDotStrokedReserve = 3.0;
+
     /// <summary>
     /// A paragraph family's stack in POINTS and in page order, before the grid floor — (thickness,
     /// shade), a null shade being a gap. This is what the flow reserves (<see cref="Extent"/>):
@@ -257,7 +272,12 @@ static class BorderStroke
         var flankDrawn = Math.Min(2 * gridPoints, GridFloor(half));
         return style switch
         {
-            BorderLineStyle.Double or BorderLineStyle.DoubleWave => [(w, 1, null), (w, null, null), (w, 1, null)],
+            // Fixed whatever w:sz says: the tile Word fills the edge with. Each reserves its whole band,
+            // and the grid floor takes doubleWave's 5.25 to the 4.8 its tile draws.
+            BorderLineStyle.Wave => [(waveReserve, 1, null)],
+            BorderLineStyle.DoubleWave => [(doubleWaveReserve, 1, null)],
+            BorderLineStyle.DashDotStroked => [(dashDotStrokedReserve, 1, null)],
+            BorderLineStyle.Double => [(w, 1, null), (w, null, null), (w, 1, null)],
             BorderLineStyle.Triple => [(w, 1, null), (w, null, null), (w, 1, null), (w, null, null), (w, 1, null)],
             BorderLineStyle.ThinThickSmallGap => [(w, 1, null), (hairPoints, null, null), (hairPoints, 1, null)],
             BorderLineStyle.ThickThinSmallGap => [(hairPoints, 1, null), (hairPoints, null, null), (w, 1, null)],
@@ -300,13 +320,13 @@ static class BorderStroke
     /// (fifteen styles at 3pt and 6pt) the stacks match band for band, the bevels shade 2A/35/7F from
     /// an 808080 declaration the same way, and the asymmetric families keep page order on every
     /// edge — a cell's thick line sits at the smaller coordinate on all four sides, so unlike the
-    /// paragraph painters nothing is mirrored for the right and bottom. Empty for an edge that
-    /// draws nothing and for the waves, which keep their own geometry (<see cref="Waves"/>).
+    /// paragraph painters nothing is mirrored for the right and bottom. A wave is one band, along
+    /// which the painter draws its zigzags (<see cref="Waves"/>). Empty for an edge that draws
+    /// nothing.
     /// </summary>
     internal static (double Thickness, double? Shade)[] CellStack(BorderEdge edge)
     {
-        if (Draws(edge) &&
-            Waves(edge.Style).Length == 0)
+        if (Draws(edge))
         {
             return FlooredLayout(edge.Style, edge.WidthPoints);
         }
@@ -317,7 +337,7 @@ static class BorderStroke
     /// <summary>
     /// The whole drawn stack of an edge on the grid — every band and gap of <see cref="CellStack"/>
     /// summed, so a `single` is its floored width and a 3pt `double` is 9pt. Zero for an edge that
-    /// draws nothing or waves.
+    /// draws nothing.
     /// </summary>
     internal static double DrawnStack(BorderEdge edge)
     {
@@ -360,7 +380,9 @@ static class BorderStroke
     /// stack by up to half a 120-dpi pixel (an outer 5px rule sits 3px outside and 2px inside), which
     /// is below anything a painter resolves at 150 DPI.</item>
     /// <item>The horizontals run out to the vertical stacks' outer faces, and the verticals from the
-    /// top face down to the bottom band's bottom face, so the corners fill.</item>
+    /// top face down to the bottom band's bottom face, so the corners fill. A wave's vertical runs
+    /// only between the horizontal bands, as Word's tiles do (<c>_probe_bdrcell</c>), so two zigzags
+    /// do not cross in the corner.</item>
     /// </list>
     /// </summary>
     internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset)
@@ -384,9 +406,15 @@ static class BorderStroke
         var lines = new List<EdgeLine>();
         Add(lines, borders.Top, top, horizontal: true, y, horizontalFrom, horizontalTo);
         Add(lines, borders.Bottom, bottom, horizontal: true, bottomAnchor, horizontalFrom, horizontalTo);
-        Add(lines, borders.Left, left, horizontal: false, leftAnchor, y, verticalTo);
-        Add(lines, borders.Right, right, horizontal: false, rightAnchor, y, verticalTo);
+        Add(lines, borders.Left, left, horizontal: false, leftAnchor, VerticalFrom(borders.Left), VerticalTo(borders.Left));
+        Add(lines, borders.Right, right, horizontal: false, rightAnchor, VerticalFrom(borders.Right), VerticalTo(borders.Right));
         return lines;
+
+        double VerticalFrom(BorderEdge edge) =>
+            Waves(edge.Style).Length > 0 ? y + Sum(top) : y;
+
+        double VerticalTo(BorderEdge edge) =>
+            Waves(edge.Style).Length > 0 && bottomExtent > 0 ? bottomAnchor : verticalTo;
 
         static double Sum((double Thickness, double? Shade)[] stack)
         {
@@ -414,6 +442,11 @@ static class BorderStroke
         }
     }
 
+    // dashDotStroked is a tile too (_probe_bdrwave): 4.8 x 3pt of 0.75pt pixels, a slanted solid dash
+    // across about half the period and a 50% hatch across the rest, 74% ink over the band in Word's
+    // reference. Drawn straight here — a dash, a gap, a dot and a gap, at the same period and ink.
+    static readonly float[] dashDotStrokedPattern = [2.4f, 0.6f, 1.2f, 0.6f];
+
     /// <summary>
     /// The dash pattern for this style as alternating on/off lengths in points, or null for a
     /// solid stroke.
@@ -431,7 +464,7 @@ static class BorderStroke
             BorderLineStyle.Dotted => [w, w],
             BorderLineStyle.Dashed => [w * 3, w * 2],
             BorderLineStyle.DashSmallGap => [w * 3, w],
-            BorderLineStyle.DashDotStroked => [w * 3, w, w, w],
+            BorderLineStyle.DashDotStroked => dashDotStrokedPattern,
             BorderLineStyle.DotDash => [w * 3, w, w, w],
             BorderLineStyle.DotDotDash => [w * 3, w, w, w, w, w],
             _ => null
@@ -451,18 +484,6 @@ static class BorderStroke
         if (totalWidth <= 0 || style == BorderLineStyle.None)
         {
             return 0;
-        }
-
-        // A wave's extent is its own fixed geometry, not anything w:sz implies.
-        if (Waves(style) is {Length: > 0} waves)
-        {
-            var span = 0d;
-            foreach (var wave in waves)
-            {
-                span = Math.Max(span, wave.Offset + wave.Amplitude / 2 + wave.Thickness);
-            }
-
-            return span + waves[0].Amplitude / 2 + waves[0].Thickness;
         }
 
         if (scope != Scope.Page)
@@ -494,6 +515,26 @@ static class BorderStroke
         }
 
         return inward + outward;
+    }
+
+    /// <summary>
+    /// What a drawn paragraph edge takes from the flow, its <c>w:space</c> aside: its
+    /// <see cref="Extent"/>, and that again when the edge carries <c>w:shadow</c>. _probe_shadowslope
+    /// (2026-12-16, ten boxes a page against unshadowed ones, 1.5pt and 6pt single rules): a box with
+    /// the flag on all four edges stood 3.003 and 12.011pt taller, one with it on the top edge alone
+    /// or the bottom alone 1.503 and 6.005. The top edge's share opens above the rule, though only the
+    /// right and bottom draw a band; the bottom's is the band. The left and right flags, and
+    /// <c>w:frame</c>, move nothing.
+    /// </summary>
+    internal static double ParagraphEdgeReserve(BorderEdge edge)
+    {
+        if (!Draws(edge))
+        {
+            return 0;
+        }
+
+        var extent = Extent(edge.Style, edge.WidthPoints);
+        return edge.Shadow ? 2 * extent : extent;
     }
 
     /// <summary>
