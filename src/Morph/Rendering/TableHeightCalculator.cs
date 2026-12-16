@@ -444,7 +444,7 @@ static class TableHeightCalculator
                 continue;
             }
 
-            if (element is TableElement {Properties.IsFloating: false} or WordArtElement)
+            if (element is TableElement {Properties.IsFloating: false} or WordArtElement or HorizontalRuleElement)
             {
                 blocks[^1].Add(element);
                 sawNonParagraph = true;
@@ -505,6 +505,13 @@ static class TableHeightCalculator
                         height += Math.Max(0f, (float) wordArt.SpacingBeforePoints - carriedAfter) + (float) wordArt.HeightPoints + (float) wordArt.SpacingAfterPoints;
                         carriedAfter = (float) wordArt.SpacingAfterPoints;
                         blockAfter = carriedAfter;
+                        break;
+                    case HorizontalRuleElement:
+                        // An HTML <hr>: the 6pt slot the Fragmenter's cell arm stands it in, under the
+                        // after already charged, leaving none.
+                        height += 6;
+                        carriedAfter = 0;
+                        blockAfter = 0;
                         break;
                 }
             }

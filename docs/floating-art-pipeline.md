@@ -48,8 +48,8 @@ overflows must follow its content to the next page), and the empty-anchor-paragr
 ANY `FloatingShapeElement`, not only behind-text ones — otherwise routing a front shape through
 the group branch swallowed its anchor paragraph's line and shifted the whole flow.
 
-Cell-anchored floats additionally detach into `TableCell.Floats` and render from the shared
-table renderer (see "Cell-attached floats").
+Cell-anchored floats additionally detach into `TableCell.Floats` and are placed when the layout
+builds the cell's row (see "Cell-attached floats").
 
 ## Authority: which sweep owns a group's children
 
@@ -394,13 +394,26 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
 ## Cell-attached floats
 
 `TableCell.Floats` carries a cell's anchored drawings (z-sorted at parse) plus
-`FloatAnchorParagraphOrdinals`. The shared `PageRendererBase.RenderTableCell` draws them when
-the cell rectangle is known: behind-text ones after the cell background/borders and under the
-content, the rest after the content. `RenderCellFloats` re-bases layoutInCell anchors to
-absolute page coordinates at the cell's outer box via full-member `WithAbsolutePosition` copies;
-`layoutInCell="0"` anchors keep their real page resolution.
+`FloatAnchorParagraphOrdinals`; an anchored chart stays in the cell's content, ahead of its
+paragraph. The layout places them when it builds the row: behind-text ones go to
+`PlacedCell.Floats`, painted under the content and outside its clip, the rest join the content
+after the text.
 
-Vertical resolution and clamping, each rule evidence-backed:
+- **Pictures, text boxes, floating WordArt and charts** — `Fragmenter.ResolveCellFloats`
+  (2026-12-17; until then the engine drew none of them). Word-probed on `_probe_cellfloat` in
+  compatibility mode 15: every anchor resolves against the cell, `layoutInCell="0"` alike. Across,
+  page counts from the cell's box, margin, column and character from its text inside the padding;
+  down, page and margin from its text top inside the top border and padding, paragraph and line
+  from the anchor paragraph's top before its spacing (`LayoutCellFragment` records each one's). The
+  numbers are in `word-features.md`, Floating Images.
+- **Floating shapes** — `Fragmenter.ResolveCellFloatShapes`, older and unprobed: the offsets from
+  the cell's top-left corner, whatever the anchor. Moving them to the resolver above changes six
+  corpus documents (brochures/04 and 06, business/04 and 05, labels/14, menus/06) and wants its own
+  measurement against their references.
+
+The deleted renderers (`PageRendererBase.RenderTableCell`, `RenderCellFloats`) re-based anchors to
+the cell's outer box and kept `layoutInCell="0"` ones at their page resolution, which the probe
+contradicts. Their vertical rules, each evidence-backed at the time:
 
 - Paragraph-relative anchors resolve against their ANCHOR PARAGRAPH's measured top inside the
   cell (`CellFloatY` walks `Measurer` heights), not the cell top.
@@ -412,7 +425,7 @@ Vertical resolution and clamping, each rule evidence-backed:
   and sheet-spanning groups anchored in the first cell keep their children in place — an early
   both-edge clamp crushed labels/14's whole sheet into cell (0,0)). The clamp is what lands
   brochures/07's balloons (anchored −260.6pt above an empty cell's paragraph) at the cell's top
-  edge, exactly where Word draws them.
+  edge, exactly where Word draws them. `ResolveCellFloats` keeps this clamp.
 
 ## Decision log — attempted, measured, reverted
 

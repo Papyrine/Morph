@@ -2806,14 +2806,19 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // rules and slices become placed shapes and its labels laid-out paragraphs (ChartComposer).
         void PlaceChart(FloatingChartElement chart, float chartX, float chartY)
         {
+            foreach (var item in ChartItems(chart, chartX, chartY))
+            {
+                AddBodyFloat(item, false, IsAbsoluteY(chart.VerticalAnchor));
+            }
+        }
+
+        IEnumerable<PlacedItem> ChartItems(FloatingChartElement chart, float chartX, float chartY)
+        {
             var composer = new ChartComposer(measurer, (content, x, boxY, width, height, alignment) => LayoutCellContent(new()
             {
                 Content = content
             }, x, boxY, width, height, alignment));
-            foreach (var item in composer.Compose(chart.Chart, chartX, chartY, (float) chart.WidthPoints, (float) chart.HeightPoints, chart.Scale))
-            {
-                AddBodyFloat(item, false, IsAbsoluteY(chart.VerticalAnchor));
-            }
+            return composer.Compose(chart.Chart, chartX, chartY, (float) chart.WidthPoints, (float) chart.HeightPoints, chart.Scale);
         }
 
         // Absolute X of a body float: a page-anchored offset is from the page's left, a margin-anchored one
@@ -4841,6 +4846,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 var (insetLeft, insetRight) = SideInsets(padding, borders);
                 var budget = Math.Max(0f, available - (float) padding.Vertical - horizontalEdges);
+                var paragraphTops = isFirstFragment ? new List<float>() : null;
                 var (content, continuation, height) = LayoutCellFragment(
                     cell,
                     cellX + insetLeft,
@@ -4851,19 +4857,25 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     start.Value,
                     budget,
                     row,
-                    cellX + cellWidth);
+                    cellX + cellWidth,
+                    paragraphTops);
 
                 continuations[cellIndex] = continuation;
                 anyContinues |= continuation != null;
                 usedHeight = Math.Max(usedHeight, height + (float) padding.Vertical);
 
                 // Cell-anchored behind-text art belongs to the row's first fragment; repeating it on every
-                // continuation would stamp it down the document.
-                var floatShapes = isFirstFragment ? ResolveCellFloatShapes(cell, cellX, rowY) : [];
-                if (isFirstFragment &&
-                    ResolveCellFloatShapes(cell, cellX, rowY, behindText: false) is {Count: > 0} frontShapes)
+                // continuation would stamp it down the document. One anchored to a paragraph the fragment
+                // did not reach stands from the row's top.
+                List<PlacedItem> floatShapes = [];
+                if (paragraphTops != null)
                 {
-                    content = [.. content, .. frontShapes];
+                    floatShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY), .. ResolveCellFloats(cell, cellX, rowY, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
+                    List<PlacedItem> frontShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY, behindText: false), .. ResolveCellFloats(cell, cellX, rowY, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
+                    if (frontShapes.Count > 0)
+                    {
+                        content = [.. content, .. frontShapes];
+                    }
                 }
 
                 cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, content, cell.Properties.ClipOverflow, (float) cell.Properties.ClipSpillLeftPoints, (float) cell.Properties.ClipSpillRightPoints, bottomEdge, cell.Properties.Diagonals, floatShapes));
@@ -5113,8 +5125,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     : TableLayout.GetEffectivePadding(cell.Properties, table.Properties, row);
                 var borders = TableLayout.ResolveCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
                 var (insetLeft, insetRight) = SideInsets(padding, borders);
+                var paragraphTops = new List<float>();
                 var content = cell.Properties.TextDirection == CellTextDirection.LeftToRight
-                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row, boxX + boxWidth)
+                    ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row, boxX + boxWidth, paragraphTops)
                     : LayoutRotatedCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge);
 
                 content = CutPicturesAtCellEdge(content, boxX + boxWidth);
@@ -5122,8 +5135,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // Behind-text floats (a label template's coloured cell background and freeform blobs) paint
                 // before the cell's paragraphs, and outside any clip (PlacedCell.Floats); in-front ones
                 // join the content after the paragraphs, so they paint over the text.
-                var floatShapes = ResolveCellFloatShapes(cell, cellX, rowY);
-                if (ResolveCellFloatShapes(cell, cellX, rowY, behindText: false) is {Count: > 0} frontShapes)
+                List<PlacedItem> floatShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY), .. ResolveCellFloats(cell, boxX, boxY, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
+                List<PlacedItem> frontShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY, behindText: false), .. ResolveCellFloats(cell, boxX, boxY, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
+                if (frontShapes.Count > 0)
                 {
                     content = [.. content, .. frontShapes];
                 }
@@ -5399,6 +5413,102 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return shapes;
         }
 
+        // A cell's pictures, text boxes and floating WordArt (TableCell.Floats) and its charts (which the
+        // parser leaves in the cell's content), placed where Word puts a drawing anchored in a cell. Word-
+        // probed (_probe_cellfloat, Word 16, compatibility mode 15, 2026-12-17: a table indented 72pt,
+        // its second cell's box at 288.3 with 36pt left padding, 36pt pictures anchored to its second
+        // paragraph): every anchor resolves against the cell, layoutInCell="0" alike —
+        //   horizontally, from the page   → the cell's box left (page 18 drew at 306.5);
+        //                 anything else → the cell's text left, inside its padding (margin, column and
+        //                                 character 18 all drew at 342.3);
+        //   vertically,   page or margin → the cell's text top, inside its top border and padding (89.5;
+        //                                  page 500 drew at 589.5, margin 300 at 389.5; a 6pt top border
+        //                                  moved both 5.5pt down, as it moved the text, and 24pt top
+        //                                  padding 24pt more, _probe_cellfloat2/3);
+        //                 paragraph or line → the anchor paragraph's top before its spacing (106.4, the
+        //                                     foot of the line above a 48pt-before paragraph; 12 drew at
+        //                                     118.4 for both).
+        // One anchored to a paragraph and not turned goes no higher than the cell's top edge, the rule the
+        // deleted renderers learned from brochures/07, whose balloons are anchored 260.6pt above an empty
+        // cell's paragraph and which Word draws at the cell's top (floating-art-pipeline.md, "Cell-attached
+        // floats"). Page and margin offsets are not held, nor any edge but that one.
+        // A percentage offset is taken of the cell's box, which is unprobed. Behind-text ones paint with the
+        // cell's floats, outside its clip; in-front ones join its content, and are cut at its sides as
+        // in-front shapes are, where Word lets them overhang.
+        List<PlacedItem> ResolveCellFloats(TableCell cell, float boxLeft, float boxTop, float boxWidth, float boxHeight, float textLeft, float textTop, IReadOnlyList<float> paragraphTops, bool behindText)
+        {
+            var items = new List<PlacedItem>();
+
+            (float X, float Y) Position(HorizontalAnchor horizontal, double horizontalOffset, double? horizontalPercent, VerticalAnchor vertical, double verticalOffset, double? verticalPercent, int ordinal, double rotation)
+            {
+                var x = horizontal == HorizontalAnchor.Page ? boxLeft : textLeft;
+                x += horizontalPercent is { } across ? (float) (across * boxWidth) : (float) horizontalOffset;
+                if (vertical is VerticalAnchor.Page or VerticalAnchor.Margin)
+                {
+                    var fromText = textTop + (verticalPercent is { } fraction ? (float) (fraction * boxHeight) : (float) verticalOffset);
+                    return (x, fromText);
+                }
+
+                var y = ordinal < paragraphTops.Count ? paragraphTops[ordinal] : textTop;
+                y += verticalPercent is { } down ? (float) (down * boxHeight) : (float) verticalOffset;
+                if (rotation == 0)
+                {
+                    y = Math.Max(y, boxTop);
+                }
+
+                return (x, y);
+            }
+
+            for (var index = 0; index < cell.Floats.Count; index++)
+            {
+                var ordinal = index < cell.FloatAnchorParagraphOrdinals.Count ? cell.FloatAnchorParagraphOrdinals[index] : 0;
+                switch (cell.Floats[index])
+                {
+                    case FloatingImageElement image when image.BehindText == behindText && IsDrawable(image):
+                    {
+                        var (x, y) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, ordinal, image.RotationDegrees);
+                        items.AddRange(PlaceImageItems(image, x, y));
+                        break;
+                    }
+
+                    case FloatingTextBoxElement textBox when textBox.BehindText == behindText:
+                    {
+                        var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal, textBox.RotationDegrees);
+                        items.AddRange(TextBoxItems(textBox, x, y));
+                        break;
+                    }
+
+                    case FloatingWordArtElement wordArt when wordArt.BehindText == behindText:
+                    {
+                        var (x, y) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, ordinal, 0);
+                        items.AddRange(FloatingWordArtItems(wordArt, x, y));
+                        break;
+                    }
+                }
+            }
+
+            // A chart stays in the cell's content, ahead of the paragraph it is anchored to, and is drawn
+            // in front of the text.
+            if (!behindText)
+            {
+                var paragraphs = 0;
+                foreach (var element in cell.Content)
+                {
+                    if (element is ParagraphElement)
+                    {
+                        paragraphs++;
+                    }
+                    else if (element is FloatingChartElement chart)
+                    {
+                        var (x, y) = Position(chart.HorizontalAnchor, chart.HorizontalPositionPoints, null, chart.VerticalAnchor, chart.VerticalPositionPoints, null, paragraphs, 0);
+                        items.AddRange(ChartItems(chart, x, y));
+                    }
+                }
+            }
+
+            return items;
+        }
+
         // Lays out a nested table (a table inside a cell) at a fixed position with no page breaks: its
         // columns fit the cell width, its row heights come from the shared calculator (which already
         // measures nested tables when sizing the outer cell), and each row is built at the running Y.
@@ -5512,8 +5622,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return [new PlacedRotatedGroup(unrotatedLeft, unrotatedTop, contentHeight, contentWidth, items, rotation)];
         }
 
-        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null, float? cellRight = null) =>
-            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row, cellRight).Items;
+        IReadOnlyList<PlacedItem> LayoutCellContent(TableCell cell, float contentLeft, float contentTop, float contentWidth, float availableHeight, CellVerticalAlignment verticalAlignment, TableRow? row = null, float? cellRight = null, List<float>? paragraphTops = null) =>
+            LayoutCellFragment(cell, contentLeft, contentTop, contentWidth, availableHeight, verticalAlignment, default, budget: null, row, cellRight, paragraphTops).Items;
 
         /// <summary>
         /// Lays a cell's content out from <paramref name="start"/>, stopping once <paramref name="budget"/>
@@ -5521,6 +5631,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         /// the return carries the point the content reached, so
         /// the caller can continue the cell on the next page; <c>null</c> means the cell finished.
         /// At least one line is always placed, so a budget too small to hold anything still advances.
+        /// <paramref name="paragraphTops"/>, when given to a fragment from the cell's start, is filled with
+        /// the top of each <see cref="ParagraphElement"/> of the cell's content before its spacing, in
+        /// order — what a drawing anchored to it is measured from (<see cref="ResolveCellFloats"/>).
         /// </summary>
         (IReadOnlyList<PlacedItem> Items, CellSplitPoint? Continuation, float Height) LayoutCellFragment(
             TableCell cell,
@@ -5532,7 +5645,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             CellSplitPoint start,
             float? budget,
             TableRow? row = null,
-            float? cellRight = null)
+            float? cellRight = null,
+            List<float>? paragraphTops = null)
         {
             var lines = new List<PlacedItem>();
             var cellY = contentTop;
@@ -5622,6 +5736,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     continuation = new(elementIndex, resumeLine);
                     break;
+                }
+
+                // Where a paragraph begins, before its spacing: the foot of what came before it, as a
+                // drawing anchored to it in the page flow is measured (_probe_anchor_ref) and in a cell
+                // too (_probe_cellfloat: 12pt from a 48pt-before paragraph stands 12pt under the line
+                // above it). The parser counts paragraphs alone, as here.
+                if (element is ParagraphElement)
+                {
+                    paragraphTops?.Add(cellY);
                 }
 
                 // A floating table in a cell stands at its offset from where it is anchored and takes no
@@ -5720,6 +5843,37 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     lastCellAfter = (float) cellWordArt.SpacingAfterPoints;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
+                    continue;
+                }
+
+                // An HTML <hr> in a cell is the page flow's: a 0.75pt gray line at the middle of a 6pt slot
+                // across the content. It stands under the space after the paragraph before it, as a nested
+                // table does, which TableHeightCalculator charges the same way.
+                if (element is HorizontalRuleElement)
+                {
+                    FlushCellBorderRun();
+                    cellY += first ? 0 : lastCellAfter;
+                    first = false;
+                    lines.Add(
+                        new PlacedBorder(
+                            contentLeft,
+                            cellY + 3,
+                            contentWidth,
+                            0,
+                            new()
+                            {
+                                Top = new()
+                                {
+                                    IsVisible = true,
+                                    WidthPoints = 0.75,
+                                    ColorHex = "A0A0A0"
+                                }
+                            }));
+                    cellY += 6;
+                    lastCellAfter = 0;
+                    lastCellContextual = false;
+                    lastCellIsParagraph = false;
+                    lastCellStyleId = null;
                     continue;
                 }
 
@@ -6026,6 +6180,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
                 {
                     lines[lineIndex] = ShiftDown(lines[lineIndex], offset);
+                }
+
+                if (paragraphTops != null)
+                {
+                    for (var index = 0; index < paragraphTops.Count; index++)
+                    {
+                        paragraphTops[index] += offset;
+                    }
                 }
             }
 
@@ -6673,14 +6835,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 else if (element is FloatingWordArtElement wordArt)
                 {
                     var (boxX, boxY) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, wordArt.VerticalStrip, anchor);
-                    if (wordArt.Transform != WordArtTransform.None)
-                    {
-                        items.Add(new PlacedWordArt(boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints, wordArt));
-                    }
-                    else
-                    {
-                        items.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints));
-                    }
+                    items.AddRange(FloatingWordArtItems(wordArt, boxX, boxY));
                 }
                 // A band text box places its chrome and content as PlaceTextBox does a body one.
                 else if (element is FloatingTextBoxElement textBox)
@@ -6707,38 +6862,59 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     var (boxX, boxY) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, strip, anchor);
-                    var boxWidth = (float) textBox.WidthPoints;
-                    var boxHeight = (float) textBox.HeightPoints;
-                    if (textBox.BackgroundColorHex != null || textBox.LineColorHex != null)
-                    {
-                        var boxShape = new FloatingShapeElement
-                        {
-                            WidthPoints = textBox.WidthPoints,
-                            HeightPoints = textBox.HeightPoints,
-                            FillColorHex = textBox.BackgroundColorHex,
-                            FillAlpha = textBox.BackgroundAlpha,
-                            LineColorHex = textBox.LineColorHex,
-                            LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
-                            LineAlpha = textBox.LineAlpha,
-                            Subpaths = textBox.Subpaths,
-                            RotationDegrees = textBox.RotationDegrees
-                        };
-                        items.Add(new PlacedShape(boxX, boxY, boxWidth, boxHeight, boxShape));
-                    }
-
-                    var content = LayoutTextBoxContent(textBox, boxX, boxY);
-                    if (textBox.RotationDegrees != 0)
-                    {
-                        items.Add(new PlacedRotatedGroup(boxX, boxY, boxWidth, boxHeight, content, textBox.RotationDegrees));
-                    }
-                    else
-                    {
-                        items.AddRange(content);
-                    }
+                    items.AddRange(TextBoxItems(textBox, boxX, boxY));
                 }
             }
 
             return items;
+        }
+
+        // A text box standing on its own at (boxX, boxY) — its chrome as a shape, then its content,
+        // turned with the box — for the places that position one themselves: a band, a table cell.
+        List<PlacedItem> TextBoxItems(FloatingTextBoxElement textBox, float boxX, float boxY)
+        {
+            var items = new List<PlacedItem>();
+            var boxWidth = (float) textBox.WidthPoints;
+            var boxHeight = (float) textBox.HeightPoints;
+            if (textBox.BackgroundColorHex != null || textBox.LineColorHex != null)
+            {
+                var boxShape = new FloatingShapeElement
+                {
+                    WidthPoints = textBox.WidthPoints,
+                    HeightPoints = textBox.HeightPoints,
+                    FillColorHex = textBox.BackgroundColorHex,
+                    FillAlpha = textBox.BackgroundAlpha,
+                    LineColorHex = textBox.LineColorHex,
+                    LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
+                    LineAlpha = textBox.LineAlpha,
+                    Subpaths = textBox.Subpaths,
+                    RotationDegrees = textBox.RotationDegrees
+                };
+                items.Add(new PlacedShape(boxX, boxY, boxWidth, boxHeight, boxShape));
+            }
+
+            var content = LayoutTextBoxContent(textBox, boxX, boxY);
+            if (textBox.RotationDegrees != 0)
+            {
+                items.Add(new PlacedRotatedGroup(boxX, boxY, boxWidth, boxHeight, content, textBox.RotationDegrees));
+            }
+            else
+            {
+                items.AddRange(content);
+            }
+
+            return items;
+        }
+
+        // Floating WordArt standing on its own at (boxX, boxY), as PlaceFloatingWordArt places a body one.
+        IEnumerable<PlacedItem> FloatingWordArtItems(FloatingWordArtElement wordArt, float boxX, float boxY)
+        {
+            if (wordArt.Transform != WordArtTransform.None)
+            {
+                return [new PlacedWordArt(boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints, wordArt)];
+            }
+
+            return LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints);
         }
 
         // Table X within the current column, by w:jc alignment: centred and right collapse the indent into
