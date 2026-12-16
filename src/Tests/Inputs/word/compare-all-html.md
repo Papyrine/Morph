@@ -1,4 +1,4 @@
-# All HTML export scenarios (333)
+# All HTML export scenarios (334)
 
 The Word reference render (left) beside the HTML exporter's output, rendered to PNG via the headless-browser screenshot pipeline.
 
@@ -83,6 +83,7 @@ The Word reference render (left) beside the HTML exporter's output, rendered to 
 - [complex_document](#complex_document)
 - [complex_spacing](#complex_spacing)
 - [complex_tables](#complex_tables)
+- [content_controls_form](#content_controls_form)
 - [content_control_inline](#content_control_inline)
 - [cover-letters/01](#cover-letters01)
 - [cover-letters/02](#cover-letters02)
@@ -808,6 +809,12 @@ The Word reference render (left) beside the HTML exporter's output, rendered to 
 | Expected (Word) | Morph HTML |
 | --- | --- |
 | <img src="complex_tables/expected_0001.png" width="500"><br><img src="complex_tables/expected_0002.png" width="500"> | <img src="complex_tables/html_result.verified.png" width="500"> |
+
+## content_controls_form
+
+| Expected (Word) | Morph HTML |
+| --- | --- |
+| <img src="content_controls_form/expected_0001.png" width="500"><br><img src="content_controls_form/expected_0002.png" width="500"> | <img src="content_controls_form/html_result.verified.png" width="500"> |
 
 ## content_control_inline
 

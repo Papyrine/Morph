@@ -1,4 +1,4 @@
-# All PDF export scenarios (333)
+# All PDF export scenarios (334)
 
 The Word reference render (left) beside each Morph PDF page rendered by PDFium (Verify.PDFium).
 
@@ -83,6 +83,7 @@ The Word reference render (left) beside each Morph PDF page rendered by PDFium (
 - [complex_document](#complex_document)
 - [complex_spacing](#complex_spacing)
 - [complex_tables](#complex_tables)
+- [content_controls_form](#content_controls_form)
 - [content_control_inline](#content_control_inline)
 - [cover-letters/01](#cover-letters01)
 - [cover-letters/02](#cover-letters02)
@@ -1299,6 +1300,18 @@ PDF: [Morph PDF](complex_spacing/pdf_result.verified.pdf)
 | <img src="complex_tables/expected_0002.png" width="500"> | <img src="complex_tables/pdf_result%23page_0002.verified.png" width="500"> |
 
 PDF: [Morph PDF](complex_tables/pdf_result.verified.pdf)
+
+
+## content_controls_form
+
+| Expected (Word) | Morph PDF |
+| --- | --- |
+| **Page 1**&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | **Page 1. ErrorMetric: 0.0889 · SSIM: 0.8484** |
+| <img src="content_controls_form/expected_0001.png" width="500"> | <img src="content_controls_form/pdf_result%23page_0001.verified.png" width="500"> |
+| **Page 2**&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | **Page 2. ErrorMetric: 0.1318 · SSIM: 0.8081** |
+| <img src="content_controls_form/expected_0002.png" width="500"> | <img src="content_controls_form/pdf_result%23page_0002.verified.png" width="500"> |
+
+PDF: [Morph PDF](content_controls_form/pdf_result.verified.pdf)
 
 
 ## content_control_inline
