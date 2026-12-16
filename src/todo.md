@@ -47,10 +47,6 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p4 | The framed photos (7pt `a:ln` inside 10.5pt effect edges) stand about 3pt up and left of Word's
 
-### table_layout_tall_row
-
-- MINOR | all | p2 | "veniam," fits on Morph's line where Word wraps it, by a pixel: the cell's width comes from autofitting a table of jagged rows (four cells over two) with no grid declared
-
 ### chart-bar-of-pie
 
 - MINOR | all | p1 | The pie and the secondary bar are drawn larger and further right than PowerPoint's: the bar-of-pie plot's automatic layout. Needs PowerPoint probes
