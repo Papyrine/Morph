@@ -2551,6 +2551,7 @@ sealed partial class DocumentParser
         // is more reliable across SDK versions.
         var dropCap = DropCapPosition.None;
         var dropCapLines = 0;
+        var dropCapSpace = 0.0;
         var frame = styleDefaults?.Frame;
         if (framePr != null)
         {
@@ -2578,6 +2579,13 @@ sealed partial class DocumentParser
             if (int.TryParse(attributes.AttributeValue("lines"), out var parsedLines))
             {
                 dropCapLines = parsedLines;
+            }
+
+            if (dropCap != DropCapPosition.None &&
+                int.TryParse(attributes.AttributeValue("hSpace"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hSpace) &&
+                hSpace > 0)
+            {
+                dropCapSpace = hSpace / 20.0;
             }
 
             // Frame positioning. When the paragraph's style carries a frame, its positioning is
@@ -2638,6 +2646,7 @@ sealed partial class DocumentParser
             DefaultTabStopPoints = defaultTabStopPoints,
             DropCap = dropCap,
             DropCapLines = dropCapLines,
+            DropCapSpacePoints = dropCapSpace,
             Frame = frame,
             IsRightToLeft = paraRtl,
             MirrorIndents = mirrorIndents,

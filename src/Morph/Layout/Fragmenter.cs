@@ -680,6 +680,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // never carries its exclusion across a break. A wrapNone or behind-text float registers nothing —
         // overlap is its design.
         readonly List<FloatExclusion> floatExclusions = [];
+
+        // A drop cap's paragraph, held back until the paragraph it drops into is placed (HoldsDropCap):
+        // it is drawn beside that paragraph's first lines rather than above them.
+        ParagraphElement? pendingDropCap;
         int currentColumn;
 
         float y;
@@ -1800,6 +1804,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         PlaceSectionMark(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index));
                         break;
 
+                    case ParagraphElement paragraph when HoldsDropCap(elements, index, paragraph):
+                        pendingDropCap = paragraph;
+                        break;
+
                     case ParagraphElement paragraph:
                         PlaceParagraph(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index));
                         break;
@@ -2359,6 +2367,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     Y = item.Y + dy
                 }
             };
+
+        // A drop cap (w:framePr/@w:dropCap) is a paragraph of its own, the capital, framed, that the
+        // paragraph after it wraps round. It is held for that paragraph, which draws it (PlaceParagraph).
+        // One with no paragraph after it to drop into is placed as the paragraph it is.
+        static bool HoldsDropCap(IReadOnlyList<DocumentElement> elements, int index, ParagraphElement paragraph) =>
+            paragraph.Properties.DropCap != DropCapPosition.None &&
+            index + 1 < elements.Count &&
+            elements[index + 1] is ParagraphElement {Properties.DropCap: DropCapPosition.None};
 
         // The empty paragraph that carries a next-page (or even/odd-page) section break: the parser emits it
         // directly ahead of the break.
@@ -3738,6 +3754,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         void PlaceParagraph(ParagraphElement paragraph, float keepAfter = 0, float closingReserve = 0)
         {
             var properties = paragraph.Properties;
+            var dropCap = pendingDropCap;
+            pendingDropCap = null;
 
             // A paragraph that does not continue the open border run closes it here — before any of this
             // paragraph's own items are appended, so the box cannot paint over the content that follows it.
@@ -3842,7 +3860,31 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             var wrapWidth = bandConstrained ? bandWidth : columnWidth;
-            var paragraphLines = measurer.LayoutLineContents(paragraph, wrapWidth);
+            // A drop cap stands at the left of this paragraph's first lines, which are set its width and its
+            // distance from the text narrower (DropCapCut); one hung in the margin stands left of the text
+            // and narrows nothing. Its lines are its own paragraph's, measured as they are.
+            IReadOnlyList<LaidOutLine>? capLines = null;
+            var capWidth = 0f;
+            var capSpace = 0f;
+            var cut = default(DropCapCut);
+            if (dropCap != null)
+            {
+                capLines = measurer.LayoutLineContents(dropCap, wrapWidth);
+                foreach (var capLine in capLines)
+                {
+                    capWidth = Math.Max(capWidth, capLine.Width);
+                }
+
+                capSpace = (float) dropCap.Properties.DropCapSpacePoints;
+                if (dropCap.Properties.DropCap == DropCapPosition.Drop)
+                {
+                    cut = new(Math.Max(1, dropCap.Properties.DropCapLines), capWidth + capSpace);
+                }
+            }
+
+            var paragraphLines = measurer.LayoutLineContents(paragraph, wrapWidth, cut);
+            float? capBottom = null;
+            var capPage = 0;
 
             // Columns are equal width, so the width available for alignment is constant even as a line spills
             // to the next column; the left edge is read per line, after any advance.
@@ -4027,8 +4069,29 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     // keeps its band even then.
                     var indentLeft = (bandConstrained ? bandLeft : ColumnLeft) + (float) properties.LeftIndentPoints;
                     var firstLineShift = FirstLineIndentOffset(properties, placedIndex);
-                    var lineLeft = indentLeft + StartShift(properties, firstLineShift) + AlignmentOffset(PlacedAlignment(properties, placedIndex, paragraphLines.Count), availableWidth - firstLineShift, line.Width);
+                    var capInset = cut.Cuts(placedIndex) ? cut.Inset : 0f;
+                    var lineLeft = indentLeft + capInset + StartShift(properties, firstLineShift) + AlignmentOffset(PlacedAlignment(properties, placedIndex, paragraphLines.Count), availableWidth - firstLineShift - capInset, line.Width);
                     var baseline = y + line.Ascent;
+
+                    // The cap's top is the first line's (_probe_dropcap: its exact line and lowered
+                    // w:position then set its baseline on line N's, 117.70 against 117.70 and 277.40
+                    // against 278.00). Hung in the margin, its right edge is the text's left (12.62 to 72.08).
+                    if (placedIndex == 0 &&
+                        capLines != null)
+                    {
+                        var capLeft = dropCap!.Properties.DropCap == DropCapPosition.Margin ? indentLeft - capWidth - capSpace : indentLeft;
+                        var capTop = y;
+                        for (var capIndex = 0; capIndex < capLines.Count; capIndex++)
+                        {
+                            var capLine = capLines[capIndex];
+                            var capBaseline = capTop + capLine.Ascent;
+                            items.Add(new PlacedLine(capLeft, capTop, capLine.Width, capLine.Height, capBaseline, dropCap, capIndex, LineRuns(dropCap, capLine, capIndex, capLeft), MapImages(capLine, capLeft, capBaseline)));
+                            capTop += capLine.Height;
+                        }
+
+                        capBottom = capTop;
+                        capPage = bodies.Count;
+                    }
 
                     // Paragraph shading (w:shd) fills the paragraph's column box behind the text, regardless
                     // of the text's own width or alignment — a centred title's band still spans the full
@@ -4106,6 +4169,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     AdvanceColumnOrPage();
                     borderBroke = true;
                 }
+            }
+
+            // A paragraph shorter than its drop cap ends below the cap, so what follows starts clear of it.
+            // Word wraps the next paragraph round the frame too; that is not modelled.
+            if (capBottom is { } dropBottom &&
+                bodies.Count == capPage &&
+                y < dropBottom)
+            {
+                y = dropBottom;
             }
 
             // Fold this paragraph into the open border run, or open one. The box is NOT stroked here — its

@@ -313,6 +313,12 @@ sealed record ParagraphProperties
     public int DropCapLines { get; init; }
 
     /// <summary>
+    /// The drop cap's distance from the text, in points (w:framePr/w:hSpace, Word's Drop Cap dialog's
+    /// "Distance from text"). Only relevant when <see cref="DropCap"/> is not None.
+    /// </summary>
+    public double DropCapSpacePoints { get; init; }
+
+    /// <summary>
     /// Text-frame positioning (w:framePr with anchors/alignment/offset/size). Null when the
     /// paragraph is not framed, or when the frame is a drop-cap-only frame (see <see cref="DropCap"/>).
     /// Consecutive paragraphs whose frames are value-equal form one floating text frame.

@@ -573,8 +573,9 @@ Raises or lowers a run relative to the baseline without resizing. Distinct from 
 - **OOXML**: `w:position` (half-points; positive = up, negative = down)
 - **Spec**: [Position](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.position)
 - **Model**: `RunProperties.BaselineShiftPoints` (in points — half-points are converted at parse time)
-- **Render**: subtracted from `pixelY` after `vertAlign` adjustments in both backend `RenderFragment` paths
-- **Test**: `RunEffectsTests.Position_ParsesHalfPoints_AsPoints`, `Position_NegativeValue_LowersBaseline`
+- **Layout** (2026-12-17): `CanonicalParagraphMeasurer.Flatten` adds it to the run's `BaselineShift` beside `w:vertAlign`'s, which every painter subtracts from the baseline. The line takes on how far a raised run's top reaches above the rest and a lowered run's foot below (`PositionGrowth`, carried on the wrapped line) AFTER its spacing rule, unscaled — and an exact line not at all. Until then the engine drew no run's `w:position`: only the deleted production renderers had.
+- **Probe** (`_probe_position`, `_position2`, and `_position3` with nothing moved, made over COM and XPS-read, 2026-12-17, 12pt Calibri): a word raised 6, 12 or 24pt is drawn that far up and puts its line's baseline exactly that much further under the line above; lowered, the next line moves that much down. The same at 1.5 and double spacing and at least 18 and 40pt — not the multiple times the shift, and not swallowed by an at-least minimum the raised line still fits in (growing the box the rule scales put the line under a raised double one 1.9pt too far down). An exact 18pt line stays 18pt with the word 24pt off. Morph's lines move by the shift to the hundredth on every case.
+- **Test**: `RunEffectsTests.Position_ParsesHalfPoints_AsPoints`, `Position_NegativeValue_LowersBaseline`, `PositionLayoutTests`; corpus `menus/06`, `wedding/04`
 
 
 ### 1.3 Text Effects
@@ -1196,7 +1197,7 @@ Floating text frame (pre-DrawingML era) defined directly on a paragraph. Drop-ca
 - **Spec**: [FrameProperties](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.frameproperties)
 - **Model**: `ParagraphProperties.DropCap`/`DropCapLines` (drop-cap subset); `ParagraphProperties.Frame` (`ParagraphFrame`) and `PositionedFrameElement` (positioning subset)
 - **Parse**: `DocumentParser.ParseParagraphFrame` reads the anchors/alignment/offset/size; `FrameGrouper` (`Morph/Parsing/FrameGrouper.cs`) collects and merges framed paragraphs into lifted frames
-- **Render**: `PageRendererBase.RenderPositionedFrame` measures the content to auto-size, resolves position from anchor + alignment, and draws the inner paragraphs out of flow in all three backends; drop caps still reflow surrounding lines
+- **Render**: `PageRendererBase.RenderPositionedFrame` measures the content to auto-size, resolves position from anchor + alignment, and draws the inner paragraphs out of flow in all three backends; drop caps are laid out by the `Fragmenter` (see Drop Caps)
 - **Test**: `FrameGrouperTests`; `agendas-minutes/14` (framed paragraphs in a cell, left in it)
 
 
@@ -3047,11 +3048,12 @@ Diagram layouts (organization charts, process flows, hierarchies, etc.).
 Large decorative first letter spanning multiple lines at paragraph start.
 
 - **OOXML**: `w:framePr` with drop cap attributes (`w:dropCap`, `w:lines`, `w:wrap`)
-- **Model**: `DropCapPosition` enum (`None`, `Drop`, `Margin`); `ParagraphProperties.DropCap`, `ParagraphProperties.DropCapLines`
-- **Parse**: `ParseParagraphProperties` reads `w:framePr/@w:dropCap` and `@w:lines` — and honours them only when the framePr also anchors the frame (`w:wrap`/`w:hAnchor`/`w:vAnchor` present). Word ignores a bare `dropCap`+`lines`: `feature_capture/01` declares exactly that and Word's reference renders the paragraph as one normal-size line; Word's own authoring always writes the anchoring attributes beside `w:dropCap`.
-- **Render**: `DropCapsExpander` (`Morph/Rendering/DropCapsExpander.cs`) splits the first character into its own sub-run with `FontSizePoints × DropCapLines`, followed by a forced line break and the remainder of the paragraph — currently UNWIRED: the deleted production renderers called it, the engine does not, so a drop cap renders as a normal paragraph today.
-
-> **AI**: Word's drop cap also wraps the body text into the column to the right of the cap for the requested number of lines — the existing line-layout pipeline doesn't support arbitrary content cutouts, so wiring the expander back in would start the body beneath the cap on a new line instead. No corpus scenario carries a real (anchored) drop cap, which is why the unwiring went unnoticed.
+- **Model**: `DropCapPosition` enum (`None`, `Drop`, `Margin`); `ParagraphProperties.DropCap`, `ParagraphProperties.DropCapLines`, `ParagraphProperties.DropCapSpacePoints`
+- **Parse**: `ParseParagraphProperties` reads `w:framePr/@w:dropCap`, `@w:lines` and `@w:hSpace` (the dialog's "Distance from text") — and honours them only when the framePr also anchors the frame (`w:wrap`/`w:hAnchor`/`w:vAnchor` present). Word ignores a bare `dropCap`+`lines`: `feature_capture/01` declares exactly that and Word's reference renders the paragraph as one normal-size line; Word's own authoring always writes the anchoring attributes beside `w:dropCap`.
+- **Layout** (2026-12-17): Word writes a drop cap as a paragraph of its own — the capital at the size its lines need, on an exact line, lowered by `w:position` — before the paragraph it drops into. The `Fragmenter` holds that paragraph back (`HoldsDropCap`, `pendingDropCap`) and draws it when the next paragraph's first line is placed, its top on that line's top. A dropped cap stands at the text's left and the first `w:lines` lines are set narrower and start its advance plus `w:hSpace` in (`DropCapCut`, which `CanonicalParagraphMeasurer.BuildWrap` takes off `LineWrapWidth` and keys its wrap cache on); a cap in the margin ends at the text's left and narrows nothing. A paragraph shorter than its cap ends below it. The cap's `w:position` lowers it as any run's does (Baseline Shift); its exact line keeps its height.
+- **Probe** (`_probe_dropcap`, made by Word's Drop Cap command over COM and read off its XPS, 2026-12-17): a 3-line cap with no distance — 67.25pt "W" — starts lines 1-3 at 131.52pt against a 72.08 margin (59.44, its advance) and its baseline is line 3's (117.70 against 117.70); a 5-line cap with 18pt — 120.1pt — starts lines 1-5 at 197.00 (106.89 + 18) with its baseline 277.40 against line 5's 278.00; line N + 1 is back at the margin; a 3-line cap in the margin ends at 72.08. Morph's render of the probe on the host matches the wraps line for line and the caps' ink within 2px (Morph sets Aptos where Word drew Calibri).
+- **Not modelled**: Word wraps the paragraph AFTER the one the cap drops into round the frame too, where it is shorter than the cap; here that paragraph starts below the cap. Tabs on the cut lines are measured from the margin, not from beside the cap. The cap's own paragraph in a table cell, header or text box is laid out as a paragraph above the text as before. `DropCapsExpander` (`Morph/Rendering/DropCapsExpander.cs`) is the deleted renderers' approach and is unused.
+- **Test**: `DropCapLayoutTests`
 
 
 #### Embedded Objects (OLE) `DONE`

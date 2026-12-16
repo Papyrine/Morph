@@ -102,9 +102,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         for (var i = 0; i < wrapped.Count; i++)
         {
             var grid = OnGrid(props, wrapped[i].Pitch);
+            var (raised, lowered) = PositionGrown(wrapped[i], props);
             var height = (grid?.Height ?? (float) CanonicalTextMeasurer.LineHeightPoints(
                              wrapped[i].Pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints))
-                         + RunBorderGrowth(wrapped[i]);
+                         + RunBorderGrowth(wrapped[i])
+                         + raised
+                         + lowered;
 
             // An inline image grows the line exactly as LayoutLineContents places it, or a cell's row
             // height omits its image. The image sits on the baseline, so the line keeps the text
@@ -119,7 +122,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             {
                 var ascent = (float) LineAscent(
                                  NaturalAscent(paragraph, wrapped[i], first: i == 0), props, wrapped[i].Pitch)
-                             + (grid?.AscentShift ?? 0);
+                             + (grid?.AscentShift ?? 0)
+                             + raised;
                 // A picture alone on its line has no pitch of its own in the wrap: its line is the
                 // mark line (MarkProperties: in a cell, the picture's own run) floored on the picture,
                 // with the leading a multiple adds under it — must match LayoutLineContents.
@@ -156,7 +160,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     /// baseline offset — the fragmenter's view for building <see cref="PlacedLine"/>s. Same wrap as
     /// <see cref="LayoutLines"/>, so heights and page counts are unchanged; this adds only the content.
     /// </summary>
-    public IReadOnlyList<LaidOutLine> LayoutLineContents(ParagraphElement paragraph, float maxWidth)
+    public IReadOnlyList<LaidOutLine> LayoutLineContents(ParagraphElement paragraph, float maxWidth, DropCapCut cut = default)
     {
         if (TakesNoLine(paragraph))
         {
@@ -164,7 +168,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         var props = paragraph.Properties;
-        var wrapped = Wrap(paragraph, maxWidth);
+        var wrapped = Wrap(paragraph, maxWidth, cut);
         var result = new LaidOutLine[wrapped.Count];
         for (var i = 0; i < wrapped.Count; i++)
         {
@@ -236,6 +240,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             textHeight += runBorderGrowth;
             textAscent += runBorderPad;
 
+            // A run w:position raises or lowers adds its reach above or below, after the spacing rule
+            // (PositionGrowth), as LayoutLines charged.
+            var (raised, lowered) = PositionGrown(wrapped[i], props);
+            textHeight += raised + lowered;
+            textAscent += raised;
+
             // An inline image sits with its bottom on the baseline: the ascent is the larger of the text's
             // and the tallest image, and the line keeps the text DESCENT under it (ImageLineHeight).
             var images = wrapped[i].Images;
@@ -265,7 +275,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var overhang = 0f;
             if (props.LineSpacingRule == LineSpacingRule.Auto)
             {
-                var leading = textHeight - runBorderGrowth - naturalPitch;
+                var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch;
                 overhang = Math.Clamp(leading, 0f, Math.Max(0f, lineHeight - ascent));
             }
 
@@ -854,7 +864,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // Width is the pen position the line reached, rounded once onto the pixel grid — where a painter
     // and an alignment place things. LinearWidth is the same total unrounded, which is the quantity Word
     // tests against the measure and sizes an autofit column from.
-    readonly record struct WrapLine(float Width, float LinearWidth, float Pitch, IReadOnlyList<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, IReadOnlyList<string>? FootnoteReferenceIds = null, IReadOnlyList<string>? EndnoteReferenceIds = null);
+    readonly record struct WrapLine(float Width, float LinearWidth, float Pitch, IReadOnlyList<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, IReadOnlyList<string>? FootnoteReferenceIds = null, IReadOnlyList<string>? EndnoteReferenceIds = null, float Raised = 0, float Lowered = 0);
 
     // The same (paragraph, width) is wrapped over and over (a cell's height then its placement, a header
     // or footer per page). The wrap is a pure function of the two: ParagraphElement is init-only and a
@@ -862,12 +872,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // reference identity is a sound key. Concurrent because the layout spec tests share one static
     // measurer across parallel tests; a racing duplicate build is simply discarded. Results are shared,
     // so nothing downstream may mutate a WrapLine's lists.
-    readonly ConcurrentDictionary<(ParagraphElement Paragraph, float MaxWidth), IReadOnlyList<WrapLine>> wrapCache = [];
+    readonly ConcurrentDictionary<(ParagraphElement Paragraph, float MaxWidth, DropCapCut Cut), IReadOnlyList<WrapLine>> wrapCache = [];
 
-    IReadOnlyList<WrapLine> Wrap(ParagraphElement paragraph, float maxWidth) =>
+    IReadOnlyList<WrapLine> Wrap(ParagraphElement paragraph, float maxWidth, DropCapCut cut = default) =>
         wrapCache.GetOrAdd(
-            (paragraph, maxWidth),
-            static (key, measurer) => measurer.RaiseForLabel(key.Paragraph, measurer.BuildWrap(key.Paragraph, key.MaxWidth, buildItems: true)),
+            (paragraph, maxWidth, cut),
+            static (key, measurer) => measurer.RaiseForLabel(key.Paragraph, measurer.BuildWrap(key.Paragraph, key.MaxWidth, buildItems: true, cut: key.Cut)),
             this);
 
     /// <summary>
@@ -892,7 +902,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         {
             if (kept.TryGetValue(key.Paragraph, out var now))
             {
-                wrapCache[(now, key.MaxWidth)] = lines;
+                wrapCache[(now, key.MaxWidth, key.Cut)] = lines;
                 carried++;
             }
         }
@@ -977,6 +987,72 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         return ascent;
+    }
+
+    // How far w:position raises or lowers a run, in points; nought the other way.
+    static float Raise(RunProperties properties) =>
+        (float) Math.Max(0, properties.BaselineShiftPoints);
+
+    static float Lower(RunProperties properties) =>
+        (float) Math.Max(0, -properties.BaselineShiftPoints);
+
+    /// <summary>
+    /// How far a line's runs that w:position moves reach past the rest: a raised run's top above the
+    /// tallest top where they stand, and a lowered run's foot below the deepest foot. The line takes both
+    /// on AFTER its spacing rule, unscaled, and an exact line neither (PositionGrown). Word-probed
+    /// (_probe_position, _position2 against _position3 with nothing moved, 2026-12-17, XPS-read, 12pt
+    /// Calibri): a word raised 6, 12 or 24pt put its line's baseline exactly that much further under the
+    /// line above, and lowered put the next line that much further down — at single, 1.5 and double
+    /// spacing and at least 18 and 40pt alike, where growing the box the rule scales put the line under a
+    /// raised double one 1.9pt too far down; an exact line kept its height, the word still drawn 24pt off.
+    /// </summary>
+    (float Raised, float Lowered) PositionGrowth(IReadOnlyList<WrapSegment> segments)
+    {
+        var moved = false;
+        foreach (var segment in segments)
+        {
+            if (!segment.Blank &&
+                segment.Properties.BaselineShiftPoints != 0)
+            {
+                moved = true;
+                break;
+            }
+        }
+
+        if (!moved)
+        {
+            return (0, 0);
+        }
+
+        float top = 0, raisedTop = 0, foot = 0, loweredFoot = 0;
+        foreach (var segment in segments)
+        {
+            if (segment.Blank ||
+                resolveFont(segment.Properties.FontFamily, segment.Properties.Bold, segment.Properties.Italic) is not { } metrics)
+            {
+                continue;
+            }
+
+            var ascent = AscentPoints(segment.Properties);
+            var below = RunPitch(metrics, segment.Properties) + ShadowReach(segment.Properties) - ascent;
+            top = Math.Max(top, ascent);
+            raisedTop = Math.Max(raisedTop, ascent + Raise(segment.Properties));
+            foot = Math.Max(foot, below);
+            loweredFoot = Math.Max(loweredFoot, below + Lower(segment.Properties));
+        }
+
+        return (raisedTop - top, loweredFoot - foot);
+    }
+
+    // What w:position adds to the line above and below its baseline: nothing on an exact line.
+    static (float Raised, float Lowered) PositionGrown(WrapLine line, ParagraphProperties props)
+    {
+        if (props.LineSpacingRule == LineSpacingRule.Exactly)
+        {
+            return (0, 0);
+        }
+
+        return (line.Raised, line.Lowered);
     }
 
     // Spaces and tabs set no line's height or baseline: Word sizes a line on what it shows. XPS-read on
@@ -1118,7 +1194,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
     // buildItems false skips BuildLineItems and leaves every line's segments and images empty. A line's
     // WIDTH is the pen pixels quantized in CommitLine, so the widths a caller reads are identical either way.
-    IReadOnlyList<WrapLine> BuildWrap(ParagraphElement paragraph, float maxWidth, bool buildItems, bool splitOverlong = true)
+    IReadOnlyList<WrapLine> BuildWrap(ParagraphElement paragraph, float maxWidth, bool buildItems, bool splitOverlong = true, DropCapCut cut = default)
     {
         var pieces = Flatten(paragraph);
         var wrapWidth = maxWidth - (float) paragraph.Properties.LeftIndentPoints - (float) paragraph.Properties.RightIndentPoints;
@@ -1135,19 +1211,21 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         // Not for the autofit minimum: Word sizes a column to its longest word whole, never to a piece of it.
         if (splitOverlong)
         {
-            pieces = SplitOverlong(pieces, Math.Min(wrapWidth, firstLineWidth));
+            pieces = SplitOverlong(pieces, Math.Min(wrapWidth, firstLineWidth) - (cut.Cuts(0) ? cut.Inset : 0));
         }
 
         var lines = new List<WrapLine>();
 
+        // The lines beside a drop cap are its inset narrower (DropCapCut); the Fragmenter moves them in.
         float LineWrapWidth()
         {
-            if (lines.Count == 0)
+            var width = lines.Count == 0 ? firstLineWidth : wrapWidth;
+            if (cut.Cuts(lines.Count))
             {
-                return firstLineWidth;
+                return width - cut.Inset;
             }
 
-            return wrapWidth;
+            return width;
         }
 
         // The pen at the end of these pieces set as the current line, as the measure is charged for it. A
@@ -1535,7 +1613,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 width += DrawAtWordPixels(segments, CanonicalTextMeasurer.PixelsToPoints(measurePixels - endPixels - lineFit));
             }
 
-            lines.Add(new(width, linearWidth, linePitch, segments, images, footnoteIds, endnoteIds));
+            var (raised, lowered) = PositionGrowth(segments);
+            lines.Add(new(width, linearWidth, linePitch, segments, images, footnoteIds, endnoteIds, raised, lowered));
         }
 
         // Automatic hyphenation (w:autoHyphenation, ParagraphProperties.AutoHyphenation): a word that
@@ -2311,9 +2390,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // pitch stays the run's declared size, since the reduced glyphs sit inside the full box.
             var size = VerticalRunPosition.RenderSizePoints(run.Properties);
             var pitch = RunPitch(metrics, run.Properties) + ShadowReach(run.Properties);
+            // w:position raises or lowers the run on top of that, at its full size (PositionGrowth says
+            // what it does to the line).
             var baselineShift = VerticalRunPosition.BaselineShiftPoints(
-                run.Properties,
-                (double) metrics.DescentUnits / metrics.UnitsPerEm * run.Properties.FontSizePoints);
+                                    run.Properties,
+                                    (double) metrics.DescentUnits / metrics.UnitsPerEm * run.Properties.FontSizePoints)
+                                + (float) run.Properties.BaselineShiftPoints;
 
             // A run border reserves its glyph inset on both sides of the run (BorderStroke.RunBorderGlyphInset):
             // where Word DRAWS the run's first glyph and the run after it. What it costs the LINE is the
