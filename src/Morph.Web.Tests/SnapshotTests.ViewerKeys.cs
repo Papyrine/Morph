@@ -115,7 +115,7 @@ public partial class SnapshotTests
         var paragraphs = Enumerable.Range(1, 80).Select(_ => P("", R($"Paragraph number {_:00} of the long document."))).ToArray();
         var page = await OpenEditAsync(Build(string.Concat(paragraphs)));
         var layer = await LayerTextAsync(page);
-        var last = System.Text.RegularExpressions.Regex.Matches(layer, @"Paragraph number (\d\d)")[^1].Groups[1].Value;
+        var last = Regex.Matches(layer, @"Paragraph number (\d\d)")[^1].Groups[1].Value;
         await ClickInAsync(page, $"Paragraph number {last}");
         await page.Keyboard.PressAsync("End");
 
@@ -168,7 +168,7 @@ public partial class SnapshotTests
     // The first drawing's horizontal and vertical offsets, in points.
     static (double Right, double Down) Offsets(string body)
     {
-        var found = System.Text.RegularExpressions.Regex.Matches(body, "<wp:posOffset>(-?\\d+)</wp:posOffset>");
+        var found = Regex.Matches(body, "<wp:posOffset>(-?\\d+)</wp:posOffset>");
         if (found.Count < 2)
         {
             return (double.NaN, double.NaN);
