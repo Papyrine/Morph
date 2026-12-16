@@ -25,25 +25,27 @@ static class TabStopResolver
     /// <param name="availableEndX">
     /// Optional right-edge X (absolute, in points) of the visible content area — the paragraph's
     /// cell or column content width, NOT reduced by the paragraph's right indent (Word honours
-    /// explicit stops inside the indent zone). A Right/Center/Decimal stop past this edge clamps
-    /// to it — Word right-aligns TOC page numbers at the cell edge when the TOC style's stop
-    /// exceeds the cell (business-plans/12/13, table_of_contents/03, verified against Word). Only
+    /// explicit stops inside the indent zone, <see cref="ReachesMargin"/>). A Right/Center/Decimal
+    /// stop past this edge clamps to the line's end, the right indent where there is one and this edge
+    /// where there is not — Word right-aligns TOC page numbers at the cell edge when the TOC style's
+    /// stop exceeds the cell (business-plans/12/13, table_of_contents/03, verified against Word). Only
     /// compatibility mode 15 clamps; the measurer passes null in older modes, where Word sets the
     /// text at the stop wherever it lies (<see cref="CompatibilitySettings.ClampsTabStops"/>).
     /// </param>
     /// <param name="indentEndX">
     /// Optional X (absolute, in points) of the paragraph's right indent: the content area's edge less
-    /// the right indent. Centre or decimal text that would run past it from a stop at or inside it is
-    /// pulled back to end there (<see cref="PullBackEnd"/>), except in mode 14, where a stop at it runs
-    /// over (<see cref="RunsOver"/>).
+    /// the right indent. Centre or decimal text that would run past it from a stop inside it is pulled
+    /// back to end there (<see cref="PullBackEnd"/>). In mode 14 a stop at or past it runs over
+    /// (<see cref="RunsOver"/>); in mode 15 one between it and the margin lets the line reach the margin.
     /// </param>
     /// <returns>
-    /// <c>destinationX</c> in points, the matched <see cref="TabStop"/> (null for default-tab
-    /// snap), and <c>runsOver</c>: whether the text after the tab is set as the stop says however far
-    /// it runs, so the line is not charged for it (<see cref="RunsOver"/>). If no valid destination is
-    /// found past the cursor, returns <c>(cursorX, null, false)</c> — the tab collapses.
+    /// The destination in points, the matched <see cref="TabStop"/> (null for default-tab snap), and
+    /// whether the text after the tab runs over, set as the stop says however far it runs so the line
+    /// is not charged for it (<see cref="RunsOver"/>), or reaches the margin (<see cref="ReachesMargin"/>).
+    /// If no valid destination is found past the cursor, the destination is the cursor and the stop
+    /// null — the tab collapses.
     /// </returns>
-    public static (double destinationX, TabStop? stop, bool runsOver) Resolve(
+    public static TabResolution Resolve(
         double cursorX,
         Func<double> measureFollowingWidth,
         IReadOnlyList<TabStop> tabStops,
@@ -68,7 +70,7 @@ static class TabStopResolver
             }
 
             var stopPosition = stop.PositionPoints;
-            var pullBackEnd = PullBackEnd(stopPosition, availableEndX, indentEndX);
+            var reachesMargin = ReachesMargin(stopPosition, availableEndX, indentEndX);
 
             // Word CLAMPS a Right/Center/Decimal stop past the paragraph's wrap width to the wrap
             // width itself: business-plans/12's TOC cell inherits TOC1's 539.5pt stop inside a
@@ -77,13 +79,18 @@ static class TabStopResolver
             // same way). table_of_contents/03 — dot leaders to the cell edge and no number — is
             // the same clamp: that fixture's entries have NO text after the tab at all, so the
             // leader filling to the clamped stop is everything Word shows, not a rule that drops
-            // the following text when it would start past the edge.
+            // the following text when it would start past the edge. Under a right indent the stop
+            // clamps to the indent, not the margin, and is then a stop there like any other
+            // (ClampedEnd), unless it is past the margin by no more than the tolerance that lets it
+            // reach the margin.
             if (availableEndX is { } endX &&
                 stopPosition > endX &&
                 stop.Alignment is TabAlignment.Right or TabAlignment.Center or TabAlignment.Decimal)
             {
-                stopPosition = endX;
+                stopPosition = reachesMargin ? endX : ClampedEnd(endX, indentEndX);
             }
+
+            var pullBackEnd = reachesMargin ? availableEndX : PullBackEnd(stopPosition, availableEndX, indentEndX);
 
             var destination = stop.Alignment switch
             {
@@ -96,12 +103,12 @@ static class TabStopResolver
                 _ => stopPosition
             };
 
-            // Compatibility mode 14 sets the text of a right, centre or decimal stop at or past the right
-            // indent as the stop says, wherever it runs, and never wraps the line for it: a right stop's
-            // text that does not fit before the stop starts at the pen instead (RunsOver).
-            if (RunsOver(stop, stopPosition, cursorX, availableEndX, indentEndX))
+            // Compatibility mode 14 sets the text of a stop at or past the right indent as the stop says,
+            // wherever it runs, and never wraps the line for it: a right stop's text that does not fit
+            // before the stop starts at the pen instead (RunsOver).
+            if (RunsOver(stopPosition, cursorX, availableEndX, indentEndX))
             {
-                return (Math.Max(destination, cursorX), stop, true);
+                return new(Math.Max(destination, cursorX), stop, true);
             }
 
             // Centre or decimal text that would run past the end it may reach is pulled back to end there,
@@ -119,9 +126,19 @@ static class TabStopResolver
                 continue;
             }
 
+            // A stop that lets the line reach the margin is never passed over: text that cannot end where
+            // the stop sets it starts at the pen instead, and the line wraps at the margin.
+            if (reachesMargin)
+            {
+                return new(Math.Max(destination, cursorX), stop, false)
+                {
+                    ReachesMargin = true
+                };
+            }
+
             if (destination > cursorX)
             {
-                return (destination, stop, false);
+                return new(destination, stop, false);
             }
         }
 
@@ -129,7 +146,7 @@ static class TabStopResolver
         // Defaults are only consulted past the last explicit stop (per OOXML).
         if (defaultTabStopPoints <= 0)
         {
-            return (cursorX, null, false);
+            return new(cursorX, null, false);
         }
 
         var lastExplicit = leftIndentPoints;
@@ -156,8 +173,60 @@ static class TabStopResolver
             destinationX += defaultTabStopPoints;
         }
 
-        return (destinationX, null, false);
+        return new(destinationX, null, false);
     }
+
+    /// <summary>
+    /// Whether the text after a tab to a stop at <paramref name="stopPosition"/> runs on as the stop sets it,
+    /// uncharged. Only compatibility mode 14 does this (the mode that does not clamp,
+    /// <paramref name="availableEndX"/> null), and only for a stop ahead of the pen and at or past the right
+    /// indent (the margin without one). Word-probed by rendering (Word 16, 2026-12-15 and 16, read off its
+    /// XPS): "NameName…" (eight, 256pt) then a tab and 300pt of "M", Arial 12 on a 468pt measure. A right
+    /// stop at 468 or 500pt, or at 432, 440 or 468pt under a 36pt right indent, set the text at the pen and
+    /// ran it past the margin on the one line, as it did six spaced words and, after "Name", twelve; a later
+    /// left or right stop was not used. A centre stop at 468pt centred the text on it (from 315pt) and a
+    /// decimal one stood its point on it, each past the margin, as they did at 432 and 500pt under the
+    /// indent. A left stop at the margin, or at 432, 440 or 480pt under the indent, set the text at the stop
+    /// and ran it past the margin too. A right stop at 467 or 460pt sent the tab to the next line, as a
+    /// left one at 440pt did, and as a right one at 420pt did under the indent.
+    /// </summary>
+    static bool RunsOver(double stopPosition, double cursorX, double? availableEndX, double? indentEndX) =>
+        availableEndX == null &&
+        indentEndX is { } indentEnd &&
+        stopPosition >= indentEnd - 0.01 &&
+        stopPosition > cursorX;
+
+    /// <summary>
+    /// Whether a stop at <paramref name="stopPosition"/> lets the line reach the margin: in compatibility
+    /// mode 15, a stop at or past a right indent and not past the margin. Text set at such a stop may run
+    /// into the indent as far as the margin, and the line wraps there rather than at the indent. Word-probed
+    /// by rendering (Word 16, 2026-12-16, read off its XPS): "NameName…" (eight, 256pt) then a tab and "M"s,
+    /// Arial 12 on a 468pt measure with a 36pt right indent. A right stop at 432, 440 or 468pt kept the tab
+    /// on the line however long its text: 180pt of "M" went from the pen to 436.5, and 300pt broke at the
+    /// margin, 21 "M"s on the line and the rest on the next, where it wrapped at the indent again; six
+    /// spaced "MMMMM" set four on the line. Right-aligned text that fits ends at the stop (440). A centre or
+    /// decimal stop there set its text likewise, pulled back to end at the margin rather than the indent,
+    /// and a left stop at 432 or 440pt set three or two "M"s before the margin. A right stop at 420pt, inside
+    /// the indent, wrapped the tab, as every stop at the margin does without an indent; one past the margin
+    /// (480 or 500pt) is clamped to the indent (<see cref="ClampedEnd"/>).
+    /// </summary>
+    static bool ReachesMargin(double stopPosition, double? availableEndX, double? indentEndX) =>
+        availableEndX is { } end &&
+        indentEndX is { } indentEnd &&
+        indentEnd < end - 0.01 &&
+        stopPosition >= indentEnd - 0.01 &&
+        stopPosition <= end + 0.01;
+
+    /// <summary>
+    /// Where a right, centre or decimal stop past the margin is clamped to in mode 15: the right indent,
+    /// where there is one. Word-probed by rendering (Word 16, 2026-12-16): under a 36pt right indent, right,
+    /// centre and decimal stops at 480 and 500pt on a 468pt measure ended 100pt of "M" at 432, as a right
+    /// stop at 432 does, and with 300pt sent the tab to the next line, where it ended there too.
+    /// </summary>
+    static double ClampedEnd(double availableEndX, double? indentEndX) =>
+        indentEndX is { } indentEnd && indentEnd < availableEndX
+            ? indentEnd
+            : availableEndX;
 
     /// <summary>
     /// Where centre or decimal text from a stop at <paramref name="stopPosition"/> has to end, or null where
@@ -166,28 +235,10 @@ static class TabStopResolver
     /// and 15 end the text at the margin, exactly where a right stop at 468pt sets it (centre 268.2 and 168.0,
     /// decimal 358.2 and 298.2); with a 36pt right indent, a centre stop at 380pt ends it at 432, the
     /// indent. A stop past the indent is where the modes part: at 440pt (past 432) or 500pt (past the
-    /// margin) mode 14 centres the text on the stop and lets it run over, while mode 15, which clamps
-    /// such a stop to the margin (<paramref name="availableEndX"/>), ends it at the margin.
+    /// margin) mode 14 centres the text on the stop and lets it run over, while mode 15 ends it at the
+    /// margin from a stop that reaches it (<see cref="ReachesMargin"/>) and at the indent from one clamped
+    /// there (<see cref="ClampedEnd"/>).
     /// </summary>
-    /// <summary>
-    /// Whether the text after a tab to <paramref name="stop"/> runs on as the stop sets it, uncharged.
-    /// Only compatibility mode 14 does this (the mode that does not clamp, <paramref name="availableEndX"/>
-    /// null), and only for a right, centre or decimal stop ahead of the pen and at or past the right indent
-    /// (the margin without one). Word-probed by rendering (Word 16, 2026-12-15, read off its XPS):
-    /// "NameName…" (eight, 256pt) then a tab and 300pt of "M", Arial 12 on a 468pt measure. A right stop at
-    /// 468 or 500pt, or at 432, 440 or 468pt under a 36pt right indent, set the text at the pen and ran it
-    /// past the margin on the one line, as it did six spaced words and, after "Name", twelve; a later left
-    /// or right stop was not used. A centre stop at 468pt centred the text on it (from 315pt) and a decimal
-    /// one stood its point on it, each past the margin. A right stop at 467 or 460pt sent the tab to the
-    /// next line, as mode 15 does at any of these stops.
-    /// </summary>
-    static bool RunsOver(TabStop stop, double stopPosition, double cursorX, double? availableEndX, double? indentEndX) =>
-        availableEndX == null &&
-        indentEndX is { } indentEnd &&
-        stopPosition >= indentEnd - 0.01 &&
-        stopPosition > cursorX &&
-        stop.Alignment is TabAlignment.Right or TabAlignment.Center or TabAlignment.Decimal;
-
     static double? PullBackEnd(double stopPosition, double? availableEndX, double? indentEndX)
     {
         if (indentEndX is { } indentEnd &&
