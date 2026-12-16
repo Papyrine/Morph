@@ -7,25 +7,37 @@ using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
 /// breaks, the fields, the tracked changes, the comment and bookmark anchors, the embedded objects and
 /// the feature flags — gathered in ONE walk of it. Each was a whole-body walk of its own, a dozen in
 /// all, which together cost several times the one walk that replaces them.
-/// The parser never restructures the body, so a walk at the start sees what each of them saw.
+/// The parser never restructures the body before it parses it, so a walk at the start sees what each
+/// of them saw.
+///
+/// It keeps what it finds of each, never the body's paragraphs or runs at large: a parse that opened
+/// the package lets the body's elements go as it reads them (<c>DocumentParser.ParseElements</c>), which
+/// a list of them all would undo. So the field codes are read here, and each anchor's paragraph is
+/// numbered as the walk meets it.
 /// </summary>
 sealed class BodyScan
 {
     public int LastRenderedPageBreaks { get; }
     public bool HasAnchors { get; private set; }
-    public List<Paragraph> Paragraphs { get; } = [];
-    public List<OoxmlRun> Runs { get; } = [];
     public List<SectionProperties> Sections { get; } = [];
     public List<SimpleField> SimpleFields { get; } = [];
     public List<InsertedRun> Insertions { get; } = [];
     public List<DeletedRun> Deletions { get; } = [];
-    public List<CommentRangeStart> CommentStarts { get; } = [];
+
+    // Paragraph: the ordinal, among the body's paragraphs in document order, of the innermost one the
+    // range starts in. Null for a start that stands outside any.
+    public List<(CommentRangeStart Start, int? Paragraph)> CommentStarts { get; } = [];
 
     // The innermost comment range each run stands in, by the order the walk meets the range's start,
     // the run and the range's end. A run in no range is absent.
     public Dictionary<OoxmlRun, string> CommentedRuns { get; } = [];
-    public List<BookmarkStart> BookmarkStarts { get; } = [];
+
+    // Paragraph as for CommentStarts.
+    public List<(BookmarkStart Start, int? Paragraph)> BookmarkStarts { get; } = [];
     public List<OoxmlEmbeddedObject> EmbeddedObjects { get; } = [];
+
+    // The complex fields (w:fldChar ... w:instrText ... w:fldChar) of the body's runs, in document order.
+    public FieldParser.ComplexFields Fields { get; } = new();
 
     bool hasCharts;
     bool hasSmartArt;
@@ -36,7 +48,11 @@ sealed class BodyScan
     bool hasConnectors;
     bool hasDuotone;
 
-    Dictionary<Paragraph, int>? paragraphOrdinals;
+    // The paragraph the walk last met and those it stands in, outermost first, with their ordinals. A
+    // walk in document order meets a paragraph before anything in it, so whatever paragraph an element
+    // stands in is among these when the walk meets the element.
+    readonly List<(Paragraph Paragraph, int Ordinal)> open = [];
+    int paragraphs;
 
     // The walk checks cancel at each paragraph.
     public BodyScan(Body body, Cancel cancel)
@@ -48,10 +64,10 @@ sealed class BodyScan
             {
                 case Paragraph paragraph:
                     cancel.ThrowIfCancellationRequested();
-                    Paragraphs.Add(paragraph);
+                    Enter(paragraph);
                     break;
                 case OoxmlRun run:
-                    Runs.Add(run);
+                    Fields.Read(run);
                     if (openComments.Count > 0)
                     {
                         CommentedRuns[run] = openComments[^1];
@@ -81,7 +97,7 @@ sealed class BodyScan
                     Deletions.Add(deleted);
                     break;
                 case CommentRangeStart start:
-                    CommentStarts.Add(start);
+                    CommentStarts.Add((start, OrdinalOfParagraphAround(start)));
                     if (start.Id?.Value is { } startId)
                     {
                         openComments.Add(startId);
@@ -89,7 +105,7 @@ sealed class BodyScan
 
                     break;
                 case BookmarkStart start:
-                    BookmarkStarts.Add(start);
+                    BookmarkStarts.Add((start, OrdinalOfParagraphAround(start)));
                     break;
                 case OoxmlEmbeddedObject embedded:
                     EmbeddedObjects.Add(embedded);
@@ -104,19 +120,56 @@ sealed class BodyScan
         }
     }
 
-    // The paragraph ordinals that bookmarks and comments anchor to, built the first time one asks.
-    public Dictionary<Paragraph, int> ParagraphOrdinals()
+    // The paragraph just met stands in those of the open ones up to the innermost it stands in, and the
+    // rest are closed.
+    void Enter(Paragraph paragraph)
     {
-        if (paragraphOrdinals == null)
+        var around = InnermostParagraph(paragraph);
+        var kept = around == null ? 0 : IndexOfOpen(around) + 1;
+        open.RemoveRange(kept, open.Count - kept);
+        open.Add((paragraph, paragraphs++));
+    }
+
+    int? OrdinalOfParagraphAround(OpenXmlElement element)
+    {
+        if (InnermostParagraph(element) is not { } around)
         {
-            paragraphOrdinals = [with(Paragraphs.Count)];
-            for (var ordinal = 0; ordinal < Paragraphs.Count; ordinal++)
+            return null;
+        }
+
+        var index = IndexOfOpen(around);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        return open[index].Ordinal;
+    }
+
+    int IndexOfOpen(Paragraph paragraph)
+    {
+        for (var index = open.Count - 1; index >= 0; index--)
+        {
+            if (ReferenceEquals(open[index].Paragraph, paragraph))
             {
-                paragraphOrdinals[Paragraphs[ordinal]] = ordinal;
+                return index;
             }
         }
 
-        return paragraphOrdinals;
+        return -1;
+    }
+
+    static Paragraph? InnermostParagraph(OpenXmlElement element)
+    {
+        for (var current = element.Parent; current != null; current = current.Parent)
+        {
+            if (current is Paragraph paragraph)
+            {
+                return paragraph;
+            }
+        }
+
+        return null;
     }
 
     // hasWatermark is determined from the header parts, extracted alongside the watermark list.

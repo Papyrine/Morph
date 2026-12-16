@@ -231,13 +231,39 @@ sealed partial class DocumentParser
         }
     }
 
-    List<DocumentElement> ParseElements(Body body, MainDocumentPart mainPart)
+    // release: take each of the body's elements out of it once a later block has been read, so that what
+    // was read can go while the rest is. The SDK's tree of a body is larger than the document parsed from
+    // it (large.docx's is 4.5 GB, its parse 3.6), and held whole to the end it made the parse's peak the
+    // two together. A paragraph looks back at the block before it (auto spacing's SharesListWith), so
+    // the last block read stays.
+    List<DocumentElement> ParseElements(Body body, MainDocumentPart mainPart, bool release)
     {
         var elements = new List<DocumentElement>();
 
-        foreach (var element in body.ChildElements)
+        for (var element = body.FirstChild; element != null;)
         {
             cancel.ThrowIfCancellationRequested();
+            var next = element.NextSibling();
+            ParseElement(element);
+            if (release &&
+                element is Paragraph or Table or SdtBlock)
+            {
+                while (body.FirstChild is { } first &&
+                       !ReferenceEquals(first, element))
+                {
+                    first.Remove();
+                }
+            }
+
+            element = next;
+        }
+
+        RemoveRedundantPaginationHintBreaks(elements);
+
+        return elements;
+
+        void ParseElement(OpenXmlElement element)
+        {
             switch (element)
             {
                 case Paragraph para:
@@ -281,10 +307,6 @@ sealed partial class DocumentParser
                     break;
             }
         }
-
-        RemoveRedundantPaginationHintBreaks(elements);
-
-        return elements;
     }
 
     List<DocumentElement> ParseAltChunk(AltChunk altChunk, MainDocumentPart mainPart)

@@ -358,7 +358,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         try
         {
             using var doc = WordprocessingDocument.Open(normalized, false);
-            return ParseDocument(doc);
+            return ParseOwned(doc);
         }
         finally
         {
@@ -368,6 +368,15 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             }
         }
     }
+
+    /// <summary>
+    /// Parses a package no one else holds, which the parse may take apart: the body's elements are let
+    /// go as they are read (<see cref="ParseElements"/>), so the SDK's tree of the body and the parsed
+    /// document are never both held whole. Not when sources are captured, whose ordinals are counted
+    /// across the whole tree and keep it.
+    /// </summary>
+    public ParsedDocument ParseOwned(WordprocessingDocument document) =>
+        ParseDocument(document, release: !captureSources);
 
     // Set while a borrowed package is parsed: how to undo each change parsing makes to its tree.
     List<Action>? restore;
@@ -384,7 +393,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         restore = [];
         try
         {
-            return ParseDocument(document);
+            return ParseDocument(document, release: false);
         }
         finally
         {
@@ -403,7 +412,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // and nothing can stop it part way: the SDK reads the whole package as it opens it, so even a
     // stream that checks as it is read has been read by then, and the load is 18 of the 47 seconds
     // of large.docx's parse. A cancellation during it takes effect at the scan's first paragraph.
-    ParsedDocument ParseDocument(WordprocessingDocument doc)
+    //
+    // release: let the body's elements go as they are read (ParseOwned).
+    ParsedDocument ParseDocument(WordprocessingDocument doc, bool release)
     {
         cancel.ThrowIfCancellationRequested();
         var mainPart = doc.MainDocumentPart
@@ -542,7 +553,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         }
 
         bookmarkParagraphs = null;
-        foreach (var start in scan.BookmarkStarts)
+        foreach (var (start, _) in scan.BookmarkStarts)
         {
             if (start.Ancestors<Paragraph>().FirstOrDefault() is { } bookmarked)
             {
@@ -551,7 +562,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             }
         }
 
-        var elements = ParseElements(body, mainPart);
+        var elements = ParseElements(body, mainPart, release);
 
         // A page break that ends the document makes no page: Word keeps the final paragraph's mark on
         // the page before it. Word 16.0.20527's own page count over COM (2026-11-08, compatibility

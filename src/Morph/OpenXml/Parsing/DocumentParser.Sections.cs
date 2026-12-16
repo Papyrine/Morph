@@ -314,12 +314,11 @@ sealed partial class DocumentParser
             return [];
         }
 
-        // Map each w:commentRangeStart's id → enclosing paragraph ordinal. The ordinal map is
-        // shared with bookmark extraction and only materialized when a range start exists.
-        Dictionary<Paragraph, int>? paragraphOrdinals = null;
+        // Map each w:commentRangeStart's id → the ordinal of the paragraph it stands in, which the
+        // scan numbered as it met it.
         var anchorByCommentId = new Dictionary<string, int>(StringComparer.Ordinal);
         var numberByCommentId = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var rangeStart in scan.CommentStarts)
+        foreach (var (rangeStart, ordinal) in scan.CommentStarts)
         {
             if (rangeStart.Id?.Value is not { } rangeId)
             {
@@ -328,15 +327,9 @@ sealed partial class DocumentParser
 
             numberByCommentId.TryAdd(rangeId, numberByCommentId.Count + 1);
 
-            paragraphOrdinals ??= scan.ParagraphOrdinals();
-            for (var current = rangeStart.Parent; current != null; current = current.Parent)
+            if (ordinal is { } idx)
             {
-                if (current is Paragraph paragraph &&
-                    paragraphOrdinals.TryGetValue(paragraph, out var idx))
-                {
-                    anchorByCommentId[rangeId] = idx;
-                    break;
-                }
+                anchorByCommentId[rangeId] = idx;
             }
         }
 
@@ -457,12 +450,8 @@ sealed partial class DocumentParser
 
     List<Bookmark> ExtractBookmarks(BodyScan scan)
     {
-        // Most documents have no bookmarks, so the paragraph-ordinal map is only built (shared with
-        // comment extraction) once a bookmark is found.
-        Dictionary<Paragraph, int>? paragraphOrdinals = null;
-
         var result = new List<Bookmark>();
-        foreach (var start in scan.BookmarkStarts)
+        foreach (var (start, paragraphIndex) in scan.BookmarkStarts)
         {
             if (start.Id?.Value is not { } id ||
                 start.Name?.Value is not { } name)
@@ -470,19 +459,13 @@ sealed partial class DocumentParser
                 continue;
             }
 
-            paragraphOrdinals ??= scan.ParagraphOrdinals();
-
-            int? paragraphIndex = null;
+            // The paragraph the start stands in, as parsed. The start keeps its own paragraph when the
+            // body's elements are let go, which only takes them out of the body.
             ParagraphElement? paragraphElement = null;
-            for (var current = start.Parent; current != null; current = current.Parent)
+            if (paragraphIndex != null &&
+                start.Ancestors<Paragraph>().FirstOrDefault() is { } paragraph)
             {
-                if (current is Paragraph paragraph &&
-                    paragraphOrdinals.TryGetValue(paragraph, out var idx))
-                {
-                    paragraphIndex = idx;
-                    bookmarkParagraphs?.TryGetValue(paragraph, out paragraphElement);
-                    break;
-                }
+                bookmarkParagraphs?.TryGetValue(paragraph, out paragraphElement);
             }
 
             result.Add(

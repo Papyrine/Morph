@@ -7,14 +7,19 @@ using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
 /// </summary>
 static class FieldParser
 {
-    public static IReadOnlyList<FieldCode> ExtractFieldCodes(BodyScan scan)
+    /// <summary>
+    /// The complex fields of a body's runs, read one run at a time in document order: a field's begin,
+    /// its instruction, its separator, its cached result and its end stand in runs of their own.
+    /// </summary>
+    public sealed class ComplexFields
     {
-        var result = new List<FieldCode>();
-        var instructionStack = new Stack<StringBuilder>();
-        var resultStack = new Stack<StringBuilder>();
-        var inResult = new Stack<bool>();
+        readonly Stack<StringBuilder> instructionStack = new();
+        readonly Stack<StringBuilder> resultStack = new();
+        readonly Stack<bool> inResult = new();
 
-        foreach (var run in scan.Runs)
+        public List<FieldCode> Codes { get; } = [];
+
+        public void Read(OoxmlRun run)
         {
             foreach (var child in run.ChildElements)
             {
@@ -36,9 +41,8 @@ static class FieldParser
 
                     case FieldChar fc when fc.FieldCharType?.Value == FieldCharValues.Separate &&
                                            inResult.Count > 0:
-                        var flag = inResult.Pop();
+                        inResult.Pop();
                         inResult.Push(true);
-                        _ = flag;
                         break;
 
                     case Text t when instructionStack.Count > 0 &&
@@ -53,7 +57,7 @@ static class FieldParser
                         inResult.Pop();
                         if (instruction.Length > 0)
                         {
-                            result.Add(
+                            Codes.Add(
                                 new()
                                 {
                                     Instruction = instruction,
@@ -65,6 +69,11 @@ static class FieldParser
                 }
             }
         }
+    }
+
+    public static IReadOnlyList<FieldCode> ExtractFieldCodes(BodyScan scan)
+    {
+        var result = new List<FieldCode>(scan.Fields.Codes);
 
         // Legacy w:fldSimple (single-element field). The instruction lives in @w:instr and the
         // cached result is the descendant text.
