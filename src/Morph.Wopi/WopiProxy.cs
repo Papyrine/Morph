@@ -25,7 +25,7 @@ static class WopiProxy
             return;
         }
 
-        string? source = request.Headers[SourceHeader];
+        string? sourceUri = request.Headers[SourceHeader];
         string? token = request.Headers[TokenHeader];
         string? lockId = request.Headers["X-WOPI-Lock"];
         // An unlock as the page goes away is a beacon, which sends a form and no headers.
@@ -33,12 +33,12 @@ static class WopiProxy
             request.HasFormContentType)
         {
             var form = await request.ReadFormAsync(context.RequestAborted);
-            source ??= form["src"].FirstOrDefault();
+            sourceUri ??= form["src"].FirstOrDefault();
             token ??= form["token"].FirstOrDefault();
             lockId ??= form["lock"].FirstOrDefault();
         }
 
-        var file = WopiHosts.Trusted(source, settings);
+        var file = WopiHosts.Trusted(sourceUri, settings);
         if (file == null ||
             string.IsNullOrEmpty(token))
         {

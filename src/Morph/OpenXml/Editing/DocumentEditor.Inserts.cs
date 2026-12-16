@@ -24,7 +24,7 @@ static partial class DocumentEditor
     /// it, and at its end an empty paragraph formatted as the first follows it.
     /// </summary>
     public static EditResult InsertPageBreak(byte[] docx, int paragraph, int offset, EditOptions options) =>
-        Edit(docx, options, edit => edit.PageBreak(paragraph, offset));
+        Edit(docx, options, _ => _.PageBreak(paragraph, offset));
 
     /// <summary>
     /// Puts a column break in the line at a place, as Word's Ctrl+Shift+Enter does (WordProbe E-29): a
@@ -32,7 +32,7 @@ static partial class DocumentEditor
     /// page where there is one column. The place returned is after it.
     /// </summary>
     public static EditResult InsertColumnBreak(byte[] docx, int paragraph, int offset, EditOptions options) =>
-        Edit(docx, options, edit => edit.ColumnBreak(paragraph, offset));
+        Edit(docx, options, _ => _.ColumnBreak(paragraph, offset));
 
     /// <summary>
     /// Inserts a table of empty cells at a place, in the Table Grid style and as wide as the text, as
@@ -49,18 +49,18 @@ static partial class DocumentEditor
             throw new InvalidOperationException("A table has 1 to 100 rows and 1 to 63 columns.");
         }
 
-        return Edit(docx, options, edit => edit.Table(paragraph, offset, rows, columns));
+        return Edit(docx, options, _ => _.Table(paragraph, offset, rows, columns));
     }
 
     /// <summary>Puts a picture in the line at a place, made no wider than the text.</summary>
     public static EditResult InsertPicture(byte[] docx, int paragraph, int offset, NewPicture picture, EditOptions options) =>
-        Edit(docx, options, edit => edit.Picture(paragraph, offset, picture));
+        Edit(docx, options, _ => _.Picture(paragraph, offset, picture));
 
     /// <summary>
     /// Makes the text between two places of one paragraph a link: to a web address, or — written
     /// <c>#name</c> — to a bookmark of the document. Text already linked is linked anew.
     /// </summary>
-    public static byte[] Link(byte[] docx, SourcePosition start, SourcePosition end, string target, EditOptions options) =>
+    public static byte[] Link(byte[] docx, SourcePosition start, SourcePosition end, [Uri] string target, EditOptions options) =>
         Edit(
             docx,
             options,
@@ -75,7 +75,7 @@ static partial class DocumentEditor
     /// selected, which asks for the text to display as well as the address. The text takes the
     /// formatting of the text it is typed into, and the link's style over that.
     /// </summary>
-    public static byte[] InsertLink(byte[] docx, int paragraph, int offset, string text, string target, EditOptions options) =>
+    public static byte[] InsertLink(byte[] docx, int paragraph, int offset, string text, [Uri] string target, EditOptions options) =>
         Edit(
             docx,
             options,
@@ -541,7 +541,7 @@ static partial class DocumentEditor
 
         // Links
 
-        public void Link(SourcePosition start, SourcePosition end, string target)
+        public void Link(SourcePosition start, SourcePosition end, [Uri] string target)
         {
             var runs = Runs(start, end);
             if (runs.Count == 0)
@@ -552,7 +552,7 @@ static partial class DocumentEditor
             LinkRuns(runs, target);
         }
 
-        public void InsertLink(int ordinal, int offset, string text, string target)
+        public void InsertLink(int ordinal, int offset, string text, [Uri] string target)
         {
             if (text.Length == 0)
             {
@@ -661,7 +661,7 @@ static partial class DocumentEditor
             LinkRuns(runs, target);
         }
 
-        void LinkRuns(List<OoxmlRun> runs, string target)
+        void LinkRuns(List<OoxmlRun> runs, [Uri] string target)
         {
             target = target.Trim();
             if (target.Length == 0)

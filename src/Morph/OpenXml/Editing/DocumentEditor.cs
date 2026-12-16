@@ -53,7 +53,7 @@ static partial class DocumentEditor
     /// as deleted. The place returned is where the two met.
     /// </summary>
     public static EditResult Join(byte[] docx, int paragraph, EditOptions options) =>
-        Edit(docx, options, edit => edit.Join(edit.Find(paragraph)));
+        Edit(docx, options, _ => _.Join(_.Find(paragraph)));
 
     /// <summary>Sets character formatting on the text between two places.</summary>
     public static byte[] Format(byte[] docx, SourcePosition start, SourcePosition end, RunFormat format, EditOptions options) =>
@@ -102,7 +102,7 @@ static partial class DocumentEditor
     /// the first is joined to the last; they have to follow one another in one container.
     /// </summary>
     public static EditResult Delete(byte[] docx, SourcePosition start, SourcePosition end, EditOptions options) =>
-        Edit(docx, options, edit => edit.Unanchoring(() => edit.Delete(start, end)));
+        Edit(docx, options, _ => _.Unanchoring(() => _.Delete(start, end)));
 
     /// <summary>Turns the document's own change tracking on or off (<c>w:trackRevisions</c>).</summary>
     public static byte[] SetTracking(byte[] docx, bool on) =>

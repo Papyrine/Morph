@@ -14,6 +14,7 @@
     <ProjectReference Include="..\Morph.Pdf\Morph.Pdf.csproj" />
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="MsgReader" />
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="OpenXmlHtml" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />

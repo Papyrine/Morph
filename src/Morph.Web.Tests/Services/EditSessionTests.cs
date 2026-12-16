@@ -217,7 +217,7 @@ public class EditSessionTests
     [Arguments("[{\"i\":[[9,\"no such unit\",0]]}]")]
     [Arguments("[{\"i\":[[\"x\"]]}]")]
     [Arguments("[{\"a\":1}]")]
-    public async Task WhatIsNotASessionsToHandBack_IsNotRead(string payload)
+    public async Task WhatIsNotASessionsToHandBack_IsNotRead([StringSyntaxAttributeAnalyzer.Json] string payload)
     {
         var session = Open(Paragraphs, 1);
 

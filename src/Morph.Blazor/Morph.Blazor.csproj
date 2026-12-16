@@ -48,6 +48,7 @@
     <!-- Morph itself is referenced directly, not only through the backends: the viewer and the selectable
          preview bind to its internals (InternalsVisibleTo) — the parse seams, the laid-out tree the text
          layer is read from — so the dependency is a first-class one. -->
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <ProjectReference Include="..\Morph\Morph.csproj" />
     <ProjectReference Include="..\Morph.ImageSharp\Morph.ImageSharp.csproj" />
     <!-- IconifyBundle is build-time only: with no IconifyBundle assembly referenced, its generator embeds

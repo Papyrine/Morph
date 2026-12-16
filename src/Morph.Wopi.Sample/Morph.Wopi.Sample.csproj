@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
     <Using Include="Morph" />
     <Using Include="System.Net" />
     <Using Include="System.Text" />

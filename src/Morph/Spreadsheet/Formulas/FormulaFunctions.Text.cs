@@ -537,13 +537,13 @@ static partial class FormulaFunctions
 
         var digits = (int) Math.Truncate(decimals.Number);
         var rounded = Round(number.Number, digits, RoundingKind.Nearest);
-        var format = noCommas.Boolean ? "0" : "#,##0";
+        var numericFormat = noCommas.Boolean ? "0" : "#,##0";
         if (digits > 0)
         {
-            format += "." + new string('0', digits);
+            numericFormat += "." + new string('0', digits);
         }
 
-        return FormulaValue.FromText(rounded.ToString(format, CultureInfo.InvariantCulture));
+        return FormulaValue.FromText(rounded.ToString(numericFormat, CultureInfo.InvariantCulture));
     }
 
     static FormulaValue Dollar(FunctionArguments args)

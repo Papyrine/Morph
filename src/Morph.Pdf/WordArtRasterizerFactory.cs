@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 /// <summary>
 /// Locates an <see cref="IWordArtRasterizer"/> from an optional raster backend so the PDF engine
 /// can embed high-fidelity WordArt without a compile-time dependency on either engine. Prefers

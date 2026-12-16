@@ -24,6 +24,7 @@
     <PackageReference Include="ProjectFiles" PrivateAssets="all" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="Microsoft.Office.Interop.Word" NoWarn="NU1701" />
+    <PackageReference Include="StringSyntaxAttributeAnalyzer" PrivateAssets="all" />
   </ItemGroup>
 
   <!--

@@ -74,6 +74,7 @@ static class BrowserScreenshot
     {
         // Render from a real file:// page so the file:// @font-face URLs are same-scheme and load
         // (SetContent runs on an opaque about:blank origin, which blocks local font files).
+        // language=uri
         var tempFile = Path.Combine(Path.GetTempPath(), $"morph-screenshot-{Guid.NewGuid():N}.html");
         await File.WriteAllTextAsync(tempFile, WrapHtmlFragment(html));
         try
@@ -96,7 +97,7 @@ static class BrowserScreenshot
         }
     }
 
-    static async Task<byte[]> CaptureAsync(string file, double deviceScale)
+    static async Task<byte[]> CaptureAsync([Uri] string file, double deviceScale)
     {
         var instance = await GetBrowserAsync();
         await using var context = await instance.NewContextAsync(

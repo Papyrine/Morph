@@ -16,6 +16,7 @@ namespace Morph;
 public partial class MorphViewer
 {
     // The address the blank document a new one starts from is fetched at.
+    [Uri]
     internal const string BlankAsset = MorphAssets.ContentRoot + "/blank.docx";
 
     // Space Word's Add Space Before (and After) Paragraph gives.
@@ -2158,10 +2159,10 @@ public partial class MorphViewer
         }
 
         linkTarget = null;
-        var link = LinkAddress(address);
+        var uri = LinkAddress(address);
         return EditParagraphsAsync(
             target,
-            (_, options) => DocumentEditor.Link(_, start, end, link, options));
+            (_, options) => DocumentEditor.Link(_, start, end, uri, options));
     }
 
     /// <summary>Puts <paramref name="text"/> in at the caret the link dialog was opened at, linked.</summary>
@@ -2177,10 +2178,10 @@ public partial class MorphViewer
     }
 
     // The caret is left after the link's text, as Word leaves it.
-    async Task InsertLinkAsync(EditTarget target, string text, string link)
+    async Task InsertLinkAsync(EditTarget target, string text, string uri)
     {
         var options = await EditOptionsAsync();
-        if (await ReviseAsync(_ => DocumentEditor.InsertLink(_, target.Paragraph, target.Offset, text, link, options), relayout: true, () => activeKey) &&
+        if (await ReviseAsync(_ => DocumentEditor.InsertLink(_, target.Paragraph, target.Offset, text, uri, options), relayout: true, () => activeKey) &&
             target.Typing)
         {
             await ResumeAsync(target.Paragraph, target.Offset + text.Length, page: target.Page);

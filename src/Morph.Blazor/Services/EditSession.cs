@@ -519,7 +519,7 @@ sealed class EditSession
     /// What the script handed back, as the paragraphs the one is to become; null when it is not
     /// what a session hands back, which is not worth more to the reader than the edit not being made.
     /// </summary>
-    public IReadOnlyList<NewParagraph>? Read(string payload)
+    public IReadOnlyList<NewParagraph>? Read([Json] string payload)
     {
         try
         {

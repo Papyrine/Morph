@@ -4,7 +4,7 @@
 /// </summary>
 static class WopiHosts
 {
-    public static Uri? Trusted(string? source, MorphWopiOptions options)
+    public static Uri? Trusted([Uri] string? source, MorphWopiOptions options)
     {
         if (string.IsNullOrEmpty(source) ||
             !Uri.TryCreate(source, UriKind.Absolute, out var uri) ||

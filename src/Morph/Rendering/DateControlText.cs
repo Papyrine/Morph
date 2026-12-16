@@ -10,6 +10,7 @@
 /// </summary>
 static class DateControlText
 {
+    [DateTimeFormat]
     const string fallbackFormat = "yyyy-MM-dd";
 
     public static string Resolve(ContentControlElement control)
@@ -21,10 +22,10 @@ static class DateControlText
 
         if (control.DateValue is { } date)
         {
-            var format = string.IsNullOrEmpty(control.DateFormat) ? fallbackFormat : control.DateFormat!;
+            var dateTimeFormat = string.IsNullOrEmpty(control.DateFormat) ? fallbackFormat : control.DateFormat!;
             try
             {
-                return date.ToString(format, CultureInfo.InvariantCulture);
+                return date.ToString(dateTimeFormat, CultureInfo.InvariantCulture);
             }
             catch (FormatException)
             {

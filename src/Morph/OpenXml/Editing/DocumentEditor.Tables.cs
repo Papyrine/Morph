@@ -15,7 +15,7 @@ static partial class DocumentEditor
 {
     /// <summary>Changes the table the paragraph is in. The place returned is where the caret goes on from.</summary>
     public static EditResult EditTable(byte[] docx, int paragraph, TableEdit change, EditOptions options) =>
-        Edit(docx, options, edit => edit.EditTable(paragraph, change));
+        Edit(docx, options, _ => _.EditTable(paragraph, change));
 
     sealed partial class Editing
     {

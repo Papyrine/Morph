@@ -5,6 +5,7 @@
 /// </summary>
 static class FormulaCoercion
 {
+    [DateTimeFormat]
     static readonly string[] dateFormats =
     [
         "yyyy-MM-dd",
@@ -27,6 +28,7 @@ static class FormulaCoercion
         "MMMM yyyy"
     ];
 
+    [DateTimeFormat]
     static readonly string[] timeFormats =
     [
         "H:mm",
