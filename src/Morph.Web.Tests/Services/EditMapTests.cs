@@ -132,12 +132,14 @@ public class EditMapTests
         var right = map.Blocks(2).Single();
         var under = map.Blocks(3).Single();
 
-        // Two cells of two inches, side by side. The table has no style to pad its cells, and its
-        // lines say so: text that starts at a cell's edge, and text that ends at one.
-        await Assert.That((double) left.Left).IsEqualTo(72).Within(0.01);
-        await Assert.That((double) left.Width).IsEqualTo(144).Within(0.01);
-        await Assert.That((double) right.Left).IsEqualTo(72 + 144).Within(0.01);
-        await Assert.That((double) right.Width).IsEqualTo(144).Within(0.01);
+        // Two cells of two inches, side by side. The table has no table style, so Word gives its cells
+        // 0.5pt sides (TableStyleParser.UnstyledCellPadding) with its border on the margin, and its lines
+        // say so: text that starts half a point inside a cell's edge, and text that ends half a point
+        // inside one.
+        await Assert.That((double) left.Left).IsEqualTo(72.5).Within(0.01);
+        await Assert.That((double) left.Width).IsEqualTo(143).Within(0.01);
+        await Assert.That((double) right.Left).IsEqualTo(72 + 144 + 0.5).Within(0.01);
+        await Assert.That((double) right.Width).IsEqualTo(143).Within(0.01);
         await Assert.That((double) under.Left).IsEqualTo(right.Left).Within(0.01);
         await Assert.That(map.At(0, right.Left + 2, right.Top + 2)?.Paragraph).IsEqualTo(2);
         await Assert.That(map.At(0, under.Left + 2, under.Top + 2)?.Paragraph).IsEqualTo(3);
