@@ -176,6 +176,10 @@ public partial class MorphViewer : IAsyncDisposable
     bool printing;
     CancelSource? printCancel;
 
+    // The opening under way, which its Cancel button, a file opened over it, and the viewer going all end
+    // (OpenAsync). Null while nothing is opening.
+    CancelSource? openCancel;
+
     internal string? errorMessage;
     internal string? issueUrl;
     string? userAgent;
@@ -553,6 +557,12 @@ public partial class MorphViewer : IAsyncDisposable
         }
 
         var opening = ++generation;
+
+        // The opening before this one ends, its parse too where the work has a thread of its own.
+        // This one's is set before the overlay is drawn, which offers Cancel while it is.
+        openCancel?.Cancel();
+        using var cancel = CancelSource.CreateLinkedTokenSource(lifetime.Token);
+        openCancel = cancel;
         await CloseDocumentAsync();
         BeginBusy($"Opening {info.DisplayName}…");
         try
@@ -569,11 +579,13 @@ public partial class MorphViewer : IAsyncDisposable
 
             // Parse, lay out and read every page's text; the pages themselves paint later, on demand.
             var pages = 0;
-            var pacer = new Pacer(turn, () => PauseOpeningAsync(viewer, opening, info, pages));
+            var pacer = new Pacer(turn, () => PauseOpeningAsync(viewer, opening, info, pages, cancel.Token));
             // What is measured of this file is kept for as long as it is open, for the layouts its edits ask for.
             var remembered = Remember(info.Format, fontDirectory);
-            var opened = await Task.Run(() => OpenFileAsync(bytes, info.Format, fontDirectory, !ReadOnly, pacer, _ => pages = _, remembered, lifetime.Token), lifetime.Token);
-            if (opening != generation || disposed)
+            var opened = await Task.Run(() => OpenFileAsync(bytes, info.Format, fontDirectory, !ReadOnly, pacer, _ => pages = _, remembered, cancel.Token), cancel.Token);
+            if (opening != generation ||
+                disposed ||
+                cancel.IsCancellationRequested)
             {
                 opened.Document.Dispose();
                 return;
@@ -624,6 +636,12 @@ public partial class MorphViewer : IAsyncDisposable
             await viewer.SetEditModeAsync(editOpen);
             await DocumentOpenedAsync(viewer);
         }
+        catch (OperationCanceledException)
+            when (cancel.IsCancellationRequested)
+        {
+            // Cancelled by the reader, by a file opened over this one, or by the viewer going: nothing
+            // is open, and nothing failed.
+        }
         catch (Exception exception)
         {
             // Disposal cancels the open; that is not a failure to report.
@@ -636,6 +654,11 @@ public partial class MorphViewer : IAsyncDisposable
         }
         finally
         {
+            if (ReferenceEquals(openCancel, cancel))
+            {
+                openCancel = null;
+            }
+
             if (opening == generation)
             {
                 EndBusy();
@@ -648,10 +671,15 @@ public partial class MorphViewer : IAsyncDisposable
         }
     }
 
+    // The opening's Cancel: heard at its next pause, between two steps of the layout or of what is read
+    // off it, or, where the work has a thread of its own, wherever it has got to.
+    void CancelOpening() =>
+        openCancel?.Cancel();
+
     // Between two turns of the work of opening (Pacer): the progress is shown, and the browser draws and
-    // delivers what the reader did. What they did may have been to open something else, or to leave, and
-    // this file's work then ends here rather than after the pages nobody will see.
-    async Task PauseOpeningAsync(ViewerHandle viewer, int opening, InputFormatInfo info, int pages)
+    // delivers what the reader did. What they did may have been to open something else, to cancel, or to
+    // leave, and this file's work then ends here rather than after the pages nobody will see.
+    async Task PauseOpeningAsync(ViewerHandle viewer, int opening, InputFormatInfo info, int pages, Cancel cancel)
     {
         if (pages > 0 &&
             Stopwatch.GetElapsedTime(progressDrawn) >= progressInterval)
@@ -673,6 +701,7 @@ public partial class MorphViewer : IAsyncDisposable
         // A task of the browser's own, as between two pages painted (RenderLoopAsync), and asked for where
         // the script is called from, which this work may not be on.
         await InvokeAsync(() => viewer.PauseAsync(lifetime.Token).AsTask());
+        cancel.ThrowIfCancellationRequested();
         if (opening != generation || disposed)
         {
             throw new OperationCanceledException();

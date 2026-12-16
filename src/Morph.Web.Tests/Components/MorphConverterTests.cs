@@ -89,4 +89,75 @@ public class MorphConverterTests : BunitTestContext
         await Assert.That(root.GetAttribute("class")).IsEqualTo("converter wide");
         await Assert.That(root.GetAttribute("data-test")).IsEqualTo("converter");
     }
+
+    static byte[] ManyPages { get; } = EditFixtures.Build(
+        string.Concat(
+            Enumerable.Range(0, 400)
+                .Select(_ => EditFixtures.P("", EditFixtures.R($"Paragraph {_} of a file with a good many pages to paint.")))));
+
+    // A file uploaded and its preview painted, with the fonts the tests have: FontStore's are the browser's.
+    async Task<(IRenderedComponent<MorphConverter> Converter, BunitJSModuleInterop Script)> Loaded(OutputFormat target)
+    {
+        var script = JSInterop.SetupModule($"./{MorphAssets.Script}");
+        script.Mode = JSRuntimeMode.Loose;
+        var cut = Render<MorphConverter>(_ => _.Add(_ => _.InitialTarget, target));
+        cut.Instance.fonts = () => Task.FromResult(Sample.FontDirectory);
+        cut.FindComponent<Microsoft.AspNetCore.Components.Forms.InputFile>().UploadFiles(InputFileContent.CreateFromBinary(ManyPages, "many.docx"));
+        await cut.WaitForStateAsync(() => cut.FindAll(".convert-btn:not([disabled])").Count == 1, TimeSpan.FromSeconds(60));
+        return (cut, script);
+    }
+
+    // How many Cancel buttons the converter shows as the save hands its file to the browser
+    static List<int> CancelsAtDownload(IRenderedComponent<MorphConverter> cut, BunitJSModuleInterop script)
+    {
+        var cancels = new List<int>();
+        script.SetupVoid(
+                "download",
+                _ =>
+                {
+                    cancels.Add(cut.FindAll(".convert-cancel-btn").Count);
+                    return true;
+                })
+            .SetVoidResult();
+        return cancels;
+    }
+
+    // A PNG save paints a page at a time, so the reader can cancel it between two: nothing is saved,
+    // nothing is reported, and Save is offered again.
+    [Test]
+    public async Task APngSave_OffersCancel_WhichEndsItWithNothingSaved()
+    {
+        var (cut, script) = await Loaded(OutputFormat.Png);
+        var cancels = CancelsAtDownload(cut, script);
+
+        var saving = cut.Find(".convert-btn").ClickAsync(new());
+        await cut.WaitForElementAsync(".convert-cancel-btn", TimeSpan.FromSeconds(30));
+        await cut.Find(".convert-cancel-btn").ClickAsync(new());
+        await saving;
+
+        await Assert.That(script.Invocations["download"]).IsEmpty();
+        await Assert.That(cut.FindAll(".convert-cancel-btn")).IsEmpty();
+        await Assert.That(cut.FindAll(".error")).IsEmpty();
+        await Assert.That(cut.FindAll(".convert-btn:not([disabled])").Count).IsEqualTo(1);
+
+        // And the next save, left alone, saves, its Cancel shown until it does
+        await cut.Find(".convert-btn").ClickAsync(new());
+
+        await Assert.That(script.Invocations["download"].Single().Arguments[0]).IsEqualTo("many.zip");
+        await Assert.That(cancels).IsEquivalentTo([1]);
+        await Assert.That(cut.FindAll(".convert-cancel-btn")).IsEmpty();
+    }
+
+    // The other formats are written in one piece, which a click could not come between: no Cancel.
+    [Test]
+    public async Task AMarkdownSave_OffersNoCancel()
+    {
+        var (cut, script) = await Loaded(OutputFormat.Markdown);
+        var cancels = CancelsAtDownload(cut, script);
+
+        await cut.Find(".convert-btn").ClickAsync(new());
+
+        await Assert.That(script.Invocations["download"].Single().Arguments[0]).IsEqualTo("many.md");
+        await Assert.That(cancels).IsEquivalentTo([0]);
+    }
 }

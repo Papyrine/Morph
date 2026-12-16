@@ -120,6 +120,10 @@
                 }
                 Save @TargetInfo?.DisplayName
             </button>
+            @if (saveCancel != null)
+            {
+                <button type="button" class="convert-cancel-btn" @onclick="CancelSave">Cancel</button>
+            }
         </div>
 
         @* Clicking Save runs the actual conversion; show its progress right under the button.
