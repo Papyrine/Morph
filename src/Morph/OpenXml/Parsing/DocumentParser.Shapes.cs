@@ -1098,7 +1098,10 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// Parses a solid fill shape (no text box) as a FloatingShapeElement.
+    /// Parses a solid fill shape (no text box) as a FloatingShapeElement. A shape anchored on its own
+    /// is given its anchor's extent as <paramref name="overrideWidth"/> and
+    /// <paramref name="overrideHeight"/>, which its own <c>a:xfrm</c> does not replace (see
+    /// <see cref="OpenXmlExtensions.FoldRelativeSizes"/>).
     /// </summary>
     FloatingShapeElement? ParseSolidFillShape(
         WPS.WordprocessingShape wsp,
@@ -1286,8 +1289,8 @@ sealed partial class DocumentParser
 
             if (ext != null)
             {
-                widthPt = mapped.Width.EmuToPoints();
-                heightPt = mapped.Height.EmuToPoints();
+                widthPt = overrideWidth ?? mapped.Width.EmuToPoints();
+                heightPt = overrideHeight ?? mapped.Height.EmuToPoints();
             }
 
             // The shape's own rotation composed with the rotation its ancestor groups apply
@@ -1708,8 +1711,11 @@ sealed partial class DocumentParser
 
     /// <summary>
     /// Parses a text box from a WordprocessingShape, mapping its box through the accumulated
-    /// transform of the groups above it — the identity for a shape standing alone. The fallbacks
-    /// size a shape whose <c>a:xfrm</c> carries no extents, from the anchor's own extent.
+    /// transform of the groups above it — the identity for a shape standing alone. A shape standing
+    /// alone is given its anchor's extent as <paramref name="anchorWidth"/> and
+    /// <paramref name="anchorHeight"/>, which size it whatever its own <c>a:xfrm</c> says: a
+    /// percentage size is folded into the extent alone (see
+    /// <see cref="OpenXmlExtensions.FoldRelativeSizes"/>).
     /// </summary>
     FloatingTextBoxElement? ParseTextBoxFromShape(
         WPS.WordprocessingShape wsp,
@@ -1717,8 +1723,8 @@ sealed partial class DocumentParser
         AccumulatedTransform accumTransform,
         bool behindText,
         MainDocumentPart mainPart,
-        double? fallbackWidth = null,
-        double? fallbackHeight = null)
+        double? anchorWidth = null,
+        double? anchorHeight = null)
     {
         var txbx = wsp.GetFirstChild<WPS.TextBoxInfo2>();
         if (txbx == null)
@@ -1749,8 +1755,8 @@ sealed partial class DocumentParser
 
         var xPt = positioning.HorizontalPositionPoints;
         var yPt = positioning.VerticalPositionPoints;
-        var widthPt = fallbackWidth ?? 0;
-        var heightPt = fallbackHeight ?? 0;
+        var widthPt = anchorWidth ?? 0;
+        var heightPt = anchorHeight ?? 0;
         double rotationDegrees = 0;
 
         if (xfrm != null)
@@ -1771,8 +1777,8 @@ sealed partial class DocumentParser
 
             if (ext != null)
             {
-                widthPt = mapped.Width.EmuToPoints();
-                heightPt = mapped.Height.EmuToPoints();
+                widthPt = anchorWidth ?? mapped.Width.EmuToPoints();
+                heightPt = anchorHeight ?? mapped.Height.EmuToPoints();
             }
 
             // The shape's own rotation (in 60,000ths of a degree) composed with the rotation
