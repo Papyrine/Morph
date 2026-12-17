@@ -495,16 +495,17 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
         var numeratorAscent = fraction.Numerator.Count > 0 ? MathFractionLayout.NumeratorAscent * (float) fraction.Numerator[0].Properties.FontSizePoints : 0;
         var denominatorDescent = 0f;
-        if (fraction.Denominator.Count > 0 &&
-            resolveFont(fraction.Denominator[0].Properties.FontFamily, fraction.Denominator[0].Properties.Bold, fraction.Denominator[0].Properties.Italic) is { } metrics)
+        var denominator = fraction.Denominator;
+        if (denominator.Count > 0 &&
+            resolveFont(denominator[0].Properties.FontFamily, denominator[0].Properties.Bold, denominator[0].Properties.Italic) is { } metrics)
         {
-            denominatorDescent = (float) ((double) metrics.DescentUnits / metrics.UnitsPerEm * fraction.Denominator[0].Properties.FontSizePoints);
+            denominatorDescent = (float) ((double) metrics.DescentUnits / metrics.UnitsPerEm * denominator[0].Properties.FontSizePoints);
         }
 
         return new(
             fraction,
             Width(fraction.Numerator),
-            Width(fraction.Denominator),
+            Width(denominator),
             MathFractionLayout.NumeratorBaseline + numeratorAscent,
             MathFractionLayout.DenominatorBaseline(fraction.SizePoints) + denominatorDescent);
     }
