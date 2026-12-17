@@ -610,13 +610,30 @@ static class HtmlExporter
         // A family that names its weight ("Calibri Light") falls back to the family it is a
         // weight of, which the weight (CssWeight) then picks the nearest face of — the reader
         // with Avenir Next LT Pro but not its Light face gets Avenir rather than the generic.
-        var weightWord = FontHelpers.InferWeightFromName(font) == null ? -1 : font.LastIndexOf(' ');
-        if (weightWord > 0)
+        if (FamilyOfWeight(font) is { } weightOf)
         {
-            family += $", {CssFamilyName(font[..weightWord])}";
+            family += $", {CssFamilyName(weightOf)}";
         }
 
         return family;
+    }
+
+    // The family a face that names its weight is a weight of: Calibri for "Calibri Light". Null
+    // for a face that names none.
+    static string? FamilyOfWeight(string font)
+    {
+        if (FontHelpers.InferWeightFromName(font) == null)
+        {
+            return null;
+        }
+
+        var weightWord = font.LastIndexOf(' ');
+        if (weightWord > 0)
+        {
+            return font[..weightWord];
+        }
+
+        return null;
     }
 
     // A face with its generic fallback, for a reader who has not got it.
@@ -5551,13 +5568,24 @@ static class HtmlExporter
         /// <summary>The weight a family names for itself ("… Light" is 300), or null.</summary>
         static int? NamedWeight(RunProperties properties, TextContext context, string? bodyFontFamily)
         {
-            var family = string.IsNullOrEmpty(properties.FontFamily) ? context.FontFamily ?? bodyFontFamily : properties.FontFamily;
+            var family = NamedFamily(properties, context, bodyFontFamily);
             if (family == null)
             {
                 return null;
             }
 
             return FontHelpers.InferWeightFromName(family);
+        }
+
+        /// <summary>The family a run is drawn in: its own, else its element's.</summary>
+        static string? NamedFamily(RunProperties properties, TextContext context, string? bodyFontFamily)
+        {
+            if (string.IsNullOrEmpty(properties.FontFamily))
+            {
+                return context.FontFamily ?? bodyFontFamily;
+            }
+
+            return properties.FontFamily;
         }
 
         /// <summary>
@@ -5617,8 +5645,25 @@ static class HtmlExporter
             // Only a run whose font differs from the one its element sets — the document's <body>
             // font, or a list item's marker face — needs an inline family; the common case (run
             // matches the body font) inherits and stays clean.
-            var hasFont = !string.IsNullOrEmpty(properties.FontFamily) &&
-                          !string.Equals(properties.FontFamily, context.FontFamily ?? bodyFontFamily, StringComparison.OrdinalIgnoreCase);
+            var fontFamily = properties.FontFamily;
+            var hasFont = !string.IsNullOrEmpty(fontFamily) &&
+                          !string.Equals(fontFamily, context.FontFamily ?? bodyFontFamily, StringComparison.OrdinalIgnoreCase);
+
+            // That step up does not reach a browser that has the named face as a family of its own,
+            // as Office installs Calibri Light: the family has that one face, so any weight short of
+            // the 600 a browser emboldens at draws the face as it is, and a bold run came out light
+            // (a form's bold Calibri Light table titles, 23916). So a bold run in a face lighter than
+            // Medium is written in the family it is a weight of, whose face at that weight is the one
+            // the step up means.
+            if (properties.Bold &&
+                namedWeight is { } lighter &&
+                lighter + 100 < 600 &&
+                NamedFamily(properties, context, bodyFontFamily) is { } drawnFamily &&
+                FamilyOfWeight(drawnFamily) is { } weightOf)
+            {
+                fontFamily = weightOf;
+                hasFont = true;
+            }
 
             // Expanded / condensed tracking (w:spacing on the run) — template heading and body
             // styles lean on it heavily, and without it text wraps at a different measure than
@@ -5662,7 +5707,7 @@ static class HtmlExporter
                 // Append a generic fallback (as the body font does) so a run whose specific font
                 // isn't installed degrades to its kind of face (GenericFamily) rather than the
                 // browser's default serif.
-                style.Append($"font-family: {CssFontStack(properties.FontFamily)}; ");
+                style.Append($"font-family: {CssFontStack(fontFamily!)}; ");
             }
 
             if (color != null)

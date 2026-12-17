@@ -640,6 +640,13 @@ sealed partial class DocumentParser
     /// a <c>w:cstheme</c> points at the theme's complex-script typeface, which the Office themes leave
     /// empty, and the run then takes the document default's (<see cref="effectiveDefaultComplexScriptFont"/>).
     /// </summary>
+    // Whether a w:rFonts names the face the run's family is read from (w:ascii or w:asciiTheme,
+    // as the direct formatting sweep reads it), rather than only its complex script or east Asian
+    // faces.
+    static bool DeclaresAsciiFont(RunFonts? fonts) =>
+        fonts != null &&
+        (fonts.Ascii?.HasValue == true || fonts.AsciiTheme?.HasValue == true);
+
     static string? ComplexScriptFontFamily(RunFonts? fonts)
     {
         if (fonts?.ComplexScript?.Value is {Length: > 0} family)
@@ -1489,8 +1496,12 @@ sealed partial class DocumentParser
             var originalStyle = LookupStyle(mainPart, runStyleId);
             var originalRPr = originalStyle?.StyleRunProperties;
 
-            if (runFonts == null &&
-                originalRPr?.GetFirstChild<RunFonts>() != null)
+            // w:rFonts applies by attribute: a run declaring only its complex script face
+            // (w:cs) keeps the character style's w:ascii, as Word shows it. A form's value runs
+            // carry w:rFonts w:cs="Times New Roman" under a Times New Roman character style and
+            // were drawn in the theme's Calibri.
+            if (!DeclaresAsciiFont(runFonts) &&
+                DeclaresAsciiFont(originalRPr?.GetFirstChild<RunFonts>()))
             {
                 fontFamily = runStyleProps.FontFamily;
             }
