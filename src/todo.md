@@ -51,7 +51,7 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 ### agendas-minutes/01
 
-- MINOR | all | p1 | Word draws the tracked (0.5pt) Century Gothic 10pt text on a 600-dpi grid, at an em of 9.96pt (83px) and whole-pixel advances, where Morph draws it on the 120-dpi grid, so Morph's lines run long. The reference was regenerated with today's Word on 2026-12-17 (the old one predated this drawing). Read off its XPS, 270 of 363 glyphs advance the linear width at 83ppem rounded plus 4px of tracking; GDI's natural widths at 83ppem (`NaturalWidths`) change none of them, most of the rest are a pixel wider, and a few lines look squeezed. The document is mode 15 with `useFELayout`, while agendas-minutes/08, also mode 15, draws on the 120-dpi grid: what makes Word draw at 600 dpi needs a probe before the grid can be modelled
+- MINOR | all | p1 | The tracked (0.5pt) Century Gothic 10pt lines' last glyph ends 9px short of the reference's, though their word starts agree: the reference's glyphs are drawn heavier. The reference stands: re-exported with the Print Spooler stopped (2026-12-17), Word reproduces it pixel for pixel; the 600-dpi drawing read off earlier exports was the spooler's (docs/word-features.md, Kerning)
 
 ### business-plans/12
 
