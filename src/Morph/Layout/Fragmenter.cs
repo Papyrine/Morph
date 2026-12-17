@@ -4870,8 +4870,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 List<PlacedItem> floatShapes = [];
                 if (paragraphTops != null)
                 {
-                    floatShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY), .. ResolveCellFloats(cell, cellX, rowY, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
-                    List<PlacedItem> frontShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY, behindText: false), .. ResolveCellFloats(cell, cellX, rowY, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
+                    floatShapes = [.. ResolveCellFloats(cell, cellX, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
+                    List<PlacedItem> frontShapes = [.. ResolveCellFloats(cell, cellX, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
                     if (frontShapes.Count > 0)
                     {
                         content = [.. content, .. frontShapes];
@@ -5135,8 +5135,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // Behind-text floats (a label template's coloured cell background and freeform blobs) paint
                 // before the cell's paragraphs, and outside any clip (PlacedCell.Floats); in-front ones
                 // join the content after the paragraphs, so they paint over the text.
-                List<PlacedItem> floatShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY), .. ResolveCellFloats(cell, boxX, boxY, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
-                List<PlacedItem> frontShapes = [.. ResolveCellFloatShapes(cell, cellX, rowY, behindText: false), .. ResolveCellFloats(cell, boxX, boxY, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
+                List<PlacedItem> floatShapes = [.. ResolveCellFloats(cell, boxX, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
+                List<PlacedItem> frontShapes = [.. ResolveCellFloats(cell, boxX, boxWidth, boxHeight, boxX + insetLeft, boxY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
                 if (frontShapes.Count > 0)
                 {
                     content = [.. content, .. frontShapes];
@@ -5376,44 +5376,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return cut ?? content;
         }
 
-        // Cell-anchored behind-text shapes resolved to absolute boxes: the offset is measured from the
-        // cell's top-left (Word anchors these to the cell frame). Solid, gradient, outline and image
-        // fills render, an image-fill shape as a plain image as for body floats (brochures/04's
-        // construction photo); the paragraph-anchor walk that would position non-cell-top floats is not
-        // modelled. With behindText false the same resolver returns the IN-FRONT shapes, which the caller
-        // paints after the cell's text (brochures/06's hot-air balloons).
-        static List<PlacedItem> ResolveCellFloatShapes(TableCell cell, float cellX, float cellY, bool behindText = true)
-        {
-            if (cell.Floats.Count == 0)
-            {
-                return [];
-            }
-
-            var shapes = new List<PlacedItem>();
-            foreach (var element in cell.Floats)
-            {
-                if (element is not FloatingShapeElement shape || shape.BehindText != behindText)
-                {
-                    continue;
-                }
-
-                var shapeX = cellX + (float) shape.HorizontalPositionPoints;
-                var shapeY = cellY + (float) shape.VerticalPositionPoints;
-                if (shape.ImageData is {Length: > 0} shapeImage &&
-                    shape.ImageContentType != "image/svg+xml")
-                {
-                    shapes.Add(ShapeImage(shape, shapeX, shapeY, shapeImage));
-                }
-                else if (shape.ImageData == null)
-                {
-                    shapes.Add(new PlacedShape(shapeX, shapeY, (float) shape.WidthPoints, (float) shape.HeightPoints, shape));
-                }
-            }
-
-            return shapes;
-        }
-
-        // A cell's pictures, text boxes and floating WordArt (TableCell.Floats) and its charts (which the
+        // A cell's shapes, pictures, text boxes and floating WordArt (TableCell.Floats) and its charts (which the
         // parser leaves in the cell's content), placed where Word puts a drawing anchored in a cell. Word-
         // probed (_probe_cellfloat, Word 16, compatibility mode 15, 2026-12-17: a table indented 72pt,
         // its second cell's box at 288.3 with 36pt left padding, 36pt pictures anchored to its second
@@ -5428,34 +5391,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         //                 paragraph or line → the anchor paragraph's top before its spacing (106.4, the
         //                                     foot of the line above a 48pt-before paragraph; 12 drew at
         //                                     118.4 for both).
-        // One anchored to a paragraph and not turned goes no higher than the cell's top edge, the rule the
-        // deleted renderers learned from brochures/07, whose balloons are anchored 260.6pt above an empty
-        // cell's paragraph and which Word draws at the cell's top (floating-art-pipeline.md, "Cell-attached
-        // floats"). Page and margin offsets are not held, nor any edge but that one.
+        // Nothing is held inside the cell: menus/06's orange bar, anchored 736pt above its cell's paragraph,
+        // is off the page in Word, where the deleted renderers' clamp to the cell's top edge (learned on
+        // brochures/07's balloons, which no longer reach a cell's floats) drew it across the head of page 2.
         // A percentage offset is taken of the cell's box, which is unprobed. Behind-text ones paint with the
         // cell's floats, outside its clip; in-front ones join its content, and are cut at its sides as
         // in-front shapes are, where Word lets them overhang.
-        List<PlacedItem> ResolveCellFloats(TableCell cell, float boxLeft, float boxTop, float boxWidth, float boxHeight, float textLeft, float textTop, IReadOnlyList<float> paragraphTops, bool behindText)
+        List<PlacedItem> ResolveCellFloats(TableCell cell, float boxLeft, float boxWidth, float boxHeight, float textLeft, float textTop, IReadOnlyList<float> paragraphTops, bool behindText)
         {
             var items = new List<PlacedItem>();
 
-            (float X, float Y) Position(HorizontalAnchor horizontal, double horizontalOffset, double? horizontalPercent, VerticalAnchor vertical, double verticalOffset, double? verticalPercent, int ordinal, double rotation)
+            (float X, float Y) Position(HorizontalAnchor horizontal, double horizontalOffset, double? horizontalPercent, VerticalAnchor vertical, double verticalOffset, double? verticalPercent, int ordinal)
             {
                 var x = horizontal == HorizontalAnchor.Page ? boxLeft : textLeft;
                 x += horizontalPercent is { } across ? (float) (across * boxWidth) : (float) horizontalOffset;
-                if (vertical is VerticalAnchor.Page or VerticalAnchor.Margin)
-                {
-                    var fromText = textTop + (verticalPercent is { } fraction ? (float) (fraction * boxHeight) : (float) verticalOffset);
-                    return (x, fromText);
-                }
-
-                var y = ordinal < paragraphTops.Count ? paragraphTops[ordinal] : textTop;
+                var y = vertical is VerticalAnchor.Page or VerticalAnchor.Margin || ordinal >= paragraphTops.Count
+                    ? textTop
+                    : paragraphTops[ordinal];
                 y += verticalPercent is { } down ? (float) (down * boxHeight) : (float) verticalOffset;
-                if (rotation == 0)
-                {
-                    y = Math.Max(y, boxTop);
-                }
-
                 return (x, y);
             }
 
@@ -5464,23 +5417,41 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var ordinal = index < cell.FloatAnchorParagraphOrdinals.Count ? cell.FloatAnchorParagraphOrdinals[index] : 0;
                 switch (cell.Floats[index])
                 {
+                    // Solid, gradient, outline and image fills, an image-fill shape as a plain image as for
+                    // body floats (brochures/04's construction photo).
+                    case FloatingShapeElement shape when shape.BehindText == behindText:
+                    {
+                        var (x, y) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, ordinal);
+                        if (shape.ImageData is {Length: > 0} shapeImage &&
+                            shape.ImageContentType != "image/svg+xml")
+                        {
+                            items.Add(ShapeImage(shape, x, y, shapeImage));
+                        }
+                        else if (shape.ImageData == null)
+                        {
+                            items.Add(new PlacedShape(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, shape));
+                        }
+
+                        break;
+                    }
+
                     case FloatingImageElement image when image.BehindText == behindText && IsDrawable(image):
                     {
-                        var (x, y) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, ordinal, image.RotationDegrees);
+                        var (x, y) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, ordinal);
                         items.AddRange(PlaceImageItems(image, x, y));
                         break;
                     }
 
                     case FloatingTextBoxElement textBox when textBox.BehindText == behindText:
                     {
-                        var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal, textBox.RotationDegrees);
+                        var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal);
                         items.AddRange(TextBoxItems(textBox, x, y));
                         break;
                     }
 
                     case FloatingWordArtElement wordArt when wordArt.BehindText == behindText:
                     {
-                        var (x, y) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, ordinal, 0);
+                        var (x, y) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, ordinal);
                         items.AddRange(FloatingWordArtItems(wordArt, x, y));
                         break;
                     }
@@ -5500,7 +5471,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
                     else if (element is FloatingChartElement chart)
                     {
-                        var (x, y) = Position(chart.HorizontalAnchor, chart.HorizontalPositionPoints, null, chart.VerticalAnchor, chart.VerticalPositionPoints, null, paragraphs, 0);
+                        var (x, y) = Position(chart.HorizontalAnchor, chart.HorizontalPositionPoints, null, chart.VerticalAnchor, chart.VerticalPositionPoints, null, paragraphs);
                         items.AddRange(ChartItems(chart, x, y));
                     }
                 }

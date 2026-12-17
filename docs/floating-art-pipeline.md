@@ -399,17 +399,20 @@ paragraph. The layout places them when it builds the row: behind-text ones go to
 `PlacedCell.Floats`, painted under the content and outside its clip, the rest join the content
 after the text.
 
-- **Pictures, text boxes, floating WordArt and charts** — `Fragmenter.ResolveCellFloats`
-  (2026-12-17; until then the engine drew none of them). Word-probed on `_probe_cellfloat` in
-  compatibility mode 15: every anchor resolves against the cell, `layoutInCell="0"` alike. Across,
-  page counts from the cell's box, margin, column and character from its text inside the padding;
-  down, page and margin from its text top inside the top border and padding, paragraph and line
-  from the anchor paragraph's top before its spacing (`LayoutCellFragment` records each one's). The
-  numbers are in `word-features.md`, Floating Images.
-- **Floating shapes** — `Fragmenter.ResolveCellFloatShapes`, older and unprobed: the offsets from
-  the cell's top-left corner, whatever the anchor. Moving them to the resolver above changes six
-  corpus documents (brochures/04 and 06, business/04 and 05, labels/14, menus/06) and wants its own
-  measurement against their references.
+All of them — shapes, pictures, text boxes, floating WordArt and charts — go through
+`Fragmenter.ResolveCellFloats`, in the z-order the parser sorted them into (2026-12-17; until then
+the engine drew only the shapes, from the cell's top-left corner whatever the anchor, and dropped
+the rest). Word-probed on `_probe_cellfloat` in compatibility mode 15: every anchor resolves
+against the cell, `layoutInCell="0"` alike. Across, page counts from the cell's box, margin, column
+and character from its text inside the padding; down, page and margin from its text top inside the
+top border and padding, paragraph and line from the anchor paragraph's top before its spacing
+(`LayoutCellFragment` records each one's). The numbers are in `word-features.md`, Floating Images.
+Nothing is held inside the cell.
+
+Moving the shapes onto these rules changed two corpus documents. brochures/06's purple bars over
+its photo moved onto Word's rows (page 1 SSIM 0.940 → 0.953 Skia, 0.937 → 0.949 ImageSharp,
+0.931 → 0.943 PDF). menus/06's orange bar, paragraph-anchored 736pt above its cell's paragraph,
+stays off the page, where Word has it. brochures/04 and business/04 and 05, labels/14 did not move.
 
 The deleted renderers (`PageRendererBase.RenderTableCell`, `RenderCellFloats`) re-based anchors to
 the cell's outer box and kept `layoutInCell="0"` ones at their page resolution, which the probe
@@ -425,7 +428,9 @@ contradicts. Their vertical rules, each evidence-backed at the time:
   and sheet-spanning groups anchored in the first cell keep their children in place — an early
   both-edge clamp crushed labels/14's whole sheet into cell (0,0)). The clamp is what lands
   brochures/07's balloons (anchored −260.6pt above an empty cell's paragraph) at the cell's top
-  edge, exactly where Word draws them. `ResolveCellFloats` keeps this clamp.
+  edge, exactly where Word draws them. `ResolveCellFloats` does NOT keep this clamp: brochures/07's
+  balloons no longer reach a cell's floats, and with it menus/06's bar (above) was drawn across
+  the head of its page, where Word has nothing (page 2 SSIM 0.915 → 0.906).
 
 ## Decision log — attempted, measured, reverted
 

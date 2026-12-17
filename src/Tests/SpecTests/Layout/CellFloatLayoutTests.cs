@@ -44,12 +44,33 @@ public class CellFloatLayoutTests
     }
 
     [Test]
-    public async Task APictureAnchoredAboveTheCell_StopsAtItsTopEdge()
+    public async Task AShape_StandsWhereItsAnchorIsInTheCell()
     {
-        // brochures/07's balloons, anchored 260.6pt above an empty cell's paragraph, which Word draws
-        // at the cell's top.
+        // Shapes had stood at their offsets from the cell's top-left corner whatever the anchor.
+        var (cell, lines) = Layout(new FloatingShapeElement
+        {
+            WidthPoints = 36,
+            HeightPoints = 36,
+            FillColorHex = "FF3007",
+            BehindText = true,
+            HorizontalAnchor = HorizontalAnchor.Column,
+            HorizontalPositionPoints = 18,
+            VerticalAnchor = VerticalAnchor.Paragraph,
+            VerticalPositionPoints = 12
+        });
+
+        var shape = cell.Floats.OfType<PlacedShape>().Single();
+        await Assert.That(shape.X).IsEqualTo(ExpectedX(HorizontalAnchor.Column, cell, lines)).Within(0.01f);
+        await Assert.That(shape.Y).IsEqualTo(ExpectedY(VerticalAnchor.Paragraph, lines)).Within(0.01f);
+    }
+
+    [Test]
+    public async Task APictureAnchoredAboveTheCell_StandsAboveIt()
+    {
+        // Nothing holds it inside the cell: menus/06's bar, 736pt above its paragraph, is off the page
+        // in Word.
         var picture = Picture(HorizontalAnchor.Column, VerticalAnchor.Paragraph, behindText: false);
-        var (cell, _) = Layout(new FloatingImageElement
+        var (cell, lines) = Layout(new FloatingImageElement
         {
             ImageData = picture.ImageData,
             ContentType = picture.ContentType,
@@ -61,7 +82,7 @@ public class CellFloatLayoutTests
             VerticalPositionPoints = -260
         });
 
-        await Assert.That(cell.Content.OfType<PlacedImage>().Single().Y).IsEqualTo(cell.Y).Within(0.01f);
+        await Assert.That(cell.Content.OfType<PlacedImage>().Single().Y).IsEqualTo(lines[0].Y + lines[0].Height - 260).Within(0.01f);
     }
 
     [Test]
