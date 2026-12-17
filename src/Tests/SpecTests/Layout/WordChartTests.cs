@@ -61,9 +61,9 @@ public class WordChartTests
         await Assert.That(legend.Y + legend.Height).IsEqualTo(column.Y + column.Height - 5 - 4.1f).Within(0.5f);
     }
 
-    // A Word chart's legend key is 0.549 of its legend's size and stands 0.27 of it before its text
-    // (_probe_legsz): the column chart's 10pt legend keys North with a 5.49pt square 2.7pt short of
-    // the text.
+    // A Word chart's legend key is 0.549 of its legend's size, its text drawn 0.275 of it after the
+    // key less 0.38pt (_probe_legsz, _probe_leg10/20/30): the column chart's 10pt legend keys North
+    // with a 5.49pt square 2.37pt short of the text.
     [Test]
     public async Task A_legend_key_and_its_gap_scale_with_the_legend()
     {
@@ -77,12 +77,13 @@ public class WordChartTests
             .MaxBy(_ => _.X)!;
 
         await Assert.That((double) key.Width).IsEqualTo(5.49).Within(0.01);
-        await Assert.That((double) (legend.X - key.X - key.Width)).IsEqualTo(2.7).Within(0.01);
+        await Assert.That((double) (legend.X - key.X - key.Width)).IsEqualTo(2.37).Within(0.01);
     }
 
-    // A legend across a Word chart keeps its swatch-to-text gap before its first swatch too and
-    // centres the whole (_probe_leg10/20/30): the column chart's 10pt legend, from North's swatch to
-    // the end of "South", stands half that 2.7pt gap right of the chart's centre.
+    // A legend across a Word chart leads with its swatch-to-text gap and 1.51pt more, and centres the
+    // whole (_probe_leg10/20/30): the column chart's 10pt legend, from North's swatch to the end of
+    // "South", stands half of that 4.26pt lead right of the chart's centre, less the 0.19 its text is
+    // drawn before its place.
     [Test]
     public async Task A_legend_across_the_chart_is_centred_with_a_gap_before_its_first_swatch()
     {
@@ -98,7 +99,7 @@ public class WordChartTests
         var end = south.Runs[^1].X + south.Runs[^1].Width;
 
         // The placed run is the drawn text, about 0.14pt wider than the width the composer centred.
-        await Assert.That((double) ((key.X + end) / 2 - (column.X + column.Width / 2))).IsEqualTo(1.35).Within(0.2);
+        await Assert.That((double) ((key.X + end) / 2 - (column.X + column.Width / 2))).IsEqualTo(2.08).Within(0.2);
     }
 
     [Test]

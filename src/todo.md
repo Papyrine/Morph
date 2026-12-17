@@ -6,7 +6,7 @@ Each finding: `severity | backends | pages | description`. `all` = skia+imagesha
 
 **This file lists only what is still wrong.** A finding is deleted the moment it lands, and its durable knowledge moves to `docs/word-features.md` (feature behaviour and the evidence behind it), `docs/floating-art-pipeline.md` (anchored/floating art), `docs/html-import.md` (HTML and AltChunk input), `src/page_counts.md` (page-count experiment ledger) or `docs/fidelity-audit.md` (comparison method). Nothing that has shipped is described here — for how a fix was reached, read those docs and the git history. This is a temporary working document; it is expected to shrink to nothing.
 
-**Open: 0 major, 0 medium, 9 minor = 9 findings across 8 scenarios.** The tally is recounted from the `severity | backends | pages` lines below rather than hand-adjusted (hand-adjusted, it drifted twice). Not every finding has been re-read against the current baselines: every MAJOR was re-judged against Word's page on 2026-10-01; the findings on the 105 fixtures whose Word references were regenerated in Calibri on 2026-10-02 were measured against the Aptos references they replaced and have not been re-read since; and a finding that names a specific block N px off is usually still live where one describing whole-page drift is usually stale (aligning each page's ink profile against Word's gives a median page offset of 2px, but a median worst local displacement of 11px). How a landing moved the corpus is in its commit message and in `src/page_counts.md`, not here.
+**Open: 0 major, 0 medium, 8 minor = 8 findings across 7 scenarios.** The tally is recounted from the `severity | backends | pages` lines below rather than hand-adjusted (hand-adjusted, it drifted twice). Not every finding has been re-read against the current baselines: every MAJOR was re-judged against Word's page on 2026-10-01; the findings on the 105 fixtures whose Word references were regenerated in Calibri on 2026-10-02 were measured against the Aptos references they replaced and have not been re-read since; and a finding that names a specific block N px off is usually still live where one describing whole-page drift is usually stale (aligning each page's ink profile against Word's gives a median page offset of 2px, but a median worst local displacement of 11px). How a landing moved the corpus is in its commit message and in `src/page_counts.md`, not here.
 
 ## Systemic issues (cross-scenario root causes)
 
@@ -41,13 +41,9 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 - MINOR | all | p1 | The pie and the secondary bar are drawn larger and further right than PowerPoint's: the bar-of-pie plot's automatic layout. Needs PowerPoint probes
 
-### chart_anchored
-
-- MINOR | all | p1 | The bottom legend stands about 1.5px (0.78pt) left of Word's. Word centres its block 0.78pt further right than half the swatch-to-text gap the composer now leads with, the same at legends of 10, 20 and 30pt and whatever the entries' text (`_probe_leg10`/`20`/`30`, `_probe_legwide`, 2026-12-16). The title also stands 0.45pt right of centre in Word's XPS, so the chart's own centre may be the cause: a chart of another width, or anchored elsewhere, would tell
-
 ### inventory-list-with-highlighting
 
-- MINOR | all | p1-2 | The "Inventory list" title (Bauhaus 93 64pt, bottom-aligned in its 110pt row, indented a level) stands 8px low and 4px left of Excel's, and "Patheros Labs" (Univers 16, top-aligned) 6px low: where Excel puts a cell's first baseline from the face's metrics. Needs a COM probe of top- and bottom-aligned cells across faces with and without VDMX
+- MINOR | all | p1-2 | The "Inventory list" title (Bauhaus 93 64pt, bottom-aligned in its 110pt row, indented a level) stands 8px low and 4px left of Excel's, and "Patheros Labs" (Univers 16, top-aligned) 6px low: where Excel puts a cell's first baseline from the face's metrics. Probed over COM (`_xl_baseline`, 2026-12-17: seven faces at 16 and 64pt in 110pt rows, top-, centre- and bottom-aligned, read off Excel's XPS and Morph's PDF): top-aligned, Excel's baseline stands about 1pt below Morph's for every face but Bauhaus 93, and its distance below the row's top is 1.04-1.08 of the win ascent for Arial and Times New Roman (which carry VDMX) but within 0.5% of it for Calibri (no VDMX), and 1.13-1.16 for Bauhaus 93; bottom-aligned, Excel stands it higher than Morph by 0.45pt at 16pt and 1.9-2.5pt at 64pt (Times 1.1 and 5.2, Bauhaus 3.2 and 13.5). So GDI's pixel ascent and descent at the screen's ppem, not the face's design metrics, look to be what Excel sets a cell by. Univers is not installed on the reference machine, so Excel drew "Patheros Labs" in a substitute, which this finding's 6px may partly be
 
 ### business-plan-checklist
 
@@ -64,7 +60,7 @@ These patterns repeat across many scenarios; fixing one clears whole families of
 
 ### cover-letters/12
 
-- MINOR | all | p1 | The right column's text stands 0.47pt (1px) left of Word's. Word draws the layout table's second column 189.80pt after the first, on the heading line and the body lines alike, where the grid and both `w:tcW` say 189.35. A copy with `w:tblLayout fixed` draws the same (`_probe_cl12fixed`, 2026-12-16), so it is not autofit. Snapping the first column to 0.75pt would put the heading exactly but leaves the body 0.07pt out. The page's 0.82 SSIM is mostly the grainy background picture, whose resampling differs at every pixel
+- MINOR | all | p1 | The right column's text stands about 0.27pt left of Word's. Word draws the layout table's second column 189.80pt after the first, where the grid and both `w:tcW` say 189.35 (`_probe_cl12fixed`: the same under `w:tblLayout fixed`, so not autofit). The page stretch, modelled since, accounts for 0.18pt of it; the rest is the column snapping of business-plans/12 p14: the boundary at 234.35pt is 390.58px of the 120-dpi grid, and Word's whole-pixel boundary at 391 puts it 0.25pt right. The page's 0.82 SSIM is mostly the grainy background picture, whose resampling differs at every pixel
 
 ---
 

@@ -6,8 +6,12 @@
 /// x runs 1.000975 (1021/1020) and y 1.00075 (1321/1320), on a landscape one x 1.00076 (1321/1320),
 /// so the 72pt margin's text starts at 72.075 and a page-wide table's last rule stands 0.7pt right of
 /// its place. Text, table rules and shading are stretched; a picture is not, nor a shape: cards/08's
-/// photos stand at their margin, 17.85pt, and are exactly their 360pt wide. The painters stretch the
-/// page and draw pictures, shapes and WordArt unstretched (<see cref="Unstretched"/>).
+/// photos stand at their margin, 17.85pt, and are exactly their 360pt wide, and far from the corner
+/// (<c>_probe_stretch</c>) a floating picture at 450pt, a text box's outline at 250pt, a filled
+/// rectangle at 520, 730pt and an inline picture ending at the 576pt margin all stand exactly where
+/// they were put, while the text box's own text starts at 324.32 (324 stretched) and the space after
+/// the inline picture at 576.55. The painters stretch the page and draw pictures, shapes and WordArt
+/// unstretched (<see cref="Unstretched"/>); a text box's lines are lines, and are stretched.
 ///
 /// <para>Only Word prints this way. Excel prints at the printer's resolution and a slide is drawn
 /// linearly (<see cref="CompatibilitySettings.DrawsAtLinearAdvances"/>,

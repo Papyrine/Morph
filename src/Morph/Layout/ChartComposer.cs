@@ -1451,10 +1451,11 @@ sealed partial class ChartComposer(
              });
 
         var strokeKeys = entries.Any(_ => _.Series is {NoLine: false} && LineKey(_.Plot));
-        // A Word chart's square swatch is 0.549 of its legend's size, set 0.27 of it before its text, and
-        // the next entry starts 0.75 of it after that text: probed in Word 16 (_probe_legsz, 2026-11-29)
-        // on chart_anchored's bottom legend at 10, 20 and 30pt, its keys 5.49 and 16.48pt square, 2.64
-        // and 8.2pt before "South", its entries 39.4, 78.8 and 118.2pt apart. A legend keyed by strokes,
+        // A Word chart's square swatch is 0.549 of its legend's size, the place for its text 0.275 of it
+        // after, and the next entry 0.7375 of it after that text: probed in Word 16 (_probe_legsz,
+        // 2026-11-29; _probe_leg10/20/30 re-read 2026-12-17 with the page stretch taken off the text) on
+        // chart_anchored's bottom legend at 10, 20 and 30pt, its keys 5.49 and 16.48pt square, "South"
+        // drawn 2.37, 5.13 and 7.87pt after its key, its entries 39.35, 78.70 and 118.04pt apart. A legend keyed by strokes,
         // markers or dots was not probed, and keeps 0.6, 3pt and the legend's size, as a slide's does:
         // chart_column_line's side legend, its line keys about 1pt from their text in Word's render,
         // stood 5px further right under the swatches' gaps.
@@ -1467,8 +1468,10 @@ sealed partial class ChartComposer(
         // (96 dpi) and the bars 25, 25 and 26, where two font sizes made them 21 to 61
         var slideKeys = strokeKeys && chart.OnSlide;
         var keyWidth = slideKeys ? 21.75f * labelGap / 4f : strokeKeys ? (float) (style.SizePoints * 2) : key;
-        var keyGap = slideKeys ? 0.75f * labelGap / 4f : squares ? (float) (style.SizePoints * 0.27) : 3f;
-        var entryGap = (float) (style.SizePoints * (squares ? 0.75 : 1));
+        var keyGap = slideKeys ? 0.75f * labelGap / 4f : squares ? (float) (style.SizePoints * 0.275) : 3f;
+        var entryGap = (float) (style.SizePoints * (squares ? 0.7375 : 1));
+        // Beside square swatches the text is drawn 0.38pt before the place its entry keeps for it
+        var textShift = squares ? -0.38f : 0f;
         var trailing = squares ? 0f : 2f;
         var widths = entries.Select(_ => keyWidth + keyGap + TextWidth(_.Text, style) + trailing).ToList();
         var across = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom;
@@ -1481,13 +1484,14 @@ sealed partial class ChartComposer(
         var pitch = across ? lineHeight : lineHeight * 1.48f;
         var sideGap = across ? 0f : (float) style.SizePoints;
 
-        // A Word legend across the chart keeps the swatch-to-text gap before its first swatch too, and
-        // centres the whole: probed in Word 16 (_probe_leg10/20/30, 2026-12-16) on chart_anchored's
-        // bottom legend at 10, 20 and 30pt, read off the XPS, the block from first swatch to last text
-        // stood 2.09, 3.48 and 4.85pt right of the chart's centre, and 3.49 at 20pt with entries of 12
-        // letters and 1 (_probe_legwide). Half that gap is 1.32, 2.69 and 4.05: the rest, 0.78pt at
-        // every size, is not modelled (src/todo.md).
-        var lead = across && squares ? keyGap : 0f;
+        // A Word legend across the chart keeps the swatch-to-text gap before its first swatch, and 1.51pt
+        // more, and centres the whole: probed in Word 16 (_probe_leg10/20/30, 2026-12-16) on
+        // chart_anchored's bottom legend at 10, 20 and 30pt, read off the XPS with the page stretch taken
+        // off its text and set against Morph's own text widths, the block from first swatch to last text
+        // stood 2.13, 3.51 and 4.87pt right of the chart's centre: half the gap and 0.755pt at every size,
+        // the same at 20pt with entries of 12 letters and 1 (_probe_legwide) and with the chart moved
+        // across the page (_probe_chartA, _probe_chartD). What the 0.755pt is was not found.
+        var lead = across && squares ? keyGap + 1.51f : 0f;
         var blockWidth = across ? lead + widths.Sum() + entryGap * (entries.Count - 1) : widths.Max();
         var blockHeight = across ? lineHeight : pitch * (entries.Count - 1) + lineHeight;
 
@@ -1564,7 +1568,7 @@ sealed partial class ChartComposer(
                 items.Add(Rectangle(x, y + (lineHeight - key) / 2, key, key, color, null));
             }
 
-            items.AddRange(Label(entries[index].Text, style, x + keyWidth + keyGap, y, widths[index] - keyWidth - keyGap, lineHeight, TextAlignment.Left));
+            items.AddRange(Label(entries[index].Text, style, x + keyWidth + keyGap + textShift, y, widths[index] - keyWidth - keyGap, lineHeight, TextAlignment.Left));
             if (across)
             {
                 x += widths[index] + entryGap;
