@@ -20,11 +20,11 @@ public class DashedBorderTests
     {
         var spans = BorderStroke.DashSpans(BorderLineStyle.Dashed, 100, 400, 6, horizontal: true, cornerAtStart: true, cornerAtEnd: true);
 
-        await Assert.That(spans).IsEquivalentTo(
+        await Assert.That(spans).IsEquivalentTo<IList<BorderStroke.DashSpan>, BorderStroke.DashSpan>(
             [
-                new BorderStroke.DashSpan(100, 106, true),
-                new BorderStroke.DashSpan(394, 400, true),
-                new BorderStroke.DashSpan(106, 394, false)
+                new(100, 106, true),
+                new(394, 400, true),
+                new(106, 394, false)
             ],
             CollectionOrdering.Matching);
     }
@@ -52,10 +52,10 @@ public class DashedBorderTests
         // then the gap, then the pattern's four-width dashes.
         var spans = BorderStroke.DashSpans(BorderLineStyle.DashSmallGap, 100, 400, 6, horizontal: false, cornerAtStart: true, cornerAtEnd: true);
 
-        await Assert.That(spans).IsEquivalentTo(
+        await Assert.That(spans).IsEquivalentTo<IList<BorderStroke.DashSpan>, BorderStroke.DashSpan>(
             [
-                new BorderStroke.DashSpan(106, 118, true),
-                new BorderStroke.DashSpan(124, 394, false)
+                new(106, 118, true),
+                new(124, 394, false)
             ],
             CollectionOrdering.Matching);
     }

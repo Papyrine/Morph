@@ -18,12 +18,14 @@ public class TrackedChangeExportTests
     static string Html(HtmlTrackedChanges trackedChanges, List<ExportWarning>? warnings = null)
     {
         using var stream = new MemoryStream(document);
-        return DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
-        {
-            EmitDocument = false,
-            TrackedChanges = trackedChanges,
-            OnWarning = warnings == null ? null : warnings.Add
-        });
+        return DocumentConverter.ConvertToHtml(
+            stream,
+            new()
+            {
+                EmitDocument = false,
+                TrackedChanges = trackedChanges,
+                OnWarning = warnings == null ? null : warnings.Add
+            });
     }
 
     [Test]

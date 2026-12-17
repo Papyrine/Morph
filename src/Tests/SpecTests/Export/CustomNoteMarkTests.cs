@@ -81,10 +81,12 @@ public class CustomNoteMarkTests
     [Test]
     public async Task Html_ShowsTheAuthorsMark()
     {
-        var html = DocumentConverter.ConvertToHtml(Package(), new HtmlExportOptions
-        {
-            EmitDocument = false
-        });
+        var html = DocumentConverter.ConvertToHtml(
+            Package(),
+            new()
+            {
+                EmitDocument = false
+            });
 
         await Assert.That(html).Contains("""<a class="footnote-ref" href="#fn-1" id="fnref-1" aria-label="Note"></a><span style="font-kerning: normal; font-size: 12pt;">*""");
         await Assert.That(html).Contains("""<sup class="footnote-ref"><a href="#fn-2" id="fnref-2">1</a></sup>""");

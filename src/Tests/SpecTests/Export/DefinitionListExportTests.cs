@@ -63,7 +63,7 @@ public class DefinitionListExportTests
     {
         var html = await HtmlConverter.ConvertToHtml(
             "<html><body><p>Before</p><dl><dt>Apple</dt><dd>A fruit.</dd></dl><p>After</p></body></html>",
-            new HtmlExportOptions
+            new()
             {
                 EmitDocument = false
             });
