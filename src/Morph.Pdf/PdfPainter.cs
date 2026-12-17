@@ -996,7 +996,7 @@ static class PdfPainter
 
             if (cell.Borders is { } borders)
             {
-                PaintCellBorders(context, surface, cell, borders);
+                PaintCellBorders(context, surface, row, cell, borders);
             }
 
             if (cell.Diagonals is {HasAny: true} diagonals)
@@ -1024,9 +1024,9 @@ static class PdfPainter
 
     // See SkiaPainter.PaintCellEdges — Word's cell geometry (BorderStroke.CellEdgeLines), a wave's zigzags
     // along its band.
-    static void PaintCellBorders(PdfRenderContext context, Surface surface, PlacedCell cell, CellBorders borders)
+    static void PaintCellBorders(PdfRenderContext context, Surface surface, PlacedTableRow row, PlacedCell cell, CellBorders borders)
     {
-        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
+        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(context.Stretch) ? row.X : null))
         {
             if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
             {

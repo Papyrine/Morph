@@ -1112,7 +1112,7 @@ static class SvgPainter
 
                 if (cell.Borders is { } borders)
                 {
-                    CellEdges(cell, borders);
+                    CellEdges(row, cell, borders);
                 }
 
                 if (cell.Diagonals is {HasAny: true} diagonals)
@@ -1132,9 +1132,9 @@ static class SvgPainter
         }
 
         // Word's cell geometry, a wave's zigzags along its band (ImageSharpPainter.PaintCellEdges).
-        void CellEdges(PlacedCell cell, CellBorders borders)
+        void CellEdges(PlacedTableRow row, PlacedCell cell, CellBorders borders)
         {
-            foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
+            foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(stretch) ? row.X : null))
             {
                 if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
                 {

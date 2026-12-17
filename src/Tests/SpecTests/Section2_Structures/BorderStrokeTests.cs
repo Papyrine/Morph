@@ -593,4 +593,36 @@ public class BorderStrokeTests
         await Assert.That(pageX).IsEqualTo(27).Within(0.001);
         await Assert.That(pageX + pageWidth).IsEqualTo(585).Within(0.001);
     }
+
+    [Test]
+    public async Task On_a_word_page_vertical_cell_edges_snap_to_the_grid_from_the_rounded_table_edge()
+    {
+        // _probe_colsweep (XPS, 2026-12-17): the table's left edge is rounded to a whole 120-dpi pixel
+        // first (72.15pt is 120.25px, so 120), each grid line is that plus its offset rounded half up,
+        // and an n-pixel stack starts ceil(n/2) pixels before it.
+        static BorderEdge Edge(double width) => new()
+        {
+            IsVisible = true,
+            Style = BorderLineStyle.Single,
+            WidthPoints = width
+        };
+
+        static double RightRule(double width, double cellWidth) =>
+            BorderStroke.CellEdgeLines(72.15, 100, cellWidth, 20, CellBorders.Uniform(Edge(width)), 0, gridOrigin: 72.15)
+                .Single(_ => _ is {Horizontal: false, At: > 150}).At;
+
+        // 2009 twips on: 287.42px rounds to 287, and the one-pixel rule is 286 to 287.
+        await Assert.That(RightRule(0.5, 100.45)).IsEqualTo(286.5 * 0.6).Within(0.0001);
+        // 2010 twips on: 287.5px rounds up to 288.
+        await Assert.That(RightRule(0.5, 100.5)).IsEqualTo(287.5 * 0.6).Within(0.0001);
+        // A 3pt rule is five pixels, 285 to 290.
+        await Assert.That(RightRule(3, 100.5)).IsEqualTo(287.5 * 0.6).Within(0.0001);
+        // A 1.5pt rule is two, 287 to 289.
+        await Assert.That(RightRule(1.5, 100.5)).IsEqualTo(288 * 0.6).Within(0.0001);
+
+        // Off a Word page the edge is centred where the layout put it.
+        var unsnapped = BorderStroke.CellEdgeLines(72.15, 100, 100.45, 20, CellBorders.Uniform(Edge(0.5)), 0)
+            .Single(_ => _ is {Horizontal: false, At: > 150});
+        await Assert.That(unsnapped.At).IsEqualTo(172.6).Within(0.0001);
+    }
 }

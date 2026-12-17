@@ -383,16 +383,17 @@ static class BorderStroke
     /// it when it is the table's last row or a split fragment, and zero for an interior row, whose
     /// bottom edge hangs into the row below's reserve where that row draws the same rectangle as its
     /// own top edge.</item>
-    /// <item>A VERTICAL edge is CENTRED on its grid line, outer and inner alike. Word biases the
-    /// stack by up to half a 120-dpi pixel (an outer 5px rule sits 3px outside and 2px inside), which
-    /// is below anything a painter resolves at 150 DPI.</item>
+    /// <item>A VERTICAL edge is CENTRED on its grid line, outer and inner alike. On a Word page
+    /// (<paramref name="gridOrigin"/>, the table's left edge) the grid line is a whole 120-dpi pixel, rounded half up, and an
+    /// odd stack stands half a pixel left of it (an outer 5px rule sits 3px outside and 2px inside):
+    /// a column boundary 0.4 of a pixel off moved its rule a whole pixel in business-plans/12.</item>
     /// <item>The horizontals run out to the vertical stacks' outer faces, and the verticals from the
     /// top face down to the bottom band's bottom face, so the corners fill. A wave's vertical runs
     /// only between the horizontal bands, as Word's tiles do (<c>_probe_bdrcell</c>), so two zigzags
     /// do not cross in the corner.</item>
     /// </list>
     /// </summary>
-    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset)
+    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset, double? gridOrigin = null)
     {
         var top = CellStack(borders.Top);
         var bottom = CellStack(borders.Bottom);
@@ -402,8 +403,8 @@ static class BorderStroke
         var rightExtent = Sum(right);
         var bottomExtent = Sum(bottom);
 
-        var leftAnchor = x - leftExtent / 2;
-        var rightAnchor = x + width - rightExtent / 2;
+        var leftAnchor = VerticalAnchor(x, leftExtent, gridOrigin);
+        var rightAnchor = VerticalAnchor(x + width, rightExtent, gridOrigin);
         var bottomAnchor = y + height - bottomInset;
 
         var horizontalFrom = leftExtent > 0 ? leftAnchor : x;
@@ -428,6 +429,25 @@ static class BorderStroke
 
         double VerticalTo(BorderEdge edge) =>
             Waves(edge.Style).Length > 0 && bottomExtent > 0 ? bottomAnchor : verticalTo;
+
+        // Where a vertical stack starts. On a Word page the table's left edge (gridOrigin) is rounded to a
+        // whole pixel of the 120-dpi grid, each grid line is that plus its offset rounded half up, and a
+        // stack of n pixels starts ceil(n/2) before it: an odd one stands
+        // half a pixel left of centre (_probe_colsweep, _probe_colsweep2, 2026-12-17, read off the XPS:
+        // a column boundary stepped a twelfth of a pixel at a time across two, under rules of 0.5 to
+        // 3pt, the 1, 2, 3 and 5px stacks spanning R-1..R, R-1..R+1, R-2..R+1 and R-3..R+2; with the
+        // margin a quarter pixel further in, not one rule moved).
+        static double VerticalAnchor(double line, double extent, double? gridOrigin)
+        {
+            if (gridOrigin is not { } origin || extent <= 0)
+            {
+                return line - extent / 2;
+            }
+
+            var pixels = Math.Round(extent / gridPoints);
+            var grid = Math.Floor(Math.Floor(origin / gridPoints + 0.5) + (line - origin) / gridPoints + 0.5);
+            return (grid - Math.Ceiling(pixels / 2)) * gridPoints;
+        }
 
         static double Sum((double Thickness, double? Shade)[] stack)
         {

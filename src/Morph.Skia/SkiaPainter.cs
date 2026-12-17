@@ -1039,7 +1039,7 @@ static class SkiaPainter
 
             if (cell.Borders is { } borders)
             {
-                PaintCellEdges(context, canvas, cell, borders);
+                PaintCellEdges(context, canvas, row, cell, borders);
             }
 
             if (cell.Diagonals is {HasAny: true} diagonals)
@@ -1069,9 +1069,9 @@ static class SkiaPainter
     // A cell's edges in Word's cell geometry (BorderStroke.CellEdgeLines): the horizontals hang down from
     // their grid line, the verticals are centred on theirs, and every band is on the 120-dpi grid. A wave
     // draws its zigzags along its band.
-    static void PaintCellEdges(SkiaRenderContext context, SKCanvas canvas, PlacedCell cell, CellBorders borders)
+    static void PaintCellEdges(SkiaRenderContext context, SKCanvas canvas, PlacedTableRow row, PlacedCell cell, CellBorders borders)
     {
-        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset))
+        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(context.Stretch) ? row.X : null))
         {
             var at = P(context, line.At);
             var from = P(context, line.From);
