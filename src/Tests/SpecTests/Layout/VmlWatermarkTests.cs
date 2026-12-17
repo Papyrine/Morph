@@ -256,8 +256,8 @@ public class VmlWatermarkTests
         var page = SvgPainter.PaintPage(laidOut.Pages[0], context, "Morph Text");
 
         // The WordArt's picture in a group turned about the box's centre; its half transparent fill is in
-        // the picture's own pixels.
-        var match = Regex.Match(page.Markup, "<g transform=\"rotate\\(315 [^\"]*\\)\"><image ");
+        // the picture's own pixels. The picture is drawn out of the page's stretch (PageStretch).
+        var match = Regex.Match(page.Markup, "<g transform=\"rotate\\(315 [^\"]*\\)\"><g transform=\"scale\\([^\"]*\\)\"><image ");
         await Assert.That(match.Success).IsTrue();
         await Assert.That(page.Images.Count).IsEqualTo(1);
     }

@@ -108,6 +108,11 @@ static class PdfPainter
             PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(background), 0, 0, width, height);
         }
 
+        // Word prints a page one pixel of its 120-dpi grid larger each way than the paper
+        // (PageStretch, SkiaPainter.PaintPage).
+        context.Stretch = PageStretch.Of(settings, context.Compatibility);
+        using var stretched = surface.PushTransform(Matrix3x2.CreateScale(context.Stretch.X, context.Stretch.Y));
+
         foreach (var item in laidOutPage.Items)
         {
             PaintItem(context, surface, item, rasterizeWordArt, onWarning);
@@ -135,14 +140,23 @@ static class PdfPainter
                 PaintTableRow(context, surface, row);
                 break;
             case PlacedImage image:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintImage(context, surface, image);
                 break;
+            }
             case PlacedShape shape:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintShape(context, surface, shape);
                 break;
+            }
             case PlacedWordArt wordArt:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintWordArt(context, surface, wordArt, rasterizeWordArt, onWarning);
                 break;
+            }
             case PlacedShading shading:
                 PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(shading.ColorHex), shading.X, shading.Y, shading.Width, shading.Height);
                 break;
@@ -329,8 +343,17 @@ static class PdfPainter
                 continue;
             }
 
+            using var unstretched = Unstretch(context, surface);
             PaintImage(context, surface, image);
         }
+    }
+
+    // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
+    // SkiaPainter.Unstretch): the inverse scale about the page's corner, until the layer is disposed.
+    static Layer Unstretch(PdfRenderContext context, Surface surface)
+    {
+        var (x, y) = PageStretch.Unstretched(context.Stretch);
+        return surface.PushTransform(Matrix3x2.CreateScale(x, y));
     }
 
     // The run's underline and strike rules — see SkiaPainter.PaintDecorations. PDF space is points. A

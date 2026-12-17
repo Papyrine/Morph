@@ -18,10 +18,11 @@
 /// 24pt Calibri leader stood on the same 6pt grid of the page as the text before its tab grew a
 /// letter at a time, as the indent grew by fractions of the pitch, in a section whose margin was 3pt
 /// wider, and in a table cell starting 50.15pt into the text. An underscore leader and a heavy one
-/// are both drawn as underscores on the same grid. What the probe left open: Word draws each run of
-/// 32 glyphs from a position about 0.1% further on than the grid puts it, so a page-wide leader's
-/// last dots stand up to 0.4pt right of the grid; and at 48pt the pitch came out 0.025pt over its
-/// whole pixels. Neither is modelled.
+/// are both drawn as underscores on the same grid. Word draws each run of 32 glyphs from a position
+/// about 0.1% further on than the grid puts it, so a page-wide leader's last dots stand up to 0.4pt
+/// right of the grid: that is the whole page's stretch (<see cref="PageStretch"/>), which the
+/// painters apply. What the probe left open: at 48pt the pitch came out 0.025pt over its whole
+/// pixels, which is not modelled.
 /// </para>
 /// <para>
 /// The grid's places are counted in doubles, and clipped to the page before they are walked, because

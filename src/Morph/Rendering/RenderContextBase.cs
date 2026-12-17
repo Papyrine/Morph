@@ -43,6 +43,12 @@ abstract class RenderContextBase
     /// </summary>
     public bool TransparentBackground { get; init; }
 
+    /// <summary>
+    /// The <see cref="PageStretch"/> of the page being painted, set by the painter as it starts
+    /// the page: a context paints one page at a time (<c>ParallelPages</c> gives each thread its own).
+    /// </summary>
+    internal (float X, float Y) Stretch { get; set; } = (1, 1);
+
     // Page dimensions in pixels
     public int PageWidthPixels { get; }
     public int PageHeightPixels { get; }

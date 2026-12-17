@@ -74,64 +74,64 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.3006,
-      "Ssim": 0.9242,
+      "ErrorMetric": 0.2999,
+      "Ssim": 0.927,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.0156,
-      "Ssim": 0.9767,
+      "ErrorMetric": 0.0151,
+      "Ssim": 0.9817,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.3014,
-      "Ssim": 0.9431,
+      "ErrorMetric": 0.3008,
+      "Ssim": 0.9454,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "pdf_result#page_0003.verified.png",
       "ReceivedFile": "pdf_result#page_0003.received.png"
     },
     {
       "Page": 4,
-      "ErrorMetric": 0.0156,
-      "Ssim": 0.9767,
+      "ErrorMetric": 0.0151,
+      "Ssim": 0.9817,
       "ExpectedFile": "expected_0004.png",
       "VerifiedFile": "pdf_result#page_0004.verified.png",
       "ReceivedFile": "pdf_result#page_0004.received.png"
     },
     {
       "Page": 5,
-      "ErrorMetric": 0.2993,
-      "Ssim": 0.9131,
+      "ErrorMetric": 0.2984,
+      "Ssim": 0.9158,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "pdf_result#page_0005.verified.png",
       "ReceivedFile": "pdf_result#page_0005.received.png"
     },
     {
       "Page": 6,
-      "ErrorMetric": 0.0156,
-      "Ssim": 0.9767,
+      "ErrorMetric": 0.0151,
+      "Ssim": 0.9817,
       "ExpectedFile": "expected_0006.png",
       "VerifiedFile": "pdf_result#page_0006.verified.png",
       "ReceivedFile": "pdf_result#page_0006.received.png"
     },
     {
       "Page": 7,
-      "ErrorMetric": 0.302,
-      "Ssim": 0.9186,
+      "ErrorMetric": 0.3013,
+      "Ssim": 0.9209,
       "ExpectedFile": "expected_0007.png",
       "VerifiedFile": "pdf_result#page_0007.verified.png",
       "ReceivedFile": "pdf_result#page_0007.received.png"
     },
     {
       "Page": 8,
-      "ErrorMetric": 0.0156,
-      "Ssim": 0.9767,
+      "ErrorMetric": 0.0151,
+      "Ssim": 0.9817,
       "ExpectedFile": "expected_0008.png",
       "VerifiedFile": "pdf_result#page_0008.verified.png",
       "ReceivedFile": "pdf_result#page_0008.received.png"
