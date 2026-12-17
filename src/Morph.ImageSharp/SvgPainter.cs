@@ -45,6 +45,9 @@ static class SvgPainter
         readonly Dictionary<(SvgDrawing Drawing, ImageRecolor? Recolor, double ScaleX, double ScaleY), (string Id, double OffsetX, double OffsetY)> drawings = [];
         int ids;
 
+        // The page's PageStretch, set as the page starts.
+        (float X, float Y) stretch = (1, 1);
+
         public List<byte[]> Images { get; } = [];
         public SortedSet<string> Unsupported { get; } = [];
 
@@ -72,6 +75,15 @@ static class SvgPainter
             Paint("fill", string.IsNullOrEmpty(background) ? Color.White : ImageSharpRenderContext.ParseColor(background));
             svg.Append("/>");
 
+            // Word prints a page one pixel of its 120-dpi grid larger each way than the paper
+            // (PageStretch, ImageSharpPainter.PaintPage).
+            stretch = PageStretch.Of(page.Settings, context.Compatibility);
+            var stretches = PageStretch.Stretches(stretch);
+            if (stretches)
+            {
+                Scale(stretch);
+            }
+
             foreach (var item in page.Items)
             {
                 Item(item);
@@ -81,6 +93,11 @@ static class SvgPainter
             {
                 var (borderX, borderY, borderWidth, borderHeight) = pageBorders.EdgeRect(page.Settings);
                 Edges(borderX, borderY, borderWidth, borderHeight, pageBorders.Edges, BorderStroke.Scope.Page);
+            }
+
+            if (stretches)
+            {
+                svg.Append("</g>");
             }
 
             svg.Append("</svg>");
@@ -97,13 +114,13 @@ static class SvgPainter
                     TableRow(row);
                     break;
                 case PlacedImage image:
-                    Image(image);
+                    Unstretched(() => Image(image));
                     break;
                 case PlacedShape shape:
-                    Shape(shape);
+                    Unstretched(() => Shape(shape));
                     break;
                 case PlacedWordArt wordArt:
-                    WordArt(wordArt);
+                    Unstretched(() => WordArt(wordArt));
                     break;
                 case PlacedShading shading:
                     Rect(shading.X, shading.Y, shading.Width, shading.Height, ImageSharpRenderContext.ParseColor(shading.ColorHex));
@@ -239,8 +256,32 @@ static class SvgPainter
                     continue;
                 }
 
-                Image(image);
+                Unstretched(() => Image(image));
             }
+        }
+
+        // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
+        // ImageSharpPainter.Unstretch): drawn in a group that undoes it about the page's corner.
+        void Unstretched(Action write)
+        {
+            if (!PageStretch.Stretches(stretch))
+            {
+                write();
+                return;
+            }
+
+            Scale(PageStretch.Unstretched(stretch));
+            write();
+            svg.Append("</g>");
+        }
+
+        void Scale((float X, float Y) factors)
+        {
+            svg.Append("<g transform=\"scale(");
+            Fixed(factors.X, 1000000);
+            svg.Append(' ');
+            Fixed(factors.Y, 1000000);
+            svg.Append(")\">");
         }
 
         // A run's glyphs, each at the pen position ImageSharpPainter.DrawTracked draws it at: the run's own

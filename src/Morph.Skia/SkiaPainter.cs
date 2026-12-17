@@ -35,6 +35,10 @@ static class SkiaPainter
         var background = laidOutPage.Settings.BackgroundColorHex;
         canvas.Clear(string.IsNullOrEmpty(background) ? SKColors.White : SkiaRenderContext.ParseColor(background));
 
+        // Word prints a page one pixel of its 120-dpi grid larger each way than the paper (PageStretch).
+        context.Stretch = PageStretch.Of(laidOutPage.Settings, context.Compatibility);
+        canvas.Scale(context.Stretch.X, context.Stretch.Y);
+
         foreach (var item in laidOutPage.Items)
         {
             PaintItem(context, canvas, item);
@@ -96,14 +100,26 @@ static class SkiaPainter
                 PaintTableRow(context, canvas, row);
                 break;
             case PlacedImage image:
+            {
+                var saved = Unstretch(context, canvas);
                 PaintImage(context, canvas, image);
+                canvas.RestoreToCount(saved);
                 break;
+            }
             case PlacedShape shape:
+            {
+                var saved = Unstretch(context, canvas);
                 PaintShape(context, canvas, shape);
+                canvas.RestoreToCount(saved);
                 break;
+            }
             case PlacedWordArt wordArt:
+            {
+                var saved = Unstretch(context, canvas);
                 PaintWordArt(context, canvas, wordArt);
+                canvas.RestoreToCount(saved);
                 break;
+            }
             case PlacedShading shading:
                 Fill(context, canvas, shading.X, shading.Y, shading.Width, shading.Height, shading.ColorHex);
                 break;
@@ -247,7 +263,9 @@ static class SkiaPainter
                 continue;
             }
 
+            var saved = Unstretch(context, canvas);
             PaintImage(context, canvas, image);
+            canvas.RestoreToCount(saved);
         }
     }
 
@@ -491,6 +509,16 @@ static class SkiaPainter
             P(context, wordArt.Y - pad),
             P(context, wordArt.Width + 2 * pad),
             P(context, wordArt.Height + 2 * pad)));
+    }
+
+    // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch): each stands where
+    // the layout puts it, at its own size. Returns the save count to restore to.
+    static int Unstretch(SkiaRenderContext context, SKCanvas canvas)
+    {
+        var saved = canvas.Save();
+        var (x, y) = PageStretch.Unstretched(context.Stretch);
+        canvas.Scale(x, y);
+        return saved;
     }
 
     static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)

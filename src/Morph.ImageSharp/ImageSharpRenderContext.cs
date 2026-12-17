@@ -5,6 +5,13 @@ sealed class ImageSharpRenderContext : RenderContextBase,
     IDisposable
 {
     /// <summary>
+    /// The transform the painter's canvas draws under now. <c>DrawingCanvas.Save(DrawingOptions)</c>
+    /// replaces the canvas's transform rather than composing with it, so the painter keeps the one in
+    /// force here (the page's stretch, a rotated group's turn over it) and composes each new one with it.
+    /// </summary>
+    internal Matrix3x2 Transform { get; set; } = Matrix3x2.Identity;
+
+    /// <summary>
     /// Per-instance collection that grows as faces are resolved. Each
     /// <see cref="LoadFace"/> call pre-loads every sibling face under the matched
     /// candidate name so <c>FamilyHandle.Family.CreateFont(size, FontStyle.Italic)</c>

@@ -42,6 +42,15 @@ static class ImageSharpPainter
                 canvas.Fill(context.GetBrush(backgroundColor), new RectangleF(0, 0, pageWidth, pageHeight));
             }
 
+            // Word prints a page one pixel of its 120-dpi grid larger each way than the paper
+            // (PageStretch, SkiaPainter.PaintPage).
+            context.Stretch = PageStretch.Of(settings, context.Compatibility);
+            context.Transform = Matrix3x2.CreateScale(context.Stretch.X, context.Stretch.Y);
+            canvas.Save(new DrawingOptions
+            {
+                Transform = new(context.Transform)
+            });
+
             foreach (var item in laidOutPage.Items)
             {
                 PaintItem(context, canvas, item);
@@ -54,6 +63,9 @@ static class ImageSharpPainter
                 var (borderX, borderY, borderWidth, borderHeight) = pageBorders.EdgeRect(settings);
                 PaintEdges(context, canvas, borderX, borderY, borderWidth, borderHeight, pageBorders.Edges, BorderStroke.Scope.Page);
             }
+
+            canvas.Restore();
+            context.Transform = Matrix3x2.Identity;
         }
 
         // Cropping the finished image rather than translating the canvas — see SkiaPainter.Encode
@@ -84,14 +96,26 @@ static class ImageSharpPainter
                 PaintTableRow(context, canvas, row);
                 break;
             case PlacedImage image:
+            {
+                var previous = Unstretch(context, canvas);
                 PaintImage(context, canvas, image);
+                Restore(context, canvas, previous);
                 break;
+            }
             case PlacedShape shape:
+            {
+                var previous = Unstretch(context, canvas);
                 PaintShape(context, canvas, shape);
+                Restore(context, canvas, previous);
                 break;
+            }
             case PlacedWordArt wordArt:
+            {
+                var previous = Unstretch(context, canvas);
                 PaintWordArt(context, canvas, wordArt);
+                Restore(context, canvas, previous);
                 break;
+            }
             case PlacedShading shading:
                 Fill(context, canvas, shading.X, shading.Y, shading.Width, shading.Height, shading.ColorHex);
                 break;
@@ -152,17 +176,17 @@ static class ImageSharpPainter
         canvas.Restore();
     }
 
-    // See SkiaPainter.PaintRotatedGroup. DrawingCanvas.Save(DrawingOptions) replaces rather than
-    // composes the transform, so a rotated group must not sit inside another transformed scope.
+    // See SkiaPainter.PaintRotatedGroup. The turn is composed with the transform in force (Push), since
+    // DrawingCanvas.Save(DrawingOptions) replaces rather than composes it.
     static void PaintRotatedGroup(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedRotatedGroup group)
     {
-        canvas.Save(ImageSharpShapeDrawing.BuildRotation((float) (group.RotationDegrees * Math.PI / 180.0), P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2)));
+        var previous = Push(context, canvas, Matrix3x2.CreateRotation((float) (group.RotationDegrees * Math.PI / 180.0), new(P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2))));
         foreach (var item in group.Items)
         {
             PaintItem(context, canvas, item);
         }
 
-        canvas.Restore();
+        Restore(context, canvas, previous);
     }
 
     static void Fill(ImageSharpRenderContext context, DrawingCanvas canvas, double x, double y, double width, double height, string? colorHex) =>
@@ -237,8 +261,37 @@ static class ImageSharpPainter
                 continue;
             }
 
+            var previous = Unstretch(context, canvas);
             PaintImage(context, canvas, image);
+            Restore(context, canvas, previous);
         }
+    }
+
+    // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
+    // SkiaPainter.Unstretch): the inverse scale about the page's corner, composed under whatever
+    // transform is in force. Returns that transform, for Restore.
+    static Matrix3x2 Unstretch(ImageSharpRenderContext context, DrawingCanvas canvas)
+    {
+        var (x, y) = PageStretch.Unstretched(context.Stretch);
+        return Push(context, canvas, Matrix3x2.CreateScale(x, y));
+    }
+
+    // Draws under `local` followed by the transform in force, and makes that the transform in force.
+    static Matrix3x2 Push(ImageSharpRenderContext context, DrawingCanvas canvas, Matrix3x2 local)
+    {
+        var previous = context.Transform;
+        context.Transform = local * previous;
+        canvas.Save(new DrawingOptions
+        {
+            Transform = new(context.Transform)
+        });
+        return previous;
+    }
+
+    static void Restore(ImageSharpRenderContext context, DrawingCanvas canvas, Matrix3x2 previous)
+    {
+        canvas.Restore();
+        context.Transform = previous;
     }
 
     // The run's underline and strike rules — see SkiaPainter.PaintDecorations.
@@ -289,21 +342,18 @@ static class ImageSharpPainter
         // the baseline by the Word-measured skew. Advances are unchanged, matching Word.
         //
         // w:w stretches the run about its own start, glyphs and advances alike (SkiaPainter.PaintLine).
-        // A nested Save replaces the transform rather than composing with it, so the shear and the
-        // stretch go in as one matrix: x' = scale * (x - skew * (y - baseline) - penX) + penX.
+        // The shear and the stretch go in as one matrix, x' = scale * (x - skew * (y - baseline) - penX) + penX,
+        // composed with the transform in force (Push).
         var oblique = properties.Italic &&
                       !font.IsItalic;
         var scale = (float) (properties.CharacterScalePercent / 100);
         var transformed = oblique || scale != 1;
+        var previous = context.Transform;
         if (transformed)
         {
             var skew = oblique ? (float) FontHelpers.SyntheticItalicSkew : 0;
             var penPixels = P(context, penX);
-            canvas.Save(
-                new()
-                {
-                    Transform = new(new(scale, 0, -scale * skew, 1, scale * skew * baselineY + penPixels * (1 - scale), 0))
-                });
+            previous = Push(context, canvas, new(scale, 0, -scale * skew, 1, scale * skew * baselineY + penPixels * (1 - scale), 0));
         }
 
         // A bold run in a face that is not bold: the glyphs are filled and their outlines stroked, which
@@ -331,7 +381,7 @@ static class ImageSharpPainter
 
         if (transformed)
         {
-            canvas.Restore();
+            Restore(context, canvas, previous);
         }
 
         void Draw(Brush? fill, Pen? stroke, float startX, float y)

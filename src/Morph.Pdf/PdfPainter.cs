@@ -108,6 +108,11 @@ static class PdfPainter
             PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(background), 0, 0, width, height);
         }
 
+        // Word prints a page one pixel of its 120-dpi grid larger each way than the paper
+        // (PageStretch, SkiaPainter.PaintPage).
+        context.Stretch = PageStretch.Of(settings, context.Compatibility);
+        using var stretched = surface.PushTransform(Matrix3x2.CreateScale(context.Stretch.X, context.Stretch.Y));
+
         foreach (var item in laidOutPage.Items)
         {
             PaintItem(context, surface, item, rasterizeWordArt, onWarning);
@@ -135,14 +140,23 @@ static class PdfPainter
                 PaintTableRow(context, surface, row);
                 break;
             case PlacedImage image:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintImage(context, surface, image);
                 break;
+            }
             case PlacedShape shape:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintShape(context, surface, shape);
                 break;
+            }
             case PlacedWordArt wordArt:
+            {
+                using var unstretched = Unstretch(context, surface);
                 PaintWordArt(context, surface, wordArt, rasterizeWordArt, onWarning);
                 break;
+            }
             case PlacedShading shading:
                 PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(shading.ColorHex), shading.X, shading.Y, shading.Width, shading.Height);
                 break;
@@ -150,7 +164,7 @@ static class PdfPainter
                 PaintBorder(context, surface, border);
                 break;
             case PlacedRotatedGroup group:
-                PaintRotatedGroup(context, surface, group);
+                PaintRotatedGroup(context, surface, group, rasterizeWordArt, onWarning);
                 break;
             case PlacedClipGroup clip:
                 PaintClipGroup(context, surface, clip, rasterizeWordArt, onWarning);
@@ -182,12 +196,12 @@ static class PdfPainter
     }
 
     // See SkiaPainter.PaintRotatedGroup.
-    static void PaintRotatedGroup(PdfRenderContext context, Surface surface, PlacedRotatedGroup group)
+    static void PaintRotatedGroup(PdfRenderContext context, Surface surface, PlacedRotatedGroup group, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
         using var layer = PdfShapeDrawing.RotateAt(surface, group.RotationDegrees, group.X + group.Width / 2, group.Y + group.Height / 2);
         foreach (var item in group.Items)
         {
-            PaintItem(context, surface, item);
+            PaintItem(context, surface, item, rasterizeWordArt, onWarning);
         }
     }
 
@@ -196,8 +210,9 @@ static class PdfPainter
     // either engine) and the PNG is embedded. The PNG is the box surrounded by WordArtRasterPage.Padding on
     // every side, since several warps draw past the declared box, so the draw origin steps back by that
     // padding and the rectangle grows to match — leaving the box region at (X, Y) with the overflow
-    // spilling onto the page. When no raster backend is present the shape is dropped rather than drawn
-    // wrong; the caller reserved its height either way, so pagination is unaffected.
+    // spilling onto the page. When no raster backend is present the text's outline is drawn as vector
+    // paths instead (PdfWordArtDrawing), without its shadow, glow or reflection; the caller reserved its
+    // height either way, so pagination is unaffected.
     static void PaintWordArt(PdfRenderContext context, Surface surface, PlacedWordArt wordArt, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
         if (!rasterizeWordArt)
@@ -210,8 +225,14 @@ static class PdfPainter
 
         if (WordArtRasterizerFactory.TryGet() is not { } rasterizer)
         {
-            onWarning?.Invoke(new(WarningKind.UnsupportedElement,
-                "WordArt could not be drawn in the PDF: no raster backend (Morph.Skia or Morph.ImageSharp) is loaded."));
+            // No raster backend: the text's outline is drawn as vector paths,
+            // its effects left out.
+            if (!PdfWordArtDrawing.Draw(context, surface, wordArt, onWarning))
+            {
+                onWarning?.Invoke(new(WarningKind.UnsupportedElement,
+                    "WordArt could not be drawn in the PDF: no raster backend (Morph.Skia or Morph.ImageSharp) is loaded, and it could not be drawn as vector paths (its face has no glyph outlines, or its box or text is empty)."));
+            }
+
             return;
         }
 
@@ -322,8 +343,17 @@ static class PdfPainter
                 continue;
             }
 
+            using var unstretched = Unstretch(context, surface);
             PaintImage(context, surface, image);
         }
+    }
+
+    // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
+    // SkiaPainter.Unstretch): the inverse scale about the page's corner, until the layer is disposed.
+    static Layer Unstretch(PdfRenderContext context, Surface surface)
+    {
+        var (x, y) = PageStretch.Unstretched(context.Stretch);
+        return surface.PushTransform(Matrix3x2.CreateScale(x, y));
     }
 
     // The run's underline and strike rules — see SkiaPainter.PaintDecorations. PDF space is points. A

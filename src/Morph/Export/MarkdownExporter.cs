@@ -265,6 +265,9 @@ static class MarkdownExporter
                 case WordArtElement wordArt:
                     AppendTextBlock(wordArt.Text);
                     break;
+                case FloatingWordArtElement {IsWatermark: true}:
+                    // Word's watermark is decoration, not text of the document.
+                    break;
                 case FloatingWordArtElement floatingWordArt:
                     AppendTextBlock(floatingWordArt.Text);
                     break;

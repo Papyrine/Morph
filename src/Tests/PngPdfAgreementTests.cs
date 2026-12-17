@@ -76,7 +76,9 @@ public class PngPdfAgreementTests
         var checkedLetters = 0;
         for (var index = 0; index < pdf.PageCount; index++)
         {
-            var baselines = Lines(laidOut.Pages[index].Items).Select(_ => _.Baseline).ToList();
+            // The PDF prints the page stretched as Word does (PageStretch).
+            var stretch = PageStretch.Of(laidOut.Pages[index].Settings, document.Compatibility).Y;
+            var baselines = Lines(laidOut.Pages[index].Items).Select(_ => _.Baseline * stretch).ToList();
             var height = pdf.GetPageSize(index).Height;
             using var page = pdf.LoadPage(index);
             foreach (var letter in page.GetChars().Where(_ => char.IsLetterOrDigit(_.Char)))

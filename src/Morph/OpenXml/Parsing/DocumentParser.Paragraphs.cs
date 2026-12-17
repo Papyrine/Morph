@@ -1556,6 +1556,13 @@ sealed partial class DocumentParser
                         result.Add(vmlTextBox);
                     }
 
+                    // A legacy VML WordArt (w:pict with a v:textpath): Word's text watermark among them.
+                    foreach (var vmlWordArt in ParseVmlWordArt(run))
+                    {
+                        EndParagraphAhead([vmlWordArt]);
+                        result.Add(vmlWordArt);
+                    }
+
                     // The run's own content (text, with line breaks emitted as "\n" runs in document
                     // order), skipped where the run only holds a drawing. It is read before the breaks
                     // in it are taken, so that each page or column break closes the paragraph on the
