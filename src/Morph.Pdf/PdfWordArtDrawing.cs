@@ -37,7 +37,7 @@ static class PdfWordArtDrawing
         List<IReadOnlyList<(float X, float Y)>> contours;
         if (WordArtEnvelope.Covers(visual.Transform))
         {
-            contours = [..WordArtEnvelope.Warp(outlines.TextContours(visual.Text, fontSize), visual.Transform, visual.WarpAdjust, left, top, width, height)];
+            contours = [.. WordArtEnvelope.Warp(outlines.TextContours(visual.Text, fontSize), visual.Transform, visual.WarpAdjust, left, top, width, height)];
         }
         else if (WordArtArch.Covers(visual.Transform))
         {
@@ -69,8 +69,11 @@ static class PdfWordArtDrawing
             PdfShapeDrawing.Fill(surface, Path(contours), context.GetFill(fill, FillRule.NonZero));
         }
 
-        if (visual.OutlineColorHex is { } outlineHex &&
-            visual.OutlineWidthPoints > 0)
+        if (visual is
+            {
+                OutlineColorHex: { } outlineHex,
+                OutlineWidthPoints: > 0
+            })
         {
             PdfShapeDrawing.Stroke(surface, Path(contours), context.GetStroke(PdfRenderContext.ParseColor(outlineHex), visual.OutlineWidthPoints));
         }

@@ -46,10 +46,11 @@ static class ImageSharpPainter
             // (PageStretch, SkiaPainter.PaintPage).
             context.Stretch = PageStretch.Of(settings, context.Compatibility);
             context.Transform = Matrix3x2.CreateScale(context.Stretch.X, context.Stretch.Y);
-            canvas.Save(new DrawingOptions
-            {
-                Transform = new(context.Transform)
-            });
+            canvas.Save(
+                new()
+                {
+                    Transform = new(context.Transform)
+                });
 
             foreach (var item in laidOutPage.Items)
             {
@@ -281,10 +282,11 @@ static class ImageSharpPainter
     {
         var previous = context.Transform;
         context.Transform = local * previous;
-        canvas.Save(new DrawingOptions
-        {
-            Transform = new(context.Transform)
-        });
+        canvas.Save(
+            new()
+            {
+                Transform = new(context.Transform)
+            });
         return previous;
     }
 
