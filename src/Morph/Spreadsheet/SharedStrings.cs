@@ -22,8 +22,15 @@ sealed class SharedStrings
     }
 
     /// <summary>The entry's formatted runs, or null when it is plain text.</summary>
-    public IReadOnlyList<S.Run>? RunsOf(int index) =>
-        index >= 0 && index < items.Length ? Runs(items[index]) : null;
+    public IReadOnlyList<S.Run>? RunsOf(int index)
+    {
+        if (index >= 0 && index < items.Length)
+        {
+            return Runs(items[index]);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The formatted runs of a rich string (<c>CT_Rst</c>), or null when it is one text node or no run
@@ -37,7 +44,12 @@ sealed class SharedStrings
         }
 
         var runs = item.Elements<S.Run>().ToArray();
-        return runs.Any(_ => _.RunProperties != null) ? runs : null;
+        if (runs.Any(_ => _.RunProperties != null))
+        {
+            return runs;
+        }
+
+        return null;
     }
 
     public string Get(int index)

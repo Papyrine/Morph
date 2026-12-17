@@ -33,15 +33,27 @@ readonly record struct PlacedRun(float X, float Width, string Text, RunPropertie
             return measure(prefix);
         }
 
-        return prefix.Length < glyphX.Count ? glyphX[prefix.Length] : Width;
+        if (prefix.Length < glyphX.Count)
+        {
+            return glyphX[prefix.Length];
+        }
+
+        return Width;
     }
 
     /// <summary>
     /// The positions a painter draws <paramref name="text"/> at: <paramref name="glyphX"/> when it holds
     /// one entry per character of the text, else null and the painter advances by its own widths.
     /// </summary>
-    public static IReadOnlyList<float>? Positions(IReadOnlyList<float>? glyphX, string text) =>
-        glyphX != null && glyphX.Count == text.Length ? glyphX : null;
+    public static IReadOnlyList<float>? Positions(IReadOnlyList<float>? glyphX, string text)
+    {
+        if (glyphX != null && glyphX.Count == text.Length)
+        {
+            return glyphX;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The properties a painter makes a run's font from when it draws the run at Word's pen

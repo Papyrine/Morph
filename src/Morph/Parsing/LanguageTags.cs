@@ -19,8 +19,15 @@ sealed record LanguageTags(string? Latin, string? EastAsian, string? Complex)
             Tag(element.Bidi?.Value) ?? inherited?.Complex);
     }
 
-    static string? Tag(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    static string? Tag(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim();
+    }
 
     /// <summary>
     /// The language of <paramref name="text"/> in a run of these tags: the complex-script tag for a

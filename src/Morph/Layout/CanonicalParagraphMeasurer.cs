@@ -37,10 +37,15 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
     // A run that declares its own line (RunProperties.LinePitchPoints: a sheet's wrapped cell) sets
     // it on that; any other on its face's.
-    float RunPitch(FontMetrics metrics, RunProperties properties) =>
-        properties.LinePitchPoints is { } declared
-            ? (float) declared
-            : SinglePitch(metrics, properties.FontSizePoints);
+    float RunPitch(FontMetrics metrics, RunProperties properties)
+    {
+        if (properties.LinePitchPoints is { } declared)
+        {
+            return (float) declared;
+        }
+
+        return SinglePitch(metrics, properties.FontSizePoints);
+    }
 
     // Where the baseline sits in the line box (CanonicalTextMeasurer.LineAscentPoints). Word stands
     // it at the face's own ascent and puts what an expanding multiple adds below it. PowerPoint
@@ -60,9 +65,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             props.LineSpacingRule == LineSpacingRule.Auto)
         {
             var multiple = props.LineSpacingMultiplier;
-            return multiple > 1
-                ? naturalPitch * slideAscentShare * multiple
-                : naturalPitch * (multiple - slideDescentShare);
+            if (multiple > 1)
+            {
+                return naturalPitch * slideAscentShare * multiple;
+            }
+
+            return naturalPitch * (multiple - slideDescentShare);
         }
 
         return CanonicalTextMeasurer.LineAscentPoints(naturalAscent, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints, naturalPitch);
@@ -409,7 +417,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         if (ascent > 0)
         {
             // The first line of a list paragraph rises to its label (RaiseForLabel).
-            return first ? Math.Max(ascent, LabelAscentPoints(paragraph)) : ascent;
+            if (first)
+            {
+                return Math.Max(ascent, LabelAscentPoints(paragraph));
+            }
+
+            return ascent;
         }
 
         return AscentPoints(MarkProperties(paragraph));
@@ -554,10 +567,15 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // adds over the face's box that LinePitchShareAbove says above its text: Excel prints a wrapped
     // cell of one line where it prints the same text unwrapped, business-plan-checklist's top-aligned
     // first lines 3-4px under the row's rule as before and a bottom-aligned cell's line no higher.
-    static double DeclaredRise(FontMetrics metrics, RunProperties properties) =>
-        properties.LinePitchPoints is { } declared
-            ? (declared - metrics.LinePitchPoints(properties.FontSizePoints)) * properties.LinePitchShareAbove
-            : 0;
+    static double DeclaredRise(FontMetrics metrics, RunProperties properties)
+    {
+        if (properties.LinePitchPoints is { } declared)
+        {
+            return (declared - metrics.LinePitchPoints(properties.FontSizePoints)) * properties.LinePitchShareAbove;
+        }
+
+        return 0;
+    }
 
     // A run's w14:shadow takes room in its line: Word deepens the line by the shadow's vertical offset,
     // under the text for a shadow cast down and over it for one cast up. Probed on menus/07's 66pt
@@ -565,16 +583,26 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // the rule stands 5px (150 DPI) higher and matches the line alone (_probe_bigline: 77.5pt); a 12pt
     // shadow cast straight down sets the rule 24px lower, cast straight up 24px lower too with the
     // glyphs 24px lower in the line, and cast at 44 degrees 16px lower (12 sin 44 = 8.3pt is 17.4px).
-    static float ShadowReach(RunProperties properties) =>
-        properties.Shadow is { } shadow
-            ? (float) Math.Abs(shadow.DistancePoints * Math.Sin(shadow.DirectionDegrees * Math.PI / 180))
-            : 0f;
+    static float ShadowReach(RunProperties properties)
+    {
+        if (properties.Shadow is { } shadow)
+        {
+            return (float) Math.Abs(shadow.DistancePoints * Math.Sin(shadow.DirectionDegrees * Math.PI / 180));
+        }
 
-    static float ShadowRise(RunProperties properties) =>
-        properties.Shadow is {DirectionDegrees: var direction} &&
-        Math.Sin(direction * Math.PI / 180) < 0
-            ? ShadowReach(properties)
-            : 0f;
+        return 0f;
+    }
+
+    static float ShadowRise(RunProperties properties)
+    {
+        if (properties.Shadow is {DirectionDegrees: var direction} &&
+            Math.Sin(direction * Math.PI / 180) < 0)
+        {
+            return ShadowReach(properties);
+        }
+
+        return 0f;
+    }
 
     /// <summary>
     /// The font's strikethrough stroke at a run's size: how far its top sits ABOVE the baseline, and its
@@ -713,7 +741,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         var metrics = resolveFont(family, false, false);
-        return metrics == null ? 0 : (float) metrics.BaselineAscentPoints(size);
+        if (metrics == null)
+        {
+            return 0;
+        }
+
+        return (float) metrics.BaselineAscentPoints(size);
     }
 
     /// <summary>

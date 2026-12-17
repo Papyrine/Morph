@@ -319,10 +319,20 @@ sealed class TableStyles
         var start = offset - position;
         if (position < firstSize)
         {
-            return type == first ? (start, start + firstSize - 1) : null;
+            if (type == first)
+            {
+                return (start, start + firstSize - 1);
+            }
+
+            return null;
         }
 
-        return type == second ? (start + firstSize, start + firstSize + secondSize - 1) : null;
+        if (type == second)
+        {
+            return (start + firstSize, start + firstSize + secondSize - 1);
+        }
+
+        return null;
     }
 
     TableStyleOverlay Apply(TableStyleOverlay overlay, S.DifferentialFormat format)
@@ -355,8 +365,15 @@ sealed class TableStyles
     }
 
     /// <summary>The edge an element states, None when it states one with no style, null when it states none.</summary>
-    BorderEdge? Edge(S.BorderPropertiesType? edge) =>
-        edge == null ? null : styles.Edge(edge);
+    BorderEdge? Edge(S.BorderPropertiesType? edge)
+    {
+        if (edge == null)
+        {
+            return null;
+        }
+
+        return styles.Edge(edge);
+    }
 
     sealed record Table(
         SheetRange Range,

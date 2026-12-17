@@ -760,7 +760,12 @@ static partial class DocumentEditor
                 steps.Add(new(character.Struck ? StepKind.Delete : StepKind.Keep, at++, to));
             }
 
-            return at == was.Length ? steps : null;
+            if (at == was.Length)
+            {
+                return steps;
+            }
+
+            return null;
         }
 
         static bool Alike(List<Unit> units, int first, int second)

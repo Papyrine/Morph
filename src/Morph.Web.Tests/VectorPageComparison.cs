@@ -528,8 +528,15 @@ public class VectorPageComparison
     static string Name(string scenario, string corpus) =>
         Path.GetRelativePath(corpus, Path.GetDirectoryName(scenario)!).Replace('\\', '/');
 
-    static int Setting(string name, int fallback) =>
-        int.TryParse(Environment.GetEnvironmentVariable(name), out var value) ? value : fallback;
+    static int Setting(string name, int fallback)
+    {
+        if (int.TryParse(Environment.GetEnvironmentVariable(name), out var value))
+        {
+            return value;
+        }
+
+        return fallback;
+    }
 
     static string SourceDirectory([CallerFilePath] string path = "") =>
         Path.GetDirectoryName(path)!;

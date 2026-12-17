@@ -89,8 +89,15 @@ sealed partial class ChartComposer
                       categoryCount > 1;
         var span = onTicks ? categoryCount - 1 : categoryCount;
 
-        double Across(int category) =>
-            onTicks ? category : category + 0.5;
+        double Across(int category)
+        {
+            if (onTicks)
+            {
+                return category;
+            }
+
+            return category + 0.5;
+        }
 
         // How deep each row is, in categories' widths: a bar as deep as it is wide with the gap depth
         // behind it, a line's ribbon or an area's slab a whole category.
@@ -582,8 +589,15 @@ sealed partial class ChartComposer
     // with a missing corner draws nothing.
     static IEnumerable<List<(double Across, double Row, double Value)>> CellTriangles(ChartModel chart, int row, int category)
     {
-        double? Corner(int r, int c) =>
-            c < chart.Series[r].Values.Count ? chart.Series[r].Values[c] : null;
+        double? Corner(int r, int c)
+        {
+            if (c < chart.Series[r].Values.Count)
+            {
+                return chart.Series[r].Values[c];
+            }
+
+            return null;
+        }
 
         if (Corner(row, category) is not { } a ||
             Corner(row, category + 1) is not { } b ||
@@ -624,7 +638,12 @@ sealed partial class ChartComposer
         }
 
         var above = Keep(polygon, _ => _ >= low, low);
-        return above.Count < 3 ? above : Keep(above, _ => _ <= high, high);
+        if (above.Count < 3)
+        {
+            return above;
+        }
+
+        return Keep(above, _ => _ <= high, high);
     }
 
     // A 3-D pie: the top an ellipse squashed by the tilt (sin rotX: PowerPoint's 30-degree pie stands

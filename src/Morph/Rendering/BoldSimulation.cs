@@ -54,7 +54,12 @@ static class BoldSimulation
             return SyntheticBold.None;
         }
 
-        return face.IsVariable ? SyntheticBold.VariableInstance : SyntheticBold.Simulated;
+        if (face.IsVariable)
+        {
+            return SyntheticBold.VariableInstance;
+        }
+
+        return SyntheticBold.Simulated;
     }
 
     /// <summary>

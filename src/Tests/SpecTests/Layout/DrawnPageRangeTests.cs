@@ -210,8 +210,15 @@ public class DrawnPageRangeTests
         [Matrix("header", "footer", "first-page-header", "first-page-footer", "even-page-header", "even-page-footer")] string band,
         [Matrix("document", "first-section", "later-section")] string owner)
     {
-        HeaderFooterContent? Is(string name) =>
-            name == band ? Band(Para(Field(PageFieldKind.NumberOfPages))) : null;
+        HeaderFooterContent? Is(string name)
+        {
+            if (name == band)
+            {
+                return Band(Para(Field(PageFieldKind.NumberOfPages)));
+            }
+
+            return null;
+        }
 
         var bands = new SectionBands
         {

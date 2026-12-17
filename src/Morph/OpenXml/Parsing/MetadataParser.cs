@@ -39,7 +39,12 @@ static class MetadataParser
                 .GetFirstChild<ThemeFontLanguages>()?.Val?.Value;
         }
 
-        return string.IsNullOrWhiteSpace(declared) ? null : declared.Trim();
+        if (string.IsNullOrWhiteSpace(declared))
+        {
+            return null;
+        }
+
+        return declared.Trim();
     }
 
     // Read-only: the parse may read the editor's live package, and a part opened read-write is
@@ -65,7 +70,12 @@ static class MetadataParser
     static string? Text(XDocument? document, XName name)
     {
         var value = document?.Root?.Element(name)?.Value.Trim();
-        return string.IsNullOrEmpty(value) ? null : value;
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        return value;
     }
 
     // Each property's value is the one vt: element inside it, whatever its type.

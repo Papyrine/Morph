@@ -68,7 +68,12 @@ sealed class SvgDrawing(double x, double y, double width, double height, IReadOn
         }
 
         var drawing = readings.GetValue(data, Read).Drawing;
-        return drawing != null && slidePictures.TryGetValue(data, out _) ? drawing.Unpadded() : drawing;
+        if (drawing != null && slidePictures.TryGetValue(data, out _))
+        {
+            return drawing.Unpadded();
+        }
+
+        return drawing;
     }
 
     static SvgReadResult Read(byte[] data)

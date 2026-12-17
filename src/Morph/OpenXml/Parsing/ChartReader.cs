@@ -280,7 +280,12 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             _ => false
         };
 
-        return marks ? new ChartMarker("circle", 5, null, null) : null;
+        if (marks)
+        {
+            return new ChartMarker("circle", 5, null, null);
+        }
+
+        return null;
     }
 
     ChartMarker? Marker(OpenXmlElement? marker, ChartMarker? automatic)
@@ -547,8 +552,15 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(color, width, ShapeParser.ExtractSolidFillAlpha(solid), Attribute(line, "cap") == "rnd");
     }
 
-    string? SolidColor(OpenXmlElement? properties) =>
-        Child(properties, "solidFill") is { } solid ? ShapeParser.ExtractSolidFillColor(solid, themeColors) : null;
+    string? SolidColor(OpenXmlElement? properties)
+    {
+        if (Child(properties, "solidFill") is { } solid)
+        {
+            return ShapeParser.ExtractSolidFillColor(solid, themeColors);
+        }
+
+        return null;
+    }
 
     static double?[] Numbers(OpenXmlElement? values)
     {

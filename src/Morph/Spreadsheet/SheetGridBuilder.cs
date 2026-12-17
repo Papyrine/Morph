@@ -364,7 +364,12 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                 at += lower[match].Properties.GridSpan;
             }
 
-            return at == column + span ? matches : null;
+            if (at == column + span)
+            {
+                return matches;
+            }
+
+            return null;
         }
 
         static Dictionary<int, int> Starts(TableRow row)
@@ -425,10 +430,15 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         };
 
     /// <summary>The width in points of a merge's columns a strip cuts off, at the sheet's scale.</summary>
-    double CutWidth((int First, int Count) cut, double scale) =>
-        cut.Count <= 0 || building == null
-            ? 0
-            : ColumnWidths(building, new(1, cut.First, 1, cut.First + cut.Count - 1), scale).Sum();
+    double CutWidth((int First, int Count) cut, double scale)
+    {
+        if (cut.Count <= 0 || building == null)
+        {
+            return 0;
+        }
+
+        return ColumnWidths(building, new(1, cut.First, 1, cut.First + cut.Count - 1), scale).Sum();
+    }
 
     /// <summary>The style each column of the range gives a position no cell is written for (<c>col/@style</c>).</summary>
     static Dictionary<int, uint> ColumnStyles(S.Worksheet worksheet, SheetRange range)
@@ -863,9 +873,12 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         (CellBorders Borders, string? Fill) Look(int column)
         {
             var own = styles.Resolve(cellsByColumn.TryGetValue(column, out var cell) ? cell.StyleIndex?.Value ?? 0 : 0);
-            return tableStyles.IsEmpty || tableStyles.For(rowIndex, column) is not { } table
-                ? (own.Borders, own.BackgroundColorHex)
-                : (Under(own.Borders, table), OwnFill(own, table));
+            if (tableStyles.IsEmpty || tableStyles.For(rowIndex, column) is not { } table)
+            {
+                return (own.Borders, own.BackgroundColorHex);
+            }
+
+            return (Under(own.Borders, table), OwnFill(own, table));
         }
 
         var (leftBorders, leftFill) = Look(left);
@@ -876,10 +889,15 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
     }
 
     /// <summary>The cell's fill, or its table's where the cell keeps the Normal style's.</summary>
-    string? OwnFill(CellStyle style, TableStyleOverlay? table) =>
-        table?.BackgroundColorHex is { } stated && style.BackgroundColorHex == styles.Resolve(0).BackgroundColorHex
-            ? stated
-            : style.BackgroundColorHex;
+    string? OwnFill(CellStyle style, TableStyleOverlay? table)
+    {
+        if (table?.BackgroundColorHex is { } stated && style.BackgroundColorHex == styles.Resolve(0).BackgroundColorHex)
+        {
+            return stated;
+        }
+
+        return style.BackgroundColorHex;
+    }
 
     /// <summary>The cell's own edges, with the table's where the cell draws none.</summary>
     static CellBorders Under(CellBorders own, TableStyleOverlay table) =>
@@ -973,7 +991,12 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell?.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            return int.TryParse(cell!.CellValue?.Text, out var index) ? sharedStrings.RunsOf(index) : null;
+            if (int.TryParse(cell!.CellValue?.Text, out var index))
+            {
+                return sharedStrings.RunsOf(index);
+            }
+
+            return null;
         }
 
         if (type == S.CellValues.InlineString &&
@@ -1125,15 +1148,30 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            return int.TryParse(raw, out var index) ? sharedStrings.Get(index) : null;
+            if (int.TryParse(raw, out var index))
+            {
+                return sharedStrings.Get(index);
+            }
+
+            return null;
         }
 
         if (type == S.CellValues.InlineString)
         {
-            return cell.InlineString == null ? null : SharedStrings.Flatten(cell.InlineString);
+            if (cell.InlineString == null)
+            {
+                return null;
+            }
+
+            return SharedStrings.Flatten(cell.InlineString);
         }
 
-        return type == S.CellValues.String ? raw : null;
+        if (type == S.CellValues.String)
+        {
+            return raw;
+        }
+
+        return null;
     }
 
     /// <summary>

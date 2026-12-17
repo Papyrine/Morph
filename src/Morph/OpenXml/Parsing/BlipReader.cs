@@ -170,10 +170,15 @@ static class BlipReader
             return (sourceNear - fillNear / fillSpan * sourceSpan, sourceFar - fillFar / fillSpan * sourceSpan);
         }
 
-        static (double Left, double Top, double Right, double Bottom) ReadEdges(OpenXmlElement? element) =>
-            element == null
-                ? default
-                : (ReadFraction(element, "l"), ReadFraction(element, "t"), ReadFraction(element, "r"), ReadFraction(element, "b"));
+        static (double Left, double Top, double Right, double Bottom) ReadEdges(OpenXmlElement? element)
+        {
+            if (element == null)
+            {
+                return default;
+            }
+
+            return (ReadFraction(element, "l"), ReadFraction(element, "t"), ReadFraction(element, "r"), ReadFraction(element, "b"));
+        }
 
         static double ReadFraction(OpenXmlElement element, string attributeName)
         {

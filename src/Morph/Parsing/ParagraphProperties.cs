@@ -237,10 +237,18 @@ sealed record ParagraphProperties
     /// 31.2pt apart where the line and its after make 22.1, and each rule lies 11.6pt under the line
     /// above it — the 8pt after, then the 4pt space. Zero when the paragraph draws no between rule.
     /// </summary>
-    internal double BorderBetweenReservePoints =>
-        BorderStroke.Draws(BorderBetween)
-            ? 2 * BorderBetweenSpacePoints + BorderStroke.Extent(BorderBetween.Style, BorderBetween.WidthPoints)
-            : 0;
+    internal double BorderBetweenReservePoints
+    {
+        get
+        {
+            if (BorderStroke.Draws(BorderBetween))
+            {
+                return 2 * BorderBetweenSpacePoints + BorderStroke.Extent(BorderBetween.Style, BorderBetween.WidthPoints);
+            }
+
+            return 0;
+        }
+    }
 
     /// <summary>
     /// Returns true if this paragraph and <paramref name="next"/> belong to the same w:pBdr border

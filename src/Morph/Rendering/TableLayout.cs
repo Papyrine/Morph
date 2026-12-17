@@ -260,7 +260,12 @@ static class TableLayout
             Top = Settle(top, own.Top, theirsFirst: true),
             Bottom = Settle(bottom, own.Bottom, theirsFirst: false)
         };
-        return settled == own ? own : settled;
+        if (settled == own)
+        {
+            return own;
+        }
+
+        return settled;
 
         BorderEdge? Facing(TableRow? facingRow, int facingRowIndex, int gridColumn, BorderSides side)
         {
@@ -280,17 +285,19 @@ static class TableLayout
 
         static BorderEdge Settle(BorderEdge? theirs, BorderEdge mine, bool theirsFirst)
         {
-            if (theirs == null ||
-                !theirs.IsVisible ||
+            if (theirs is not {IsVisible: true} ||
                 !mine.IsVisible ||
                 theirs == mine)
             {
                 return mine;
             }
 
-            return theirsFirst
-                ? BorderStroke.Winner(theirs, mine)
-                : BorderStroke.Winner(mine, theirs);
+            if (theirsFirst)
+            {
+                return BorderStroke.Winner(theirs, mine);
+            }
+
+            return BorderStroke.Winner(mine, theirs);
         }
     }
 

@@ -159,7 +159,12 @@ static class PdfWordArtDrawing
             }
         }
 
-        return left > right ? (0, 0, 0, 0) : (left, top, right, bottom);
+        if (left > right)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        return (left, top, right, bottom);
     }
 
     static PdfPath Path(IReadOnlyList<IReadOnlyList<(float X, float Y)>> contours)

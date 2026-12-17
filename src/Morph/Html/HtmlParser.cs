@@ -1579,8 +1579,15 @@ sealed class HtmlParser
 
         // A side of the table's padding before its CSS is known: the attribute's pixels, or HTML's
         // default of 1px, which converts at its own rate (see the default below the rows).
-        double PaddingPoints() =>
-            cellPaddingPixels is { } declaredPixels ? declaredPixels * tableAttributePixelsToPoints : pixelsToPoints;
+        double PaddingPoints()
+        {
+            if (cellPaddingPixels is { } declaredPixels)
+            {
+                return declaredPixels * tableAttributePixelsToPoints;
+            }
+
+            return pixelsToPoints;
+        }
 
         foreach (var tr in DirectRows(tableElement))
         {
@@ -2107,11 +2114,16 @@ sealed class HtmlParser
     // A box of CSS lengths in points, px at 0.75pt (TryParseCssLengthToPoints).
     static CellSpacing? ParseCssSpacingPoints(Dictionary<string, string> styles, string property)
     {
-        double? Side(string name) =>
-            styles.TryGetValue(name, out var value) &&
-            TryParseCssLengthToPoints(value, out var points)
-                ? points
-                : null;
+        double? Side(string name)
+        {
+            if (styles.TryGetValue(name, out var value) &&
+                TryParseCssLengthToPoints(value, out var points))
+            {
+                return points;
+            }
+
+            return null;
+        }
 
         if (styles.TryGetValue(property, out var all))
         {
@@ -2662,22 +2674,39 @@ sealed class HtmlParser
         return CellVerticalAlignment.Top;
     }
 
-    static double? AttributeHeight(IElement element) =>
-        element.GetAttribute("height") is { } attribute &&
-        double.TryParse(attribute.AsSpan().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pixels) &&
-        pixels > 0
-            ? pixels * tableAttributePixelsToPoints
-            : null;
+    static double? AttributeHeight(IElement element)
+    {
+        if (element.GetAttribute("height") is { } attribute &&
+            double.TryParse(attribute.AsSpan().Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pixels) &&
+            pixels > 0)
+        {
+            return pixels * tableAttributePixelsToPoints;
+        }
 
-    static double? CssHeight(Dictionary<string, string> styles) =>
-        styles.TryGetValue("height", out var height) &&
-        TryParseCssLengthToPoints(height, out var points) &&
-        points > 0
-            ? points
-            : null;
+        return null;
+    }
 
-    static double? Taller(double? first, double? second) =>
-        first is { } one && second is { } two ? Math.Max(one, two) : first ?? second;
+    static double? CssHeight(Dictionary<string, string> styles)
+    {
+        if (styles.TryGetValue("height", out var height) &&
+            TryParseCssLengthToPoints(height, out var points) &&
+            points > 0)
+        {
+            return points;
+        }
+
+        return null;
+    }
+
+    static double? Taller(double? first, double? second)
+    {
+        if (first is { } one && second is { } two)
+        {
+            return Math.Max(one, two);
+        }
+
+        return first ?? second;
+    }
 
     static bool TryParseCssLengthToPoints(CharSpan value, out double points)
     {

@@ -178,11 +178,16 @@ sealed class FormatWords
     }
 
     // A built-in style is named in lower case in the file ("heading 1") and shown capitalised.
-    static string Shown(string name) =>
-        name.Any(char.IsUpper)
-            ? name
-            : string.Join(' ', name.Split(' ')
-                .Select(_ => _.Length > 0 ? char.ToUpperInvariant(_[0]) + _[1..] : _));
+    static string Shown(string name)
+    {
+        if (name.Any(char.IsUpper))
+        {
+            return name;
+        }
+
+        return string.Join(' ', name.Split(' ')
+            .Select(_ => _.Length > 0 ? char.ToUpperInvariant(_[0]) + _[1..] : _));
+    }
 
     /// <summary>What a <c>w:rPrChange</c> or <c>w:pPrChange</c> changed; null for anything else, or when it says nothing Word would.</summary>
     public string? Describe(OpenXmlElement change)
@@ -195,7 +200,12 @@ sealed class FormatWords
             _ => []
         };
 
-        return items.Count == 0 ? null : string.Join(", ", items);
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        return string.Join(", ", items);
     }
 
     // Word's order: the character style; the font, its size, bold and italic, the first of them
@@ -334,10 +344,20 @@ sealed class FormatWords
             var major = theme.StartsWith("major", StringComparison.Ordinal);
             var name = major ? majorFont : minorFont;
             var slot = major ? "+Headings" : "+Body";
-            return name == null ? slot : $"{slot} ({name})";
+            if (name == null)
+            {
+                return slot;
+            }
+
+            return $"{slot} ({name})";
         }
 
-        return (fonts.Ascii ?? fonts.HighAnsi)?.Value is { } face ? $"(Default) {face}" : null;
+        if ((fonts.Ascii ?? fonts.HighAnsi)?.Value is { } face)
+        {
+            return $"(Default) {face}";
+        }
+
+        return null;
     }
 
     static string ColorName(string? value, string? theme)
@@ -626,22 +646,50 @@ sealed class FormatWords
     }
 
     static string? Value<TElement>(OpenXmlElement? properties, Func<TElement, string?> read)
-        where TElement : OpenXmlElement =>
-        properties?.GetFirstChild<TElement>() is { } element ? read(element) : null;
+        where TElement : OpenXmlElement
+    {
+        if (properties?.GetFirstChild<TElement>() is { } element)
+        {
+            return read(element);
+        }
+
+        return null;
+    }
 
     static int? Value<TElement>(OpenXmlElement? properties, Func<TElement, int?> read)
-        where TElement : OpenXmlElement =>
-        properties?.GetFirstChild<TElement>() is { } element ? read(element) : null;
+        where TElement : OpenXmlElement
+    {
+        if (properties?.GetFirstChild<TElement>() is { } element)
+        {
+            return read(element);
+        }
+
+        return null;
+    }
 
     static uint? Value<TElement>(OpenXmlElement? properties, Func<TElement, uint?> read)
-        where TElement : OpenXmlElement =>
-        properties?.GetFirstChild<TElement>() is { } element ? read(element) : null;
+        where TElement : OpenXmlElement
+    {
+        if (properties?.GetFirstChild<TElement>() is { } element)
+        {
+            return read(element);
+        }
+
+        return null;
+    }
 
     static long? Scale(OpenXmlElement? properties) =>
         properties?.GetFirstChild<CharacterScale>()?.Val?.Value;
 
-    static bool? Toggle(OnOffType? element) =>
-        element == null ? null : element.Val?.Value ?? true;
+    static bool? Toggle(OnOffType? element)
+    {
+        if (element == null)
+        {
+            return null;
+        }
+
+        return element.Val?.Value ?? true;
+    }
 
     // A switch of the font's: on and off, by what each set of properties says or, saying nothing, off.
     static void Toggled<TElement>(List<string> items, OpenXmlElement? was, OpenXmlElement now, string name)
@@ -666,11 +714,25 @@ sealed class FormatWords
         }
     }
 
-    static long Twips(string? value) =>
-        long.TryParse(value, NumberStyles.Integer, invariant, out var twips) ? twips : 0;
+    static long Twips(string? value)
+    {
+        if (long.TryParse(value, NumberStyles.Integer, invariant, out var twips))
+        {
+            return twips;
+        }
 
-    static decimal HalfPoints(string? value) =>
-        decimal.TryParse(value, NumberStyles.Number, invariant, out var halfPoints) ? halfPoints : 0;
+        return 0;
+    }
+
+    static decimal HalfPoints(string? value)
+    {
+        if (decimal.TryParse(value, NumberStyles.Number, invariant, out var halfPoints))
+        {
+            return halfPoints;
+        }
+
+        return 0;
+    }
 
     static string Points(decimal value) =>
         value.ToString("0.##", invariant);

@@ -550,11 +550,19 @@ public partial class MorphViewer
     // in points: what Table › Width shows, and what it shows afresh as the caret moves.
     internal int? CurrentOrdinal => session?.Paragraph.Ordinal ?? caretParagraph;
 
-    internal float? CurrentCellWidth =>
-        CurrentOrdinal is { } paragraph &&
-        editMap.Blocks(paragraph) is [var block, ..]
-            ? block.CellWidth
-            : null;
+    internal float? CurrentCellWidth
+    {
+        get
+        {
+            if (CurrentOrdinal is { } paragraph &&
+                editMap.Blocks(paragraph) is [var block, ..])
+            {
+                return block.CellWidth;
+            }
+
+            return null;
+        }
+    }
 
     internal ReviewPart CurrentStory => CurrentParagraph?.Part ?? ReviewPart.Body;
 
@@ -1178,7 +1186,12 @@ public partial class MorphViewer
     {
         if (Culture is { } given)
         {
-            return given.Name.Length == 0 ? null : given;
+            if (given.Name.Length == 0)
+            {
+                return null;
+            }
+
+            return given;
         }
 
         if (CultureInfo.CurrentCulture.Name.Length > 0)
@@ -1692,11 +1705,19 @@ public partial class MorphViewer
         return null;
     }
 
-    internal PictureWrap? CurrentWrap =>
-        floatingPicture is { } floating &&
-        sourceBytes is { } bytes
-            ? DocumentEditor.PictureWrapOf(bytes, floating.Paragraph, floating.Offset)
-            : null;
+    internal PictureWrap? CurrentWrap
+    {
+        get
+        {
+            if (floatingPicture is { } floating &&
+                sourceBytes is { } bytes)
+            {
+                return DocumentEditor.PictureWrapOf(bytes, floating.Paragraph, floating.Offset);
+            }
+
+            return null;
+        }
+    }
 
     internal async Task WrapPictureAsync(PictureWrap wrap)
     {
@@ -2093,7 +2114,12 @@ public partial class MorphViewer
             if (offset <= at + span &&
                 (offset > at || at == 0))
             {
-                return unit.Linked ? editMap.Link(unit.Run) : null;
+                if (unit.Linked)
+                {
+                    return editMap.Link(unit.Run);
+                }
+
+                return null;
             }
 
             at += span;
@@ -2103,7 +2129,18 @@ public partial class MorphViewer
     }
 
     // The address of the link the caret stands in, where the paragraph was opened (CaretInLink).
-    internal string? CaretLink => CurrentParagraph is { } paragraph ? LinkAt(paragraph, caretOffset) : null;
+    internal string? CaretLink
+    {
+        get
+        {
+            if (CurrentParagraph is { } paragraph)
+            {
+                return LinkAt(paragraph, caretOffset);
+            }
+
+            return null;
+        }
+    }
 
     // A link followed — from the right-click menu, or a Ctrl+click: a bookmark's in the document, where
     // the caret goes (the paragraph being typed handed in first); any other address the script opens in

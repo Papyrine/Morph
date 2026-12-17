@@ -290,8 +290,15 @@ sealed partial class ChartComposer(
         }
 
         // The page coordinate of a value: x when the bars run across, y when they stand up.
-        float ValueAt(double value) =>
-            horizontal ? plot.X + ValueOffset(value) : plot.Y + plot.Height - ValueOffset(value);
+        float ValueAt(double value)
+        {
+            if (horizontal)
+            {
+                return plot.X + ValueOffset(value);
+            }
+
+            return plot.Y + plot.Height - ValueOffset(value);
+        }
 
         // The page y of a value on the secondary axis, which runs up the plot as the primary does.
         float SecondaryAt(double value)
@@ -324,7 +331,12 @@ sealed partial class ChartComposer(
         float BandStart(int category)
         {
             var slot = categoryReversed != horizontal ? categoryCount - 1 - category : category;
-            return horizontal ? plot.Y + slot * band : plot.X + slot * band;
+            if (horizontal)
+            {
+                return plot.Y + slot * band;
+            }
+
+            return plot.X + slot * band;
         }
 
         // Where a category's point stands along the category axis: mid-band, or on the band's ticks when
@@ -822,7 +834,12 @@ sealed partial class ChartComposer(
         double? SizeOf(int series, int point)
         {
             var sizes = chart.Series[series].BubbleSizes;
-            return point < sizes.Count ? sizes[point] : null;
+            if (point < sizes.Count)
+            {
+                return sizes[point];
+            }
+
+            return null;
         }
 
         if (largest > 0)
@@ -1692,8 +1709,15 @@ sealed partial class ChartComposer(
         return (minimum, maximum);
     }
 
-    static double At(ChartSeries series, int category) =>
-        category < series.Values.Count ? series.Values[category] ?? 0 : 0;
+    static double At(ChartSeries series, int category)
+    {
+        if (category < series.Values.Count)
+        {
+            return series.Values[category] ?? 0;
+        }
+
+        return 0;
+    }
 
     // The ticks from an axis's minimum to its maximum, a major unit apart.
     static List<double> Ticks(double minimum, double maximum, double unit)
@@ -2056,7 +2080,12 @@ sealed partial class ChartComposer(
     float LineHeight(string text, ChartTextStyle style)
     {
         var lines = measurer.LayoutLines(Paragraph(text, style, TextAlignment.Left), 10000);
-        return lines.Count == 0 ? (float) style.SizePoints * 1.2f : lines.Sum(_ => _.Height);
+        if (lines.Count == 0)
+        {
+            return (float) style.SizePoints * 1.2f;
+        }
+
+        return lines.Sum(_ => _.Height);
     }
 
     static ParagraphElement Paragraph(string text, ChartTextStyle style, TextAlignment alignment) =>

@@ -94,7 +94,12 @@ static class DocumentExportHelpers
             return null;
         }
 
-        return numbering.Suffix == ListMarkerSuffix.Nothing ? numbering.Text : $"{numbering.Text} ";
+        if (numbering.Suffix == ListMarkerSuffix.Nothing)
+        {
+            return numbering.Text;
+        }
+
+        return $"{numbering.Text} ";
     }
 
     public static int? TryGetHeadingLevel(ParagraphProperties properties)

@@ -128,11 +128,16 @@ sealed class ConditionalFormats
                                                           _.GetAttributes().Any(attribute => attribute.LocalName == "id" && attribute.Value == id))?
                 .ChildElements.FirstOrDefault(_ => _.LocalName == "dataBar");
 
-        double Length(string name, double fallback) =>
-            twin?.GetAttributes().FirstOrDefault(_ => _.LocalName == name).Value is { } text &&
-            double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var length)
-                ? length
-                : fallback;
+        double Length(string name, double fallback)
+        {
+            if (twin?.GetAttributes().FirstOrDefault(_ => _.LocalName == name).Value is { } text &&
+                double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var length))
+            {
+                return length;
+            }
+
+            return fallback;
+        }
 
         var numbers = Numbers(worksheet, ranges);
         var low = End(ends[0], numbers, true);
@@ -218,7 +223,12 @@ sealed class ConditionalFormats
             }
 
             var (set, id) = rule.Icons[place];
-            return set == "NoIcons" ? (set, -1, rule.ShowValue) : (set, id, rule.ShowValue);
+            if (set == "NoIcons")
+            {
+                return (set, -1, rule.ShowValue);
+            }
+
+            return (set, id, rule.ShowValue);
         }
 
         return null;
@@ -513,7 +523,12 @@ sealed class ConditionalFormats
                 var stated = double.TryParse(_.Val?.Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var number) ? number : (double?) null;
                 if (numbers.Count == 0)
                 {
-                    return type is "num" or "formula" ? stated : null;
+                    if (type is "num" or "formula")
+                    {
+                        return stated;
+                    }
+
+                    return null;
                 }
 
                 return type switch
@@ -586,7 +601,12 @@ sealed class ConditionalFormats
                 var high = Values[index]!.Value;
                 if (value <= high)
                 {
-                    return high > low ? Blend(Colors[index - 1], Colors[index], (value - low) / (high - low)) : Colors[index];
+                    if (high > low)
+                    {
+                        return Blend(Colors[index - 1], Colors[index], (value - low) / (high - low));
+                    }
+
+                    return Colors[index];
                 }
             }
 

@@ -31,12 +31,17 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // size: a bare package with only labels/12's theme added (minor font Georgia) came out in
     // Georgia 12pt on Word 16.0.20527 (2026-11-08, read off its XPS). With a styles part the
     // docDefaults decide, and with no theme the built-in family does.
-    string? StylelessThemeFont(MainDocumentPart mainPart) =>
-        mainPart.StyleDefinitionsPart == null &&
-        mainPart.ThemePart != null &&
-        currentThemeFonts?.MinorFont is {Length: > 0} minor
-            ? minor
-            : null;
+    string? StylelessThemeFont(MainDocumentPart mainPart)
+    {
+        if (mainPart.StyleDefinitionsPart == null &&
+            mainPart.ThemePart != null &&
+            currentThemeFonts?.MinorFont is {Length: > 0} minor)
+        {
+            return minor;
+        }
+
+        return null;
+    }
 
     const double builtInDefaultFontSizePoints = 12.0;
 

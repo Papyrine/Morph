@@ -180,7 +180,12 @@ static class TextDiff
             return 3;
         }
 
-        return IsWord(a) && IsWord(b) ? 0 : 1;
+        if (IsWord(a) && IsWord(b))
+        {
+            return 0;
+        }
+
+        return 1;
     }
 
     // A character and its kind as one number.

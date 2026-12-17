@@ -223,10 +223,15 @@ static class TabStopResolver
     /// centre and decimal stops at 480 and 500pt on a 468pt measure ended 100pt of "M" at 432, as a right
     /// stop at 432 does, and with 300pt sent the tab to the next line, where it ended there too.
     /// </summary>
-    static double ClampedEnd(double availableEndX, double? indentEndX) =>
-        indentEndX is { } indentEnd && indentEnd < availableEndX
-            ? indentEnd
-            : availableEndX;
+    static double ClampedEnd(double availableEndX, double? indentEndX)
+    {
+        if (indentEndX is { } indentEnd && indentEnd < availableEndX)
+        {
+            return indentEnd;
+        }
+
+        return availableEndX;
+    }
 
     /// <summary>
     /// Where centre or decimal text from a stop at <paramref name="stopPosition"/> has to end, or null where

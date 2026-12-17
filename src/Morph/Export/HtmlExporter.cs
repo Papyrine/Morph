@@ -370,7 +370,12 @@ static class HtmlExporter
             .Select(_ => DocumentExportHelpers.NormalizeColor(_.FillColorHex))
             .Distinct()
             .ToList();
-        return colors.Count == 1 ? colors[0] : null;
+        if (colors.Count == 1)
+        {
+            return colors[0];
+        }
+
+        return null;
     }
 
     // The export is one page, and under w:titlePg its one page is a first page: it shows the
@@ -380,7 +385,12 @@ static class HtmlExporter
     {
         if (firstPageOnly)
         {
-            return HasContent(firstPage) ? firstPage : null;
+            if (HasContent(firstPage))
+            {
+                return firstPage;
+            }
+
+            return null;
         }
 
         if (HasContent(standard))
@@ -405,9 +415,12 @@ static class HtmlExporter
             return null;
         }
 
-        return footer
-            ? PickHeaderFooter(bands.Footer, bands.FirstPageFooter, settings.DifferentFirstPage)
-            : PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
+        if (footer)
+        {
+            return PickHeaderFooter(bands.Footer, bands.FirstPageFooter, settings.DifferentFirstPage);
+        }
+
+        return PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
     }
 
     // Each section's settings, in order: the first's, then each break's next.
@@ -721,8 +734,15 @@ static class HtmlExporter
     static string Length(double points) => $"{Number(points)}pt";
 
     // A colour at an alpha percent: itself when opaque, else mixed with transparent.
-    static string Translucent(string color, int alphaPercent) =>
-        alphaPercent >= 100 ? color : $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
+    static string Translucent(string color, int alphaPercent)
+    {
+        if (alphaPercent >= 100)
+        {
+            return color;
+        }
+
+        return $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
+    }
 
     // A note cited in the text: its place in its kind's sequence, the mark Word shows for it, and its body.
     sealed record CitedNote(int Number, string Mark, string Text, IReadOnlyList<DocumentElement> Elements);
@@ -1249,7 +1269,12 @@ static class HtmlExporter
                 FloatingImageElement image => image.ImageData,
                 _ => element
             };
-            return laidOutTops.TryGetValue(lookup, out var top) ? top : null;
+            if (laidOutTops.TryGetValue(lookup, out var top))
+            {
+                return top;
+            }
+
+            return null;
         }
 
         // The least a paragraph or table can stand. A paragraph is its spacing and a line of its
@@ -5257,7 +5282,12 @@ static class HtmlExporter
                 width += CanonicalTextMeasurer.MeasureWidthPoints(metrics, run.Text, run.Properties.FontSizePoints);
             }
 
-            return width > 0 ? $"margin: 0 0 0 -{Length(width)}" : null;
+            if (width > 0)
+            {
+                return $"margin: 0 0 0 -{Length(width)}";
+            }
+
+            return null;
         }
 
         FontMetrics? ScaleMetrics(RunProperties properties, TextContext context)
@@ -5522,7 +5552,12 @@ static class HtmlExporter
         static int? NamedWeight(RunProperties properties, TextContext context, string? bodyFontFamily)
         {
             var family = string.IsNullOrEmpty(properties.FontFamily) ? context.FontFamily ?? bodyFontFamily : properties.FontFamily;
-            return family == null ? null : FontHelpers.InferWeightFromName(family);
+            if (family == null)
+            {
+                return null;
+            }
+
+            return FontHelpers.InferWeightFromName(family);
         }
 
         /// <summary>
@@ -6096,10 +6131,15 @@ static class HtmlExporter
         // A VML WordArt's rotation (Word's watermark: 315deg), as CSS on its box: the box turns about its
         // centre, as Word turns the shape. Its fill opacity is in the fill colour (AARRGGBB, written as
         // rgba()), so it fades the fill and not the outline.
-        static string Turn(FloatingWordArtElement wordArt) =>
-            wordArt.RotationDegrees % 360 == 0
-                ? ""
-                : $"; transform: rotate({Number(wordArt.RotationDegrees)}deg)";
+        static string Turn(FloatingWordArtElement wordArt)
+        {
+            if (wordArt.RotationDegrees % 360 == 0)
+            {
+                return "";
+            }
+
+            return $"; transform: rotate({Number(wordArt.RotationDegrees)}deg)";
+        }
 
         // A background shape (w:drawing anchored behindDoc) becomes an absolutely-positioned inline
         // <svg> in the body's content-area coordinate space, drawn behind text via a negative

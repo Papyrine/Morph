@@ -2350,8 +2350,15 @@ sealed partial class DocumentParser
             return insets;
         }
 
-        static double Inset(Int32Value? emu, double fallback) =>
-            emu?.HasValue == true ? emu.Value / OoxmlUnits.EmusPerPoint : fallback;
+        static double Inset(Int32Value? emu, double fallback)
+        {
+            if (emu?.HasValue == true)
+            {
+                return emu.Value / OoxmlUnits.EmusPerPoint;
+            }
+
+            return fallback;
+        }
 
         return new(
             Inset(bodyPr.LeftInset, insets.Left),

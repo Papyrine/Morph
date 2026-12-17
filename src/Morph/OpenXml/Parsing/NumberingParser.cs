@@ -362,7 +362,12 @@ static class NumberingParser
 
         if (format == NumberFormatValues.DecimalZero)
         {
-            return number < 10 ? $"0{number}" : number.ToString(CultureInfo.InvariantCulture);
+            if (number < 10)
+            {
+                return $"0{number}";
+            }
+
+            return number.ToString(CultureInfo.InvariantCulture);
         }
 
         if (format == NumberFormatValues.Ordinal)
@@ -460,19 +465,31 @@ static class NumberingParser
         return string.Concat(Enumerable.Repeat(letter, (number - 1) / letters.Length + 1));
     }
 
-    static string OrdinalSuffix(int number) =>
-        (number % 100) is 11 or 12 or 13
-            ? "th"
-            : (number % 10) switch
-            {
-                1 => "st",
-                2 => "nd",
-                3 => "rd",
-                _ => "th"
-            };
+    static string OrdinalSuffix(int number)
+    {
+        if (number % 100 is 11 or 12 or 13)
+        {
+            return "th";
+        }
 
-    static string Capitalized(string text) =>
-        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+        return (number % 10) switch
+        {
+            1 => "st",
+            2 => "nd",
+            3 => "rd",
+            _ => "th"
+        };
+    }
+
+    static string Capitalized(string text)
+    {
+        if (text.Length == 0)
+        {
+            return text;
+        }
+
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
 
     // Hebrew numerals: hundreds, tens and units added up, with 15 and 16 written ט״ו and ט״ז
     // rather than spelling a name of God; past 400 the hundreds stack (ת, then the rest).

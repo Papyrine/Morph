@@ -175,11 +175,23 @@ sealed partial class DocumentParser
                 return "00FFFFFF";
             }
 
-            return opacity >= 1 ? color : $"{(byte) Math.Round(opacity * 255):X2}{color}";
+            if (opacity >= 1)
+            {
+                return color;
+            }
+
+            return $"{(byte) Math.Round(opacity * 255):X2}{color}";
         }
 
-        static string? Unquote(string? value) =>
-            value?.Trim().Trim('"', '\'').Trim() is {Length: > 0} unquoted ? unquoted : null;
+        static string? Unquote(string? value)
+        {
+            if (value?.Trim().Trim('"', '\'').Trim() is {Length: > 0} unquoted)
+            {
+                return unquoted;
+            }
+
+            return null;
+        }
 
         // A VML fraction: "0.5", ".5", "50%", or fixed point over 65536 ("32768f").
         static double Opacity(string? value)
@@ -202,9 +214,12 @@ sealed partial class DocumentParser
                 scale = 0.01;
             }
 
-            return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-                ? Math.Clamp(parsed * scale, 0, 1)
-                : 1;
+            if (double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return Math.Clamp(parsed * scale, 0, 1);
+            }
+
+            return 1;
         }
 
         // The style's rotation, clockwise degrees ("315"), or fixed point over 65536 ("20643840fd").
@@ -223,9 +238,12 @@ sealed partial class DocumentParser
                 scale = 1 / 65536.0;
             }
 
-            return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-                ? parsed * scale % 360
-                : 0;
+            if (double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed * scale % 360;
+            }
+
+            return 0;
         }
     }
 

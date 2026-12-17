@@ -368,7 +368,18 @@ static class BorderStroke
     internal readonly record struct EdgeLine(BorderEdge Edge, bool Horizontal, double At, double From, double To, double Thickness, double Shade, bool Solid = false)
     {
         /// <summary>The dash pattern to stroke this line with, from its <see cref="From"/> end; null for a solid stroke.</summary>
-        internal float[]? Pattern => Solid ? null : DashPattern(Edge.Style, Thickness);
+        internal float[]? Pattern
+        {
+            get
+            {
+                if (Solid)
+                {
+                    return null;
+                }
+
+                return DashPattern(Edge.Style, Thickness);
+            }
+        }
     }
 
     /// <summary>
@@ -424,11 +435,25 @@ static class BorderStroke
         Add(lines, borders.Right, right, horizontal: false, rightAnchor, VerticalFrom(borders.Right), VerticalTo(borders.Right), verticalInnerFrom, verticalInnerTo);
         return lines;
 
-        double VerticalFrom(BorderEdge edge) =>
-            Waves(edge.Style).Length > 0 ? y + Sum(top) : y;
+        double VerticalFrom(BorderEdge edge)
+        {
+            if (Waves(edge.Style).Length > 0)
+            {
+                return y + Sum(top);
+            }
 
-        double VerticalTo(BorderEdge edge) =>
-            Waves(edge.Style).Length > 0 && bottomExtent > 0 ? bottomAnchor : verticalTo;
+            return y;
+        }
+
+        double VerticalTo(BorderEdge edge)
+        {
+            if (Waves(edge.Style).Length > 0 && bottomExtent > 0)
+            {
+                return bottomAnchor;
+            }
+
+            return verticalTo;
+        }
 
         // Where a vertical stack starts. On a Word page the table's left edge (gridOrigin) is rounded to a
         // whole pixel of the 120-dpi grid, each grid line is that plus its offset rounded half up, and a
@@ -535,17 +560,32 @@ static class BorderStroke
                 return second;
             }
 
-            return secondRank > firstRank ? second : first;
+            if (secondRank > firstRank)
+            {
+                return second;
+            }
+
+            return first;
         }
 
         var firstWeight = first.WidthPoints * StyleNumber(first.Style);
         var secondWeight = second.WidthPoints * StyleNumber(second.Style);
         if (Math.Abs(firstWeight - secondWeight) > 0.001)
         {
-            return secondWeight > firstWeight ? second : first;
+            if (secondWeight > firstWeight)
+            {
+                return second;
+            }
+
+            return first;
         }
 
-        return Brightness(second.ColorHex) < Brightness(first.ColorHex) ? second : first;
+        if (Brightness(second.ColorHex) < Brightness(first.ColorHex))
+        {
+            return second;
+        }
+
+        return first;
 
         static int DashedRank(BorderLineStyle style) => style switch
         {
@@ -559,14 +599,21 @@ static class BorderStroke
 
         // ST_Border's own numbering (single 1, thick 2, double 3 ... inset 25), which the enum keeps
         // but for None in second place.
-        static int StyleNumber(BorderLineStyle style) =>
-            style == BorderLineStyle.Single ? 1 : (int) style;
+        static int StyleNumber(BorderLineStyle style)
+        {
+            if (style == BorderLineStyle.Single)
+            {
+                return 1;
+            }
+
+            return (int) style;
+        }
 
         // ECMA-376 17.4.66's brightness, R + B + 2G; auto reads as black.
         static int Brightness(string? hex)
         {
             if (hex is not {Length: 6} ||
-                !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var value))
+                !int.TryParse(hex, NumberStyles.HexNumber, null, out var value))
             {
                 return 0;
             }
@@ -735,7 +782,12 @@ static class BorderStroke
         }
 
         var extent = Extent(edge.Style, edge.WidthPoints);
-        return edge.Shadow ? 2 * extent : extent;
+        if (edge.Shadow)
+        {
+            return 2 * extent;
+        }
+
+        return extent;
     }
 
     /// <summary>

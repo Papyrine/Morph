@@ -39,8 +39,15 @@ static class OptionsSnapshot
         return new(DateTimeOffset.Now, application.Build, values, unreadable);
     }
 
-    static object? Normalise(object? value) =>
-        value is Enum enumeration ? Convert.ToInt32(enumeration, CultureInfo.InvariantCulture) : value;
+    static object? Normalise(object? value)
+    {
+        if (value is Enum enumeration)
+        {
+            return Convert.ToInt32(enumeration, CultureInfo.InvariantCulture);
+        }
+
+        return value;
+    }
 
     /// <summary>Applies the named members from the snapshot. Returns the members that could not be set.</summary>
     public static List<string> Apply(Word.Application application, WordOptionsSnapshot snapshot, IEnumerable<string> members)
