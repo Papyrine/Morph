@@ -944,7 +944,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
 
         if (type == S.CellValues.SharedString)
         {
-            return (int.TryParse(raw, out var index) ? Shown(sharedStrings.Get(index)) : string.Empty, null);
+            return (cell.CellValue?.TryGetInt(out var index) == true ? Shown(sharedStrings.Get(index)) : string.Empty, null);
         }
 
         if (type == S.CellValues.InlineString)
@@ -996,7 +996,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell?.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            if (int.TryParse(cell!.CellValue?.Text, out var index))
+            if (cell!.CellValue?.TryGetInt(out var index) == true)
             {
                 return sharedStrings.RunsOf(index);
             }
@@ -1091,13 +1091,13 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             return !string.IsNullOrWhiteSpace(SharedStrings.Flatten(cell.InlineString));
         }
 
-        if (cell.CellValue?.Text is not {Length: > 0} raw)
+        if (cell.CellValue?.Text is not {Length: > 0})
         {
             return false;
         }
 
         return cell.DataType?.Value != S.CellValues.SharedString ||
-               !int.TryParse(raw, out var index) ||
+               !cell.CellValue.TryGetInt(out var index) ||
                !string.IsNullOrWhiteSpace(sharedStrings.Get(index));
     }
 
@@ -1153,7 +1153,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            if (int.TryParse(raw, out var index))
+            if (cell.CellValue?.TryGetInt(out var index) == true)
             {
                 return sharedStrings.Get(index);
             }
