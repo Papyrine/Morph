@@ -55,13 +55,50 @@ sealed class SlidePlaceholders
         }
     }
 
-    /// <summary>Builds the layout-then-master chain a slide inherits from.</summary>
-    public static SlidePlaceholders For(SlidePart slidePart)
+    /// <summary>
+    /// The layout-then-master chains a deck's slides inherit from, each built once: a deck's slides
+    /// share a handful of layouts and usually one master, and indexing their shape trees again for
+    /// every slide walked the same parts over and over. A chain is read-only once built, so slides
+    /// on one layout share it.
+    /// </summary>
+    public sealed class Chains
     {
-        var layoutPart = slidePart.SlideLayoutPart;
-        var masterTree = layoutPart?.SlideMasterPart?.SlideMaster?.CommonSlideData?.ShapeTree;
-        var master = new SlidePlaceholders(masterTree, null);
-        return new(layoutPart?.SlideLayout?.CommonSlideData?.ShapeTree, master);
+        readonly Dictionary<SlideLayoutPart, SlidePlaceholders> layouts = [];
+        readonly Dictionary<SlideMasterPart, SlidePlaceholders> masters = [];
+        SlidePlaceholders? none;
+
+        /// <summary>The layout-then-master chain <paramref name="slidePart"/> inherits from.</summary>
+        public SlidePlaceholders For(SlidePart slidePart)
+        {
+            if (slidePart.SlideLayoutPart is not { } layoutPart)
+            {
+                return none ??= new(null, new(null, null));
+            }
+
+            if (!layouts.TryGetValue(layoutPart, out var chain))
+            {
+                chain = new(layoutPart.SlideLayout?.CommonSlideData?.ShapeTree, Master(layoutPart.SlideMasterPart));
+                layouts[layoutPart] = chain;
+            }
+
+            return chain;
+        }
+
+        SlidePlaceholders Master(SlideMasterPart? masterPart)
+        {
+            if (masterPart == null)
+            {
+                return new(null, null);
+            }
+
+            if (!masters.TryGetValue(masterPart, out var master))
+            {
+                master = new(masterPart.SlideMaster?.CommonSlideData?.ShapeTree, null);
+                masters[masterPart] = master;
+            }
+
+            return master;
+        }
     }
 
     /// <summary>
