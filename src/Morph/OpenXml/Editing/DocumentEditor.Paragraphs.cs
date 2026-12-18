@@ -411,8 +411,7 @@ static partial class DocumentEditor
                     continue;
                 }
 
-                var xml = child.OuterXml;
-                if (!runs.All(_ => _.RunProperties?.ChildElements.Any(property => property.OuterXml == xml) == true))
+                if (!runs.All(_ => _.RunProperties?.ChildElements.Any(property => Same(property, child)) == true))
                 {
                     continue;
                 }
@@ -420,7 +419,7 @@ static partial class DocumentEditor
                 foreach (var run in runs)
                 {
                     var properties = Rerun(run);
-                    foreach (var property in properties.ChildElements.Where(_ => _.OuterXml == xml).ToList())
+                    foreach (var property in properties.ChildElements.Where(_ => Same(_, child)).ToList())
                     {
                         property.Remove();
                     }
@@ -432,6 +431,35 @@ static partial class DocumentEditor
                 }
             }
         }
+
+        // Whether two properties say the same thing, compared without writing out their markup. A
+        // prefix says nothing, and the property compared against may have been removed already.
+        // DocumentFormat.OpenXml 3.5.1's comparer throws for an attribute value that does not parse,
+        // and takes unknown elements as equal whatever their name or text (dotnet/Open-XML-SDK#2179),
+        // so those are compared by markup instead.
+        static bool Same(OpenXmlElement first, OpenXmlElement second)
+        {
+            if (HasUnknown(first) || HasUnknown(second))
+            {
+                return first.OuterXml == second.OuterXml;
+            }
+
+            try
+            {
+                return propertyComparer.Equals(first, second);
+            }
+            catch (Exception exception) when (exception is FormatException or OverflowException)
+            {
+                return first.OuterXml == second.OuterXml;
+            }
+        }
+
+        static readonly IEqualityComparer<OpenXmlElement> propertyComparer =
+            OpenXmlElementComparers.Create(new() { SkipPrefixComparison = true });
+
+        static bool HasUnknown(OpenXmlElement element) =>
+            element is OpenXmlUnknownElement ||
+            element.Descendants<OpenXmlUnknownElement>().Any();
 
         // An edit that left a paragraph's properties empty leaves no trace of them.
         static void Unclutter(Paragraph paragraph)
