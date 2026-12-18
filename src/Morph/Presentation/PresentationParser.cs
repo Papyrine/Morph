@@ -208,7 +208,8 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
                 continue;
             }
 
-            if (presentationPart.GetPartById(relationshipId) is SlidePart slidePart)
+            if (presentationPart.TryGetPartById(relationshipId, out var part) &&
+                part is SlidePart slidePart)
             {
                 yield return slidePart;
             }

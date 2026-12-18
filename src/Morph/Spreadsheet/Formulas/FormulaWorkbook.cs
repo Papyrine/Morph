@@ -512,7 +512,8 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
         {
             var sheet = book.AddSheet(element.Name?.Value ?? $"Sheet{book.sheets.Count + 1}");
             if (element.Id?.Value is not { } id ||
-                workbookPart.GetPartById(id) is not WorksheetPart
+                !workbookPart.TryGetPartById(id, out var found) ||
+                found is not WorksheetPart
                 {
                     Worksheet: { } worksheet
                 } part)

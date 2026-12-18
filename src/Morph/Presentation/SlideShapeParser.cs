@@ -505,32 +505,22 @@ sealed class SlideShapeParser(
     }
 
     /// <summary>
-    /// Resolves a relationship on the part that owns it. <c>GetPartById</c> THROWS
-    /// <see cref="ArgumentOutOfRangeException"/> for an unknown id rather than returning null, and an
-    /// id that is perfectly valid on a slide means nothing on its layout or master — so a walk that
-    /// spans all three has to treat a miss as "absent" instead of letting it abort the parse.
+    /// Resolves a relationship on the part that owns it. An id that is perfectly valid on a slide means
+    /// nothing on its layout or master — so a walk that spans all three has to treat a miss as "absent"
+    /// instead of letting it abort the parse.
     /// </summary>
     static bool TryGetPart<T>(OpenXmlPart? host, string relationshipId, out T? part)
         where T : OpenXmlPart
     {
+        if (host != null &&
+            host.TryGetPartById(relationshipId, out var found) &&
+            found is T typed)
+        {
+            part = typed;
+            return true;
+        }
+
         part = null;
-        if (host == null)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (host.GetPartById(relationshipId) is T typed)
-            {
-                part = typed;
-                return true;
-            }
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-        }
-
         return false;
     }
 

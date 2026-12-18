@@ -383,7 +383,8 @@ static partial class DocumentEditor
         {
             var drawing = DrawingAt(ordinal, offset);
             if (drawing.Descendants<A.Blip>().FirstOrDefault()?.Embed?.Value is not { } id ||
-                PartOf(drawing).GetPartById(id) is not ImagePart image)
+                !PartOf(drawing).TryGetPartById(id, out var part) ||
+                part is not ImagePart image)
             {
                 return null;
             }

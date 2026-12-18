@@ -56,7 +56,7 @@ sealed class WorkbookGrid
             var element = elements[index];
             var hidden = element.State?.Value is { } state &&
                          state != S.SheetStateValues.Visible;
-            var part = element.Id?.Value is { } id ? workbookPart.GetPartById(id) as WorksheetPart : null;
+            var part = element.Id?.Value is { } id && workbookPart.TryGetPartById(id, out var found) ? found as WorksheetPart : null;
             var sheet = new SheetGrid(element.Name?.Value ?? $"Sheet{index + 1}", index)
             {
                 Hidden = hidden,
