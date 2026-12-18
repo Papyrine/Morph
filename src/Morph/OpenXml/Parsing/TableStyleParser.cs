@@ -676,41 +676,8 @@ static class TableStyleParser
     // Accepts a bare number in twips (the dxa form Word normally writes) or an ST_UniversalMeasure
     // value carrying an explicit unit (e.g. "0pt", "1.5cm") — Aspose emits the latter for cell
     // margins. Percent and unparseable values yield 0.
-    static double TableWidthToPoints(string value)
-    {
-        var span = value.AsSpan().Trim();
-        if (span.IsEmpty || span[^1] == '%')
-        {
-            return 0;
-        }
-
-        if (span.Length > 2 &&
-            char.IsAsciiLetter(span[^1]) &&
-            char.IsAsciiLetter(span[^2]))
-        {
-            if (!double.TryParse(span[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var measure))
-            {
-                return 0;
-            }
-
-            return span[^2..].ToString().ToLowerInvariant() switch
-            {
-                "pt" => measure,
-                "pc" or "pi" => measure * 12,
-                "in" => measure * 72,
-                "cm" => measure * 72 / 2.54,
-                "mm" => measure * 72 / 25.4,
-                _ => 0
-            };
-        }
-
-        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips))
-        {
-            return twips / OoxmlUnits.TwipsPerPoint;
-        }
-
-        return 0;
-    }
+    static double TableWidthToPoints(string value) =>
+        OoxmlUnits.TryParseTwipsMeasure(value, out var points) ? points : 0;
 
     /// <summary>
     /// Parses a cell-level <c>w:tcMar</c> override. Per OOXML each side present in the override

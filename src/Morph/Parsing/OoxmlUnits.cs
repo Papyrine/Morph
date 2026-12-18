@@ -49,17 +49,84 @@ static class OoxmlUnits
     /// </summary>
     /// <remarks>
     /// The OOXML twip attributes that arrive as <see cref="StringValue"/> (<c>w:spacing/@w:before</c>,
-    /// <c>w:ind/@w:left</c> and the rest) are integers in the schema, so this parses rather than
-    /// try-parses: a value present but unreadable is a malformed document, and swallowing it would
-    /// silently substitute the property's default. That is the behaviour of the hand-written
-    /// <c>double.Parse</c> calls this replaces, kept deliberately. The invariant culture is
-    /// explicit here where those relied on the ambient one.
+    /// <c>w:ind/@w:left</c> and the rest) are <c>ST_TwipsMeasure</c> / <c>ST_SignedTwipsMeasure</c>:
+    /// a union of a plain number of twips and an <c>ST_UniversalMeasure</c> carrying its own unit
+    /// (<c>"2.5cm"</c>, <c>"1in"</c>, <c>"12pt"</c> — ECMA-376 Part 1 §22.9.2.14, §22.9.2.15,
+    /// §22.9.2.16), so both are read (<see cref="TryParseTwipsMeasure"/>). A value that is neither is
+    /// treated as absent rather than failing the whole parse.
     /// </remarks>
     public static double? TwipsToPoints(this StringValue? value)
     {
-        if (value?.HasValue == true)
+        if (value?.Value is { } text &&
+            TryParseTwipsMeasure(text, out var points))
         {
-            return double.Parse(value.Value!, CultureInfo.InvariantCulture) / TwipsPerPoint;
+            return points;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Parses an <c>ST_TwipsMeasure</c> / <c>ST_SignedTwipsMeasure</c> to points: a bare number is
+    /// twips, and a number followed by one of <c>ST_UniversalMeasure</c>'s units (<c>mm</c>, <c>cm</c>,
+    /// <c>in</c>, <c>pt</c>, <c>pc</c>, <c>pi</c>) is a length in that unit. False for anything else,
+    /// a percentage included.
+    /// </summary>
+    public static bool TryParseTwipsMeasure(ReadOnlySpan<char> value, out double points)
+    {
+        var span = value.Trim();
+        if (span.Length > 2 &&
+            char.IsAsciiLetter(span[^1]) &&
+            char.IsAsciiLetter(span[^2]))
+        {
+            if (double.TryParse(span[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var measure) &&
+                UniversalToPoints(measure, span[^2..]) is { } converted)
+            {
+                points = converted;
+                return true;
+            }
+
+            points = 0;
+            return false;
+        }
+
+        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips))
+        {
+            points = twips / TwipsPerPoint;
+            return true;
+        }
+
+        points = 0;
+        return false;
+    }
+
+    // A length in one of ST_UniversalMeasure's units (§22.9.2.16), in points
+    static double? UniversalToPoints(double measure, ReadOnlySpan<char> unit)
+    {
+        if (unit.Equals("pt", StringComparison.OrdinalIgnoreCase))
+        {
+            return measure;
+        }
+
+        if (unit.Equals("pc", StringComparison.OrdinalIgnoreCase) ||
+            unit.Equals("pi", StringComparison.OrdinalIgnoreCase))
+        {
+            return measure * 12;
+        }
+
+        if (unit.Equals("in", StringComparison.OrdinalIgnoreCase))
+        {
+            return measure * 72;
+        }
+
+        if (unit.Equals("cm", StringComparison.OrdinalIgnoreCase))
+        {
+            return measure * 72 / 2.54;
+        }
+
+        if (unit.Equals("mm", StringComparison.OrdinalIgnoreCase))
+        {
+            return measure * 72 / 25.4;
         }
 
         return null;
