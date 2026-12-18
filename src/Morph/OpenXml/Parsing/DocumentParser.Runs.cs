@@ -187,30 +187,30 @@ sealed partial class DocumentParser
         return FontAlignment.Baseline;
     }
 
-    static LigatureMode ParseLigatureMode(DocumentFormat.OpenXml.Office2010.Word.Ligatures? element)
+    static LigatureMode ParseLigatureMode(W14.Ligatures? element)
     {
         if (element?.Val?.Value is not { } val)
         {
             return LigatureMode.Standard;
         }
 
-        var v = DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.None;
+        var v = W14.LigaturesValues.None;
         if (val == v) return LigatureMode.None;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.Standard) return LigatureMode.Standard;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.Contextual) return LigatureMode.Contextual;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.Historical) return LigatureMode.Historical;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.Discretional) return LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardContextual) return LigatureMode.Standard | LigatureMode.Contextual;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardHistorical) return LigatureMode.Standard | LigatureMode.Historical;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardDiscretional) return LigatureMode.Standard | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.ContextualHistorical) return LigatureMode.Contextual | LigatureMode.Historical;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.ContextualDiscretional) return LigatureMode.Contextual | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.HistoricalDiscretional) return LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardContextualHistorical) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Historical;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardContextualDiscretional) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.StandardHistoricalDiscretional) return LigatureMode.Standard | LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.ContextualHistoricalDiscretional) return LigatureMode.Contextual | LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == DocumentFormat.OpenXml.Office2010.Word.LigaturesValues.All) return LigatureMode.All;
+        if (val == W14.LigaturesValues.Standard) return LigatureMode.Standard;
+        if (val == W14.LigaturesValues.Contextual) return LigatureMode.Contextual;
+        if (val == W14.LigaturesValues.Historical) return LigatureMode.Historical;
+        if (val == W14.LigaturesValues.Discretional) return LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.StandardContextual) return LigatureMode.Standard | LigatureMode.Contextual;
+        if (val == W14.LigaturesValues.StandardHistorical) return LigatureMode.Standard | LigatureMode.Historical;
+        if (val == W14.LigaturesValues.StandardDiscretional) return LigatureMode.Standard | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.ContextualHistorical) return LigatureMode.Contextual | LigatureMode.Historical;
+        if (val == W14.LigaturesValues.ContextualDiscretional) return LigatureMode.Contextual | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.HistoricalDiscretional) return LigatureMode.Historical | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.StandardContextualHistorical) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Historical;
+        if (val == W14.LigaturesValues.StandardContextualDiscretional) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.StandardHistoricalDiscretional) return LigatureMode.Standard | LigatureMode.Historical | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.ContextualHistoricalDiscretional) return LigatureMode.Contextual | LigatureMode.Historical | LigatureMode.Discretional;
+        if (val == W14.LigaturesValues.All) return LigatureMode.All;
         return LigatureMode.Standard;
     }
 
@@ -1185,12 +1185,12 @@ sealed partial class DocumentParser
         Spacing? spacingElement = null;
         CharacterScale? characterScaleElement = null;
         Kern? kernElement = null;
-        DocumentFormat.OpenXml.Office2010.Word.Ligatures? ligaturesElement = null;
+        W14.Ligatures? ligaturesElement = null;
         RightToLeftText? rtlElement = null;
-        DocumentFormat.OpenXml.Office2010.Word.TextOutlineEffect? outlineEffectElement = null;
-        DocumentFormat.OpenXml.Office2010.Word.Shadow? shadowElement = null;
-        DocumentFormat.OpenXml.Office2010.Word.Glow? glowElement = null;
-        DocumentFormat.OpenXml.Office2010.Word.Reflection? reflectionElement = null;
+        W14.TextOutlineEffect? outlineEffectElement = null;
+        W14.Shadow? shadowElement = null;
+        W14.Glow? glowElement = null;
+        W14.Reflection? reflectionElement = null;
         VerticalTextAlignment? vertAlignElement = null;
         Color? colorElement = null;
         Shading? shadingElement = null;
@@ -1248,22 +1248,22 @@ sealed partial class DocumentParser
                 case Kern element:
                     kernElement ??= element;
                     break;
-                case DocumentFormat.OpenXml.Office2010.Word.Ligatures element:
+                case W14.Ligatures element:
                     ligaturesElement ??= element;
                     break;
                 case RightToLeftText element:
                     rtlElement ??= element;
                     break;
-                case DocumentFormat.OpenXml.Office2010.Word.TextOutlineEffect element:
+                case W14.TextOutlineEffect element:
                     outlineEffectElement ??= element;
                     break;
-                case DocumentFormat.OpenXml.Office2010.Word.Shadow element:
+                case W14.Shadow element:
                     shadowElement ??= element;
                     break;
-                case DocumentFormat.OpenXml.Office2010.Word.Glow element:
+                case W14.Glow element:
                     glowElement ??= element;
                     break;
-                case DocumentFormat.OpenXml.Office2010.Word.Reflection element:
+                case W14.Reflection element:
                     reflectionElement ??= element;
                     break;
                 case VerticalTextAlignment element:
@@ -1758,7 +1758,7 @@ sealed partial class DocumentParser
         };
 
     TextOutline? ParseTextOutline(
-        DocumentFormat.OpenXml.Office2010.Word.TextOutlineEffect? element,
+        W14.TextOutlineEffect? element,
         string? fillColor)
     {
         // An outline strokes only with a fill: w14:noFill, or no fill at all, draws nothing
@@ -1781,7 +1781,7 @@ sealed partial class DocumentParser
         };
     }
 
-    TextShadow? ParseTextShadow(DocumentFormat.OpenXml.Office2010.Word.Shadow? element)
+    TextShadow? ParseTextShadow(W14.Shadow? element)
     {
         if (IsInertEffect(element))
         {
@@ -1807,7 +1807,7 @@ sealed partial class DocumentParser
         };
     }
 
-    TextGlow? ParseTextGlow(DocumentFormat.OpenXml.Office2010.Word.Glow? element)
+    TextGlow? ParseTextGlow(W14.Glow? element)
     {
         if (IsInertEffect(element))
         {
@@ -1852,12 +1852,12 @@ sealed partial class DocumentParser
     {
         foreach (var child in element.Descendants())
         {
-            if (child is DocumentFormat.OpenXml.Office2010.Word.RgbColorModelHex {Val.HasValue: true} rgb)
+            if (child is W14.RgbColorModelHex {Val.HasValue: true} rgb)
             {
                 return rgb.Val.Value;
             }
 
-            if (child is DocumentFormat.OpenXml.Office2010.Word.SchemeColor scheme &&
+            if (child is W14.SchemeColor scheme &&
                 ResolveW14Scheme(scheme) is { } resolved)
             {
                 return resolved;
@@ -1870,7 +1870,7 @@ sealed partial class DocumentParser
     // A w14:schemeClr against the document theme, with its luminance and saturation transforms, which
     // are DrawingML's under the w14 namespace. menus/07's Title outline is accent4 at lumMod 25% and its
     // shadow accent4 at lumMod 90%.
-    string? ResolveW14Scheme(DocumentFormat.OpenXml.Office2010.Word.SchemeColor scheme)
+    string? ResolveW14Scheme(W14.SchemeColor scheme)
     {
         if (currentThemeColors == null ||
             scheme.GetAttributes().AttributeValue("val") is not { } name)
@@ -1911,8 +1911,8 @@ sealed partial class DocumentParser
     }
 
     (string? Color, int? AlphaPercent) ReadW14ColorWithAlpha(
-        DocumentFormat.OpenXml.Office2010.Word.RgbColorModelHex? rgb,
-        DocumentFormat.OpenXml.Office2010.Word.SchemeColor? scheme)
+        W14.RgbColorModelHex? rgb,
+        W14.SchemeColor? scheme)
     {
         if (rgb?.Val?.HasValue == true)
         {
@@ -1929,7 +1929,7 @@ sealed partial class DocumentParser
 
     static int? ReadW14Alpha(OpenXmlElement parent)
     {
-        var alpha = parent.GetFirstChild<DocumentFormat.OpenXml.Office2010.Word.Alpha>();
+        var alpha = parent.GetFirstChild<W14.Alpha>();
         if (alpha?.Val?.HasValue == true)
         {
             // w14:alpha is in 1000ths of a percent (100000 = 100%).

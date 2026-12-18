@@ -72,7 +72,7 @@ static class OoxmlUnits
     /// <c>in</c>, <c>pt</c>, <c>pc</c>, <c>pi</c>) is a length in that unit. False for anything else,
     /// a percentage included.
     /// </summary>
-    public static bool TryParseTwipsMeasure(ReadOnlySpan<char> value, out double points)
+    public static bool TryParseTwipsMeasure(CharSpan value, out double points)
     {
         var span = value.Trim();
         if (span.Length > 2 &&
@@ -101,7 +101,7 @@ static class OoxmlUnits
     }
 
     // A length in one of ST_UniversalMeasure's units (§22.9.2.16), in points
-    static double? UniversalToPoints(double measure, ReadOnlySpan<char> unit)
+    static double? UniversalToPoints(double measure, CharSpan unit)
     {
         if (unit.Equals("pt", StringComparison.OrdinalIgnoreCase))
         {

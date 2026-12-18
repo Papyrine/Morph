@@ -13,7 +13,8 @@ public class PositionLayoutTests
     {
         const string font = """<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="24"/>""";
         var pPr = $"""<w:pPr><w:spacing w:after="0" {spacing}/></w:pPr>""";
-        string Run(string text, string extra = "") =>
+
+        static string Run(string text, string extra = "") =>
             $"""<w:r><w:rPr>{font}{extra}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>""";
         var body =
             $"<w:p>{pPr}{Run("Plain before")}</w:p>" +
