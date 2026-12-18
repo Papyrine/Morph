@@ -124,8 +124,10 @@ sealed class ConditionalFormats
         var id = rule.Descendants().FirstOrDefault(_ => _.LocalName == "id")?.InnerText;
         var twin = id == null
             ? null
-            : worksheet.Descendants().FirstOrDefault(_ => _.LocalName == "cfRule" &&
-                                                          _.GetAttributes().Any(attribute => attribute.LocalName == "id" && attribute.Value == id))?
+            : worksheet.GetFirstChild<S.WorksheetExtensionList>()?
+                .Descendants()
+                .FirstOrDefault(_ => _.LocalName == "cfRule" &&
+                                     _.GetAttributes().Any(attribute => attribute.LocalName == "id" && attribute.Value == id))?
                 .ChildElements.FirstOrDefault(_ => _.LocalName == "dataBar");
 
         double Length(string name, double fallback)
@@ -166,27 +168,42 @@ sealed class ConditionalFormats
         };
     }
 
+    // The sheet's numeric cells in document order, read once for every rule that needs them
+    List<(int Row, int Column, double Number)>? numericCells;
+
     /// <summary>The cached numbers of the cells in <paramref name="ranges"/>.</summary>
-    static List<double> Numbers(S.Worksheet worksheet, SheetRange[] ranges)
+    List<double> Numbers(S.Worksheet worksheet, SheetRange[] ranges)
     {
+        numericCells ??= NumericCells(worksheet);
         List<double> numbers = [];
-        foreach (var row in worksheet.GetFirstChild<S.SheetData>()?.Elements<S.Row>() ?? [])
+        foreach (var (row, column, number) in numericCells)
         {
-            foreach (var cell in row.Elements<S.Cell>())
+            if (ranges.Any(_ => row >= _.FirstRow && row <= _.LastRow && column >= _.FirstColumn && column <= _.LastColumn))
             {
-                var reference = cell.CellReference?.Value;
-                var index = CellReference.RowOf(reference);
-                var column = CellReference.ColumnOf(reference);
-                if ((cell.DataType == null || cell.DataType.Value == S.CellValues.Number) &&
-                    ranges.Any(_ => index >= _.FirstRow && index <= _.LastRow && column >= _.FirstColumn && column <= _.LastColumn) &&
-                    double.TryParse(cell.CellValue?.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number))
-                {
-                    numbers.Add(number);
-                }
+                numbers.Add(number);
             }
         }
 
         return numbers;
+    }
+
+    static List<(int Row, int Column, double Number)> NumericCells(S.Worksheet worksheet)
+    {
+        List<(int Row, int Column, double Number)> cells = [];
+        foreach (var row in worksheet.GetFirstChild<S.SheetData>()?.Elements<S.Row>() ?? [])
+        {
+            foreach (var cell in row.Elements<S.Cell>())
+            {
+                if ((cell.DataType == null || cell.DataType.Value == S.CellValues.Number) &&
+                    double.TryParse(cell.CellValue?.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number))
+                {
+                    var reference = cell.CellReference?.Value;
+                    cells.Add((CellReference.RowOf(reference), CellReference.ColumnOf(reference), number));
+                }
+            }
+        }
+
+        return cells;
     }
 
     sealed record DataBar(double Low, double High, double MinLength, double MaxLength, string ColorHex, bool ShowValue);
@@ -242,7 +259,12 @@ sealed class ConditionalFormats
     /// </summary>
     void ParseIconSets(S.Worksheet worksheet)
     {
-        foreach (var rule in worksheet.Descendants().Where(_ => _.LocalName == "cfRule" && Attribute(_, "type") == "iconSet"))
+        // Every child but the cells, which hold no rule and are nearly all of the sheet
+        var rules = worksheet.ChildElements
+            .Where(_ => _ is not S.SheetData)
+            .SelectMany(_ => _.Descendants())
+            .Where(_ => _.LocalName == "cfRule" && Attribute(_, "type") == "iconSet");
+        foreach (var rule in rules)
         {
             var block = rule.Parent;
             var sqref = block?.LocalName == "conditionalFormatting"
