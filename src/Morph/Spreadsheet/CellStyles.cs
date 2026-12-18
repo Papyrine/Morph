@@ -14,18 +14,33 @@ sealed class CellStyles
     readonly ThemeColors? themeColors;
     readonly Dictionary<uint, CellStyle> cache = [];
 
+    // The tables cellXfs indexes into, materialised once: Elements<T>().ElementAtOrDefault(i) walks
+    // the list from its head, so resolving every style that way was quadratic in the table's length.
+    readonly S.CellFormat[] formats;
+    readonly S.Font[] fonts;
+    readonly S.Fill[] fills;
+    readonly S.Border[] borders;
+
     public CellStyles(WorkbookPart workbookPart, ThemeColors? themeColors)
     {
         stylesheet = workbookPart.WorkbookStylesPart?.Stylesheet;
         this.themeColors = themeColors;
+        formats = stylesheet?.CellFormats?.Elements<S.CellFormat>().ToArray() ?? [];
+        fonts = stylesheet?.Fonts?.Elements<S.Font>().ToArray() ?? [];
+        fills = stylesheet?.Fills?.Elements<S.Fill>().ToArray() ?? [];
+        borders = stylesheet?.Borders?.Elements<S.Border>().ToArray() ?? [];
     }
+
+    static T? At<T>(T[] items, uint index)
+        where T : class =>
+        index < items.Length ? items[index] : null;
 
     /// <summary>The workbook's body font, which sets the default row height and column-width unit.</summary>
     public (string Family, double SizePoints) DefaultFont
     {
         get
         {
-            var font = stylesheet?.Fonts?.Elements<S.Font>().FirstOrDefault();
+            var font = At(fonts, 0);
             return (
                 font?.FontName?.Val?.Value ?? DefaultFontSettings.DefaultFont,
                 font?.FontSize?.Val?.Value ?? 11);
@@ -46,15 +61,15 @@ sealed class CellStyles
 
     CellStyle Build(uint styleIndex)
     {
-        var format = stylesheet?.CellFormats?.Elements<S.CellFormat>().ElementAtOrDefault((int) styleIndex);
+        var format = At(formats, styleIndex);
         if (format == null)
         {
             return new();
         }
 
-        var font = stylesheet?.Fonts?.Elements<S.Font>().ElementAtOrDefault((int) (format.FontId?.Value ?? 0));
-        var fill = stylesheet?.Fills?.Elements<S.Fill>().ElementAtOrDefault((int) (format.FillId?.Value ?? 0));
-        var border = stylesheet?.Borders?.Elements<S.Border>().ElementAtOrDefault((int) (format.BorderId?.Value ?? 0));
+        var font = At(fonts, format.FontId?.Value ?? 0);
+        var fill = At(fills, format.FillId?.Value ?? 0);
+        var border = At(borders, format.BorderId?.Value ?? 0);
 
         return new()
         {

@@ -26,20 +26,7 @@ sealed class SheetGeometry
         this.range = range;
         this.rows = rows;
 
-        var declared = worksheet.GetFirstChild<S.Columns>()?.Elements<S.Column>().ToArray() ?? [];
-        var fallbackWidth = columnUnit.DefaultCharacters(worksheet);
-
-        columnWidths = new double[range.ColumnCount];
-        for (var i = 0; i < columnWidths.Length; i++)
-        {
-            var column = range.FirstColumn + i;
-            var match = declared.FirstOrDefault(_ => _.Min?.Value <= column &&
-                                                     _.Max?.Value >= column);
-
-            // A hidden column occupies no width at all rather than its declared one.
-            var chars = match?.Hidden?.Value == true ? 0 : match?.Width?.Value ?? fallbackWidth;
-            columnWidths[i] = columnUnit.Points(chars, scale);
-        }
+        columnWidths = columnUnit.Widths(worksheet, range, scale);
     }
 
     public IReadOnlyList<double> ColumnWidths => columnWidths;

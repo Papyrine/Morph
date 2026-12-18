@@ -1183,29 +1183,8 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
     /// Column widths in points, from the <c>cols</c> runs. Each <c>col</c> covers an inclusive
     /// <c>min..max</c> span rather than a single column, so the runs are expanded across the range.
     /// </summary>
-    public double[] ColumnWidths(S.Worksheet worksheet, SheetRange range, double scale)
-    {
-        var declared = worksheet.GetFirstChild<S.Columns>()?.Elements<S.Column>().ToArray() ?? [];
-        var fallback = columnUnit.DefaultCharacters(worksheet);
-
-        var widths = new double[range.ColumnCount];
-        for (var i = 0; i < widths.Length; i++)
-        {
-            var column = range.FirstColumn + i;
-            var match = declared.FirstOrDefault(_ =>
-                _.Min?.Value <= column &&
-                _.Max?.Value >= column);
-
-            // A hidden column occupies no width at all rather than its declared one.
-            var chars = match?.Hidden?.Value == true
-                ? 0
-                : match?.Width?.Value ?? fallback;
-
-            widths[i] = columnUnit.Points(chars, scale);
-        }
-
-        return widths;
-    }
+    public double[] ColumnWidths(S.Worksheet worksheet, SheetRange range, double scale) =>
+        columnUnit.Widths(worksheet, range, scale);
 
     /// <summary>
     /// The sheet's unscaled width, which is what the fit-to-page factor is computed against before
