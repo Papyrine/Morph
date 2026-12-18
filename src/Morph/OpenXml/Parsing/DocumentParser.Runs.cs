@@ -1,4 +1,5 @@
 ﻿using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 /// <summary>
 /// A run: its properties, revisions, hints, text effects and content controls.
@@ -239,7 +240,7 @@ sealed partial class DocumentParser
         // are the value and flow inline. Only an EMPTY control takes the block-control path, which
         // can render what the cached content genuinely cannot supply — the checkbox glyph from its
         // checked state, a date formatted from w:fullDate, or the grayed placeholder.
-        if (props.Descendants().Any(_ => _.LocalName == "checkbox") ||
+        if (props.GetFirstChild<W14.SdtContentCheckBox>() != null ||
             props.GetFirstChild<SdtContentComboBox>() != null ||
             props.GetFirstChild<SdtContentDropDownList>() != null ||
             props.GetFirstChild<SdtContentDate>() != null ||
@@ -250,6 +251,11 @@ sealed partial class DocumentParser
 
         return false;
     }
+
+    // w14:checked/@w14:val is ST_OnOff; read as written, since a malformed value is unchecked rather
+    // than a parse failure, as reading it through the enum would make it.
+    static bool IsChecked(W14.SdtContentCheckBox checkBox) =>
+        checkBox.Checked?.Val?.InnerText is "1" or "true";
 
     /// <summary>
     /// The form control an inline content control is, for the runs that show its value, or null for
@@ -263,12 +269,12 @@ sealed partial class DocumentParser
         }
 
         var title = properties.GetFirstChild<SdtAlias>()?.Val?.Value;
-        if (properties.Descendants().FirstOrDefault(_ => _.LocalName == "checkbox") is { } checkBox)
+        if (properties.GetFirstChild<W14.SdtContentCheckBox>() is { } checkBox)
         {
             return new()
             {
                 Kind = FormControlKind.CheckBox,
-                Checked = checkBox.Descendants().FirstOrDefault(_ => _.LocalName == "checked")?.AttributeValue("val") is "1" or "true",
+                Checked = IsChecked(checkBox),
                 Value = value,
                 Title = title
             };
@@ -348,15 +354,10 @@ sealed partial class DocumentParser
         }
 
         // Check for specific control types using Office 2010 Word namespace
-        var checkbox14 = props.Descendants()
-            .FirstOrDefault(_ => _.LocalName == "checkbox");
-        if (checkbox14 != null)
+        if (props.GetFirstChild<W14.SdtContentCheckBox>() is { } checkbox14)
         {
             controlType = ContentControlType.CheckBox;
-            var checkedElement = checkbox14.Descendants()
-                .FirstOrDefault(_ => _.LocalName == "checked");
-            var checkedVal = checkedElement?.AttributeValue("val");
-            isChecked = checkedVal is "1" or "true";
+            isChecked = IsChecked(checkbox14);
         }
         else if (props.GetFirstChild<SdtContentComboBox>() != null)
         {

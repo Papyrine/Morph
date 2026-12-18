@@ -918,16 +918,7 @@ sealed partial class DocumentParser
         {
             if (!parsedParts.TryGetValue(relationshipId, out var content))
             {
-                OpenXmlPart? part;
-                try
-                {
-                    part = mainPart.GetPartById(relationshipId);
-                }
-                catch (ArgumentOutOfRangeException)
-                {
-                    part = null;
-                }
-
+                var part = mainPart.TryGetPartById(relationshipId, out var found) ? found : null;
                 content = ParseBandPart(part, mainPart);
                 parsedParts[relationshipId] = content;
             }

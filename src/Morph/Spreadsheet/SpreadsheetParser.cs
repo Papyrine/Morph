@@ -129,7 +129,8 @@ sealed class SpreadsheetParser(
         {
             // Before the SDK loads the sheet's XML, which nothing stops part way
             cancel.ThrowIfCancellationRequested();
-            var worksheetPart = workbookPart.GetPartById(sheet.Id!.Value!) as WorksheetPart;
+            // A dangling r:id (no relationship of that id) is a sheet with no grid, not a failed parse
+            var worksheetPart = sheet.Id?.Value is { } id && workbookPart.TryGetPartById(id, out var part) ? part as WorksheetPart : null;
             var worksheet = worksheetPart?.Worksheet;
             if (worksheet == null)
             {

@@ -1130,7 +1130,7 @@ static partial class WorkbookEditor
                 change.Deleted.Add(index);
                 if (index < columns.Count)
                 {
-                    lost.Add(Tables.Decode(columns[index].Name?.Value ?? string.Empty));
+                    lost.Add(ExcelEscapes.Decode(columns[index].Name?.Value ?? string.Empty));
                 }
             }
 
@@ -1276,7 +1276,7 @@ static partial class WorkbookEditor
     {
         var list = table.TableColumns!;
         var names = columns
-            .Select(_ => Tables.Decode(_.Name?.Value ?? string.Empty))
+            .Select(_ => ExcelEscapes.Decode(_.Name?.Value ?? string.Empty))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var id = columns.Count == 0 ? 0 : columns.Max(_ => _.Id?.Value ?? 0);
         S.TableColumn? before = null;
@@ -1289,7 +1289,7 @@ static partial class WorkbookEditor
         if (at > 0 &&
             at <= columns.Count)
         {
-            left = Tables.Decode(columns[at - 1].Name?.Value ?? string.Empty);
+            left = ExcelEscapes.Decode(columns[at - 1].Name?.Value ?? string.Empty);
         }
 
         var header = (table.HeaderRowCount?.Value ?? 1) != 0;

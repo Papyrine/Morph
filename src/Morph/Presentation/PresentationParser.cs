@@ -113,6 +113,7 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
         }
 
         var elements = new List<DocumentElement>();
+        var placeholders = new SlidePlaceholders.Chains();
         var slideParts = OrderedSlideParts(presentationPart).ToArray();
         for (var index = 0; index < slideParts.Length; index++)
         {
@@ -126,7 +127,7 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
             elements.AddRange(
                 ShapeParserFor(slidePart).ParseSlide(
                     slidePart,
-                    SlidePlaceholders.For(slidePart),
+                    placeholders.For(slidePart),
                     presentation.DefaultTextStyle));
         }
 
@@ -208,7 +209,8 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
                 continue;
             }
 
-            if (presentationPart.GetPartById(relationshipId) is SlidePart slidePart)
+            if (presentationPart.TryGetPartById(relationshipId, out var part) &&
+                part is SlidePart slidePart)
             {
                 yield return slidePart;
             }

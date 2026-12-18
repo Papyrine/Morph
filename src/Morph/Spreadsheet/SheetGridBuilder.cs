@@ -742,7 +742,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             runs = rich
                 .Select(_ => new Run
                 {
-                    Text = _.Text?.Text ?? string.Empty,
+                    Text = Shown(ExcelEscapes.Decode(_.Text?.Text ?? string.Empty)),
                     Properties = RichProperties(_.RunProperties, properties, overlay?.ColorHex, scale)
                 })
                 .Where(_ => _.Text.Length > 0)
@@ -923,6 +923,11 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         return null;
     }
 
+    // Excel breaks a line at a line feed and draws nothing for a carriage return, which a cell's text
+    // holds when it was written with Windows line ends (_x000D_ before each line feed).
+    static string Shown(string text) =>
+        text.Contains('\r') ? text.Replace("\r", string.Empty, StringComparison.Ordinal) : text;
+
     /// <summary>
     /// The cell's display text, plus any colour the number format's own section demands (the
     /// <c>[Red]</c> on an accounting negative, which the cell's style knows nothing about).
@@ -939,13 +944,13 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
 
         if (type == S.CellValues.SharedString)
         {
-            return (int.TryParse(raw, out var index) ? sharedStrings.Get(index) : string.Empty, null);
+            return (cell.CellValue?.TryGetInt(out var index) == true ? Shown(sharedStrings.Get(index)) : string.Empty, null);
         }
 
         if (type == S.CellValues.InlineString)
         {
             var inline = cell.GetFirstChild<S.InlineString>();
-            return (inline == null ? string.Empty : SharedStrings.Flatten(inline), null);
+            return (inline == null ? string.Empty : Shown(SharedStrings.Flatten(inline)), null);
         }
 
         if (type == S.CellValues.Boolean)
@@ -991,7 +996,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell?.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            if (int.TryParse(cell!.CellValue?.Text, out var index))
+            if (cell!.CellValue?.TryGetInt(out var index) == true)
             {
                 return sharedStrings.RunsOf(index);
             }
@@ -1086,13 +1091,13 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             return !string.IsNullOrWhiteSpace(SharedStrings.Flatten(cell.InlineString));
         }
 
-        if (cell.CellValue?.Text is not {Length: > 0} raw)
+        if (cell.CellValue?.Text is not {Length: > 0})
         {
             return false;
         }
 
         return cell.DataType?.Value != S.CellValues.SharedString ||
-               !int.TryParse(raw, out var index) ||
+               !cell.CellValue.TryGetInt(out var index) ||
                !string.IsNullOrWhiteSpace(sharedStrings.Get(index));
     }
 
@@ -1148,7 +1153,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         var type = cell.DataType?.Value;
         if (type == S.CellValues.SharedString)
         {
-            if (int.TryParse(raw, out var index))
+            if (cell.CellValue?.TryGetInt(out var index) == true)
             {
                 return sharedStrings.Get(index);
             }
@@ -1178,29 +1183,8 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
     /// Column widths in points, from the <c>cols</c> runs. Each <c>col</c> covers an inclusive
     /// <c>min..max</c> span rather than a single column, so the runs are expanded across the range.
     /// </summary>
-    public double[] ColumnWidths(S.Worksheet worksheet, SheetRange range, double scale)
-    {
-        var declared = worksheet.GetFirstChild<S.Columns>()?.Elements<S.Column>().ToArray() ?? [];
-        var fallback = columnUnit.DefaultCharacters(worksheet);
-
-        var widths = new double[range.ColumnCount];
-        for (var i = 0; i < widths.Length; i++)
-        {
-            var column = range.FirstColumn + i;
-            var match = declared.FirstOrDefault(_ =>
-                _.Min?.Value <= column &&
-                _.Max?.Value >= column);
-
-            // A hidden column occupies no width at all rather than its declared one.
-            var chars = match?.Hidden?.Value == true
-                ? 0
-                : match?.Width?.Value ?? fallback;
-
-            widths[i] = columnUnit.Points(chars, scale);
-        }
-
-        return widths;
-    }
+    public double[] ColumnWidths(S.Worksheet worksheet, SheetRange range, double scale) =>
+        columnUnit.Widths(worksheet, range, scale);
 
     /// <summary>
     /// The sheet's unscaled width, which is what the fit-to-page factor is computed against before

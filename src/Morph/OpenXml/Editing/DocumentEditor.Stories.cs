@@ -101,7 +101,8 @@ static partial class DocumentEditor
                     ? sections[index].Elements<FooterReference>().FirstOrDefault(_ => _.Type?.Value is null || _.Type.Value == HeaderFooterValues.Default)?.Id?.Value
                     : sections[index].Elements<HeaderReference>().FirstOrDefault(_ => _.Type?.Value is null || _.Type.Value == HeaderFooterValues.Default)?.Id?.Value;
                 if (named != null &&
-                    main.GetPartById(named) is {RootElement: OpenXmlPartRootElement root})
+                    main.TryGetPartById(named, out var part) &&
+                    part is {RootElement: OpenXmlPartRootElement root})
                 {
                     return root;
                 }

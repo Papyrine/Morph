@@ -58,6 +58,50 @@ readonly record struct ColumnUnit(int ScreenPixels, int PrinterPixels)
     }
 
     /// <summary>
+    /// The printed widths, in points, of the range's columns from the sheet's <c>cols</c> runs. Each
+    /// <c>col</c> covers an inclusive <c>min..max</c> span, and where two overlap the first declared
+    /// wins; a hidden column is no width at all, and one no run covers (or that states no width) is the
+    /// sheet's default. The runs are walked once, each over the columns it spans, rather than searched
+    /// for every column.
+    /// </summary>
+    public double[] Widths(S.Worksheet worksheet, SheetRange range, double scale)
+    {
+        var count = range.ColumnCount;
+        var covered = new bool[count];
+        var characters = new double?[count];
+        long first = range.FirstColumn;
+        foreach (var run in worksheet.GetFirstChild<S.Columns>()?.Elements<S.Column>() ?? [])
+        {
+            if (run.Min?.Value is not { } min ||
+                run.Max?.Value is not { } max)
+            {
+                continue;
+            }
+
+            var from = Math.Max(min, first) - first;
+            var to = Math.Min(max, first + count - 1) - first;
+            var width = run.Hidden?.Value == true ? 0 : run.Width?.Value;
+            for (var i = from; i <= to; i++)
+            {
+                if (!covered[i])
+                {
+                    covered[i] = true;
+                    characters[i] = width;
+                }
+            }
+        }
+
+        var fallback = DefaultCharacters(worksheet);
+        var widths = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            widths[i] = Points(characters[i] ?? fallback, scale);
+        }
+
+        return widths;
+    }
+
+    /// <summary>
     /// The stored width, in characters, of a column the sheet gives no width to: its
     /// <c>defaultColWidth</c>, or when it states none, the one Excel works out from
     /// <c>baseColWidth</c> (8 unless stated). That many digits and their padding, two sides of

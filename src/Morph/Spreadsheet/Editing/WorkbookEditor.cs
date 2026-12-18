@@ -402,7 +402,8 @@ static partial class WorkbookEditor
         }
 
         if (sheets[sheet].Id?.Value is not { } id ||
-            workbookPart.GetPartById(id) is not WorksheetPart part)
+            !workbookPart.TryGetPartById(id, out var found) ||
+            found is not WorksheetPart part)
         {
             throw new InvalidOperationException("That sheet holds a chart, not cells.");
         }

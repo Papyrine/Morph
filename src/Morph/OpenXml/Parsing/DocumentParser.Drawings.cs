@@ -552,16 +552,12 @@ sealed partial class DocumentParser
             return null;
         }
 
-        OpenXmlPartRootElement? chartSpace;
-        try
-        {
-            chartSpace = hostPart.GetPartById(relationshipId).RootElement;
-        }
-        catch (ArgumentOutOfRangeException)
+        if (!hostPart.TryGetPartById(relationshipId, out var chartPart))
         {
             return null;
         }
 
+        var chartSpace = chartPart.RootElement;
         var slices = PieSliceRun(chartSpace, extent.Cx.Value, extent.Cy.Value, runProps);
         if (new ChartReader(currentThemeColors, currentThemeFonts, culture).Read(chartSpace) is not { } model)
         {

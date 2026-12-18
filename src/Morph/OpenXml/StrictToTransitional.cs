@@ -3,12 +3,26 @@ namespace Morph;
 /// <summary>
 /// Adds ISO/IEC 29500 <em>Strict</em> support to the parsers — DOCX, PPTX and XLSX alike.
 ///
-/// The Open XML SDK opens a Strict package fine — it maps the relationship-type namespaces to their
-/// Transitional equivalents on open — but throws <see cref="InvalidDataException"/> the moment it
-/// materialises the strongly-typed DOM (<c>mainPart.Document</c>), because the part <em>content</em>
-/// is in the Strict namespaces (e.g. <c>http://purl.oclc.org/ooxml/wordprocessingml/main</c>) rather
-/// than the Transitional namespaces the generated classes bind to. Word writes Strict when the author
-/// picks "Strict Open XML Document"; Aspose.Words writes it for <c>OoxmlCompliance.Iso29500_2008_Strict</c>.
+/// The part <em>content</em> of a Strict package is in the Strict namespaces (e.g.
+/// <c>http://purl.oclc.org/ooxml/wordprocessingml/main</c>) rather than the Transitional ones the
+/// generated classes bind to. Word writes Strict when the author picks "Strict Open XML Document";
+/// Aspose.Words writes it for <c>OoxmlCompliance.Iso29500_2008_Strict</c>.
+///
+/// The Open XML SDK reads such a package itself: it maps the relationship types on open, and translates
+/// a part's Strict namespaces to Transitional as it loads that part's root element, so
+/// <c>mainPart.Document</c> materialises (the SDK's own <c>IsoStrictTest</c> reads Strict packages this
+/// way). Morph cannot rely on that, because not everything it reads goes through a part's root element:
+/// <list type="bullet">
+/// <item><see cref="BodyReader"/> and <see cref="BodyOutline"/> read the main part with a plain
+/// <see cref="XmlReader"/> and match elements by the Transitional namespace, so in a Strict part they
+/// would find no body at all.</item>
+/// <item><see cref="BodyReader"/> loads each stretch it reads through <see cref="PartLoader"/>'s own
+/// in-memory package, which is not Strict, so the SDK would leave that stretch's Strict namespaces as
+/// they are. It cannot load the stretch as a fragment instead: the SDK parses an element's
+/// <c>InnerXml</c> or constructor as ISO Strict whatever its package, translating Transitional
+/// attributes such as <c>w:ind/@w:left</c> (see <see cref="PartLoader"/>).</item>
+/// </list>
+/// Rewriting the bytes once, before the SDK opens the package, gives every reader Transitional XML.
 ///
 /// <see cref="Normalize"/> peeks the incoming stream and, only when it is Strict, buffers it and
 /// rewrites the Strict namespaces to Transitional across every XML part in a single

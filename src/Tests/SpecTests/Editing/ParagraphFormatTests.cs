@@ -147,6 +147,32 @@ public class ParagraphFormatTests
     }
 
     [Test]
+    public async Task AStyle_TakesFormattingWhoseValueDoesNotParse()
+    {
+        const string run = "<w:r><w:rPr><w:sz w:val=\"big\"/></w:rPr><w:t>Text</w:t></w:r>";
+        var docx = Build("<w:p>" + run + run + "</w:p>", styles: styles);
+
+        var edited = DocumentEditor.SetStyle(docx, [0], "Heading2", Plain);
+
+        await Assert.That(Xml(edited)).DoesNotContain("w:sz");
+    }
+
+    [Test]
+    public async Task AStyle_LeavesUnknownFormattingThatDiffersBetweenRuns()
+    {
+        var docx = Build(
+            "<w:p>" +
+            "<w:r><w:rPr><u:one xmlns:u=\"urn:unknown\"/></w:rPr><w:t>First</w:t></w:r>" +
+            "<w:r><w:rPr><u:two xmlns:u=\"urn:unknown\"/></w:rPr><w:t>Second</w:t></w:r>" +
+            "</w:p>",
+            styles: styles);
+
+        var edited = DocumentEditor.SetStyle(docx, [0], "Heading2", Plain);
+
+        await Assert.That(Xml(edited)).Contains("u:one").And.Contains("u:two");
+    }
+
+    [Test]
     public async Task Normal_NamesNoStyle()
     {
         var docx = Build("<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" + R("Body") + "</w:p>", styles: styles);
