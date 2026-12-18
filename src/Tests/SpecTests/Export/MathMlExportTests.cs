@@ -96,11 +96,13 @@ public class MathMlExportTests
     static string Html(bool writeMathMl)
     {
         using var stream = new MemoryStream(document);
-        return DocumentConverter.ConvertToHtml(stream, new HtmlExportOptions
-        {
-            EmitDocument = false,
-            WriteMathMl = writeMathMl
-        });
+        return DocumentConverter.ConvertToHtml(
+            stream,
+            new()
+            {
+                EmitDocument = false,
+                WriteMathMl = writeMathMl
+            });
     }
 
     [Test]

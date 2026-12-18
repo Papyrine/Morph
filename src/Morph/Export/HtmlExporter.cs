@@ -370,7 +370,12 @@ static class HtmlExporter
             .Select(_ => DocumentExportHelpers.NormalizeColor(_.FillColorHex))
             .Distinct()
             .ToList();
-        return colors.Count == 1 ? colors[0] : null;
+        if (colors.Count == 1)
+        {
+            return colors[0];
+        }
+
+        return null;
     }
 
     // The export is one page, and under w:titlePg its one page is a first page: it shows the
@@ -380,7 +385,12 @@ static class HtmlExporter
     {
         if (firstPageOnly)
         {
-            return HasContent(firstPage) ? firstPage : null;
+            if (HasContent(firstPage))
+            {
+                return firstPage;
+            }
+
+            return null;
         }
 
         if (HasContent(standard))
@@ -405,9 +415,12 @@ static class HtmlExporter
             return null;
         }
 
-        return footer
-            ? PickHeaderFooter(bands.Footer, bands.FirstPageFooter, settings.DifferentFirstPage)
-            : PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
+        if (footer)
+        {
+            return PickHeaderFooter(bands.Footer, bands.FirstPageFooter, settings.DifferentFirstPage);
+        }
+
+        return PickHeaderFooter(bands.Header, bands.FirstPageHeader, settings.DifferentFirstPage);
     }
 
     // Each section's settings, in order: the first's, then each break's next.
@@ -597,13 +610,30 @@ static class HtmlExporter
         // A family that names its weight ("Calibri Light") falls back to the family it is a
         // weight of, which the weight (CssWeight) then picks the nearest face of — the reader
         // with Avenir Next LT Pro but not its Light face gets Avenir rather than the generic.
-        var weightWord = FontHelpers.InferWeightFromName(font) == null ? -1 : font.LastIndexOf(' ');
-        if (weightWord > 0)
+        if (FamilyOfWeight(font) is { } weightOf)
         {
-            family += $", {CssFamilyName(font[..weightWord])}";
+            family += $", {CssFamilyName(weightOf)}";
         }
 
         return family;
+    }
+
+    // The family a face that names its weight is a weight of: Calibri for "Calibri Light". Null
+    // for a face that names none.
+    static string? FamilyOfWeight(string font)
+    {
+        if (FontHelpers.InferWeightFromName(font) == null)
+        {
+            return null;
+        }
+
+        var weightWord = font.LastIndexOf(' ');
+        if (weightWord > 0)
+        {
+            return font[..weightWord];
+        }
+
+        return null;
     }
 
     // A face with its generic fallback, for a reader who has not got it.
@@ -721,8 +751,15 @@ static class HtmlExporter
     static string Length(double points) => $"{Number(points)}pt";
 
     // A colour at an alpha percent: itself when opaque, else mixed with transparent.
-    static string Translucent(string color, int alphaPercent) =>
-        alphaPercent >= 100 ? color : $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
+    static string Translucent(string color, int alphaPercent)
+    {
+        if (alphaPercent >= 100)
+        {
+            return color;
+        }
+
+        return $"color-mix(in srgb, {color} {Number(alphaPercent)}%, transparent)";
+    }
 
     // A note cited in the text: its place in its kind's sequence, the mark Word shows for it, and its body.
     sealed record CitedNote(int Number, string Mark, string Text, IReadOnlyList<DocumentElement> Elements);
@@ -1249,7 +1286,12 @@ static class HtmlExporter
                 FloatingImageElement image => image.ImageData,
                 _ => element
             };
-            return laidOutTops.TryGetValue(lookup, out var top) ? top : null;
+            if (laidOutTops.TryGetValue(lookup, out var top))
+            {
+                return top;
+            }
+
+            return null;
         }
 
         // The least a paragraph or table can stand. A paragraph is its spacing and a line of its
@@ -5257,7 +5299,12 @@ static class HtmlExporter
                 width += CanonicalTextMeasurer.MeasureWidthPoints(metrics, run.Text, run.Properties.FontSizePoints);
             }
 
-            return width > 0 ? $"margin: 0 0 0 -{Length(width)}" : null;
+            if (width > 0)
+            {
+                return $"margin: 0 0 0 -{Length(width)}";
+            }
+
+            return null;
         }
 
         FontMetrics? ScaleMetrics(RunProperties properties, TextContext context)
@@ -5521,8 +5568,24 @@ static class HtmlExporter
         /// <summary>The weight a family names for itself ("… Light" is 300), or null.</summary>
         static int? NamedWeight(RunProperties properties, TextContext context, string? bodyFontFamily)
         {
-            var family = string.IsNullOrEmpty(properties.FontFamily) ? context.FontFamily ?? bodyFontFamily : properties.FontFamily;
-            return family == null ? null : FontHelpers.InferWeightFromName(family);
+            var family = NamedFamily(properties, context, bodyFontFamily);
+            if (family == null)
+            {
+                return null;
+            }
+
+            return FontHelpers.InferWeightFromName(family);
+        }
+
+        /// <summary>The family a run is drawn in: its own, else its element's.</summary>
+        static string? NamedFamily(RunProperties properties, TextContext context, string? bodyFontFamily)
+        {
+            if (string.IsNullOrEmpty(properties.FontFamily))
+            {
+                return context.FontFamily ?? bodyFontFamily;
+            }
+
+            return properties.FontFamily;
         }
 
         /// <summary>
@@ -5582,8 +5645,25 @@ static class HtmlExporter
             // Only a run whose font differs from the one its element sets — the document's <body>
             // font, or a list item's marker face — needs an inline family; the common case (run
             // matches the body font) inherits and stays clean.
-            var hasFont = !string.IsNullOrEmpty(properties.FontFamily) &&
-                          !string.Equals(properties.FontFamily, context.FontFamily ?? bodyFontFamily, StringComparison.OrdinalIgnoreCase);
+            var fontFamily = properties.FontFamily;
+            var hasFont = !string.IsNullOrEmpty(fontFamily) &&
+                          !string.Equals(fontFamily, context.FontFamily ?? bodyFontFamily, StringComparison.OrdinalIgnoreCase);
+
+            // That step up does not reach a browser that has the named face as a family of its own,
+            // as Office installs Calibri Light: the family has that one face, so any weight short of
+            // the 600 a browser emboldens at draws the face as it is, and a bold run came out light
+            // (a form's bold Calibri Light table titles, 23916). So a bold run in a face lighter than
+            // Medium is written in the family it is a weight of, whose face at that weight is the one
+            // the step up means.
+            if (properties.Bold &&
+                namedWeight is { } lighter &&
+                lighter + 100 < 600 &&
+                NamedFamily(properties, context, bodyFontFamily) is { } drawnFamily &&
+                FamilyOfWeight(drawnFamily) is { } weightOf)
+            {
+                fontFamily = weightOf;
+                hasFont = true;
+            }
 
             // Expanded / condensed tracking (w:spacing on the run) — template heading and body
             // styles lean on it heavily, and without it text wraps at a different measure than
@@ -5627,7 +5707,7 @@ static class HtmlExporter
                 // Append a generic fallback (as the body font does) so a run whose specific font
                 // isn't installed degrades to its kind of face (GenericFamily) rather than the
                 // browser's default serif.
-                style.Append($"font-family: {CssFontStack(properties.FontFamily)}; ");
+                style.Append($"font-family: {CssFontStack(fontFamily!)}; ");
             }
 
             if (color != null)
@@ -6096,10 +6176,15 @@ static class HtmlExporter
         // A VML WordArt's rotation (Word's watermark: 315deg), as CSS on its box: the box turns about its
         // centre, as Word turns the shape. Its fill opacity is in the fill colour (AARRGGBB, written as
         // rgba()), so it fades the fill and not the outline.
-        static string Turn(FloatingWordArtElement wordArt) =>
-            wordArt.RotationDegrees % 360 == 0
-                ? ""
-                : $"; transform: rotate({Number(wordArt.RotationDegrees)}deg)";
+        static string Turn(FloatingWordArtElement wordArt)
+        {
+            if (wordArt.RotationDegrees % 360 == 0)
+            {
+                return "";
+            }
+
+            return $"; transform: rotate({Number(wordArt.RotationDegrees)}deg)";
+        }
 
         // A background shape (w:drawing anchored behindDoc) becomes an absolutely-positioned inline
         // <svg> in the body's content-area coordinate space, drawn behind text via a negative

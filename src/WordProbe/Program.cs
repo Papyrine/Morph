@@ -23,7 +23,12 @@ static class Program
                 case "smoke":
                     Log.Open("smoke");
                     RequireDpi(screenWidth);
-                    return SmokeTest.Run() ? 0 : 1;
+                    if (SmokeTest.Run())
+                    {
+                        return 0;
+                    }
+
+                    return 1;
                 case "fixtures":
                     Log.Open("fixtures");
                     FixtureCatalog.BuildAll(force: rest.Contains("--force"));
@@ -35,14 +40,24 @@ static class Program
                     var options = RunOptions.Parse(rest);
                     var ok = ScenarioRunner.Run(options);
                     MarkdownRenderer.Render();
-                    return ok ? 0 : 1;
+                    if (ok)
+                    {
+                        return 0;
+                    }
+
+                    return 1;
                 }
                 case "render":
                     MarkdownRenderer.Render();
                     return 0;
                 case "restore-options":
                     Log.Open("restore");
-                    return RestoreOptions() ? 0 : 1;
+                    if (RestoreOptions())
+                    {
+                        return 0;
+                    }
+
+                    return 1;
                 case "list":
                     Catalog.List(rest.FirstOrDefault());
                     return 0;

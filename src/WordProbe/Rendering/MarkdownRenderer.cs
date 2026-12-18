@@ -564,7 +564,12 @@ static class MarkdownRenderer
         var path = probeCase.BranchPath ?? "";
         var ids = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var node = Find(scenario.Branches, ids, 0);
-        return node == null ? probeCase.StepTexts[^1] : string.Join(" · ", node.Steps);
+        if (node == null)
+        {
+            return probeCase.StepTexts[^1];
+        }
+
+        return string.Join(" · ", node.Steps);
     }
 
     static Branch? Find(IReadOnlyList<Branch> branches, string[] ids, int index)
@@ -580,7 +585,12 @@ static class MarkdownRenderer
             return null;
         }
 
-        return index == ids.Length - 1 ? branch : Find(branch.Children, ids, index + 1);
+        if (index == ids.Length - 1)
+        {
+            return branch;
+        }
+
+        return Find(branch.Children, ids, index + 1);
     }
 
     static string NodeId(string path) =>

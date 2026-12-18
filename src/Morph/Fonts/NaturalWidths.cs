@@ -27,8 +27,15 @@ static class NaturalWidths
     public sealed class Face(Dictionary<int, Dictionary<int, int>> byPpem)
     {
         /// <summary>The pixels Word draws <paramref name="codepoint"/> wider (or narrower) than its rounded advance at <paramref name="ppem"/>.</summary>
-        public int Adjustment(int ppem, int codepoint) =>
-            byPpem.TryGetValue(ppem, out var codepoints) ? codepoints.GetValueOrDefault(codepoint) : 0;
+        public int Adjustment(int ppem, int codepoint)
+        {
+            if (byPpem.TryGetValue(ppem, out var codepoints))
+            {
+                return codepoints.GetValueOrDefault(codepoint);
+            }
+
+            return 0;
+        }
     }
 
     static Dictionary<uint, Face> Load()

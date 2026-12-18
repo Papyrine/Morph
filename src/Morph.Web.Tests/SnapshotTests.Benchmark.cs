@@ -567,8 +567,15 @@ public partial class SnapshotTests
             .Take(8)
             .ToList();
 
-    static string FileOf(string? url) =>
-        url == null ? "" : url[(url.LastIndexOf('/') + 1)..];
+    static string FileOf(string? url)
+    {
+        if (url == null)
+        {
+            return "";
+        }
+
+        return url[(url.LastIndexOf('/') + 1)..];
+    }
 
     static string Report(List<DocumentTimings> results, double throttle)
     {
@@ -702,8 +709,15 @@ public partial class SnapshotTests
         return sorted[Math.Clamp((int) Math.Ceiling(fraction * sorted.Count) - 1, 0, sorted.Count - 1)];
     }
 
-    static string Ms(double value) =>
-        double.IsNaN(value) ? "–" : value.ToString("0", CultureInfo.InvariantCulture);
+    static string Ms(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return "–";
+        }
+
+        return value.ToString("0", CultureInfo.InvariantCulture);
+    }
 
     // To a tenth: a step timed in the page is exact enough for one.
     static string Ms1(double value)

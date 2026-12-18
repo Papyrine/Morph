@@ -18,7 +18,7 @@ public class UnstyledTablePaddingTests
     {
         var table = Parse(Build(null, null, "", ["", "a"])).Elements.OfType<TableElement>().Single();
 
-        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new CellSpacing(0, 0.5, 0, 0.5));
+        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new(0, 0.5, 0, 0.5));
         await Assert.That(table.Properties.DefaultCellPaddingDeclared).IsFalse();
     }
 
@@ -28,7 +28,7 @@ public class UnstyledTablePaddingTests
         var styles = "<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"20\"/></w:rPr></w:rPrDefault></w:docDefaults>";
         var table = Parse(Build(null, styles, "", ["", "a"])).Elements.OfType<TableElement>().Single();
 
-        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new CellSpacing(0, 0.5, 0, 0.5));
+        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new(0, 0.5, 0, 0.5));
     }
 
     [Test]
@@ -38,7 +38,7 @@ public class UnstyledTablePaddingTests
                      "<w:name w:val=\"DefaultTbl\"/><w:tblPr><w:tblBorders><w:insideH w:val=\"single\" w:sz=\"12\"/></w:tblBorders></w:tblPr></w:style>";
         var table = Parse(Build(null, styles, "", ["", "a"])).Elements.OfType<TableElement>().Single();
 
-        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new CellSpacing(0));
+        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new(0));
     }
 
     [Test]
@@ -47,7 +47,7 @@ public class UnstyledTablePaddingTests
         var margins = "<w:tblCellMar><w:top w:w=\"144\" w:type=\"dxa\"/><w:bottom w:w=\"144\" w:type=\"dxa\"/></w:tblCellMar>";
         var table = Parse(Build(null, null, margins, ["", "a"])).Elements.OfType<TableElement>().Single();
 
-        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new CellSpacing(7.2, 0.5, 7.2, 0.5));
+        await Assert.That(table.Properties.DefaultCellPadding).IsEqualTo(new(7.2, 0.5, 7.2, 0.5));
     }
 
     [Test]

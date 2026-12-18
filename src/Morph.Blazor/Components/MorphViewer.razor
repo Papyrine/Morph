@@ -117,7 +117,18 @@
 
     // While editing, Ctrl+= and Ctrl+Shift+= are Word's subscript and superscript, so zooming in by key
     // is the numpad's +.
-    string ZoomInKey => Editing ? "Ctrl+Numpad +" : "Ctrl++";
+    string ZoomInKey
+    {
+        get
+        {
+            if (Editing)
+            {
+                return "Ctrl+Numpad +";
+            }
+
+            return "Ctrl++";
+        }
+    }
 
     internal RenderFragment ZoomControls =>
         @<text>

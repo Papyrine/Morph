@@ -3,6 +3,7 @@ static partial class ModuleInitializer
     [ModuleInitializer]
     public static void Initialize()
     {
+        VerifierSettings.AddExtraSettings(_ => _.OmitTrailingIndentSpace = true);
         VerifyPlaywright.Initialize(installPlaywright: true);
         VerifierSettings.UseSsimForPng(.7);
         VerifierSettings.Inline(maxLines: 10, applyMaxLinesToExisting: true);

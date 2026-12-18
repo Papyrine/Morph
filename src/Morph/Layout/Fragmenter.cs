@@ -6325,10 +6325,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             // What a PAGE field reads: the displayed number in `format`, led by the chapter when the
             // section numbers by chapter (PageSettings.ChapterStyle).
-            public string PageText(string? format) =>
-                Chapter == null
-                    ? PageNumberFormatting.Format(Displayed, format)
-                    : Chapter + ChapterSeparator + PageNumberFormatting.Format(Displayed, format);
+            public string PageText(string? format)
+            {
+                if (Chapter == null)
+                {
+                    return PageNumberFormatting.Format(Displayed, format);
+                }
+
+                return Chapter + ChapterSeparator + PageNumberFormatting.Format(Displayed, format);
+            }
         }
 
         // Read off the pages' sections and restarts alone, so a flow that let its pages go
@@ -7243,9 +7248,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var row = table.Rows[rowIndex];
                 if (rowIndex + 1 == table.Rows.Count)
                 {
-                    return RowKeeps(row)
-                        ? run + rowHeights[rowIndex] + keepAfter
-                        : run + HeldOfRow(table, rowIndex, colWidths, rowHeights[rowIndex]);
+                    if (RowKeeps(row))
+                    {
+                        return run + rowHeights[rowIndex] + keepAfter;
+                    }
+
+                    return run + HeldOfRow(table, rowIndex, colWidths, rowHeights[rowIndex]);
                 }
 
                 if (!RowKeeps(row) &&
@@ -7416,17 +7424,29 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // right-to-left paragraph (w:bidi), whose first line is indented from the right, where the
         // indent only narrows the room the line is aligned in (_probe_bidi: firstLine="1440" ends the
         // first line an inch short of the right margin and leaves the second at it).
-        static float StartShift(ParagraphProperties properties, float firstLineShift) =>
-            properties.IsRightToLeft ? 0 : firstLineShift;
+        static float StartShift(ParagraphProperties properties, float firstLineShift)
+        {
+            if (properties.IsRightToLeft)
+            {
+                return 0;
+            }
+
+            return firstLineShift;
+        }
 
         // The alignment a line is placed by. The last line of a justified right-to-left paragraph is not
         // stretched and ends at the right, as Word sets it (_probe_bidi: at 1123 of a 1125 margin); its
         // other lines fill the measure, so they place at no offset as a justified line does. A caller
         // that does not know how many lines the paragraph has passes -1 and leaves it at the left.
-        static TextAlignment PlacedAlignment(ParagraphProperties properties, int lineIndex, int lineCount) =>
-            properties is {IsRightToLeft: true, Alignment: TextAlignment.Justify} && lineIndex == lineCount - 1
-                ? TextAlignment.Right
-                : properties.Alignment;
+        static TextAlignment PlacedAlignment(ParagraphProperties properties, int lineIndex, int lineCount)
+        {
+            if (properties is {IsRightToLeft: true, Alignment: TextAlignment.Justify} && lineIndex == lineCount - 1)
+            {
+                return TextAlignment.Right;
+            }
+
+            return properties.Alignment;
+        }
 
         // The runs to paint for a line: its text run segments, plus — on the first line of a list
         // paragraph — the list marker positioned in the hanging-indent gutter to the left of the text.

@@ -82,8 +82,18 @@ public partial class MorphWopi : IAsyncDisposable
     // The bar's status: never "Saved" while there is typing that save has not had. The session's state
     // says "Saved" until a handed-in edit reaches it, and a paragraph is handed in only when the reader
     // leaves it, pauses or saves, so its keystrokes would otherwise sit under a "Saved" they are not in.
-    string? ShownStatus =>
-        typing && status == "Saved" ? null : status;
+    string? ShownStatus
+    {
+        get
+        {
+            if (typing && status == "Saved")
+            {
+                return null;
+            }
+
+            return status;
+        }
+    }
 
     EventCallback<byte[]> SaveCallback
     {

@@ -24,82 +24,160 @@ public class FormControlExportTests
 
     static W.SdtRun Control(OpenXmlElement kind, string title, params string[] shown) =>
         new(
-            new W.SdtProperties(new W.SdtAlias {Val = title}, kind),
+            new W.SdtProperties(new W.SdtAlias
+            {
+                Val = title
+            }, kind),
             new W.SdtContentRun(shown.Select(_ => new W.Run(new W.Text(_))).ToArray<OpenXmlElement>()));
 
     static W.SdtRun CheckBox(bool ticked) =>
         Control(
-            new W14.SdtContentCheckBox(new W14.Checked {Val = ticked ? W14.OnOffValues.One : W14.OnOffValues.Zero}),
+            new W14.SdtContentCheckBox(new W14.Checked
+            {
+                Val = ticked ? W14.OnOffValues.One : W14.OnOffValues.Zero
+            }),
             "Agree",
             ticked ? "☒" : "☐");
 
     static W.SdtRun DropDown(params string[] shown) =>
         Control(
             new W.SdtContentDropDownList(
-                new W.ListItem {DisplayText = "Small", Value = "S"},
-                new W.ListItem {DisplayText = "Medium", Value = "M"},
-                new W.ListItem {DisplayText = "Large", Value = "L"}),
+                new W.ListItem
+                {
+                    DisplayText = "Small",
+                    Value = "S"
+                },
+                new W.ListItem
+                {
+                    DisplayText = "Medium",
+                    Value = "M"
+                },
+                new W.ListItem
+                {
+                    DisplayText = "Large",
+                    Value = "L"
+                }),
             "Size",
             shown);
 
     static W.SdtRun ComboBox() =>
         Control(
             new W.SdtContentComboBox(
-                new W.ListItem {DisplayText = "Red", Value = "R"},
-                new W.ListItem {DisplayText = "Blue", Value = "B"}),
+                new W.ListItem
+                {
+                    DisplayText = "Red",
+                    Value = "R"
+                },
+                new W.ListItem
+                {
+                    DisplayText = "Blue",
+                    Value = "B"
+                }),
             "Colour",
             "Teal");
 
     static W.SdtRun Date(DateTime? date) =>
         Control(
             date == null
-                ? new W.SdtContentDate(new W.DateFormat {Val = "d/MM/yyyy"})
-                : new W.SdtContentDate(new W.DateFormat {Val = "d/MM/yyyy"}) {FullDate = date.Value},
+                ? new W.SdtContentDate(new W.DateFormat
+                {
+                    Val = "d/MM/yyyy"
+                })
+                : new W.SdtContentDate(new W.DateFormat
+                {
+                    Val = "d/MM/yyyy"
+                })
+                {
+                    FullDate = date.Value
+                },
             "When",
             "15/06/2025");
 
     static OpenXmlElement[] LegacyCheckBox(bool ticked) =>
     [
-        new W.Run(new W.FieldChar(new W.FormFieldData(new W.CheckBox(new W.AutomaticallySizeFormField(), new W.Checked {Val = ticked}))) {FieldCharType = W.FieldCharValues.Begin}),
+        new W.Run(new W.FieldChar(new W.FormFieldData(new W.CheckBox(new W.AutomaticallySizeFormField(), new W.Checked
+        {
+            Val = ticked
+        })))
+        {
+            FieldCharType = W.FieldCharValues.Begin
+        }),
         new W.Run(new W.FieldCode(" FORMCHECKBOX ")),
-        new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.End})
+        new W.Run(new W.FieldChar
+        {
+            FieldCharType = W.FieldCharValues.End
+        })
     ];
 
     // A legacy field: begin (with its ffData), instruction, separate, its cached result, end.
     static OpenXmlElement[] LegacyField(W.FormFieldData data, string instruction, params string[] shown) =>
     [
-        new W.Run(new W.FieldChar(data) {FieldCharType = W.FieldCharValues.Begin}),
+        new W.Run(new W.FieldChar(data)
+        {
+            FieldCharType = W.FieldCharValues.Begin
+        }),
         new W.Run(new W.FieldCode(instruction)),
-        new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.Separate}),
+        new W.Run(new W.FieldChar
+        {
+            FieldCharType = W.FieldCharValues.Separate
+        }),
         .. shown.Select(_ => new W.Run(
             new W.Text(_)
             {
                 Space = SpaceProcessingModeValues.Preserve
             })),
-        new W.Run(new W.FieldChar {FieldCharType = W.FieldCharValues.End})
+        new W.Run(new W.FieldChar
+        {
+            FieldCharType = W.FieldCharValues.End
+        })
     ];
 
     static OpenXmlElement[] LegacyText(params string[] shown) =>
-        LegacyField(new W.FormFieldData(new W.FormFieldName {Val = "Name"}, new W.TextInput()), " FORMTEXT ", shown);
+        LegacyField(
+            new(
+                new W.FormFieldName
+                {
+                    Val = "Name"
+                },
+                new W.TextInput()),
+            " FORMTEXT ",
+            shown);
 
     static OpenXmlElement[] LegacyDropDown(string shown) =>
         LegacyField(
-            new W.FormFieldData(
-                new W.FormFieldName {Val = "Size"},
+            new(
+                new W.FormFieldName
+                {
+                    Val = "Size"
+                },
                 new W.DropDownListFormField(
-                    new W.DropDownListSelection {Val = 1},
-                    new W.ListEntryFormField {Val = "Small"},
-                    new W.ListEntryFormField {Val = "Medium"},
-                    new W.ListEntryFormField {Val = "Large"})),
+                    new W.DropDownListSelection
+                    {
+                        Val = 1
+                    },
+                    new W.ListEntryFormField
+                    {
+                        Val = "Small"
+                    },
+                    new W.ListEntryFormField
+                    {
+                        Val = "Medium"
+                    },
+                    new W.ListEntryFormField
+                    {
+                        Val = "Large"
+                    })),
             " FORMDROPDOWN ",
             shown);
 
     static string Html(MemoryStream package, bool writeFormControls = true) =>
-        DocumentConverter.ConvertToHtml(package, new HtmlExportOptions
-        {
-            EmitDocument = false,
-            WriteFormControls = writeFormControls
-        });
+        DocumentConverter.ConvertToHtml(
+            package,
+            new()
+            {
+                EmitDocument = false,
+                WriteFormControls = writeFormControls
+            });
 
     static int Count(string html, string text) =>
         html.Split(text).Length - 1;
@@ -203,7 +281,8 @@ public class FormControlExportTests
                     Space = SpaceProcessingModeValues.Preserve
                 }),
             .. LegacyText("Ada ", "Lovelace"),
-            new W.Run(new W.Text("."))]));
+            new W.Run(new W.Text("."))
+        ]));
 
         await Assert.That(html).Contains("<input type=\"text\" disabled value=\"Ada Lovelace\" size=\"12\">");
         await Assert.That(Count(html, "<input")).IsEqualTo(1);
@@ -237,8 +316,16 @@ public class FormControlExportTests
         var empty = new W.SdtRun(
             new W.SdtProperties(
                 new W.SdtContentDropDownList(
-                    new W.ListItem {DisplayText = "Small", Value = "S"},
-                    new W.ListItem {DisplayText = "Large", Value = "L"})),
+                    new W.ListItem
+                    {
+                        DisplayText = "Small",
+                        Value = "S"
+                    },
+                    new W.ListItem
+                    {
+                        DisplayText = "Large",
+                        Value = "L"
+                    })),
             new W.SdtContentRun());
 
         var html = Html(Package(empty));

@@ -247,7 +247,12 @@ sealed class FontResolver<TFont> : IDisposable
                            ?? TryResolveEmbedded(fallbackCandidates, fallbackWeight, targetItalic);
             if (fallback != null)
             {
-                return font == null || fallbackDelta < weightDelta ? fallback : font;
+                if (font == null || fallbackDelta < weightDelta)
+                {
+                    return fallback;
+                }
+
+                return font;
             }
         }
 
@@ -274,11 +279,16 @@ sealed class FontResolver<TFont> : IDisposable
     /// <see cref="Resolve"/>, but a fallback name never passes through there, so without this a
     /// <c>FontFallback</c> of <c>"Aptos"</c> missed on any host without Aptos installed.
     /// </summary>
-    TFont? TryResolveEmbedded(FontNameCandidates candidates, int targetWeight, bool targetItalic) =>
-        cache.TryGetValue((candidates.Original, targetWeight, targetItalic), out var font) &&
-        seededFonts.Contains(font)
-            ? font
-            : null;
+    TFont? TryResolveEmbedded(FontNameCandidates candidates, int targetWeight, bool targetItalic)
+    {
+        if (cache.TryGetValue((candidates.Original, targetWeight, targetItalic), out var font) &&
+            seededFonts.Contains(font))
+        {
+            return font;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Iterates faces matching the candidate names in score order (closest weight/italic
@@ -327,10 +337,15 @@ sealed class FontResolver<TFont> : IDisposable
     // Daytona Bold (700) is bundled gives a delta of 400 — Calibri Light (300) is closer.
     const int weightFallbackThreshold = 300;
 
-    string BuildNotFoundMessage(string fontFamily) =>
-        fontDirectory == null
-            ? $"Font '{fontFamily}' not found. Checked:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", FontCacheLoader.GetSearchedPaths())}"
-            : $"Font '{fontFamily}' not found in '{fontDirectory}'.";
+    string BuildNotFoundMessage(string fontFamily)
+    {
+        if (fontDirectory == null)
+        {
+            return $"Font '{fontFamily}' not found. Checked:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", FontCacheLoader.GetSearchedPaths())}";
+        }
+
+        return $"Font '{fontFamily}' not found in '{fontDirectory}'.";
+    }
 
     public void Dispose()
     {

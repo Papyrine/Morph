@@ -96,7 +96,12 @@ public class WordBehaviorCoverageTests
     static string ScenarioOf(string id)
     {
         var cut = id.IndexOfAny(['[', '/', '{', '~']);
-        return cut < 0 ? id : id[..cut];
+        if (cut < 0)
+        {
+            return id;
+        }
+
+        return id[..cut];
     }
 
     static IEnumerable<(string File, string Id)> Citations()

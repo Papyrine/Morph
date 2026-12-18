@@ -187,8 +187,15 @@ static class MetafileReader
                 _ => (1, 1)
             };
 
-            static double Ratio(double viewport, double window) =>
-                window == 0 ? 1 : viewport / window;
+            static double Ratio(double viewport, double window)
+            {
+                if (window == 0)
+                {
+                    return 1;
+                }
+
+                return viewport / window;
+            }
         }
 
         // A logical length in device units: its run along x and along y, averaged.

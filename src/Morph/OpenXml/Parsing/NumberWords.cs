@@ -26,7 +26,12 @@ static class NumberWords
 
         if (number < 100)
         {
-            return number % 10 == 0 ? tens[number / 10] : $"{tens[number / 10]}-{units[number % 10]}";
+            if (number % 10 == 0)
+            {
+                return tens[number / 10];
+            }
+
+            return $"{tens[number / 10]}-{units[number % 10]}";
         }
 
         if (number < 1000)
@@ -43,8 +48,20 @@ static class NumberWords
     }
 
     // What follows a hundred or a thousand: "one hundred and five", "two thousand ten".
-    static string Join(string head, int rest) =>
-        rest == 0 ? head : rest < 100 && head.EndsWith("hundred", StringComparison.Ordinal) ? $"{head} and {Cardinal(rest)}" : $"{head} {Cardinal(rest)}";
+    static string Join(string head, int rest)
+    {
+        if (rest == 0)
+        {
+            return head;
+        }
+
+        if (rest < 100 && head.EndsWith("hundred", StringComparison.Ordinal))
+        {
+            return $"{head} and {Cardinal(rest)}";
+        }
+
+        return $"{head} {Cardinal(rest)}";
+    }
 
     public static string Ordinal(int number)
     {

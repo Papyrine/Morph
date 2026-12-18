@@ -418,13 +418,23 @@ static class StateNotation
             case '\v':
                 return "\\n";
             case '\f':
-                return observation.SectionEnds.Contains(position) ? "§" : "⤓";
+                if (observation.SectionEnds.Contains(position))
+                {
+                    return "§";
+                }
+
+                return "⤓";
             case '\u0001':
                 return "▣";
             case '\u0008':
             {
                 var shape = observation.Shapes.FirstOrDefault(_ => _.Anchor == position);
-                return shape == null ? "⚓" : $"⚓{shape.Index}";
+                if (shape == null)
+                {
+                    return "⚓";
+                }
+
+                return $"⚓{shape.Index}";
             }
             case '\u0002':
             {
@@ -457,7 +467,17 @@ static class StateNotation
                 var field = observation.Fields.FirstOrDefault(_ => _.Begin == position || _.Separator == position || _.End == position);
                 if (field != null)
                 {
-                    return field.Begin == position ? "«" : field.Separator == position ? "|" : "»";
+                    if (field.Begin == position)
+                    {
+                        return "«";
+                    }
+
+                    if (field.Separator == position)
+                    {
+                        return "|";
+                    }
+
+                    return "»";
                 }
 
                 var shape = observation.Shapes.FirstOrDefault(_ => _.Anchor == position);

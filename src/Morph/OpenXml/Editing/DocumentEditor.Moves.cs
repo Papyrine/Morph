@@ -34,8 +34,15 @@ static partial class DocumentEditor
                 return [];
             }
 
-            long Weight(int unit) =>
-                Movable(units[unit]) ? 1 : order.Count + 1;
+            long Weight(int unit)
+            {
+                if (Movable(units[unit]))
+                {
+                    return 1;
+                }
+
+                return order.Count + 1;
+            }
 
             var total = new long[order.Count];
             var previous = new int[order.Count];
@@ -84,9 +91,12 @@ static partial class DocumentEditor
         {
             if (unit.First is SimpleField simple)
             {
-                return options.Track
-                    ? [.. Complex(simple)]
-                    : [simple.CloneNode(true)];
+                if (options.Track)
+                {
+                    return [.. Complex(simple)];
+                }
+
+                return [simple.CloneNode(true)];
             }
 
             var copies = RunsOf(unit)

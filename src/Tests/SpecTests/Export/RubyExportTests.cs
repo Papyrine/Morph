@@ -51,10 +51,12 @@ public class RubyExportTests
     [Test]
     public async Task Html_WritesRuby()
     {
-        var html = DocumentConverter.ConvertToHtml(Kanji(), new HtmlExportOptions
-        {
-            EmitDocument = false
-        });
+        var html = DocumentConverter.ConvertToHtml(
+            Kanji(),
+            new()
+            {
+                EmitDocument = false
+            });
 
         await Assert.That(html).Contains("<ruby>");
         await Assert.That(html).Contains("漢</span><rt>かん</rt></ruby>");

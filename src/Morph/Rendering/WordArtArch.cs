@@ -46,18 +46,30 @@ static class WordArtArch
     /// The factor Word draws the arched text at, against its declared size: the text rect width over
     /// that width plus twice the ink height (both in the same unit, the ink height at the declared size).
     /// </summary>
-    public static float Scale(float textRectWidth, float inkHeight) =>
-        textRectWidth > 0 &&
-        inkHeight > 0
-            ? textRectWidth / (textRectWidth + 2 * inkHeight)
-            : 1;
+    public static float Scale(float textRectWidth, float inkHeight)
+    {
+        if (textRectWidth > 0 &&
+            inkHeight > 0)
+        {
+            return textRectWidth / (textRectWidth + 2 * inkHeight);
+        }
+
+        return 1;
+    }
 
     /// <summary>
     /// The side of the text rect <see cref="Scale"/> is taken on: the width for an arch, the longer
     /// side for a circle.
     /// </summary>
-    public static float ScaleSide(WordArtTransform transform, float textRectWidth, float textRectHeight) =>
-        transform == WordArtTransform.Circle ? Math.Max(textRectWidth, textRectHeight) : textRectWidth;
+    public static float ScaleSide(WordArtTransform transform, float textRectWidth, float textRectHeight)
+    {
+        if (transform == WordArtTransform.Circle)
+        {
+            return Math.Max(textRectWidth, textRectHeight);
+        }
+
+        return textRectWidth;
+    }
 
     /// <summary>Whether <paramref name="transform"/> is one of the warps laid along the ellipse.</summary>
     public static bool Covers(WordArtTransform transform) =>
@@ -68,10 +80,15 @@ static class WordArtArch
     /// <c>usWinAscent − sTypoAscender</c>. Zero for a font that declares no <c>OS/2</c> table, which
     /// leaves the baseline on the path.
     /// </summary>
-    public static float BaselineDepthEm(FontMetrics? metrics) =>
-        metrics is {WinAscent: > 0, TypoAscender: > 0, UnitsPerEm: > 0}
-            ? (float) (metrics.WinAscent - metrics.TypoAscender) / metrics.UnitsPerEm
-            : 0;
+    public static float BaselineDepthEm(FontMetrics? metrics)
+    {
+        if (metrics is {WinAscent: > 0, TypoAscender: > 0, UnitsPerEm: > 0})
+        {
+            return (float) (metrics.WinAscent - metrics.TypoAscender) / metrics.UnitsPerEm;
+        }
+
+        return 0;
+    }
 
     /// <summary>
     /// The text split into the units each placed separately — text elements, so a surrogate pair or a

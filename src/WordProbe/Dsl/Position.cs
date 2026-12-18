@@ -119,7 +119,18 @@ record ShapePosition(int Index) : Position
 
 record DocumentEdgePosition(bool AtEnd) : Position
 {
-    public override string Text => AtEnd ? "DOC:end" : "DOC:start";
+    public override string Text
+    {
+        get
+        {
+            if (AtEnd)
+            {
+                return "DOC:end";
+            }
+
+            return "DOC:start";
+        }
+    }
 }
 
 record BelowPosition(int Paragraph) : Position
@@ -131,8 +142,15 @@ record PositionRange(Position From, Position? To)
 {
     public bool IsCollapsed => To == null;
 
-    public override string ToString() =>
-        To == null ? From.Text : $"{From.Text}-{To.Text}";
+    public override string ToString()
+    {
+        if (To == null)
+        {
+            return From.Text;
+        }
+
+        return $"{From.Text}-{To.Text}";
+    }
 }
 
 static class PositionParser
@@ -302,11 +320,25 @@ static class PositionParser
     static int Number(Match match, string group) =>
         int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
 
-    static int TableNumber(Match match) =>
-        match.Groups["t"].Success ? Number(match, "t") : 1;
+    static int TableNumber(Match match)
+    {
+        if (match.Groups["t"].Success)
+        {
+            return Number(match, "t");
+        }
 
-    static Offset ParseOffset(Group group) =>
-        group.Success ? ParseOffsetText(group.Value) : Offset.Start;
+        return 1;
+    }
+
+    static Offset ParseOffset(Group group)
+    {
+        if (group.Success)
+        {
+            return ParseOffsetText(group.Value);
+        }
+
+        return Offset.Start;
+    }
 
     public static Offset ParseOffsetText(string text)
     {

@@ -151,7 +151,12 @@ sealed class SpreadsheetParser(
             var conditional = new ConditionalFormats(worksheet, workbookPart.WorkbookStylesPart?.Stylesheet, themeColors, () =>
             {
                 formulaBook ??= FormulaWorkbook.Read(workbookPart, printTime ?? DateTime.Now, culture);
-                return formulaBook.SheetIndex(name) is >= 0 and var index ? (formulaBook, index) : null;
+                if (formulaBook.SheetIndex(name) is >= 0 and var index)
+                {
+                    return (formulaBook, index);
+                }
+
+                return null;
             });
             var tableStyles = new TableStyles(worksheetPart, workbookPart.WorkbookStylesPart?.Stylesheet, styles);
 

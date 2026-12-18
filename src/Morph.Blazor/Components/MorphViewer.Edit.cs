@@ -147,9 +147,12 @@ public partial class MorphViewer
         if (under == null &&
             !blank)
         {
-            return near is var (atPoint, offsetAtPoint) && Block(atPoint.Ordinal, page) is { } found
-                ? (atPoint, found, offsetAtPoint, offsetAtPoint)
-                : null;
+            if (near is var (atPoint, offsetAtPoint) && Block(atPoint.Ordinal, page) is { } found)
+            {
+                return (atPoint, found, offsetAtPoint, offsetAtPoint);
+            }
+
+            return null;
         }
 
         if (under == null)

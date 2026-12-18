@@ -85,9 +85,14 @@ static class SlideGradient
         return rising / (rising + Math.Pow(1 - t, easing));
     }
 
-    static int Channel(string hex, int channel) =>
-        hex.Length >= 6 &&
-        int.TryParse(hex.AsSpan(channel * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : 0;
+    static int Channel(string hex, int channel)
+    {
+        if (hex.Length >= 6 &&
+            int.TryParse(hex.AsSpan(channel * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
+        {
+            return value;
+        }
+
+        return 0;
+    }
 }

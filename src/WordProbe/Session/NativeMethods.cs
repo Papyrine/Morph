@@ -314,7 +314,12 @@ static class NativeMethods
             return true;
         }, IntPtr.Zero);
         var joined = string.Join(" | ", texts);
-        return joined.Length > 600 ? joined[..600] + "…" : joined;
+        if (joined.Length > 600)
+        {
+            return joined[..600] + "…";
+        }
+
+        return joined;
     }
 
     static string RemoteText(IntPtr window)
@@ -325,7 +330,12 @@ static class NativeMethods
         {
             SendMessageTimeoutW(window, WindowMessageGetText, capacity, buffer, SendMessageAbortIfHung, 300, out var length);
             var count = (int) length;
-            return count <= 0 ? "" : Marshal.PtrToStringUni(buffer, count);
+            if (count <= 0)
+            {
+                return "";
+            }
+
+            return Marshal.PtrToStringUni(buffer, count);
         }
         finally
         {

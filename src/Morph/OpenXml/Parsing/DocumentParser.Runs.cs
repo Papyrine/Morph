@@ -597,14 +597,19 @@ sealed partial class DocumentParser
 
     // A run whose formatting a tracked change altered (w:rPrChange) keeps its new look, uncoloured,
     // and takes Word's change bar beside its line as an inserted or deleted run does.
-    static RunProperties ApplyFormatRevision(RunProperties properties, OoxmlRun run) =>
-        !properties.IsRevisionMark &&
-        run.RunProperties?.GetFirstChild<RunPropertiesChange>() != null
-            ? properties with
+    static RunProperties ApplyFormatRevision(RunProperties properties, OoxmlRun run)
+    {
+        if (!properties.IsRevisionMark &&
+            run.RunProperties?.GetFirstChild<RunPropertiesChange>() != null)
+        {
+            return properties with
             {
                 IsRevisionMark = true
-            }
-            : properties;
+            };
+        }
+
+        return properties;
+    }
 
     // An insertion is underlined and a deletion struck through, both recoloured. Layered over the
     // run's own properties so its font, size and weight survive.
@@ -635,8 +640,22 @@ sealed partial class DocumentParser
     /// a <c>w:cstheme</c> points at the theme's complex-script typeface, which the Office themes leave
     /// empty, and the run then takes the document default's (<see cref="effectiveDefaultComplexScriptFont"/>).
     /// </summary>
-    static string? ComplexScriptFontFamily(RunFonts? fonts) =>
-        fonts?.ComplexScript?.Value is {Length: > 0} family ? family : null;
+    // Whether a w:rFonts names the face the run's family is read from (w:ascii or w:asciiTheme,
+    // as the direct formatting sweep reads it), rather than only its complex script or east Asian
+    // faces.
+    static bool DeclaresAsciiFont(RunFonts? fonts) =>
+        fonts != null &&
+        (fonts.Ascii?.HasValue == true || fonts.AsciiTheme?.HasValue == true);
+
+    static string? ComplexScriptFontFamily(RunFonts? fonts)
+    {
+        if (fonts?.ComplexScript?.Value is {Length: > 0} family)
+        {
+            return family;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// The East Asian face a <c>w:rFonts</c> names — <c>w:eastAsia</c> directly, or the theme slot
@@ -1477,8 +1496,12 @@ sealed partial class DocumentParser
             var originalStyle = LookupStyle(mainPart, runStyleId);
             var originalRPr = originalStyle?.StyleRunProperties;
 
-            if (runFonts == null &&
-                originalRPr?.GetFirstChild<RunFonts>() != null)
+            // w:rFonts applies by attribute: a run declaring only its complex script face
+            // (w:cs) keeps the character style's w:ascii, as Word shows it. A form's value runs
+            // carry w:rFonts w:cs="Times New Roman" under a Times New Roman character style and
+            // were drawn in the theme's Calibri.
+            if (!DeclaresAsciiFont(runFonts) &&
+                DeclaresAsciiFont(originalRPr?.GetFirstChild<RunFonts>()))
             {
                 fontFamily = runStyleProps.FontFamily;
             }

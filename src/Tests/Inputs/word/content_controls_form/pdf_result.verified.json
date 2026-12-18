@@ -26,15 +26,15 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0907,
-      "Ssim": 0.8362,
+      "ErrorMetric": 0.0853,
+      "Ssim": 0.8576,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.1336,
+      "ErrorMetric": 0.1334,
       "Ssim": 0.8061,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",

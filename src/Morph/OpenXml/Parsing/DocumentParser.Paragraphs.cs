@@ -2058,7 +2058,12 @@ sealed partial class DocumentParser
             var properties = paragraph.ParagraphProperties;
             if (properties?.NumberingProperties?.NumberingId?.Val?.Value is { } direct)
             {
-                return direct == 0 ? null : direct;
+                if (direct == 0)
+                {
+                    return null;
+                }
+
+                return direct;
             }
 
             var style = properties?.ParagraphStyleId?.Val?.Value ?? defaultParagraphStyleId;

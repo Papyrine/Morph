@@ -23,10 +23,15 @@ static class PageStretch
     const double wordPixelPoints = 0.6;
 
     /// <summary>The stretch of a page laid at <paramref name="settings"/>, each way.</summary>
-    internal static (float X, float Y) Of(PageSettings settings, CompatibilitySettings compatibility) =>
-        compatibility.DrawsAtLinearAdvances || compatibility.UsesSlideLinePitch
-            ? (1, 1)
-            : ((float) (1 + wordPixelPoints / settings.WidthPoints), (float) (1 + wordPixelPoints / settings.HeightPoints));
+    internal static (float X, float Y) Of(PageSettings settings, CompatibilitySettings compatibility)
+    {
+        if (compatibility.DrawsAtLinearAdvances || compatibility.UsesSlideLinePitch)
+        {
+            return (1, 1);
+        }
+
+        return ((float) (1 + wordPixelPoints / settings.WidthPoints), (float) (1 + wordPixelPoints / settings.HeightPoints));
+    }
 
     /// <summary>Whether the page is stretched at all.</summary>
     internal static bool Stretches((float X, float Y) stretch) =>

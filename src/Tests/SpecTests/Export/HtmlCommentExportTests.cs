@@ -12,7 +12,7 @@ public class HtmlCommentExportTests
 
     static string Html(IReadOnlyList<Comment> comments) =>
         HtmlExporter.Export(
-            new ParsedDocument
+            new()
             {
                 PageSettings = new(),
                 Elements =
@@ -154,7 +154,7 @@ public class HtmlCommentExportTests
         new(
             new W.Paragraph(new W.Run(new W.Text(text)))
             {
-                ParagraphId = new HexBinaryValue(paraId)
+                ParagraphId = new(paraId)
             })
         {
             Id = id,

@@ -34,7 +34,18 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
     /// <summary>The last row (or column) deleted, or the last inserted.</summary>
     public int Last => At + Count - 1;
 
-    public int Max => Rows ? CellReference.MaxRow : CellReference.MaxColumn;
+    public int Max
+    {
+        get
+        {
+            if (Rows)
+            {
+                return CellReference.MaxRow;
+            }
+
+            return CellReference.MaxColumn;
+        }
+    }
 
     /// <summary>
     /// The tables that lose columns, by name: the names of the columns lost, or null for a table deleted

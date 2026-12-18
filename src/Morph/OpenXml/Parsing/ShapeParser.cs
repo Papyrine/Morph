@@ -572,12 +572,20 @@ static class ShapeParser
     }
 
     /// <summary>Where a text body stands its text up and down its box (<c>a:bodyPr/@anchor</c>, top by default).</summary>
-    public static CellVerticalAlignment TextAnchor(A.TextAnchoringTypeValues? anchor) =>
-        anchor == A.TextAnchoringTypeValues.Center
-            ? CellVerticalAlignment.Center
-            : anchor == A.TextAnchoringTypeValues.Bottom
-                ? CellVerticalAlignment.Bottom
-                : CellVerticalAlignment.Top;
+    public static CellVerticalAlignment TextAnchor(A.TextAnchoringTypeValues? anchor)
+    {
+        if (anchor == A.TextAnchoringTypeValues.Center)
+        {
+            return CellVerticalAlignment.Center;
+        }
+
+        if (anchor == A.TextAnchoringTypeValues.Bottom)
+        {
+            return CellVerticalAlignment.Bottom;
+        }
+
+        return CellVerticalAlignment.Top;
+    }
 
     /// <summary>
     /// Extracts the closed contours of an <c>a:custGeom</c> as a list of sub-paths — each a

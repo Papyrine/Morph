@@ -75,7 +75,18 @@ sealed record FontMetrics
 
     // Half of the extra 0.3 of the face's box: what an East Asian face's line carries above its
     // text, and again below it.
-    int EastAsianLeadingUnits => EastAsian ? (int) Math.Round(FaceBoxUnits * 0.15, MidpointRounding.AwayFromZero) : 0;
+    int EastAsianLeadingUnits
+    {
+        get
+        {
+            if (EastAsian)
+            {
+                return (int) Math.Round(FaceBoxUnits * 0.15, MidpointRounding.AwayFromZero);
+            }
+
+            return 0;
+        }
+    }
 
     /// <summary>The single-spaced line pitch in points at <paramref name="sizePoints"/>.</summary>
     public double LinePitchPoints(double sizePoints) => (double) LineBoxUnits / UnitsPerEm * sizePoints;

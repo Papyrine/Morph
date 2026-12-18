@@ -88,7 +88,7 @@ public class ParseCancellationTests
     [Test]
     public async Task A_parse_cancelled_part_way_through_the_body_stops_at_the_next_element()
     {
-        var (package, picture) = PackageWithPicture(PictureParagraph + TextParagraphs(1_000));
+        var (package, picture) = PackageWithPicture(pictureParagraph + TextParagraphs(1_000));
 
         await Assert.That(() => ParseBorrowed(package, picture))
             .Throws<OperationCanceledException>();
@@ -99,7 +99,7 @@ public class ParseCancellationTests
     {
         var rows = string.Concat(
             Enumerable.Range(0, 1_000)
-                .Select(_ => $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>{(_ == 0 ? PictureParagraph : TextParagraphs(1))}</w:tc></w:tr>"));
+                .Select(_ => $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>{(_ == 0 ? pictureParagraph : TextParagraphs(1))}</w:tc></w:tr>"));
         // The table is the body's last element, with no section properties after it, so the only
         // check left once the picture is read is the one before each row.
         var (package, picture) = PackageWithPicture($"<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>{rows}</w:tbl>");
@@ -167,12 +167,14 @@ public class ParseCancellationTests
     public async Task An_uncancelled_parse_reads_the_whole_document()
     {
         using var source = new CancelSource();
-        using var stream = new MemoryStream(PackageWithPicture(PictureParagraph + TextParagraphs(3)).Package);
+        using var stream = new MemoryStream(PackageWithPicture(pictureParagraph + TextParagraphs(3)).Package);
 
-        var markdown = new WordDocument(stream, null, source.Token).ExportToMarkdown(new MarkdownExportOptions
-        {
-            ImageHandler = _ => "picture.png"
-        });
+        var markdown = new WordDocument(stream, null, source.Token)
+            .ExportToMarkdown(
+                new()
+                {
+                    ImageHandler = _ => "picture.png"
+                });
 
         await Assert.That(markdown).Contains("picture.png");
         await Assert.That(markdown).Contains("Paragraph 2:");
@@ -187,7 +189,7 @@ public class ParseCancellationTests
                 .Select(_ => $"<w:p><w:r><w:t>Paragraph {_}: {random.Next():x8} {random.Next():x8}.</w:t></w:r></w:p>"));
     }
 
-    const string PictureParagraph =
+    const string pictureParagraph =
         """
         <w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">
         <wp:extent cx="91440" cy="91440"/><wp:docPr id="1" name="Picture 1"/>

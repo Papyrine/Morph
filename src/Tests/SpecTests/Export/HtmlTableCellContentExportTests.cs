@@ -187,7 +187,7 @@ public class HtmlTableCellContentExportTests
     {
         var warnings = new List<ExportWarning>();
         ExportCell(
-            new TableCell
+            new()
             {
                 Content =
                 [

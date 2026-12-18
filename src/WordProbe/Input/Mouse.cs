@@ -181,7 +181,12 @@ sealed class Mouse
             return CursorKind.Hand;
         }
 
-        return info.Cursor == IntPtr.Zero ? CursorKind.Unknown : CursorKind.WordOwn;
+        if (info.Cursor == IntPtr.Zero)
+        {
+            return CursorKind.Unknown;
+        }
+
+        return CursorKind.WordOwn;
     }
 
     public void Park()

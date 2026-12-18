@@ -54,8 +54,15 @@ public class BuiltInParagraphDefaultsTests
 
     // What a paragraph of each style leaves after it: S1 and S2 declare 12pt and S3 inherits S2's;
     // the rest take whatever the document default is.
-    static double After(string? style, double documentDefault) =>
-        style is "S1" or "S2" or "S3" ? 12 : documentDefault;
+    static double After(string? style, double documentDefault)
+    {
+        if (style is "S1" or "S2" or "S3")
+        {
+            return 12;
+        }
+
+        return documentDefault;
+    }
 
     [Test]
     [Arguments(noDocDefaults)]

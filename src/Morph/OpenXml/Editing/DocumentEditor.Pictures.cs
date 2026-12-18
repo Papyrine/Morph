@@ -122,7 +122,12 @@ static partial class DocumentEditor
             return PictureWrap.TopAndBottom;
         }
 
-        return anchor.BehindDoc?.Value == true ? PictureWrap.BehindText : PictureWrap.InFrontOfText;
+        if (anchor.BehindDoc?.Value == true)
+        {
+            return PictureWrap.BehindText;
+        }
+
+        return PictureWrap.InFrontOfText;
     }
 
     /// <summary>The image file of the picture at a place of a paragraph, and its media type; null when there is no picture there.</summary>

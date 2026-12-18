@@ -289,16 +289,21 @@ sealed class SvgReader
 
         return (Offset(align.AsSpan(..4), 'x'), Offset(align.AsSpan(4), 'Y'), slice);
 
-        double Offset(CharSpan part, char axis) =>
-            part[0] == axis
-                ? part[1..] switch
+        double Offset(CharSpan part, char axis)
+        {
+            if (part[0] == axis)
+            {
+                return part[1..] switch
                 {
                     "Min" => 0,
                     "Mid" => 0.5,
                     "Max" => 1,
                     _ => throw new UnsupportedException($"the preserveAspectRatio '{value}'")
-                }
-                : throw new UnsupportedException($"the preserveAspectRatio '{value}'");
+                };
+            }
+
+            throw new UnsupportedException($"the preserveAspectRatio '{value}'");
+        }
     }
 
     // A root width or height in real units. A percentage is of whatever holds the picture, which
@@ -608,8 +613,15 @@ sealed class SvgReader
 
         // A property's declared value, with inherit read as nothing declared: every property here
         // inherits anyway.
-        string? Declared(string property) =>
-            declared.TryGetValue(property, out var value) && value != "inherit" ? value : null;
+        string? Declared(string property)
+        {
+            if (declared.TryGetValue(property, out var value) && value != "inherit")
+            {
+                return value;
+            }
+
+            return null;
+        }
     }
 
     static bool ReadRule(string value) =>
@@ -1064,8 +1076,15 @@ sealed class SvgReader
         return transformed;
     }
 
-    static double ReadLength(XElement element, string name) =>
-        element.Attribute(name) is { } attribute ? ParseLength(attribute.Value) : 0;
+    static double ReadLength(XElement element, string name)
+    {
+        if (element.Attribute(name) is { } attribute)
+        {
+            return ParseLength(attribute.Value);
+        }
+
+        return 0;
+    }
 
     // A length in user units: a bare number, or one in an absolute unit at CSS's 96 to the inch.
     // A percentage or an em depends on a viewport or a font the reader does not model.
