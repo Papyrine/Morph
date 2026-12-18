@@ -742,7 +742,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             runs = rich
                 .Select(_ => new Run
                 {
-                    Text = _.Text?.Text ?? string.Empty,
+                    Text = Shown(ExcelEscapes.Decode(_.Text?.Text ?? string.Empty)),
                     Properties = RichProperties(_.RunProperties, properties, overlay?.ColorHex, scale)
                 })
                 .Where(_ => _.Text.Length > 0)
@@ -923,6 +923,11 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         return null;
     }
 
+    // Excel breaks a line at a line feed and draws nothing for a carriage return, which a cell's text
+    // holds when it was written with Windows line ends (_x000D_ before each line feed).
+    static string Shown(string text) =>
+        text.Contains('\r') ? text.Replace("\r", string.Empty, StringComparison.Ordinal) : text;
+
     /// <summary>
     /// The cell's display text, plus any colour the number format's own section demands (the
     /// <c>[Red]</c> on an accounting negative, which the cell's style knows nothing about).
@@ -939,13 +944,13 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
 
         if (type == S.CellValues.SharedString)
         {
-            return (int.TryParse(raw, out var index) ? sharedStrings.Get(index) : string.Empty, null);
+            return (int.TryParse(raw, out var index) ? Shown(sharedStrings.Get(index)) : string.Empty, null);
         }
 
         if (type == S.CellValues.InlineString)
         {
             var inline = cell.GetFirstChild<S.InlineString>();
-            return (inline == null ? string.Empty : SharedStrings.Flatten(inline), null);
+            return (inline == null ? string.Empty : Shown(SharedStrings.Flatten(inline)), null);
         }
 
         if (type == S.CellValues.Boolean)

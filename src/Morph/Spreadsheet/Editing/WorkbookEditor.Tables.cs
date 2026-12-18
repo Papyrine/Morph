@@ -47,7 +47,7 @@ static partial class WorkbookEditor
             }
 
             var named = columns[header.Index];
-            var old = Decode(named.Name?.Value ?? string.Empty);
+            var old = ExcelEscapes.Decode(named.Name?.Value ?? string.Empty);
             var wanted = entry.Kind switch
             {
                 CellEntryKind.Clear => $"Column{header.Index + 1}",
@@ -60,7 +60,7 @@ static partial class WorkbookEditor
             };
 
             var others = columns.Where((_, index) => index != header.Index)
-                .Select(_ => Decode(_.Name?.Value ?? string.Empty))
+                .Select(_ => ExcelEscapes.Decode(_.Name?.Value ?? string.Empty))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var name = wanted;
             for (var suffix = 2; others.Contains(name); suffix++)
@@ -248,11 +248,6 @@ static partial class WorkbookEditor
 
         static string Escape(string name) =>
             FormulaText.StoredName(name);
-
-        static readonly Regex escaped = new("_x([0-9A-Fa-f]{4})_", RegexOptions.CultureInvariant);
-
-        public static string Decode(string name) =>
-            escaped.Replace(name, _ => ((char) int.Parse(_.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
 
         // A line break in a column's name is written _x000a_, which an attribute keeps where a raw one
         // would be read back as a space.

@@ -528,7 +528,7 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
                     CellReference.ParseRange(table.Reference?.Value) is { } range)
                 {
                     var columns = table.TableColumns?.Elements<S.TableColumn>()
-                        .Select(_ => Decode(_.Name?.Value ?? string.Empty))
+                        .Select(_ => ExcelEscapes.Decode(_.Name?.Value ?? string.Empty))
                         .ToList() ?? [];
                     var name = table.DisplayName?.Value ?? table.Name?.Value;
                     if (name != null)
@@ -733,18 +733,5 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
         }
 
         return FormulaValue.FromText(raw);
-    }
-
-    static readonly Regex escape = new("_x([0-9A-Fa-f]{4})_", RegexOptions.CultureInvariant);
-
-    // A table column's name keeps characters XML cannot hold as _xHHHH_.
-    static string Decode(string name)
-    {
-        if (!name.Contains("_x", StringComparison.Ordinal))
-        {
-            return name;
-        }
-
-        return escape.Replace(name, _ => ((char) int.Parse(_.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString());
     }
 }

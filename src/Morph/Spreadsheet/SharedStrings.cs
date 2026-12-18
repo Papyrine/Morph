@@ -70,16 +70,19 @@ sealed class SharedStrings
     /// Typed as <see cref="OpenXmlElement"/> because the same content model — <c>CT_Rst</c> — backs
     /// both a shared string entry and a cell's own <c>is</c>, and an inline rich string is otherwise
     /// easy to read as its absent single <c>t</c> and so render blank.
+    ///
+    /// Its <c>_xHHHH_</c> escapes are decoded (<see cref="ExcelEscapes"/>): a carriage return is
+    /// stored <c>_x000D_</c>, and read raw showed as those seven characters.
     /// </summary>
     public static string Flatten(OpenXmlElement item)
     {
         if (item.GetFirstChild<S.Text>()?.Text is { } single)
         {
-            return single;
+            return ExcelEscapes.Decode(single);
         }
 
         return string.Concat(
             item.Elements<S.Run>()
-                .Select(_ => _.Text?.Text ?? string.Empty));
+                .Select(_ => ExcelEscapes.Decode(_.Text?.Text ?? string.Empty)));
     }
 }
