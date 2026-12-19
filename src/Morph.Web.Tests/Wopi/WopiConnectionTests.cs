@@ -461,7 +461,8 @@ public class WopiConnectionTests : BunitTestContext
         await Assert.That(host.Asked.Count(_ => _ == "RefreshLock")).IsEqualTo(2);
     }
 
-    // A lock someone else holds now is not the page's to let go as it goes, and the bar says it is lost.
+    // A lock someone else holds now is not the page's to let go, as it goes or as it is disposed, and the bar
+    // says it is lost.
     [Test]
     public async Task ALockTakenElsewhere_IsNotLetGoAsThePageGoes()
     {
@@ -474,7 +475,73 @@ public class WopiConnectionTests : BunitTestContext
 
         await Assert.That(cut.Find(".wopi-status").TextContent).IsEqualTo("The file's lock is lost: Checked out to Bob");
         await Assert.That(module.Invocations["forgetLeave"]).IsNotEmpty();
+
+        await DisposeComponentsAsync();
+
         await Assert.That(host.Asked).DoesNotContain("Unlock");
+    }
+
+    // A lock someone else took is kept no more, so it is not taken again once they let it go: they may have
+    // saved over what the page opened by then.
+    [Test]
+    public async Task ALockTakenElsewhere_IsNotTakenAgain_OnceTheyLetItGo()
+    {
+        var host = new Host();
+        host.RefreshReplies.Enqueue(new(409, "theirs", "Checked out to Bob"));
+        // Bob is done with it: the file has no lock at all.
+        host.RefreshReplies.Enqueue(new(409, null, null));
+        var cut = await OpenAsync(host);
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await cut.WaitForStateAsync(() => cut.Find(".wopi-status").TextContent.Length > 0);
+        for (var tick = 0; tick < 3; tick++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            await Task.Delay(100);
+        }
+
+        await Assert.That(host.Asked.Skip(3)).IsEquivalentTo(["RefreshLock"], CollectionOrdering.Matching);
+        await Assert.That(module.Invocations["unlockOnLeave"].Count).IsEqualTo(1);
+        await Assert.That(cut.Find(".wopi-status").TextContent).IsEqualTo("The file's lock is lost: Checked out to Bob");
+    }
+
+    // Once the lock is someone else's, Save puts nothing and takes no lock, even with the file unlocked since,
+    // and says why.
+    [Test]
+    public async Task Save_OnceTheLockIsTakenElsewhere_IsRefused()
+    {
+        var host = new Host();
+        host.RefreshReplies.Enqueue(new(409, "theirs", "Checked out to Bob"));
+        host.PutReplies.Enqueue(new(409, null, null));
+        var cut = await OpenAsync(host);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await cut.WaitForStateAsync(() => cut.Find(".wopi-status").TextContent.Length > 0);
+        var save = Editor(cut).OnSave;
+
+        var thrown = await Assert.That(() => cut.InvokeAsync(() => save.InvokeAsync("edited"u8.ToArray())))
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(thrown!.Message).IsEqualTo("The file's lock is lost: Checked out to Bob");
+        await Assert.That(host.Asked.Skip(3)).IsEquivalentTo(["RefreshLock"], CollectionOrdering.Matching);
+        await Assert.That(host.Saved).IsNull();
+        await Assert.That(cut.Find(".wopi-status").TextContent).IsEqualTo("Not saved");
+    }
+
+    // A refresh the host fails for a reason other than someone else's lock is tried again at the next tick,
+    // which keeps the lock.
+    [Test]
+    public async Task ARefreshTheHostFails_IsTriedAgain()
+    {
+        var host = new Host();
+        host.RefreshReplies.Enqueue(new(500, null, null));
+        await OpenAsync(host);
+
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await UntilAsync(() => module.Invocations["forgetLeave"].Count == 1);
+        clock.Advance(TimeSpan.FromMinutes(10));
+        await UntilAsync(() => module.Invocations["unlockOnLeave"].Count == 2);
+
+        await Assert.That(host.Asked.Skip(3)).IsEquivalentTo(["RefreshLock", "RefreshLock"], CollectionOrdering.Matching);
     }
 
     // A lock the host keeps for 90 seconds is kept every 30, not every ten minutes.

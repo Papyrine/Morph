@@ -389,9 +389,11 @@ builder.RootComponents.Add<MorphWopi>("#app");
 
 A Word document opened to edit is locked while it is open, the lock refreshed every ten minutes (a third of
 WOPI's 30, unless the connection's `LockLasts` says otherwise), and Save puts it back over itself on the host;
-a lock that lapsed is taken again before a save. A file the
-user may not save, or that someone else has locked, opens read only, with the reason over the editor, and
-so do a workbook, a deck and any file opened to view. The host's breadcrumb (`BreadcrumbBrandName`,
+a lock that lapsed is taken again before a save. A lock someone else took is not: once a refresh is refused
+with a lock that is not the page's (a 409 naming one), the page keeps the lock no more and saves no more,
+even after they let it go, as they may have saved over what it opened by then. A file the user may not
+save, or that someone else has locked, opens read only, with the reason over the editor, and so do a
+workbook, a deck and any file opened to view. The host's breadcrumb (`BreadcrumbBrandName`,
 `BreadcrumbFolderName`) and its `CloseUrl` go in a bar over the editor; `DisablePrint` and `DisableExport`
 take Print and Download away, Ctrl+P and the download Ctrl+S would make with them. Leaving the page unlocks the file.
 
@@ -416,8 +418,8 @@ go unanswered. A host whose lock lasts 90 seconds has it refreshed every 30.
 `Headers` or a `Body` it is a beacon that posts `Fields` as a form. With either it is a fetch kept alive
 past the page, for a host that takes a write only with a header of its own, such as a request digest, or
 only in a body of its own. It is asked again each time the lock is refreshed, so anything it carries that
-expires is current. A refresh that finds the lock lost drops it, so the page going never lets go of a lock
-that is someone else's now.
+expires is current. A refresh that finds the lock lost drops it, so the page going, or MorphWopi being
+disposed, never lets go of a lock that is someone else's now.
 
 `Body` is posted exactly as given, as UTF-8, and its `Content-Type` is the one in `Headers` (without one,
 the browser sends `text/plain;charset=UTF-8`). A request posts a form or a body, never both: setting

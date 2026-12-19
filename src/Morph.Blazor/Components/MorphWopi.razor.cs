@@ -8,9 +8,10 @@ namespace Morph;
 /// A Word document opened where Morph.Wopi coauthors (<see cref="Coauthor"/>) joins the file's session, and
 /// is edited with everyone else in it: the session holds the file's lock and saves it, and the bar shows who
 /// else is in. Elsewhere, a Word document opened to edit is locked while it is open, the lock refreshed as
-/// WOPI asks, and Save puts it back over itself. A file the user may not save, or that someone else has
-/// locked, opens read only, as do a workbook and a deck, and a file opened to view. The host's breadcrumb
-/// and its Close link go over the editor. Everything goes through Morph.Wopi, which signs it for the host.
+/// WOPI asks, and Save puts it back over itself. A lock that lapsed is taken again; one someone else took is
+/// not, and the page saves no more. A file the user may not save, or that someone else has locked, opens
+/// read only, as do a workbook and a deck, and a file opened to view. The host's breadcrumb and its Close
+/// link go over the editor. Everything goes through Morph.Wopi, which signs it for the host.
 ///
 /// A host the page can reach itself passes its own <see cref="Connection"/> in place of the launch: the file
 /// is then the connection's, opened for <see cref="Action"/>, and edited on its own under its lock.
@@ -69,6 +70,10 @@ public partial class MorphWopi : IAsyncDisposable
     string? lockId;
     string? problem;
     string? status;
+
+    // Why the lock is someone else's, once the host says it is. From then on the page neither keeps it nor takes
+    // it again, even once they let it go: they may have saved over what the page opened by then.
+    string? lost;
 
     // The paragraph open for typing holds typing the file does not have yet (MorphViewer.OnTypingChanged).
     bool typing;
@@ -317,11 +322,22 @@ public partial class MorphWopi : IAsyncDisposable
                     }
                     else
                     {
-                        // The lock is someone else's now: the page going must not let it go. A host without lock
-                        // ids, as one that locks by checking the file out, could not tell theirs from this page's.
+                        // Someone else's lock is kept no more, so not taken again once they let it go.
+                        var reason = Problem(reply);
+                        if (Elsewhere(reply))
+                        {
+                            lost = reason;
+                        }
+
+                        // The page going must not let the lock go. A host without lock ids, as one that locks by
+                        // checking the file out, could not tell theirs from this page's.
                         await Interop.ForgetLeaveAsync();
-                        status = $"The file's lock is lost: {Problem(reply)}";
+                        status = $"The file's lock is lost: {reason}";
                         await InvokeAsync(StateHasChanged);
+                        if (lost != null)
+                        {
+                            return;
+                        }
                     }
                 }
                 catch (HttpRequestException)
@@ -338,6 +354,14 @@ public partial class MorphWopi : IAsyncDisposable
         }
     }
 
+    // A refusal naming a lock: the file is someone else's, where a 409 naming none is a lock that lapsed.
+    static bool Elsewhere(WopiReply reply) =>
+        reply is
+        {
+            Status: 409,
+            Unlocked: false
+        };
+
     // Puts the file back over itself, under the lock; the editor shows what is thrown.
     async Task SaveAsync(byte[] file)
     {
@@ -345,6 +369,12 @@ public partial class MorphWopi : IAsyncDisposable
             lockId is not { } id)
         {
             return;
+        }
+
+        if (lost is { } reason)
+        {
+            status = "Not saved";
+            throw new InvalidOperationException($"The file's lock is lost: {reason}");
         }
 
         status = "Saving…";
@@ -427,8 +457,10 @@ public partial class MorphWopi : IAsyncDisposable
             await joined.DisposeAsync();
         }
 
+        // A lock that is someone else's now is theirs to let go.
         if (session is { } opened &&
-            lockId is { } id)
+            lockId is { } id &&
+            lost is null)
         {
             lockId = null;
             try
