@@ -54,9 +54,6 @@ public partial class MorphWopi : IAsyncDisposable
     [Inject]
     TimeProvider Time { get; set; } = null!;
 
-    // A lock lasts 30 minutes unless it is refreshed ([MS-WOPI] 3.3.5.1.3).
-    static readonly TimeSpan refreshInterval = TimeSpan.FromMinutes(10);
-
     const string unreachable = "The host of the file could not be reached.";
 
     readonly CancelSource lifetime = new();
@@ -261,6 +258,14 @@ public partial class MorphWopi : IAsyncDisposable
             return;
         }
 
+        // Kept every third of how long the host keeps it, so it outlasts two refreshes that go unanswered.
+        // Checked before the lock is taken, as a lock the page could not keep would be the host's to time out.
+        var every = opened.LockLasts / 3;
+        if (every <= TimeSpan.Zero)
+        {
+            throw new InvalidOperationException($"The connection's LockLasts must be positive, not {opened.LockLasts}.");
+        }
+
         var id = Guid.NewGuid().ToString("N");
         var reply = await opened.LockAsync(id, lifetime.Token);
         if (!reply.Succeeded)
@@ -272,7 +277,7 @@ public partial class MorphWopi : IAsyncDisposable
 
         lockId = id;
         await LeaveAsync(opened, id, lifetime.Token);
-        _ = RefreshAsync(opened, id, lifetime.Token);
+        _ = RefreshAsync(opened, id, every, lifetime.Token);
     }
 
     // What lets the lock go as the page goes away, asked of the host again each time the lock is kept, so
@@ -285,9 +290,9 @@ public partial class MorphWopi : IAsyncDisposable
         }
     }
 
-    async Task RefreshAsync(IWopiConnection opened, string id, Cancel cancel)
+    async Task RefreshAsync(IWopiConnection opened, string id, TimeSpan every, Cancel cancel)
     {
-        using var timer = new PeriodicTimer(refreshInterval, Time);
+        using var timer = new PeriodicTimer(every, Time);
         try
         {
             while (await timer.WaitForNextTickAsync(cancel))

@@ -51,8 +51,9 @@ public class WopiConnectionTests : BunitTestContext
         ComponentFactories.Add<MorphViewer, QuietViewer>();
     }
 
-    // A host that answers from what the test gives it, and keeps what it was asked.
-    sealed class Host : IWopiConnection
+    // A host that answers from what the test gives it, and keeps what it was asked. Its lock lasts WOPI's 30
+    // minutes, as it does not say otherwise.
+    class Host : IWopiConnection
     {
         public List<string> Asked { get; } = [];
         public List<string> Locks { get; } = [];
@@ -164,6 +165,12 @@ public class WopiConnectionTests : BunitTestContext
 
             return new(200, null, null);
         }
+    }
+
+    // A host whose lock lasts as long as it says.
+    sealed class ShortLockHost(TimeSpan lasts) : Host, IWopiConnection
+    {
+        public TimeSpan LockLasts => lasts;
     }
 
     async Task<IRenderedComponent<MorphWopi>> OpenAsync(Host host, string action = "edit")
@@ -468,6 +475,39 @@ public class WopiConnectionTests : BunitTestContext
         await Assert.That(cut.Find(".wopi-status").TextContent).IsEqualTo("The file's lock is lost: Checked out to Bob");
         await Assert.That(module.Invocations["forgetLeave"]).IsNotEmpty();
         await Assert.That(host.Asked).DoesNotContain("Unlock");
+    }
+
+    // A lock the host keeps for 90 seconds is kept every 30, not every ten minutes.
+    [Test]
+    public async Task ALockTheHostKeepsBriefly_IsKeptAtAThirdOfIt()
+    {
+        var host = new ShortLockHost(TimeSpan.FromSeconds(90));
+        await OpenAsync(host);
+
+        clock.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(100);
+        await Assert.That(host.Asked).DoesNotContain("RefreshLock");
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await UntilAsync(() => module.Invocations["unlockOnLeave"].Count == 2);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await UntilAsync(() => module.Invocations["unlockOnLeave"].Count == 3);
+
+        await Assert.That(host.Asked.Count(_ => _ == "RefreshLock")).IsEqualTo(2);
+    }
+
+    // A host whose lock lasts no time could not have it kept: MorphWopi refuses it before taking the lock.
+    [Test]
+    public async Task ALockThatLastsNoTime_IsNotTaken()
+    {
+        var host = new ShortLockHost(TimeSpan.Zero);
+
+        await Assert.That(async () =>
+            {
+                await OpenAsync(host);
+            })
+            .Throws<InvalidOperationException>();
+        await Assert.That(host.Asked).DoesNotContain("Lock");
     }
 
     // What the lock's refresh does happens on the clock's tick, with nothing rendered when it succeeds.

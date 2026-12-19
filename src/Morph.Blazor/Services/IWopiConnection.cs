@@ -27,10 +27,17 @@ public interface IWopiConnection
     Task<WopiReply> LockAsync(string id, Cancel cancel = default);
 
     /// <summary>
-    /// Keeps the lock (RefreshLock), every ten minutes while the file is open. A 409 with no lock says it has
-    /// lapsed, and MorphWopi takes it again.
+    /// Keeps the lock (RefreshLock), every third of <see cref="LockLasts"/> while the file is open. A 409 with
+    /// no lock says it has lapsed, and MorphWopi takes it again.
     /// </summary>
     Task<WopiReply> RefreshLockAsync(string id, Cancel cancel = default);
+
+    /// <summary>
+    /// How long the host keeps a lock that is not refreshed: WOPI's 30 minutes ([MS-WOPI] 3.3.5.1.3) unless the
+    /// host says otherwise. MorphWopi refreshes it every third of this, so it outlasts two refreshes that go
+    /// unanswered. Must be positive.
+    /// </summary>
+    TimeSpan LockLasts => TimeSpan.FromMinutes(30);
 
     /// <summary>Lets the lock go (Unlock), as the editor is disposed.</summary>
     Task<WopiReply> UnlockAsync(string id, Cancel cancel = default);

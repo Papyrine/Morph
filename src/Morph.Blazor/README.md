@@ -387,8 +387,9 @@ key.
 builder.RootComponents.Add<MorphWopi>("#app");
 ```
 
-A Word document opened to edit is locked while it is open, the lock refreshed every ten minutes, and
-Save puts it back over itself on the host; a lock that lapsed is taken again before a save. A file the
+A Word document opened to edit is locked while it is open, the lock refreshed every ten minutes (a third of
+WOPI's 30, unless the connection's `LockLasts` says otherwise), and Save puts it back over itself on the host;
+a lock that lapsed is taken again before a save. A file the
 user may not save, or that someone else has locked, opens read only, with the reason over the editor, and
 so do a workbook, a deck and any file opened to view. The host's breadcrumb (`BreadcrumbBrandName`,
 `BreadcrumbFolderName`) and its `CloseUrl` go in a bar over the editor; `DisablePrint` and `DisableExport`
@@ -402,6 +403,10 @@ the page's origin. MorphWopi then reads no launch from the page and joins no coa
 the connection for the file's info and content, then locks, refreshes, saves and unlocks through it, as it
 does through Morph.Wopi's proxy. A 409's `Reason` is shown over the editor, and an `HttpRequestException`'s
 message is shown in place of the file.
+
+`LockLasts` says how long the host keeps a lock that is not refreshed: WOPI's 30 minutes unless the
+connection says otherwise. MorphWopi refreshes the lock every third of it, so it outlasts two refreshes that
+go unanswered. A host whose lock lasts 90 seconds has it refreshed every 30.
 
 ```razor
 <MorphWopi Connection="connection" Action="edit" ShowIssueLink="false" />
