@@ -15,8 +15,11 @@ samples, stylesheet and JavaScript behind them, all shipped as static web assets
 
 This project is the **shell** around it: the header with its Convert | View | Edit links, the light/dark theme
 toggle ([`ThemePreferenceService`](Services/ThemePreferenceService.cs)), the footer's version /
-payload-size / RAM readouts, the routing, and the app-level stylesheet in `wwwroot/css/app.css`. Each page
-is three lines — the home page hosts the converter:
+payload-size / RAM readouts, the routing, and the app-level stylesheet in `wwwroot/css/app.css`. The start
+in `wwwroot/index.html` is [BlazorBoot](https://github.com/SimonCropp/BlazorBoot)'s: it retries a framework
+download that fails, shows on the loading screen which build is loading and how much of it is in, and says
+there why the app could not start; `app.css` colours that screen through its `--blazor-boot-*` properties.
+Each page is three lines — the home page hosts the converter:
 
 ```razor
 @page "/"

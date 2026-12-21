@@ -21,6 +21,8 @@
     <link rel="preload" href="_content/Morph.Blazor/fonts/Aptos_400_Italic.ttf" as="fetch" crossorigin />
     <link rel="preload" href="_content/Morph.Blazor/fonts/Aptos_700.ttf" as="fetch" crossorigin />
     <link rel="preload" href="_content/Morph.Blazor/fonts/Aptos_700_Italic.ttf" as="fetch" crossorigin />
+    <!-- The loading screen's, which app.css colours through its --blazor-boot-* properties. -->
+    <link rel="stylesheet" href="_content/BlazorBoot/boot.css" />
     <!-- The component package's stylesheet first, so this app's app.css can override anything in it. -->
     <link rel="stylesheet" href="_content/Morph.Blazor/morph.css" />
     <link rel="stylesheet" href="css/app.css" />
@@ -28,11 +30,12 @@
 
 <body>
     <div id="app">
-        <div class="loading">
-            <div class="spinner"></div>
-            <p class="loading-message">Loading Morph...</p>
-            <p class="loading-version"></p>
-            <p class="loading-error" hidden></p>
+        <div class="blazor-boot">
+            <div class="blazor-boot-spinner"></div>
+            <p class="blazor-boot-message">Loading Morph...</p>
+            <p class="blazor-boot-progress"></p>
+            <p class="blazor-boot-version"></p>
+            <p class="blazor-boot-error" hidden></p>
         </div>
     </div>
 
@@ -43,70 +46,15 @@
     </div>
     <script src="_framework/blazor.webassembly.js" autostart="false"></script>
     <script src="js/interop.js"></script>
-    <!-- Written by the build (Morph.Web.csproj's WriteVersionScript): window.morphVersion. -->
-    <script src="js/version.js"></script>
+    <!-- Written by BlazorBoot's build target: window.blazorBootVersion, the build the loading screen shows. -->
+    <script src="blazor-boot-version.js"></script>
+    <script src="_content/BlazorBoot/boot.js"></script>
     <script>
         window.themeManager.initializeTheme();
 
-        // The loading screen says which build it is, and why it stopped if the app cannot start: a boot
-        // failure is otherwise only in the console, which a phone does not show, and the spinner turns on.
-        // Once the app has rendered, the loading screen is gone and these listeners write nothing.
-        (() => {
-            const loading = document.querySelector('#app .loading');
-            loading.querySelector('.loading-version').textContent = window.morphVersion ?? '';
-            const fail = reason => {
-                if (!loading.isConnected) {
-                    return;
-                }
-
-                loading.classList.add('failed');
-                loading.querySelector('.loading-message').textContent = 'Morph could not start';
-                const error = loading.querySelector('.loading-error');
-                error.textContent = String(reason?.message ?? reason ?? 'Unknown error');
-                error.hidden = false;
-            };
-            addEventListener('error', event => fail(event.error ?? event.message));
-            addEventListener('unhandledrejection', event => fail(event.reason));
-
-            if (typeof WebAssembly !== 'object') {
-                fail('This browser has WebAssembly turned off, and Morph runs on it. On an iPhone or iPad, Lockdown Mode turns it off.');
-                return;
-            }
-
-            // A download of the framework can fail on its own (status 0, NetworkError): a dropped connection, or
-            // GitHub Pages swapping files mid-deploy. One such file stops the whole start, though a reload then
-            // works, so each is fetched again a few times, after a growing pause, before the start gives up.
-            const fetchWithRetry = async (url, integrity) => {
-                const delays = [250, 1000, 3000];
-                for (let attempt = 0; ; attempt++) {
-                    try {
-                        const response = await fetch(url, { cache: 'no-cache', integrity: integrity || undefined });
-                        if (response.ok || attempt >= delays.length) {
-                            return response;
-                        }
-                    } catch (error) {
-                        if (attempt >= delays.length) {
-                            throw error;
-                        }
-                    }
-
-                    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
-                }
-            };
-
-            Blazor.start({
-                webAssembly: {
-                    loadBootResource: (type, name, defaultUri, integrity) => {
-                        // The runtime's own script has to be loaded by URL, so it is left to the default.
-                        if (type === 'dotnetjs') {
-                            return null;
-                        }
-
-                        return fetchWithRetry(defaultUri, integrity);
-                    }
-                }
-            }).catch(fail);
-        })();
+        // Starts Blazor (autostart="false" above), fetching a framework file again when its download fails,
+        // and says on the loading screen which build it is and why it stopped if the app cannot start.
+        BlazorBoot.start({ name: 'Morph' });
     </script>
 </body>
 

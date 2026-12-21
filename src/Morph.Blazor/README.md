@@ -698,8 +698,9 @@ changed. Compressed, the browser stores it as it arrives: 12.6 MB gzip, 8.1 MB b
 share of each browser's cache size, so it varies by machine. GitHub Pages serves gzip, so morph.papyrine.org
 isn't affected. Where the host can't compress, keep the runtime in Cache Storage instead. Start Blazor
 with `autostart="false"` and return the runtime from `loadBootResource` for `dotnetwasm`;
-[dotnet/runtime#138636](https://github.com/dotnet/runtime/issues/138636) has the script. (.NET 10 removed
-the cache the runtime used to keep there.)
+[dotnet/runtime#138636](https://github.com/dotnet/runtime/issues/138636) has the script, and
+[BlazorBoot](https://github.com/SimonCropp/BlazorBoot), which starts `Morph.Web`, does it by itself for a
+runtime of 25 MiB or more. (.NET 10 removed the cache the runtime used to keep there.)
 
 ## Backends
 

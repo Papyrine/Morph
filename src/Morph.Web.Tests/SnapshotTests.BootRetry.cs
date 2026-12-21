@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 
-// index.html downloads the framework through loadBootResource, which fetches a file again when its download
-// fails: a dropped connection or a host swapping files mid-deploy otherwise stopped the whole start, until a
-// reload. Playwright fails the downloads here as the network would.
+// index.html starts the app through BlazorBoot, which fetches a framework file again when its download fails:
+// a dropped connection or a host swapping files mid-deploy otherwise stopped the whole start, until a reload.
+// Playwright fails the downloads here as the network would.
 public partial class SnapshotTests
 {
     // Every framework file's first download fails, as a network error, and the app still starts: each file
@@ -49,10 +49,10 @@ public partial class SnapshotTests
 
         await page.GotoAsync($"http://localhost:{port}/");
         await page.WaitForSelectorAsync(
-            ".loading.failed",
+            ".blazor-boot-failed",
             timeout: 60000);
 
-        var message = await page.TextContentAsync(".loading-message");
+        var message = await page.TextContentAsync(".blazor-boot-message");
         await Assert.That(message).IsEqualTo("Morph could not start");
         await Assert.That(requests).IsEqualTo(4);
     }
