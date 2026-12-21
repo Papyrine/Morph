@@ -73,7 +73,39 @@
                 return;
             }
 
-            Blazor.start().catch(fail);
+            // A download of the framework can fail on its own (status 0, NetworkError): a dropped connection, or
+            // GitHub Pages swapping files mid-deploy. One such file stops the whole start, though a reload then
+            // works, so each is fetched again a few times, after a growing pause, before the start gives up.
+            const fetchWithRetry = async (url, integrity) => {
+                const delays = [250, 1000, 3000];
+                for (let attempt = 0; ; attempt++) {
+                    try {
+                        const response = await fetch(url, { cache: 'no-cache', integrity: integrity || undefined });
+                        if (response.ok || attempt >= delays.length) {
+                            return response;
+                        }
+                    } catch (error) {
+                        if (attempt >= delays.length) {
+                            throw error;
+                        }
+                    }
+
+                    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+                }
+            };
+
+            Blazor.start({
+                webAssembly: {
+                    loadBootResource: (type, name, defaultUri, integrity) => {
+                        // The runtime's own script has to be loaded by URL, so it is left to the default.
+                        if (type === 'dotnetjs') {
+                            return null;
+                        }
+
+                        return fetchWithRetry(defaultUri, integrity);
+                    }
+                }
+            }).catch(fail);
         })();
     </script>
 </body>
