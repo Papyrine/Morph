@@ -3547,6 +3547,17 @@ Word version compatibility affecting layout behavior (Word 2010 = mode 14, Word 
 - **Test**: `compatibility_mode_14/`
 
 > **Contributors**: Mode affects line spacing tolerances and table cell spacing rules. Mode 15 = 2% page tolerance, mode <= 14 = 1%. A document that declares no compatibilityMode parses as mode 12 (ECMA-376), matching Word; the `CompatibilitySettings` record default of 15 applies only to HTML-sourced documents. Mode >= 15 also gates the drop of spacing-before after explicit page breaks (see Spacing Before / After).
+>
+> **Contributors — a file saved as "Strict Open XML Document" (`StrictToTransitional`, `OoxmlUnits`; 2026-12-24).** `StrictToTransitional.Normalize` rewrites the namespaces and relationship types before the SDK opens the package. What it leaves, the readers read, since a Transitional file may carry it too:
+>
+> - **A measure may carry its unit** (`ST_UniversalMeasure`). Word writes nearly every one in points in a Strict file: `w:pgSz w:w="612pt"`, `w:spacing w:line="12.95pt"`. Read them with `OoxmlUnits.TwipsToPoints` or `HalfPointsToPoints`, which go by the attribute's text, never with `double.Parse` or the SDK's typed value: the first throws and the second has no value at all for "612pt". A `w:line` under the auto rule is 240ths of a line written as if they were twips, so 12.95pt is 259 (`LineMultiple`). A `w:tblW` or `w:tcW` in percent is "100.0%" (`WidthFraction`), and `w:w` "150%". `MeasureWithUnitTests` holds a page per measure.
+> - **The sides are named by the reading direction**: `w:ind w:start`, a table's and a cell's `w:start` and `w:end` borders and margins, `w:jc w:val="end"`. LibreOffice writes a table's borders so in a Transitional file. `OpenXmlExtensions.LeftSide`, `RightSide`, `LeftPoints` and `RightPoints` read either.
+>
+> - **A cell's text direction** is `lr`, `rl` or `tb` for `btLr`, `tbRl` or `lrTb`.
+>
+> Only a Strict file spells a drawing so, and `StrictDrawings` rewrites it with the namespaces: Word puts a shape, a group and a canvas in the drawing's own namespace (the one of `wp:inline`) with a text box's content as `wne:txbxContent`, and writes DrawingML's percentages with their sign (`a:lumMod val="50%"`), thousandths of a percent in a Transitional file and whole percents in a chart.
+>
+> 84 documents of the corpus saved by Word both ways: before, 83 of the Strict copies threw; now 81 lay out as their Transitional copy does, and the other three differ by what Word itself changed (it drops `doNotUseHTMLParagraphAutoSpacing`, and writes a table's indent of -5 as `0.25pt`).
 
 
 #### Content in Wrapper Elements `DONE`

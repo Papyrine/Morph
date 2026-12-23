@@ -483,12 +483,11 @@ sealed partial class DocumentParser
     static double GridLinePitchPoints(SectionProperties section)
     {
         var grid = section.GetFirstChild<DocGrid>();
-        if (grid?.LinePitch?.HasValue == true &&
+        if (grid?.LinePitch.TwipsToPoints() is > 0 and var pitch &&
             grid.Type?.Value is { } type &&
-            type != DocGridValues.Default &&
-            grid.LinePitch.Value > 0)
+            type != DocGridValues.Default)
         {
-            return grid.LinePitch.Value / OoxmlUnits.TwipsPerPoint;
+            return pitch;
         }
 
         return 0;
@@ -602,21 +601,21 @@ sealed partial class DocumentParser
         double gutterPoints = 0;
         if (pageMargin != null)
         {
-            if (pageMargin.Top?.HasValue == true)
+            if (pageMargin.Top.TwipsToPoints() is { } top)
             {
                 // ECMA-376 §17.6.11: a negative w:top means |val| is the distance from the top of
                 // the page to the top of the body, regardless of header height. A positive one is
                 // a minimum the header can push past, which TopMarginIsAbsolute distinguishes.
-                marginTop = Math.Abs(pageMargin.Top.Value) / OoxmlUnits.TwipsPerPoint;
-                topMarginIsAbsolute = pageMargin.Top.Value < 0;
+                marginTop = Math.Abs(top);
+                topMarginIsAbsolute = top < 0;
             }
 
-            if (pageMargin.Bottom?.HasValue == true)
+            if (pageMargin.Bottom.TwipsToPoints() is { } bottom)
             {
                 // Likewise a negative w:bottom pins the body's foot, where a positive one yields to a
                 // footer taller than the margin leaves room for (BottomMarginIsAbsolute).
-                marginBottom = Math.Abs(pageMargin.Bottom.Value) / OoxmlUnits.TwipsPerPoint;
-                bottomMarginIsAbsolute = pageMargin.Bottom.Value < 0;
+                marginBottom = Math.Abs(bottom);
+                bottomMarginIsAbsolute = bottom < 0;
             }
 
             marginLeft = pageMargin.Left.TwipsToPoints() ?? marginLeft;

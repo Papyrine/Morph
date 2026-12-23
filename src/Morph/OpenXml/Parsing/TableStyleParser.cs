@@ -119,9 +119,9 @@ static class TableStyleParser
             if (tcPr?.GetFirstChild<TableCellBorders>() is { } tcBorders)
             {
                 top = tcBorders.GetFirstChild<TopBorder>();
-                right = tcBorders.GetFirstChild<RightBorder>();
+                right = tcBorders.RightSide();
                 bottom = tcBorders.GetFirstChild<BottomBorder>();
-                left = tcBorders.GetFirstChild<LeftBorder>();
+                left = tcBorders.LeftSide();
             }
 
             var shading = BorderParser.ReadShadingFill(tcPr?.GetFirstChild<Shading>());
@@ -184,9 +184,9 @@ static class TableStyleParser
             if (borders != null)
             {
                 top ??= borders.GetFirstChild<TopBorder>();
-                right ??= borders.GetFirstChild<RightBorder>();
+                right ??= borders.RightSide();
                 bottom ??= borders.GetFirstChild<BottomBorder>();
-                left ??= borders.GetFirstChild<LeftBorder>();
+                left ??= borders.LeftSide();
                 insideH ??= borders.GetFirstChild<InsideHorizontalBorder>();
                 insideV ??= borders.GetFirstChild<InsideVerticalBorder>();
 
@@ -255,10 +255,9 @@ static class TableStyleParser
     {
         foreach (var current in Chain(style, tableStylesById))
         {
-            var tblInd = current.StyleTableProperties?.GetFirstChild<TableIndentation>();
-            if (tblInd?.Width?.HasValue == true)
+            if (current.StyleTableProperties?.GetFirstChild<TableIndentation>()?.Width.TwipsToPoints() is { } indent)
             {
-                return tblInd.Width.Value / OoxmlUnits.TwipsPerPoint;
+                return indent;
             }
         }
 
@@ -624,9 +623,9 @@ static class TableStyleParser
         {
             right = TableWidthToPoints(margin.EndMargin.Width.Value!);
         }
-        else if (margin.TableCellRightMargin?.Width?.HasValue == true)
+        else
         {
-            right = margin.TableCellRightMargin.Width.Value / OoxmlUnits.TwipsPerPoint;
+            right = margin.TableCellRightMargin?.Width.TwipsToPoints();
         }
 
         var bottomMargin = margin.BottomMargin;
@@ -639,9 +638,9 @@ static class TableStyleParser
         {
             left = TableWidthToPoints(margin.StartMargin.Width.Value!);
         }
-        else if (margin.TableCellLeftMargin?.Width?.HasValue == true)
+        else
         {
-            left = margin.TableCellLeftMargin.Width.Value / OoxmlUnits.TwipsPerPoint;
+            left = margin.TableCellLeftMargin?.Width.TwipsToPoints();
         }
 
         return (top, right, bottom, left);

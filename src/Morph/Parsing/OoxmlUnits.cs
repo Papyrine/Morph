@@ -48,19 +48,59 @@ static class OoxmlUnits
     /// Converts a twip-valued attribute to points, or null when the attribute is absent.
     /// </summary>
     /// <remarks>
-    /// The OOXML twip attributes that arrive as <see cref="StringValue"/> (<c>w:spacing/@w:before</c>,
-    /// <c>w:ind/@w:left</c> and the rest) are <c>ST_TwipsMeasure</c> / <c>ST_SignedTwipsMeasure</c>:
-    /// a union of a plain number of twips and an <c>ST_UniversalMeasure</c> carrying its own unit
-    /// (<c>"2.5cm"</c>, <c>"1in"</c>, <c>"12pt"</c> — ECMA-376 Part 1 §22.9.2.14, §22.9.2.15,
-    /// §22.9.2.16), so both are read (<see cref="TryParseTwipsMeasure"/>). A value that is neither is
-    /// treated as absent rather than failing the whole parse.
+    /// The OOXML twip attributes (<c>w:spacing/@w:before</c>, <c>w:pgSz/@w:w</c> and the rest) are
+    /// <c>ST_TwipsMeasure</c> / <c>ST_SignedTwipsMeasure</c>: a union of a plain number of twips and an
+    /// <c>ST_UniversalMeasure</c> carrying its own unit (<c>"2.5cm"</c>, <c>"1in"</c>, <c>"12pt"</c> —
+    /// ECMA-376 Part 1 §22.9.2.14, §22.9.2.15, §22.9.2.16), so both are read
+    /// (<see cref="TryParseTwipsMeasure"/>). The text is read rather than the typed value because the SDK
+    /// types some of them as integers (<c>w:pgSz</c>, <c>w:tab/@w:pos</c>), and an integer has no value at
+    /// all for <c>"612pt"</c>, which is how Word writes the page of a Strict file. A value that is neither
+    /// is treated as absent rather than failing the whole parse.
     /// </remarks>
-    public static double? TwipsToPoints(this StringValue? value)
+    public static double? TwipsToPoints(this OpenXmlSimpleType? value) =>
+        TwipsToPoints(value?.InnerText);
+
+    /// <inheritdoc cref="TwipsToPoints(OpenXmlSimpleType)"/>
+    public static double? TwipsToPoints(string? value)
     {
-        if (value?.Value is { } text &&
-            TryParseTwipsMeasure(text, out var points))
+        if (value != null &&
+            TryParseTwipsMeasure(value, out var points))
         {
             return points;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A <c>w:spacing/@w:line</c> under the auto rule as the multiple of a line it stands for: 240ths of a
+    /// line, which Word writes as the points the same number of twips makes in a Strict file
+    /// (<c>w:line="12.95pt"</c> for its default 259, not a line 12.95pt high). Null when unreadable.
+    /// </summary>
+    public static double? LineMultiple(this StringValue? line)
+    {
+        if (line.TwipsToPoints() is { } points)
+        {
+            return points * TwipsPerPoint / 240;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A width given as a share of what holds it (<c>w:tblW</c> or <c>w:tcW</c> with
+    /// <c>w:type="pct"</c>), as a fraction: a plain number is fiftieths of a percent, and one with a
+    /// percent sign, as Word writes in a Strict file, is that percentage (ECMA-376 Part 1 §17.18.90).
+    /// Null when unreadable or not above zero.
+    /// </summary>
+    public static double? WidthFraction(this StringValue? value)
+    {
+        var text = value?.Value ?? "";
+        var whole = text.EndsWith('%') ? 100.0 : 5000;
+        if (double.TryParse(text.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var share) &&
+            share > 0)
+        {
+            return share / whole;
         }
 
         return null;
@@ -72,7 +112,11 @@ static class OoxmlUnits
     /// <c>in</c>, <c>pt</c>, <c>pc</c>, <c>pi</c>) is a length in that unit. False for anything else,
     /// a percentage included.
     /// </summary>
-    public static bool TryParseTwipsMeasure(CharSpan value, out double points)
+    public static bool TryParseTwipsMeasure(CharSpan value, out double points) =>
+        TryParseMeasure(value, TwipsPerPoint, out points);
+
+    // A measure whose bare number counts perPoint to the point: twips, or half-points
+    static bool TryParseMeasure(CharSpan value, double perPoint, out double points)
     {
         var span = value.Trim();
         if (span.Length > 2 &&
@@ -80,6 +124,7 @@ static class OoxmlUnits
             char.IsAsciiLetter(span[^2]))
         {
             if (double.TryParse(span[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var measure) &&
+                double.IsFinite(measure) &&
                 UniversalToPoints(measure, span[^2..]) is { } converted)
             {
                 points = converted;
@@ -90,9 +135,11 @@ static class OoxmlUnits
             return false;
         }
 
-        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips))
+        // "NaN" and "Infinity" parse, and would travel into the page's geometry
+        if (double.TryParse(span, NumberStyles.Float, CultureInfo.InvariantCulture, out var count) &&
+            double.IsFinite(count))
         {
-            points = twips / TwipsPerPoint;
+            points = count / perPoint;
             return true;
         }
 
@@ -132,28 +179,6 @@ static class OoxmlUnits
         return null;
     }
 
-    /// <summary>Converts a twip-valued attribute to points, or null when absent.</summary>
-    public static double? TwipsToPoints(this Int32Value? value)
-    {
-        if (value?.HasValue == true)
-        {
-            return value.Value / TwipsPerPoint;
-        }
-
-        return null;
-    }
-
-    /// <summary>Converts a twip-valued attribute to points, or null when absent.</summary>
-    public static double? TwipsToPoints(this UInt32Value? value)
-    {
-        if (value?.HasValue == true)
-        {
-            return value.Value / TwipsPerPoint;
-        }
-
-        return null;
-    }
-
     /// <summary>Converts half-points (used by w:sz, w:kern, w:position) to points.</summary>
     public static double HalfPointsToPoints(this double halfPoints) => halfPoints / 2.0;
 
@@ -162,6 +187,21 @@ static class OoxmlUnits
 
     /// <summary>Converts half-points (used by w:sz, w:kern, w:position) to points.</summary>
     public static double HalfPointsToPoints(this uint halfPoints) => halfPoints / 2.0;
+
+    /// <summary>
+    /// Converts an attribute in half-points to points, or null when it is absent or unreadable. Like the
+    /// twip-valued ones it may carry its own unit instead (<c>ST_HpsMeasure</c>, <c>ST_SignedHpsMeasure</c>).
+    /// </summary>
+    public static double? HalfPointsToPoints(this OpenXmlSimpleType? value)
+    {
+        if (value?.InnerText is { } text &&
+            TryParseMeasure(text, 2, out var points))
+        {
+            return points;
+        }
+
+        return null;
+    }
 
     /// <summary>Word's largest font size, in points — the cap its own UI and file format stop at.</summary>
     public const double MaxFontSizePoints = 1638.0;
@@ -190,13 +230,12 @@ static class OoxmlUnits
     public static double? FontSizeHalfPointsToPoints(string? halfPoints)
     {
         if (halfPoints == null ||
-            !double.TryParse(halfPoints, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
-            !double.IsFinite(parsed) ||
-            parsed <= 0)
+            !TryParseMeasure(halfPoints, 2, out var points) ||
+            points <= 0)
         {
             return null;
         }
 
-        return Math.Min(parsed.HalfPointsToPoints(), MaxFontSizePoints);
+        return Math.Min(points, MaxFontSizePoints);
     }
 }

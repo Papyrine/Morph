@@ -862,11 +862,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             autoHyphenation = autoHyphen.IsOn();
         }
 
-        var hyphenZone = settings.GetFirstChild<HyphenationZone>();
-        if (hyphenZone?.Val?.HasValue == true)
-        {
-            hyphenationZonePoints = double.Parse(hyphenZone.Val.Value!) / OoxmlUnits.TwipsPerPoint;
-        }
+        hyphenationZonePoints = settings.GetFirstChild<HyphenationZone>()?.Val.TwipsToPoints() ?? hyphenationZonePoints;
 
         var consecutiveLimit = settings.GetFirstChild<ConsecutiveHyphenLimit>();
         if (consecutiveLimit?.Val?.HasValue == true)
@@ -892,11 +888,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     void ExtractDefaultTabStop(MainDocumentPart mainPart)
     {
         var settings = mainPart.DocumentSettingsPart?.Settings;
-        var defaultTabStop = settings?.GetFirstChild<DefaultTabStop>();
-        if (defaultTabStop?.Val?.HasValue == true)
-        {
-            defaultTabStopPoints = defaultTabStop.Val.Value / OoxmlUnits.TwipsPerPoint;
-        }
+        defaultTabStopPoints = settings?.GetFirstChild<DefaultTabStop>()?.Val.TwipsToPoints() ?? defaultTabStopPoints;
     }
 
     static CompatibilitySettings ExtractCompatibilitySettings(MainDocumentPart mainPart)

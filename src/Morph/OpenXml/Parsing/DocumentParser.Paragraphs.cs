@@ -194,6 +194,59 @@ sealed partial class DocumentParser
         return lines.Value / 100.0 * line;
     }
 
+    // A paragraph's or a style's own w:jc, or null when it states none. "end" is a Strict file's name for
+    // "right", and a Transitional one may use it too.
+    static TextAlignment? AlignmentOf(Justification? justification)
+    {
+        if (justification?.Val?.HasValue != true)
+        {
+            return null;
+        }
+
+        var value = justification.Val.Value;
+        if (value == JustificationValues.Center)
+        {
+            return TextAlignment.Center;
+        }
+
+        if (value == JustificationValues.Right ||
+            value == JustificationValues.End)
+        {
+            return TextAlignment.Right;
+        }
+
+        if (value == JustificationValues.Both ||
+            value == JustificationValues.Distribute)
+        {
+            return TextAlignment.Justify;
+        }
+
+        return TextAlignment.Left;
+    }
+
+    // What a w:spacing says of the line: a multiple of it under the auto rule (which an absent w:lineRule
+    // is), a height in points under the other two. Null when it says nothing readable.
+    static (double? Multiple, double? Points, LineSpacingRule Rule)? DeclaredLineSpacing(SpacingBetweenLines spacing)
+    {
+        var rule = spacing.LineRule?.Value ?? LineSpacingRuleValues.Auto;
+        if (rule == LineSpacingRuleValues.Auto)
+        {
+            if (spacing.Line.LineMultiple() is { } multiple)
+            {
+                return (multiple, null, LineSpacingRule.Auto);
+            }
+
+            return null;
+        }
+
+        if (spacing.Line.TwipsToPoints() is not { } points)
+        {
+            return null;
+        }
+
+        return (null, points, rule == LineSpacingRuleValues.Exact ? LineSpacingRule.Exactly : LineSpacingRule.AtLeast);
+    }
+
     /// <summary>
     /// Drops page breaks synthesized from <c>w:lastRenderedPageBreak</c> hints when they land on
     /// a boundary the flow already breaks at — right after an explicit page break or a section
@@ -995,7 +1048,7 @@ sealed partial class DocumentParser
             }
 
             var directInd = paraProps?.GetFirstChild<Indentation>();
-            var directHasLeft = directInd?.Left?.HasValue == true;
+            var directHasLeft = directInd?.LeftPoints() != null;
             // A paragraph's own w:firstLine states its hanging too, as none (FirstLineOf): ole_chart_preview's
             // Heading 1 indents its first line 360 over its level's 432 hanging
             var directHasHanging = directInd?.Hanging?.HasValue == true ||
@@ -1857,12 +1910,11 @@ sealed partial class DocumentParser
 
         foreach (var tabStop in tabsEl.Elements<OoxmlTabStop>())
         {
-            if (tabStop.Position?.HasValue != true)
+            if (tabStop.Position.TwipsToPoints() is not { } positionPoints)
             {
                 continue;
             }
 
-            var positionPoints = tabStop.Position.Value / OoxmlUnits.TwipsPerPoint;
             var alignment = MapTabAlignment(tabStop.Val?.InnerText);
             if (alignment == TabAlignment.Clear)
             {
@@ -2328,27 +2380,7 @@ sealed partial class DocumentParser
             }
         }
 
-        if (justification?.Val?.HasValue == true)
-        {
-            var justVal = justification.Val.Value;
-            if (justVal == JustificationValues.Center)
-            {
-                alignment = TextAlignment.Center;
-            }
-            else if (justVal == JustificationValues.Right ||
-                     justVal == JustificationValues.End)
-            {
-                alignment = TextAlignment.Right;
-            }
-            else if (justVal == JustificationValues.Both || justVal == JustificationValues.Distribute)
-            {
-                alignment = TextAlignment.Justify;
-            }
-            else
-            {
-                alignment = TextAlignment.Left;
-            }
-        }
+        alignment = AlignmentOf(justification) ?? alignment;
 
         if (spacing != null)
         {
@@ -2360,28 +2392,11 @@ sealed partial class DocumentParser
             spacingBeforeAuto = spacing.BeforeAutoSpacing?.Value ?? spacingBeforeAuto;
             spacingAfterAuto = spacing.AfterAutoSpacing?.Value ?? spacingAfterAuto;
 
-            if (spacing.Line?.HasValue == true)
+            if (DeclaredLineSpacing(spacing) is var (multiple, points, rule))
             {
-                var ruleValue = spacing.LineRule?.Value ?? LineSpacingRuleValues.Auto;
-
-                if (ruleValue == LineSpacingRuleValues.Auto)
-                {
-                    // Line spacing in 240ths of a line
-                    lineSpacingMultiplier = double.Parse(spacing.Line.Value!) / 240.0;
-                    lineSpacingRule = LineSpacingRule.Auto;
-                }
-                else if (ruleValue == LineSpacingRuleValues.Exact)
-                {
-                    // Line spacing in twips (1/20 of a point)
-                    lineSpacingPoints = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                    lineSpacingRule = LineSpacingRule.Exactly;
-                }
-                else if (ruleValue == LineSpacingRuleValues.AtLeast)
-                {
-                    // Line spacing in twips (1/20 of a point)
-                    lineSpacingPoints = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                    lineSpacingRule = LineSpacingRule.AtLeast;
-                }
+                lineSpacingMultiplier = multiple ?? lineSpacingMultiplier;
+                lineSpacingPoints = points ?? lineSpacingPoints;
+                lineSpacingRule = rule;
             }
         }
 
@@ -2389,9 +2404,9 @@ sealed partial class DocumentParser
         {
             (firstLineIndent, hangingIndent) = FirstLineOf(indentation, firstLineIndent, hangingIndent);
 
-            leftIndent = indentation.Left.TwipsToPoints() ?? leftIndent;
+            leftIndent = indentation.LeftPoints() ?? leftIndent;
 
-            rightIndent = indentation.Right.TwipsToPoints() ?? rightIndent;
+            rightIndent = indentation.RightPoints() ?? rightIndent;
         }
 
         // On/off toggles over the style value, as the three below are.
@@ -2591,10 +2606,9 @@ sealed partial class DocumentParser
             }
 
             if (dropCap != DropCapPosition.None &&
-                int.TryParse(attributes.AttributeValue("hSpace"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var hSpace) &&
-                hSpace > 0)
+                OoxmlUnits.TwipsToPoints(attributes.AttributeValue("hSpace")) is > 0 and var hSpace)
             {
-                dropCapSpace = hSpace / 20.0;
+                dropCapSpace = hSpace;
             }
 
             // Frame positioning. When the paragraph's style carries a frame, its positioning is
@@ -2761,16 +2775,10 @@ sealed partial class DocumentParser
                 "inline" => FrameVerticalAlignment.Inline,
                 _ => baseFrame?.VerticalAlignment ?? FrameVerticalAlignment.None
             },
-            XPoints = int.TryParse(xRaw, out var xTwips) ? xTwips / OoxmlUnits.TwipsPerPoint : baseFrame?.XPoints ?? 0,
-            YPoints = int.TryParse(yRaw, out var yTwips) ? yTwips / OoxmlUnits.TwipsPerPoint : baseFrame?.YPoints ?? 0,
-            WidthPoints = int.TryParse(widthRaw, out var widthTwips) &&
-                          widthTwips > 0
-                ? widthTwips / OoxmlUnits.TwipsPerPoint
-                : baseFrame?.WidthPoints,
-            HeightPoints = int.TryParse(heightRaw, out var heightTwips) &&
-                           heightTwips > 0
-                ? heightTwips / OoxmlUnits.TwipsPerPoint
-                : baseFrame?.HeightPoints
+            XPoints = OoxmlUnits.TwipsToPoints(xRaw) ?? baseFrame?.XPoints ?? 0,
+            YPoints = OoxmlUnits.TwipsToPoints(yRaw) ?? baseFrame?.YPoints ?? 0,
+            WidthPoints = OoxmlUnits.TwipsToPoints(widthRaw) is > 0 and var width ? width : baseFrame?.WidthPoints,
+            HeightPoints = OoxmlUnits.TwipsToPoints(heightRaw) is > 0 and var height ? height : baseFrame?.HeightPoints
         };
     }
 }

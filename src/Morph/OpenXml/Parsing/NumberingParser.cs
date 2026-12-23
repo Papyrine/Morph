@@ -38,12 +38,7 @@ static class NumberingParser
                 if (runProps != null)
                 {
                     // The level's own label size (w:lvl/w:rPr/w:sz, half-points).
-                    if (runProps.GetFirstChild<FontSize>()?.Val?.Value is { } halfPoints &&
-                        double.TryParse(halfPoints, NumberStyles.Float, CultureInfo.InvariantCulture, out var labelHalfPoints) &&
-                        labelHalfPoints > 0)
-                    {
-                        fontSizePoints = labelHalfPoints / 2;
-                    }
+                    fontSizePoints = OoxmlUnits.FontSizeHalfPointsToPoints(runProps.GetFirstChild<FontSize>()?.Val?.Value);
 
                     var fonts = runProps.GetFirstChild<RunFonts>();
                     if (fonts?.Ascii?.HasValue == true)
@@ -71,14 +66,15 @@ static class NumberingParser
                 var indentation = pPr?.GetFirstChild<Indentation>() ?? level.GetFirstChild<Indentation>();
                 if (indentation != null)
                 {
-                    leftIndent = indentation.Left.TwipsToPoints() ?? leftIndent;
+                    leftIndent = indentation.LeftPoints() ?? leftIndent;
 
                     hangingIndent = indentation.Hanging.TwipsToPoints() ?? hangingIndent;
                 }
 
                 var startNumber = level.StartNumberingValue?.Val?.Value ?? 1;
                 var lvlRestart = level.LevelRestart?.Val?.Value;
-                var rightAligned = level.LevelJustification?.Val?.Value == LevelJustificationValues.Right;
+                // "end" is a Strict file's name for it, which the SDK's enumeration does not have
+                var rightAligned = level.LevelJustification?.Val?.InnerText is "right" or "end";
 
                 levels[ilvl] = new()
                 {

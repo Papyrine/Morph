@@ -97,8 +97,8 @@ static class OlePreviewParser
         }
 
         var style = Style(shape.AttributeValue("style"));
-        var width = Length(style, "width") ?? Twips(container.AttributeValue("dxaOrig"));
-        var height = Length(style, "height") ?? Twips(container.AttributeValue("dyaOrig"));
+        var width = Length(style, "width") ?? OoxmlUnits.TwipsToPoints(container.AttributeValue("dxaOrig"));
+        var height = Length(style, "height") ?? OoxmlUnits.TwipsToPoints(container.AttributeValue("dyaOrig"));
         if (width is not > 0 || height is not > 0)
         {
             return null;
@@ -334,16 +334,6 @@ static class OlePreviewParser
         }
 
         return null;
-    }
-
-    static double? Twips(string? value)
-    {
-        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips))
-        {
-            return null;
-        }
-
-        return twips / 20;
     }
 }
 

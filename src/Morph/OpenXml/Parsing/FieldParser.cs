@@ -139,12 +139,7 @@ static class FieldParser
                                   !val.Equals("false", StringComparison.CurrentCultureIgnoreCase));
             }
 
-            double size = 0;
-            if (sizeElement?.Val?.HasValue == true &&
-                double.TryParse(sizeElement.Val.Value, out var sizeValue))
-            {
-                size = sizeValue.HalfPointsToPoints();
-            }
+            var size = sizeElement?.Val.HalfPointsToPoints() ?? 0;
 
             return new CheckBoxFormFieldElement
             {

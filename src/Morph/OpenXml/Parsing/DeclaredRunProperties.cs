@@ -145,14 +145,6 @@ sealed record DeclaredRunProperties
 
     // What one rung's w:rPr says about kerning: the w:kern threshold in points (zero switches it
     // off), or null when the rung does not mention it.
-    public static double? KerningMinPoints(OpenXmlElement? rPr)
-    {
-        var kern = rPr?.GetFirstChild<Kern>();
-        if (kern?.Val?.HasValue != true)
-        {
-            return null;
-        }
-
-        return kern.Val.Value.HalfPointsToPoints();
-    }
+    public static double? KerningMinPoints(OpenXmlElement? rPr) =>
+        rPr?.GetFirstChild<Kern>()?.Val.HalfPointsToPoints();
 }

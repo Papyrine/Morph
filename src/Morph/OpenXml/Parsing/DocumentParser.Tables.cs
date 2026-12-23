@@ -113,10 +113,9 @@ sealed partial class DocumentParser
             gridColumnWidths = [];
             foreach (var gridCol in tableGrid.Elements<GridColumn>())
             {
-                if (gridCol.Width?.HasValue == true &&
-                    double.TryParse(gridCol.Width.Value, out var widthTwips))
+                if (gridCol.Width.TwipsToPoints() is { } gridWidth)
                 {
-                    gridColumnWidths.Add(widthTwips / OoxmlUnits.TwipsPerPoint);
+                    gridColumnWidths.Add(gridWidth);
                 }
             }
 
@@ -134,19 +133,15 @@ sealed partial class DocumentParser
         var fillContainer = false;
         var tblWidthEl = tableProps?.GetFirstChild<TableWidth>();
         if (tblWidthEl?.Type?.Value == TableWidthUnitValues.Dxa &&
-            tblWidthEl.Width?.HasValue == true &&
-            double.TryParse(tblWidthEl.Width.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var tblWTwips) &&
-            tblWTwips > 0)
+            tblWidthEl.Width.TwipsToPoints() is > 0 and var tableWidth)
         {
-            preferredWidthPoints = tblWTwips / OoxmlUnits.TwipsPerPoint;
+            preferredWidthPoints = tableWidth;
         }
         else if (tblWidthEl?.Type?.Value == TableWidthUnitValues.Pct &&
-                 tblWidthEl.Width?.HasValue == true &&
-                 double.TryParse(tblWidthEl.Width.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var tblWPct) &&
-                 tblWPct > 0)
+                 tblWidthEl.Width.WidthFraction() is { } tableFraction)
         {
             fillContainer = true;
-            preferredWidthFraction = tblWPct / 5000.0;
+            preferredWidthFraction = tableFraction;
         }
 
         // A table with no table style at all, neither its own w:tblStyle nor a default the styles
@@ -176,15 +171,8 @@ sealed partial class DocumentParser
             // Check for floating table positioning (tblpPr).
             var tblpPr = tableProps.GetFirstChild<TablePositionProperties>();
             isFloating = tblpPr != null;
-            if (tblpPr?.TablePositionY?.HasValue == true)
-            {
-                floatingYOffsetPoints = tblpPr.TablePositionY.Value / OoxmlUnits.TwipsPerPoint;
-            }
-
-            if (tblpPr?.TablePositionX?.HasValue == true)
-            {
-                floatingXOffsetPoints = tblpPr.TablePositionX.Value / OoxmlUnits.TwipsPerPoint;
-            }
+            floatingYOffsetPoints = tblpPr?.TablePositionY.TwipsToPoints() ?? 0;
+            floatingXOffsetPoints = tblpPr?.TablePositionX.TwipsToPoints() ?? 0;
 
             if (tblpPr?.VerticalAnchor?.Value is { } vAnch)
             {
@@ -207,10 +195,10 @@ sealed partial class DocumentParser
             if (tblpPr != null)
             {
                 floatingDistance = new(
-                    (tblpPr.TopFromText?.Value ?? 0) / OoxmlUnits.TwipsPerPoint,
-                    (tblpPr.RightFromText?.Value ?? 0) / OoxmlUnits.TwipsPerPoint,
-                    (tblpPr.BottomFromText?.Value ?? 0) / OoxmlUnits.TwipsPerPoint,
-                    (tblpPr.LeftFromText?.Value ?? 0) / OoxmlUnits.TwipsPerPoint);
+                    tblpPr.TopFromText.TwipsToPoints() ?? 0,
+                    tblpPr.RightFromText.TwipsToPoints() ?? 0,
+                    tblpPr.BottomFromText.TwipsToPoints() ?? 0,
+                    tblpPr.LeftFromText.TwipsToPoints() ?? 0);
             }
         }
 
@@ -311,18 +299,13 @@ sealed partial class DocumentParser
                 if (cellProps != null)
                 {
                     var cellWidth = cellProps.GetFirstChild<TableCellWidth>();
-                    if (cellWidth?.Width?.HasValue == true &&
-                        cellWidth.Type?.Value == TableWidthUnitValues.Dxa)
+                    if (cellWidth?.Type?.Value == TableWidthUnitValues.Dxa)
                     {
-                        width = double.Parse(cellWidth.Width.Value!) / OoxmlUnits.TwipsPerPoint;
+                        width = cellWidth.Width.TwipsToPoints();
                     }
-                    else if (cellWidth?.Width?.HasValue == true &&
-                             cellWidth.Type?.Value == TableWidthUnitValues.Pct &&
-                             double.TryParse(cellWidth.Width.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var tcPct) &&
-                             tcPct > 0)
+                    else if (cellWidth?.Type?.Value == TableWidthUnitValues.Pct)
                     {
-                        // w:tcW pct is in fiftieths of a percent (5000 = 100% of table width).
-                        widthFraction = tcPct / 5000.0;
+                        widthFraction = cellWidth.Width.WidthFraction();
                     }
 
                     var shading = cellProps.GetFirstChild<Shading>();
@@ -402,20 +385,13 @@ sealed partial class DocumentParser
                     }
                 }
 
-                var textDirection = CellTextDirection.LeftToRight;
-                var textDirElement = cellProps?.GetFirstChild<TextDirection>();
-                if (textDirElement?.Val?.HasValue == true)
+                // By the text rather than the enum: a Strict file has the second name of each
+                var textDirection = cellProps?.GetFirstChild<TextDirection>()?.Val?.InnerText switch
                 {
-                    var dirVal = textDirElement.Val.Value;
-                    if (dirVal == TextDirectionValues.BottomToTopLeftToRight)
-                    {
-                        textDirection = CellTextDirection.BottomToTop;
-                    }
-                    else if (dirVal == TextDirectionValues.TopToBottomRightToLeft)
-                    {
-                        textDirection = CellTextDirection.TopToBottom;
-                    }
-                }
+                    "btLr" or "lr" => CellTextDirection.BottomToTop,
+                    "tbRl" or "rl" => CellTextDirection.TopToBottom,
+                    _ => CellTextDirection.LeftToRight
+                };
 
                 var verticalMerge = VerticalMergeType.None;
                 var vMergeElement = cellProps?.GetFirstChild<VerticalMerge>();
@@ -598,9 +574,9 @@ sealed partial class DocumentParser
                 }
 
                 var trHeight = rowProps.GetFirstChild<TableRowHeight>();
-                if (trHeight?.Val?.HasValue == true)
+                if (trHeight?.Val.TwipsToPoints() is { } declaredHeight)
                 {
-                    rowHeight = trHeight.Val.Value / OoxmlUnits.TwipsPerPoint;
+                    rowHeight = declaredHeight;
                     // hRule="exact" means exact height, otherwise it's minimum height
                     isExactHeight = trHeight.HeightType?.Value == HeightRuleValues.Exact;
                 }
@@ -627,9 +603,9 @@ sealed partial class DocumentParser
                     rowOverrideBorders = new()
                     {
                         Top = ParseBorderEdge(exBorders.GetFirstChild<TopBorder>()),
-                        Right = ParseBorderEdge(exBorders.GetFirstChild<RightBorder>()),
+                        Right = ParseBorderEdge(exBorders.RightSide()),
                         Bottom = ParseBorderEdge(exBorders.GetFirstChild<BottomBorder>()),
-                        Left = ParseBorderEdge(exBorders.GetFirstChild<LeftBorder>())
+                        Left = ParseBorderEdge(exBorders.LeftSide())
                     };
 
                     // Present = the row spoke, whatever it said: an invisible w:insideH/w:insideV
@@ -691,9 +667,9 @@ sealed partial class DocumentParser
                 defaultBorders = new()
                 {
                     Top = ParseBorderEdge(borders.GetFirstChild<TopBorder>()),
-                    Right = ParseBorderEdge(borders.GetFirstChild<RightBorder>()),
+                    Right = ParseBorderEdge(borders.RightSide()),
                     Bottom = ParseBorderEdge(borders.GetFirstChild<BottomBorder>()),
-                    Left = ParseBorderEdge(borders.GetFirstChild<LeftBorder>())
+                    Left = ParseBorderEdge(borders.LeftSide())
                 };
 
                 var insideH = ParseBorderEdge(borders.GetFirstChild<InsideHorizontalBorder>());
@@ -729,11 +705,7 @@ sealed partial class DocumentParser
             }
 
             // The table's own w:tblInd over the style chain's.
-            var tblInd = tableProps.GetFirstChild<TableIndentation>();
-            if (tblInd?.Width?.HasValue == true)
-            {
-                declaredIndent = tblInd.Width.Value / OoxmlUnits.TwipsPerPoint;
-            }
+            declaredIndent = tableProps.GetFirstChild<TableIndentation>()?.Width.TwipsToPoints() ?? declaredIndent;
         }
 
         // The left BORDER offset the layout uses — see ResolveTableIndent for the compatibility rule
@@ -762,18 +734,16 @@ sealed partial class DocumentParser
         }
 
         var alignment = TextAlignment.Left;
-        var tableJustification = tableProps?.GetFirstChild<TableJustification>();
-        if (tableJustification?.Val?.HasValue == true)
+        // By its text: a Strict file says "start" and "end", which the SDK's enumeration does not have, and
+        // its typed value throws on what it does not have
+        if (tableProps?.GetFirstChild<TableJustification>()?.Val?.InnerText is { } justification)
         {
-            var jcVal = tableJustification.Val.Value;
-            if (jcVal == TableRowAlignmentValues.Center)
+            alignment = justification switch
             {
-                alignment = TextAlignment.Center;
-            }
-            else if (jcVal == TableRowAlignmentValues.Right)
-            {
-                alignment = TextAlignment.Right;
-            }
+                "center" => TextAlignment.Center,
+                "right" or "end" => TextAlignment.Right,
+                _ => TextAlignment.Left
+            };
         }
         // Floating tables can carry their horizontal alignment in tblpXSpec instead of w:jc.
         // We don't honour the absolute X coordinate (tblpX) — the inline fallback re-uses
@@ -830,12 +800,7 @@ sealed partial class DocumentParser
     static double ReadTableCellSpacing(OpenXmlElement? container)
     {
         var spacing = container?.GetFirstChild<TableCellSpacing>();
-        if (spacing?.Width?.Value is not { } widthStr)
-        {
-            return 0;
-        }
-
-        if (!double.TryParse(widthStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var twips))
+        if (spacing?.Width.TwipsToPoints() is not { } points)
         {
             return 0;
         }
@@ -849,7 +814,7 @@ sealed partial class DocumentParser
             return 0;
         }
 
-        return twips / OoxmlUnits.TwipsPerPoint;
+        return points;
     }
 
     static double ParseBorderSpace(BorderType? border)
@@ -876,9 +841,9 @@ sealed partial class DocumentParser
         }
 
         var topChild = tcBorders.GetFirstChild<TopBorder>();
-        var rightChild = tcBorders.GetFirstChild<RightBorder>();
+        var rightChild = tcBorders.RightSide();
         var bottomChild = tcBorders.GetFirstChild<BottomBorder>();
-        var leftChild = tcBorders.GetFirstChild<LeftBorder>();
+        var leftChild = tcBorders.LeftSide();
         var declared = (topChild != null ? BorderSides.Top : BorderSides.None)
                        | (rightChild != null ? BorderSides.Right : BorderSides.None)
                        | (bottomChild != null ? BorderSides.Bottom : BorderSides.None)

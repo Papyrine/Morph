@@ -96,10 +96,12 @@ sealed partial class DocumentParser
         return null;
     }
 
-    // w:w as a percent, within the 1-600 the schema allows; null when absent or unreadable.
+    // w:w as a percent, within the 1-600 the schema allows; null when absent or unreadable. Read as text:
+    // it may carry its percent sign (ECMA-376 Part 1 §17.18.95), which the SDK's integer has no value for.
     static double? CharacterScaleOf(CharacterScale? scale)
     {
-        if (scale?.Val?.Value is not ({ } percent and > 0))
+        if (!double.TryParse(scale?.Val?.InnerText?.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var percent) ||
+            percent <= 0)
         {
             return null;
         }
@@ -1475,10 +1477,7 @@ sealed partial class DocumentParser
         }
 
         // Character spacing (w:spacing in rPr — extra space between characters, in twips)
-        if (spacingElement?.Val?.HasValue == true)
-        {
-            characterSpacing = spacingElement.Val.Value / OoxmlUnits.TwipsPerPoint;
-        }
+        characterSpacing = spacingElement?.Val.TwipsToPoints() ?? characterSpacing;
 
         if (CharacterScaleOf(characterScaleElement) is { } directScale)
         {
@@ -1488,10 +1487,7 @@ sealed partial class DocumentParser
         // Kerning threshold (w:kern in rPr — half-points; 0 disables). An absent inline kern leaves
         // what the style ladder resolved above: the paragraph style's chain, the table style, or
         // the document default (ResolveDocDefaultKerningMinPoints).
-        if (kernElement?.Val?.HasValue == true)
-        {
-            kerningMinFontSize = kernElement.Val.Value.HalfPointsToPoints();
-        }
+        kerningMinFontSize = kernElement?.Val.HalfPointsToPoints() ?? kerningMinFontSize;
 
         // Ligature mode (w14:ligatures in rPr — Word 2010+ extension). Word sets standard ligatures
         // only in compatibility mode 15, where a run that says nothing has them, and none at all in
@@ -1735,12 +1731,7 @@ sealed partial class DocumentParser
 
         // w:position — baseline shift in half-points (positive = up, negative = down).
         // Distinct from w:vertAlign which also resizes the glyph.
-        var baselineShift = styleDefaults?.BaselineShiftPoints ?? 0.0;
-        if (positionElement?.Val?.HasValue == true &&
-            double.TryParse(positionElement.Val.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var posHalfPts))
-        {
-            baselineShift = posHalfPts.HalfPointsToPoints();
-        }
+        var baselineShift = positionElement?.Val.HalfPointsToPoints() ?? styleDefaults?.BaselineShiftPoints ?? 0.0;
 
         // w:bdr — per-run border, modelled as a single BorderEdge applied around the run's
         // measured box. Reuses ParseBorderEdge so dotted/dashed/single all flow through.
@@ -1795,10 +1786,9 @@ sealed partial class DocumentParser
             props?.GetFirstChild<ComplexScript>().IsOn() == true)
         {
             fontFamily = ComplexScriptFontFamily(runFonts) ?? effectiveDefaultComplexScriptFont;
-            if (props?.GetFirstChild<FontSizeComplexScript>()?.Val?.Value is { } complexSize &&
-                double.TryParse(complexSize, NumberStyles.Float, CultureInfo.InvariantCulture, out var halfPoints))
+            if (OoxmlUnits.FontSizeHalfPointsToPoints(props?.GetFirstChild<FontSizeComplexScript>()?.Val?.Value) is { } complexSize)
             {
-                fontSize = halfPoints / 2;
+                fontSize = complexSize;
             }
 
             if (props?.GetFirstChild<BoldComplexScript>() is { } complexBold)

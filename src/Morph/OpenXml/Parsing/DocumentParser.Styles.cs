@@ -364,10 +364,7 @@ sealed partial class DocumentParser
                 languages = LanguageTags.Over(languages, runProps.GetFirstChild<Languages>());
 
                 var spacingElement = runProps.GetFirstChild<Spacing>();
-                if (spacingElement?.Val?.HasValue == true)
-                {
-                    characterSpacing = spacingElement.Val.Value / OoxmlUnits.TwipsPerPoint;
-                }
+                characterSpacing = spacingElement?.Val.TwipsToPoints() ?? characterSpacing;
 
                 // Character scale (w:w in rPr), a percent of the glyphs' width.
                 if (CharacterScaleOf(runProps.GetFirstChild<CharacterScale>()) is { } styleScale)
@@ -486,35 +483,15 @@ sealed partial class DocumentParser
             after = spacing.After.TwipsToPoints() ?? after;
             after = LineUnitsToPoints(spacing.AfterLines) ?? after;
 
-            if (spacing.Line?.HasValue == true)
+            if (DeclaredLineSpacing(spacing) is { } line)
             {
-                var ruleValue = spacing.LineRule?.Value ?? LineSpacingRuleValues.Auto;
-                if (ruleValue == LineSpacingRuleValues.Auto)
-                {
-                    multiplier = double.Parse(spacing.Line.Value!) / 240.0;
-                    rule = LineSpacingRule.Auto;
-                }
-                else if (ruleValue == LineSpacingRuleValues.Exact)
-                {
-                    points = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                    rule = LineSpacingRule.Exactly;
-                }
-                else if (ruleValue == LineSpacingRuleValues.AtLeast)
-                {
-                    points = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                    rule = LineSpacingRule.AtLeast;
-                }
+                (multiplier, points, rule) = line;
             }
         }
 
-        double? left = null, right = null;
         var indentation = pPr.GetFirstChild<Indentation>();
-        if (indentation != null)
-        {
-            left = indentation.Left.TwipsToPoints() ?? left;
-
-            right = indentation.Right.TwipsToPoints() ?? right;
-        }
+        var left = indentation?.LeftPoints();
+        var right = indentation?.RightPoints();
 
         return new()
         {
@@ -750,27 +727,7 @@ sealed partial class DocumentParser
                     frame = ParseParagraphFrame(styleFramePr);
                 }
 
-                var justification = paraProps.GetFirstChild<Justification>();
-                if (justification?.Val?.HasValue == true)
-                {
-                    var justVal = justification.Val.Value;
-                    if (justVal == JustificationValues.Center)
-                    {
-                        alignment = TextAlignment.Center;
-                    }
-                    else if (justVal == JustificationValues.Right)
-                    {
-                        alignment = TextAlignment.Right;
-                    }
-                    else if (justVal == JustificationValues.Both || justVal == JustificationValues.Distribute)
-                    {
-                        alignment = TextAlignment.Justify;
-                    }
-                    else
-                    {
-                        alignment = TextAlignment.Left;
-                    }
-                }
+                alignment = AlignmentOf(paraProps.GetFirstChild<Justification>()) ?? alignment;
 
                 var spacing = paraProps.GetFirstChild<SpacingBetweenLines>();
                 if (spacing != null)
@@ -783,28 +740,11 @@ sealed partial class DocumentParser
                     spacingBeforeAuto = spacing.BeforeAutoSpacing?.Value ?? spacingBeforeAuto;
                     spacingAfterAuto = spacing.AfterAutoSpacing?.Value ?? spacingAfterAuto;
 
-                    if (spacing.Line?.HasValue == true)
+                    if (DeclaredLineSpacing(spacing) is var (multiple, points, rule))
                     {
-                        var ruleValue = spacing.LineRule?.Value ?? LineSpacingRuleValues.Auto;
-
-                        if (ruleValue == LineSpacingRuleValues.Auto)
-                        {
-                            // Line spacing in 240ths of a line
-                            lineSpacingMultiplier = double.Parse(spacing.Line.Value!) / 240.0;
-                            lineSpacingRule = LineSpacingRule.Auto;
-                        }
-                        else if (ruleValue == LineSpacingRuleValues.Exact)
-                        {
-                            // Line spacing in twips (1/20 of a point)
-                            lineSpacingPoints = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                            lineSpacingRule = LineSpacingRule.Exactly;
-                        }
-                        else if (ruleValue == LineSpacingRuleValues.AtLeast)
-                        {
-                            // Line spacing in twips (1/20 of a point)
-                            lineSpacingPoints = double.Parse(spacing.Line.Value!) / OoxmlUnits.TwipsPerPoint;
-                            lineSpacingRule = LineSpacingRule.AtLeast;
-                        }
+                        lineSpacingMultiplier = multiple ?? lineSpacingMultiplier;
+                        lineSpacingPoints = points ?? lineSpacingPoints;
+                        lineSpacingRule = rule;
                     }
                 }
 
@@ -834,9 +774,9 @@ sealed partial class DocumentParser
                 {
                     (firstLineIndent, hangingIndent) = FirstLineOf(indentation!, firstLineIndent, hangingIndent);
 
-                    leftIndent = indentation!.Left.TwipsToPoints() ?? leftIndent;
+                    leftIndent = indentation!.LeftPoints() ?? leftIndent;
 
-                    rightIndent = indentation.Right.TwipsToPoints() ?? rightIndent;
+                    rightIndent = indentation!.RightPoints() ?? rightIndent;
                 }
 
                 if (activeNumbering ||
@@ -1396,39 +1336,19 @@ sealed partial class DocumentParser
 
             // w:line is a multiplier only under lineRule="auto" (absent defaults to auto); under
             // "exact"/"atLeast" it is a twip measurement and belongs to the per-paragraph path.
-            if (spacing.Line?.HasValue == true &&
-                (spacing.LineRule?.Value ?? LineSpacingRuleValues.Auto) == LineSpacingRuleValues.Auto)
-            {
-                docDefaultLineSpacingMultiplier = double.Parse(spacing.Line.Value!) / 240.0;
-            }
+            docDefaultLineSpacingMultiplier = DeclaredLineSpacing(spacing)?.Multiple ?? docDefaultLineSpacingMultiplier;
         }
 
         var indentation = pPr.Indentation;
         if (indentation != null)
         {
-            defaultLeftIndentPoints = indentation.Left.TwipsToPoints() ?? defaultLeftIndentPoints;
+            defaultLeftIndentPoints = indentation.LeftPoints() ?? defaultLeftIndentPoints;
 
-            defaultRightIndentPoints = indentation.Right.TwipsToPoints() ?? defaultRightIndentPoints;
+            defaultRightIndentPoints = indentation.RightPoints() ?? defaultRightIndentPoints;
         }
 
         // Alignment default (w:jc) — the base of the alignment cascade.
-        var justification = pPr.Justification;
-        if (justification?.Val?.HasValue == true)
-        {
-            var justVal = justification.Val.Value;
-            if (justVal == JustificationValues.Center)
-            {
-                defaultAlignment = TextAlignment.Center;
-            }
-            else if (justVal == JustificationValues.Right)
-            {
-                defaultAlignment = TextAlignment.Right;
-            }
-            else if (justVal == JustificationValues.Both || justVal == JustificationValues.Distribute)
-            {
-                defaultAlignment = TextAlignment.Justify;
-            }
-        }
+        defaultAlignment = AlignmentOf(pPr.Justification) ?? defaultAlignment;
     }
 
     // A styles part that defines one styleId twice: Word keeps the LAST definition and nothing of the

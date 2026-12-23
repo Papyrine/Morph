@@ -115,6 +115,34 @@ static class OpenXmlExtensions
         element.Val?.Value != false;
 
     /// <summary>
+    /// The border of the side a line starts at, among a table's or a cell's: <c>w:left</c>, or
+    /// <c>w:start</c>, the name a Strict file gives it. LibreOffice writes a table's by that name in a
+    /// Transitional one as well. (A paragraph's and a page's keep <c>w:left</c> in both.)
+    /// </summary>
+    public static BorderType? LeftSide(this OpenXmlElement borders) =>
+        borders.GetFirstChild<LeftBorder>() ?? (BorderType?) borders.GetFirstChild<StartBorder>();
+
+    /// <summary>
+    /// The border of the side a line ends at: <c>w:right</c>, or <c>w:end</c> (<see cref="LeftSide"/>).
+    /// </summary>
+    public static BorderType? RightSide(this OpenXmlElement borders) =>
+        borders.GetFirstChild<RightBorder>() ?? (BorderType?) borders.GetFirstChild<EndBorder>();
+
+    /// <summary>
+    /// A <c>w:ind</c>'s indent of the side a line starts at, in points: <c>w:left</c>, or <c>w:start</c>, the
+    /// name a Strict file gives it. Null when it states neither.
+    /// </summary>
+    public static double? LeftPoints(this Indentation indentation) =>
+        indentation.Left.TwipsToPoints() ?? indentation.Start.TwipsToPoints();
+
+    /// <summary>
+    /// A <c>w:ind</c>'s indent of the side a line ends at: <c>w:right</c>, or <c>w:end</c>
+    /// (<see cref="LeftPoints"/>).
+    /// </summary>
+    public static double? RightPoints(this Indentation indentation) =>
+        indentation.Right.TwipsToPoints() ?? indentation.End.TwipsToPoints();
+
+    /// <summary>
     /// Extracts dimensions from a Drawing element (works with both Inline and Anchor).
     /// </summary>
     public static (double widthPoints, double heightPoints)? GetDimensions(this Drawing drawing)
