@@ -325,7 +325,8 @@ public partial class SnapshotTests
         // after a reload it intermittently never fired on a settled page, and the capture timed out at 30s
         // (runs 391 and 400).
         await Verify(page)
-            .PageLoadState(null);
+            .PageLoadState(null)
+            .PrettyPrintHtml();
     }
 
     // The footer carries three figures that vary from one capture to the next: the version comes from

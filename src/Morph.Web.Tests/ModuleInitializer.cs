@@ -29,6 +29,12 @@ static partial class ModuleInitializer
         VerifierSettings.ScrubLinesWithReplace(_ =>
             _.Replace(" style=\"caret-color: transparent !important;\"", "").Replace(" style=\"\"", ""));
 
+        // Blazor's component markers are comments in the page, but one in the title reads back as text when the
+        // pretty print parses the html, since a title cannot hold a comment. Verify runs this kind of scrubber
+        // before the pretty print, so they are gone by then. Only the page snapshots are pretty printed
+        // (SnapshotTests.VerifyPinnedAsync): the others hold html Morph wrote, to be read as it wrote it.
+        VerifierSettings.ScrubReplace("html", "<!--!-->", "");
+
         // The footer's version, download total and RAM figure also vary from capture to capture, but they
         // are pinned in the DOM before the page is captured (SnapshotTests.PinFooterAsync) rather than
         // scrubbed here — a scrubber can only fix the HTML, and those figures are painted into the
