@@ -78,6 +78,20 @@ public class SlideFillTests
         await Assert.That(Fill(1001)!.FillColorHex).IsEqualTo("203864");
     }
 
+    // Only two opaque stops at the ends blend in gamma 2.2 (SlideGradient); the rest blend plainly.
+    [Test]
+    [Arguments("100000", 0, 100000, 17)]
+    [Arguments("100000", 20000, 100000, 2)]
+    [Arguments("50000", 0, 100000, 2)]
+    public async Task Gradient_blend_depends_on_its_stops(string alpha, int first, int last, int stops)
+    {
+        var fill = $"""<a:gradFill><a:gsLst><a:gs pos="{first}"><a:srgbClr val="FF0000"><a:alpha val="{alpha}"/></a:srgbClr></a:gs><a:gs pos="{last}"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>""";
+
+        var shape = (FloatingShapeElement) TestDeck.Parse(TestDeck.Shape(fill)).Single();
+
+        await Assert.That(shape.Gradient!.AllStops.Count).IsEqualTo(stops);
+    }
+
     [Test]
     public async Task Gradient_and_dash_stay_behind_text()
     {

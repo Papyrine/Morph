@@ -10,6 +10,10 @@
 /// where an sRGB blend gives (150, 100, 148) — and the eased blend fits every sample with a worst
 /// channel error of 8 levels (RMS 1.8), where the sRGB blend strays by up to 60. Read without it,
 /// gradient's frames ran blue to orange through a muddy brown where PowerPoint runs them through pink.
+/// That is the blend of two opaque stops at 0 and 100% alone. A third stop (even one repeating an end),
+/// a stop short of an end, or a translucent one gives a plain sRGB blend, opacity included: red to blue
+/// is (186, 0, 186) halfway between two such stops and (128, 0, 128) in every other case (PowerPoint 16,
+/// 2026-12-24).
 /// </remarks>
 static class SlideGradient
 {
@@ -23,9 +27,9 @@ static class SlideGradient
     /// <summary>The gradient as PowerPoint draws it, in enough stops to draw linearly.</summary>
     public static GradientFill? AsDrawn(GradientFill? gradient)
     {
-        if (gradient == null)
+        if (gradient is not {Stops: null, StartAlpha: >= 1, EndAlpha: >= 1})
         {
-            return null;
+            return gradient;
         }
 
         var stops = gradient.AllStops;
