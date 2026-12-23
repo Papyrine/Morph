@@ -668,9 +668,9 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
 
         // A data bar draws in the cell, and hides the value when its rule says showValue="0":
         // to-do-list's progress cell is the bar alone
-        var dataBar = conditional.IsEmpty ? null : conditional.DataBarFor(rowIndex, column, Number(cell));
+        var dataBar = conditional.IsEmpty ? null : conditional.DataBarFor(rowIndex, column, text, Number(cell));
         // So does an icon set's "show icon only"; a place given no icon (NoIcons) still hides it
-        var icon = conditional.IsEmpty ? null : conditional.IconFor(rowIndex, column, Number(cell));
+        var icon = conditional.IsEmpty ? null : conditional.IconFor(rowIndex, column, text, Number(cell));
         if (dataBar is {ShowValue: false} ||
             icon is {ShowValue: false})
         {
