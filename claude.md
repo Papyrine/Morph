@@ -643,10 +643,12 @@ a grid rather than on pages. Three layers, as for Word documents:
   cell** (`RuleMovement`), because a rule holds one formula, written for the first cell of all its
   ranges and read in every other as if copied there: each cell's own formula is moved, and the cells
   whose formulas no longer copy from one another are divided into rules of their own, as Excel divides
-  them (`RuleMovementTests`). `SheetShiftTests` replays the probes and inserts then
-  deletes again in every corpus workbook, expecting every formula and value back. To check a change against
-  Excel itself, have Excel make the same insert or delete over COM and compare the two files cell by cell:
-  over the corpus that matched on every operation but the display of a name read back as `#REF!`.
+  them (`RuleMovementTests`). A what-if data table (`DataTable`) is moved with its inputs by a shift and by
+  a cut alike, and refuses one that would divide it (`DataTableEditTests`). `SheetShiftTests` replays the
+  probes and inserts then deletes again in every corpus workbook, expecting every formula and value back. To
+  check a change against Excel itself, have Excel make the same insert or delete over COM and compare the two
+  files cell by cell: over the corpus that matched on every operation but the display of a name read back as
+  `#REF!`.
 - **Cells cut and pasted** (`WorkbookEditor.Cut.cs`, which `Copy` calls for a cut): `CellMove` is the other
   `CellMovement` beside `SheetShift`, and holds what a cut does to a reference — it follows cells that were
   all cut, to another sheet too, and stretches after an end that was; cells pasted over are `#REF!`. Its

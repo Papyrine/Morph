@@ -42,6 +42,19 @@ static partial class WorkbookEditor
             .Where(_ => !_.IsEmpty)
             .Select(move.Moved));
         MoveRules(document, move);
+        foreach (var table in DataTable.On(source))
+        {
+            table.Move(move, true, move.SameSheet);
+        }
+
+        if (!move.SameSheet)
+        {
+            foreach (var table in DataTable.On(target))
+            {
+                table.Move(move, false, true);
+            }
+        }
+
         MoveCells(source, target, move);
         MoveTables(source, target, move);
         MoveFilter(source, move);
@@ -53,6 +66,12 @@ static partial class WorkbookEditor
         if (ArrayBlocks(source).Any(_ => Overlaps(_, move.From) && !Covers(move.From, _)))
         {
             throw new InvalidOperationException(part);
+        }
+
+        if (DataTable.On(source).Any(_ => _.IsDividedBy(move)) ||
+            DataTable.On(target).Any(_ => _.IsPastedInto(move) && !(move.SameSheet && Covers(move.From, _.Filled))))
+        {
+            throw new InvalidOperationException(DataTable.Part);
         }
 
         foreach (var block in ArrayBlocks(target))

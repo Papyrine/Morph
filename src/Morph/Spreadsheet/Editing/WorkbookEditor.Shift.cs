@@ -145,8 +145,9 @@ static partial class WorkbookEditor
     static int ColumnOf(S.Cell cell) =>
         CellReference.ColumnOf(cell.CellReference?.Value);
 
-    // What Excel will not do: insert inside an array formula's block or delete part of one, change part of
-    // a PivotTable, or push a cell that holds something — or is only formatted — off the sheet's end.
+    // What Excel will not do: insert inside an array formula's block or delete part of one, or a data table's,
+    // change part of a PivotTable, or push a cell that holds something — or is only formatted — off the
+    // sheet's end.
     static void Refuse(S.Worksheet worksheet, SheetShift shift)
     {
         foreach (var block in ArrayBlocks(worksheet))
@@ -155,6 +156,11 @@ static partial class WorkbookEditor
             {
                 throw new InvalidOperationException("You can't change part of an array.");
             }
+        }
+
+        if (DataTable.On(worksheet).Any(_ => _.IsDividedBy(shift)))
+        {
+            throw new InvalidOperationException(DataTable.Part);
         }
 
         foreach (var pivot in worksheet.WorksheetPart?.PivotTableParts ?? [])
@@ -375,8 +381,8 @@ static partial class WorkbookEditor
         }
     }
 
-    // What names the sheet's cells and is no formula: the block an array formula fills, a link's place in the
-    // workbook, a PivotTable's source.
+    // What names the sheet's cells and is no formula: the block an array formula fills, a data table's cells
+    // and inputs, a link's place in the workbook, a PivotTable's source.
     static void ShiftReferences(SpreadsheetDocument document, S.Worksheet edited, SheetShift shift)
     {
         foreach (var formula in edited.Descendants<S.CellFormula>())
@@ -388,6 +394,11 @@ static partial class WorkbookEditor
             {
                 formula.Reference = block;
             }
+        }
+
+        foreach (var table in DataTable.On(edited))
+        {
+            table.Shift(shift);
         }
 
         foreach (var (worksheet, name) in Sheets(document))
