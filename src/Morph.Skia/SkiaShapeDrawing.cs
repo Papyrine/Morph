@@ -107,6 +107,11 @@ static class SkiaShapeDrawing
             {
                 canvas.DrawBitmap(bitmap, (float) svgBox.X, (float) svgBox.Y);
             }
+            else if (shape.ImageRasterFallbackData is { } fallback &&
+                     context.GetBitmap(fallback) is { } raster)
+            {
+                DrawCropped(canvas, raster, destRect, crop);
+            }
         }
         else if (context.GetBitmap(imageData) is { } skImage)
         {

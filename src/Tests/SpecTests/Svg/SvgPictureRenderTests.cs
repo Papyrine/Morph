@@ -50,10 +50,10 @@ public class SvgPictureRenderTests
             ColorEffect = colorEffect
         };
 
-    static Image<Rgba32> Render(string backend, FloatingImageElement picture) =>
+    static Image<Rgba32> Render(string backend, DocumentElement picture) =>
         Image.Load<Rgba32>(RenderBytes(backend, picture, out _));
 
-    static byte[] RenderBytes(string backend, FloatingImageElement picture, out byte[]? pdf)
+    static byte[] RenderBytes(string backend, DocumentElement picture, out byte[]? pdf)
     {
         var document = new ParsedDocument
         {
@@ -255,6 +255,64 @@ public class SvgPictureRenderTests
         await Assert.That(Math.Abs(pixel.R - 54)).IsLessThanOrEqualTo(3);
         await Assert.That(pixel.G).IsEqualTo(pixel.R);
         await Assert.That(pixel.B).IsEqualTo(pixel.R);
+    }
+
+    // A group in the line, which Skia draws the SVG of with Svg.Skia, and that throws on a document it cannot
+    // read: a PNG conversion stopped there.
+    [Test]
+    [Arguments("skia")]
+    [Arguments("imagesharp")]
+    [Arguments("pdf")]
+    public async Task A_damaged_SVG_in_a_group_is_drawn_from_its_raster(string backend)
+    {
+        foreach (var damaged in new[] {"", "hello", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 30 10\"><path"})
+        {
+            using var page = Render(backend, Group(Encoding.UTF8.GetBytes(damaged), blueFallback));
+            using var alone = Render(backend, Group(Encoding.UTF8.GetBytes(damaged), null));
+
+            await Assert.That(IsBlue(At(page, 80, 40))).IsTrue();
+            await Assert.That(IsWhite(At(alone, 80, 40))).IsTrue();
+        }
+
+        // 120 by 40 points at the page's 20pt margins.
+        static ParagraphElement Group(byte[] svg, byte[]? fallback) =>
+            new()
+            {
+                Runs =
+                [
+                    new()
+                    {
+                        Text = "",
+                        Properties = new()
+                        {
+                            FontFamily = "Aptos",
+                            FontSizePoints = 11
+                        },
+                        InlineShapeGroup = new()
+                        {
+                            ChildExtentX = 30,
+                            ChildExtentY = 10,
+                            Shapes =
+                            [
+                                new()
+                                {
+                                    X = 0,
+                                    Y = 0,
+                                    Width = 30,
+                                    Height = 10,
+                                    Geometry = GroupShapeGeometry.Rectangle,
+                                    ImageData = svg,
+                                    ImageContentType = "image/svg+xml",
+                                    ImageRasterFallbackData = fallback
+                                }
+                            ]
+                        },
+                        InlineImageWidthPoints = 120,
+                        InlineImageHeightPoints = 40
+                    }
+                ],
+                Properties = new()
+            };
     }
 
     [Test]

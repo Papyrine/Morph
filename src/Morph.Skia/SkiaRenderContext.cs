@@ -365,18 +365,33 @@ sealed class SkiaRenderContext(
     {
         if (!svgCache.TryGetValue(svgData, out var svg))
         {
-            svg = new();
-            using var stream = new MemoryStream(SvgPreprocessor.StripStyleAndClass(svgData));
-            if (svg.Load(stream) == null)
-            {
-                svg.Dispose();
-                svg = null;
-            }
-
+            svg = LoadSvg(svgData);
             svgCache[svgData] = svg;
         }
 
         return svg?.Picture;
+    }
+
+    // Null for a document Svg.Skia cannot read. It throws what the XML reader and its own parsers throw, and
+    // an exception of its own past its limits (uses that double the drawing 16 deep), and a damaged picture
+    // must not stop the document it is in.
+    static SKSvg? LoadSvg(byte[] svgData)
+    {
+        var svg = new SKSvg();
+        try
+        {
+            using var stream = new MemoryStream(SvgPreprocessor.StripStyleAndClass(svgData));
+            if (svg.Load(stream) != null)
+            {
+                return svg;
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+        }
+
+        svg.Dispose();
+        return null;
     }
 
     // The scale factors come from the un-truncated float destination size (the bitmap itself is
