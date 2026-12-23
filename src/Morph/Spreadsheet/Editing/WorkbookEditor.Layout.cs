@@ -94,11 +94,10 @@ static partial class WorkbookEditor
     public static byte[] SetRowHeight(byte[] xlsx, int sheet, int firstRow, int lastRow, double points) =>
         Edit(xlsx, null, _ =>
         {
-            var worksheet = Worksheet(_, sheet);
-            var data = worksheet.GetFirstChild<S.SheetData>()!;
+            var cells = new CellIndex(Worksheet(_, sheet));
             for (var row = firstRow; row <= lastRow; row++)
             {
-                var line = RowAt(data, row);
+                var line = cells.Row(row);
                 line.Height = points;
                 line.CustomHeight = true;
                 line.Hidden = null;

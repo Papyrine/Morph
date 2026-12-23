@@ -617,7 +617,9 @@ a grid rather than on pages. Three layers, as for Word documents:
   values in, and drops `calcChain.xml` (a stale one makes Excel repair the file). Text typed into a table's
   header renames its column and the structured references to it (`WorkbookEditor.Tables`) — Excel repairs a
   file whose header cell and `tableColumn` disagree. Shared formulas are written out per cell before their
-  first cell is overwritten. `FormulaText` adds `_xlfn.` to the functions newer than 2007 (without it Excel
+  first cell is overwritten. Cells are found through one `CellIndex` for the edit, and shared formulas
+  through one `SharedFormulas`: finding each by walking the sheet made a long column cost the square of its
+  length (`LongColumnEditTests`). `FormulaText` adds `_xlfn.` to the functions newer than 2007 (without it Excel
   shows `#NAME?`) and takes it off for display. It also stores a table's row typed with `@` (`[@Price]`) as
   `[[#This Row],[Price]]` and shows it with `@` again, because **Excel reads no `@` in a file**: one holding
   `[@Price]` opens with `#REF!` there, and one holding `[@[Price]]` does not open at all (probed over COM).

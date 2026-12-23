@@ -480,7 +480,8 @@ static partial class WorkbookEditor
     {
         var data = worksheet.GetFirstChild<S.SheetData>()!;
         S.Row? above = null;
-        foreach (var row in data.Elements<S.Row>().ToList())
+        var gone = new HashSet<S.Row>();
+        foreach (var row in data.Elements<S.Row>())
         {
             var index = (int) (row.RowIndex?.Value ?? 0);
             if (index == shift.At - 1)
@@ -495,7 +496,7 @@ static partial class WorkbookEditor
 
             if (shift.Index(index) is not { } moved)
             {
-                row.Remove();
+                gone.Add(row);
                 continue;
             }
 
@@ -506,10 +507,19 @@ static partial class WorkbookEditor
             }
         }
 
+        if (gone.Count > 0)
+        {
+            // The rows kept are put back rather than the others taken out: each of those is looked for from
+            // the top of the list, which a long delete can't afford.
+            var kept = data.Elements<S.Row>().Where(_ => !gone.Contains(_)).ToList();
+            data.RemoveAllChildren<S.Row>();
+            data.Append(kept);
+        }
+
         if (!shift.Delete &&
             above != null)
         {
-            FormatLikeAbove(data, above, shift);
+            FormatLikeAbove(worksheet, above, shift);
         }
     }
 
@@ -518,7 +528,7 @@ static partial class WorkbookEditor
     /// styles — as Excel's Insert does unless told otherwise (its Insert Options' Format Same As Above).
     /// Above the first row there is nothing to look like, and they are plain.
     /// </summary>
-    static void FormatLikeAbove(S.SheetData data, S.Row above, SheetShift shift)
+    static void FormatLikeAbove(S.Worksheet worksheet, S.Row above, SheetShift shift)
     {
         var styled = above.Elements<S.Cell>()
             .Where(_ => _.StyleIndex?.Value > 0)
@@ -533,9 +543,10 @@ static partial class WorkbookEditor
             return;
         }
 
+        var cells = new CellIndex(worksheet);
         for (var index = shift.At; index <= shift.Last; index++)
         {
-            var row = RowAt(data, index);
+            var row = cells.Row(index);
             if (height is { } points)
             {
                 row.Height = points;
@@ -1201,9 +1212,10 @@ static partial class WorkbookEditor
                 FirstRow = shift.At,
                 LastRow = shift.At
             };
+            var shared = new SharedFormulas(worksheet);
             foreach (var cell in CellsIn(worksheet, first).ToList())
             {
-                ExpandShared(worksheet, cell);
+                shared.WriteOut(cell);
                 cell.CellFormula = null;
                 cell.CellValue = null;
                 cell.InlineString = null;
@@ -1296,6 +1308,7 @@ static partial class WorkbookEditor
         }
 
         var header = (table.HeaderRowCount?.Value ?? 1) != 0;
+        var cells = new CellIndex(worksheet);
         for (var index = 0; index < shift.Count; index++)
         {
             var name = NewColumnName(left, names);
@@ -1320,7 +1333,7 @@ static partial class WorkbookEditor
                 continue;
             }
 
-            var cell = CellAt(worksheet, range.FirstRow, shift.At + index);
+            var cell = cells.Cell(range.FirstRow, shift.At + index);
             cell.CellFormula = null;
             cell.InlineString = null;
             cell.DataType = S.CellValues.SharedString;
@@ -1391,6 +1404,7 @@ static partial class WorkbookEditor
     static void FillCalculated(S.Worksheet worksheet, S.Table table, SheetRange range, SheetShift shift)
     {
         var first = range.FirstRow + (int) (table.HeaderRowCount?.Value ?? 1);
+        var cells = new CellIndex(worksheet);
         var index = 0;
         foreach (var column in table.TableColumns?.Elements<S.TableColumn>() ?? [])
         {
@@ -1399,7 +1413,7 @@ static partial class WorkbookEditor
             {
                 for (var row = shift.At; row <= shift.Last; row++)
                 {
-                    var cell = CellAt(worksheet, row, range.FirstColumn + index);
+                    var cell = cells.Cell(row, range.FirstColumn + index);
                     cell.CellValue = null;
                     cell.InlineString = null;
                     cell.DataType = null;

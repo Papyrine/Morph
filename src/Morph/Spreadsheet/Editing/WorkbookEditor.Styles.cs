@@ -8,9 +8,10 @@ static partial class WorkbookEditor
         {
             var worksheet = Worksheet(_, sheet);
             var styles = new StyleBook(_.WorkbookPart!);
+            var cells = new CellIndex(worksheet);
             foreach (var (row, column) in Places(worksheet, range))
             {
-                var cell = CellAt(worksheet, row, column);
+                var cell = cells.Cell(row, column);
                 var edges = change.Borders switch
                 {
                     "all" => Edges.All,
@@ -108,6 +109,7 @@ static partial class WorkbookEditor
     {
         readonly S.Stylesheet stylesheet;
         readonly Dictionary<(uint, CellFormatChange, Edges?), uint> made = [];
+        readonly Dictionary<uint, string?> codes = [];
         Dictionary<string, uint>? formats;
         Dictionary<string, uint>? fonts;
         Dictionary<string, uint>? fills;
@@ -188,6 +190,16 @@ static partial class WorkbookEditor
 
         /// <summary>The number format code a style shows its cells' values in.</summary>
         public string? FormatCode(uint style)
+        {
+            if (!codes.TryGetValue(style, out var code))
+            {
+                codes[style] = code = ReadFormatCode(style);
+            }
+
+            return code;
+        }
+
+        string? ReadFormatCode(uint style)
         {
             var format = stylesheet.CellFormats?.Elements<S.CellFormat>().ElementAtOrDefault((int) style);
             var id = format?.NumberFormatId?.Value ?? 0;

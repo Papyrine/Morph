@@ -23,32 +23,36 @@ static partial class WorkbookEditor
             var worksheet = Worksheet(_, sheet);
             var styles = new StyleBook(_.WorkbookPart!);
             var strings = new StringTable(_.WorkbookPart!);
-            var arrays = ArrayBlocks(worksheet);
+            var arrays = ArrayBlocks(worksheet)
+                .Where(block => block is not
+                {
+                    RowCount: 1,
+                    ColumnCount: 1
+                })
+                .ToList();
             foreach (var edit in edits)
             {
-                if (arrays.Any(block => Inside(block, edit.Row, edit.Column) &&
-                                        block is not
-                                        {
-                                            RowCount: 1,
-                                            ColumnCount: 1
-                                        }))
+                if (arrays.Any(block => Inside(block, edit.Row, edit.Column)))
                 {
                     throw new InvalidOperationException("You can't change part of an array.");
                 }
             }
 
+            var cells = new CellIndex(worksheet);
+            var shared = new SharedFormulas(worksheet);
+            var serials = ExcelSerials.Read(_.WorkbookPart);
             foreach (var edit in edits)
             {
-                var cell = CellAt(worksheet, edit.Row, edit.Column);
+                var cell = cells.Cell(edit.Row, edit.Column);
                 var style = cell.StyleIndex?.Value ?? 0;
-                var entry = CellEntry.Read(edit.Input, ExcelSerials.Read(_.WorkbookPart), styles.FormatCode(style));
+                var entry = CellEntry.Read(edit.Input, serials, styles.FormatCode(style));
                 if (Tables.HeaderAt(worksheet, edit.Row, edit.Column) is { } header)
                 {
                     Tables.Rename(_, header, entry, strings, cell);
                     continue;
                 }
 
-                ExpandShared(worksheet, cell);
+                shared.WriteOut(cell);
                 Write(cell, entry, strings);
                 if (entry.ImpliedFormat is { } implied &&
                     styles.FormatCode(style) is null or "General")
@@ -92,6 +96,7 @@ static partial class WorkbookEditor
             }
 
             var strings = new StringTable(_.WorkbookPart!);
+            var shared = new SharedFormulas(worksheet);
             foreach (var cell in CellsIn(worksheet, range).ToList())
             {
                 var row = CellReference.RowOf(cell.CellReference?.Value);
@@ -110,7 +115,7 @@ static partial class WorkbookEditor
 
                 if (contents)
                 {
-                    ExpandShared(worksheet, cell);
+                    shared.WriteOut(cell);
                     Write(cell, new(CellEntryKind.Clear), strings);
                 }
 
@@ -148,13 +153,14 @@ static partial class WorkbookEditor
             }
 
             // Read whole before anything is written, as the two places may overlap.
+            var shared = new SharedFormulas(source);
             var copied = new List<(int Row, int Column, S.Cell Cell, string? Formula)>();
             foreach (var cell in CellsIn(source, from))
             {
                 var row = CellReference.RowOf(cell.CellReference?.Value);
                 var column = CellReference.ColumnOf(cell.CellReference?.Value);
                 string? formula = null;
-                if (FormulaOf(source, cell) is { } text)
+                if (shared.TextOf(cell) is { } text)
                 {
                     formula = text;
                     if (!cut)
@@ -170,21 +176,27 @@ static partial class WorkbookEditor
             {
                 foreach (var cell in CellsIn(source, from).ToList())
                 {
-                    ExpandShared(source, cell);
+                    shared.WriteOut(cell);
                     cell.Remove();
                 }
+            }
+
+            if (!ReferenceEquals(source, target))
+            {
+                shared = new(target);
             }
 
             var landing = new SheetRange(toRow, toColumn, toRow + from.RowCount - 1, toColumn + from.ColumnCount - 1);
             foreach (var cell in CellsIn(target, landing).ToList())
             {
-                ExpandShared(target, cell);
+                shared.WriteOut(cell);
                 cell.Remove();
             }
 
+            var cells = new CellIndex(target);
             foreach (var (row, column, clone, formula) in copied)
             {
-                var cell = CellAt(target, row + rows, column + columns);
+                var cell = cells.Cell(row + rows, column + columns);
                 cell.StyleIndex = clone.StyleIndex;
                 cell.DataType = clone.DataType;
                 cell.RemoveAllChildren();
@@ -441,98 +453,6 @@ static partial class WorkbookEditor
         }
     }
 
-    /// <summary>
-    /// The cell at a place, made if the sheet has none there — in its place among its row's cells, its
-    /// row among the sheet's — looking as its row or its column says a new cell there looks.
-    /// </summary>
-    internal static S.Cell CellAt(S.Worksheet worksheet, int row, int column)
-    {
-        var data = worksheet.GetFirstChild<S.SheetData>()!;
-        var line = RowAt(data, row);
-        S.Cell? after = null;
-        foreach (var cell in line.Elements<S.Cell>())
-        {
-            var at = CellReference.ColumnOf(cell.CellReference?.Value);
-            if (at == column)
-            {
-                return cell;
-            }
-
-            if (at > column)
-            {
-                break;
-            }
-
-            after = cell;
-        }
-
-        var made = new S.Cell
-        {
-            CellReference = CellReference.Format(column, row)
-        };
-        if (line.StyleIndex?.Value is { } rowStyle &&
-            line.CustomFormat?.Value == true)
-        {
-            made.StyleIndex = rowStyle;
-        }
-        else if (ColumnStyle(worksheet, column) is { } columnStyle)
-        {
-            made.StyleIndex = columnStyle;
-        }
-
-        if (after == null)
-        {
-            line.PrependChild(made);
-        }
-        else
-        {
-            line.InsertAfter(made, after);
-        }
-
-        return made;
-    }
-
-    internal static S.Row RowAt(S.SheetData data, int row)
-    {
-        S.Row? before = null;
-        foreach (var line in data.Elements<S.Row>())
-        {
-            var at = (int) (line.RowIndex?.Value ?? 0);
-            if (at == row)
-            {
-                return line;
-            }
-
-            if (at > row)
-            {
-                before = line;
-                break;
-            }
-        }
-
-        var made = new S.Row
-        {
-            RowIndex = (uint) row
-        };
-        if (before == null)
-        {
-            data.AppendChild(made);
-        }
-        else
-        {
-            data.InsertBefore(made, before);
-        }
-
-        return made;
-    }
-
-    static uint? ColumnStyle(S.Worksheet worksheet, int column) =>
-        worksheet.GetFirstChild<S.Columns>()?
-            .Elements<S.Column>()
-            .FirstOrDefault(_ => _.Min?.Value <= column &&
-                                 _.Max?.Value >= column)?
-            .Style?.Value;
-
     internal static IEnumerable<S.Cell> CellsIn(S.Worksheet worksheet, SheetRange range)
     {
         var data = worksheet.GetFirstChild<S.SheetData>()!;
@@ -558,88 +478,6 @@ static partial class WorkbookEditor
                     yield return cell;
                 }
             }
-        }
-    }
-
-    // A cell's formula as text in its own cell: a shared formula's moved there from the cell it is
-    // written in.
-    static string? FormulaOf(S.Worksheet worksheet, S.Cell cell)
-    {
-        if (cell.CellFormula is not { } formula)
-        {
-            return null;
-        }
-
-        if (formula.FormulaType?.Value == S.CellFormulaValues.Shared &&
-            string.IsNullOrEmpty(formula.Text) &&
-            formula.SharedIndex?.Value is { } index &&
-            SharedMaster(worksheet, index) is var (text, row, column))
-        {
-            return FormulaShifter.Shift(
-                text,
-                CellReference.RowOf(cell.CellReference?.Value) - row,
-                CellReference.ColumnOf(cell.CellReference?.Value) - column);
-        }
-
-        if (string.IsNullOrEmpty(formula.Text))
-        {
-            return null;
-        }
-
-        return formula.Text;
-    }
-
-    static (string Text, int Row, int Column)? SharedMaster(S.Worksheet worksheet, uint index)
-    {
-        foreach (var cell in worksheet.Descendants<S.Cell>())
-        {
-            if (cell.CellFormula is {FormulaType.Value: var type, SharedIndex.Value: var si} formula &&
-                type == S.CellFormulaValues.Shared &&
-                si == index &&
-                !string.IsNullOrEmpty(formula.Text))
-            {
-                return (formula.Text, CellReference.RowOf(cell.CellReference?.Value), CellReference.ColumnOf(cell.CellReference?.Value));
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// A shared formula written out in each of its cells, before the cell it is written in is changed:
-    /// the others take their formula from that one, and would lose it.
-    /// </summary>
-    static void ExpandShared(S.Worksheet worksheet, S.Cell cell)
-    {
-        if (cell.CellFormula is not {FormulaType.Value: var type} formula ||
-            type != S.CellFormulaValues.Shared ||
-            formula.SharedIndex?.Value is not { } index)
-        {
-            return;
-        }
-
-        var members = worksheet.Descendants<S.Cell>()
-            .Where(_ => _.CellFormula is {FormulaType.Value: var each, SharedIndex.Value: var si} &&
-                        each == S.CellFormulaValues.Shared &&
-                        si == index)
-            .ToList();
-        // Read before any member is written out: the others find their formula through the cell it is
-        // written in, which is no longer shared once it has been.
-        var master = SharedMaster(worksheet, index);
-        foreach (var member in members)
-        {
-            var own = member.CellFormula!;
-            var text = own.Text;
-            if (string.IsNullOrEmpty(text) &&
-                master is var (written, row, column))
-            {
-                text = FormulaShifter.Shift(written, RowOf(member) - row, ColumnOf(member) - column);
-            }
-
-            own.FormulaType = null;
-            own.SharedIndex = null;
-            own.Reference = null;
-            own.Text = text;
         }
     }
 

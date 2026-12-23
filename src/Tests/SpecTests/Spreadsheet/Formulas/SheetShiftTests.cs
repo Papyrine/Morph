@@ -560,7 +560,7 @@ public class SheetShiftTests
     {
         var xlsx = Change(Type(Book("Data"), 0, ("A1", "1"), ("A2", "2"), ("A3", "3")), _ =>
         {
-            var cell = WorkbookEditor.CellAt(Sheet(_, 0), 1, 2);
+            var cell = new CellIndex(Sheet(_, 0)).Cell(1, 2);
             cell.CellFormula = new("A1:A3*2")
             {
                 FormulaType = S.CellFormulaValues.Array,
