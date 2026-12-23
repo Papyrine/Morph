@@ -699,7 +699,7 @@ static partial class FormulaFunctions
             case 5:
                 return Number(numbers.Count == 0 ? 0 : numbers.Min());
             case 6:
-                return Number(numbers.Aggregate(1d, (total, each) => total * each));
+                return Number(numbers.Count == 0 ? 0 : numbers.Aggregate(1d, (total, each) => total * each));
             case 7:
                 return SampleDeviation(numbers);
             case 8:

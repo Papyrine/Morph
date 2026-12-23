@@ -47,6 +47,12 @@ static partial class FormulaFunctions
             return error;
         }
 
+        // Of no numbers every one of these is 0, PRODUCT too: not the 1 an empty product is elsewhere.
+        if (numbers.Count == 0)
+        {
+            return Number(0);
+        }
+
         var total = seed;
         foreach (var number in numbers)
         {
