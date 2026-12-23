@@ -125,13 +125,11 @@ class ExcelDateSystemTests
         await Assert.That(value.Number).IsEqualTo(expected);
     }
 
-    // A date before the system's first day has no serial, and DATEVALUE of a time alone has no day.
+    // A date before the system's first day has no serial.
     [Test]
     [Arguments("DATE(1903,12,31)", DateSystem.From1904, "#NUM!")]
     [Arguments("DATEVALUE(\"1903-12-31\")", DateSystem.From1904, "#VALUE!")]
     [Arguments("DATEVALUE(\"1899-12-31\")", DateSystem.From1900, "#VALUE!")]
-    [Arguments("DATEVALUE(\"10:30\")", DateSystem.From1904, "#VALUE!")]
-    [Arguments("DATEVALUE(\"10:30\")", DateSystem.From1900, "#VALUE!")]
     // TEXT of a date Excel cannot show, which a cell would fill with #
     [Arguments("TEXT(-1,\"yyyy-mm-dd\")", DateSystem.From1900, "#VALUE!")]
     [Arguments("TEXT(3000000,\"yyyy-mm-dd\")", DateSystem.From1900, "#VALUE!")]

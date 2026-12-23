@@ -107,25 +107,35 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return "\"$\"#,##0";
         }
 
-        if (FormulaCoercion.ParseDate(typed, dateSystem) is { } serial &&
-            !double.TryParse(typed.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        // AM and PM can be written A and P.
+        var hasHalf = char.IsAsciiLetter(typed[^1]);
+        if (FormulaCoercion.ParseTime(typed) is { } time)
         {
-            var hasTime = typed.Contains(':');
-            var hasDate = serial >= 1 || typed.Contains('/') || typed.Contains('-');
-            if (hasTime && hasDate)
+            if (hasHalf)
             {
-                return "m/d/yyyy h:mm";
+                return "h:mm AM/PM";
             }
 
-            if (hasTime)
+            // Hours past a day are a length of time: 25:00 shows as 25:00:00.
+            if (time >= 1)
             {
-                if (typed.Contains("AM", StringComparison.OrdinalIgnoreCase) ||
-                    typed.Contains("PM", StringComparison.OrdinalIgnoreCase))
-                {
-                    return "h:mm AM/PM";
-                }
+                return "[h]:mm:ss";
+            }
 
-                return "h:mm";
+            if (typed.Contains('.'))
+            {
+                return "mm:ss.0";
+            }
+
+            return "h:mm";
+        }
+
+        if (FormulaCoercion.ParseDate(typed, dateSystem) != null)
+        {
+            if (hasHalf ||
+                typed.Contains(':'))
+            {
+                return "m/d/yyyy h:mm";
             }
 
             return "m/d/yyyy";

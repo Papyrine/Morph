@@ -359,9 +359,8 @@ static partial class FormulaFunctions
             return text;
         }
 
-        // A date before the system's first day, such as 1903-12-31 in the 1904 system, has no serial.
-        if (FormulaCoercion.ParseDay(text.Text, args.DateSystem) is { } serial &&
-            serial >= ExcelSerials.MinSerial(args.DateSystem))
+        // The day of whatever VALUE reads: a time alone is day 0, and 25:00 day 1.
+        if (FormulaCoercion.ParseDate(text.Text, args.DateSystem) is { } serial)
         {
             return Number(Math.Floor(serial));
         }

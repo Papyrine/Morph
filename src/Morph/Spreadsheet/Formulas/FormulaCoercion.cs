@@ -8,16 +8,10 @@ static class FormulaCoercion
     [DateTimeFormat]
     static readonly string[] dateFormats =
     [
-        "yyyy-MM-dd",
-        "yyyy-MM-ddTHH:mm:ss",
-        "yyyy-MM-dd HH:mm:ss",
-        "yyyy-MM-dd HH:mm",
-        "yyyy/MM/dd",
+        "yyyy-M-d",
+        "yyyy/M/d",
         "M/d/yyyy",
         "M/d/yy",
-        "M/d/yyyy H:mm",
-        "M/d/yyyy H:mm:ss",
-        "M/d/yyyy h:mm tt",
         "d-MMM-yyyy",
         "d-MMM-yy",
         "d MMM yyyy",
@@ -25,18 +19,19 @@ static class FormulaCoercion
         "MMMM d, yyyy",
         "d MMMM yyyy",
         "MMM-yy",
+        "MMM-yyyy",
+        "MMM yyyy",
         "MMMM yyyy"
     ];
 
-    [DateTimeFormat]
-    static readonly string[] timeFormats =
-    [
-        "H:mm",
-        "H:mm:ss",
-        "h:mm tt",
-        "h:mm:ss tt",
-        "h tt"
-    ];
+    // Longer than any date and time, spaces between them included, so a paragraph is not searched for one.
+    const int longestDate = 64;
+
+    // The largest number that can be typed; what comes to more is text.
+    const double largest = 9.99999999999999E+307;
+
+    // Below the smallest number a double holds in full, 2.2250738585072014E-308, is 0.
+    const double smallest = 2.2250738585072014E-308;
 
     /// <summary>The serial day Excel keeps a date as, in the workbook's date system (<see cref="ExcelSerials.ToSerial"/>).</summary>
     public static double ToSerial(DateTime date, DateSystem dateSystem) =>
@@ -126,6 +121,18 @@ static class FormulaCoercion
                 result = -result;
             }
 
+            // Too large for a cell, or too small to be told from 0, it is text: 1E+308, 1E-400.
+            if (Math.Abs(result) > largest ||
+                (number == 0 && HasDigits(unsigned)))
+            {
+                return null;
+            }
+
+            if (Math.Abs(result) < smallest)
+            {
+                return 0;
+            }
+
             return result;
         }
 
@@ -136,6 +143,14 @@ static class FormulaCoercion
         }
 
         return ParseDate(trimmed, dateSystem);
+    }
+
+    // Whether a number's text has a digit other than 0 before its exponent.
+    static bool HasDigits(CharSpan text)
+    {
+        var exponent = text.IndexOfAny('e', 'E');
+        var mantissa = exponent < 0 ? text : text[..exponent];
+        return mantissa.ContainsAnyInRange('1', '9');
     }
 
     // "1,234" is a thousand and more; "1,2" is not a number at all.
@@ -162,35 +177,195 @@ static class FormulaCoercion
         return true;
     }
 
-    /// <summary>A date or a time typed as text, as its serial; null when it is neither.</summary>
+    /// <summary>
+    /// A date, a time or both typed as text, as its serial; null when it is neither. The two stand apart,
+    /// in either order, and are added together: <c>2024/1/31 25:00</c> is one o'clock the day after.
+    /// </summary>
     public static double? ParseDate(CharSpan text, DateSystem dateSystem)
     {
         var trimmed = text.Trim();
-        if (trimmed.Length < 3 ||
-            !trimmed.ContainsAnyInRange('0', '9'))
+        if (trimmed.Length is < 2 or > longestDate ||
+            !trimmed.ContainsAnyInRange('0', '9') ||
+            !trimmed.ContainsAny(":/- "))
         {
             return null;
         }
 
-        if (DateTime.TryParseExact(trimmed, timeFormats, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault | DateTimeStyles.AllowWhiteSpaces, out var time) &&
-            time.Date == DateTime.MinValue.Date)
+        if (ParseTime(trimmed) is { } alone)
         {
-            return time.TimeOfDay.TotalDays;
+            return alone;
         }
 
-        return ParseDay(trimmed, dateSystem);
+        if (ParseDay(trimmed, dateSystem) is { } whole)
+        {
+            return whole;
+        }
+
+        for (var index = 0; index < trimmed.Length; index++)
+        {
+            if (trimmed[index] != ' ')
+            {
+                continue;
+            }
+
+            var before = trimmed[..index];
+            var after = trimmed[(index + 1)..];
+            if (ParseTime(after) is { } time &&
+                ParseDay(before, dateSystem) is { } day)
+            {
+                return day + time;
+            }
+
+            if (ParseTime(before) is { } timeFirst &&
+                ParseDay(after, dateSystem) is { } dayAfter)
+            {
+                return dayAfter + timeFirst;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
-    /// A date typed as text, as its serial; null when it is not a date, a time on its own included.
-    /// DATEVALUE reads only this, since a time alone has no day and its serial is below the 1904
-    /// system's first day as well as the 1900 system's.
+    /// A time typed as text, in days: <c>6:00</c>, <c>1:30:15.5</c>, <c>1 PM</c>; null when it is not one.
+    /// Hours past a day and minutes past an hour count for what they come to (<c>25:00</c> is a day and an
+    /// hour, <c>1:60</c> two hours), up to four digits of each and short of ten thousand hours, but with AM or
+    /// PM the time is a clock's. Two fields and a fraction are minutes and seconds: <c>1:30.5</c>.
     /// </summary>
-    public static double? ParseDay(CharSpan text, DateSystem dateSystem)
+    public static double? ParseTime(CharSpan text)
+    {
+        var rest = text.Trim();
+        var half = -1;
+        var space = rest.LastIndexOf(' ');
+        if (space > 0)
+        {
+            var last = rest[(space + 1)..];
+            if (last.Equals("AM", StringComparison.OrdinalIgnoreCase) ||
+                last.Equals("A", StringComparison.OrdinalIgnoreCase))
+            {
+                half = 0;
+            }
+            else if (last.Equals("PM", StringComparison.OrdinalIgnoreCase) ||
+                     last.Equals("P", StringComparison.OrdinalIgnoreCase))
+            {
+                half = 12;
+            }
+
+            if (half >= 0)
+            {
+                rest = rest[..space].TrimEnd();
+            }
+        }
+
+        // One field more than a time has, for a time with too many to show itself.
+        Span<Range> ranges = stackalloc Range[4];
+        Span<int> fields = stackalloc int[3];
+        var count = rest.Split(ranges, ':');
+        if (count > 3 ||
+            (count == 1 && half < 0))
+        {
+            return null;
+        }
+
+        var thousandths = 0;
+        var hasFraction = false;
+        for (var index = 0; index < count; index++)
+        {
+            var field = rest[ranges[index]].Trim();
+            var point = field.IndexOf('.');
+            if (point >= 0)
+            {
+                var fraction = field[(point + 1)..];
+                if (index == 0 ||
+                    index < count - 1 ||
+                    fraction.ContainsAnyExceptInRange('0', '9'))
+                {
+                    return null;
+                }
+
+                field = field[..point];
+                hasFraction = fraction.Length > 0;
+                for (var digit = 0; digit < 3; digit++)
+                {
+                    thousandths = thousandths * 10 + (digit < fraction.Length ? fraction[digit] - '0' : 0);
+                }
+
+                // To the nearest thousandth of a second, which is as fine as a time typed goes.
+                if (fraction.Length > 3 &&
+                    fraction[3] >= '5')
+                {
+                    thousandths++;
+                }
+            }
+            else if (field.Length == 0 &&
+                     index > 0 &&
+                     index == count - 1 &&
+                     half < 0)
+            {
+                // "6:" is six o'clock.
+                break;
+            }
+
+            if (field.Length is 0 or > 4 ||
+                (field.Length > 2 && field[0] == '0') ||
+                field.ContainsAnyExceptInRange('0', '9'))
+            {
+                return null;
+            }
+
+            fields[index] = int.Parse(field, CultureInfo.InvariantCulture);
+        }
+
+        if (half >= 0)
+        {
+            if (fields[0] > 12 ||
+                fields[1] > 59 ||
+                fields[2] > 59)
+            {
+                return null;
+            }
+
+            fields[0] = fields[0] % 12 + half;
+        }
+        else if (count == 2 &&
+                 hasFraction)
+        {
+            fields[2] = fields[1];
+            fields[1] = fields[0];
+            fields[0] = 0;
+        }
+
+        var seconds = fields[0] * 3_600 + fields[1] * 60 + fields[2];
+        if (seconds >= 36_000_000)
+        {
+            return null;
+        }
+
+        return (seconds + thousandths / 1_000d) / 86_400;
+    }
+
+    // A date typed as text, as its serial; null when it is not one the system has.
+    static double? ParseDay(CharSpan text, DateSystem dateSystem)
     {
         if (DateTime.TryParseExact(text.Trim(), dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var date))
         {
-            return ToSerial(date, dateSystem);
+            var serial = ToSerial(date, dateSystem);
+            if (serial < ExcelSerials.MinSerial(dateSystem))
+            {
+                return null;
+            }
+
+            return serial;
+        }
+
+        // The 29 February 1900 Excel counts, which no DateTime is, is the day after the 28th.
+        if (dateSystem == DateSystem.From1900 &&
+            text.Contains("29", StringComparison.Ordinal) &&
+            text.Contains("00", StringComparison.Ordinal) &&
+            DateTime.TryParseExact(text.Trim().ToString().Replace("29", "28", StringComparison.Ordinal), dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var eve) &&
+            eve == new DateTime(1900, 2, 28))
+        {
+            return 60;
         }
 
         return null;
