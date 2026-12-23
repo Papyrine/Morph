@@ -9,6 +9,7 @@ obj/
 *.current.*
 nugets/
 .claude/settings.local.json
+.claude/worktrees/
 *~$*.docx
 nul
 *.trx

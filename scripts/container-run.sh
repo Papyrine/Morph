@@ -76,6 +76,7 @@ rsync -a --delete \
     --exclude='/.git/' \
     --exclude='/.nuget-cache/' \
     --exclude='/.regen-previous/' \
+    --exclude='/.claude/worktrees/' \
     --exclude='bin/' \
     --exclude='obj/' \
     "$src/" "$work/"
