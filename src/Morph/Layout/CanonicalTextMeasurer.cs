@@ -159,10 +159,15 @@ sealed class CanonicalTextMeasurer
     public static double DrawnEmPoints(double sizePoints) =>
         Math.Max(1, Math.Round(sizePoints * ReferenceDpi / 72.0, MidpointRounding.AwayFromZero)) * 72.0 / ReferenceDpi;
 
-    static long AdvanceUnits(FontMetrics metrics, string text)
+    /// <summary>
+    /// How far <paramref name="text"/> advances in design units, unkerned. Added up over the characters of
+    /// a text as the reader sees them (its text elements), it is that of the whole.
+    /// </summary>
+    public static long AdvanceUnits(FontMetrics metrics, CharSpan text)
     {
         long units = 0;
-        if (metrics.Compose(text) is { } composed)
+        if (metrics.Compositions != null &&
+            metrics.Compose(text.ToString()) is { } composed)
         {
             foreach (var glyph in composed)
             {
@@ -229,8 +234,12 @@ sealed class CanonicalTextMeasurer
             }
         }
 
-        return (double) units / metrics.UnitsPerEm * EmPixels(sizePoints) * fontWidthScale;
+        return PixelsFromUnits(metrics, units, sizePoints, fontWidthScale);
     }
+
+    /// <summary>The device pixels (unrounded) that an advance of <paramref name="units"/> design units is.</summary>
+    public static double PixelsFromUnits(FontMetrics metrics, long units, double sizePoints, double fontWidthScale) =>
+        (double) units / metrics.UnitsPerEm * EmPixels(sizePoints) * fontWidthScale;
 
     static List<ushort> Glyphs(FontMetrics metrics, string text)
     {

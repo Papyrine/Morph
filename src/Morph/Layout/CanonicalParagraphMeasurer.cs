@@ -1270,25 +1270,21 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var scale = WidthScale(properties);
             var tracking = properties.CharacterSpacingPoints;
 
-            double Width(string text) =>
-                CanonicalTextMeasurer.LinearPixels(metrics, text, size, scale) +
-                (tracking != 0 ? CanonicalTextMeasurer.PixelsFromPoints((float) (tracking * text.Length)) : 0);
+            double Width(long units, int length) =>
+                CanonicalTextMeasurer.PixelsFromUnits(metrics, units, size, scale) +
+                (tracking != 0 ? CanonicalTextMeasurer.PixelsFromPoints((float) (tracking * length)) : 0);
 
             var text = piece.Text;
-            var first = true;
-            while (text.Length > 0)
-            {
-                // The longest prefix that fits, of at least one character so the line always advances.
-                var take = text.Length;
-                while (take > 1 &&
-                       !Fits(used + Width(text[..take])))
-                {
-                    take--;
-                }
 
-                take = WholeCharacters(text, take);
+            // Letters tracked closer than they are wide draw the pen back, and a text too wide for the
+            // line can come to fit it again further on.
+            var drawsBack = tracking < 0 && DrawsBack();
+            var start = 0;
+            while (start < text.Length)
+            {
+                var (take, pixels) = Fill(start, used);
                 if (used > 0 &&
-                    !Fits(used + Width(text[..take])))
+                    !Fits(used + pixels))
                 {
                     // Not even its first character goes beside the pieces of the word before it.
                     breaks = true;
@@ -1296,50 +1292,79 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     continue;
                 }
 
-                var chunk = text[..take];
-                var whole = take == text.Length &&
-                            first;
-                var pixels = whole ? piece.Pixels : Width(chunk);
+                var first = start == 0;
+                if (take == text.Length)
+                {
+                    pixels = piece.Pixels;
+                }
+
                 result.Add(piece with
                 {
-                    Text = chunk,
+                    Text = text.Substring(start, take),
                     Pixels = pixels,
                     BreaksBefore = breaks || (first && piece.BreaksBefore),
                     FootnoteReferenceId = first ? piece.FootnoteReferenceId : null,
                     EndnoteReferenceId = first ? piece.EndnoteReferenceId : null
                 });
-                text = text[take..];
-                first = false;
-                breaks = text.Length > 0;
+                start += take;
+                breaks = start < text.Length;
                 used = breaks ? 0 : used + pixels;
+            }
+
+            // The longest stretch of the text from here that fits, and how wide it is. It divides no
+            // character as the reader sees it (a surrogate pair, a letter from its accent, an emoji of
+            // several), and holds at least the first, so the line always advances. Its width is added up
+            // character by character: measured afresh for each length that might fit, from the whole text
+            // down, one word of 16,000 characters took 24 seconds.
+            (int Length, double Pixels) Fill(int from, double taken)
+            {
+                long units = 0;
+                var end = from;
+                var length = 0;
+                double pixels = 0;
+                while (end < text.Length)
+                {
+                    var element = Element(end);
+                    units += CanonicalTextMeasurer.AdvanceUnits(metrics, element);
+                    end += element.Length;
+                    var width = Width(units, end - from);
+                    if (length == 0 ||
+                        Fits(taken + width))
+                    {
+                        length = end - from;
+                        pixels = width;
+                    }
+                    else if (!drawsBack)
+                    {
+                        break;
+                    }
+                }
+
+                return (length, pixels);
+            }
+
+            CharSpan Element(int at) =>
+                text.AsSpan(at, StringInfo.GetNextTextElementLength(text.AsSpan(at)));
+
+            bool DrawsBack()
+            {
+                var at = 0;
+                while (at < text.Length)
+                {
+                    var element = Element(at);
+                    if (Width(CanonicalTextMeasurer.AdvanceUnits(metrics, element), element.Length) < 0)
+                    {
+                        return true;
+                    }
+
+                    at += element.Length;
+                }
+
+                return false;
             }
         }
 
         return result;
-    }
-
-    // The most of a text, up to this length, that divides no character as the reader sees it (a surrogate
-    // pair, a letter from its accent, an emoji of several), and at least the first.
-    static int WholeCharacters(string text, int length)
-    {
-        if (length >= text.Length)
-        {
-            return text.Length;
-        }
-
-        var end = StringInfo.GetNextTextElementLength(text);
-        while (end < length)
-        {
-            var next = end + StringInfo.GetNextTextElementLength(text.AsSpan(end));
-            if (next > length)
-            {
-                break;
-            }
-
-            end = next;
-        }
-
-        return end;
     }
 
     // buildItems false skips BuildLineItems and leaves every line's segments and images empty. A line's
