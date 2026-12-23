@@ -601,7 +601,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var compared = FormulaCoercion.CompareNumbers(value.Number, number.Number);
+            var compared = value.Number.CompareTo(number.Number);
             if (compared == 0)
             {
                 same++;

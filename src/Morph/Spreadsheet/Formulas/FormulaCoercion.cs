@@ -327,7 +327,7 @@ static class FormulaCoercion
 
     /// <summary>
     /// Orders two values as Excel's comparison operators do. A blank takes the other's kind — 0, "" or
-    /// FALSE — and two numbers within fifteen significant digits of each other are equal, which is why
+    /// FALSE — and two numbers that read the same to fifteen significant digits are equal, which is why
     /// <c>=0.1+0.2=0.3</c> is TRUE.
     /// </summary>
     public static int Compare(FormulaValue left, FormulaValue right)
@@ -358,10 +358,17 @@ static class FormulaCoercion
         }
     }
 
+    /// <summary>
+    /// Orders two numbers as <c>=</c>, <c>&lt;</c> and a criterion do, by what they read as to fifteen
+    /// digits: 1+22*2^-52 is 1 and 1+23*2^-52, which reads 1.00000000000001, is not. A lookup and RANK
+    /// compare the numbers themselves.
+    /// </summary>
     public static int CompareNumbers(double left, double right)
     {
+        // Only numbers this near can read the same, so most are never written out.
         if (left == right ||
-            Math.Abs(left - right) <= Math.Max(Math.Abs(left), Math.Abs(right)) * 1e-15)
+            (Math.Abs(left - right) <= Math.Max(Math.Abs(left), Math.Abs(right)) * 1e-14 &&
+             ToFifteenDigits(left) == ToFifteenDigits(right)))
         {
             return 0;
         }

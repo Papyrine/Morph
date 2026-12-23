@@ -23,20 +23,49 @@ static partial class FormulaFunctions
         add(new("ADDRESS", 2, 5, Address));
     }
 
-    // The same kind and equal, or for text with wildcards a match of the pattern: what an exact lookup
-    // looks for.
-    static Func<FormulaValue, bool> Exactly(FormulaValue wanted, bool wildcards)
+    // What VLOOKUP, HLOOKUP and MATCH look for: a blank cell's is 0.
+    static FormulaValue Wanted(FunctionArguments args)
     {
-        if (wildcards &&
-            wanted.IsText &&
+        var wanted = args.Scalar(0);
+        if (wanted.IsBlank)
+        {
+            return Number(0);
+        }
+
+        return wanted;
+    }
+
+    static Func<FormulaValue, bool>? Pattern(FormulaValue wanted)
+    {
+        if (wanted.IsText &&
             (wanted.Text.Contains('*') || wanted.Text.Contains('?') || wanted.Text.Contains('~')))
         {
             var pattern = FormulaCriteria.Wildcard(wanted.Text);
             return _ => _.IsText && pattern.IsMatch(_.Text);
         }
 
-        return _ => _.Kind == wanted.Kind &&
-                    FormulaCoercion.Compare(_, wanted) == 0;
+        return null;
+    }
+
+    // What an exact VLOOKUP, HLOOKUP or MATCH finds: a match of a pattern, or the very same thing. They
+    // take numbers to the last bit, where = takes them to fifteen digits, and text letter by letter, so an
+    // e and an accent written apart is not the é that = says it is.
+    static Func<FormulaValue, bool> Exactly(FormulaValue wanted) =>
+        Pattern(wanted) ??
+        (wanted.IsText
+            ? _ => _.IsText && _.Text.Equals(wanted.Text, StringComparison.OrdinalIgnoreCase)
+            : _ => _.Kind == wanted.Kind && _.Number == wanted.Number);
+
+    // Which comes first of two values of a kind: numbers to the last bit, and text as < has it.
+    static int Order(FormulaValue left, FormulaValue right)
+    {
+        if (left.IsNumber &&
+            right.IsNumber)
+        {
+            return left.Number.CompareTo(right.Number);
+        }
+
+        return FormulaCoercion.Compare(left, right);
     }
 
     // An approximate lookup over sorted values: the last that is not past the one wanted, of the same
@@ -52,7 +81,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var order = FormulaCoercion.Compare(value, wanted);
+            var order = Order(value, wanted);
             if (descending)
             {
                 order = -order;
@@ -77,7 +106,7 @@ static partial class FormulaFunctions
 
     static FormulaValue TableLookup(FunctionArguments args, bool vertical)
     {
-        var wanted = args.Scalar(0);
+        var wanted = Wanted(args);
         if (wanted.IsError)
         {
             return wanted;
@@ -142,7 +171,7 @@ static partial class FormulaFunctions
         }
         else
         {
-            var matches = Exactly(wanted, true);
+            var matches = Exactly(wanted);
             found = -1;
             for (var index = 0; index < along; index++)
             {
@@ -186,7 +215,7 @@ static partial class FormulaFunctions
 
     static FormulaValue Match(FunctionArguments args)
     {
-        var wanted = args.Scalar(0);
+        var wanted = Wanted(args);
         if (wanted.IsError)
         {
             return wanted;
@@ -207,7 +236,7 @@ static partial class FormulaFunctions
         switch (Math.Sign(type.Number))
         {
             case 0:
-                var matches = Exactly(wanted, true);
+                var matches = Exactly(wanted);
                 found = -1;
                 for (var index = 0; index < count; index++)
                 {
@@ -372,7 +401,10 @@ static partial class FormulaFunctions
         var backwards = search.Number < 0;
         var found = -1;
         var best = FormulaValue.Blank;
-        var matches = Exactly(wanted, mode.Number == 2);
+        var pattern = mode.Number == 2 ? Pattern(wanted) : null;
+
+        // Text is the same here as = has it, and a blank cell found where one is looked for.
+        var matches = pattern ?? (_ => _.Kind == wanted.Kind && Order(_, wanted) == 0);
         for (var step = 0; step < count; step++)
         {
             var index = step;
@@ -392,10 +424,10 @@ static partial class FormulaFunctions
             if (mode.Number is -1 or 1 &&
                 value.Kind == wanted.Kind)
             {
-                var order = FormulaCoercion.Compare(value, wanted);
+                var order = Order(value, wanted);
                 var side = (int) mode.Number;
                 if (Math.Sign(order) == side &&
-                    (found < 0 || Math.Sign(FormulaCoercion.Compare(value, best)) == -side))
+                    (found < 0 || Math.Sign(Order(value, best)) == -side))
                 {
                     found = index;
                     best = value;
