@@ -92,6 +92,131 @@ public class NumberFormatTests
     public async Task Numeric(string code, double value, string expected) =>
         await Assert.That(NumberFormat.Format(value, code, DateSystem.From1900).Text).IsEqualTo(expected);
 
+    // Read off Excel 16.0 (build 20625, 2026-12-24) over COM, Range.Text in a column 100 characters wide.
+    public static IEnumerable<(string Code, double Value, string Expected)> ProbedCases() =>
+    [
+        // A number that rounds to nothing shows no minus sign, one that does not shows it before
+        // everything, a sign of the code's own included
+        ("0", -0.4, "0"),
+        ("0.0", -0.04, "0.0"),
+        ("0.0", -0.05, "-0.1"),
+        ("#", -0.4, ""),
+        ("-0", -5, "--5"),
+        ("(0)", -5, "-(5)"),
+
+        // Placeholders with no digit: 0 shows 0, ? a space, # nothing, and the point always shows
+        ("#.##", 5, "5."),
+        ("0.", 5, "5."),
+        (".0", 5, "5.0"),
+        ("0.?0", 0, "0. 0"),
+        ("0.#0", 0, "0.0"),
+        ("???", 5, "  5"),
+        ("0,000", 12, "0,012"),
+        ("000\\-00\\-0000", 123456789, "123-45-6789"),
+
+        // A comma after the last placeholder scales, after the decimals as well; one with a
+        // placeholder on both sides groups; any other is text
+        ("0.0,,\"M\"", 1234567, "1.2M"),
+        ("0.0,", 1234567, "1234.6"),
+        ("#,##0.00,", 1234567.891, "1,234.57"),
+        ("0 ,", 5, "5 ,"),
+
+        // Each percent sign multiplies by a hundred
+        ("0.0%", 0.1234, "12.3%"),
+        ("0%%", 0.5, "5000%%"),
+
+        // Fifteen digits, as Excel keeps
+        ("0", 1234567890123456, "1234567890123460"),
+
+        // Scientific: the exponent steps by as many as the whole part has places
+        ("0.00E+00", 1234567, "1.23E+06"),
+        ("0.00E+00", 0.000123, "1.23E-04"),
+        ("0.00E+00", -1234567, "-1.23E+06"),
+        ("0.00E+00", 0, "0.00E+00"),
+        ("0.00E-00", 1234567, "1.23E06"),
+        ("0.00E-00", 0.000123, "1.23E-04"),
+        ("##0.0E+0", 123456, "123.5E+3"),
+        ("##0.0E+0", 12345678, "12.3E+6"),
+        ("0E+0", 9.7, "1E+1"),
+        (".00E+00", 1234, ".12E+04"),
+        ("0.0E+0%", 1, "1.0E+0%"),
+
+        // Fractions, each part in its own places
+        ("# ?/?", 1.5, "1 1/2"),
+        ("# ?/?", 0.5, " 1/2"),
+        ("# ?/?", 5, "5    "),
+        ("# ?/?", 0, "0    "),
+        ("# ?/?", 1.33, "1 1/3"),
+        // a third, where 32/97 is nearer
+        ("# ??/??", 1.33, "1  1/3 "),
+        ("# ??/??", 0.25, "  1/4 "),
+        ("# ?/?", -1.5, "-1 1/2"),
+        ("?/?", 1.5, "3/2"),
+        ("# ?/8", 1.5, "1 4/8"),
+        ("# ??/16", 1.5, "1  8/16"),
+        ("# #/#", 0.5, "1/2"),
+
+        // General among text, and a locale before it
+        ("General \"units\"", 5, "5 units"),
+        ("General \"units\"", -5, "-5 units"),
+        ("\"n \"General", -5, "-n 5"),
+        ("General \"units\"", 1234567890123, "1.23457E+12 units"),
+        ("[$-409]General", 1.5, "1.5"),
+        ("General%", 5, "5%"),
+
+        // A section for text shows a number as General does, and nothing else
+        ("@", 5, "5"),
+        ("\"a\"@\"b\"", 5, "5"),
+        ("\"a\"@\"b\"", -1.5, "-1.5"),
+        ("0.0;@", 5, "5.0"),
+        ("0.0;@", -5, "-5.0")
+    ];
+
+    [Test]
+    [MethodDataSource(nameof(ProbedCases))]
+    public async Task Probed(string code, double value, string expected) =>
+        await Assert.That(NumberFormat.Format(value, code, DateSystem.From1900).Text).IsEqualTo(expected);
+
+    // Which section takes a number, and whether its minus sign is shown there: not in one that takes
+    // negative numbers alone. Probed as above.
+    [Test]
+    [Arguments("\"a\"0;\"b\"0", 0, "a0")]
+    [Arguments("\"a\"0;\"b\"0", -5, "b5")]
+    [Arguments("[<5]\"a\"0;\"b\"0", -20, "-a20")]
+    [Arguments("[>=-5]\"a\"0;\"b\"0", -20, "b20")]
+    [Arguments("[<=0]\"a\"0;\"b\"0", -5, "-a5")]
+    [Arguments("[<0]\"a\"0;\"b\"0", -5, "a5")]
+    [Arguments("[>5]0;0.0", -5, "-5.0")]
+    [Arguments("[=0]\"nil\";0.0", -5, "-5.0")]
+    [Arguments("[>5]\"a\"0;\"b\"0;\"c\"0", -20, "b20")]
+    [Arguments("[>5]\"a\"0;\"b\"0;\"c\"0", 0, "c0")]
+    [Arguments("[>5]\"a\"0;\"b\"0;\"c\"0", 3, "c3")]
+    [Arguments("\"a\"0;[=0]\"b\"0;\"c\"0", -20, "-c20")]
+    [Arguments("[>5]\"a\"0", 3, "3")]
+    // No section for it, which Excel fills the cell with # for
+    [Arguments("[>100]\"a\"0;[>5]\"b\"0", 3, NumberFormat.DefaultHashes)]
+    [Arguments("\"a\"0;[>5]\"b\"0", 0, NumberFormat.DefaultHashes)]
+    public async Task Sections(string code, double value, string expected) =>
+        await Assert.That(NumberFormat.Format(value, code, DateSystem.From1900).Text).IsEqualTo(expected);
+
+    [Test]
+    [Arguments("\"a\"@\"b\"", "aabcb")]
+    [Arguments("0;@\" x\"", "abc x")]
+    [Arguments("0;0;0;\"always\"", "always")]
+    [Arguments("0.00;\"neg\"", "abc")]
+    [Arguments(";;;", "")]
+    public async Task TextSections(string code, string expected) =>
+        await Assert.That(NumberFormat.FormatText("abc", code).Text).IsEqualTo(expected);
+
+    [Test]
+    [Arguments("[Green]0", "00FF00")]
+    [Arguments("[Color10]0", "008000")]
+    [Arguments("[Color43]0", "99CC00")]
+    [Arguments("[$-409][Red]d mmm", "FF0000")]
+    [Arguments("[Color57]0", null)]
+    public async Task ColourGroups(string code, string? expected) =>
+        await Assert.That(NumberFormat.Format(5, code, DateSystem.From1900).ColorHex).IsEqualTo(expected);
+
     public static IEnumerable<(string Code, double Serial, string Expected)> DateCases() =>
     [
         // Serial 44927 is 2023-01-01; 1 is 1900-01-01.
@@ -113,7 +238,41 @@ public class NumberFormatTests
         ("h:mm AM/PM", 0.25, "6:00 AM"),
 
         // Elapsed totals do not wrap: 1.5 days is 36 hours, not 12.
-        ("[h]:mm", 1.5, "36:00")
+        ("[h]:mm", 1.5, "36:00"),
+
+        // Probed in Excel 2026-12-24. 45322.5208333333 is 2024-01-31 12:30.
+        // A bracketed language prints nothing, and names the days and months after it
+        ("[$-409]d mmm yyyy", 45322, "31 Jan 2024"),
+        ("[$-409]mmmm d, yyyy", 45322, "January 31, 2024"),
+        ("[$-409]h:mm AM/PM", 45322.5208333333, "12:30 PM"),
+        ("[$-en-US]d mmm yyyy", 45322, "31 Jan 2024"),
+        ("[$-407]d mmmm", 45322, "31 Januar"),
+        ("[$-407]dddd", 45322, "Mittwoch"),
+        ("[$-40C]mmmm", 45322, "janvier"),
+        ("[$-1]mmmm", 45322, "January"),
+        ("[$USD-409] d mmm", 45322, "USD 31 Jan"),
+
+        // The first m after an hour or a second is a minute, whatever stands between, and so is the
+        // one before a second; the next is a month, and three or more always are
+        ("hh\"h\"mm\"m\"", 45322.5208333333, "12h30m"),
+        ("h\\hmm", 45322.5208333333, "12h30"),
+        ("h \"o'clock\" m", 45322.5208333333, "12 o'clock 30"),
+        ("h AM/PM mm", 45322.5208333333, "12 PM 30"),
+        ("[h]\"h\" mm", 1.5208333333, "36h 30"),
+        ("h:mm mm", 45322.5208333333, "12:30 01"),
+        ("h:mm dd/mm/yyyy", 45322.5208333333, "12:30 31/01/2024"),
+        ("mm\" m \"ss", 45322.5208333333, "30 m 00"),
+        ("mm hh", 45322.5208333333, "01 12"),
+        ("mm yyyy ss", 45322.5208333333, "01 2024 00"),
+        ("hh mmm", 45322.5208333333, "12 Jan"),
+
+        // Other tokens
+        ("mmmmmm", 45322, "January"),
+        ("yyy", 45322, "2024"),
+        ("ddddd", 45322, "Wednesday"),
+        ("h A/P", 45322.5208333333, "12 P"),
+        ("e", 45322, "2024"),
+        ("bbbb", 45322, "2567")
     ];
 
     [Test]
@@ -132,12 +291,12 @@ public class NumberFormatTests
     }
 
     [Test]
-    public async Task TextUsesTheFourthSectionOnly()
+    public async Task TextUsesTheFourthSection()
     {
         const string accounting = "_(* #,##0_);_(* (#,##0);_(* \"-\"_);_(@_)";
         await Assert.That(NumberFormat.FormatText("hello", accounting).Text).IsEqualTo(" hello ");
 
-        // With fewer than four sections a text cell passes through untouched.
+        // With no section for text, a text cell passes through untouched.
         await Assert.That(NumberFormat.FormatText("hello", "#,##0").Text).IsEqualTo("hello");
     }
 
@@ -186,6 +345,29 @@ public class NumberFormatTests
         ("d/MM/yyyy", "/", "mm/dd/yyyy", "05/01/2002"),
         ("d/MM/yyyy", "/", "d-mmm-yy", "1-May-02")
     ];
+
+    // [$-F800] and [$-F400] are the system's long date and time, whatever code follows them, as
+    // probate-inventory's [$-F800]dddd\,\ mmmm\ dd\,\ yyyy prints Wednesday, 8 December 1965 on an
+    // Australian machine. The invariant culture is no system's, and leaves the code as written.
+    [Test]
+    [Arguments("[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy", true, "Friday, 31 December 2021")]
+    [Arguments("[$-x-sysdate]dddd, mmmm dd, yyyy", true, "Friday, 31 December 2021")]
+    [Arguments("[$-F400]h:mm:ss AM/PM", true, "18:30:15")]
+    [Arguments("[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy", false, "Friday, December 31, 2021")]
+    [Arguments("[$-F400]h:mm:ss AM/PM", false, "6:30:15 PM")]
+    public async Task SystemLongDateAndTimeFollowTheCulture(string code, bool own, string expected)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (own)
+        {
+            culture = (CultureInfo) CultureInfo.GetCultureInfo("en-AU").Clone();
+            culture.DateTimeFormat.LongDatePattern = "dddd, d MMMM yyyy";
+            culture.DateTimeFormat.LongTimePattern = "HH:mm:ss";
+        }
+
+        // 44561 is 31 December 2021
+        await Assert.That(NumberFormat.Format(44561 + 66615.0 / 86400, NumberFormat.Localize(code, culture), DateSystem.From1900).Text).IsEqualTo(expected);
+    }
 
     [Test]
     [MethodDataSource(nameof(CultureCases))]

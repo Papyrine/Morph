@@ -24,7 +24,8 @@ static class ScenarioInputs
     ///
     /// That is Windows' en-AU short date, <c>d/MM/yyyy</c>, which Office reads; the ICU data the test
     /// container's .NET reads gives en-AU <c>d/M/yyyy</c> instead, so the pattern is set here rather than
-    /// taken from whichever data the run happens to have.
+    /// taken from whichever data the run happens to have. So is its long date, which probate-inventory
+    /// shows as <c>Wednesday, 8 December 1965</c>: some ICU versions give it no comma.
     /// </summary>
     public static CultureInfo Culture { get; } = WindowsAustralian();
 
@@ -38,6 +39,7 @@ static class ScenarioInputs
     {
         var culture = (CultureInfo) CultureInfo.GetCultureInfo("en-AU").Clone();
         culture.DateTimeFormat.ShortDatePattern = "d/MM/yyyy";
+        culture.DateTimeFormat.LongDatePattern = "dddd, d MMMM yyyy";
         culture.DateTimeFormat.DateSeparator = "/";
         return CultureInfo.ReadOnly(culture);
     }

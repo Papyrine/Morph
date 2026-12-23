@@ -64,7 +64,7 @@ static partial class NumberFormat
     public static FormattedValue FormatWithFill(double value, string? formatCode, DateSystem dateSystem) =>
         FormatCore(value, string.IsNullOrEmpty(formatCode) ? "General" : formatCode, dateSystem);
 
-    /// <summary>Formats a text cell: only the fourth section, if present, applies.</summary>
+    /// <summary>Formats a text cell, by the code's text section if it has one.</summary>
     public static FormattedValue FormatText(string text, string? formatCode)
     {
         if (string.IsNullOrEmpty(formatCode))
@@ -73,98 +73,140 @@ static partial class NumberFormat
         }
 
         var sections = Split(formatCode);
-        if (sections.Count < 4)
+        if (TextSection(sections) is { } section)
         {
-            return new(text, null);
+            return new(ApplyTextSection(section.Body, text), section.ColorHex);
         }
 
-        var section = sections[3];
-        return new(ApplyTextSection(section.Body, text), section.ColorHex);
+        return new(text, null);
+    }
+
+    /// <summary>
+    /// The section a text goes through: the fourth, or a code's last where that holds the <c>@</c>
+    /// a text stands in for, however few they are — <c>"a"@"b"</c> shows aabcb for abc, and
+    /// <c>0;@" x"</c> has the one section for numbers.
+    /// </summary>
+    static Section? TextSection(List<Section> sections)
+    {
+        if (sections.Count > 3)
+        {
+            return sections[3];
+        }
+
+        if (HoldsText(sections[^1].Body))
+        {
+            return sections[^1];
+        }
+
+        return null;
     }
 
     static FormattedValue FormatCore(double value, string formatCode, DateSystem dateSystem)
     {
-        var sections = Split(formatCode);
-        var (section, negated) = Select(sections, value);
-        if (section == null)
+        if (!double.IsFinite(value))
         {
             return new(General(value), null);
         }
 
-        var body = section.Value.Body;
+        var sections = Split(formatCode);
+        var (chosen, signed) = Select(sections, value);
+        if (chosen is not { } section)
+        {
+            // No section takes the value: General where the code is that one section, [>5]"a"0, and
+            // else the cell is filled with #, as for a date Excel cannot show
+            return new(sections.Count == 1 ? General(value) : HashFill, null);
+        }
+
+        var body = section.Body;
         if (body.Length == 0)
         {
             // An empty section is Excel's way of hiding a value — "0.00;;" shows nothing for zero.
-            return new(string.Empty, section.Value.ColorHex);
+            return new(string.Empty, section.ColorHex);
         }
 
-        if (IsGeneral(body))
+        // A section for text shows a number as General does, whatever else it holds: 5 is 5 under
+        // "a"@"b". Built-in format 49, the Text format, is a bare @
+        var shown = signed ? value : Math.Abs(value);
+        if (IsGeneral(body) ||
+            HoldsText(body))
         {
-            return new(General(negated ? Math.Abs(value) : value), section.Value.ColorHex);
+            return new(General(shown), section.ColorHex);
         }
 
-        // A negative date or time cannot be shown in the 1900 system whichever section takes it: Excel
-        // fills the cell with # under yyyy-mm-dd;yyyy-mm-dd and h:mm;-h:mm alike, where a negative
-        // section of text alone (yyyy-mm-dd;"neg") is only text, and shows
-        var isDateTime = IsDateTime(body);
-        if (isDateTime &&
-            value < 0 &&
-            dateSystem == DateSystem.From1900)
+        if (IsDateTime(body))
         {
-            return new(HashFill, section.Value.ColorHex);
+            // A negative date or time cannot be shown in the 1900 system whichever section takes it: Excel
+            // fills the cell with # under yyyy-mm-dd;yyyy-mm-dd and h:mm;-h:mm alike, where a negative
+            // section of text alone (yyyy-mm-dd;"neg") is only text, and shows
+            if (value < 0 &&
+                dateSystem == DateSystem.From1900)
+            {
+                return new(HashFill, section.ColorHex);
+            }
+
+            return new(FormatDateTime(shown, body, dateSystem), section.ColorHex);
         }
 
-        var magnitude = negated ? Math.Abs(value) : value;
-        var text = isDateTime ? FormatDateTime(magnitude, body, dateSystem) : FormatNumber(magnitude, body);
-        return new(text, section.Value.ColorHex);
+        // The sign goes in front of everything the code emitted, a leading currency symbol and a sign
+        // of the code's own included: -1234.5 through "$"#,##0.00 is -$1,234.50, and -5 through -0 is
+        // --5. A number that rounds to nothing has none: -0.4 is 0 under 0.
+        var text = FormatNumber(Math.Abs(value), body, out var isZero);
+        return new(signed && value < 0 && !isZero ? "-" + text : text, section.ColorHex);
     }
 
     /// <summary>
-    /// Picks the section for a value. Without conditions the order is positive / negative / zero,
-    /// and a negative rendered by the SECOND section has its sign consumed by that section (the code
-    /// supplies its own minus or parentheses) — hence the <c>negated</c> flag. With explicit
-    /// conditions the sections are tested in order and the last acts as the else branch.
+    /// Picks the section for a value, and whether it shows the value's own minus sign. The first
+    /// section is for positive numbers and the second for negative ones, with zero in the third, or in
+    /// the first where there are only two; a condition of its own (<c>[&gt;100]</c>) takes the place of a
+    /// section's, tried in order, and what neither takes is the third's. No section at all where there
+    /// are too few: <c>"a"0;[&gt;5]"b"0</c> has none for zero.
+    ///
+    /// A section that takes negative numbers alone shows no sign, since the code supplies its own minus
+    /// or parentheses; one that takes others too shows it. <c>[&lt;0]0;0</c> shows 5 for -5 and
+    /// <c>[&gt;100]0.0;0</c> shows -5.
     /// </summary>
-    static (Section? Section, bool Negated) Select(IReadOnlyList<Section> sections, double value)
+    static (Section? Section, bool Signed) Select(List<Section> sections, double value)
     {
-        if (sections.Count == 0)
+        // The section for text takes no number, unless it is all there is
+        var count = Math.Min(sections.Count, 3);
+        if (sections.Count is 2 or 3 &&
+            TextSection(sections) != null)
         {
+            count--;
+        }
+
+        var first = sections[0].Condition;
+        if (count == 1)
+        {
+            if (first == null ||
+                first.Value.Matches(value))
+            {
+                return (sections[0], first is not {TakesOnlyNegatives: true});
+            }
+
             return (null, false);
         }
 
-        if (sections.Any(_ => _.Condition != null))
+        var second = sections[1].Condition;
+        first ??= new(count == 2 && second == null ? ">=" : ">", 0);
+        if (first.Value.Matches(value))
         {
-            foreach (var candidate in sections)
-            {
-                if (candidate.Condition == null)
-                {
-                    // The first unconditional section is the else branch.
-                    return (candidate, value < 0 &&
-                                       sections.Count > 1);
-                }
-
-                if (candidate.Condition.Value.Matches(value))
-                {
-                    return (candidate, false);
-                }
-            }
-
-            return (sections[^1], false);
+            return (sections[0], !first.Value.TakesOnlyNegatives);
         }
 
-        if (value < 0 &&
-            sections.Count > 1)
+        if (count == 2 &&
+            second == null)
         {
-            return (sections[1], true);
+            return (sections[1], !first.Value.LeavesOnlyNegatives);
         }
 
-        if (value == 0 &&
-            sections.Count > 2)
+        second ??= new("<", 0);
+        if (second.Value.Matches(value))
         {
-            return (sections[2], false);
+            return (sections[1], !second.Value.TakesOnlyNegatives);
         }
 
-        return (sections[0], false);
+        return (count == 3 ? sections[2] : null, true);
     }
 
     /// <summary>
@@ -209,8 +251,13 @@ static partial class NumberFormat
         return sections;
     }
 
+    const string generalName = "General";
+
     static bool IsGeneral(string body) =>
-        body.AsSpan().Trim().Equals("General", StringComparison.OrdinalIgnoreCase);
+        body.Equals(generalName, StringComparison.OrdinalIgnoreCase);
+
+    static bool IsGeneralAt(string body, int index) =>
+        string.Compare(body, index, generalName, 0, generalName.Length, StringComparison.OrdinalIgnoreCase) == 0;
 
     /// <summary>
     /// Whether a section is a date/time code rather than a numeric one.
@@ -223,54 +270,87 @@ static partial class NumberFormat
     /// </summary>
     static bool IsDateTime(string body)
     {
-        for (var i = 0; i < body.Length; i++)
+        var era = false;
+        foreach (var (ch, index) in Bare(body))
         {
-            var ch = body[i];
-
-            if (ch == '"')
-            {
-                var quote = body.IndexOf('"', i + 1);
-                i = quote < 0 ? body.Length : quote;
-                continue;
-            }
-
-            if (ch is
-                    '\\' or
-                    '_' or
-                    '*' &&
-                i + 1 < body.Length)
-            {
-                i++;
-                continue;
-            }
-
+            // An elapsed-time bracket is the one bracket group that IS a date token.
             if (ch == '[')
             {
-                var close = body.IndexOf(']', i);
-                if (close < 0)
-                {
-                    break;
-                }
-
-                // An elapsed-time bracket is the one bracket group that IS a date token.
-                var inner = body[(i + 1)..close];
-                if (inner.Length > 0 &&
-                    inner.All(_ => _ is 'h' or 'm' or 's' or 'H' or 'M' or 'S'))
+                if (IsElapsed(body.AsSpan((index + 1)..body.IndexOf(']', index))))
                 {
                     return true;
                 }
 
-                i = close;
                 continue;
             }
 
-            if (char.ToLowerInvariant(ch) is 'y' or 'm' or 'd' or 'h' or 's')
+            if (IsGeneralAt(body, index) ||
+                ch is '#' or '0' or '?')
+            {
+                return false;
+            }
+
+            var token = char.ToLowerInvariant(ch);
+            if (token is 'y' or 'm' or 'd' or 'h' or 's')
             {
                 return true;
             }
+
+            // The year by its era (e), the Buddhist year (b), an era's name (g), and the half of the
+            // day alone (A/P): date tokens where the code holds no placeholder, as E+ then is not one
+            era |= token is 'e' or 'b' or 'g' ||
+                   token == 'a' && index + 2 < body.Length && body[index + 1] == '/';
         }
 
-        return false;
+        return era;
+    }
+
+    /// <summary>Whether a bracket group is a total of hours, minutes or seconds: <c>[h]</c>, <c>[mm]</c>.</summary>
+    static bool IsElapsed(CharSpan inner) =>
+        inner is [var first, ..] &&
+        char.ToLowerInvariant(first) is var unit and ('h' or 'm' or 's') &&
+        inner.IndexOfAnyExcept(unit, char.ToUpperInvariant(first)) < 0;
+
+    /// <summary>Whether a section holds the <c>@</c> a cell's text stands in for.</summary>
+    static bool HoldsText(string body) =>
+        Bare(body).Any(_ => _.Character == '@');
+
+    /// <summary>
+    /// A code's characters that mean something there, with where each stands: all but its quoted and
+    /// escaped text and what a <c>_</c> or a <c>*</c> takes. A bracket group is its opening bracket.
+    /// </summary>
+    static IEnumerable<(char Character, int Index)> Bare(string body)
+    {
+        for (var i = 0; i < body.Length; i++)
+        {
+            var ch = body[i];
+            switch (ch)
+            {
+                case '"':
+                    var quote = body.IndexOf('"', i + 1);
+                    i = quote < 0 ? body.Length : quote;
+                    break;
+
+                case '\\' or '_' or '*' when i + 1 < body.Length:
+                    i++;
+                    break;
+
+                case '[':
+                    var close = body.IndexOf(']', i);
+                    if (close < 0)
+                    {
+                        yield break;
+                    }
+
+                    yield return (ch, i);
+                    i = close;
+                    break;
+
+                default:
+                    yield return (ch, i);
+                    break;
+            }
+        }
     }
 
     // The characters General shows a number in, its minus sign aside, however wide the cell.
@@ -485,6 +565,24 @@ static partial class NumberFormat
 
     readonly record struct Condition(string Operator, double Value)
     {
+        /// <summary>Whether no number but a negative one meets it.</summary>
+        public bool TakesOnlyNegatives =>
+            Operator switch
+            {
+                "<" => Value <= 0,
+                "<=" or "=" => Value < 0,
+                _ => false
+            };
+
+        /// <summary>Whether every number but negative ones meets it.</summary>
+        public bool LeavesOnlyNegatives =>
+            Operator switch
+            {
+                ">=" => Value <= 0,
+                ">" or "<>" => Value < 0,
+                _ => false
+            };
+
         public bool Matches(double candidate) =>
             Operator switch
             {
@@ -502,13 +600,14 @@ static partial class NumberFormat
         /// <summary>
         /// Lifts the leading bracket groups off a section. Only colour and condition are consumed —
         /// a locale group such as <c>[$$-409]</c> stays in the body, because it carries the currency
-        /// symbol that has to be emitted.
+        /// symbol that has to be emitted. One may stand before the others: <c>[$-409][Red]d mmm</c>.
         /// </summary>
         public static Section Parse(string raw)
         {
             string? color = null;
             Condition? condition = null;
             var body = raw;
+            var locale = string.Empty;
 
             while (body.StartsWith('['))
             {
@@ -530,12 +629,22 @@ static partial class NumberFormat
                     continue;
                 }
 
+                if (body.StartsWith("[$", StringComparison.Ordinal) &&
+                    body.IndexOf(']') is var close and > 0)
+                {
+                    locale += body[..(close + 1)];
+                    body = body[(close + 1)..];
+                    continue;
+                }
+
                 break;
             }
 
-            return new(body, color, condition);
+            return new(locale + body, color, condition);
         }
 
+        // As Excel saves them in a web page (2026-12-24): [Green] is 00FF00, and [Color1] to [Color56]
+        // are the palette's own, [Color10] 008000 and [Color43] 99CC00
         static string? ResolveColor(string name) =>
             name.ToLowerInvariant() switch
             {
@@ -543,10 +652,12 @@ static partial class NumberFormat
                 "black" => "000000",
                 "white" => "FFFFFF",
                 "blue" => "0000FF",
-                "green" => "00B050",
+                "green" => "00FF00",
                 "magenta" => "FF00FF",
                 "yellow" => "FFFF00",
                 "cyan" => "00FFFF",
+                var numbered when uint.TryParse(numbered.AsSpan("color".Length), out var number) && number > 0 =>
+                    IndexedPalette.Resolve(number + 7),
                 _ => null
             };
     }

@@ -2,26 +2,15 @@
 /// The date/time half of <see cref="NumberFormat"/>.
 ///
 /// The one genuine ambiguity in the format language lives here: <c>m</c> is BOTH the month token and
-/// the minute token, and which it is depends on position — a month unless it directly follows an
-/// hour token or directly precedes a seconds token. <c>mm/dd/yy</c> is a date; <c>hh:mm:ss</c> holds
-/// a minute in the middle; and <c>m/d/yy h:mm</c> contains one of each.
+/// the minute token, and which it is depends on position — a month unless it is the first after an
+/// hour or a second, whatever stands between, or the next token is a second. <c>mm/dd/yy</c> is a
+/// date; <c>hh:mm:ss</c> holds a minute in the middle; and <c>m/d/yy h:mm</c> contains one of each.
+/// Read off Excel over some 60 codes (2026-12-24): <c>h"h"mm</c>, <c>h/mm</c> and <c>h AM/PM mm</c>
+/// all hold a minute, and so does the mm of <c>hh dd/mm/yyyy</c>, while a second m is a month
+/// (<c>h:mm dd/mm</c>, <c>h:mm mm</c>) and three or more always are.
 /// </summary>
 static partial class NumberFormat
 {
-    static readonly string[] shortMonths =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-    static readonly string[] longMonths =
-    [
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
-    ];
-
-    static readonly string[] shortDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-    static readonly string[] longDays =
-        ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
     // A date Excel cannot show — a negative one in the 1900 system, or one past 9999-12-31 — fills
     // its cell with # (HashFill), as many as the cell's width holds.
     static string FormatDateTime(double serial, string body, DateSystem dateSystem)
@@ -48,6 +37,11 @@ static partial class NumberFormat
         var fractionDigits = SecondFractionDigits(body);
         var moment = ToMoment(serial, dateSystem, fractionDigits);
         var twelveHour = HasAmPm(body);
+        var names = DateNames.English;
+
+        // An hour or a second makes the next m a minute, once: hh"h"mm"m", and mm in hh dd/mm/yyyy too
+        var minuteDue = false;
+        var minuteShown = false;
         var result = new StringBuilder();
 
         // A fraction of a second is written only straight after the seconds: "ss.00", "[ss].0".
@@ -112,10 +106,22 @@ static partial class NumberFormat
                     }
 
                     // [h] / [mm] / [s] are elapsed totals rather than clock components, so they are
-                    // not wrapped: 30 hours stays 30, not 6.
-                    var elapsed = body[(i + 1)..end];
-                    result.Append(Elapsed(elapsed, serial, fractionDigits));
-                    afterSeconds = elapsed is ['s' or 'S', ..];
+                    // not wrapped: 30 hours stays 30, not 6. A locale group prints its currency symbol
+                    // and names the language of what follows, [$-409] printing nothing.
+                    var inner = body[(i + 1)..end];
+                    if (IsElapsed(inner))
+                    {
+                        result.Append(Elapsed(inner, serial, fractionDigits));
+                        afterSeconds = inner is ['s' or 'S', ..];
+                        minuteDue |= inner is ['h' or 'H', ..];
+                    }
+                    else if (LocaleGroup.Read(inner) is {Symbol: var symbol, Locale: var locale} group &&
+                             symbol.Length + locale.Length > 0)
+                    {
+                        result.Append(symbol);
+                        names = group.Names();
+                    }
+
                     i = end;
                     continue;
             }
@@ -129,10 +135,13 @@ static partial class NumberFormat
                         : moment.Year.ToString("D4", CultureInfo.InvariantCulture));
                     break;
 
+                case 'm' when run <= 2 && (minuteDue && !minuteShown || PrecedesSecond(body, i + run)):
+                    result.Append(moment.Minute.ToString(run == 2 ? "D2" : "D1", CultureInfo.InvariantCulture));
+                    minuteShown = true;
+                    break;
+
                 case 'm':
-                    result.Append(IsMinute(body, i, run)
-                        ? moment.Minute.ToString(run >= 2 ? "D2" : "D1", CultureInfo.InvariantCulture)
-                        : Month(moment.Month, run));
+                    result.Append(Month(moment.Month, run, names));
                     break;
 
                 case 'd':
@@ -140,17 +149,34 @@ static partial class NumberFormat
                     {
                         1 => moment.Day.ToString(CultureInfo.InvariantCulture),
                         2 => moment.Day.ToString("D2", CultureInfo.InvariantCulture),
-                        3 => shortDays[(int) moment.DayOfWeek],
-                        _ => longDays[(int) moment.DayOfWeek]
+                        3 => names.ShortDays[(int) moment.DayOfWeek],
+                        _ => names.LongDays[(int) moment.DayOfWeek]
                     });
                     break;
 
+                // The year by its era, which is the plain year in every calendar but Japan's, and the
+                // Buddhist year; an era's name (g) is nothing outside Japan
+                case 'e':
+                    result.Append(moment.Year.ToString("D4", CultureInfo.InvariantCulture));
+                    break;
+
+                case 'b':
+                    result.Append(run <= 2
+                        ? ((moment.Year + 543) % 100).ToString("D2", CultureInfo.InvariantCulture)
+                        : (moment.Year + 543).ToString("D4", CultureInfo.InvariantCulture));
+                    break;
+
+                case 'g':
+                    break;
+
                 case 'h':
+                    minuteDue = true;
                     var hour = twelveHour ? ToTwelveHour(moment.Hour) : moment.Hour;
                     result.Append(hour.ToString(run >= 2 ? "D2" : "D1", CultureInfo.InvariantCulture));
                     break;
 
                 case 's':
+                    minuteDue = true;
                     result.Append(moment.Second.ToString(run >= 2 ? "D2" : "D1", CultureInfo.InvariantCulture));
                     afterSeconds = true;
                     break;
@@ -288,71 +314,31 @@ static partial class NumberFormat
         return ((long) value).ToString(new('0', Math.Max(1, digits)), CultureInfo.InvariantCulture);
     }
 
-    static string Month(int month, int run) =>
+    static string Month(int month, int run, DateNames names) =>
         run switch
         {
             1 => month.ToString(CultureInfo.InvariantCulture),
             2 => month.ToString("D2", CultureInfo.InvariantCulture),
-            3 => shortMonths[month - 1],
-            4 => longMonths[month - 1],
-            _ => longMonths[month - 1][..1]
+            3 => names.ShortMonths[month - 1],
+            5 => names.LongMonths[month - 1][..1],
+            _ => names.LongMonths[month - 1]
         };
 
-    /// <summary>
-    /// Whether an <c>m</c> run is a minute rather than a month: true when the nearest meaningful
-    /// token before it is an hour, or the nearest after it is a second.
-    /// </summary>
-    static bool IsMinute(string body, int index, int run)
+    /// <summary>Whether the next token of a date code, from <paramref name="index"/>, is a second.</summary>
+    static bool PrecedesSecond(string body, int index)
     {
-        for (var i = index - 1; i >= 0; i--)
+        foreach (var (ch, at) in Bare(body[index..]))
         {
-            var ch = char.ToLowerInvariant(body[i]);
-
-            // An elapsed bracket counts as the hour it precedes: "[h]:mm" holds a minute.
-            if (ch == ']')
+            if (ch == '[')
             {
-                var open = body.LastIndexOf('[', i);
-                if (open < 0)
-                {
-                    break;
-                }
-
-                if (body.AsSpan((open + 1)..i) is [var first, ..] && char.ToLowerInvariant(first) == 'h')
+                if (body[index + at + 1] is 's' or 'S')
                 {
                     return true;
                 }
-
-                i = open;
-                continue;
             }
-
-            if (ch == 'h')
+            else if (char.ToLowerInvariant(ch) is var token and ('y' or 'm' or 'd' or 'h' or 's' or 'e' or 'b' or 'g'))
             {
-                return true;
-            }
-
-            if (char.IsAsciiLetter(ch) || ch is not (':' or ' ' or '.'))
-            {
-                break;
-            }
-        }
-
-        for (var i = index + run; i < body.Length; i++)
-        {
-            var ch = char.ToLowerInvariant(body[i]);
-            if (ch == 's')
-            {
-                return true;
-            }
-
-            if (char.IsAsciiLetter(ch))
-            {
-                break;
-            }
-
-            if (ch is not (':' or ' ' or '.'))
-            {
-                break;
+                return token == 's';
             }
         }
 
@@ -397,7 +383,7 @@ static partial class NumberFormat
             return 3;
         }
 
-        if (ch is not ('y' or 'm' or 'd' or 'h' or 's'))
+        if (ch is not ('y' or 'm' or 'd' or 'h' or 's' or 'e' or 'b' or 'g'))
         {
             token = ch;
             return 1;

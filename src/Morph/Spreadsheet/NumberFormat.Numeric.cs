@@ -1,440 +1,525 @@
 ﻿/// <summary>
-/// The numeric half of <see cref="NumberFormat"/>: turning a value and a section body such as
+/// The numeric half of <see cref="NumberFormat"/>: turning a magnitude and a section body such as
 /// <c>_("$"* #,##0.00_)</c> into text.
 ///
-/// The code is walked twice, because digits cannot be produced until the whole code is known — the
-/// number of placeholders, the rounding, and the scaling all come from the code as a whole.
+/// The body is read into tokens first (<see cref="NumericCode"/>), because no digit can be produced
+/// until the whole code is known: the rounding, the scaling, and whether it is a plain, a scientific
+/// (<c>0.00E+00</c>) or a fraction (<c># ?/?</c>) code all come from the code as a whole.
 ///
-/// The subtle part is that integer placeholders are filled from the RIGHT, and a literal between
-/// them splits them into separate runs that each take their own slice. That is what makes
+/// The subtle part is that integer placeholders are filled from the RIGHT, one digit each, whatever
+/// literals stand between them, and the first takes every digit left over. That is what makes
 /// <c>###\-####</c> render 5551234 as <c>555-1234</c> rather than dumping every digit at the first
 /// placeholder, and it is the same mechanism behind the corpus's phone-number format.
+///
+/// Every rule here was read off Excel (<c>Range.Text</c>, 16.0 build 20625, 2026-12-24): some 300 codes
+/// under up to 220 values each. <c>NumberFormatTests</c> keeps the ones that tell the rules apart.
 /// </summary>
 static partial class NumberFormat
 {
-    static string FormatNumber(double value, string body)
+    static string FormatNumber(double magnitude, string body, out bool isZero)
     {
-        var shape = MeasureNumeric(body);
-
-        var scaled = value * Math.Pow(100, shape.PercentCount) / Math.Pow(1000, shape.ScaleCommas);
-        var negative = scaled < 0;
-        var magnitude = Math.Abs(scaled);
-        var rounded = Round(magnitude, shape.MaxDecimals);
-
-        // Not through a long, which 1E+20 would overflow.
-        var integerDigits = Math.Truncate(rounded).ToString("F0", CultureInfo.InvariantCulture);
-        if (integerDigits == "0" &&
-            shape.MinIntegerDigits == 0)
+        var code = NumericCode.Read(body);
+        if (code.Exponent is { } exponent)
         {
-            // "#.##" shows .5 rather than 0.5 — a '#' before the point suppresses a lone zero.
-            integerDigits = string.Empty;
-        }
-        else if (integerDigits.Length < shape.MinIntegerDigits)
-        {
-            integerDigits = integerDigits.PadLeft(shape.MinIntegerDigits, '0');
+            // A percent sign beside an exponent is only text: 0.0E+0% shows 1.0E+0% for one
+            isZero = magnitude == 0;
+            return Scientific(Digits.Of(magnitude), code, exponent);
         }
 
-        var fractionDigits = Fraction(rounded, shape);
-        var text = EmitNumeric(body, shape, integerDigits, fractionDigits);
-
-        // The sign goes in front of everything the code emitted, including a leading currency
-        // symbol: Excel renders -1234.5 through "$"#,##0.00 as -$1,234.50, not $-1,234.50. A code
-        // that writes its own sign or parentheses suppresses this entirely.
-        if (negative &&
-            !HasExplicitSign(body))
+        if (code.Slash >= 0)
         {
-            return "-" + text;
+            return Fraction(magnitude * Math.Pow(100, code.PercentCount) / Math.Pow(1000, code.ScaleCommas), code, out isZero);
         }
 
-        return text;
+        if (code.IsGeneral)
+        {
+            // General% shows 5% for five
+            isZero = false;
+            return Literals(code, General(magnitude));
+        }
+
+        // By moving the point, not by multiplying, which would leave digits the number does not have
+        var (integer, decimals) = Digits.Of(magnitude)
+            .Shifted(2 * code.PercentCount - 3 * code.ScaleCommas)
+            .Rounded(code.DecimalPlaces);
+
+        // A code of text alone keeps the sign of a small number too: "low" shows -low for -0.4
+        isZero = code.HasPlaceholder &&
+                 integer.Length == 0 &&
+                 decimals.All(_ => _ == '0');
+        return Placed(code, integer, decimals, false, null);
     }
 
     /// <summary>
-    /// A magnitude rounded half away from zero to the code's decimals, as Excel rounds it: on the
-    /// number as it reads to fifteen significant digits, not on the double. 750 * 1.0875 is the double
-    /// 815.6249999999999, which reads as 815.625 and so shows as $815.63 — rounding the double showed
-    /// $815.62 where Excel shows $815.63.
+    /// Scientific notation. The exponent goes up in steps of as many digits as the code has before its
+    /// point, which is what makes <c>##0.0E+0</c> engineering notation; with none there, the mantissa
+    /// stays under one (<c>.00E+00</c> shows .12E+04 for 1234).
     /// </summary>
-    static double Round(double magnitude, int decimals)
+    static string Scientific(Digits digits, NumericCode code, ExponentToken exponentToken)
     {
-        if (magnitude < 7.9e27 &&
-            decimals <= 28 &&
-            decimal.TryParse(magnitude.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var reading))
+        var places = code.IntegerPlaces;
+        if (digits.IsZero)
         {
-            return (double) Math.Round(reading, decimals, MidpointRounding.AwayFromZero);
+            // Every place before the point then shows its zero, # and ? included: 000.0E+0 under ##0.0E+0
+            return Placed(code, string.Empty, new('0', code.DecimalPlaces), true, exponentToken.Show(0));
         }
 
-        return Math.Round(magnitude, Math.Min(decimals, 15), MidpointRounding.AwayFromZero);
+        var step = Math.Max(places, 1);
+        var exponent = places == 0
+            ? digits.Point
+            : (int) Math.Floor((digits.Point - 1) / (double) step) * step;
+        var (integer, decimals) = digits.Shifted(-exponent).Rounded(code.DecimalPlaces);
+
+        // Rounded up past its places, as 999.99 is under 0.0E+0: 1.0E+3, not 10.0E+2
+        if (integer.Length > places)
+        {
+            exponent += step;
+            (integer, decimals) = digits.Shifted(-exponent).Rounded(code.DecimalPlaces);
+        }
+
+        return Placed(code, integer, decimals, false, exponentToken.Show(exponent));
     }
 
     /// <summary>
-    /// The fraction digits to emit: rounded to the most the code allows, then trailing zeros trimmed
-    /// back to the fewest it demands, so <c>0.##</c> shows 0.5 while <c>0.00</c> shows 0.50.
+    /// The code with its placeholders filled. A placeholder with no digit for it shows a zero for
+    /// <c>0</c>, a space for <c>?</c> and nothing for <c>#</c>; the point shows wherever the code has
+    /// one, so <c>0.##</c> shows 5. for five.
     /// </summary>
-    static string Fraction(double rounded, NumericShape shape)
+    static string Placed(NumericCode code, string integer, string decimals, bool zeros, string? exponent)
     {
-        if (shape.MaxDecimals == 0)
+        var shownDecimals = decimals.AsSpan().TrimEnd('0').Length;
+        var result = new StringBuilder();
+        var position = code.IntegerPlaces;
+        var decimalIndex = 0;
+        var afterPoint = false;
+        foreach (var token in code.Tokens)
         {
-            return string.Empty;
+            switch (token.Kind)
+            {
+                case TokenKind.Placeholder when afterPoint:
+                    if (decimalIndex < shownDecimals ||
+                        token.Symbol == '0')
+                    {
+                        result.Append(decimals[decimalIndex]);
+                    }
+                    else if (token.Symbol == '?')
+                    {
+                        result.Append(' ');
+                    }
+
+                    decimalIndex++;
+                    break;
+
+                case TokenKind.Placeholder:
+                    AppendInteger(result, integer, ref position, code.IntegerPlaces, token.Symbol, code.Grouped, zeros);
+                    break;
+
+                case TokenKind.Point:
+                    // A code of no places before its point still shows the digits there: 5.0 under .0
+                    if (code.IntegerPlaces == 0)
+                    {
+                        result.Append(integer);
+                    }
+
+                    afterPoint = true;
+                    result.Append('.');
+                    break;
+
+                case TokenKind.Exponent:
+                    result.Append(exponent);
+                    break;
+
+                default:
+                    result.Append(token.Text);
+                    break;
+            }
         }
 
-        var digits = rounded.ToString("F" + shape.MaxDecimals, CultureInfo.InvariantCulture);
-        var fraction = digits[(digits.IndexOf('.') + 1)..];
+        return result.ToString();
+    }
 
-        var length = fraction.Length;
-        while (length > shape.MinDecimals &&
-               fraction[length - 1] == '0')
+    // One placeholder before the point, position counting them from the point: the first takes every
+    // digit left over. A separator follows a digit three, six, ... places out, and is a space after a
+    // ? with no digit, as wide as the separator would be.
+    static void AppendInteger(StringBuilder result, string integer, ref int position, int places, char symbol, bool grouped, bool zeros)
+    {
+        var first = position == places;
+        position--;
+        var from = first ? Math.Max(integer.Length - 1, position) : position;
+        for (var place = from; place >= position; place--)
         {
-            length--;
+            char shown;
+            if (place < integer.Length)
+            {
+                shown = integer[integer.Length - 1 - place];
+            }
+            else if (zeros || symbol == '0')
+            {
+                shown = '0';
+            }
+            else if (symbol == '?')
+            {
+                shown = ' ';
+            }
+            else
+            {
+                continue;
+            }
+
+            result.Append(shown);
+            if (grouped &&
+                place > 0 &&
+                place % 3 == 0)
+            {
+                result.Append(shown == ' ' ? ' ' : ',');
+            }
+        }
+    }
+
+    // A section of text, with General's text where the code says General
+    static string Literals(NumericCode code, string general)
+    {
+        var result = new StringBuilder();
+        foreach (var token in code.Tokens)
+        {
+            switch (token.Kind)
+            {
+                case TokenKind.General:
+                    result.Append(general);
+                    break;
+                case TokenKind.Point:
+                    result.Append('.');
+                    break;
+                default:
+                    result.Append(token.Text);
+                    break;
+            }
         }
 
-        return fraction[..length];
+        return result.ToString();
+    }
+
+    enum TokenKind
+    {
+        Literal,
+
+        // A digit written into the code itself, as a fixed denominator's is: the 16 of # ??/16
+        Numeral,
+        Placeholder,
+        Point,
+        Slash,
+        Exponent,
+        General
+    }
+
+    /// <summary>One piece of a numeric code: a placeholder's character, or the text of a literal.</summary>
+    readonly record struct Token(TokenKind Kind, char Symbol, string? Text);
+
+    /// <summary>The exponent of a scientific code: whether it signs a positive one, and its least digits.</summary>
+    readonly record struct ExponentToken(bool Signed, int Places)
+    {
+        public string Show(int exponent)
+        {
+            var sign = exponent < 0 ? "-" : Signed ? "+" : string.Empty;
+            return "E" + sign + Math.Abs(exponent).ToString(CultureInfo.InvariantCulture).PadLeft(Places, '0');
+        }
     }
 
     /// <summary>What a numeric code demands, gathered before any digit is produced.</summary>
-    readonly record struct NumericShape(
-        IReadOnlyList<int> IntegerRunLengths,
-        int MinIntegerDigits,
-        int MinDecimals,
-        int MaxDecimals,
-        bool Grouped,
-        int ScaleCommas,
-        int PercentCount);
-
-    static NumericShape MeasureNumeric(string body)
+    sealed record NumericCode(List<Token> Tokens)
     {
-        var runs = new List<int>();
-        int minInteger = 0, minDecimals = 0, maxDecimals = 0, percents = 0;
-        var grouped = false;
-        var afterPoint = false;
-        var inRun = false;
-        var lastPlaceholder = -1;
-        var commasSinceLastPlaceholder = 0;
+        public int IntegerPlaces { get; private set; }
+        public int DecimalPlaces { get; private set; }
+        public int PercentCount { get; private set; }
+        public int ScaleCommas { get; private set; }
+        public bool Grouped { get; private set; }
+        public bool IsGeneral { get; private set; }
+        public ExponentToken? Exponent { get; private set; }
 
-        for (var i = 0; i < body.Length; i++)
+        /// <summary>The index of the slash between a numerator and a denominator, or -1.</summary>
+        public int Slash { get; private set; } = -1;
+
+        public bool HasPlaceholder => IntegerPlaces + DecimalPlaces > 0;
+
+        public static NumericCode Read(string body)
         {
-            var ch = body[i];
-
-            if (ch == '"')
+            var code = new NumericCode([]);
+            var afterPoint = false;
+            for (var i = 0; i < body.Length; i++)
             {
-                var close = body.IndexOf('"', i + 1);
-                i = close < 0 ? body.Length : close;
-                inRun = false;
-                continue;
-            }
-
-            if (ch == '[')
-            {
-                var close = body.IndexOf(']', i);
-                i = close < 0 ? body.Length : close;
-                inRun = false;
-                continue;
-            }
-
-            if (ch is '\\' or '_' or '*' &&
-                i + 1 < body.Length)
-            {
-                i++;
-                inRun = false;
-                continue;
-            }
-
-            switch (ch)
-            {
-                case '#' or '?' or '0':
-                    if (afterPoint)
-                    {
-                        maxDecimals++;
-                        if (ch != '#')
+                var ch = body[i];
+                switch (ch)
+                {
+                    case '"':
+                        var close = body.IndexOf('"', i + 1);
+                        if (close < 0)
                         {
-                            minDecimals++;
+                            i = body.Length;
+                            break;
                         }
-                    }
-                    else
-                    {
-                        if (inRun)
+
+                        code.Literal(body[(i + 1)..close]);
+                        i = close;
+                        break;
+
+                    case '[':
+                        var end = body.IndexOf(']', i);
+                        if (end < 0)
                         {
-                            runs[^1]++;
+                            i = body.Length;
+                            break;
+                        }
+
+                        code.Literal(LocaleGroup.Read(body.AsSpan((i + 1)..end)).Symbol);
+                        i = end;
+                        break;
+
+                    case '\\' when i + 1 < body.Length:
+                        code.Literal(body[++i].ToString());
+                        break;
+
+                    // "_x" reserves the width of x. A single space is the standard approximation: a
+                    // proportional renderer cannot reserve a glyph's exact advance, and dropping it
+                    // misaligns accounting columns entirely.
+                    case '_' when i + 1 < body.Length:
+                        code.Literal(" ");
+                        i++;
+                        break;
+
+                    // "*x" repeats x to fill the column width, which is not known at format time: the
+                    // mark holds its place for the cell to fill (FormatWithFill).
+                    case '*' when i + 1 < body.Length:
+                        code.Literal(FillMark.ToString());
+                        i++;
+                        break;
+
+                    case '#' or '0' or '?':
+                        code.Tokens.Add(new(TokenKind.Placeholder, ch, null));
+                        if (afterPoint)
+                        {
+                            code.DecimalPlaces++;
                         }
                         else
                         {
-                            runs.Add(1);
-                            inRun = true;
+                            code.IntegerPlaces++;
                         }
 
-                        if (ch == '0')
+                        break;
+
+                    case '.' when !afterPoint:
+                        afterPoint = true;
+                        code.Tokens.Add(new(TokenKind.Point, ch, "."));
+                        break;
+
+                    // Commas straight after a placeholder group the digits where another placeholder
+                    // follows and scale by a thousand each where none does, after the point as before
+                    // it: 0.0,,"M" shows 1.2M for 1234567. Any other comma is text.
+                    case ',' when i > 0 &&
+                                  code.Tokens is [.., {Kind: TokenKind.Placeholder}] &&
+                                  body[i - 1] is '#' or '0' or '?':
+                        var commas = 1;
+                        while (i + commas < body.Length &&
+                               body[i + commas] == ',')
                         {
-                            minInteger++;
+                            commas++;
                         }
 
-                        lastPlaceholder = i;
-                        commasSinceLastPlaceholder = 0;
-                    }
+                        if (i + commas >= body.Length ||
+                            body[i + commas] is not ('#' or '0' or '?'))
+                        {
+                            code.ScaleCommas += commas;
+                        }
+                        else if (!afterPoint)
+                        {
+                            code.Grouped = true;
+                        }
 
-                    break;
+                        i += commas - 1;
+                        break;
 
-                case '.':
-                    afterPoint = true;
-                    inRun = false;
-                    break;
+                    case '%':
+                        code.PercentCount++;
+                        code.Literal("%");
+                        break;
 
-                case ',' when !afterPoint:
-                    // A comma still inside the placeholder run groups; one trailing the final
-                    // placeholder scales by a thousand. Deciding by "is another placeholder coming"
-                    // is what keeps #,##0 a grouped format rather than a scaled one.
-                    if (lastPlaceholder >= 0 &&
-                        HasPlaceholderAfter(body, i))
-                    {
-                        grouped = true;
-                    }
-                    else if (lastPlaceholder >= 0)
-                    {
-                        commasSinceLastPlaceholder++;
-                    }
+                    case 'E' or 'e' when code is {Exponent: null, HasPlaceholder: true} &&
+                                         i + 2 < body.Length &&
+                                         body[i + 1] is '+' or '-' &&
+                                         body[i + 2] is '#' or '0' or '?':
+                        var places = 1;
+                        while (i + 2 + places < body.Length &&
+                               body[i + 2 + places] is '#' or '0' or '?')
+                        {
+                            places++;
+                        }
 
-                    break;
+                        code.Exponent = new(body[i + 1] == '+', places);
+                        code.Tokens.Add(new(TokenKind.Exponent, ch, null));
+                        i += 1 + places;
+                        break;
 
-                case '%':
-                    percents++;
-                    inRun = false;
-                    break;
+                    case 'G' or 'g' when IsGeneralAt(body, i):
+                        code.IsGeneral = true;
+                        code.Tokens.Add(new(TokenKind.General, ch, null));
+                        i += generalName.Length - 1;
+                        break;
 
-                default:
-                    inRun = false;
-                    break;
+                    case '/':
+                        code.Tokens.Add(new(TokenKind.Slash, ch, "/"));
+                        break;
+
+                    case >= '1' and <= '9':
+                        code.Tokens.Add(new(TokenKind.Numeral, ch, ch.ToString()));
+                        break;
+
+                    default:
+                        code.Literal(ch.ToString());
+                        break;
+                }
             }
+
+            code.Slash = code.FractionSlash();
+            return code;
         }
 
-        return new(runs, minInteger, minDecimals, maxDecimals, grouped, commasSinceLastPlaceholder, percents);
-    }
-
-    static bool HasPlaceholderAfter(string body, int index)
-    {
-        for (var i = index + 1; i < body.Length; i++)
+        void Literal(string text)
         {
-            var ch = body[i];
-            if (ch is '#' or '0' or '?')
+            if (text.Length > 0)
             {
-                return true;
-            }
-
-            if (ch == '.')
-            {
-                return false;
+                Tokens.Add(new(TokenKind.Literal, default, text));
             }
         }
 
-        return false;
+        // The slash a placeholder stands before and a placeholder or a number after, text aside
+        int FractionSlash()
+        {
+            for (var index = 1; index < Tokens.Count - 1; index++)
+            {
+                if (Tokens[index].Kind == TokenKind.Slash &&
+                    Before(index) >= 0 &&
+                    After(index) >= 0)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>The last token of the numerator before the slash, or -1.</summary>
+        public int Before(int slash)
+        {
+            var index = slash - 1;
+            while (index >= 0 &&
+                   Tokens[index].Kind == TokenKind.Literal)
+            {
+                index--;
+            }
+
+            return index >= 0 && Tokens[index].Kind == TokenKind.Placeholder ? index : -1;
+        }
+
+        /// <summary>The first token of the denominator after the slash, or -1.</summary>
+        public int After(int slash)
+        {
+            var index = slash + 1;
+            while (index < Tokens.Count &&
+                   Tokens[index].Kind == TokenKind.Literal)
+            {
+                index++;
+            }
+
+            return index < Tokens.Count && Tokens[index].Kind is TokenKind.Placeholder or TokenKind.Numeral ? index : -1;
+        }
     }
 
     /// <summary>
-    /// Splits the digit string across the code's integer runs, filling from the right so the last
-    /// run takes the least-significant digits. The FIRST run absorbs everything left over, which is
-    /// what stops a value wider than the code from losing its leading digits.
+    /// A magnitude as Excel reads it to show it: its first fifteen significant digits and where the
+    /// point stands among them, <c>0.Significant × 10^Point</c>. 750 * 1.0875 is the double
+    /// 815.6249999999999, which reads as 815.625 and so shows as $815.63, and 1E+25 is a one and
+    /// twenty-five zeros where the double is 10000000000000000905969664.
     /// </summary>
-    static string[] DistributeIntegerDigits(string digits, IReadOnlyList<int> runLengths, bool grouped)
+    readonly record struct Digits(string Significant, int Point)
     {
-        if (runLengths.Count == 0)
+        public bool IsZero => Significant.Length == 0;
+
+        public static Digits Of(double magnitude)
         {
-            return [];
-        }
-
-        if (runLengths.Count == 1)
-        {
-            return [grouped ? Group(digits) : digits];
-        }
-
-        var slices = new string[runLengths.Count];
-        var remaining = digits;
-
-        for (var run = runLengths.Count - 1; run > 0; run--)
-        {
-            var take = Math.Min(runLengths[run], remaining.Length);
-            slices[run] = remaining[^take..];
-            remaining = remaining[..^take];
-        }
-
-        slices[0] = grouped ? Group(remaining) : remaining;
-        return slices;
-    }
-
-    static string EmitNumeric(string body, NumericShape shape, string integerDigits, string fractionDigits)
-    {
-        var slices = DistributeIntegerDigits(integerDigits, shape.IntegerRunLengths, shape.Grouped);
-        var result = new StringBuilder();
-        var runIndex = 0;
-        var inRun = false;
-        var fractionIndex = 0;
-        var afterPoint = false;
-
-        for (var i = 0; i < body.Length; i++)
-        {
-            var ch = body[i];
-            switch (ch)
+            if (magnitude == 0)
             {
-                case '"':
-                    var close = body.IndexOf('"', i + 1);
-                    if (close < 0)
-                    {
-                        i = body.Length;
-                        break;
-                    }
-
-                    result.Append(body.AsSpan((i + 1)..close));
-                    i = close;
-                    inRun = false;
-                    break;
-
-                case '[':
-                    var end = body.IndexOf(']', i);
-                    if (end < 0)
-                    {
-                        i = body.Length;
-                        break;
-                    }
-
-                    // A locale group carries the currency symbol: [$$-409] emits '$', [$€-2] emits '€'.
-                    var inner = body[(i + 1)..end];
-                    if (inner.StartsWith('$'))
-                    {
-                        var symbol = inner[1..];
-                        var dash = symbol.IndexOf('-');
-                        result.Append(dash >= 0 ? symbol[..dash] : symbol);
-                    }
-
-                    i = end;
-                    inRun = false;
-                    break;
-
-                case '\\' when i + 1 < body.Length:
-                    result.Append(body[++i]);
-                    inRun = false;
-                    break;
-
-                // "_x" reserves the width of x. A single space is the standard approximation: a
-                // proportional renderer cannot reserve a glyph's exact advance, and dropping it
-                // misaligns accounting columns entirely.
-                case '_' when i + 1 < body.Length:
-                    result.Append(' ');
-                    i++;
-                    inRun = false;
-                    break;
-
-                // "*x" repeats x to fill the column width, which is not known at format time: the
-                // mark holds its place for the cell to fill (FormatWithFill).
-                case '*' when i + 1 < body.Length:
-                    result.Append(FillMark);
-                    i++;
-                    inRun = false;
-                    break;
-
-                case '#' or '0' or '?':
-                    if (afterPoint)
-                    {
-                        if (fractionIndex < fractionDigits.Length)
-                        {
-                            result.Append(fractionDigits[fractionIndex++]);
-                        }
-                        else if (ch == '?')
-                        {
-                            result.Append(' ');
-                        }
-                    }
-                    else if (!inRun)
-                    {
-                        // One slice per run, emitted whole at the run's first placeholder; the rest
-                        // of the run's placeholders are its width and produce nothing more.
-                        if (runIndex < slices.Length)
-                        {
-                            result.Append(slices[runIndex++]);
-                        }
-
-                        inRun = true;
-                    }
-
-                    break;
-
-                case '.':
-                    afterPoint = true;
-                    inRun = false;
-                    if (fractionDigits.Length > 0 || shape.MinDecimals > 0)
-                    {
-                        result.Append('.');
-                    }
-
-                    break;
-
-                case ',':
-                    inRun = false;
-                    break;
-
-                case '%':
-                    result.Append('%');
-                    inRun = false;
-                    break;
-
-                default:
-                    result.Append(ch);
-                    inRun = false;
-                    break;
-            }
-        }
-
-        return result.ToString();
-    }
-
-    // A code that writes its own sign or wraps in parentheses must not also get an automatic minus.
-    static bool HasExplicitSign(string body)
-    {
-        var quoted = false;
-        for (var i = 0; i < body.Length; i++)
-        {
-            var ch = body[i];
-            if (ch == '"')
-            {
-                quoted = !quoted;
-                continue;
+                return new(string.Empty, 0);
             }
 
-            // An escaped or width-reserved character is a literal, not a sign: the "_)" that pads an
-            // accounting positive must not be read as the parenthesis of a negative.
-            if (!quoted &&
-                ch is '\\' or '_' &&
-                i + 1 < body.Length)
-            {
-                i++;
-                continue;
-            }
-
-            if (!quoted &&
-                ch is '-' or '(')
-            {
-                return true;
-            }
+            // d.ddddddddddddddE+ddd
+            var text = magnitude.ToString("E14", CultureInfo.InvariantCulture);
+            var exponent = int.Parse(text.AsSpan(17), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            return new((text[..1] + text[2..16]).TrimEnd('0'), exponent + 1);
         }
 
-        return false;
-    }
+        /// <summary>The number times ten to the <paramref name="places"/>.</summary>
+        public Digits Shifted(int places) =>
+            this with
+            {
+                Point = Point + places
+            };
 
-    static string Group(string digits)
-    {
-        if (digits.Length <= 3)
+        /// <summary>
+        /// The digits before the point, none for a number under one, and exactly
+        /// <paramref name="places"/> after it, rounded half away from zero as Excel rounds.
+        /// </summary>
+        public (string Integer, string Decimals) Rounded(int places)
         {
-            return digits;
-        }
-
-        var result = new StringBuilder();
-        for (var i = 0; i < digits.Length; i++)
-        {
-            if (i > 0 &&
-                (digits.Length - i) % 3 == 0)
+            var kept = Point + places;
+            var significant = Significant;
+            var point = Point;
+            if (kept < 0)
             {
-                result.Append(',');
+                significant = string.Empty;
+            }
+            else if (kept < significant.Length)
+            {
+                var up = significant[kept] >= '5';
+                significant = significant[..kept];
+                if (up)
+                {
+                    significant = Increment(significant, out var carried);
+                    if (carried)
+                    {
+                        point++;
+                    }
+                }
             }
 
-            result.Append(digits[i]);
+            if (significant.Length == 0)
+            {
+                return (string.Empty, new('0', places));
+            }
+
+            if (point <= 0)
+            {
+                return (string.Empty, (new string('0', -point) + significant).PadRight(places, '0'));
+            }
+
+            if (point >= significant.Length)
+            {
+                return (significant.PadRight(point, '0'), new('0', places));
+            }
+
+            return (significant[..point], significant[point..].PadRight(places, '0'));
         }
 
-        return result.ToString();
+        // One more in the last place; carried when that makes a place in front, 999 becoming 1000
+        static string Increment(string digits, out bool carried)
+        {
+            var nines = digits.Length - digits.AsSpan().TrimEnd('9').Length;
+            carried = nines == digits.Length;
+            if (carried)
+            {
+                return "1" + new string('0', nines);
+            }
+
+            var last = digits.Length - nines - 1;
+            return digits[..last] + (char) (digits[last] + 1) + new string('0', nines);
+        }
     }
 }
