@@ -54,6 +54,46 @@ public class MergedCellBorderTests
         await Assert.That(segments.Select(_ => _.Y)).IsEquivalentTo(rows.Select(_ => _.Y));
     }
 
+    // The merged region is one cell, so what its head declares for its right side is what every row beside it
+    // meets: a head saying nil takes the table's inside rule off all of them, unless a row's own part of the
+    // merge says otherwise. A continuation under a row that skips its column has no head, and says nothing.
+    [Test]
+    [Arguments(false, false, "- - -")]
+    [Arguments(true, false, "- rule -")]
+    [Arguments(false, true, "- rule rule")]
+    public async Task The_head_speaks_for_every_row_of_the_merge(bool middleDeclares, bool middleSkips, string expected)
+    {
+        var none = Declares(BorderSides.Right, "000000", isVisible: false);
+        var middle = Row(Cell("", VerticalMergeType.Continue, middleDeclares ? Declares(BorderSides.Right, "0000FF") : null), Cell("R2"));
+        if (middleSkips)
+        {
+            middle = new()
+            {
+                GridBefore = 1,
+                Cells = [Cell("R2")]
+            };
+        }
+
+        IReadOnlyList<TableRow> rows =
+        [
+            Row(Cell("head", VerticalMergeType.Restart, none), Cell("R1")),
+            middle,
+            Row(Cell("", VerticalMergeType.Continue), Cell("R3"))
+        ];
+        var properties = new TableProperties
+        {
+            InsideVerticalBorder = new()
+            {
+                IsVisible = true,
+                WidthPoints = 6
+            }
+        };
+
+        var left = rows.Select((row, index) => TableLayout.ResolveCellBorders(row.Cells[^1].Properties, properties, index, 1, rows.Count, 2, row, rows)!.Left);
+
+        await Assert.That(string.Join(' ', left.Select(_ => _.IsVisible ? "rule" : "-"))).IsEqualTo(expected);
+    }
+
     static PlacedCell MergedCell(TableElement table) =>
         Rows(table)[0].Cells.First(_ => _.Content.Count > 0);
 
@@ -94,11 +134,11 @@ public class MergedCellBorderTests
     };
 
     // A w:tcBorders naming one 6pt side, as a template's continuation cell does.
-    static CellBorders Declares(BorderSides side, string color)
+    static CellBorders Declares(BorderSides side, string color, bool isVisible = true)
     {
         var edge = new BorderEdge
         {
-            IsVisible = true,
+            IsVisible = isVisible,
             WidthPoints = 6,
             ColorHex = color
         };
@@ -112,6 +152,11 @@ public class MergedCellBorderTests
             BorderSides.Bottom => new()
             {
                 Bottom = edge,
+                Declared = side
+            },
+            BorderSides.Right => new()
+            {
+                Right = edge,
                 Declared = side
             },
             _ => new()

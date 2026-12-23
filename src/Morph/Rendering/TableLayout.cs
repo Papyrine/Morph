@@ -409,21 +409,65 @@ static class TableLayout
             return facing;
         }
 
-        for (var above = rowIndex - 1; above >= 0; above--)
+        return mergeHeads.GetValue(rows, MergeHeads).GetValueOrDefault((rowIndex, gridColumn), facing);
+    }
+
+    // The cell a vertical merge starts from, by the row and grid column of each cell that continues it. One
+    // pass down the table: FacingCell is asked for every edge of every row, and walking up to the head each
+    // time took a merge of 4,000 rows 2.7 GB. Weakly keyed, as verticalMergeContinueStarts is.
+    static readonly ConditionalWeakTable<IReadOnlyList<TableRow>, Dictionary<(int Row, int Column), TableCellProperties>> mergeHeads = [];
+
+    static Dictionary<(int Row, int Column), TableCellProperties> MergeHeads(IReadOnlyList<TableRow> rows)
+    {
+        var heads = new Dictionary<(int Row, int Column), TableCellProperties>();
+
+        // The head of each grid column in the row before, null where no cell stands: a continuation under
+        // such a gap has no head.
+        var above = new List<TableCellProperties?>();
+        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
-            var candidate = CellCovering(rows[above], gridColumn);
-            if (candidate == null)
+            var row = rows[rowIndex];
+            var column = 0;
+            for (; column < row.GridBefore; column++)
             {
-                return facing;
+                Set(column, null);
             }
 
-            if (candidate.VerticalMerge != VerticalMergeType.Continue)
+            foreach (var cell in row.Cells)
             {
-                return candidate;
+                var properties = cell.Properties;
+                var end = column + Math.Max(1, properties.GridSpan);
+                for (; column < end; column++)
+                {
+                    if (properties.VerticalMerge != VerticalMergeType.Continue)
+                    {
+                        Set(column, properties);
+                    }
+                    else if (column < above.Count &&
+                             above[column] is { } head)
+                    {
+                        heads[(rowIndex, column)] = head;
+                    }
+                }
+            }
+
+            if (column < above.Count)
+            {
+                above.RemoveRange(column, above.Count - column);
             }
         }
 
-        return facing;
+        return heads;
+
+        void Set(int column, TableCellProperties? properties)
+        {
+            while (above.Count <= column)
+            {
+                above.Add(null);
+            }
+
+            above[column] = properties;
+        }
     }
 
     static TableRow? RowAt(IReadOnlyList<TableRow>? rows, int rowIndex)
@@ -1204,7 +1248,8 @@ static class TableLayout
     internal static float CalculateVerticalMergeHeight(TableElement table, int startRowIndex, int gridColIndex, float[] rowHeights)
     {
         var height = rowHeights[startRowIndex];
-        for (var r = startRowIndex + 1; r <= VerticalMergeEndRow(table, startRowIndex, gridColIndex); r++)
+        var endRow = VerticalMergeEndRow(table, startRowIndex, gridColIndex);
+        for (var r = startRowIndex + 1; r <= endRow; r++)
         {
             height += rowHeights[r];
         }

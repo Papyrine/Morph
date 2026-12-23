@@ -401,6 +401,41 @@ public class MergePageBreakTests
         await Assert.That(Beside(not[1])).IsEqualTo("r1@20 r2@40 r3@60 r4@80 r5@100");
     }
 
+    // Every edge of every row looks for the cell its merge starts from. Found by walking up the rows, a merge
+    // of 4,000 rows took 2.7 GB to lay out, eleven times one of 1,000.
+    [Test]
+    public async Task The_work_grows_as_the_merge_does()
+    {
+        Allocated(100);
+        var shorter = Allocated(500);
+        var longer = Allocated(2_000);
+
+        await Assert.That((double) longer / shorter).IsLessThan(6);
+
+        static long Allocated(int rows)
+        {
+            var merged = Merged(rows, 1);
+            var edge = new BorderEdge
+            {
+                IsVisible = true,
+                WidthPoints = 1
+            };
+            var table = new TableElement
+            {
+                Rows = merged.Rows,
+                Properties = new()
+                {
+                    GridColumnWidths = [100, 150],
+                    InsideHorizontalBorder = edge,
+                    InsideVerticalBorder = edge
+                }
+            };
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Layout(0, table);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
     static IReadOnlyList<LaidOutPage> Layout(int filler, TableElement table, int mode = 15) =>
         Layout([.. Filler(filler), table, Paragraph("after")], mode);
 
