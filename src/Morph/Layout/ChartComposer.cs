@@ -145,12 +145,12 @@ sealed partial class ChartComposer(
         return items;
     }
 
-    // A bar or area plot whose series stack, and whether they stack to 100%.
+    // A bar, area or line plot whose series stack, and whether they stack to 100%.
     static bool Stacked(ChartModel plot) =>
         plot is
         {
             Grouping: not ChartGrouping.Clustered,
-            Kind: ChartKind.Bar or ChartKind.Area
+            Kind: ChartKind.Bar or ChartKind.Area or ChartKind.Line
         };
 
     static bool Percent(ChartModel plot) =>
@@ -164,7 +164,7 @@ sealed partial class ChartComposer(
         double maximum = 0;
         foreach (var plot in plots)
         {
-            var (low, high) = DataRange(plot, categoryCount, Stacked(plot), Percent(plot));
+            var (low, high) = DataRange(plot, categoryCount);
             minimum = Math.Min(minimum, low);
             maximum = Math.Max(maximum, high);
         }
@@ -551,13 +551,14 @@ sealed partial class ChartComposer(
 
     void Lines(ChartModel chart, int categoryCount, Func<int, float> along, Func<double, float> valueAt, bool horizontal, List<PlacedItem> items, List<PlacedItem> labels)
     {
+        var levels = Levels(chart, categoryCount);
         for (var index = 0; index < chart.Series.Count; index++)
         {
             var series = chart.Series[index];
             var points = new List<(float X, float Y)?>();
             for (var category = 0; category < categoryCount; category++)
             {
-                if (category >= series.Values.Count || series.Values[category] is not { } value)
+                if (levels[index][category] is not { } value)
                 {
                     points.Add(null);
                     continue;
@@ -1047,7 +1048,7 @@ sealed partial class ChartComposer(
 
         var dataLabels = new List<PlacedItem>();
 
-        var (dataMin, dataMax) = DataRange(chart, categoryCount, false, false);
+        var (dataMin, dataMax) = DataRange(chart, categoryCount);
         var valueAxis = chart.ValueAxis;
         var categoryAxis = chart.CategoryAxis;
         var (minimum, maximum, unit) = Scale(dataMin, dataMax, valueAxis);
@@ -1398,7 +1399,7 @@ sealed partial class ChartComposer(
         if (chart.Kind == ChartKind.Surface)
         {
             var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
-            var (dataMin, dataMax) = DataRange(chart, categoryCount, false, false);
+            var (dataMin, dataMax) = DataRange(chart, categoryCount);
             var (minimum, maximum, unit) = Scale(dataMin, dataMax, chart.ValueAxis, false, chart.View3D != null);
             var format = AxisFormat(chart.ValueAxis, chart.Series[0].FormatCode);
             entries =
@@ -1693,34 +1694,89 @@ sealed partial class ChartComposer(
         return magnitude;
     }
 
-    static (double Minimum, double Maximum) DataRange(ChartModel chart, int categoryCount, bool stacked, bool percent)
+    // The least and greatest value a plot reaches, 0 among them.
+    static (double Minimum, double Maximum) DataRange(ChartModel chart, int categoryCount)
     {
-        if (percent)
+        if (Percent(chart))
         {
             return (0, 1);
         }
 
         double minimum = 0;
         double maximum = 0;
-        for (var category = 0; category < categoryCount; category++)
+        if (Stacked(chart) && chart.Kind == ChartKind.Bar)
         {
-            if (stacked)
+            // Bars pile up apart above the axis and below it
+            for (var category = 0; category < categoryCount; category++)
             {
-                var positive = chart.Series.Sum(_ => Math.Max(0, At(_, category)));
-                var negative = chart.Series.Sum(_ => Math.Min(0, At(_, category)));
-                maximum = Math.Max(maximum, positive);
-                minimum = Math.Min(minimum, negative);
-                continue;
+                maximum = Math.Max(maximum, chart.Series.Sum(_ => Math.Max(0, At(_, category))));
+                minimum = Math.Min(minimum, chart.Series.Sum(_ => Math.Min(0, At(_, category))));
             }
 
-            foreach (var series in chart.Series)
-            {
-                maximum = Math.Max(maximum, At(series, category));
-                minimum = Math.Min(minimum, At(series, category));
-            }
+            return (minimum, maximum);
+        }
+
+        foreach (var level in Levels(chart, categoryCount).SelectMany(_ => _).OfType<double>())
+        {
+            maximum = Math.Max(maximum, level);
+            minimum = Math.Min(minimum, level);
         }
 
         return (minimum, maximum);
+    }
+
+    // Where each series' line stands at each category: at its value or, stacked, at the running total of the
+    // series up to it, a negative value taking from it; stacked to 100%, at that total's share of the sum of
+    // the sizes. Null where there is no point: a stacked series has one everywhere, a blank adding nothing.
+    static List<double?[]> Levels(ChartModel chart, int categoryCount)
+    {
+        if (!Stacked(chart))
+        {
+            return
+            [
+                .. chart.Series.Select(series => Enumerable.Range(0, categoryCount)
+                    .Select(_ => _ < series.Values.Count ? series.Values[_] : null)
+                    .ToArray())
+            ];
+        }
+
+        var levels = new List<double?[]>();
+        var running = new double[categoryCount];
+        var totals = Totals(chart, categoryCount);
+        foreach (var series in chart.Series)
+        {
+            var level = new double?[categoryCount];
+            for (var category = 0; category < categoryCount; category++)
+            {
+                running[category] += At(series, category) / totals[category];
+                level[category] = running[category];
+            }
+
+            levels.Add(level);
+        }
+
+        return levels;
+    }
+
+    // What each category's values are divided by: the sum of their sizes in a plot stacked to 100%, where it
+    // is not nothing, and 1 in any other.
+    static double[] Totals(ChartModel chart, int categoryCount)
+    {
+        var totals = new double[categoryCount];
+        Array.Fill(totals, 1);
+        if (Percent(chart))
+        {
+            for (var category = 0; category < categoryCount; category++)
+            {
+                var total = chart.Series.Sum(_ => Math.Abs(At(_, category)));
+                if (total > 0)
+                {
+                    totals[category] = total;
+                }
+            }
+        }
+
+        return totals;
     }
 
     static double At(ChartSeries series, int category)

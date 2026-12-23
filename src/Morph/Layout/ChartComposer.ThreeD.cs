@@ -61,7 +61,7 @@ sealed partial class ChartComposer
         var rows = view.SeriesInRows ? chart.Series.Count : 1;
         var stacked = Stacked(chart);
         var percent = Percent(chart);
-        var (dataMin, dataMax) = DataRange(chart, categoryCount, stacked, percent);
+        var (dataMin, dataMax) = DataRange(chart, categoryCount);
         var valueAxis = chart.ValueAxis;
         var (minimum, maximum, unit) = Scale(dataMin, dataMax, valueAxis, false, true);
         var ticks = Ticks(minimum, maximum, unit);
@@ -360,18 +360,19 @@ sealed partial class ChartComposer
     // light and is shaded as a box's top, a falling one faces it and keeps the series' colour.
     static void Lines3D(ChartModel chart, Frame frame, int categoryCount, int rows, double rowDepth, double thickness, Func<int, double> across, Func<double, double> up, List<PlacedItem> items, Action<int, int, double, (float X, float Y), (float X, float Y)>? label = null)
     {
+        var levels = Levels(chart, categoryCount);
         for (var index = chart.Series.Count - 1; index >= 0; index--)
         {
             var series = chart.Series[index];
+            var level = levels[index];
             var row = rows > 1 ? index : 0;
             var front = row * rowDepth + (rowDepth - thickness) / 2;
             var back = front + thickness;
             var color = SeriesColor(chart, series, index);
             for (var category = 1; category < categoryCount; category++)
             {
-                if (category >= series.Values.Count ||
-                    series.Values[category - 1] is not { } from ||
-                    series.Values[category] is not { } to)
+                if (level[category - 1] is not { } from ||
+                    level[category] is not { } to)
                 {
                     continue;
                 }
@@ -384,9 +385,10 @@ sealed partial class ChartComposer
 
             for (var category = 0; category < categoryCount && category < series.Values.Count; category++)
             {
-                if (series.Values[category] is { } value)
+                if (series.Values[category] is { } value &&
+                    level[category] is { } at)
                 {
-                    label?.Invoke(index, category, value, frame.At(across(category), up(value), front), frame.At(across(category), up(value), back));
+                    label?.Invoke(index, category, value, frame.At(across(category), up(at), front), frame.At(across(category), up(at), back));
                 }
             }
         }
@@ -494,7 +496,7 @@ sealed partial class ChartComposer
             return;
         }
 
-        var (dataMin, dataMax) = DataRange(chart, categoryCount, false, false);
+        var (dataMin, dataMax) = DataRange(chart, categoryCount);
         var (minimum, maximum, unit) = Scale(dataMin, dataMax, chart.ValueAxis, false);
         var categoryStyle = chart.CategoryAxis?.Text ?? chart.Text;
         var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
