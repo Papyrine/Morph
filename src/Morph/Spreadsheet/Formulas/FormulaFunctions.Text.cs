@@ -237,7 +237,13 @@ static partial class FormulaFunctions
             return format;
         }
 
+        // A logical is the word it is, through the format's section for text: TEXT(TRUE, "0") is TRUE.
         var code = format.Text;
+        if (value.IsBoolean)
+        {
+            return FormulaValue.FromText(NumberFormat.FormatText(FormulaCoercion.ToText(value).Text, code).Text);
+        }
+
         if (value.IsText)
         {
             if (FormulaCoercion.ParseNumber(value.Text, args.DateSystem) is { } parsed)
