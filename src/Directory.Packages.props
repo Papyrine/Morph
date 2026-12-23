@@ -19,7 +19,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     <!-- Morph.Web's start: retries a failed framework download, and shows the build and why it stopped on
          the loading screen. -->
-    <PackageVersion Include="BlazorBoot" Version="1.0.5" />
+    <PackageVersion Include="BlazorBoot" Version="1.1.1" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="StringSyntaxAttributeAnalyzer" Version="1.7.2" />
     <PackageVersion Include="Verify.AngleSharp" Version="5.1.2" />
