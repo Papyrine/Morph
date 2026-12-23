@@ -27,7 +27,8 @@ public class MetafilePlaybackTests
         Box(Paths(data).Single());
 
     // A polygon, a poly-polygon and a text that claim 2 billion points or characters. GDI and GDI+ stop at
-    // such a record and keep what was drawn before it.
+    // such a record and keep what was drawn before it. A rectangle with half its corners they read on past, into
+    // the next record, and play the rest; here it ends the drawing like the others.
     [Test]
     [Arguments(3, new[] {0, 0, 10, 10, 0x7FFFFFFF, 1, 1, 9, 9})]
     [Arguments(3, new[] {0, 0, 10, 10, -1, 1, 1, 9, 9})]

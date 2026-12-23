@@ -10,9 +10,10 @@
 /// the map mode, to device units; then the frame the header gives the picture (EMF <c>rclFrame</c> in
 /// device units, a WMF's placeable bounding box or else its first window) becomes the unit square. A WMF
 /// is played as it is into a box: the frame is its viewport, and each window it sets is stretched over
-/// it. MS Graph's
-/// charts, which a legacy PowerPoint OLE object keeps only as such a preview, are an anisotropic window
-/// onto device units, drawn in polygons, polylines and <c>ExtTextOutW</c>.
+/// it. MS Graph's charts, which a legacy PowerPoint OLE object keeps only as such a preview, are an
+/// anisotropic window onto device units, drawn in polygons, polylines and <c>ExtTextOutW</c>.
+///
+/// A damaged file gives what was drawn before the damage, and never throws.
 /// </summary>
 static class MetafileReader
 {
