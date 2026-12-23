@@ -179,6 +179,18 @@ public class SourceIndexTests
         await Assert.That(Describe(layer)).IsEqualTo("'SHOUT IT'@0+0");
     }
 
+    // A character the run's font lacks is a piece of the line in another font, and one that only says how
+    // another is drawn is not placed at all (GlyphBorrower).
+    [Test]
+    public async Task TextInSeveralFonts_IsFollowed_PastWhatIsNotDrawn()
+    {
+        var paragraph = Paragraph("a\u200Db \u2713\uFE0F c\U0001F44D\U0001F3FDd");
+
+        var layer = Layer(Line(paragraph, 0, Text(72, "ab "), Text(100, "\u2713"), Text(110, " c"), Text(130, "\U0001F44D"), Text(150, "d")));
+
+        await Assert.That(Describe(layer)).IsEqualTo("'a'@0+0 'b '@0+2 '\u2713'@0+4 ' c'@0+6 '\U0001F44D'@0+8 'd'@0+12");
+    }
+
     // A list's marker and a margin line number are set out to the left of the line, and are no part of
     // the paragraph's text.
     [Test]

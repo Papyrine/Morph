@@ -99,6 +99,8 @@ static class FontMetricsReader
 
         var numberOfHMetrics = BinaryPrimitives.ReadUInt16BigEndian(hheaBytes.AsSpan(34, 2));
         var os2 = ReadOs2(stream, tables);
+        var glyphs = ReadCmap(stream, tables);
+        var gsub = ReadGsub(stream, tables);
 
         return new()
         {
@@ -113,6 +115,7 @@ static class FontMetricsReader
             TypoLineGap = os2.TypoLineGap,
             UseTypoMetrics = os2.UseTypoMetrics,
             Weight = os2.Weight,
+            Kind = os2.Kind,
             IsVariable = tables.ContainsKey(fvarTag),
             StrikeoutPosition = os2.StrikeoutPosition,
             StrikeoutSize = os2.StrikeoutSize,
@@ -122,10 +125,53 @@ static class FontMetricsReader
             NaturalWidths = NaturalWidths.For(BinaryPrimitives.ReadUInt32BigEndian(headBytes.AsSpan(8, 4))),
 
             AdvanceWidths = ReadAdvanceWidths(stream, tables, numberOfHMetrics),
-            GlyphForCodepoint = ReadCmap(stream, tables),
+            GlyphForCodepoint = glyphs,
+            HasAscii = Enumerable.Range(0x20, 0x7F - 0x20).All(glyphs.ContainsKey),
             KernPairs = ReadKernPairs(stream, tables),
-            Ligatures = ReadLigatures(stream, tables)
+            Ligatures = ReadLigatures(gsub, "liga"u8),
+            // A font with the skin tones and the joiner is one that draws emoji.
+            Compositions = glyphs.ContainsKey(0x1F3FB) && glyphs.ContainsKey(0x200D) ? ReadLigatures(gsub, "ccmp"u8) : null
         };
+    }
+
+    /// <summary>
+    /// The characters face <paramref name="faceIndex"/> of the font at <paramref name="path"/> has, as the
+    /// first and last of each unbroken stretch in order; empty for a file that cannot be read. Only the
+    /// <c>cmap</c> is read, for a search through every font there is
+    /// (<see cref="FontFileCache.FamiliesWith"/>).
+    /// </summary>
+    public static (int First, int Last)[] ReadCoverage(string path, int faceIndex)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (ReadDirectory(stream, faceIndex) is not { } tables)
+            {
+                return [];
+            }
+
+            var codepoints = ReadCmap(stream, tables).Keys.ToArray();
+            Array.Sort(codepoints);
+            var stretches = new List<(int First, int Last)>();
+            foreach (var codepoint in codepoints)
+            {
+                if (stretches.Count > 0 &&
+                    stretches[^1].Last == codepoint - 1)
+                {
+                    stretches[^1] = (stretches[^1].First, codepoint);
+                }
+                else
+                {
+                    stretches.Add((codepoint, codepoint));
+                }
+            }
+
+            return [.. stretches];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -233,11 +279,7 @@ static class FontMetricsReader
         }
     }
 
-    /// <summary>
-    /// Reads the GSUB <c>liga</c>-feature ligatures (<see cref="GsubLigatureTable"/>). Null when the
-    /// font has none, or its GSUB cannot be read.
-    /// </summary>
-    static GsubLigatureTable? ReadLigatures(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
+    static byte[]? ReadGsub(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
     {
         if (!tables.TryGetValue(gsubTag, out var gsub) || gsub.Length < 10)
         {
@@ -250,9 +292,23 @@ static class FontMetricsReader
             return null;
         }
 
+        return bytes;
+    }
+
+    /// <summary>
+    /// Reads the ligatures of one GSUB feature (<see cref="GsubLigatureTable"/>). Null when the font has
+    /// none, or its GSUB cannot be read.
+    /// </summary>
+    static GsubLigatureTable? ReadLigatures(byte[]? gsub, ReadOnlySpan<byte> feature)
+    {
+        if (gsub == null)
+        {
+            return null;
+        }
+
         try
         {
-            return GsubLigatureTable.Read(bytes);
+            return GsubLigatureTable.Read(gsub, feature);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -304,18 +360,18 @@ static class FontMetricsReader
     /// pitch is <see cref="FontMetrics.LineBoxUnits"/>'s. Zeros when the font declares no <c>OS/2</c>
     /// table or a truncated one, which the model treats as "fall back to hhea".
     /// </summary>
-    static (int WinAscent, int WinDescent, int TypoAscender, int TypoDescender, int TypoLineGap, bool UseTypoMetrics, int StrikeoutPosition, int StrikeoutSize, bool EastAsian, int Weight) ReadOs2(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
+    static (int WinAscent, int WinDescent, int TypoAscender, int TypoDescender, int TypoLineGap, bool UseTypoMetrics, int StrikeoutPosition, int StrikeoutSize, bool EastAsian, int Weight, FontKind Kind) ReadOs2(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
     {
         if (!tables.TryGetValue(os2Tag, out var os2) || os2.Length < 78)
         {
-            return (0, 0, 0, 0, 0, false, 0, 0, false, 0);
+            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, FontKind.Serif);
         }
 
         // ulCodePageRange1 (uint32 at offset 78) arrived with table version 1.
         var bytes = new byte[os2.Length >= 82 ? 82 : 78];
         if (!TryReadExactAt(stream, os2.Offset, bytes))
         {
-            return (0, 0, 0, 0, 0, false, 0, 0, false, 0);
+            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, FontKind.Serif);
         }
 
         var fsSelection = BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(62, 2));
@@ -324,6 +380,7 @@ static class FontMetricsReader
                         bytes.Length >= 82
             ? BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(78, 4))
             : 0u;
+        var eastAsian = (codePages & eastAsianCodePages) != 0;
         return (
             BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(74, 2)),
             BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(76, 2)),
@@ -333,8 +390,28 @@ static class FontMetricsReader
             (fsSelection & 0x80) != 0,
             BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(28, 2)),
             BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(26, 2)),
-            (codePages & eastAsianCodePages) != 0,
-            BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(4, 2)));
+            eastAsian,
+            BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(4, 2)),
+            KindOf(bytes.AsSpan(32, 10), eastAsian));
+    }
+
+    // OS/2.panose, ten bytes from offset 32. Only a Latin text face (family type 2) is anything but serif:
+    // its serif style 11 to 15 is a face without serifs, its proportion 9 one of a single width. MS Gothic
+    // and MS Mincho have that proportion too, and Word goes by their serifs.
+    static FontKind KindOf(ReadOnlySpan<byte> panose, bool eastAsian)
+    {
+        if (panose[0] != 2)
+        {
+            return FontKind.Serif;
+        }
+
+        if (panose[3] == 9 &&
+            !eastAsian)
+        {
+            return FontKind.Fixed;
+        }
+
+        return panose[1] is >= 11 and <= 15 ? FontKind.Sans : FontKind.Serif;
     }
 
     // OS/2.ulCodePageRange1 bits 17 to 21: JIS, simplified Chinese (GB2312), Korean Wansung,

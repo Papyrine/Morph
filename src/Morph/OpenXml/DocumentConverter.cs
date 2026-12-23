@@ -237,7 +237,7 @@ public abstract class DocumentConverter
     // does not hold the pages back.
     internal static IEnumerable<LaidOutPage> Pages(ParsedDocument document, ImageExportOptions options, FontResolver<FontMetrics> fontResolver, Action<int>? onPage = null)
     {
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         return new Fragmenter(measurer, document.Compatibility).Pages(document, onPage, bands: false);
     }
 

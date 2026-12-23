@@ -368,7 +368,7 @@ static class TextExporter
             List<IReadOnlyList<DocumentElement>> labels = [];
             using (var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback))
             {
-                var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), DefaultFontSettings.FontWidthScale, null, LayoutFonts.Covers(fontResolver));
+                var measurer = LayoutFonts.Measurer(fontResolver, DefaultFontSettings.FontWidthScale);
                 var composer = new ChartComposer(measurer, (content, _, _, _, _, _) =>
                 {
                     labels.Add(content);

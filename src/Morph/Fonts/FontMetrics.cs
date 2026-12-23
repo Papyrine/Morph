@@ -50,6 +50,14 @@ sealed record FontMetrics
             if (WinAscent > 0)
             {
                 var winTotal = WinAscent + WinDescent;
+                // The line of an East Asian face holds none of the face's own leading. Yu Gothic asks for
+                // half an em, and a line of it is 1.675 em deep, 1.3 times its cell of 1.287; SimSun's gap
+                // of 0.14 em is not in its 1.3 either (Word 16, 2026-12-23).
+                if (EastAsian)
+                {
+                    return winTotal;
+                }
+
                 return winTotal + Math.Max(0, LineGap - (winTotal - (Ascender - Descender)));
             }
 
@@ -163,6 +171,12 @@ sealed record FontMetrics
     public int Weight { get; init; }
 
     /// <summary>
+    /// What sort of face it is, from <c>OS/2.panose</c>: which fonts a character it lacks is borrowed from
+    /// (<see cref="GlyphLenders"/>).
+    /// </summary>
+    public FontKind Kind { get; init; }
+
+    /// <summary>
     /// The font carries an <c>fvar</c> table: it is a variable font, and the metrics here are those of
     /// its default instance.
     /// </summary>
@@ -254,6 +268,17 @@ sealed record FontMetrics
     /// </summary>
     public IReadOnlyDictionary<int, ushort> GlyphForCodepoint { get; init; } = new Dictionary<int, ushort>();
 
+    /// <summary>Whether the font has every printable ASCII character, so that text of nothing else needs no looking through.</summary>
+    public bool HasAscii { get; init; }
+
+    /// <summary>
+    /// Whether the font has a glyph for <paramref name="codepoint"/>. A symbol font has one for a byte it
+    /// keys in the F000 block (<see cref="SymbolFonts"/>).
+    /// </summary>
+    public bool Has(int codepoint) =>
+        GlyphForCodepoint.ContainsKey(codepoint) ||
+        (codepoint <= 0xFF && GlyphForCodepoint.ContainsKey(0xF000 + codepoint));
+
     /// <summary>
     /// GPOS <c>kern</c>-feature pair kerning, or null for a font without usable pair data. Word
     /// applies these adjustments when kerning is enabled for a run (<c>w:kern</c>; the built-in
@@ -267,6 +292,49 @@ sealed record FontMetrics
     /// ligature by its own advance where a run has standard ligatures (<see cref="RunProperties.Ligatures"/>).
     /// </summary>
     public GsubLigatureTable? Ligatures { get; init; }
+
+    /// <summary>
+    /// The glyphs an emoji font puts several characters together in: a digit in its keycap, a hand in a
+    /// skin tone, a person joined to what they do. Null for any other font.
+    /// </summary>
+    public GsubLigatureTable? Compositions { get; init; }
+
+    /// <summary>
+    /// The glyphs of a text in an emoji font, those it puts together as one
+    /// (<see cref="Compositions"/>). Null for any other font, whose characters are a glyph each.
+    /// </summary>
+    public IReadOnlyList<ushort>? Compose(string text)
+    {
+        if (Compositions is not { } compositions)
+        {
+            return null;
+        }
+
+        return compositions.Substitute([.. text.EnumerateRunes().Select(_ => GlyphId(_.Value))]);
+    }
+
+    /// <summary>
+    /// The glyph <paramref name="text"/> has at <paramref name="index"/>, its advance in design units, and
+    /// how many characters it is for: one (a surrogate pair whole), or in an emoji font the several it puts
+    /// together (<see cref="Compositions"/>).
+    /// </summary>
+    public (ushort Glyph, int Units, int Length) GlyphAt(string text, int index)
+    {
+        if (Compositions != null)
+        {
+            var element = text.Substring(index, StringInfo.GetNextTextElementLength(text.AsSpan(index)));
+            if (Compose(element) is [var composed])
+            {
+                return (composed, GlyphAdvanceUnits(composed), element.Length);
+            }
+        }
+
+        var glyph = GlyphId(char.ConvertToUtf32(text, index));
+        return (
+            glyph,
+            GlyphAdvanceUnits(glyph),
+            char.IsHighSurrogate(text[index]) && index + 1 < text.Length ? 2 : 1);
+    }
 
     /// <summary>The glyph id <paramref name="codepoint"/> maps to — glyph 0 (<c>.notdef</c>) when unmapped.</summary>
     public ushort GlyphId(int codepoint) => GlyphForCodepoint.GetValueOrDefault(codepoint, (ushort) 0);

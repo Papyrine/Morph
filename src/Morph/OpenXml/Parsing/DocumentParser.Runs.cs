@@ -735,6 +735,60 @@ sealed partial class DocumentParser
         return null;
     }
 
+    // The East Asian face of a run: what its own w:rFonts names, else its character style, its paragraph's
+    // style, and the document's defaults.
+    string? EastAsiaFontOf(OpenXmlElement? runProperties, MainDocumentPart mainPart, string? paragraphStyleId) =>
+        EastAsiaFontFamily(DeclaredFonts(runProperties)) ??
+        StyleEastAsiaFont(mainPart, runProperties?.GetFirstChild<RunStyle>()?.Val?.Value) ??
+        StyleEastAsiaFont(mainPart, paragraphStyleId ?? "Normal") ??
+        defaultEastAsiaFontFamily;
+
+    string? StyleEastAsiaFont(MainDocumentPart mainPart, string? styleId)
+    {
+        if (styleId == null)
+        {
+            return null;
+        }
+
+        if (styleEastAsiaFonts.TryGetValue(styleId, out var known))
+        {
+            return known;
+        }
+
+        string? family = null;
+        var style = LookupStyle(mainPart, styleId);
+        // Bounded, so a chain that loops back on itself ends.
+        for (var depth = 0; style != null && family == null && depth < 16; depth++)
+        {
+            family = EastAsiaFontFamily(DeclaredFonts(style.StyleRunProperties));
+            style = style.BasedOn?.Val?.Value is { } basedOn ? LookupStyle(mainPart, basedOn) : null;
+        }
+
+        styleEastAsiaFonts[styleId] = family;
+        return family;
+    }
+
+    /// <summary>
+    /// The properties of a run whose text is <paramref name="text"/>, with its East Asian font where the
+    /// text has characters Word sets in it whatever the run's font has
+    /// (<see cref="GlyphLenders.IsEastAsian"/>, <see cref="RunProperties.EastAsiaFontFamily"/>). Any other
+    /// run is left without, so that it stays one stretch with those formatted like it.
+    /// </summary>
+    RunProperties ApplyEastAsiaFont(RunProperties properties, OoxmlRun run, string text, MainDocumentPart mainPart, string? paragraphStyleId)
+    {
+        properties = ApplyEastAsiaHint(properties, run, text, mainPart, paragraphStyleId);
+        if (!text.EnumerateRunes().Any(_ => GlyphLenders.IsEastAsian(_.Value)))
+        {
+            return properties;
+        }
+
+        return shared.Share(
+            properties with
+            {
+                EastAsiaFontFamily = EastAsiaFontOf(run.RunProperties, mainPart, paragraphStyleId) ?? unnamedEastAsiaFontFamily
+            });
+    }
+
     /// <summary>
     /// <c>w:rFonts/@w:hint="eastAsia"</c> (ECMA-376 §17.3.2.26): characters whose script is
     /// ambiguous — the general punctuation, symbol, arrow, box-drawing, geometric-shape and dingbat
@@ -748,9 +802,9 @@ sealed partial class DocumentParser
     /// the 134 rows that name MS Gothic outright; and on wedding/04, whose checkbox cells carry the
     /// bare hint and take the docDefaults <c>eastAsia="MS Mincho"</c>.
     /// </summary>
-    RunProperties ApplyEastAsiaHint(RunProperties properties, RunFonts? fonts, string text)
+    RunProperties ApplyEastAsiaHint(RunProperties properties, OoxmlRun run, string text, MainDocumentPart mainPart, string? paragraphStyleId)
     {
-        if (fonts?.Hint?.Value != FontTypeHintValues.EastAsia || text.Length == 0)
+        if (DeclaredFonts(run.RunProperties)?.Hint?.Value != FontTypeHintValues.EastAsia || text.Length == 0)
         {
             return properties;
         }
@@ -776,7 +830,7 @@ sealed partial class DocumentParser
             return properties;
         }
 
-        var family = EastAsiaFontFamily(fonts) ?? defaultEastAsiaFontFamily;
+        var family = EastAsiaFontOf(run.RunProperties, mainPart, paragraphStyleId);
         if (family == null || string.Equals(family, properties.FontFamily, StringComparison.OrdinalIgnoreCase))
         {
             return properties;
@@ -868,7 +922,7 @@ sealed partial class DocumentParser
                 new()
                 {
                     Text = text,
-                    Properties = ApplyEastAsiaHint(GetProperties(), DeclaredFonts(run.RunProperties), text),
+                    Properties = ApplyEastAsiaFont(GetProperties(), run, text, mainPart, paragraphStyleId),
                     HyperlinkUrl = hyperlinkUrl,
                     Source = SourceAt(textStart)
                 });

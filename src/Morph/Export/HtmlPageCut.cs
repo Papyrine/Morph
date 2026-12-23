@@ -116,7 +116,7 @@ static class HtmlPageCut
         options.Cancellation.ThrowIfCancellationRequested();
         DefaultFontSettings.MarkRenderOccurred();
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), DefaultFontSettings.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, DefaultFontSettings.FontWidthScale, document.Compatibility);
         var laidOut = new Fragmenter(measurer, document.Compatibility).Layout(
             document.Elements,
             document.PageSettings,

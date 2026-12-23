@@ -1251,7 +1251,7 @@ static class HtmlExporter
             if (laidOutTops == null)
             {
                 laidOutTops = new(ReferenceEqualityComparer.Instance);
-                var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(LineFonts), DefaultFontSettings.FontWidthScale, source.Compatibility, LayoutFonts.Covers(LineFonts));
+                var measurer = LayoutFonts.Measurer(LineFonts, DefaultFontSettings.FontWidthScale, source.Compatibility);
                 var laidOut = new Fragmenter(measurer, source.Compatibility).Layout(
                     source.Elements,
                     source.PageSettings,
@@ -6320,7 +6320,7 @@ static class HtmlExporter
         void AppendChart(ChartModel chart, double width, double height, double scale)
         {
             List<(IReadOnlyList<DocumentElement> Content, float X, float Y, float Width, float Height, CellVerticalAlignment Alignment)> labels = [];
-            var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(LineFonts), DefaultFontSettings.FontWidthScale, null, LayoutFonts.Covers(LineFonts));
+            var measurer = LayoutFonts.Measurer(LineFonts, DefaultFontSettings.FontWidthScale);
             var composer = new ChartComposer(measurer, (content, x, y, boxWidth, boxHeight, alignment) =>
             {
                 labels.Add((content, x, y, boxWidth, boxHeight, alignment));

@@ -125,7 +125,7 @@ public class EditBenchmarks
     }
 
     CanonicalParagraphMeasurer Measurer(FontResolver<FontMetrics> resolver, ParsedDocument document) =>
-        new(LayoutFonts.ToDelegate(resolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(resolver));
+        LayoutFonts.Measurer(resolver, options.FontWidthScale, document.Compatibility);
 
     // The layout as ImageSharpDocumentConverter.LayoutSteps runs it, less what it does to the pages
     // afterwards (comments in the margin, a crop), which no document here has.

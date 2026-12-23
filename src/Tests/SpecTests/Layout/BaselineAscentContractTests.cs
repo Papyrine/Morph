@@ -55,7 +55,7 @@ public class BaselineAscentContractTests
                 {
                     descent = metrics.WinDescent;
                     var winTotal = metrics.WinAscent + metrics.WinDescent;
-                    faceBox = winTotal + Math.Max(0, metrics.LineGap - (winTotal - (metrics.Ascender - metrics.Descender)));
+                    faceBox = metrics.EastAsian ? winTotal : winTotal + Math.Max(0, metrics.LineGap - (winTotal - (metrics.Ascender - metrics.Descender)));
                 }
             }
 

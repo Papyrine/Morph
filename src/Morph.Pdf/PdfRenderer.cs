@@ -39,7 +39,7 @@ static class PdfRenderer
         cancel.ThrowIfCancellationRequested();
         var options = optionsOrNull ?? new PdfExportOptions();
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         var range = options.Pages;
         var painting = ProgressReports.Paint(options.OnProgress, null);
         Func<LaidOutPage, LaidOutPage>? markup = null;

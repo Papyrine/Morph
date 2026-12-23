@@ -24,6 +24,19 @@ public class OpenTypeReaderTests
         await Assert.That(names).Contains("Segoe UI Semilight", StringComparer.OrdinalIgnoreCase);
     }
 
+    // A document written in Chinese, Japanese or Korean names a font as Windows shows it there.
+    [Test]
+    [Arguments("msgothic.ttc", "ＭＳ ゴシック", "MS Gothic")]
+    [Arguments("msyh.ttc", "微软雅黑", "Microsoft YaHei")]
+    [Arguments("Batang_400.ttf", "바탕", "Batang")]
+    public async Task EastAsianFont_IsFoundByItsNameInItsOwnLanguage(string file, string localName, string name)
+    {
+        var (_, names) = OpenTypeReader.ReadFaces(Path.Combine(ProjectFonts.Directory, file)).First();
+
+        await Assert.That(names).Contains(localName);
+        await Assert.That(names).Contains(name);
+    }
+
     [Test]
     public async Task SegoeRegular_BaseFamilyAndRegularWeight()
     {

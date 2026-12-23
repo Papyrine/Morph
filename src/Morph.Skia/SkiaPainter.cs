@@ -1,4 +1,5 @@
-﻿using Morph;
+﻿using System.Runtime.InteropServices;
+using Morph;
 
 /// <summary>
 /// Paints a backend-independent <see cref="LaidOutDocument"/> to PNG bitmaps — the raster analogue of
@@ -198,8 +199,9 @@ static class SkiaPainter
             canvas.DrawLine(barX, P(context, barTop), barX, P(context, barBottom), context.GetReusableRulePaint(SKColors.Black, P(context, 0.75)));
         }
 
-        foreach (var run in line.Runs)
+        for (var runIndex = 0; runIndex < line.Runs.Count; runIndex++)
         {
+            var run = line.Runs[runIndex];
             if (run.Leader != TabLeader.None)
             {
                 DrawLeader(context, canvas, run, line.Baseline);
@@ -243,9 +245,10 @@ static class SkiaPainter
             // w:bdr — a box around this run alone, over the glyphs like Word's, its rules the drawn
             // stack plus the floored w:space outside the font's line box (BorderStroke.RunBorderBox).
             if (properties.Border is { } runBorder &&
-                BorderStroke.Draws(runBorder))
+                BorderStroke.Draws(runBorder) &&
+                BorderStroke.RunBorderSpan(line.Runs, runIndex) is var (spanX, spanWidth))
             {
-                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, run.X, run.Width, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
+                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, spanX, spanWidth, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
                 PaintEdges(context, canvas, boxX, boxY, boxWidth, boxHeight, CellBorders.Uniform(runBorder));
             }
         }
@@ -300,6 +303,11 @@ static class SkiaPainter
     // The drawn width in points of a prefix of a run's text, as DrawTracked advances it (kerning aside).
     static float MeasurePrefix(SkiaRenderContext context, RunProperties properties, string prefix)
     {
+        if (ComposingMetrics(context, prefix, properties) is { } composing)
+        {
+            return (float) CanonicalTextMeasurer.MeasureWidthRawPoints(composing, prefix, VerticalRunPosition.RenderSizePoints(properties) * context.FontWidthScale);
+        }
+
         var font = context.CreateFont(properties);
         return (float) (font.MeasureText(prefix) / context.Scale + properties.CharacterSpacingPoints * prefix.Length);
     }
@@ -364,8 +372,60 @@ static class SkiaPainter
         }
     }
 
+    // The metrics of an emoji font, for text it may hold a glyph of several characters for (a flag, a skin
+    // tone, a joined profession: FontMetrics.Compositions); null for all other text.
+    static FontMetrics? ComposingMetrics(SkiaRenderContext context, string text, RunProperties properties)
+    {
+        const char keycap = '\u20E3';
+        if (!text.Any(_ => char.IsSurrogate(_) || _ == keycap) ||
+            context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic) is not {Compositions: not null} metrics)
+        {
+            return null;
+        }
+
+        return metrics;
+    }
+
+    // Draws text in an emoji font glyph by glyph, each where the layout put it or at the font's own
+    // advances: Skia's DrawText draws every character of a joined emoji on its own.
+    static void DrawComposed(SkiaRenderContext context, SKCanvas canvas, string text, RunProperties properties, double penX, float y, SKFont font, SKPaint paint, IReadOnlyList<float>? positions, FontMetrics metrics)
+    {
+        var pointsPerUnit = VerticalRunPosition.RenderSizePoints(properties) * context.FontWidthScale / metrics.UnitsPerEm;
+        var advanced = 0d;
+        var index = 0;
+        var clusterEnd = 0;
+        while (index < text.Length)
+        {
+            // The layout places what the reader sees as one character, which can be several glyphs (the two
+            // letters of a flag): each after the first stands at the advance of those before it.
+            if (positions != null &&
+                index >= clusterEnd)
+            {
+                clusterEnd = PlacedRun.ClusterEnd(positions, text, index);
+                advanced = positions[index];
+            }
+
+            var (glyph, units, length) = metrics.GlyphAt(text, index);
+            var x = P(context, penX + advanced);
+            using var blob = SKTextBlob.Create(MemoryMarshal.AsBytes([glyph]), SKTextEncoding.GlyphId, font);
+            if (blob != null)
+            {
+                canvas.DrawText(blob, x, y, paint);
+            }
+
+            advanced += units * pointsPerUnit + properties.CharacterSpacingPoints;
+            index += length;
+        }
+    }
+
     static void DrawSpaced(SkiaRenderContext context, SKCanvas canvas, string text, RunProperties properties, double penX, float y, SKFont font, SKPaint paint, double[]? kernShifts, IReadOnlyList<float>? positions)
     {
+        if (ComposingMetrics(context, text, properties) is { } composing)
+        {
+            DrawComposed(context, canvas, text, properties, penX, y, font, paint, positions, composing);
+            return;
+        }
+
         // At Word's pen: each cluster where the layout put it.
         if (positions != null)
         {

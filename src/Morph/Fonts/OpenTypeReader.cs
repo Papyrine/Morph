@@ -278,7 +278,7 @@ static class OpenTypeReader
             Width = width,
             Italic = italic,
         };
-        names = BuildIndexNames(nameRecords);
+        names = BuildIndexNames(nameRecords, EastAsianNames(nameBytes));
         return true;
     }
 
@@ -461,7 +461,7 @@ static class OpenTypeReader
             Width = width,
             Italic = italic,
         };
-        names = BuildIndexNames(nameRecords);
+        names = BuildIndexNames(nameRecords, EastAsianNames(nameBytes));
         return true;
     }
 
@@ -564,6 +564,56 @@ static class OpenTypeReader
     }
 
     /// <summary>
+    /// The names a font has in Chinese, Japanese or Korean: MS Mincho is also ＭＳ 明朝, and SimSun 宋体.
+    /// Word on a system of that language writes its documents with them, and its themes list their fonts
+    /// for those scripts by them, so a request can come under either.
+    /// </summary>
+    static List<string> EastAsianNames(byte[] tableBytes)
+    {
+        var result = new List<string>();
+        if (tableBytes.Length < 6)
+        {
+            return result;
+        }
+
+        var count = BinaryPrimitives.ReadUInt16BigEndian(tableBytes.AsSpan(2, 2));
+        var storageOffset = BinaryPrimitives.ReadUInt16BigEndian(tableBytes.AsSpan(4, 2));
+        const int recordsStart = 6;
+        if (recordsStart + count * 12 > tableBytes.Length)
+        {
+            return result;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var record = tableBytes.AsSpan(recordsStart + i * 12, 12);
+            var platformId = BinaryPrimitives.ReadUInt16BigEndian(record);
+            var encodingId = BinaryPrimitives.ReadUInt16BigEndian(record[2..]);
+            var languageId = BinaryPrimitives.ReadUInt16BigEndian(record[4..]);
+            var nameId = BinaryPrimitives.ReadUInt16BigEndian(record[6..]);
+            var start = storageOffset + BinaryPrimitives.ReadUInt16BigEndian(record[10..]);
+            var length = BinaryPrimitives.ReadUInt16BigEndian(record[8..]);
+
+            // The primary language of a Windows LCID: Chinese, Japanese and Korean.
+            if (platformId != 3 ||
+                encodingId is not (1 or 10) ||
+                (languageId & 0x3FF) is not (0x04 or 0x11 or 0x12) ||
+                nameId is not (nameIdFamily or nameIdFullName or nameIdTypographicFamily) ||
+                start + length > tableBytes.Length)
+            {
+                continue;
+            }
+
+            if (DecodeString(tableBytes.AsSpan(start, length), platformId, encodingId) is { } name)
+            {
+                result.Add(name);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Returns the preference rank for a (platform, encoding, language) triple. Lower is
     /// better. <see cref="int.MaxValue"/> means we don't read this record at all.
     /// </summary>
@@ -637,7 +687,7 @@ static class OpenTypeReader
     /// <summary>
     /// Builds the list of distinct, non-empty names this face should be indexed under.
     /// </summary>
-    static List<string> BuildIndexNames(Dictionary<int, string> nameRecords)
+    static List<string> BuildIndexNames(Dictionary<int, string> nameRecords, List<string> eastAsianNames)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ordered = new List<string>();
@@ -680,6 +730,11 @@ static class OpenTypeReader
             !IsTrivialSubfamily(subfamily))
         {
             Add($"{family} {subfamily}");
+        }
+
+        foreach (var name in eastAsianNames)
+        {
+            Add(name);
         }
 
         return ordered;

@@ -162,6 +162,16 @@ sealed class CanonicalTextMeasurer
     static long AdvanceUnits(FontMetrics metrics, string text)
     {
         long units = 0;
+        if (metrics.Compose(text) is { } composed)
+        {
+            foreach (var glyph in composed)
+            {
+                units += metrics.GlyphAdvanceUnits(glyph);
+            }
+
+            return units;
+        }
+
         foreach (var rune in text.EnumerateRunes())
         {
             units += metrics.AdvanceUnits(rune.Value);

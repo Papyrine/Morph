@@ -97,7 +97,7 @@ public class HtmlExportCostBenchmarks
     {
         var parsed = document.Document;
         using var fonts = LayoutFonts.CreateResolver(fontDirectory, null);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fonts), DefaultFontSettings.FontWidthScale, parsed.Compatibility, LayoutFonts.Covers(fonts));
+        var measurer = LayoutFonts.Measurer(fonts, DefaultFontSettings.FontWidthScale, parsed.Compatibility);
         return new Fragmenter(measurer, parsed.Compatibility)
             .Layout(parsed.Elements, parsed.PageSettings, parsed.Header, parsed.Footer, parsed.FirstPageHeader, parsed.FirstPageFooter, parsed.EvenPageHeader, parsed.EvenPageFooter, bookmarks: parsed.Bookmarks)
             .Pages.Count;

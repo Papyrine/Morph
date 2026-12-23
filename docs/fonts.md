@@ -30,6 +30,8 @@ The implementation is in:
 - `src/Morph/Fonts/FontFace.cs` — per-face metadata record.
 - `src/Morph/Fonts/FontFileCache.cs` — name-indexed view of a font directory.
 - `src/Morph/Fonts/FontHelpers.cs` — weight inference, scoring, fallback dictionary.
+- `src/Morph/Fonts/GlyphBorrower.cs` — a font for each character the run's own font lacks.
+- `src/Morph/Fonts/GlyphLenders.cs` — the fonts Word borrows from, by Unicode block.
 
 ## Search path
 
@@ -106,6 +108,32 @@ flowchart TD
 ```
 
 The first fallback name that resolves settles it, so an alias that loads keeps `FontFallback` out of it, but an alias whose family is absent moves on to `FontFallback` rather than leaving the request unresolved — `Avenir Next LT Pro` maps to `Century Gothic`, which a directory of only the Aptos faces does not hold, and until 2026-10 that threw, so `business-plans/13` could not be drawn in the Blazor app at all (`FontFallbackOrderTests`). So `FontFallback = _ => "Aptos"` never throws: the last place a fallback name is looked for is the Aptos faces embedded in `Morph.dll`, which every host has.
+
+## Characters a font lacks
+
+A font holds a fraction of Unicode: Calibri has no ✓, no 中 and no 😀. Word draws such a character in another font, and so does Morph. The layout chooses the font, so the text is measured in the font it is drawn in, and every rendered output agrees on it: PNG from both backends, PDF, and the pages the Blazor components show. HTML and Markdown exports are not laid out, and leave the choice to whatever shows them.
+
+`GlyphLenders` holds the fonts Word 16 borrows from, in its order, by Unicode block. They were read off its PDFs: 10,247 labelled characters beside Calibri, Arial and Times New Roman, and fewer beside fifteen more fonts. The first font of the list that is available and has the character draws it. In short:
+
+| Characters | Beside a sans-serif font | Beside a serif font |
+|---|---|---|
+| Greek, Cyrillic, rarer Latin | Calibri | Cambria |
+| Hebrew, Arabic, phonetic letters, punctuation | Arial | Times New Roman |
+| Mathematics, arrows, circled digits | Cambria Math | Cambria Math |
+| Symbols, dingbats, braille | Segoe UI Symbol | Segoe UI Symbol |
+| Emoji | Segoe UI Emoji | Segoe UI Emoji |
+| Kana, ideographs | MS Mincho | MS Mincho |
+| Hangul | Malgun Gothic | Batang |
+| Other scripts | Windows' font for each (Nirmala UI, Leelawadee UI, Ebrima …) | the same |
+
+- **Sans, serif or fixed pitch** is read from the run's font, by its PANOSE classification (`FontKind`). A fixed-pitch font borrows letters from Courier New.
+- **After Word's fonts** come what macOS and the Linux distributions ship for the same characters, then the embedded `Morph Bullets` and Aptos, then any font there is that has the character, in order of name. Word prints a box for some of those last. **A character that no font here has stays in the run's font**, which prints its box, or which a browser draws in a font of its own.
+- **East Asian text goes by the font named for it** (`w:rFonts/@w:eastAsia`, in the run, its styles, the document's defaults or the theme's font for the document's East Asian language), whatever the run's own font has. The list is for what that font lacks, or for a document that names none. A font may be named as Windows shows it in its own language (`ＭＳ 明朝`, `微软雅黑`).
+- **An emoji is a picture** when it is one by default (😀) or a U+FE0F follows it (☎️), and an outline in Segoe UI Symbol after U+FE0E. A keycap, a skin tone and a joined profession are one glyph. The members of a family or a couple stand side by side, where Word draws one picture.
+- **Bold** text borrows the bold face of the same family. Cambria Math and the embedded `Morph Bullets` have none, and their one face is emboldened.
+- **The line** is as deep as the borrowed font asks, except for Cambria Math, whose own box is five times its em: a line that borrows from it is set as if it held Cambria.
+
+With `FontDirectory` set, only that directory's fonts and the embedded ones lend. A directory without an emoji font prints boxes for emoji in PNG and PDF, and so does a PDF made in the browser, which has the embedded fonts alone: add `seguiemj.ttf`, `NotoColorEmoji.ttf` or whatever the documents need. The pages the Blazor components draw are the browser's own text, and take the reader's fonts.
 
 ## Symbol fonts
 

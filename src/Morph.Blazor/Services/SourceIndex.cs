@@ -310,7 +310,30 @@ sealed class SourceIndex
 
                 // What a wrap or a justified line dropped, and a soft hyphen, which the measurer never
                 // lays out (CanonicalParagraphMeasurer.Flatten)
-                if (candidate is not (' ' or '\n' or '\u00AD'))
+                if (candidate is ' ' or '\n' or '\u00AD')
+                {
+                    character++;
+                    continue;
+                }
+
+                // A character that only said how to draw another: laid out where the font has a use for it,
+                // and dropped where it has not (GlyphBorrower).
+                if (char.IsHighSurrogate(candidate) &&
+                    character + 1 < text.Length &&
+                    char.IsLowSurrogate(text[character + 1]))
+                {
+                    var codepoint = char.ConvertToUtf32(candidate, text[character + 1]);
+                    if (!GlyphBorrower.IsIgnorable(codepoint) &&
+                        !EmojiCharacters.IsSkinTone(codepoint))
+                    {
+                        return false;
+                    }
+
+                    character += 2;
+                    continue;
+                }
+
+                if (!GlyphBorrower.IsIgnorable(candidate))
                 {
                     return false;
                 }

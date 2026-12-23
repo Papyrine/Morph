@@ -4,6 +4,22 @@
 sealed record RunProperties
 {
     public string FontFamily { get; init; } = DefaultFontSettings.DefaultFont;
+
+    /// <summary>
+    /// The font the run's Chinese, Japanese and Korean characters are set in
+    /// (<c>w:rFonts/@w:eastAsia</c>), whatever <see cref="FontFamily"/> has
+    /// (<see cref="GlyphBorrower"/>). Only a run holding any has it: empty in a Word document that names no
+    /// font for them, null in a format that has no such setting.
+    /// </summary>
+    public string? EastAsiaFontFamily { get; init; }
+
+    /// <summary>
+    /// Set by the layout engine, never by a parser: this is a piece of a run whose own font lacks its
+    /// characters, and <see cref="FontFamily"/> the font it borrows them from (<see cref="GlyphBorrower"/>).
+    /// What is held here is the run's properties as they were. Null for everything in its own font.
+    /// </summary>
+    public RunProperties? Borrower { get; init; }
+
     public double FontSizePoints { get; init; } = 11;
     public bool Bold { get; init; }
     public bool Italic { get; init; }

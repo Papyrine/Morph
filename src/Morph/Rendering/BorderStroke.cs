@@ -940,6 +940,40 @@ static class BorderStroke
         return (runX - inset, lineY + linePad - inset, runWidth + 2 * inset, lineHeight - LineGrowth(linePad) + 2 * inset);
     }
 
+    /// <summary>
+    /// The stretch of a line a run's border goes around, asked at each placed run in turn. A run with
+    /// characters its font lacks is placed as a piece for each font it is in (<see cref="GlyphBorrower"/>),
+    /// and Word draws one box around it: the last piece answers for them all, and those before it with null.
+    /// </summary>
+    internal static (float X, float Width)? RunBorderSpan(IReadOnlyList<PlacedRun> runs, int index)
+    {
+        var run = runs[index];
+        if (index + 1 < runs.Count &&
+            GoesOn(run, runs[index + 1]))
+        {
+            return null;
+        }
+
+        var start = index;
+        while (start > 0 &&
+               GoesOn(runs[start - 1], runs[start]))
+        {
+            start--;
+        }
+
+        if (start == index)
+        {
+            return (run.X, run.Width);
+        }
+
+        return (runs[start].X, run.X + run.Width - runs[start].X);
+
+        static bool GoesOn(PlacedRun run, PlacedRun next) =>
+            (run.Properties.Borrower != null || next.Properties.Borrower != null) &&
+            Math.Abs(run.X + run.Width - next.X) < 0.01 &&
+            (run.Properties.Borrower ?? run.Properties) == (next.Properties.Borrower ?? next.Properties);
+    }
+
     /// <summary>Whether this edge draws anything at all.</summary>
     internal static bool Draws(BorderEdge edge) =>
         edge.IsVisible &&

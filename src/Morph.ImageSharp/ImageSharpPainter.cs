@@ -208,8 +208,9 @@ static class ImageSharpPainter
     static void PaintLineContent(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedLine line)
     {
         var ascent = line.Baseline - line.Y;
-        foreach (var run in line.Runs)
+        for (var runIndex = 0; runIndex < line.Runs.Count; runIndex++)
         {
+            var run = line.Runs[runIndex];
             if (run.Leader != TabLeader.None)
             {
                 DrawLeader(context, canvas, run, line.Baseline);
@@ -242,9 +243,10 @@ static class ImageSharpPainter
 
             // w:bdr — see SkiaPainter.PaintLine.
             if (properties.Border is { } runBorder &&
-                BorderStroke.Draws(runBorder))
+                BorderStroke.Draws(runBorder) &&
+                BorderStroke.RunBorderSpan(line.Runs, runIndex) is var (spanX, spanWidth))
             {
-                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, run.X, run.Width, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
+                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, spanX, spanWidth, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
                 PaintEdges(context, canvas, boxX, boxY, boxWidth, boxHeight, CellBorders.Uniform(runBorder));
             }
         }

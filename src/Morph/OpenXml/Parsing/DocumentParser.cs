@@ -218,9 +218,17 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // Table style borders cached during parsing (styleId -> borders + conditional formatting)
     Dictionary<string, TableStyleBorderInfo>? tableStyleBorders;
 
-    // docDefaults w:rFonts/@w:eastAsia (or its theme slot): the East Asian face a run with
-    // w:hint="eastAsia" draws its ambiguous characters in when its own w:rFonts names none.
+    // docDefaults w:rFonts/@w:eastAsia (or its theme slot): the East Asian face of a run that neither
+    // names one nor has a style that does (EastAsiaFontOf).
     string? defaultEastAsiaFontFamily;
+
+    // What stands in where nothing names one (ApplyEastAsiaFont). Word goes through its lenders as for no
+    // font at all, unless the defaults name other fonts and not this: then it is Times New Roman
+    // (2026-12-22).
+    string unnamedEastAsiaFontFamily = "";
+
+    // The East Asian face each style names, or one it is based on does: kept as they are asked for.
+    readonly Dictionary<string, string?> styleEastAsiaFonts = new(StringComparer.Ordinal);
 
     // w:compatSetting compatibilityMode, read before the body is parsed because table placement
     // depends on it (see ResolveTableIndent). 12 is what Word assumes for a document that declares
@@ -474,7 +482,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         // Extract and store theme colors early (needed for background color and other theme-resolved values)
         currentThemeColors = ThemeParser.ExtractThemeColors(mainPart.ThemePart);
 
-        currentThemeFonts = ThemeParser.ExtractThemeFonts(mainPart.ThemePart);
+        currentThemeFonts = ThemeParser.ExtractThemeFonts(
+            mainPart.ThemePart,
+            mainPart.DocumentSettingsPart?.Settings?.GetFirstChild<ThemeFontLanguages>()?.EastAsia?.Value);
 
         // Resolve the document's default font from docDefaults (w:rPrDefault/w:rFonts). Every run
         // that doesn't carry an explicit font inherits this. Falls back to the theme's minor font

@@ -223,5 +223,26 @@ public class FontFileCacheTests
         await Assert.That(cache.TryGet("Segoe UI Semilight", out var semi)).IsTrue();
         await Assert.That(semi!.Single().Weight).IsEqualTo(350);
     }
+
+    // The last place a character is looked for that the fonts Word borrows from do not have: every family,
+    // once each and by name, so that the same fonts give the same answer on any machine.
+    [Test]
+    public async Task FamiliesWith_IsEveryFamilyThatHasTheCharacter()
+    {
+        var cache = new FontFileCache(
+            FontCacheLoader.EnumerateFontFilesInDirectory(ProjectFonts.Directory, recursive: true),
+            OpenTypeReader.ReadFaces);
+
+        var hangul = cache.FamiliesWith('가').ToList();
+        await Assert.That(hangul).Contains("Batang");
+        await Assert.That(hangul).Contains("Microsoft GothicNeo");
+        await Assert.That(hangul).DoesNotContain("Arial");
+
+        var letters = cache.FamiliesWith('A').ToList();
+        await Assert.That(letters).Contains("Arial");
+        await Assert.That(letters).IsEquivalentTo(letters.Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList());
+
+        await Assert.That(cache.FamiliesWith(0x1F600)).IsEmpty();
+    }
 }
 #endif

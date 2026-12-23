@@ -13,7 +13,14 @@ static class ThemeParser
     /// <summary>
     /// Extracts theme fonts. Null when the part is absent or declares no font scheme.
     /// </summary>
-    public static ThemeFonts? ExtractThemeFonts(ThemePart? themePart)
+    /// <param name="themePart">The theme.</param>
+    /// <param name="eastAsiaLanguage">
+    /// The language East Asian text takes its theme font for (<c>w:themeFontLang/@w:eastAsia</c>). Word
+    /// picks the font by it from the theme's list of scripts (<c>a:font/@script</c>) and leaves the one the
+    /// theme gives for all of them (<c>a:ea</c>) alone: probed 2026-12-22, a theme with a typeface there
+    /// still set a Japanese document in its <c>Jpan</c> font.
+    /// </param>
+    public static ThemeFonts? ExtractThemeFonts(ThemePart? themePart, string? eastAsiaLanguage = null)
     {
         if (themePart?.Theme?.ThemeElements?.FontScheme == null)
         {
@@ -38,10 +45,51 @@ static class ThemeParser
             minorFont = minorFontElement.Typeface.Value!.Trim();
         }
 
+        var script = EastAsianScript(eastAsiaLanguage);
         return new()
         {
             MajorFont = majorFont,
-            MinorFont = minorFont
+            MinorFont = minorFont,
+            MajorEastAsiaFont = ScriptFont(fontScheme.MajorFont, script),
+            MinorEastAsiaFont = ScriptFont(fontScheme.MinorFont, script)
+        };
+    }
+
+    static string? ScriptFont(OpenXmlCompositeElement? fonts, string? script)
+    {
+        if (script == null ||
+            fonts == null)
+        {
+            return null;
+        }
+
+        foreach (var font in fonts.Elements<A.SupplementalFont>())
+        {
+            if (font.Script?.Value == script &&
+                font.Typeface?.Value is {Length: > 0} typeface)
+            {
+                return typeface.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    // The script a theme lists its font under for a language.
+    static string? EastAsianScript(string? language)
+    {
+        if (language == null)
+        {
+            return null;
+        }
+
+        var parts = language.Split('-');
+        return parts[0].ToLowerInvariant() switch
+        {
+            "ja" => "Jpan",
+            "ko" => "Hang",
+            "zh" => Array.Exists(parts, _ => _.ToUpperInvariant() is "TW" or "HK" or "MO" or "HANT") ? "Hant" : "Hans",
+            _ => null
         };
     }
 

@@ -21,7 +21,7 @@ public sealed class SkiaDocumentConverter : DocumentConverter
         }
 
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         return StreamedPages.Paint(
             document,
             options,
@@ -36,7 +36,7 @@ public sealed class SkiaDocumentConverter : DocumentConverter
     internal static int RenderLaidOut(ParsedDocument document, ImageExportOptions options, Action<Action<Stream>> pageCallback)
     {
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         var laidOut = new Fragmenter(measurer, document.Compatibility).Layout(
                 document.Elements,
                 document.PageSettings,

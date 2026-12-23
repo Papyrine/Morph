@@ -1,5 +1,6 @@
 /// <summary>
-/// Standard ligatures read from a font's <c>GSUB</c> table — the <c>liga</c> feature's LookupType 4
+/// The ligatures of one feature of a font's <c>GSUB</c> table — <c>liga</c>'s standard ligatures, or what
+/// an emoji font's <c>ccmp</c> composes (<see cref="FontMetrics.Compositions"/>) — from its LookupType 4
 /// (ligature substitution) subtables, including type-7 extension wrappers. Word's layout measures a
 /// ligature by its own advance in compatibility mode 15 (<see cref="RunProperties.Ligatures"/>), so the
 /// measurer substitutes before it adds advances (<see cref="CanonicalTextMeasurer"/>). Lookups are
@@ -12,7 +13,7 @@ sealed class GsubLigatureTable
     // first glyph -> (the glyphs that follow it, the ligature), longest first
     readonly Dictionary<ushort, List<(ushort[] Following, ushort Ligature)>> ligatures;
 
-    GsubLigatureTable(Dictionary<ushort, List<(ushort[] Following, ushort Ligature)>> ligatures) =>
+    public GsubLigatureTable(Dictionary<ushort, List<(ushort[] Following, ushort Ligature)>> ligatures) =>
         this.ligatures = ligatures;
 
     /// <summary>
@@ -74,10 +75,11 @@ sealed class GsubLigatureTable
     }
 
     /// <summary>
-    /// Parses the <c>liga</c> feature's ligature substitutions out of a raw <c>GSUB</c> table. Null
-    /// when it has none. Offsets inside <paramref name="gsub"/> are all table-relative.
+    /// Parses the ligature substitutions of the feature <paramref name="tag"/> names (four bytes) out of a
+    /// raw <c>GSUB</c> table. Null when it has none. Offsets inside <paramref name="gsub"/> are all
+    /// table-relative.
     /// </summary>
-    public static GsubLigatureTable? Read(ReadOnlySpan<byte> gsub)
+    public static GsubLigatureTable? Read(ReadOnlySpan<byte> gsub, ReadOnlySpan<byte> tag)
     {
         if (gsub.Length < 10)
         {
@@ -91,12 +93,12 @@ sealed class GsubLigatureTable
             return null;
         }
 
-        var ligaLookups = new SortedSet<ushort>();
+        var featureLookups = new SortedSet<ushort>();
         var featureCount = ReadU16(gsub, featureListOffset);
         for (var i = 0; i < featureCount; i++)
         {
             var record = featureListOffset + 2 + 6 * i;
-            if (gsub[record] != 'l' || gsub[record + 1] != 'i' || gsub[record + 2] != 'g' || gsub[record + 3] != 'a')
+            if (!gsub.Slice(record, 4).SequenceEqual(tag))
             {
                 continue;
             }
@@ -105,13 +107,13 @@ sealed class GsubLigatureTable
             var lookupCount = ReadU16(gsub, feature + 2);
             for (var j = 0; j < lookupCount; j++)
             {
-                ligaLookups.Add(ReadU16(gsub, feature + 4 + 2 * j));
+                featureLookups.Add(ReadU16(gsub, feature + 4 + 2 * j));
             }
         }
 
         var ligatures = new Dictionary<ushort, List<(ushort[] Following, ushort Ligature)>>();
         var totalLookups = ReadU16(gsub, lookupListOffset);
-        foreach (var lookupIndex in ligaLookups)
+        foreach (var lookupIndex in featureLookups)
         {
             if (lookupIndex >= totalLookups)
             {

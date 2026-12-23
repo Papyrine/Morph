@@ -21,7 +21,7 @@ public sealed class ImageSharpDocumentConverter : DocumentConverter
         }
 
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         return StreamedPages.Paint(
             document,
             options,
@@ -113,7 +113,7 @@ public sealed class ImageSharpDocumentConverter : DocumentConverter
     internal static IEnumerable<LaidOutDocument?> LayoutSteps(ParsedDocument document, ImageExportOptions options)
     {
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         foreach (var step in LayoutSteps(document, options, measurer))
         {
             yield return step;

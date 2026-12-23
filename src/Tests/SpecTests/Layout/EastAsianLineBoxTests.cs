@@ -69,6 +69,26 @@ public class EastAsianLineBoxTests
         await Assert.That((double) lines[0].Ascent).IsEqualTo(expected).Within(0.35);
     }
 
+    // Yu Gothic's own tables: 1024 units of leading in an em of 2048, on a cell of 2636. Word 16's line of it
+    // is 1.675 em deep (2026-12-23, a character borrowed from it in a line of 24pt and 48pt Arial, Calibri and
+    // Times New Roman): 1.3 times the cell, with nothing of the leading.
+    [Test]
+    public async Task The_faces_own_leading_is_not_in_it()
+    {
+        var yuGothic = new FontMetrics
+        {
+            UnitsPerEm = 2048,
+            Ascender = 1802,
+            Descender = -455,
+            LineGap = 1024,
+            WinAscent = 2017,
+            WinDescent = 619,
+            EastAsian = true
+        };
+
+        await Assert.That(yuGothic.LinePitchPoints(1)).IsEqualTo(1.675).Within(0.005);
+    }
+
     // A multiple stacks on the 1.3 box and leaves the baseline where it was: Word's 1.5 lines of 48pt
     // YaHei are 123.7pt apart, and the first baseline is the single-spaced one.
     [Test]

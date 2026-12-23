@@ -8068,7 +8068,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // (CanonicalParagraphMeasurer.MarkerPlacement, whose text shift the wrap
                 // narrowed the first line by).
                 var (markerOffset, shift) = measurer.MarkerPlacement(paragraph);
-                return [MarkerRun(paragraph, numbering, lineLeft + markerOffset), .. MapRuns(line, lineLeft + shift)];
+                return [.. MarkerRuns(paragraph, numbering, lineLeft + markerOffset), .. MapRuns(line, lineLeft + shift)];
             }
 
             return MapRuns(line, lineLeft);
@@ -8076,12 +8076,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // The list marker as a placed run: its text in the bullet or number font, a hanging indent to the
         // left of the text (or right-aligned just before it when there is no hanging indent). The
-        // paragraph's LeftIndent already sets the text edge, so the marker offsets back from there.
-        PlacedRun MarkerRun(ParagraphElement paragraph, NumberingInfo numbering, float markerX)
+        // paragraph's LeftIndent already sets the text edge, so the marker offsets back from there. A
+        // marker its font lacks some of is a run for each font it is in.
+        IEnumerable<PlacedRun> MarkerRuns(ParagraphElement paragraph, NumberingInfo numbering, float markerX)
         {
             var markerProperties = measurer.Drawn(CanonicalParagraphMeasurer.MarkerProperties(paragraph, numbering));
-            var markerWidth = measurer.MeasureRunWidth(numbering.Text, markerProperties);
-            return new(markerX, markerWidth, numbering.Text, markerProperties);
+            foreach (var (text, properties) in measurer.InFonts(numbering.Text, markerProperties))
+            {
+                var width = measurer.MeasureRunWidth(text, properties);
+                yield return new(markerX, width, text, properties);
+                markerX += width;
+            }
         }
 
         // Word's change bar beside a revised line (PlacedLine.ChangeBar). Word-probed (_probe_changebars:
@@ -8228,9 +8233,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var runs = new List<PlacedRun>();
                 foreach (var run in level)
                 {
-                    var runWidth = measurer.TextWidthPoints(run.Properties, run.Text);
-                    runs.Add(new(x, runWidth, run.Text, run.Properties));
-                    x += runWidth;
+                    foreach (var (text, properties) in measurer.InFonts(run.Text, run.Properties))
+                    {
+                        var runWidth = measurer.TextWidthPoints(properties, text);
+                        runs.Add(new(x, runWidth, text, properties));
+                        x += runWidth;
+                    }
                 }
 
                 var paragraph = new ParagraphElement

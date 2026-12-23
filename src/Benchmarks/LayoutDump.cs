@@ -84,7 +84,7 @@ static class LayoutDump
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Unknown input format.")
         };
         using var resolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(resolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(resolver));
+        var measurer = LayoutFonts.Measurer(resolver, options.FontWidthScale, document.Compatibility);
         var pages = new List<string>();
         foreach (var page in EditBenchmarks.LayOut(measurer, document).Pages)
         {
@@ -154,7 +154,7 @@ static class LayoutDump
 
         using var resolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
         var cold = Parsed(after);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(resolver), options.FontWidthScale, cold.Compatibility, LayoutFonts.Covers(resolver));
+        var measurer = LayoutFonts.Measurer(resolver, options.FontWidthScale, cold.Compatibility);
         return remembered.SequenceEqual(Pages(EditBenchmarks.LayOut(measurer, cold)));
     }
 

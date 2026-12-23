@@ -11,7 +11,7 @@
           "Width": 792.0,
           "Height": 612.0
         },
-        "Text": "TAILWIND\nTRADERS\nI N V E S T I N Y O U R F U T U R E\nOur vision\nAt Tailwind Traders, our vision is to empower\nindividuals and businesses to navigate the\ncomplex world of investments and trading with\nconfidence.\nWe strive to be a trusted partner, providing\ninnovative financial solutions and personalized\nstrategies that help our clients achieve their\nfinancial goals and secure a prosperous future.\nContact us\n4567 Main St \nBuffalo, NY 98052\n555-0100\ninfo@tailwindtraders.com\ntailwindtraders.com"
+        "Text": "TAILWIND\nTRADERS\nI N V E S T I N Y O U R F U T U R E\nOur vision\nAt Tailwind Traders, our vision is to empower\nindividuals and businesses to navigate the\ncomplex world of investments and trading with\nconfidence.\nWe strive to be a trusted partner, providing\ninnovative financial solutions and personalized\nstrategies that help our clients achieve their\nfinancial goals and secure a prosperous future.\nContact us\n4567 Main St\nBuffalo, NY 98052\n555-0100\ninfo@tailwindtraders.com\ntailwindtraders.com"
       },
       {
         "Number": 2,
@@ -26,8 +26,8 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.419,
-      "Ssim": 0.9547,
+      "ErrorMetric": 0.4186,
+      "Ssim": 0.956,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"

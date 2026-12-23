@@ -126,6 +126,10 @@ sealed partial class DocumentParser
             if (defaultFonts != null)
             {
                 defaultEastAsiaFontFamily = EastAsiaFontFamily(defaultFonts);
+                if (defaultFonts.EastAsiaTheme == null)
+                {
+                    unnamedEastAsiaFontFamily = "Times New Roman";
+                }
 
                 if (defaultFonts.AsciiTheme?.HasValue == true &&
                     currentThemeFonts != null)

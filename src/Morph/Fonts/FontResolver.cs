@@ -187,6 +187,13 @@ sealed class FontResolver<TFont> : IDisposable
         return fileCache.TryGet(candidates, out _);
     }
 
+    /// <summary>
+    /// The families with a glyph for <paramref name="codepoint"/> among the fonts this resolver looks in
+    /// (<see cref="FontFileCache.FamiliesWith"/>).
+    /// </summary>
+    public IEnumerable<string> FamiliesWith(int codepoint) =>
+        (fontDirectory == null ? allFontsCache : GetDirectoryCache(fontDirectory)).FamiliesWith(codepoint);
+
     TFont? TryResolveDefaultMode(FontNameCandidates candidates, string fontFamily, bool bold, int targetWeight, bool targetItalic)
     {
         // A name Word cannot select goes straight to its substitute, as Word's does.

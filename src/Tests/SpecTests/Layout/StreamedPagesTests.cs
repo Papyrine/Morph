@@ -782,7 +782,7 @@ public class StreamedPagesTests
     static byte[] WholePdf(ParsedDocument document, PdfExportOptions options)
     {
         using var fontResolver = LayoutFonts.CreateResolver(options.FontDirectory, options.FontFallback);
-        var measurer = new CanonicalParagraphMeasurer(LayoutFonts.ToDelegate(fontResolver), options.FontWidthScale, document.Compatibility, LayoutFonts.Covers(fontResolver));
+        var measurer = LayoutFonts.Measurer(fontResolver, options.FontWidthScale, document.Compatibility);
         var laidOut = new Fragmenter(measurer, document.Compatibility)
             .Layout(
                 document.Elements,

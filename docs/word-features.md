@@ -125,14 +125,23 @@ Render: `TextRenderer` in both backends.
 
 #### Font Family `DONE`
 
-The typeface used to render text. Resolved from document, theme fonts, or system fallback.
+The typeface used to render text. Resolved from document, theme fonts, or system fallback. A character the typeface lacks is borrowed from the font Word borrows it from.
 
 - **OOXML**: `w:rFonts` — `w:ascii`, `w:hAnsi`, `w:cs`, `w:eastAsia`, `w:hint`
 - **Spec**: [Run Fonts](http://officeopenxml.com/WPtextFonts.php)
-- **Model**: `RunProperties.FontFamily`
-- **Parse**: `DocumentParser.ApplyEastAsiaHint` — a run whose `w:rFonts/@w:hint` is `eastAsia` and whose text is made only of script-ambiguous characters (U+2010–U+2FFF symbols, the CJK blocks, a few Latin-1 punctuation marks; ECMA-376 §17.3.2.26) takes its East Asian face: the run's own `w:eastAsia` / `w:eastAsiaTheme`, else the docDefaults one
-- **Render**: Font resolved via `FontHelpers` + `RenderContext.GetTypeface()`; `MS Mincho` falls back to the bundled `MS Gothic`
-- **Test**: `font_families/`, `EastAsiaFontHintTests`
+- **Model**: `RunProperties.FontFamily`, `RunProperties.EastAsiaFontFamily` (on a run that holds East Asian characters)
+- **Parse**: `DocumentParser.ApplyEastAsiaFont` — the font named for East Asian text, from the run, its character and paragraph styles, the docDefaults, or the theme's font for `w:themeFontLang/@w:eastAsia` (`ThemeParser`). `DocumentParser.ApplyEastAsiaHint` — a run whose `w:rFonts/@w:hint` is `eastAsia` and whose text is made only of script-ambiguous characters (U+2010–U+2FFF symbols, the CJK blocks, a few Latin-1 punctuation marks; ECMA-376 §17.3.2.26) takes its East Asian face, found the same way
+- **Render**: Font resolved via `FontHelpers` + `RenderContext.GetTypeface()`; `MS Mincho` falls back to the bundled `MS Gothic`. `GlyphBorrower` splits a run's text where a character is another font's (`CanonicalParagraphMeasurer.Flatten`), and each piece is a `PlacedRun` in that font
+- **Test**: `font_families/`, `EastAsiaFontHintTests`, `GlyphBorrowerTests`, `GlyphLendersTests`, `BorrowedGlyphLayoutTests`
+
+> **Contributors — characters a font lacks (2026-12-24).** Until then each printed as its font's empty box: ✓, ☐, 中 and 😀 in Calibri among them. [fonts.md](fonts.md#characters-a-font-lacks) says which font Word borrows from; four things about it are easily got wrong:
+>
+> - **An East Asian character goes to the font named for it even where the run's own font has it.** With none named anywhere, Word goes to its sans-serif list whatever the run's font is. With other fonts named in the docDefaults and not this one, it is Times New Roman. The theme's `a:ea` has no part in it: the theme's font for the script of `w:themeFontLang/@w:eastAsia` is taken, and without that attribute the theme names none.
+> - **`w:lang` and the compatibility mode change nothing.**
+> - **Of a letter with a mark on it, what the font lacks decides**: é with a mark Calibri has not is borrowed whole, from the font for the mark.
+> - **The line is the borrowed font's box** (`CanonicalParagraphMeasurer.LineMetrics`), at Cambria's size for Cambria Math.
+>
+> Two known differences: a line that mixes three fonts can be half a point off Word's, which adds the tallest ascent to the deepest descent, and Word's quarter em between Latin and East Asian text (`w:autoSpaceDE`) is not set.
 
 > **Contributors — the East Asian hint (2026-09-05).** wedding/10 draws 136 ☐ (U+2610) checkboxes: 134 name MS Gothic outright, the two "Candid photos" rows carry only `w:hint="eastAsia"` with `w:eastAsia="MS Gothic"` and rendered light grey from the body face's fallback until the hint was honoured. wedding/04's checkbox cells carry the bare hint and take the docDefaults `w:eastAsia="MS Mincho"` — their glyph had been glued to the text from the fallback face's advance. The switch is per run and only for a run that is entirely hint-range characters, since the model carries one face per run.
 
@@ -786,7 +795,7 @@ Vertical distance between lines within a paragraph. Three modes: Auto (multiplie
 > | Malgun Gothic, Microsoft JhengHei | 1.3301 | 1.7263 |
 > | Meiryo, Yu Gothic | — | 1.6760 |
 >
-> The first baseline sits half the extra lower than the face's own would (YaHei 24pt at 51px on the 120-dpi grid: its 43, and 8 of the 15.8 extra; 48pt at 100px), a 1.5 multiple stacks on the 1.3 box and leaves that baseline alone (2.5771 em), an at-least rule follows the auto pitch, and an exact rule is exact. A template whose theme names Microsoft YaHei for its Latin headings gets all of it: business-plans/12 sets every section heading in it, and each sat 4.7pt high with the rule under it 10pt high (eleven pages from 12–22 mean grey levels to 2–5).
+> The face's own leading is not in the box: Yu Gothic's tables ask for half an em on a cell of 1.2871, and its 1.6760 is, within the probe's rounding, 1.3 of the cell alone (`The_faces_own_leading_is_not_in_it`; set at 2.08 until 2026-12-24). The first baseline sits half the extra lower than the face's own would (YaHei 24pt at 51px on the 120-dpi grid: its 43, and 8 of the 15.8 extra; 48pt at 100px), a 1.5 multiple stacks on the 1.3 box and leaves that baseline alone (2.5771 em), an at-least rule follows the auto pitch, and an exact rule is exact. A template whose theme names Microsoft YaHei for its Latin headings gets all of it: business-plans/12 sets every section heading in it, and each sat 4.7pt high with the rule under it 10pt high (eleven pages from 12–22 mean grey levels to 2–5).
 
 > **Contributors**: Auto mode multiplies the font's full hhea line box (ascent + descent + line gap) with no extra floor or leading correction, verified against Word XPS baselines. Document grid line pitch enforced when >= 20 page break markers detected. An empty paragraph's line takes the paragraph mark's style-resolved formatting (`ParagraphProperties.ParagraphMarkRunProperties`, from `w:pPr/w:rPr`), matching Word. Inside a table cell, header or footer the resolved mark is omitted (its line-height rules are entangled with exact-row clipping and the end-of-cell mark collapse), and the mark's size and face come from `ParagraphMarkFontSizePoints`/`ParagraphMarkFontFamily` instead — resolved through the style chain even for a bare `<w:p/>` with no pPr at all (2026-09-06, `BareParagraphMarkTests`): letters/13 separates its cell-held letter paragraphs with such spacers under a Posterama 11 docDefaults, Word's XPS steps 29.42pt across each (two 14.7pt lines), and measuring them at the record's default face lost 1.2pt per spacer until the body sat a line up the page by its signature. See `TextRenderer` line spacing logic.
 >

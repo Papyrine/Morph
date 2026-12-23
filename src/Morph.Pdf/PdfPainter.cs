@@ -279,8 +279,10 @@ static class PdfPainter
             PdfShapeDrawing.StrokeLine(surface, context.GetStroke(PdfColor.Black, 0.75), barX, barTop, barX, barBottom);
         }
 
-        foreach (var run in line.Runs)
+        for (var runIndex = 0; runIndex < line.Runs.Count; runIndex++)
         {
+            var run = line.Runs[runIndex];
+
             // A tab-leader filler fills its span with the leader (tiled glyph, or a baseline rule for
             // underscore) instead of text — its Text is empty.
             if (run.Leader != TabLeader.None)
@@ -323,9 +325,10 @@ static class PdfPainter
 
             // w:bdr — see SkiaPainter.PaintLine.
             if (properties.Border is { } runBorder &&
-                BorderStroke.Draws(runBorder))
+                BorderStroke.Draws(runBorder) &&
+                BorderStroke.RunBorderSpan(line.Runs, runIndex) is var (spanX, spanWidth))
             {
-                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, run.X, run.Width, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
+                var (boxX, boxY, boxWidth, boxHeight) = BorderStroke.RunBorderBox(runBorder, spanX, spanWidth, line.Y, line.Height, BorderStroke.LinePad(line.Runs), !run.BorderInside);
                 PaintRunBorder(context, surface, boxX, boxY, boxWidth, boxHeight, runBorder);
             }
         }
@@ -394,26 +397,24 @@ static class PdfPainter
     static double Advance(PdfFace face, string text, double sizePoints)
     {
         var metrics = face.Metrics;
-        var units = 0d;
+        var total = 0d;
         var i = 0;
         while (i < text.Length)
         {
-            var codepoint = char.ConvertToUtf32(text, i);
-            units += metrics.AdvanceUnits(codepoint);
-            i += char.IsHighSurrogate(text[i]) &&
-                 i + 1 < text.Length
-                ? 2
-                : 1;
+            var (_, units, length) = metrics.GlyphAt(text, i);
+            total += units;
+            i += length;
         }
 
-        return units / metrics.UnitsPerEm * sizePoints;
+        return total / metrics.UnitsPerEm * sizePoints;
     }
 
     // Draws a run's text as one glyph run, each glyph at the face's own advance for its character,
     // spread by w:spacing tracking (letter-spacing) and pulled by its kern. The run's placed width already
     // includes both (the canonical measurer kerned and tracked the advances), so a following run starts
     // past it. Glyphs map one to one onto characters through the face's cmap, as the measurer reads them,
-    // so no shaping can move a glyph off the position the layout gave it.
+    // so no shaping can move a glyph off the position the layout gave it. An emoji of several characters is
+    // the one glyph the measurer took it for (FontMetrics.GlyphAt).
     static void DrawTracked(PdfRenderContext context, Surface surface, string text, RunProperties properties, PdfColor color, double penX, double baseline, IReadOnlyList<float>? glyphX)
     {
         var face = context.GetFace(properties);
@@ -480,7 +481,7 @@ static class PdfPainter
         surface.SetStroke(null);
     }
 
-    // One glyph per character (a surrogate pair intact), advancing by the face's own advance plus the
+    // One glyph per character (FontMetrics.GlyphAt), advancing by the face's own advance plus the
     // tracking; a kern is the glyph's offset from where the advances alone put it.
     static List<Glyph> Glyphs(PdfFace face, string text, double trackingPoints, double sizePoints, double[]? kernShifts)
     {
@@ -491,14 +492,10 @@ static class PdfPainter
         var i = 0;
         while (i < text.Length)
         {
-            var length = char.IsHighSurrogate(text[i]) &&
-                         i + 1 < text.Length
-                ? 2
-                : 1;
-            var codepoint = char.ConvertToUtf32(text, i);
-            var advance = metrics.AdvanceUnits(codepoint) * unitsPerEm / metrics.UnitsPerEm + trackingPoints * pointsToUnits;
+            var (glyph, units, length) = metrics.GlyphAt(text, i);
+            var advance = units * unitsPerEm / metrics.UnitsPerEm + trackingPoints * pointsToUnits;
             var offset = kernShifts == null ? 0 : kernShifts[i] * pointsToUnits;
-            glyphs.Add(new(metrics.GlyphId(codepoint), (float) advance, i, length, (float) offset));
+            glyphs.Add(new(glyph, (float) advance, i, length, (float) offset));
             i += length;
         }
 
@@ -523,15 +520,11 @@ static class PdfPainter
             var character = index;
             while (character < end)
             {
-                var length = char.IsHighSurrogate(text[character]) &&
-                             character + 1 < end
-                    ? 2
-                    : 1;
-                var codepoint = char.ConvertToUtf32(text, character);
-                var own = metrics.AdvanceUnits(codepoint) * sizePoints / metrics.UnitsPerEm;
+                var (glyph, units, length) = metrics.GlyphAt(text, character);
+                var own = units * sizePoints / metrics.UnitsPerEm;
                 var last = character + length >= end;
                 var advance = last && end < text.Length ? positions[end] - pen : own;
-                glyphs.Add(new(metrics.GlyphId(codepoint), (float) (advance * pointsToUnits), character, length));
+                glyphs.Add(new(glyph, (float) (advance * pointsToUnits), character, length));
                 pen += advance;
                 character += length;
             }

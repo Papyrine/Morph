@@ -13,8 +13,13 @@
 /// (<see cref="CompatibilitySettings.SqueezesJustifiedLines"/>) and holds a right, centre or decimal stop
 /// past the measure at its edge (<see cref="CompatibilitySettings.ClampsTabStops"/>). Without settings
 /// nothing is squeezed and stops are clamped.</para>
+///
+/// <para>A character its run's font lacks is set in a font that has it (<see cref="GlyphBorrower"/>), and
+/// named so on the segment the painters draw. Without a borrower every character is its run's font's, and
+/// one it lacks is as wide as its missing-glyph box. <see cref="LayoutFonts.Measurer"/> makes the measurer a
+/// conversion lays out with.</para>
 /// </summary>
-sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null) : IParagraphMeasurer
+sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null, GlyphBorrower? borrower = null) : IParagraphMeasurer
 {
     readonly bool squeezeJustifiedLines = compatibility?.SqueezesJustifiedLines == true;
     readonly bool clampsTabStops = compatibility?.ClampsTabStops ?? true;
@@ -44,8 +49,18 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             return (float) declared;
         }
 
-        return SinglePitch(metrics, properties.FontSizePoints);
+        return SinglePitch(LineMetrics(properties) ?? metrics, properties.FontSizePoints);
     }
+
+    // The metrics a run's line box comes from: its font's, also where it is borrowed, so that a line of
+    // Calibri holding one ideograph is as deep as MS Mincho's. Word has one exception: Cambria Math, whose
+    // own box is five times its em, gives the line Cambria's (probed 2026-12-23: a ∑ in a line of 24pt
+    // Calibri sets the next line where a line holding a word of Cambria does).
+    FontMetrics? LineMetrics(RunProperties properties) =>
+        resolveFont(
+            properties is {Borrower: not null, FontFamily: GlyphLenders.Maths} ? GlyphLenders.MathsLine : properties.FontFamily,
+            properties.Bold,
+            properties.Italic);
 
     // Where the baseline sits in the line box (CanonicalTextMeasurer.LineAscentPoints). Word stands
     // it at the face's own ascent and puts what an expanding multiple adds below it. PowerPoint
@@ -504,7 +519,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     LaidOutFraction FractionBox(MathFraction fraction)
     {
         float Width(IReadOnlyList<Run> level) =>
-            (float) CanonicalTextMeasurer.PixelsToPoints(level.Sum(_ => TextPixels(_.Properties, _.Text)));
+            (float) CanonicalTextMeasurer.PixelsToPoints(level.Sum(_ => InFonts(_.Text, _.Properties).Sum(piece => TextPixels(piece.Properties, piece.Text))));
 
         var numeratorAscent = fraction.Numerator.Count > 0 ? MathFractionLayout.NumeratorAscent * (float) fraction.Numerator[0].Properties.FontSizePoints : 0;
         var denominatorDescent = 0f;
@@ -541,7 +556,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // PITCH is the same box, so the two agree by construction.
     float AscentPoints(RunProperties fontProperties)
     {
-        var metrics = resolveFont(fontProperties.FontFamily, fontProperties.Bold, fontProperties.Italic);
+        var metrics = LineMetrics(fontProperties);
         if (metrics == null)
         {
             return 0;
@@ -554,7 +569,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // against where its baseline is drawn.
     float UnsnappedAscentPoints(RunProperties fontProperties)
     {
-        var metrics = resolveFont(fontProperties.FontFamily, fontProperties.Bold, fontProperties.Italic);
+        var metrics = LineMetrics(fontProperties);
         if (metrics == null)
         {
             return 0;
@@ -640,8 +655,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         fontWidthScale * properties.CharacterScalePercent / 100;
 
     /// <summary>
-    /// The width in points of a short run of text in the given font — for placing a right-aligned list
-    /// marker just before its text. Zero when the font does not resolve.
+    /// The width in points of a short run of text in the given font, and in those it borrows from — for
+    /// placing a right-aligned list marker just before its text. Zero when the font does not resolve.
     /// </summary>
     public float MeasureRunWidth(string text, RunProperties properties)
     {
@@ -651,7 +666,32 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             return 0;
         }
 
-        return (float) CanonicalTextMeasurer.MeasureWidthPoints(metrics, text, properties.FontSizePoints, WidthScale(properties), KerningEnabled(properties), LigaturesEnabled(properties));
+        if (borrower?.Split(text, properties, metrics) is not { } fontPieces)
+        {
+            return Width(text, metrics);
+        }
+
+        return fontPieces.Sum(_ => Width(_.Text, _.Metrics));
+
+        float Width(string piece, FontMetrics font) =>
+            (float) CanonicalTextMeasurer.MeasureWidthPoints(font, piece, properties.FontSizePoints, WidthScale(properties), KerningEnabled(properties), LigaturesEnabled(properties));
+    }
+
+    /// <summary>
+    /// Text that is set outside a paragraph's own lines (a list marker, a level of a fraction) in the pieces
+    /// it is drawn in: the whole of it, or a piece for each font where its own lacks some of it. The text of
+    /// a paragraph is split where its lines are made (<see cref="Flatten"/>).
+    /// </summary>
+    internal IReadOnlyList<(string Text, RunProperties Properties)> InFonts(string text, RunProperties properties)
+    {
+        if (borrower != null &&
+            resolveFont(properties.FontFamily, properties.Bold, properties.Italic) is { } metrics &&
+            borrower.Split(text, properties, metrics) is { } fontPieces)
+        {
+            return [.. fontPieces.Select(_ => (_.Text, _.Borrowed ?? properties))];
+        }
+
+        return [(text, properties)];
     }
 
     /// <summary>
@@ -889,8 +929,9 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // FitPixels: what the piece costs the line OVER what it moves the pen (a run border's full reserve).
     // BorderInside: text of a bordered run that begins with a space, whose border grows no line
     // (BorderStroke.RunBorderReserves); on every piece of the run, since the RUN's first character decides.
+    // Continues: the rest of the word the piece before it began, in another font (GlyphBorrower).
     // Footnote/EndnoteReferenceId: the note the run cites, on its first text piece only.
-    readonly record struct Piece(bool IsSpace, double Pixels, float Pitch, string Text, RunProperties Properties, LaidOutImage? Image, bool IsBreak, bool IsTab, PositionalTab? Positional = null, bool BreaksBefore = false, float BaselineShift = 0, bool IsInset = false, string? FootnoteReferenceId = null, string? EndnoteReferenceId = null, double FitPixels = 0, bool Closes = false, bool BorderInside = false);
+    readonly record struct Piece(bool IsSpace, double Pixels, float Pitch, string Text, RunProperties Properties, LaidOutImage? Image, bool IsBreak, bool IsTab, PositionalTab? Positional = null, bool BreaksBefore = false, float BaselineShift = 0, bool IsInset = false, string? FootnoteReferenceId = null, string? EndnoteReferenceId = null, double FitPixels = 0, bool Closes = false, bool BorderInside = false, bool Continues = false);
 
     // Blank: the segment holds only spaces, or is a tab's leader — what sets no line's height (IsBlank).
     readonly record struct WrapSegment(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, IReadOnlyList<float>? GlyphX = null, bool Blank = false);
@@ -1144,7 +1185,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     /// "Marketing/Advertising" in a 90pt cell sets as "Marketing/Advertis" and "ing"). A piece wider than
     /// <paramref name="widthPoints"/> is cut into the longest prefixes that fit, each after the first
     /// marked as a break opportunity. A piece no wider than the line is left alone, as is one that is
-    /// not text.
+    /// not text. A word whose characters are in several fonts is several pieces, filled into the lines as
+    /// one.
     /// </summary>
     List<Piece> SplitOverlong(List<Piece> pieces, float widthPoints)
     {
@@ -1152,28 +1194,72 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         // that word only within the tolerance, and must not see it split.
         bool Fits(double pixels) => LinearPoints(pixels) <= widthPoints + fitTolerancePoints;
 
-        bool Overlong(Piece piece) =>
-            piece is
+        // The word that starts at a piece: where it ends, and whether it is wider than the line.
+        (int End, bool Overlong) Word(int start)
+        {
+            var piece = pieces[start];
+            var pixels = piece.Pixels + piece.FitPixels;
+            var end = start + 1;
+            while (end < pieces.Count &&
+                   pieces[end].Continues)
             {
-                IsSpace: false,
-                Image: null,
-                IsTab: false,
-                IsInset: false
-            } &&
-            piece.Text.Length > 1 &&
-            !Fits(piece.Pixels + piece.FitPixels);
+                pixels += pieces[end].Pixels + pieces[end].FitPixels;
+                end++;
+            }
 
-        if (widthPoints <= 0 || !pieces.Exists(Overlong))
+            var overlong = piece is
+                           {
+                               IsSpace: false,
+                               Image: null,
+                               IsTab: false,
+                               IsInset: false
+                           } &&
+                           (piece.Text.Length > 1 || end > start + 1) &&
+                           !Fits(pixels);
+            return (end, overlong);
+        }
+
+        bool AnyOverlong()
+        {
+            var start = 0;
+            while (start < pieces.Count)
+            {
+                var (end, overlong) = Word(start);
+                if (overlong)
+                {
+                    return true;
+                }
+
+                start = end;
+            }
+
+            return false;
+        }
+
+        if (widthPoints <= 0 || !AnyOverlong())
         {
             return pieces;
         }
 
         var result = new List<Piece>(pieces.Count + 4);
-        foreach (var piece in pieces)
+        var wordEnd = 0;
+        var splits = false;
+        // What the pieces of the word before this one have taken of the line it ends on, and whether
+        // the next of it starts a line.
+        var used = 0.0;
+        var breaks = false;
+        for (var index = 0; index < pieces.Count; index++)
         {
+            var piece = pieces[index];
             var properties = piece.Properties;
+            if (index == wordEnd)
+            {
+                (wordEnd, splits) = Word(index);
+                used = 0;
+                breaks = false;
+            }
 
-            if (!Overlong(piece) ||
+            if (!splits ||
                 resolveFont(properties.FontFamily, properties.Bold, properties.Italic) is not { } metrics)
             {
                 result.Add(piece);
@@ -1195,35 +1281,65 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 // The longest prefix that fits, of at least one character so the line always advances.
                 var take = text.Length;
                 while (take > 1 &&
-                       !Fits(Width(text[..take])))
+                       !Fits(used + Width(text[..take])))
                 {
                     take--;
                 }
 
-                if (char.IsHighSurrogate(text[take - 1]) &&
-                    take < text.Length)
+                take = WholeCharacters(text, take);
+                if (used > 0 &&
+                    !Fits(used + Width(text[..take])))
                 {
-                    take++;
+                    // Not even its first character goes beside the pieces of the word before it.
+                    breaks = true;
+                    used = 0;
+                    continue;
                 }
 
                 var chunk = text[..take];
+                var whole = take == text.Length &&
+                            first;
+                var pixels = whole ? piece.Pixels : Width(chunk);
                 result.Add(piece with
                 {
                     Text = chunk,
-                    Pixels = take == text.Length &&
-                             first
-                        ? piece.Pixels
-                        : Width(chunk),
-                    BreaksBefore = first ? piece.BreaksBefore : true,
+                    Pixels = pixels,
+                    BreaksBefore = breaks || (first && piece.BreaksBefore),
                     FootnoteReferenceId = first ? piece.FootnoteReferenceId : null,
                     EndnoteReferenceId = first ? piece.EndnoteReferenceId : null
                 });
                 text = text[take..];
                 first = false;
+                breaks = text.Length > 0;
+                used = breaks ? 0 : used + pixels;
             }
         }
 
         return result;
+    }
+
+    // The most of a text, up to this length, that divides no character as the reader sees it (a surrogate
+    // pair, a letter from its accent, an emoji of several), and at least the first.
+    static int WholeCharacters(string text, int length)
+    {
+        if (length >= text.Length)
+        {
+            return text.Length;
+        }
+
+        var end = StringInfo.GetNextTextElementLength(text);
+        while (end < length)
+        {
+            var next = end + StringInfo.GetNextTextElementLength(text.AsSpan(end));
+            if (next > length)
+            {
+                break;
+            }
+
+            end = next;
+        }
+
+        return end;
     }
 
     // buildItems false skips BuildLineItems and leaves every line's segments and images empty. A line's
@@ -2479,6 +2595,44 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
                 var kerning = KerningEnabled(run.Properties);
                 var previousToken = -1;
+                FontMetrics? previousMetrics = null;
+
+                // One piece of the line: a token of the run's text, or as much of one as is in one font.
+                void AddPiece(string text, RunProperties pieceProperties, FontMetrics pieceMetrics, float piecePitch, bool isSpace, bool breaksBefore, bool continues)
+                {
+                    var advance = CanonicalTextMeasurer.LinearPixels(pieceMetrics, text, size, WidthScale(run.Properties), kerning, LigaturesEnabled(run.Properties));
+                    if (trackingPerChar != 0)
+                    {
+                        advance += CanonicalTextMeasurer.PixelsFromPoints((float) (trackingPerChar * text.Length));
+                    }
+
+                    // The pair that straddles two tokens goes to the earlier one, whose last glyph it
+                    // adjusts. Measuring token by token would otherwise drop every pair against a space,
+                    // and Word's layout counts those (CanonicalTextMeasurer.KernPixelsBetween).
+                    if (kerning &&
+                        previousToken >= 0 &&
+                        ReferenceEquals(previousMetrics, pieceMetrics))
+                    {
+                        var between = CanonicalTextMeasurer.KernPixelsBetween(pieceMetrics, pieces[previousToken].Text, text, size, WidthScale(run.Properties));
+                        if (between != 0)
+                        {
+                            pieces[previousToken] = pieces[previousToken] with
+                            {
+                                Pixels = pieces[previousToken].Pixels + between
+                            };
+                        }
+                    }
+
+                    previousToken = pieces.Count;
+                    previousMetrics = pieceMetrics;
+
+                    // A note reference rides on the run's first piece — the line that takes it opens the
+                    // note's page-bottom area (Fragmenter.CommitFootnotes).
+                    pieces.Add(new(isSpace, advance, piecePitch, text, pieceProperties, null, false, false, null, breaksBefore, baselineShift, FootnoteReferenceId: noteFootnoteId, EndnoteReferenceId: noteEndnoteId, BorderInside: borderInside, Continues: continues));
+                    noteFootnoteId = null;
+                    noteEndnoteId = null;
+                }
+
                 foreach (var (token, isSpace, breaksBefore) in TokenizeText(parts[partIndex]))
                 {
                     // A no-break space glues its neighbours into one unbreakable token (TokenizeText
@@ -2495,37 +2649,34 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         text = text.Replace('\u2011', '-');
                     }
 
-                    var advance = CanonicalTextMeasurer.LinearPixels(metrics, text, size, WidthScale(run.Properties), kerning, LigaturesEnabled(run.Properties));
-                    if (trackingPerChar != 0)
+                    // A character the run's font lacks is another's (GlyphBorrower): the word is then a piece
+                    // for each font it is in, which only its own break opportunities divide between lines.
+                    // What it drops of the text (a variation selector) SourceIndex.Cursor.Find steps over.
+                    if (borrower?.Split(text, drawn, metrics) is not { } fontPieces)
                     {
-                        advance += CanonicalTextMeasurer.PixelsFromPoints((float) (trackingPerChar * text.Length));
+                        AddPiece(text, drawn, metrics, pitch, isSpace, breaksBefore, continues: false);
+                        continue;
                     }
 
-                    // The pair that straddles two tokens goes to the earlier one, whose last glyph it
-                    // adjusts. Measuring token by token would otherwise drop every pair against a space,
-                    // and Word's layout counts those (CanonicalTextMeasurer.KernPixelsBetween).
-                    if (kerning &&
-                        previousToken >= 0)
+                    var continues = false;
+                    foreach (var (pieceText, borrowed, pieceMetrics) in fontPieces)
                     {
-                        var between = CanonicalTextMeasurer.KernPixelsBetween(metrics, pieces[previousToken].Text, text, size, WidthScale(run.Properties));
-                        if (between != 0)
-                        {
-                            pieces[previousToken] = pieces[previousToken] with
-                            {
-                                Pixels = pieces[previousToken].Pixels + between
-                            };
-                        }
+                        AddPiece(
+                            pieceText,
+                            borrowed ?? drawn,
+                            pieceMetrics,
+                            borrowed == null ? pitch : RunPitch(pieceMetrics, borrowed) + ShadowReach(borrowed),
+                            isSpace,
+                            breaksBefore && !continues,
+                            continues);
+                        continues = true;
                     }
-
-                    previousToken = pieces.Count;
-
-                    // A note reference rides on the run's first piece — the line that takes it opens the
-                    // note's page-bottom area (Fragmenter.CommitFootnotes).
-                    pieces.Add(new(isSpace, advance, pitch, text, drawn, null, false, false, null, breaksBefore, baselineShift, FootnoteReferenceId: noteFootnoteId, EndnoteReferenceId: noteEndnoteId, BorderInside: borderInside));
-                    noteFootnoteId = null;
-                    noteEndnoteId = null;
                 }
             }
+
+            // A run of nothing but characters that show nothing still cites its note.
+            pendingFootnoteId ??= noteFootnoteId;
+            pendingEndnoteId ??= noteEndnoteId;
 
             if (insetPixels > 0)
             {
@@ -2750,20 +2901,25 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 characters += piece.Length;
                 var kern = kerns && position + 1 < pieces.Count ? KernUnitsBetween(metrics, piece, pieces[position + 1]) : 0;
                 var runes = piece.EnumerateRunes().ToList();
+                // An emoji of several characters is one glyph (FontMetrics.Compositions).
+                var composed = metrics.Compose(piece);
+                var glyphs = composed?.Count ?? runes.Count;
                 var units = 0L;
                 var pixels = 0L;
-                for (var runeIndex = 0; runeIndex < runes.Count; runeIndex++)
+                for (var glyphIndex = 0; glyphIndex < glyphs; glyphIndex++)
                 {
-                    var advance = metrics.AdvanceUnits(runes[runeIndex].Value);
+                    var advance = composed == null
+                        ? metrics.AdvanceUnits(runes[glyphIndex].Value)
+                        : metrics.GlyphAdvanceUnits(composed[glyphIndex]);
                     units += advance;
                     if (squeezeJustifiedLines)
                     {
                         // The kern belongs to the piece's last glyph, the one before the next piece.
-                        var withKern = advance + (runeIndex == runes.Count - 1 ? kern : 0);
+                        var withKern = advance + (glyphIndex == glyphs - 1 ? kern : 0);
                         var scaled = (long) Math.Round(withKern * ppem * 64 / metrics.UnitsPerEm, MidpointRounding.AwayFromZero);
                         // A face whose hinting moves its advances is drawn at the hinted width
                         // (NaturalWidths): the rounded advance and what the hinting adds to it.
-                        pixels += (scaled + 32) / 64 + (metrics.NaturalWidths?.Adjustment((int) ppem, runes[runeIndex].Value) ?? 0);
+                        pixels += (scaled + 32) / 64 + (composed == null ? metrics.NaturalWidths?.Adjustment((int) ppem, runes[glyphIndex].Value) ?? 0 : 0);
                     }
                     else
                     {

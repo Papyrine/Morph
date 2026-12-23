@@ -46,10 +46,8 @@ sealed class MeasureMemory(string? fontDirectory, Func<string, string?>? fontFal
             compatibility?.Same(document.Compatibility) != true)
         {
             // Other settings measure otherwise, so nothing measured under the old ones stands.
-            measurer = new(LayoutFonts.ToDelegate(resolver), fontWidthScale, document.Compatibility, LayoutFonts.Covers(resolver))
-            {
-                TableGeometries = []
-            };
+            measurer = LayoutFonts.Measurer(resolver, fontWidthScale, document.Compatibility);
+            measurer.TableGeometries = [];
             compatibility = document.Compatibility;
             Last = (now.Count, 0);
             LastTables = (nowTables.Count, 0);

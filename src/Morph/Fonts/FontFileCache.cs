@@ -60,6 +60,69 @@ sealed class FontFileCache
         }
 
         index = final;
+        families = new(ReadFamilies);
+    }
+
+    // Every family here with the characters its plainest face has, in a fixed order, read when the first
+    // character is looked for: reading the maps of the hundreds a machine can have takes a tenth of a second.
+    readonly Lazy<(string Family, (int First, int Last)[] Coverage)[]> families;
+
+    (string Family, (int First, int Last)[] Coverage)[] ReadFamilies() =>
+    [
+        .. index.Values
+            .SelectMany(_ => _)
+            .Where(_ => _.Family is { } family &&
+                        !family.StartsWith('.') &&
+                        !placeholders.Contains(family))
+            .GroupBy(_ => _.Family!, StringComparer.OrdinalIgnoreCase)
+            .Select(_ => _
+                .OrderBy(face => FontHelpers.ScoreFace(face, 400, false))
+                .ThenBy(face => face.Path, StringComparer.Ordinal)
+                .First())
+            .OrderBy(_ => _.Family, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(_ => _.Family, StringComparer.Ordinal)
+            .Select(_ => (_.Family!, FontMetricsReader.ReadCoverage(_.Path, _.Index)))
+    ];
+
+    // Fonts whose glyph for a character is a box that says which one is missing.
+    static readonly HashSet<string> placeholders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Adobe Blank",
+        "Adobe NotDef",
+        "LastResort",
+        "Last Resort",
+        "Last Resort High-Efficiency",
+        "Unicode BMP Fallback SIL"
+    };
+
+    /// <summary>
+    /// The families here with a glyph for <paramref name="codepoint"/>, by name: the last place a character
+    /// is looked for that the fonts Word borrows from (<see cref="GlyphLenders"/>) do not have.
+    /// </summary>
+    public IEnumerable<string> FamiliesWith(int codepoint)
+    {
+        foreach (var (family, coverage) in families.Value)
+        {
+            var low = 0;
+            var high = coverage.Length - 1;
+            while (low <= high)
+            {
+                var middle = (low + high) / 2;
+                if (codepoint < coverage[middle].First)
+                {
+                    high = middle - 1;
+                }
+                else if (codepoint > coverage[middle].Last)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    yield return family;
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>

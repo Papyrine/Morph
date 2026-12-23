@@ -50,6 +50,21 @@ static class LayoutFonts
             seed: bundled.Value);
 
     /// <summary>
+    /// The measurer a conversion lays its text out with, over the fonts of <paramref name="resolver"/>: a
+    /// character its run's font lacks is borrowed from another of them (<see cref="GlyphBorrower"/>).
+    /// </summary>
+    public static CanonicalParagraphMeasurer Measurer(FontResolver<FontMetrics> resolver, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null)
+    {
+        var resolveFont = ToDelegate(resolver);
+        return new(
+            resolveFont,
+            fontWidthScale,
+            compatibility,
+            resolver.Covers,
+            new(resolveFont, resolver.Covers, resolver.FamiliesWith));
+    }
+
+    /// <summary>
     /// The faces' glyph outlines, resolved as <see cref="CreateResolver"/> resolves their metrics, for
     /// an export that draws text as shapes. A face with no TrueType outlines does not load.
     /// </summary>
@@ -72,10 +87,6 @@ static class LayoutFonts
     /// table 16pt high. The measurer reads a null metric as an unresolved font (zero width), so only the
     /// terminal case — even DefaultFont fails — is translated into null.
     /// </summary>
-    /// <summary>The measurer's question of whether a family has a face of its own (<see cref="FontResolver{TFont}.Covers"/>).</summary>
-    public static Func<string, bool> Covers(FontResolver<FontMetrics> resolver) =>
-        resolver.Covers;
-
     public static Func<string, bool, bool, FontMetrics?> ToDelegate(FontResolver<FontMetrics> resolver) =>
         (family, bold, italic) =>
         {
