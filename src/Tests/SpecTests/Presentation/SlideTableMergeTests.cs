@@ -65,7 +65,8 @@ public class SlideTableMergeTests
 
     static TableElement Table(params string[] rows)
     {
-        var slide = TestDeck.Parse(TestDeck.Table("", "", [100, 100, 100], rows));
+        // "No Style, No Grid": a table of no style is a grid
+        var slide = TestDeck.Parse(TestDeck.Table("", "{2D5ABB26-0587-4C30-8999-92F81FD0307C}", [100, 100, 100], rows));
         return (TableElement) ((FloatingTextBoxElement) slide.Single()).Content.Single();
     }
 }

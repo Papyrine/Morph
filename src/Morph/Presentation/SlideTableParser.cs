@@ -9,29 +9,21 @@ using A = DocumentFormat.OpenXml.Drawing;
 /// inherit fills, borders and text colour from it (see <see cref="TableStyleResolver"/>), with a
 /// cell's own <c>a:tcPr</c> overriding what the style supplies.
 /// </summary>
-sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textParser)
+sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textParser, TableStyleResolver style, OpenXmlPart? hostPart)
 {
     /// <summary>PowerPoint's default cell insets (ECMA-376 §21.1.3.17): 0.1" sides, 0.05" ends.</summary>
     const double defaultSideMarginEmu = 91440;
 
     const double defaultEndMarginEmu = 45720;
 
-    OpenXmlPart? hostPart;
-
-    /// <summary>
-    /// <paramref name="backdropHex"/> is the slide's background colour, the one a translucent style
-    /// fill shows through to, and <paramref name="host"/> the part the table is in, for its links.
-    /// </summary>
-    public TableElement? Parse(A.Table table, TableStylesPart? stylesPart, string? backdropHex = null, OpenXmlPart? host = null)
+    public TableElement? Parse(A.Table table)
     {
-        hostPart = host;
         var rows = table.Elements<A.TableRow>().ToArray();
         if (rows.Length == 0)
         {
             return null;
         }
 
-        var style = TableStyleResolver.For(table, stylesPart, themeColors, backdropHex);
         var properties = table.TableProperties;
 
         var columnWidths = table.TableGrid?.Elements<A.GridColumn>()
@@ -42,7 +34,7 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         var merges = new Dictionary<int, A.TableCell>();
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
-            parsedRows.Add(ParseRow(rows[rowIndex], style, properties, rowIndex, rows.Length, columnWidths, merges));
+            parsedRows.Add(ParseRow(rows[rowIndex], properties, rowIndex, rows.Length, columnWidths, merges));
         }
 
         return new()
@@ -67,7 +59,6 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
     /// </summary>
     TableRow ParseRow(
         A.TableRow row,
-        TableStyleResolver style,
         A.TableProperties? properties,
         int rowIndex,
         int rowCount,

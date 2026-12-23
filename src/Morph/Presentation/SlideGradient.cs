@@ -56,6 +56,31 @@ static class SlideGradient
     public static string Midpoint(string firstHex, string secondHex) =>
         Blend(new(0, firstHex, 1), new(1, secondHex, 1), 0.5).ColorHex;
 
+    /// <summary>The one colour that stands for a gradient where only one can be drawn: its average.</summary>
+    public static string? Average(GradientFill? gradient)
+    {
+        if (gradient == null)
+        {
+            return null;
+        }
+
+        var stops = gradient.AllStops;
+        return string.Concat(
+            Enumerable.Range(0, 3).Select(channel =>
+            {
+                // The first and last colours run on to the ends of the box
+                var total = Channel(stops[0].ColorHex, channel) * stops[0].Position +
+                            Channel(stops[^1].ColorHex, channel) * (1 - stops[^1].Position);
+                for (var index = 0; index + 1 < stops.Count; index++)
+                {
+                    total += (Channel(stops[index].ColorHex, channel) + Channel(stops[index + 1].ColorHex, channel)) / 2.0 *
+                             (stops[index + 1].Position - stops[index].Position);
+                }
+
+                return ((int) Math.Round(Math.Clamp(total, 0, 255))).ToString("X2", CultureInfo.InvariantCulture);
+            }));
+    }
+
     static GradientStop Blend(GradientStop from, GradientStop to, double t)
     {
         var eased = Ease(t);

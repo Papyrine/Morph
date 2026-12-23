@@ -162,7 +162,7 @@ public class SlideTextAndArtRulesTests
         var table = new A.Table(
             $"""<a:tbl xmlns:a="{drawingNamespace}"><a:tblPr bandRow="1"><a:tableStyleId>{"{S}"}</a:tableStyleId></a:tblPr></a:tbl>""");
 
-        var resolver = TableStyleResolver.For(table, stylesPart, null, "FFFFFF");
+        var resolver = TableStyleResolver.For(table, stylesPart, null, new(null, null), "FFFFFF");
         var top = resolver.Resolve(table.TableProperties, 0, 3, 0, 1);
         var middle = resolver.Resolve(table.TableProperties, 1, 3, 0, 1);
 

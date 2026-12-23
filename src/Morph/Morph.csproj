@@ -11,6 +11,7 @@
   <ItemGroup>
     <EmbeddedResource Include="EmbeddedFonts\*.ttf" />
     <EmbeddedResource Include="Hyphenation\*.txt" />
+    <EmbeddedResource Include="Presentation\BuiltInTableStyles.txt" />
     <EmbeddedResource Include="Spreadsheet\ExcelRowHeights.txt" />
     <EmbeddedResource Include="Spreadsheet\ExcelBoldRowHeights.txt" />
     <EmbeddedResource Include="Spreadsheet\ExcelDigits.txt" />

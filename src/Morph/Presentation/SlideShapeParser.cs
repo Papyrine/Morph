@@ -31,9 +31,8 @@ sealed class SlideShapeParser(
     CultureInfo? culture = null)
 {
     readonly DrawingTextParser textParser = new(themeColors, themeFonts, defaultFont);
-    readonly SlideTableParser tableParser = new(themeColors, new(themeColors, themeFonts, defaultFont));
     readonly ChartReader chartReader = new(themeColors, themeFonts, culture);
-    readonly ThemeFillStyles fillStyles = new(themePart);
+    readonly ThemeFillStyles fillStyles = new(themePart, themeColors);
 
     // The slide being parsed's background colour, which a slide table's translucent style fills
     // blend over. Set per slide by ParseSlide.
@@ -159,7 +158,7 @@ sealed class SlideShapeParser(
         }
 
         var fill = reference != null
-            ? ResolveFillReference(reference, index)
+            ? fillStyles.Resolve(reference, index)
             : ResolveFill(properties, null);
         if (fill is {ColorHex: null, Gradient: null})
         {
@@ -1194,7 +1193,8 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var parsed = tableParser.Parse(table, tableStylesPart, slideBackgroundHex, hostPart);
+        var style = TableStyleResolver.For(table, tableStylesPart, themeColors, fillStyles, slideBackgroundHex);
+        var parsed = new SlideTableParser(themeColors, textParser, style, hostPart).Parse(table);
         if (parsed == null)
         {
             return null;
@@ -1209,6 +1209,9 @@ sealed class SlideShapeParser(
             VerticalPositionPoints = box.Y,
             HorizontalAnchor = HorizontalAnchor.Page,
             VerticalAnchor = VerticalAnchor.Paragraph,
+            BackgroundColorHex = style.Background.ColorHex,
+            BackgroundAlpha = style.Background.Alpha,
+            Gradient = style.Background.Gradient,
             RelativeHeight = ordinal
         };
     }
@@ -1461,30 +1464,10 @@ sealed class SlideShapeParser(
 
         if (style?.GetFirstChild<A.FillReference>() is { } fillReference)
         {
-            return ResolveFillReference(fillReference, fillReference.Index?.Value);
+            return fillStyles.Resolve(fillReference, fillReference.Index?.Value);
         }
 
         return (null, 1, null);
-    }
-
-    // The theme fill a style reference points at, in the reference's colour. A gradient whose stops
-    // cannot be read, and a picture, leave the reference's colour as a plain fill.
-    (string? ColorHex, double Alpha, GradientFill? Gradient) ResolveFillReference(OpenXmlElement reference, uint? index)
-    {
-        if (ThemeFillStyles.IsNone(index) ||
-            ShapeParser.ExtractSolidFillColor(reference, themeColors) is not { } color)
-        {
-            return (null, 1, null);
-        }
-
-        return fillStyles.Fill(index, color) switch
-        {
-            A.SolidFill solid when ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } shaded =>
-                (shaded, ShapeParser.ExtractSolidFillAlpha(solid), null),
-            A.GradientFill gradient when ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend =>
-                (null, 1, SlideGradient.AsDrawn(blend)),
-            _ => (color, 1, null)
-        };
     }
 
     // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).

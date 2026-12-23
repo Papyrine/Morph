@@ -5,13 +5,35 @@ using A = DocumentFormat.OpenXml.Drawing;
 /// <c>p:bgRef</c> pick from by index: 1 on for shapes (<c>a:fillStyleLst</c>), 1001 on for backgrounds
 /// (<c>a:bgFillStyleLst</c>), and 0 or 1000 for no fill at all.
 /// </summary>
-sealed class ThemeFillStyles(ThemePart? themePart)
+sealed class ThemeFillStyles(ThemePart? themePart, ThemeColors? themeColors)
 {
     const uint backgrounds = 1000;
 
     /// <summary>Whether the reference asks for no fill.</summary>
     public static bool IsNone(uint? index) =>
         index is null or 0 or backgrounds;
+
+    /// <summary>
+    /// The fill a style reference (<c>a:fillRef</c>, <c>p:bgRef</c>) points at, in the reference's own
+    /// colour. A gradient whose stops cannot be read, and a picture, leave that colour as a plain fill.
+    /// </summary>
+    public (string? ColorHex, double Alpha, GradientFill? Gradient) Resolve(OpenXmlElement reference, uint? index)
+    {
+        if (IsNone(index) ||
+            ShapeParser.ExtractSolidFillColor(reference, themeColors) is not { } color)
+        {
+            return (null, 1, null);
+        }
+
+        return Fill(index, color) switch
+        {
+            A.SolidFill solid when ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } shaded =>
+                (shaded, ShapeParser.ExtractSolidFillAlpha(solid), null),
+            A.GradientFill gradient when ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend =>
+                (null, 1, SlideGradient.AsDrawn(blend)),
+            _ => (color, 1, null)
+        };
+    }
 
     /// <summary>
     /// A copy of the fill at <paramref name="index"/> with <paramref name="colorHex"/> in place of its

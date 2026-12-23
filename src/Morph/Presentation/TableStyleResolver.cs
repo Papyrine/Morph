@@ -1,12 +1,13 @@
 using A = DocumentFormat.OpenXml.Drawing;
 
 /// <summary>
-/// Resolves a DrawingML table style (<c>ppt/tableStyles.xml</c>) for one cell.
+/// Resolves a DrawingML table style (<c>a:tblStyle</c>, one of PowerPoint's own or one the deck defines)
+/// for one cell.
 ///
 /// A slide table carries very little direct formatting: the deck's designer picks a table style and
 /// the cells inherit fills, borders and text colour from it. The style is a set of overlapping parts
-/// — <c>a:wholeTbl</c> under everything, then banding, then the edge rows and columns — and a cell
-/// takes the LAST part that declares each property, which is what the ordering in
+/// — <c>a:wholeTbl</c> under everything, then banding, then the edge rows and columns and the corners
+/// where they meet — and a cell takes the LAST part that declares each property, which is what the ordering in
 /// <see cref="PartsFor"/> encodes.
 ///
 /// Which parts are live is governed by <c>a:tblPr</c>: a table only gets first-row treatment if it
@@ -14,42 +15,56 @@ using A = DocumentFormat.OpenXml.Drawing;
 /// </summary>
 sealed class TableStyleResolver
 {
-    readonly OpenXmlElement? style;
+    readonly OpenXmlElement style;
     readonly ThemeColors? themeColors;
+    readonly ThemeFillStyles fillStyles;
     readonly string? backdropHex;
 
-    TableStyleResolver(OpenXmlElement? style, ThemeColors? themeColors, string? backdropHex)
+    TableStyleResolver(OpenXmlElement style, ThemeColors? themeColors, ThemeFillStyles fillStyles, string? backdropHex)
     {
         this.style = style;
         this.themeColors = themeColors;
-        this.backdropHex = backdropHex;
+        this.fillStyles = fillStyles;
+
+        if (Part("tblBg")?.GetFirstChild<A.FillReference>() is { } reference)
+        {
+            Background = fillStyles.Resolve(reference, reference.Index?.Value);
+        }
+
+        this.backdropHex = Background.ColorHex ?? SlideGradient.Average(Background.Gradient) ?? backdropHex;
     }
 
+    /// <summary>What the style lays behind the whole table (<c>a:tblBg</c>), as only the Themed styles do.</summary>
+    public (string? ColorHex, double Alpha, GradientFill? Gradient) Background { get; } = (null, 1, null);
+
     /// <summary>
-    /// The style a table references, or nothing when it references none.
-    ///
-    /// A table without an <c>a:tableStyleId</c> gets NO style — its cells carry their own borders and
-    /// fills. The <c>def</c> attribute on <c>a:tblStyleLst</c> is the style PowerPoint gives a newly
-    /// inserted table, not a fallback for tables that omit the id; treating it as one paints banding
-    /// and header fills over decks that deliberately have neither.
+    /// The style a table names: PowerPoint's own of that id, which it goes by even where the deck
+    /// defines the id differently, or else the deck's. A table that names none, or one that is in
+    /// neither, is drawn with a plain grid (<see cref="BuiltInTableStyles.TableGrid"/>), and not with the
+    /// style of <c>a:tblStyleLst/@def</c>, which is what PowerPoint gives a table newly inserted. Probed
+    /// in PowerPoint 16 (2026-12-24).
     ///
     /// <paramref name="backdropHex"/> is the slide's background colour, which a translucent style fill
     /// is blended over (see <see cref="Resolve"/>); null blends over white.
     /// </summary>
-    public static TableStyleResolver For(A.Table table, TableStylesPart? stylesPart, ThemeColors? themeColors, string? backdropHex = null)
+    public static TableStyleResolver For(
+        A.Table table,
+        TableStylesPart? stylesPart,
+        ThemeColors? themeColors,
+        ThemeFillStyles fillStyles,
+        string? backdropHex = null)
     {
-        var root = stylesPart?.RootElement;
         var wanted = table.TableProperties?.GetFirstChild<A.TableStyleId>()?.Text;
-        if (root == null || string.IsNullOrEmpty(wanted))
-        {
-            return new(null, themeColors, backdropHex);
-        }
+        var style = BuiltInTableStyles.Find(wanted) ??
+                    stylesPart?.RootElement?.Elements()
+                        .Where(_ => _.LocalName == "tblStyle")
+                        .FirstOrDefault(_ => string.Equals(
+                            _.GetAttributes().FirstOrDefault(attribute => attribute.LocalName == "styleId").Value,
+                            wanted,
+                            StringComparison.OrdinalIgnoreCase)) ??
+                    BuiltInTableStyles.Find(BuiltInTableStyles.TableGrid)!;
 
-        var match = root.Elements()
-            .Where(_ => _.LocalName == "tblStyle")
-            .FirstOrDefault(_ => _.GetAttributes().FirstOrDefault(a => a.LocalName == "styleId").Value == wanted);
-
-        return new(match, themeColors, backdropHex);
+        return new(style, themeColors, fillStyles, backdropHex);
     }
 
     /// <summary>
@@ -58,11 +73,6 @@ sealed class TableStyleResolver
     /// </summary>
     IEnumerable<OpenXmlElement> PartsFor(A.TableProperties? properties, int rowIndex, int rowCount, int columnIndex, int columnCount)
     {
-        if (style == null)
-        {
-            yield break;
-        }
-
         if (Part("wholeTbl") is { } whole)
         {
             yield return whole;
@@ -111,19 +121,53 @@ sealed class TableStyleResolver
             yield return last;
         }
 
-        // The edge ROWS come last: a header row's fill wins over a first-column fill where they meet.
+        // The edge ROWS come last: a header row's fill wins over a first-column fill where they meet,
+        // and a corner's own part over both.
         if (lastRow &&
-            rowIndex == rowCount - 1 &&
-            Part("lastRow") is { } bottom)
+            rowIndex == rowCount - 1)
         {
-            yield return bottom;
+            if (Part("lastRow") is { } bottom)
+            {
+                yield return bottom;
+            }
+
+            if (Corner("swCell", "seCell") is { } bottomCorner)
+            {
+                yield return bottomCorner;
+            }
         }
 
         if (firstRow &&
-            rowIndex == 0 &&
-            Part("firstRow") is { } top)
+            rowIndex == 0)
         {
-            yield return top;
+            if (Part("firstRow") is { } top)
+            {
+                yield return top;
+            }
+
+            if (Corner("nwCell", "neCell") is { } topCorner)
+            {
+                yield return topCorner;
+            }
+        }
+
+        yield break;
+
+        OpenXmlElement? Corner(string west, string east)
+        {
+            if (firstColumn &&
+                columnIndex == 0)
+            {
+                return Part(west);
+            }
+
+            if (lastColumn &&
+                columnIndex == columnCount - 1)
+            {
+                return Part(east);
+            }
+
+            return null;
         }
     }
 
@@ -138,14 +182,11 @@ sealed class TableStyleResolver
         foreach (var part in PartsFor(properties, rowIndex, rowCount, columnIndex, columnCount))
         {
             var cellStyle = part.Elements().FirstOrDefault(_ => _.LocalName == "tcStyle");
-            var fill = cellStyle?.Elements().FirstOrDefault(_ => _.LocalName == "fill")?
-                .GetFirstChild<A.SolidFill>();
-            if (fill != null &&
-                ShapeParser.ExtractSolidFillColor(fill, themeColors) is { } background)
+            if (Fill(cellStyle) is { } fill)
             {
                 result = result with
                 {
-                    BackgroundColorHex = Composite(background, ShapeParser.ExtractSolidFillAlpha(fill))
+                    BackgroundColorHex = fill.ColorHex == null ? null : Composite(fill.ColorHex, fill.Alpha)
                 };
             }
 
@@ -193,11 +234,37 @@ sealed class TableStyleResolver
         return result;
     }
 
+    // The fill a part gives its cells, a colour or none at all, or null when it says nothing of it. A
+    // gradient is one colour here, as a cell's shading is in the model.
+    (string? ColorHex, double Alpha)? Fill(OpenXmlElement? cellStyle)
+    {
+        if (cellStyle?.GetFirstChild<A.FillReference>() is { } reference)
+        {
+            var (color, alpha, gradient) = fillStyles.Resolve(reference, reference.Index?.Value);
+            return (color ?? SlideGradient.Average(gradient), alpha);
+        }
+
+        var fill = cellStyle?.Elements().FirstOrDefault(_ => _.LocalName == "fill");
+        if (fill?.GetFirstChild<A.NoFill>() != null)
+        {
+            return (null, 1);
+        }
+
+        if (fill?.GetFirstChild<A.SolidFill>() is { } solid &&
+            ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } background)
+        {
+            return (background, ShapeParser.ExtractSolidFillAlpha(solid));
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// A style fill with an <c>a:alpha</c>, laid over what is behind the table. The Light styles band
     /// their rows in their accent at 20% (Basic.pptx's two metrics tables), which drawn opaque turned
     /// a pale wash into full-strength accent stripes. A cell's shading has no alpha in the model, so
-    /// the blend is made here, over the slide's background — what a slide table stands on.
+    /// the blend is made here, over the style's own table background or else the slide's — what a slide
+    /// table stands on.
     /// </summary>
     string Composite(string colorHex, double alpha) =>
         Blend(colorHex, backdropHex is {Length: 6} ? backdropHex : "FFFFFF", alpha);
@@ -221,7 +288,7 @@ sealed class TableStyleResolver
     }
 
     OpenXmlElement? Part(string name) =>
-        style?.Elements().FirstOrDefault(_ => _.LocalName == name);
+        style.Elements().FirstOrDefault(_ => _.LocalName == name);
 
     /// <summary>
     /// The rows and columns a style part covers, for the cell at (<paramref name="rowIndex"/>,
@@ -233,12 +300,30 @@ sealed class TableStyleResolver
         {
             "firstRow" or "lastRow" or "band1H" or "band2H" => (rowIndex, rowIndex, 0, columnCount - 1),
             "firstCol" or "lastCol" or "band1V" or "band2V" => (0, rowCount - 1, columnIndex, columnIndex),
+            "nwCell" or "neCell" or "swCell" or "seCell" => (rowIndex, rowIndex, columnIndex, columnIndex),
             _ => (0, rowCount - 1, 0, columnCount - 1)
         };
 
     BorderEdge? Edge(OpenXmlElement borders, string name)
     {
         var edge = borders.Elements().FirstOrDefault(_ => _.LocalName == name);
+        if (edge?.GetFirstChild<A.LineReference>() is { } reference)
+        {
+            // One of the theme's lines, 0 being no line at all
+            var index = (int) (reference.Index?.Value ?? 0);
+            var widths = (themeColors ?? new()).LineStyleWidthsEmu;
+            return index > 0 &&
+                   index < widths.Count &&
+                   ShapeParser.ExtractSolidFillColor(reference, themeColors) is { } color
+                ? new()
+                {
+                    IsVisible = true,
+                    WidthPoints = widths[index].EmuToPoints(),
+                    ColorHex = color
+                }
+                : BorderEdge.None;
+        }
+
         var outline = edge?.GetFirstChild<A.Outline>();
         if (outline == null)
         {
@@ -258,11 +343,15 @@ sealed class TableStyleResolver
             return null;
         }
 
+        // The width is both lines' of a double one and the gap's between them, where the model's is each
+        // line's
+        var isDouble = outline.CompoundLineType?.Value == A.CompoundLineValues.Double;
         return new()
         {
             IsVisible = true,
-            WidthPoints = (outline.Width?.Value ?? 12700) / 12700.0,
-            ColorHex = ShapeParser.ExtractSolidFillColor(solid, themeColors) ?? "000000"
+            WidthPoints = (outline.Width?.Value ?? 12700) / OoxmlUnits.EmusPerPoint / (isDouble ? 3 : 1),
+            ColorHex = ShapeParser.ExtractSolidFillColor(solid, themeColors) ?? "000000",
+            Style = isDouble ? BorderLineStyle.Double : BorderLineStyle.Single
         };
     }
 }
