@@ -103,6 +103,10 @@ static class MetafileReader
         readonly Dictionary<uint, object> objects = [];
         readonly List<MetafileItem> items = [];
 
+        // A WMF names no slot when it makes an object, so which slots are free is kept track of here.
+        readonly PriorityQueue<uint, uint> freedSlots = new();
+        uint slotsUsed;
+
         // The frame, in device units, that becomes the unit square.
         double frameLeft;
         double frameTop;
@@ -790,16 +794,24 @@ static class MetafileReader
             wmfFramed = true;
         }
 
-        // The lowest free slot in a WMF's object table, where the next object it creates goes.
+        // The lowest free slot in a WMF's object table, where the next object it creates goes: one an object
+        // was deleted from, else the one after the last ever used.
         uint FreeSlot()
         {
-            uint slot = 0;
-            while (objects.ContainsKey(slot))
+            if (freedSlots.TryDequeue(out var slot, out _))
             {
-                slot++;
+                return slot;
             }
 
-            return slot;
+            return slotsUsed++;
+        }
+
+        void DeleteWmfObject(uint slot)
+        {
+            if (objects.Remove(slot))
+            {
+                freedSlots.Enqueue(slot, slot);
+            }
         }
 
         // A record too short for its fields, or for the points or the text it counts, is passed over and the
@@ -874,7 +886,7 @@ static class MetafileReader
                     Select(U16(0));
                     break;
                 case 0x01F0 when length >= 2:
-                    objects.Remove(U16(0));
+                    DeleteWmfObject(U16(0));
                     break;
                 case 0x0214 when length >= 4:
                     state = state with

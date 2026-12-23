@@ -107,4 +107,53 @@ public class MetafilePlaybackTests
 
         await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
     }
+
+    // The objects a WMF makes take the lowest slot free, and a slot freed is the next one taken.
+    [Test]
+    public async Task A_wmf_object_takes_the_lowest_free_slot()
+    {
+        var data = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill()
+            .Record(0x02FC, 0, 0x1111, 0, 0)
+            .Record(0x02FC, 0, 0x2222, 0, 0)
+            .Record(0x02FC, 0, 0x3333, 0, 0)
+            // Slots 3 and 2 freed, the later one twice, then two brushes made: 2, then 3, then 5.
+            .Record(0x01F0, 3)
+            .Record(0x01F0, 2)
+            .Record(0x01F0, 2)
+            .Record(0x02FC, 0, 0x4444, 0, 0)
+            .Record(0x02FC, 0, 0x5555, 0, 0)
+            .Record(0x02FC, 0, 0x6666, 0, 0)
+            .Record(0x012D, 2)
+            .Rectangle(0, 0, 100, 100)
+            .Record(0x012D, 3)
+            .Rectangle(0, 0, 100, 100)
+            .Record(0x012D, 5)
+            .Rectangle(0, 0, 100, 100)
+            .Build((0, 0, 1000, 1000));
+
+        await Assert.That(Paths(data).Select(_ => _.FillHex!)).IsEquivalentTo(["444400", "555500", "666600"], CollectionOrdering.Matching);
+    }
+
+    // 60,000 objects took 24 seconds in a debug build when each looked for its slot from the first.
+    [Test]
+    public async Task Many_wmf_objects_are_made_in_linear_time()
+    {
+        var builder = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill();
+        for (var index = 0; index < 60_000; index++)
+        {
+            builder.Record(0x02FC, 0, 0, 0, 0);
+        }
+
+        var data = builder
+            .Rectangle(0, 0, 100, 100)
+            .Build((0, 0, 1000, 1000));
+
+        var watch = Stopwatch.StartNew();
+        await Assert.That(Paths(data)).Count().IsEqualTo(1);
+        await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+    }
 }
