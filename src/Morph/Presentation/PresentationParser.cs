@@ -81,22 +81,41 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
             FooterDistance = 0
         };
 
-        // The theme hangs off the slide master, not the presentation part. Every corpus deck has
-        // exactly one master, so the first one is authoritative.
-        var themePart = presentationPart.SlideMasterParts.FirstOrDefault()?.ThemePart;
-        var themeColors = ThemeParser.ExtractThemeColors(themePart);
-        var themeFonts = ThemeParser.ExtractThemeFonts(themePart);
+        // The theme hangs off the slide master, not the presentation part. A deck merged from several
+        // templates holds a master for each, so a slide's colours and fonts are those of the master it
+        // stands on; the document's own are the first master's.
+        var themes = new Dictionary<ThemePart, (ThemeColors? Colors, ThemeFonts? Fonts)>();
+        var documentThemePart = presentationPart.SlideMasterParts.FirstOrDefault()?.ThemePart;
+        var documentTheme = ThemeFor(documentThemePart);
 
-        // One shape parser per colour map, since every colour a slide names is read through the map
-        // in force on it (ColorMapFor). Most decks have the one.
-        var shapeParsers = new Dictionary<string, SlideShapeParser>();
+        (ThemeColors? Colors, ThemeFonts? Fonts) ThemeFor(ThemePart? part)
+        {
+            if (part == null)
+            {
+                return (null, null);
+            }
+
+            if (!themes.TryGetValue(part, out var theme))
+            {
+                theme = (ThemeParser.ExtractThemeColors(part), ThemeParser.ExtractThemeFonts(part));
+                themes[part] = theme;
+            }
+
+            return theme;
+        }
+
+        // One shape parser per theme and colour map, since every colour a slide names is read through
+        // the map in force on it (ColorMapFor). Most decks have the one.
+        var shapeParsers = new Dictionary<(ThemePart? Theme, string Map), SlideShapeParser>();
 
         SlideShapeParser ShapeParserFor(SlidePart slidePart)
         {
+            var themePart = slidePart.SlideLayoutPart?.SlideMasterPart?.ThemePart ?? documentThemePart;
             var map = ColorMapFor(slidePart);
-            var key = map == null ? string.Empty : string.Join(";", map.Select(_ => $"{_.Key}={_.Value}"));
+            var key = (themePart, map == null ? string.Empty : string.Join(";", map.Select(_ => $"{_.Key}={_.Value}")));
             if (!shapeParsers.TryGetValue(key, out var parser))
             {
+                var (themeColors, themeFonts) = ThemeFor(themePart);
                 parser = new(
                     map == null ? themeColors : (themeColors ?? new()).WithColorMap(map),
                     themeFonts,
@@ -135,8 +154,8 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
         {
             PageSettings = pageSettings,
             Elements = elements,
-            ThemeColors = themeColors,
-            ThemeFonts = themeFonts,
+            ThemeColors = documentTheme.Colors,
+            ThemeFonts = documentTheme.Fonts,
 
             // Each slide's a:fld caches that slide's own number, so the text exporters keep the
             // cached values — a DOCX header's single cached value repeated per page is the case

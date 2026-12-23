@@ -1,0 +1,23 @@
+/// <summary>
+/// One slide of a <see cref="TestDeck"/>, with a layout, master and theme of its own. Each part is
+/// the markup of its shapes, empty by default.
+/// </summary>
+sealed record TestSlide(string Shapes)
+{
+    public string LayoutShapes { get; init; } = "";
+
+    /// <summary>The slide's own <c>p:bg</c>.</summary>
+    public string Background { get; init; } = "";
+
+    /// <summary>The deck's picture part, embedded on the slide as <c>rIdPicture</c>.</summary>
+    public byte[]? Picture { get; init; }
+
+    public string Accent1 { get; init; } = "4472C4";
+
+    public string Accent2 { get; init; } = "ED7D31";
+
+    public string BodyFont { get; init; } = "Calibri";
+
+    /// <summary>The theme's three <c>a:bgFillStyleLst</c> fills.</summary>
+    public string BackgroundFills { get; init; } = TestDeck.PlaceholderFills;
+}
