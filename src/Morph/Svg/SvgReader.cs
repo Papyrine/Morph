@@ -64,10 +64,17 @@ sealed class SvgReader
     static readonly XNamespace xlink = "http://www.w3.org/1999/xlink";
 
     // A document nested deeper than this, or with more segments, is not an icon; it is given up
-    // before it can exhaust the stack or the heap. A use of a use of a use doubles its content at
-    // each step, so the second limit is what stops a small file from becoming a large drawing.
+    // before it can exhaust the stack or the heap.
     const int maxDepth = 64;
     const int maxSegments = 2_000_000;
+
+    // The most work one is worth, about a second of it, by what Spend is told. A group that uses another
+    // twice doubles it at each step, and the segments do not show it where there is nothing to draw: 1.5 KB
+    // of empty groups took 5 seconds at a depth of 22, and twice that for each one more.
+    const int maxWork = 50_000_000;
+
+    // An element's share of that beside its attributes: what reading one costs, counted in characters.
+    const int elementWork = 100;
 
     // The attributes that are properties: they take part in the cascade, below a style sheet.
     static readonly HashSet<string> presentationAttributes =
@@ -100,6 +107,7 @@ sealed class SvgReader
     readonly HashSet<XElement> beingUsed = [];
     readonly SvgStyleSheet styleSheet;
     int segmentCount;
+    int work;
 
     SvgReader(XElement root)
     {
@@ -326,6 +334,7 @@ sealed class SvgReader
             return;
         }
 
+        Spend(1);
         var name = element.Name.LocalName;
         if (silentElements.Contains(name))
         {
@@ -421,9 +430,12 @@ sealed class SvgReader
     // the style sheet's matching rules, then its style attribute.
     Dictionary<string, string> Declare(XElement element)
     {
+        Spend(elementWork + styleSheet.RuleCount);
         var properties = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var attribute in element.Attributes())
         {
+            // Its geometry is parsed again too, each time it is drawn.
+            Spend(attribute.Value.Length);
             if (attribute.Name.Namespace == XNamespace.None && presentationAttributes.Contains(attribute.Name.LocalName))
             {
                 properties[attribute.Name.LocalName] = attribute.Value.Trim();
@@ -446,6 +458,16 @@ sealed class SvgReader
         }
 
         return properties;
+    }
+
+    // Counts work done, an element's again each time a use or a clip-path brings it in.
+    void Spend(int amount)
+    {
+        work += amount;
+        if (work > maxWork)
+        {
+            throw new UnsupportedException("a drawing too large to read");
+        }
     }
 
     // Properties that are not inherited and that this reader has no way to honour. Each is fine at
@@ -688,7 +710,7 @@ sealed class SvgReader
     // that, but it does not need one when the shapes keep clear of each other — then fading each
     // on its own is the same picture. A group that overlaps is given up. One shape with both a fill
     // and a stroke overlaps itself, along the inner half of the stroke.
-    static void Fade(List<SvgPath> group, double opacity, List<SvgPath> output)
+    void Fade(List<SvgPath> group, double opacity, List<SvgPath> output)
     {
         if (opacity <= 0 || group.Count == 0)
         {
@@ -718,7 +740,7 @@ sealed class SvgReader
     // Whether any two paths' bounding boxes meet. Boxes are taken over control points as well as
     // end points and grown by the stroke, so they err on the side of meeting — which errs on the
     // side of the PNG. Sorted by left edge, so only boxes that share a span across are compared.
-    static bool Overlaps(List<SvgPath> paths)
+    bool Overlaps(List<SvgPath> paths)
     {
         if (paths.Count < 2)
         {
@@ -730,6 +752,7 @@ sealed class SvgReader
         {
             for (var later = index + 1; later < boxes.Length && boxes[later].Left < boxes[index].Right; later++)
             {
+                Spend(1);
                 if (boxes[later].Top < boxes[index].Bottom && boxes[index].Top < boxes[later].Bottom)
                 {
                     return true;
@@ -854,6 +877,7 @@ sealed class SvgReader
         XElement? shape = null;
         foreach (var child in clipPath.Elements())
         {
+            Spend(1);
             if (child.Name.Namespace != svg || silentElements.Contains(child.Name.LocalName))
             {
                 continue;

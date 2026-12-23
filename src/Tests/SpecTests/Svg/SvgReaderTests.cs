@@ -280,6 +280,48 @@ public class SvgReaderTests
         await Assert.That(Draw($"<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"><svg {Namespace} viewBox=\"0 0 9 9\"><path {square}/></svg>").Paths.Count).IsEqualTo(1);
     }
 
+    // A group that uses the one before it twice doubles what is drawn, so a file of 1.5 KB asks for a
+    // million elements 20 groups up. Drawing nothing is no less work.
+    [Test]
+    [Arguments("")]
+    [Arguments("<title>nothing</title>")]
+    [Arguments("<path d=\"M0 0H10V10H0Z\"/>")]
+    public async Task Uses_that_double_the_drawing_past_all_reason_give_it_up(string content)
+    {
+        await Assert.That(DrawBody(Doubled(8, content)).Paths.Count).IsLessThanOrEqualTo(256);
+        await Assert.That(Unsupported(Doubled(20, content))).IsEqualTo("a drawing too large to read");
+    }
+
+    // Fewer elements come to as much when each is long to read and draws nothing, when many rules have to
+    // be tried on it, when its clip holds much that is no shape, or when each has to be compared with the
+    // rest. Each of these took from 3 seconds to minutes.
+    [Test]
+    public async Task A_use_is_given_up_by_the_work_it_makes()
+    {
+        var blank = new string(' ', 100_000);
+        var rules = string.Concat(Enumerable.Range(0, 5000).Select(_ => $".a{_}{{fill:red}}"));
+        var titles = string.Concat(Enumerable.Repeat("<title/>", 5000));
+
+        await Assert.That(Unsupported(Doubled(14, $"<path d=\"{blank}\"/>"))).IsEqualTo("a drawing too large to read");
+        await Assert.That(Unsupported($"<style>{rules}</style>" + Doubled(14, ""))).IsEqualTo("a drawing too large to read");
+        await Assert.That(Unsupported($"<clipPath id=\"clip\">{titles}<path {square}/></clipPath>" + Doubled(14, $"<path {square} clip-path=\"url(#clip)\"/>"))).IsEqualTo("a drawing too large to read");
+        await Assert.That(Unsupported($"<g opacity=\"0.5\">{Doubled(14, "<path d=\"M0 0H1V1H0Z\"/>")}</g>")).IsEqualTo("a drawing too large to read");
+    }
+
+    // A group of the content, then groups that each use the one before twice, the second time further down.
+    static string Doubled(int times, string content) =>
+        $"<defs><g id=\"g0\">{content}</g>" +
+        string.Concat(Enumerable.Range(1, times).Select(_ => $"<g id=\"g{_}\"><use href=\"#g{_ - 1}\"/><use href=\"#g{_ - 1}\" y=\"{1 << _}\"/></g>")) +
+        $"</defs><use href=\"#g{times}\"/>";
+
+    [Test]
+    public async Task A_document_of_many_shapes_is_drawn()
+    {
+        var body = string.Concat(Enumerable.Repeat("<path d=\"M0 0H9\"/>", 100_001));
+
+        await Assert.That(DrawBody(body).Paths.Count).IsEqualTo(100_001);
+    }
+
     [Test]
     public async Task A_document_nested_past_all_reason_is_given_up_rather_than_followed_down()
     {

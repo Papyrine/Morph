@@ -21,6 +21,9 @@ sealed class SvgStyleSheet
 
     List<Rule> rules = [];
 
+    /// <summary>How many rules <see cref="Apply"/> goes through for each element.</summary>
+    public int RuleCount => rules.Count;
+
     /// <summary>
     /// Reads the text of every <c>style</c> element, in document order. False, naming what stood in
     /// the way, for anything beyond the simple rules above.
