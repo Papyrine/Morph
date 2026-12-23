@@ -793,19 +793,7 @@ sealed partial class DocumentParser
         var content = new List<DocumentElement>();
         foreach (var element in txbxContent.UnwrappedChildren())
         {
-            if (element is Paragraph para)
-            {
-                var parsedElements = ParseParagraph(para, mainPart);
-                content.AddRange(parsedElements);
-            }
-            else if (element is Table table)
-            {
-                var parsedTable = ParseTable(table, mainPart);
-                if (parsedTable != null)
-                {
-                    content.Add(parsedTable);
-                }
-            }
+            AddBlock(element, mainPart, content);
         }
 
         if (content.Count == 0)
@@ -1798,19 +1786,7 @@ sealed partial class DocumentParser
         var content = new List<DocumentElement>();
         foreach (var element in txbxContent.UnwrappedChildren())
         {
-            if (element is Paragraph para)
-            {
-                var paragraphElements = ParseParagraph(para, mainPart);
-                content.AddRange(paragraphElements);
-            }
-            else if (element is Table table)
-            {
-                var tableElement = ParseTable(table, mainPart);
-                if (tableElement != null)
-                {
-                    content.Add(tableElement);
-                }
-            }
+            AddBlock(element, mainPart, content);
         }
 
         if (!HasRenderableContent(content))
@@ -2086,7 +2062,7 @@ sealed partial class DocumentParser
         // lays it out paragraph by paragraph.
         if (isAnchored &&
             transform == WordArtTransform.None &&
-            txbxContent.UnwrappedChildren().Count(_ => _ is Paragraph or Table) > 1)
+            txbxContent.UnwrappedChildren().Count(_ => _ is Paragraph or Table or {LocalName: "altChunk"}) > 1)
         {
             return null;
         }

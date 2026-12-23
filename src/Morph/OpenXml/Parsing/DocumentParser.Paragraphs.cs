@@ -373,53 +373,127 @@ sealed partial class DocumentParser
         {
             foreach (var block in element.Unwrapped())
             {
-                switch (block)
-                {
-                    case Paragraph para:
-                        var parsedElements = ParseParagraph(para, mainPart);
-                        elements.AddRange(parsedElements);
-                        break;
-
-                    case Table table:
-                        var parsedTable = ParseTable(table, mainPart);
-                        if (parsedTable != null)
-                        {
-                            elements.Add(parsedTable);
-                        }
-
-                        break;
-
-                    case AltChunk altChunk:
-                        var altChunkElements = ParseAltChunk(altChunk, mainPart);
-                        elements.AddRange(altChunkElements);
-                        break;
-                }
+                AddBlock(block, mainPart, elements);
             }
         }
     }
 
-    List<DocumentElement> ParseAltChunk(AltChunk altChunk, MainDocumentPart mainPart)
+    // Reads a block of any story — the body, a table cell, a header, a footer, a note, a text box — onto
+    // the end of elements.
+    void AddBlock(OpenXmlElement block, MainDocumentPart mainPart, List<DocumentElement> elements)
     {
-        if (altChunk.Id?.Value == null)
+        switch (block)
+        {
+            case Paragraph paragraph:
+                elements.AddRange(ParseParagraph(paragraph, mainPart));
+                break;
+
+            case Table tooDeep when tableDepth >= maxTableDepth:
+                elements.AddRange(FlattenTable(tooDeep, mainPart));
+                break;
+
+            case Table table when ParseTable(table, mainPart) is { } parsedTable:
+                elements.Add(parsedTable);
+                break;
+
+            // The SDK knows a w:altChunk as one only where the schema has it: not in a content control or custom
+            // XML markup of a cell, where Word reads it all the same.
+            case {LocalName: "altChunk"} altChunk:
+                elements.AddRange(ParseAltChunk(altChunk, mainPart, underBlock: elements is [.., not (PageBreakElement or ColumnBreakElement)]));
+                break;
+        }
+    }
+
+    // An embedded HTML file (w:altChunk), read where it stands. The part that holds the chunk holds its
+    // relationship too: a header's chunk is the header part's, not the document's.
+    //
+    // underBlock: whether something stands above it that its first paragraph keeps its distance from.
+    List<DocumentElement> ParseAltChunk(OpenXmlElement altChunk, MainDocumentPart mainPart, bool underBlock)
+    {
+        var id = altChunk is AltChunk known ? known.Id?.Value : altChunk.AttributeValue("id");
+        if (ResolveHostPart(altChunk, mainPart).PartOrNull(id) is not AlternativeFormatImportPart part ||
+            !IsEmbeddedHtml(part.ContentType))
         {
             return [];
         }
 
-        var part = mainPart.PartOrNull(altChunk.Id.Value);
-        if (part is AlternativeFormatImportPart altPart)
-        {
-            using var stream = altPart.GetStream(FileMode.Open, FileAccess.Read);
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            var html = reader.ReadToEnd();
+        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock);
 
-            // Body text keeps the browser-default serif Word imports AltChunk paragraphs in, while
-            // table cells and list items take the host document's default — Word lays those out in
-            // the destination Normal, not the serif. Verified by Word probe (see HtmlParser).
-            return HtmlParser.Parse(html, "Times New Roman", effectiveDefaultFont);
+        // A cell that ends in the chunk, as no cell should but Word lets it, ends in its last paragraph.
+        // Word's auto spacing under a <p> or a heading stops at the cell's edge, where a list keeps its own.
+        if (altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
+            altChunk.NextSibling() == null)
+        {
+            if (elements is [.., ParagraphElement {Properties: {Numbering: null, SpacingAfterPoints: 14}} last])
+            {
+                elements[^1] = new ParagraphElement
+                {
+                    Runs = last.Runs,
+                    Properties = last.Properties with
+                    {
+                        SpacingAfterPoints = 0
+                    }
+                };
+            }
+
+            return elements;
         }
 
-        return [];
+        // Word ends every chunk in a paragraph, an empty one where the HTML has none: under a table that
+        // ends it, and in place of HTML with nothing in it.
+        if (elements is [] or [.., TableElement])
+        {
+            elements.AddRange(ParseParagraph(new(), mainPart));
+        }
+
+        return elements;
     }
+
+    // What an embedded HTML file's text is set in. Its paragraphs keep the browser-default serif Word
+    // imports them in, taking only the weight and the colour of a table style around them (the colour as
+    // every run that names none does), while its list items and table cells are the host document's Normal. A
+    // table of its own stands outside the style of the one it is in. Verified by Word probe (see HtmlParser
+    // and docs/html-import.md).
+    HtmlTextDefaults HtmlDefaults(MainDocumentPart mainPart)
+    {
+        var tableStyleRun = tableStyleRunDefaults;
+        var tableStyleId = currentTableStyleId;
+        var listItem = ParseRunProperties(null, mainPart);
+        tableStyleRunDefaults = null;
+        currentTableStyleId = null;
+        try
+        {
+            return new()
+            {
+                Text = new()
+                {
+                    FontFamily = "Times New Roman",
+                    FontSizePoints = HtmlTextDefaults.FontSizePoints,
+                    Bold = tableStyleRun?.Bold == true,
+                    Italic = tableStyleRun?.Italic == true
+                },
+                ListItem = listItem,
+                Cell = ParseRunProperties(null, mainPart),
+                CellParagraph = ParseParagraphProperties(null, mainPart)
+            };
+        }
+        finally
+        {
+            tableStyleRunDefaults = tableStyleRun;
+            currentTableStyleId = tableStyleId;
+        }
+    }
+
+    // Whether an embedded file is one HtmlParser reads: HTML, XHTML or plain text. The rest that Word
+    // embeds (a Word document, RTF, MHTML, Word's XML) are left out, where reading them as HTML printed
+    // their bytes. The type says which: Word itself refuses a document whose embedded file is not what its
+    // type says.
+    static bool IsEmbeddedHtml(string contentType) =>
+        contentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) ||
+        contentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) ||
+        contentType.StartsWith("application/xhtml+xml", StringComparison.OrdinalIgnoreCase);
 
     static void SortFloatingBatchesByZ(List<DocumentElement> elements)
     {

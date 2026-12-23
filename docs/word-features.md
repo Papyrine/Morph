@@ -3944,7 +3944,24 @@ Mathematical equations using Office Math Markup Language.
 > **AI**: Math operator spacing is not modelled: Word sets a binary operator like `+` with medium math spaces either side, and "a+b" over "2" measures 3pt (12pt) to 4.8pt (24pt) wider in Word than here. Square-root glyphs and integral signs render as plain text without their associated symbols (`√`, `∫`). The visible difference vs Word is big-operator glyphs and operator spacing; sub/superscripts now match Word's typography.
 
 
-### 12.2 Document Protection
+### 12.2 Embedded Files
+
+
+#### Embedded HTML (AltChunk) `PARTIAL`
+
+An HTML or text file embedded in the document, printed as if its content stood in its place.
+
+- **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them. `w:altChunkPr` is not read.
+- **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in and reads it with `HtmlParser`
+- **Model**: ordinary paragraphs and tables. `HtmlTextDefaults` is what the document gives them: its Normal style for list items and table cells
+- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`
+
+> **Contributors**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
+>
+> Still short of Word: only `text/html`, `application/xhtml+xml` and `text/plain` files are read. Word also reads embedded Word, RTF and MHT files, which are left out here. A plain text file is read as HTML, so its `<b>` is markup where Word prints it, and a file in an encoding other than UTF-8 or UTF-16 loses its accented letters.
+
+
+### 12.3 Document Protection
 
 
 #### Document Protection `DONE`
@@ -3981,8 +3998,8 @@ Read-only mode, form protection, and editing restrictions.
 | 9. Typography | 8 | 0 | 0 | 0 | 8 |
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
-| 12. Advanced Content | 2 | 0 | 0 | 0 | 2 |
-| **Total** | **170** | **6** | **5** | **1** | **182** |
+| 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
+| **Total** | **170** | **7** | **5** | **1** | **183** |
 
 
 ### Coverage
@@ -3990,7 +4007,7 @@ Read-only mode, form protection, and editing restrictions.
 ```mermaid
 pie title Feature Implementation Status
     "Done" : 170
-    "Partial" : 6
+    "Partial" : 7
     "Todo" : 5
     "Wontfix" : 1
 ```

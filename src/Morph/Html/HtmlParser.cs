@@ -3,28 +3,18 @@
 /// </summary>
 sealed class HtmlParser
 {
-    readonly string defaultFontFamily;
-    readonly string containerFontFamily;
+    // The size of HTML text (see HtmlTextDefaults).
+    const double defaultFontSizePoints = HtmlTextDefaults.FontSizePoints;
 
-    HtmlParser(string defaultFontFamily, string containerFontFamily)
-    {
-        this.defaultFontFamily = defaultFontFamily;
-        this.containerFontFamily = containerFontFamily;
-    }
+    readonly HtmlTextDefaults defaults;
 
-    /// <summary>
-    /// The size HTML text is set at when nothing sizes it: CSS's <c>medium</c>, 16px, which is 12pt.
-    /// Word imports at it too — XPS-read 2026-10-11 off html_complex's own AltChunk
-    /// (<c>_probe_htmlsize</c>): paragraphs, table cells and list items all draw at an em of 12.00,
-    /// headings at 24.02 and 18.02, superscripts at 7.80. The model's own default of 11pt sets every
-    /// HTML line 8% narrow.
-    /// </summary>
-    const double defaultFontSizePoints = 12;
+    HtmlParser(HtmlTextDefaults defaults) =>
+        this.defaults = defaults;
 
     /// <summary>
     /// What every paragraph built here starts from: single line spacing. The model's own default
     /// multiple is 1.08, Word's for a document with no styles, and an HTML paragraph, list item or
-    /// cell is set on its font's own line (<see cref="defaultFontSizePoints"/> has the probe: list
+    /// cell is set on its font's own line (<see cref="HtmlTextDefaults.FontSizePoints"/> has the probe: list
     /// items 14.4pt apart at 12pt).
     /// </summary>
     static ParagraphProperties BlockProperties { get; } = new()
@@ -33,24 +23,7 @@ sealed class HtmlParser
     };
 
     RunProperties DefaultRunProps() =>
-        new()
-        {
-            FontFamily = defaultFontFamily,
-            FontSizePoints = defaultFontSizePoints
-        };
-
-    // Table cells and list items take the HOST document's default font, not the browser-default
-    // serif that body paragraphs use. Probed against Word (one AltChunk carrying the same word in a
-    // paragraph, a cell, a ul, an ol and a heading): the paragraph and heading render Times New
-    // Roman while the cell and both list items render the destination document's Normal font (Aptos
-    // where the package declares no styles part). For standalone HTML input there is no host
-    // document, so the container font defaults to the body font and nothing changes.
-    RunProperties ContainerRunProps() =>
-        new()
-        {
-            FontFamily = containerFontFamily,
-            FontSizePoints = defaultFontSizePoints
-        };
+        defaults.Text;
 
     public static List<DocumentElement> Parse(string html) =>
         Parse(html, "Times New Roman");
@@ -67,25 +40,18 @@ sealed class HtmlParser
     // HTML's defaults for them, 1px and 2px, it does (ParseTable).
     const double tableAttributePixelsToPoints = 0.6;
 
-    // The space under a cell's own paragraph, and its line (see ParseTable): Word's own Normal, 8pt
-    // after on a 278/240 auto line.
-    const double cellParagraphAfter = 8;
-    const double cellParagraphLine = 278.0 / 240;
-
     // The grey Word rules a legacy border="n" table with. Measured off a Word probe at 150 DPI:
     // each rule lays 120 units of ink over two anti-aliased pixel rows, which at 0.75pt is a solid
     // value of ~B2. Not black — that is a browser's rendering of the attribute, not Word's.
     const string htmlTableBorderColor = "B2B2B2";
 
     public static List<DocumentElement> Parse(string html, string defaultFontFamily) =>
-        Parse(html, defaultFontFamily, defaultFontFamily);
+        Parse(html, HtmlTextDefaults.Of(defaultFontFamily));
 
-    // containerFontFamily is the HOST document's default, applied to table cells and list items;
-    // AltChunk passes it so imported tables and lists match Word's destination-document font while
-    // body text keeps the browser-default serif. Standalone callers omit it and get body = container.
-    public static List<DocumentElement> Parse(string html, string defaultFontFamily, string containerFontFamily)
+    // underBlock: whether the HTML goes in under something else (see CollapseDeclaredMargins).
+    public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false)
     {
-        var instance = new HtmlParser(defaultFontFamily, containerFontFamily);
+        var instance = new HtmlParser(defaults);
         var elements = new List<DocumentElement>();
         var document = angleSharpParser.ParseDocument(html);
 
@@ -96,7 +62,7 @@ sealed class HtmlParser
         }
 
         instance.ParseNodes(body.ChildNodes, elements);
-        instance.CollapseDeclaredMargins(elements);
+        instance.CollapseDeclaredMargins(elements, underBlock);
         return elements;
     }
 
@@ -112,8 +78,20 @@ sealed class HtmlParser
     readonly Dictionary<ParagraphElement, double> declaredBottomMargins = [];
     readonly HashSet<ParagraphElement> declaredTopMargins = [];
 
-    void CollapseDeclaredMargins(List<DocumentElement> elements)
+    void CollapseDeclaredMargins(List<DocumentElement> elements, bool underBlock)
     {
+        // Embedded in a document under a paragraph or a table of it, the first paragraph opens its auto
+        // spacing under that as well, which collapses into a larger spacing-after there: Word sets the
+        // first line of a chunk 14pt below a paragraph with none after it, and 30pt below one with 30
+        // (n-after0, n-after30: a paragraph, a heading and a list alike, in the body, a cell and a header,
+        // 2026-12-24). At the top of a cell, a header or a document it has none.
+        if (underBlock &&
+            elements is [ParagraphElement first, ..] &&
+            !declaredTopMargins.Contains(first))
+        {
+            elements[0] = OpenedByAutoSpacing(first);
+        }
+
         for (var i = 0; i < elements.Count - 1; i++)
         {
             // A table leaves no spacing-after for the auto top of the block under it to collapse
@@ -124,17 +102,7 @@ sealed class HtmlParser
                 elements[i + 1] is ParagraphElement afterTable &&
                 !declaredTopMargins.Contains(afterTable))
             {
-                elements[i + 1] = new ParagraphElement
-                {
-                    Runs = afterTable.Runs,
-                    Properties = afterTable.Properties with
-                    {
-                        SpacingBeforePoints = 14
-                    },
-                    IsAnchorOnlyMark = afterTable.IsAnchorOnlyMark,
-                    IsSectionBreakMark = afterTable.IsSectionBreakMark,
-                    IsCollapsedCellMark = afterTable.IsCollapsedCellMark
-                };
+                elements[i + 1] = OpenedByAutoSpacing(afterTable);
                 continue;
             }
 
@@ -164,6 +132,29 @@ sealed class HtmlParser
                 IsCollapsedCellMark = para.IsCollapsedCellMark
             };
         }
+    }
+
+    ParagraphElement OpenedByAutoSpacing(ParagraphElement paragraph)
+    {
+        var opened = new ParagraphElement
+        {
+            Runs = paragraph.Runs,
+            Properties = paragraph.Properties with
+            {
+                SpacingBeforePoints = 14
+            },
+            IsAnchorOnlyMark = paragraph.IsAnchorOnlyMark,
+            IsSectionBreakMark = paragraph.IsSectionBreakMark,
+            IsCollapsedCellMark = paragraph.IsCollapsedCellMark
+        };
+
+        // What it declares of the space under it is still to collapse with the block after it.
+        if (declaredBottomMargins.Remove(paragraph, out var bottom))
+        {
+            declaredBottomMargins[opened] = bottom;
+        }
+
+        return opened;
     }
 
     /// <summary>
@@ -591,7 +582,7 @@ sealed class HtmlParser
                 DefaultRunProps() with
                 {
                     FontSizePoints = fontSize,
-                    Bold = bold
+                    Bold = bold || defaults.Text.Bold
                 }) with
             {
                 BackgroundColorHex = null
@@ -1389,7 +1380,7 @@ sealed class HtmlParser
                 new()
                 {
                     Text = text,
-                    Properties = ContainerRunProps()
+                    Properties = defaults.ListItem
                 }
             ],
             Properties = BlockProperties with
@@ -1819,9 +1810,9 @@ sealed class HtmlParser
 
                 var cellElements = new List<DocumentElement>();
                 rowContents.Add(cellElements);
-                var cellRunProperties = ContainerRunProps() with
+                var cellRunProperties = defaults.Cell with
                 {
-                    Bold = isHeader
+                    Bold = isHeader || defaults.Cell.Bold
                 };
                 if (cellTextColor != null)
                 {
@@ -1868,10 +1859,13 @@ sealed class HtmlParser
                         };
                     }
 
-                    var blockRunProperties = isBodyParagraph && cellRunProperties.FontFamily == containerFontFamily
+                    // What the cell states of its text a <p> takes too, over the look of its own.
+                    var blockRunProperties = isBodyParagraph
                         ? cellRunProperties with
                         {
-                            FontFamily = defaultFontFamily
+                            FontFamily = cellRunProperties.FontFamily == defaults.Cell.FontFamily ? defaults.Text.FontFamily : cellRunProperties.FontFamily,
+                            FontSizePoints = cellRunProperties.FontSizePoints.Equals(defaults.Cell.FontSizePoints) ? defaults.Text.FontSizePoints : cellRunProperties.FontSizePoints,
+                            ColorHex = cellRunProperties.ColorHex == defaults.Cell.ColorHex ? defaults.Text.ColorHex : cellRunProperties.ColorHex
                         }
                         : cellRunProperties;
 
@@ -1897,16 +1891,15 @@ sealed class HtmlParser
                             // and 75.89pt apart: 8pt and 1.414 of the size, which is Aptos's 1.2207 line at
                             // 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row whose bottom margin a cell's
                             // CSS margin deepens takes it out of that, below.)
-                            Properties = new()
+                            Properties = (isBodyParagraph ? BlockProperties : defaults.CellParagraph) with
                             {
                                 Alignment = blockAlignment ?? TextAlignment.Left,
-                                LineSpacingMultiplier = isBodyParagraph ? 1.0 : cellParagraphLine,
                                 // A <p>'s 14pt auto spacing stands over the 8pt of loose text before
                                 // it: 47.8pt between baselines there, against 41.8 the other way round
                                 // (_probe_cellmixed at 24pt)
                                 SpacingAfterPoints = isBodyParagraph || IsBodyParagraphAt(blocks, blockIndex + 1, cell)
                                     ? blockIndex == blocks.Count - 1 ? 0 : 14
-                                    : cellParagraphAfter
+                                    : defaults.CellParagraph.SpacingAfterPoints
                             },
                             Runs = cellRuns
                         });
@@ -1973,12 +1966,14 @@ sealed class HtmlParser
             var plainBottom = defaultCellPadding?.Bottom ?? PaddingPoints();
             if (rowMarginBottom > plainBottom)
             {
-                var after = Math.Max(0, cellParagraphAfter - (rowMarginBottom - plainBottom));
+                var plainAfter = defaults.CellParagraph.SpacingAfterPoints;
+                var after = Math.Max(0, plainAfter - (rowMarginBottom - plainBottom));
                 foreach (var content in rowContents)
                 {
                     for (var index = 0; index < content.Count; index++)
                     {
-                        if (content[index] is ParagraphElement {Properties.SpacingAfterPoints: cellParagraphAfter} paragraph)
+                        if (content[index] is ParagraphElement paragraph &&
+                            paragraph.Properties.SpacingAfterPoints.Equals(plainAfter))
                         {
                             content[index] = new ParagraphElement
                             {

@@ -1026,20 +1026,7 @@ sealed partial class DocumentParser
         // content control, without which it would parse empty.
         foreach (var element in container.UnwrappedChildren())
         {
-            switch (element)
-            {
-                case Paragraph para:
-                    elements.AddRange(ParseParagraph(para, mainPart));
-                    break;
-                case Table table:
-                    var parsedTable = ParseTable(table, mainPart);
-                    if (parsedTable != null)
-                    {
-                        elements.Add(parsedTable);
-                    }
-
-                    break;
-            }
+            AddBlock(element, mainPart, elements);
         }
     }
 

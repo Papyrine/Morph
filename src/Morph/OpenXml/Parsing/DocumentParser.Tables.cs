@@ -289,27 +289,12 @@ sealed partial class DocumentParser
                     tableStyleRunDefaults = layeredRun;
                 }
 
-                // Parse cell content: paragraphs and nested tables, those in a content control included.
+                // Parse cell content: paragraphs, nested tables and embedded HTML, those in a content control
+                // included. A floating table stays in its cell, which places it at its offset from there
+                // (Fragmenter.LayoutCellFragment; labels/09's ticket numbers).
                 foreach (var cellChild in cell.UnwrappedChildren())
                 {
-                    switch (cellChild)
-                    {
-                        case Paragraph para:
-                            cellContent.AddRange(ParseParagraph(para, mainPart));
-                            break;
-                        case Table tooDeep when tableDepth >= maxTableDepth:
-                            cellContent.AddRange(FlattenTable(tooDeep, mainPart));
-                            break;
-                        case Table nestedTable:
-                            // A floating table stays in its cell, which places it at its offset
-                            // from there (Fragmenter.LayoutCellFragment; labels/09's ticket numbers).
-                            if (ParseTable(nestedTable, mainPart) is { } nested)
-                            {
-                                cellContent.Add(nested);
-                            }
-
-                            break;
-                    }
+                    AddBlock(cellChild, mainPart, cellContent);
                 }
 
                 // The cell's content is parsed, so its table-style context ends here — restoring rather

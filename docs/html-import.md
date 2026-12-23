@@ -4,7 +4,7 @@ How HTML becomes a `ParsedDocument`, and the rules that were established by meas
 
 Two entry points share one parser:
 
-- **AltChunk** — a DOCX embeds an HTML part via `w:altChunk`. `DocumentParser.ParseAltChunk` resolves the part by relationship id and hands the markup to `HtmlParser`.
+- **AltChunk** — a DOCX embeds an HTML part via `w:altChunk`. `DocumentParser.ParseAltChunk` resolves the part by relationship id and hands the markup to `HtmlParser`, wherever the chunk stands (`docs/word-features.md`, Embedded HTML; the spacing around it is under *A chunk in its document*).
 - **HTML input converters** — `HtmlConverter` / `SkiaHtmlConverter` / `ImageSharpHtmlConverter` / `PdfHtmlConverter` parse the same way.
 
 Everything below therefore applies to both. Parsing is AngleSharp-based and async; the output is the ordinary `DocumentElement` tree, so all four exporters and both raster backends see HTML-sourced content as though it came from OOXML.
@@ -28,7 +28,24 @@ Named colours resolve through the full CSS Color Level 4 set (147 entries in `na
 
 **But it does not hold inside tables and lists.** A probe carrying one word in a paragraph, a table cell, a `ul`, an `ol` and a heading renders the paragraph and heading in Times while the cell and both list items come back in the host document's default — Aptos where the package declares no styles part. `html_complex` and `html_lists` confirm it in production references: headings and lead-in paragraphs are serif, list items and cell text sans.
 
-`ParseAltChunk` passes both fonts — `Parse(html, "Times New Roman", effectiveDefaultFont)` — and `HtmlParser` applies `containerFontFamily` (the host default) to `ListItemParagraph` runs and table-cell runs through `ContainerRunProps()`, while body paragraphs and headings keep `DefaultRunProps()` (the serif). Standalone HTML input has no host document, so its `Parse` overloads leave container equal to body and nothing changes there. Landing this measured −0.0136 AE / +0.0082 SSIM over 28 pairs, the tables gaining most (`html_table_styled` −0.0074 AE / +0.009 SSIM per backend); the list scenarios tick up a hair on AE from the new-ink offset as their glyphs move to the correct narrower font, which the crops confirm is closer to Word.
+`ParseAltChunk` passes both looks in an `HtmlTextDefaults`: `Text`, the serif that body paragraphs and headings keep, and `ListItem`, `Cell` and `CellParagraph`, which are the host document's Normal. Standalone HTML input has no host document, so `HtmlTextDefaults.Of` gives it one face throughout. Landing the font measured −0.0136 AE / +0.0082 SSIM over 28 pairs, the tables gaining most (`html_table_styled` −0.0074 AE / +0.009 SSIM per backend); the list scenarios tick up a hair on AE from the new-ink offset as their glyphs move to the correct narrower font, which the crops confirm is closer to Word.
+
+**It is the whole of Normal, not its font alone** (2026-12-24, a host with a 20pt red Calibri Normal on a double line): list items and cell text take its size and colour too, and cell text its line and its space after. A `<p>` in a cell stays in the serif, at 12pt and black, as one outside a table does. All that body paragraphs take of the host's is the weight and colour of a table style: a chunk in the first row of a table whose style sets that row in bold red comes out bold and red, at its own 12pt where the style says 16. A table of the chunk's own stands outside that style.
+
+## A chunk in its document
+
+Word-probed 2026-12-24 with one chunk between marked paragraphs, in the body, a cell, a header, a footer, a note and a text box, read off Word's PDF. The rules are the same in all of them.
+
+| what | rule |
+|---|---|
+| Above the first paragraph, heading or list | **14pt**, collapsing with the space after what stands above: 14pt under a paragraph with none, 30pt under one with 30. A `margin:0` of its own stays 0. |
+| At the top of a cell, a header or the document, or right after a page break | none |
+| Below a chunk that ends in a table, or holds nothing | an empty paragraph in the document's Normal |
+| A cell that ends in the chunk (no paragraph after it) | the cell ends in the chunk's last paragraph: no empty one is added, and a last `<p>` or heading loses its 14pt after. A list keeps its own. |
+
+`CollapseDeclaredMargins` opens the first paragraph (`underBlock`) and `ParseAltChunk` does the rest. The part's content type decides how Word reads the file: it refuses to open a document whose chunk is not what its type says.
+
+Still short of Word: loose text beside inline markup, as in `<body>Hello <b>World</b></body>`, becomes a paragraph for each piece where Word keeps one line, in the host's Normal; and what follows a table that is under a list in the same chunk stands 7.7pt too low.
 
 ## Measured constants
 

@@ -50,7 +50,7 @@ sealed partial class DocumentParser
     {
         var txbxContent = textBox.GetFirstChild<TextBoxContent>();
         if (txbxContent == null ||
-            !txbxContent.Descendants<Text>().Any(static _ => !string.IsNullOrWhiteSpace(_.Text)))
+            !txbxContent.Descendants().Any(static _ => _.LocalName == "altChunk" || (_ is Text text && !string.IsNullOrWhiteSpace(text.Text))))
         {
             return null;
         }
@@ -58,15 +58,7 @@ sealed partial class DocumentParser
         var content = new List<DocumentElement>();
         foreach (var element in txbxContent.UnwrappedChildren())
         {
-            if (element is Paragraph paragraph)
-            {
-                content.AddRange(ParseParagraph(paragraph, mainPart));
-            }
-            else if (element is Table table &&
-                     ParseTable(table, mainPart) is { } parsedTable)
-            {
-                content.Add(parsedTable);
-            }
+            AddBlock(element, mainPart, content);
         }
 
         if (content.Count == 0)

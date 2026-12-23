@@ -72,6 +72,9 @@ static class WrappedContent
 
     public const string FieldEnd = "<w:fldChar w:fldCharType=\"end\"/>";
 
+    /// <summary>An embedded file, which <see cref="Document"/> gives each part that holds one.</summary>
+    public const string Chunk = "<w:altChunk r:id=\"chunk\"/>";
+
     public static string Cell(string content) =>
         $"<w:tc><w:tcPr><w:tcW w:w=\"1000\" w:type=\"dxa\"/></w:tcPr>{content}</w:tc>";
 
@@ -101,9 +104,18 @@ static class WrappedContent
 
     /// <summary>
     /// A document of <paramref name="body"/>, whose links go to example.com, with a header, a footnote and a
-    /// comment that hold what is given. The links of a header and a note go to addresses of their own.
+    /// comment that hold what is given. The links of a header and a note go to addresses of their own, and
+    /// <paramref name="chunk"/>, embedded in each part, reads <c>body</c>, <c>header</c> or <c>note</c> where
+    /// it says <c>STORY</c>.
     /// </summary>
-    public static byte[] Document(string body, string? header = null, string? footnote = null, string? comment = null)
+    public static byte[] Document(
+        string body,
+        string? header = null,
+        string? footnote = null,
+        string? comment = null,
+        string? chunk = null,
+        string chunkType = "text/html",
+        string styles = "")
     {
         var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -115,12 +127,14 @@ static class WrappedContent
                 main.AddImagePart(ImagePartType.Png, "image").FeedData(data);
             }
 
-            Write(main.AddNewPart<StyleDefinitionsPart>(), "styles", "");
+            Embed(main, chunk, chunkType, "body");
+            Write(main.AddNewPart<StyleDefinitionsPart>(), "styles", styles);
             var section = "";
             if (header != null)
             {
                 var part = main.AddNewPart<HeaderPart>("header");
                 part.AddHyperlinkRelationship(new("https://example.com/header"), true, "link");
+                Embed(part, chunk, chunkType, "header");
                 Write(part, "hdr", header);
                 section = "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"header\"/></w:sectPr>";
             }
@@ -129,6 +143,7 @@ static class WrappedContent
             {
                 var part = main.AddNewPart<FootnotesPart>();
                 part.AddHyperlinkRelationship(new("https://example.com/note"), true, "link");
+                Embed(part, chunk, chunkType, "note");
                 Write(part, "footnotes", $"<w:footnote w:id=\"1\">{footnote}</w:footnote>");
             }
 
@@ -141,6 +156,17 @@ static class WrappedContent
         }
 
         return stream.ToArray();
+    }
+
+    static void Embed(OpenXmlPart part, string? chunk, string chunkType, string story)
+    {
+        if (chunk == null)
+        {
+            return;
+        }
+
+        using var data = new MemoryStream(Encoding.UTF8.GetBytes(chunk.Replace("STORY", story)));
+        part.AddNewPart<AlternativeFormatImportPart>(chunkType, "chunk").FeedData(data);
     }
 
     // The markup as it is, rather than as the SDK would write a tree of it.
