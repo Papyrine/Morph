@@ -603,8 +603,20 @@ static partial class FormulaFunctions
             return noCommas;
         }
 
+        if (decimals.Number >= 128)
+        {
+            return Error(FormulaError.Value);
+        }
+
         var digits = (int) Math.Truncate(decimals.Number);
         var rounded = Round(number.Number, digits, RoundingKind.Nearest);
+
+        // Rounded to nothing it is 0 without its sign, where .NET would write -0.
+        if (rounded == 0)
+        {
+            rounded = 0;
+        }
+
         var numericFormat = noCommas.Boolean ? "0" : "#,##0";
         if (digits > 0)
         {
