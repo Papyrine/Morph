@@ -11,6 +11,10 @@ static class LayoutTestFonts
         FontCacheLoader.EnumerateFontFilesInDirectory(directory, recursive: true),
         OpenTypeReader.ReadFaces);
 
+    // Each face's metrics, read once for the run: a measurer of a test's own asks for a face over and
+    // over, and reading one expands its whole character map and its kerning every time.
+    static readonly ConcurrentDictionary<(string Path, int Index), FontMetrics?> metrics = new();
+
     public static FontMetrics? Resolve(string family, bool bold, bool italic)
     {
         var candidates = FontHelpers.GetCandidateNames(family);
@@ -21,7 +25,7 @@ static class LayoutTestFonts
 
         var weight = FontHelpers.ResolveTargetWeight(family, bold);
         var best = faces.OrderBy(_ => FontHelpers.ScoreFace(_, weight, italic)).First();
-        return FontMetricsReader.Read(best.Path, best.Index);
+        return metrics.GetOrAdd((best.Path, best.Index), _ => FontMetricsReader.Read(_.Path, _.Index));
     }
 
     public static readonly CanonicalParagraphMeasurer Measurer = new(Resolve);
