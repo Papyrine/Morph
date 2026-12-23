@@ -9,8 +9,8 @@
 ///
 /// Bounding the index is only half of it. An extent that stays INSIDE the grid still names up to
 /// 16,384 x 1,048,576 cells, and a sheet's <c>dimension</c> and print area are strings no cell has
-/// to substantiate — so a 1.6KB file could ask SheetGridBuilder for 17 billion cells.
-/// ResolveRange caps a range nothing substantiates at <see cref="SpreadsheetParser.MaxDeclaredCells"/>.
+/// to substantiate — so a 1.6KB file could ask SheetGridBuilder for 17 billion cells, and so could two
+/// cells at the grid's corners. <see cref="SheetExtent"/> caps a range the sheet's cells do not fill.
 /// </summary>
 public class GridLimitTests
 {
@@ -113,7 +113,7 @@ public class GridLimitTests
 
         var table = Table(stream);
 
-        await Assert.That(Cells(table)).IsLessThanOrEqualTo(SpreadsheetParser.MaxDeclaredCells);
+        await Assert.That(Cells(table)).IsLessThanOrEqualTo(SheetExtent.MaxDeclaredCells);
     }
 
     /// <summary>
@@ -127,7 +127,88 @@ public class GridLimitTests
 
         var table = Table(stream);
 
-        await Assert.That(Cells(table)).IsLessThanOrEqualTo(SpreadsheetParser.MaxDeclaredCells);
+        await Assert.That(Cells(table)).IsLessThanOrEqualTo(SheetExtent.MaxDeclaredCells);
+    }
+
+    /// <summary>Two cells at the corners of the grid substantiate its whole extent, and fill none of it.</summary>
+    [Test]
+    [Arguments(SheetPagination.PrintLayout)]
+    [Arguments(SheetPagination.OnePagePerSheet)]
+    public async Task CellsAtTheCornersOfTheGrid_AreBounded(SheetPagination pagination)
+    {
+        using var stream = Workbook(
+            Row(1, Cell("A1", "first")),
+            Row(1_048_576, Cell("XFD1048576", "last")));
+
+        var document = ExcelConverter.Parse(stream, new ImageExportOptions
+        {
+            SheetPagination = pagination
+        });
+
+        var table = document.Elements.OfType<TableElement>().Single();
+        await Assert.That(Cells(table)).IsLessThanOrEqualTo(SheetExtent.MaxDeclaredCells);
+        await Assert.That(CellTexts(document)).IsEquivalentTo(["first"]);
+    }
+
+    /// <summary>What is left out is the outlying cell, not the list it lies out from, on any side of it.</summary>
+    [Test]
+    [Arguments("H1048576", 1)]
+    [Arguments("XFD3", 1)]
+    [Arguments("XFD1048576", 1)]
+    [Arguments("A1", 900_000)]
+    public async Task ACellFarFromAList_LeavesTheListWhole(string far, int listStarts)
+    {
+        var rows = Enumerable.Range(listStarts, 500)
+            .Select(_ => Row(_, [.. Enumerable.Range(1, 8).Select(column => Cell(CellReference.Format(column, _), "listed"))]))
+            .ToList();
+        var farRow = rows.Find(_ => _.RowIndex!.Value == CellReference.RowOf(far));
+        if (farRow == null)
+        {
+            rows.Insert(CellReference.RowOf(far) < listStarts ? 0 : rows.Count, Row(CellReference.RowOf(far), Cell(far, "far")));
+        }
+        else
+        {
+            farRow.Append(Cell(far, "far"));
+        }
+
+        using var stream = Workbook([.. rows]);
+
+        var texts = CellTexts(stream);
+
+        await Assert.That(texts.Length).IsEqualTo(4000);
+        await Assert.That(texts.All(_ => _ == "listed")).IsTrue();
+    }
+
+    /// <summary>A large sheet a twentieth full is drawn whole: its cost is its file's size.</summary>
+    [Test]
+    public async Task ALargeSparseSheet_IsKeptWhole()
+    {
+        using var stream = Workbook(
+        [
+            .. Enumerable.Range(1, 6_000)
+                .Select(_ => Row(_, Cell(CellReference.Format((_ - 1) % 20 + 1, _), "kept")))
+        ]);
+
+        var texts = CellTexts(stream);
+
+        await Assert.That(texts.Length).IsEqualTo(6_000);
+    }
+
+    /// <summary>A print area over more than the cap is printed whole where cells fill it.</summary>
+    [Test]
+    public async Task ALargePrintAreaOverItsCells_IsKeptWhole()
+    {
+        using var stream = Workbook(
+            dimension: null,
+            printArea: "Sheet1!$A$1:$H$13000",
+            [
+                .. Enumerable.Range(1, 13_000)
+                    .Select(_ => Row(_, Cell(CellReference.Format(1, _), "kept")))
+            ]);
+
+        var texts = CellTexts(stream);
+
+        await Assert.That(texts.Length).IsEqualTo(13_000);
     }
 
     /// <summary>The cap narrows only what it must: a sheet's real extent is untouched by it.</summary>
@@ -168,10 +249,11 @@ public class GridLimitTests
             .OfType<TableElement>()
             .Single();
 
-    static string[] CellTexts(Stream stream)
-    {
-        var document = ExcelConverter.Parse(stream, new ImageExportOptions());
-        return document.Elements
+    static string[] CellTexts(Stream stream) =>
+        CellTexts(ExcelConverter.Parse(stream, new ImageExportOptions()));
+
+    static string[] CellTexts(ParsedDocument document) =>
+        document.Elements
             .OfType<TableElement>()
             .SelectMany(_ => _.Rows)
             .SelectMany(_ => _.Cells)
@@ -180,7 +262,12 @@ public class GridLimitTests
             .Select(_ => _.Text)
             .Where(_ => _.Length > 0)
             .ToArray();
-    }
+
+    static S.Row Row(int index, params S.Cell[] cells) =>
+        new(cells)
+        {
+            RowIndex = (uint) index
+        };
 
     static S.Cell Cell(string reference, string text) =>
         new()

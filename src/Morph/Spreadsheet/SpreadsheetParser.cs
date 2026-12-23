@@ -317,11 +317,8 @@ sealed class SpreadsheetParser(
         var used = declaredRange is { } dr &&
                    populated is { } pr
             ? dr.Intersect(pr) is {IsEmpty: false} both ? both : populated
-            // A sheet carrying no cells at all leaves dimension as the ONLY statement of extent,
-            // with nothing to clip it against — so it is capped instead.
-            : declaredRange is { } sole
-                ? Bounded(sole)
-                : populated;
+            // A sheet carrying no cells at all leaves dimension as the ONLY statement of extent
+            : declaredRange ?? populated;
         if (used is not { } bounds)
         {
             return null;
@@ -362,21 +359,19 @@ sealed class SpreadsheetParser(
                 // timesheet's $A$1:$F$51 keeps column A, which holds no cell at all, only a column
                 // style; Excel's fitted grid starts there (70.5px at 96 dpi with gridlines printed,
                 // _probe_fit_page, 2026-11-01), and clipped to the cells it started at column B,
-                // every fill a spacer column left of where Excel's stand. Nothing but the name bounds
-                // it, so it is capped.
-                return Bounded(area);
+                // every fill a spacer column left of where Excel's stand.
+                return SheetExtent.Bounded(worksheet, area);
             }
 
             var clipped = area.Intersect(bounds);
             if (clipped.IsEmpty)
             {
                 // A print area overlapping none of the cells is honoured as declared, since it is
-                // the only statement of what to print — but nothing has bounded it, so it too is
-                // capped.
-                return Bounded(area);
+                // the only statement of what to print
+                return SheetExtent.Bounded(worksheet, area);
             }
 
-            return clipped;
+            return SheetExtent.Bounded(worksheet, clipped);
         }
 
         if (fromFirstCell)
@@ -388,57 +383,20 @@ sealed class SpreadsheetParser(
             // with no records, cells only from row 10, shrank fit-to-one-page-tall to 68%.
             // back-to-school-planner's reference prints column A blank down the left of its banner.
             // The blank cells this adds are not in the file, so a range they would make larger than
-            // MaxDeclaredCells (one cell at the far corner of the grid) keeps where its cells start.
+            // SheetExtent.MaxDeclaredCells (one cell at the far corner of the grid) keeps where its
+            // cells start.
             var fromA1 = bounds with
             {
                 FirstRow = 1,
                 FirstColumn = 1
             };
-            if ((long) fromA1.RowCount * fromA1.ColumnCount <= MaxDeclaredCells)
+            if ((long) fromA1.RowCount * fromA1.ColumnCount <= SheetExtent.MaxDeclaredCells)
             {
                 bounds = fromA1;
             }
         }
 
-        return ExtendForOverflow(builder, worksheet, bounds);
-    }
-
-    /// <summary>
-    /// The largest grid a range that no cell substantiates may produce, in cells.
-    ///
-    /// <c>dimension</c> and the print-area defined name are STRINGS, and nothing ties either to the
-    /// size of the package: both stay inside Excel's grid while naming its full 16,384 x 1,048,576
-    /// extent. <see cref="SheetGridBuilder"/> materialises a cell per position — measured at ~1KB
-    /// and ~2us each — so a 1.6KB workbook declaring the whole grid asks for terabytes and hours.
-    /// That is #174's denial of service by a second route: bounding the INDEX stopped the loop
-    /// counter overflowing, but not the extent it counts to.
-    ///
-    /// The cap can be this small because only an UNSUBSTANTIATED range reaches it. A real sheet's
-    /// extent comes from the cells it carries and is therefore bounded by the file; the two paths
-    /// guarded here carry no such bound, and both are stale or crafted in practice — no workbook in
-    /// the corpus has either shape, and its largest real sheet is 43,736 cells.
-    /// </summary>
-    public const long MaxDeclaredCells = 100_000;
-
-    /// <summary>
-    /// <paramref name="declared"/> with its last row pulled in until the grid fits
-    /// <see cref="MaxDeclaredCells"/>. The row axis is what gives: a range is at most 16,384 columns
-    /// wide, so clamping rows alone always brings the product under.
-    /// </summary>
-    static SheetRange Bounded(SheetRange declared)
-    {
-        var columns = declared.ColumnCount;
-        if (columns == 0 ||
-            (long) declared.RowCount * columns <= MaxDeclaredCells)
-        {
-            return declared;
-        }
-
-        var rows = Math.Max(1, (int) (MaxDeclaredCells / columns));
-        return declared with
-        {
-            LastRow = declared.FirstRow + rows - 1
-        };
+        return SheetExtent.Bounded(worksheet, ExtendForOverflow(builder, worksheet, bounds));
     }
 
     /// <summary>
@@ -464,7 +422,7 @@ sealed class SpreadsheetParser(
             bounds = new(1, 1, 1, 1);
         }
 
-        return ExtendForDrawings(builder, worksheet, worksheetPart, bounds);
+        return SheetExtent.Bounded(worksheet, ExtendForDrawings(builder, worksheet, worksheetPart, bounds));
     }
 
     /// <summary>
