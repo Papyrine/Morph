@@ -2,9 +2,9 @@
 /// Reads a Windows metafile — an EMF ([MS-EMF]) or a WMF ([MS-WMF], with or without its placeable
 /// header) — into a <see cref="MetafileDrawing"/>. It plays the records a chart or a diagram is drawn
 /// with: polygons, polylines, Béziers, rectangles and ellipses, paths, the pens, brushes and fonts they
-/// are drawn with, and text. What it does not play — bitmaps (<c>StretchDIBits</c>), clipping, raster
-/// operations, EMF+ records — it skips, so a picture made of them comes out with them missing rather
-/// than wrong.
+/// are drawn with, and text. What it does not play — bitmaps (<c>StretchDIBits</c>), raster operations,
+/// EMF+ records — it skips, so a picture made of them comes out with them missing rather than wrong. It
+/// does not clip either: what a clip would have cut off is drawn whole.
 ///
 /// Points are mapped as GDI maps them: the world transform (EMF), then the window to the viewport for
 /// the map mode, to device units; then the frame the header gives the picture (EMF <c>rclFrame</c> in
@@ -117,8 +117,10 @@ static class MetafileReader
         double pixelsPerMillimetreX = 96 / 25.4;
         double pixelsPerMillimetreY = 96 / 25.4;
 
-        // An open path bracket (BeginPath .. EndPath) and the figure being drawn into it.
+        // The path being drawn into between BeginPath and EndPath, null outside them, and the one EndPath
+        // left for a record that fills, strokes or clips to it.
         List<List<(double X, double Y)>>? path;
+        List<List<(double X, double Y)>>? endedPath;
         bool pathClosed;
 
         // A WMF's frame is its placeable box or, without one, the first window it sets, both in its
@@ -248,6 +250,16 @@ static class MetafileReader
             // A zero-width pen is a cosmetic one, a single device pixel wide.
             var width = state.Pen.Width > 0 ? DeviceLength(state.Pen.Width) : 1;
             items.Add(new MetafilePath(drawn, closed, fillHex, lineHex, width));
+        }
+
+        // The path a record fills, strokes or clips to, which uses it up. One whose bracket was never ended
+        // is ended by the record.
+        List<List<(double X, double Y)>> TakePath()
+        {
+            var taken = path ?? endedPath ?? [];
+            path = null;
+            endedPath = null;
+            return taken;
         }
 
         void Text(double x, double y, string text)
@@ -713,19 +725,22 @@ static class MetafileReader
                     break;
                 case 59:
                     path = [];
+                    endedPath = null;
                     pathClosed = false;
+                    break;
+                case 60 when path != null:
+                    endedPath = path;
+                    path = null;
                     break;
                 case 61:
                     pathClosed = true;
                     break;
                 case 62 or 63 or 64:
-                {
-                    var figures = path ?? [];
-                    path = null;
-                    Draw(figures, type != 64 || pathClosed, fill: type != 64, stroke: type != 62);
+                    Draw(TakePath(), type != 64 || pathClosed, fill: type != 64, stroke: type != 62);
                     break;
-                }
-                case 60:
+                case 67 or 68:
+                    // SelectClipPath, whose clip is not applied, and AbortPath.
+                    TakePath();
                     break;
                 case 84 or 83:
                 {

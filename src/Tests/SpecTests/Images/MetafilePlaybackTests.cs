@@ -156,4 +156,65 @@ public class MetafilePlaybackTests
         await Assert.That(Paths(data)).Count().IsEqualTo(1);
         await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
     }
+
+    // What CorelDraw, Illustrator and cairo write around each object they clip. The clip itself is not
+    // applied, but what is drawn under it and after it is there.
+    [Test]
+    public async Task A_clip_path_hides_nothing_drawn_after_it()
+    {
+        var data = new EmfBuilder()
+            .Record(33)
+            .BeginPathWithSquare(100, 100, 900, 900)
+            .Record(60)
+            .Record(67, 5)
+            .Fill(red)
+            .Rectangle(100, 100, 700, 700)
+            .Record(34, -1)
+            .Fill(0x00FF00)
+            .Rectangle(750, 750, 950, 950)
+            .Build();
+
+        var paths = Paths(data);
+        await Assert.That(paths.Select(Box)).IsEquivalentTo([(100d, 100d, 700d, 700d), (750d, 750d, 950d, 950d)], CollectionOrdering.Matching);
+        await Assert.That(paths.Select(_ => _.FillHex!)).IsEquivalentTo(["FF0000", "00FF00"], CollectionOrdering.Matching);
+    }
+
+    // Between EndPath and FillPath the path waits: a rectangle drawn there is drawn at once, and first.
+    [Test]
+    public async Task A_path_is_drawn_when_it_is_filled_and_only_once()
+    {
+        var data = new EmfBuilder()
+            .Fill(red)
+            .BeginPathWithSquare(100, 100, 900, 900)
+            .Record(60)
+            .Rectangle(0, 0, 1000, 50)
+            .Record(62, 0, 0, 1000, 1000)
+            .Record(62, 0, 0, 1000, 1000)
+            .Build();
+
+        await Assert.That(Paths(data).Select(Box)).IsEquivalentTo([(0d, 0d, 1000d, 50d), (100d, 100d, 900d, 900d)], CollectionOrdering.Matching);
+    }
+
+    // AbortPath (68), with the bracket open or ended, leaves nothing to fill and no bracket open.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task An_aborted_path_is_not_drawn(bool ended)
+    {
+        var builder = new EmfBuilder()
+            .Fill(red)
+            .BeginPathWithSquare(100, 100, 900, 900);
+        if (ended)
+        {
+            builder.Record(60);
+        }
+
+        var data = builder
+            .Record(68)
+            .Record(62, 0, 0, 1000, 1000)
+            .Rectangle(0, 0, 500, 500)
+            .Build();
+
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
+    }
 }
