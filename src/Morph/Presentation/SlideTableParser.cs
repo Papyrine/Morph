@@ -109,18 +109,18 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         // The cell's own fill wins over the style's; a:noFill means transparent, not "inherit".
         var ownFill = properties?.GetFirstChild<A.SolidFill>();
         var background = ownFill != null
-            ? ShapeParser.ExtractSolidFillColor(ownFill, themeColors)
+            ? ShapeParser.ExtractSolidFillColor(ownFill, themeColors)?.WithOpacity(ShapeParser.ExtractSolidFillAlpha(ownFill))
             : properties?.GetFirstChild<A.NoFill>() != null
                 ? null
                 : styled.BackgroundColorHex;
 
         var content = cell.TextBody is { } body
-            ? textParser.Parse(body, new([]), host: hostPart)
+            ? textParser.Parse(body, new([body.ListStyle, TextStyle(styled)]), host: hostPart)
             : [];
 
         return new()
         {
-            Content = ApplyTextStyle(content, styled),
+            Content = content,
             Properties = new()
             {
                 WidthPoints = widthPoints,
@@ -191,45 +191,39 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         };
     }
 
-    /// <summary>
-    /// Applies the table style's text treatment to runs that did not declare their own. A style
-    /// supplies a default, so an explicit run colour or weight on the cell always wins.
-    /// </summary>
-    static List<DocumentElement> ApplyTextStyle(List<DocumentElement> content, TableStyleCell styled)
+    // The table style's text treatment as a list style, which ranks under the cell's own and its runs': a
+    // run that says b="0" is not bold in a header that is.
+    static A.ListStyle? TextStyle(TableStyleCell styled)
     {
         if (styled.ColorHex == null &&
             !styled.Bold)
         {
-            return content;
+            return null;
         }
 
-        var result = new List<DocumentElement>(content.Count);
-        foreach (var element in content)
+        var properties = new A.DefaultRunProperties();
+        if (styled.Bold)
         {
-            if (element is not ParagraphElement paragraph)
-            {
-                result.Add(element);
-                continue;
-            }
-
-            result.Add(
-                new ParagraphElement
-                {
-                    Runs =
-                    [
-                        .. paragraph.Runs
-                            .Select(_ => _.WithProperties(
-                                _.Properties with
-                                {
-                                    ColorHex = _.Properties.ColorHex ?? styled.ColorHex,
-                                    Bold = _.Properties.Bold || styled.Bold
-                                }))
-                    ],
-                    Properties = paragraph.Properties
-                });
+            properties.Bold = true;
         }
 
-        return result;
+        if (styled.ColorHex != null)
+        {
+            properties.Append(new A.SolidFill(new A.RgbColorModelHex {Val = styled.ColorHex}));
+        }
+
+        return new(
+            new A.Level1ParagraphProperties(Copy()),
+            new A.Level2ParagraphProperties(Copy()),
+            new A.Level3ParagraphProperties(Copy()),
+            new A.Level4ParagraphProperties(Copy()),
+            new A.Level5ParagraphProperties(Copy()),
+            new A.Level6ParagraphProperties(Copy()),
+            new A.Level7ParagraphProperties(Copy()),
+            new A.Level8ParagraphProperties(Copy()),
+            new A.Level9ParagraphProperties(Copy()));
+
+        OpenXmlElement Copy() => properties.CloneNode(true);
     }
 
     static CellVerticalAlignment MapAnchor(A.TextAnchoringTypeValues? anchor)

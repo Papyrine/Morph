@@ -34,10 +34,6 @@ sealed class SlideShapeParser(
     readonly ChartReader chartReader = new(themeColors, themeFonts, culture);
     readonly ThemeFillStyles fillStyles = new(themePart, themeColors);
 
-    // The slide being parsed's background colour, which a slide table's translucent style fills
-    // blend over. Set per slide by ParseSlide.
-    string? slideBackgroundHex;
-
     // The slide's background, which a shape with p:sp/@useBgFill takes as its own fill. Set per slide.
     DocumentElement? slideBackground;
 
@@ -63,7 +59,6 @@ sealed class SlideShapeParser(
         // Bottom to top: background, then the master's decoration, then the layout's, then the
         // slide's own shapes. Emission order is paint order.
         slideBackground = ResolveBackground(slidePart, layoutPart, masterPart, ordinal);
-        slideBackgroundHex = (slideBackground as FloatingShapeElement)?.FillColorHex;
         if (slideBackground != null)
         {
             elements.Add(slideBackground);
@@ -1193,7 +1188,7 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var style = TableStyleResolver.For(table, tableStylesPart, themeColors, fillStyles, slideBackgroundHex);
+        var style = TableStyleResolver.For(table, tableStylesPart, themeColors, fillStyles);
         var parsed = new SlideTableParser(themeColors, textParser, style, hostPart).Parse(table);
         if (parsed == null)
         {

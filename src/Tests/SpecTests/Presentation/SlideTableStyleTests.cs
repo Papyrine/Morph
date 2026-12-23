@@ -96,6 +96,27 @@ public class SlideTableStyleTests
         await Assert.That(Shading(totalled, 0)).IsNull();
     }
 
+    // The panel memo's table stands on shows through its bands, where they blended with the slide's background
+    [Test]
+    public async Task ATranslucentBand_KeepsItsOpacity()
+    {
+        var table = Table("""bandRow="1" """, lightStyle1);
+
+        await Assert.That(Shading(table, 0)).IsEqualTo("33000000");
+    }
+
+    // The style's bold is under the run's own: memo's header says b="0"
+    [Test]
+    public async Task ARunsOwnFormatting_WinsOverTheStyles()
+    {
+        const string cell = """<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:rPr b="0"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>x</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>""";
+        var elements = TestDeck.Parse(TestDeck.Table("""firstRow="1" """, mediumStyle2Accent1, [100], cell));
+        var table = (TableElement) elements.OfType<FloatingTextBoxElement>().Single().Content[0];
+
+        await Assert.That(Text(table, 0).Bold).IsFalse();
+        await Assert.That(Text(table, 0).ColorHex).IsEqualTo("FF0000");
+    }
+
     [Test]
     public async Task ATotalRowsDoubleRule_IsTwoLinesInItsWidth()
     {

@@ -29,6 +29,21 @@ static class HexColor
     public static string ToHex(byte r, byte g, byte b) => $"{r:X2}{g:X2}{b:X2}";
 
     /// <summary>
+    /// The colour at an opacity of 0 to 1, as <see cref="TryParseArgb"/> reads one: <c>AARRGGBB</c>, or
+    /// the <c>RRGGBB</c> it was given when it is opaque.
+    /// </summary>
+    public static string WithOpacity(this string hex, double alpha)
+    {
+        if (alpha >= 1 ||
+            hex.Length != 6)
+        {
+            return hex;
+        }
+
+        return $"{(int) Math.Round(Math.Clamp(alpha, 0, 1) * 255, MidpointRounding.AwayFromZero):X2}{hex}";
+    }
+
+    /// <summary>
     /// Parses a colour as the rendering backends receive it: six-digit <c>RRGGBB</c>, which is
     /// opaque, or eight-digit <c>AARRGGBB</c>. Returns <c>false</c> for null, empty, <c>auto</c> and
     /// anything unrecognised, leaving the caller to supply its own default — every backend's is

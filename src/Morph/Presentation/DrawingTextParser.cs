@@ -354,20 +354,12 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         {
             if (source.GetFirstChild<A.SolidFill>() is { } solidFill)
             {
-                var color = ShapeParser.ExtractSolidFillColor(solidFill, themeColors);
-                var alpha = ShapeParser.ExtractSolidFillAlpha(solidFill);
-
                 // Translucent text carries its opacity in its colour (AARRGGBB), which every painter
                 // composites over what is under it: pebble's master sets body text in tx1 at 70%, a
                 // pale tint of its terracotta slide, and lines' presenter name at 70% stands over a
                 // photo, where blending with the slide's background drew it white
-                if (color is {Length: 6} &&
-                    alpha < 1)
-                {
-                    return $"{(int) Math.Round(Math.Clamp(alpha, 0, 1) * 255, MidpointRounding.AwayFromZero):X2}{color}";
-                }
-
-                return color;
+                return ShapeParser.ExtractSolidFillColor(solidFill, themeColors)?
+                    .WithOpacity(ShapeParser.ExtractSolidFillAlpha(solidFill));
             }
 
             // A run is drawn in one colour, so text filled with a gradient is drawn in the colour

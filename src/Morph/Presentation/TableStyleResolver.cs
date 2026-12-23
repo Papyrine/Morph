@@ -18,9 +18,8 @@ sealed class TableStyleResolver
     readonly OpenXmlElement style;
     readonly ThemeColors? themeColors;
     readonly ThemeFillStyles fillStyles;
-    readonly string? backdropHex;
 
-    TableStyleResolver(OpenXmlElement style, ThemeColors? themeColors, ThemeFillStyles fillStyles, string? backdropHex)
+    TableStyleResolver(OpenXmlElement style, ThemeColors? themeColors, ThemeFillStyles fillStyles)
     {
         this.style = style;
         this.themeColors = themeColors;
@@ -30,8 +29,6 @@ sealed class TableStyleResolver
         {
             Background = fillStyles.Resolve(reference, reference.Index?.Value);
         }
-
-        this.backdropHex = Background.ColorHex ?? SlideGradient.Average(Background.Gradient) ?? backdropHex;
     }
 
     /// <summary>What the style lays behind the whole table (<c>a:tblBg</c>), as only the Themed styles do.</summary>
@@ -43,16 +40,8 @@ sealed class TableStyleResolver
     /// neither, is drawn with a plain grid (<see cref="BuiltInTableStyles.TableGrid"/>), and not with the
     /// style of <c>a:tblStyleLst/@def</c>, which is what PowerPoint gives a table newly inserted. Probed
     /// in PowerPoint 16 (2026-12-24).
-    ///
-    /// <paramref name="backdropHex"/> is the slide's background colour, which a translucent style fill
-    /// is blended over (see <see cref="Resolve"/>); null blends over white.
     /// </summary>
-    public static TableStyleResolver For(
-        A.Table table,
-        TableStylesPart? stylesPart,
-        ThemeColors? themeColors,
-        ThemeFillStyles fillStyles,
-        string? backdropHex = null)
+    public static TableStyleResolver For(A.Table table, TableStylesPart? stylesPart, ThemeColors? themeColors, ThemeFillStyles fillStyles)
     {
         var wanted = table.TableProperties?.GetFirstChild<A.TableStyleId>()?.Text;
         var style = BuiltInTableStyles.Find(wanted) ??
@@ -64,7 +53,7 @@ sealed class TableStyleResolver
                             StringComparison.OrdinalIgnoreCase)) ??
                     BuiltInTableStyles.Find(BuiltInTableStyles.TableGrid)!;
 
-        return new(style, themeColors, fillStyles, backdropHex);
+        return new(style, themeColors, fillStyles);
     }
 
     /// <summary>
@@ -182,11 +171,11 @@ sealed class TableStyleResolver
         foreach (var part in PartsFor(properties, rowIndex, rowCount, columnIndex, columnCount))
         {
             var cellStyle = part.Elements().FirstOrDefault(_ => _.LocalName == "tcStyle");
-            if (Fill(cellStyle) is { } fill)
+            if (Fill(cellStyle) is (true, var fill))
             {
                 result = result with
                 {
-                    BackgroundColorHex = fill.ColorHex == null ? null : Composite(fill.ColorHex, fill.Alpha)
+                    BackgroundColorHex = fill
                 };
             }
 
@@ -234,57 +223,31 @@ sealed class TableStyleResolver
         return result;
     }
 
-    // The fill a part gives its cells, a colour or none at all, or null when it says nothing of it. A
-    // gradient is one colour here, as a cell's shading is in the model.
-    (string? ColorHex, double Alpha)? Fill(OpenXmlElement? cellStyle)
+    // Whether a part says what fills its cells, and the colour, which is null for none at all. It keeps
+    // its opacity (AARRGGBB) for the painters to lay over what is behind the table: the Light styles
+    // band their rows in their accent at 20%, and memo's table stands on a panel of its own over the
+    // slide's background. A gradient is one colour here, as a cell's shading is in the model.
+    (bool Declared, string? ColorHex) Fill(OpenXmlElement? cellStyle)
     {
         if (cellStyle?.GetFirstChild<A.FillReference>() is { } reference)
         {
             var (color, alpha, gradient) = fillStyles.Resolve(reference, reference.Index?.Value);
-            return (color ?? SlideGradient.Average(gradient), alpha);
+            return (true, color?.WithOpacity(alpha) ?? SlideGradient.Average(gradient));
         }
 
         var fill = cellStyle?.Elements().FirstOrDefault(_ => _.LocalName == "fill");
         if (fill?.GetFirstChild<A.NoFill>() != null)
         {
-            return (null, 1);
+            return (true, null);
         }
 
         if (fill?.GetFirstChild<A.SolidFill>() is { } solid &&
             ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } background)
         {
-            return (background, ShapeParser.ExtractSolidFillAlpha(solid));
+            return (true, background.WithOpacity(ShapeParser.ExtractSolidFillAlpha(solid)));
         }
 
-        return null;
-    }
-
-    /// <summary>
-    /// A style fill with an <c>a:alpha</c>, laid over what is behind the table. The Light styles band
-    /// their rows in their accent at 20% (Basic.pptx's two metrics tables), which drawn opaque turned
-    /// a pale wash into full-strength accent stripes. A cell's shading has no alpha in the model, so
-    /// the blend is made here, over the style's own table background or else the slide's — what a slide
-    /// table stands on.
-    /// </summary>
-    string Composite(string colorHex, double alpha) =>
-        Blend(colorHex, backdropHex is {Length: 6} ? backdropHex : "FFFFFF", alpha);
-
-    /// <summary><paramref name="colorHex"/> at <paramref name="alpha"/> over <paramref name="backdrop"/>.</summary>
-    public static string Blend(string colorHex, string backdrop, double alpha)
-    {
-        if (alpha >= 1 ||
-            colorHex.Length != 6 ||
-            backdrop.Length != 6)
-        {
-            return colorHex;
-        }
-
-        int Channel(int offset) =>
-            (int) Math.Round(
-                int.Parse(colorHex.AsSpan(offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) * alpha +
-                int.Parse(backdrop.AsSpan(offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) * (1 - alpha));
-
-        return $"{Channel(0):X2}{Channel(2):X2}{Channel(4):X2}";
+        return (false, null);
     }
 
     OpenXmlElement? Part(string name) =>

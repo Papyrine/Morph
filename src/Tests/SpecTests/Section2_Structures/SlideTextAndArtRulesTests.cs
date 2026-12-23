@@ -139,7 +139,7 @@ public class SlideTextAndArtRulesTests
     }
 
     // wholeTbl's top and bottom are the table's edges and insideH the rules between rows (here
-    // none); the 20% band blends over the slide background.
+    // none); the band is its colour at 20%, whatever is behind the table.
     [Test]
     public async Task TableStyle_EdgesAndTranslucentBand()
     {
@@ -162,14 +162,14 @@ public class SlideTextAndArtRulesTests
         var table = new A.Table(
             $"""<a:tbl xmlns:a="{drawingNamespace}"><a:tblPr bandRow="1"><a:tableStyleId>{"{S}"}</a:tableStyleId></a:tblPr></a:tbl>""");
 
-        var resolver = TableStyleResolver.For(table, stylesPart, null, new(null, null), "FFFFFF");
+        var resolver = TableStyleResolver.For(table, stylesPart, null, new(null, null));
         var top = resolver.Resolve(table.TableProperties, 0, 3, 0, 1);
         var middle = resolver.Resolve(table.TableProperties, 1, 3, 0, 1);
 
         await Assert.That(top.Top?.IsVisible).IsTrue();
         await Assert.That(top.Bottom?.IsVisible).IsFalse();
         await Assert.That(middle.Top?.IsVisible).IsFalse();
-        await Assert.That(top.BackgroundColorHex).IsEqualTo("CCCCFF");
+        await Assert.That(top.BackgroundColorHex).IsEqualTo("330000FF");
         await Assert.That(middle.BackgroundColorHex).IsNull();
     }
 
