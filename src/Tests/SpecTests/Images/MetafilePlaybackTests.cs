@@ -449,4 +449,43 @@ public class MetafilePlaybackTests
         // The y axis runs up, so the window's top is where y is 200.
         await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 1000, 250));
     }
+
+    // Byte 0x92 is the apostrophe of code page 1252, and U+0092, a control character, in Latin-1.
+    [Test]
+    public async Task Eight_bit_text_is_in_code_page_1252()
+    {
+        byte[] text = [(byte) 'I', (byte) 't', 0x92, (byte) 's', 0x80, 0xE9];
+        var words = Enumerable.Range(0, 3)
+            .Select(_ => (int) BitConverter.ToInt16(text, _ * 2))
+            .ToArray();
+        var textOut = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .Record(0x0521, [6, .. words, 100, 100])
+            .Record(0x0A32, [200, 100, 6, 0, .. words])
+            .Build((0, 0, 1000, 1000));
+        var extTextOutA = new EmfBuilder()
+            .Record(83, 0, 0, 10, 10, 1, 0, 0, 100, 100, 6, 76, 0, 0, 0, 0, 0, 0, BitConverter.ToInt32(text, 0), BitConverter.ToInt16(text, 4))
+            .Build();
+
+        await Assert.That(Texts(textOut)).IsEquivalentTo(["It’s€é", "It’s€é"], CollectionOrdering.Matching);
+        await Assert.That(Texts(extTextOutA)).IsEquivalentTo(["It’s€é"], CollectionOrdering.Matching);
+    }
+
+    // A symbol font's bytes are glyph slots, not letters in a code page.
+    [Test]
+    public async Task Text_in_a_symbol_font_keeps_its_bytes()
+    {
+        var data = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            // LOGFONT: a height, five more words, then the character set (2, SYMBOL_CHARSET) and the face.
+            .Record(0x02FB, -300, 0, 0, 0, 400, 0, 0x0200, 0, 0, 'W' | 'i' << 8, 'n' | 'g' << 8, 'd' | 'i' << 8, 'n' | 'g' << 8, 's')
+            .Record(0x012D, 0)
+            .Record(0x0521, 1, 0x9F, 100, 100)
+            .Build((0, 0, 1000, 1000));
+
+        await Assert.That(Texts(data)).IsEquivalentTo(["\u009F"], CollectionOrdering.Matching);
+    }
+
+    static List<string> Texts(byte[] data) =>
+        [.. MetafileReader.Read(data)!.Items.Cast<MetafileText>().Select(_ => _.Text)];
 }

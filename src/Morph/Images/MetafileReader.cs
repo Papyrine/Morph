@@ -26,6 +26,13 @@ static class MetafileReader
     const uint isotropic = 7;
     const uint anisotropic = 8;
 
+    // A LOGFONT's character set whose bytes are the places of a symbol font's glyphs.
+    const byte symbolCharacterSet = 2;
+
+    // Code page 1252 from 0x80 to 0x9F, where it is not Latin-1: the quotes, the dashes, the euro and the
+    // rest. The five bytes it does not use stay the control characters they are there.
+    const string windows1252 = "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
+
     /// <summary>The drawing in <paramref name="data"/>; null when it is neither format, or draws nothing.</summary>
     public static MetafileDrawing? Read(byte[] data)
     {
@@ -56,7 +63,7 @@ static class MetafileReader
 
     sealed record Brush(string? ColorHex);
 
-    sealed record Font(string Family, double Height, bool Bold, bool Italic, bool Underline, double Degrees);
+    sealed record Font(string Family, double Height, bool Bold, bool Italic, bool Underline, double Degrees, bool Symbol = false);
 
     // An affine transform: x' = M11 x + M21 y + Dx, y' = M12 x + M22 y + Dy.
     readonly record struct Transform(double M11, double M12, double M21, double M22, double Dx, double Dy)
@@ -360,8 +367,24 @@ static class MetafileReader
             items.Add(new MetafileText(text, deviceX, deviceY, font.Family, size, font.Bold, font.Italic, font.Underline, state.TextColor, horizontal, vertical, degrees));
         }
 
-        static Font ReadFont(double height, double escapement, int weight, bool italic, bool underline, string face) =>
-            new(string.IsNullOrWhiteSpace(face) ? "Arial" : face, height, weight >= 600, italic, underline, escapement / 10);
+        static Font ReadFont(double height, double escapement, int weight, bool italic, bool underline, byte characterSet, string face) =>
+            new(string.IsNullOrWhiteSpace(face) ? "Arial" : face, height, weight >= 600, italic, underline, escapement / 10, characterSet == symbolCharacterSet);
+
+        // Text drawn a byte to a letter. Code page 1252 stands for every character set but the symbol one:
+        // the others' tables would weigh on the browser's download for pictures that hardly name them.
+        string EightBit(ReadOnlySpan<byte> bytes) =>
+            state.Font.Symbol ? Encoding.Latin1.GetString(bytes) : Windows1252(bytes);
+
+        static string Windows1252(ReadOnlySpan<byte> bytes)
+        {
+            var text = new StringBuilder(bytes.Length);
+            foreach (var value in bytes)
+            {
+                text.Append(value is >= 0x80 and <= 0x9F ? windows1252[value - 0x80] : (char) value);
+            }
+
+            return text.ToString();
+        }
 
         void Select(uint index)
         {
@@ -652,7 +675,7 @@ static class MetafileReader
                 case 82:
                 {
                     var face = Encoding.Unicode.GetString(Bytes(40, 64)).Split('\0')[0];
-                    objects[U32(8)] = ReadFont(I32(12), I32(20), I32(28), Bytes(32, 1)[0] != 0, Bytes(33, 1)[0] != 0, face);
+                    objects[U32(8)] = ReadFont(I32(12), I32(20), I32(28), Bytes(32, 1)[0] != 0, Bytes(33, 1)[0] != 0, Bytes(35, 1)[0], face);
                     break;
                 }
                 case 37:
@@ -816,7 +839,7 @@ static class MetafileReader
 
                     var text = type == 84
                         ? Encoding.Unicode.GetString(Bytes(I32(48), count, 2))
-                        : Encoding.Latin1.GetString(Bytes(I32(48), count));
+                        : EightBit(Bytes(I32(48), count));
                     Text(I32(36), I32(40), text);
                     break;
                 }
@@ -998,8 +1021,8 @@ static class MetafileReader
                     break;
                 case 0x02FB when length >= 18:
                 {
-                    var face = Encoding.Latin1.GetString(data, at + 18, Math.Min(32, length - 18)).Split('\0')[0];
-                    objects[FreeSlot()] = ReadFont(I16(0), I16(4), I16(8), data[at + 10] != 0, data[at + 11] != 0, face);
+                    var face = Windows1252(data.AsSpan(at + 18, Math.Min(32, length - 18))).Split('\0')[0];
+                    objects[FreeSlot()] = ReadFont(I16(0), I16(4), I16(8), data[at + 10] != 0, data[at + 11] != 0, data[at + 13], face);
                     break;
                 }
                 case 0x00F7 or 0x01F9 or 0x0142 or 0x06FF:
@@ -1066,7 +1089,7 @@ static class MetafileReader
                 {
                     var count = U16(0);
                     var padded = count + (count & 1);
-                    Text(I16(2 + padded + 2), I16(2 + padded), Encoding.Latin1.GetString(data, at + 2, count));
+                    Text(I16(2 + padded + 2), I16(2 + padded), EightBit(data.AsSpan(at + 2, count)));
                     break;
                 }
                 case 0x0A32 when length >= 8:
@@ -1075,7 +1098,7 @@ static class MetafileReader
                     var textAt = 8 + ((options & 0x6) != 0 ? 8 : 0);
                     if (count > 0 && textAt + count <= length)
                     {
-                        Text(x, y, Encoding.Latin1.GetString(data, at + textAt, count));
+                        Text(x, y, EightBit(data.AsSpan(at + textAt, count)));
                     }
 
                     break;
