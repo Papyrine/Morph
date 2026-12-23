@@ -873,14 +873,15 @@ static class PdfPainter
         // accent tint that reads as near-white, not a solid panel.
         Paint? gradientPaint = null;
         Fill? fill;
+        var rule = shape.EvenOdd ? FillRule.EvenOdd : FillRule.NonZero;
         if (shape.Gradient is { } gradient)
         {
             gradientPaint = PdfShapeDrawing.BuildGradientPaint(gradient, placed.X, placed.Y, placed.Width, placed.Height);
-            fill = new Fill(gradientPaint);
+            fill = new Fill(gradientPaint, Rule: rule);
         }
         else if (shape.FillColorHex is { } fillHex)
         {
-            fill = context.GetFill(PdfRenderContext.ParseColor(fillHex).WithAlpha(shape.FillAlpha));
+            fill = context.GetFill(PdfRenderContext.ParseColor(fillHex).WithAlpha(shape.FillAlpha), rule);
         }
         else
         {

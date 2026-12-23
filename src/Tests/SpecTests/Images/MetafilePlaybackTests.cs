@@ -218,6 +218,71 @@ public class MetafilePlaybackTests
         await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
     }
 
+    // Two squares wound the same way, one inside the other, as a poly-polygon's counts and points.
+    static readonly int[] nested = [4, 4, 100, 100, 900, 100, 900, 900, 100, 900, 300, 300, 700, 300, 700, 700, 300, 700];
+
+    // SetPolyFillMode: ALTERNATE until it says otherwise, and part of what SaveDC keeps. GDI+ inks 48% of
+    // the page for the ring and 64% for the filled square.
+    [Test]
+    [Arguments(new[] {0, 0}, true)]
+    [Arguments(new[] {19, 1}, true)]
+    [Arguments(new[] {19, 2}, false)]
+    public async Task An_emf_fills_by_its_fill_mode(int[] mode, bool evenOdd)
+    {
+        var polygons = new EmfBuilder().Fill(red);
+        var path = new EmfBuilder().Fill(red);
+        if (mode[0] != 0)
+        {
+            polygons.Record((uint) mode[0], mode[1]);
+            path.Record((uint) mode[0], mode[1]);
+        }
+
+        polygons.Record(8, [0, 0, 1000, 1000, 2, 8, .. nested]);
+        path.Record(59)
+            .Record(8, [0, 0, 1000, 1000, 2, 8, .. nested])
+            .Record(60)
+            .Record(62, 0, 0, 1000, 1000);
+
+        await Assert.That(Paths(polygons.Build()).Single().EvenOdd).IsEqualTo(evenOdd);
+        await Assert.That(Paths(path.Build()).Single().EvenOdd).IsEqualTo(evenOdd);
+        await Assert.That(MetafileSvg.Write(polygons.Build(), 100, 100)!.Contains(" fill-rule=\"evenodd\"")).IsEqualTo(evenOdd);
+    }
+
+    [Test]
+    public async Task A_fill_mode_is_restored_with_the_rest()
+    {
+        var data = new EmfBuilder()
+            .Fill(red)
+            .Record(33)
+            .Record(19, 2)
+            .Record(34, -1)
+            .Record(8, [0, 0, 1000, 1000, 2, 8, .. nested])
+            .Build();
+
+        await Assert.That(Paths(data).Single().EvenOdd).IsTrue();
+    }
+
+    [Test]
+    [Arguments(null, true)]
+    [Arguments(1, true)]
+    [Arguments(2, false)]
+    public async Task A_wmf_fills_by_its_fill_mode(int? mode, bool evenOdd)
+    {
+        var builder = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill();
+        if (mode is { } value)
+        {
+            builder.Record(0x0106, value);
+        }
+
+        var data = builder
+            .Record(0x0538, [2, .. nested])
+            .Build((0, 0, 1000, 1000));
+
+        await Assert.That(Paths(data).Single().EvenOdd).IsEqualTo(evenOdd);
+    }
+
     // A placeable WMF's window is stretched over its box, whatever its own units and origin are. The
     // boxes are GDI+'s.
     [Test]

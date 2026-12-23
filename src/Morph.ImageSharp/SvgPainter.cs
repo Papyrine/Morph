@@ -1020,6 +1020,11 @@ static class SvgPainter
                 svg.Append(" fill=\"none\"");
             }
 
+            if (shape.EvenOdd)
+            {
+                svg.Append(" fill-rule=\"evenodd\"");
+            }
+
             if (shape.LineColorHex is { } lineHex)
             {
                 var lineWidth = ShapeStroke.WidthPoints(shape.LineWidthPoints);

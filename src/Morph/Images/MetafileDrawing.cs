@@ -13,10 +13,11 @@ abstract record MetafileItem;
 
 /// <summary>
 /// One or more figures drawn together (a polygon, a polyline, a rectangle, a polypolygon's parts): each
-/// figure a list of points, filled when <see cref="FillHex"/> is set (figures closed, nonzero winding)
-/// and stroked when <see cref="LineHex"/> is.
+/// figure a list of points, filled when <see cref="FillHex"/> is set (figures closed) and stroked when
+/// <see cref="LineHex"/> is. <see cref="EvenOdd"/> fills by the even-odd rule, which leaves the hole of a
+/// ring open whichever way its two outlines run, and not by the nonzero one.
 /// </summary>
-sealed record MetafilePath(IReadOnlyList<IReadOnlyList<(double X, double Y)>> Figures, bool Closed, string? FillHex, string? LineHex, double LineWidth) : MetafileItem;
+sealed record MetafilePath(IReadOnlyList<IReadOnlyList<(double X, double Y)>> Figures, bool Closed, string? FillHex, string? LineHex, double LineWidth, bool EvenOdd = false) : MetafileItem;
 
 /// <summary>
 /// A run of text drawn at a reference point, aligned to it as <c>SetTextAlign</c> said: horizontally

@@ -6516,6 +6516,11 @@ static class HtmlExporter
         {
             AppendShapeOutline(shape, width, height);
             builder.Append(" fill=\"").Append(fill).Append('"');
+            if (shape.EvenOdd)
+            {
+                builder.Append(" fill-rule=\"evenodd\"");
+            }
+
             if (shape.FillAlpha < 0.999)
             {
                 builder.Append(" fill-opacity=\"").Append(Number(shape.FillAlpha)).Append('"');

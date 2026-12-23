@@ -94,7 +94,7 @@ sealed class FloatingShapeElement : DocumentElement
     /// flattened polyline of points in the unit square (0..1) of the shape's pre-rotation
     /// bounding box. When non-null, takes precedence over <see cref="Preset"/>. A shape with a
     /// fill (<see cref="FillColorHex"/>/<see cref="Gradient"/>) renders these as a filled path
-    /// (each contour implicitly closed, nonzero winding); a stroke-only shape
+    /// (each contour implicitly closed, nonzero winding unless <see cref="EvenOdd"/>); a stroke-only shape
     /// (<see cref="LineColorHex"/> with no fill) strokes them instead — e.g. the thin accent
     /// rules in the Agenda template, which are single two-point line segments. Keeping the
     /// contours separate preserves holes and disjoint pieces — e.g. the outlines in a leaf
@@ -102,6 +102,12 @@ sealed class FloatingShapeElement : DocumentElement
     /// spurious connector lines. Null for shapes without a custom geometry.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Subpaths { get; init; }
+
+    /// <summary>
+    /// True when <see cref="Subpaths"/> fill by the even-odd rule: a metafile's polygons do in its
+    /// ALTERNATE fill mode, the one it starts in. DrawingML's custom geometry never does.
+    /// </summary>
+    public bool EvenOdd { get; init; }
 
     /// <summary>
     /// True when <see cref="Subpaths"/> came from an <c>a:custGeom</c> with no <c>a:close</c>: the
@@ -202,6 +208,7 @@ sealed class FloatingShapeElement : DocumentElement
             RoundCap = RoundCap,
             Preset = Preset,
             Subpaths = Subpaths,
+            EvenOdd = EvenOdd,
             RotationDegrees = RotationDegrees,
             FlipHorizontal = FlipHorizontal,
             FlipVertical = FlipVertical,

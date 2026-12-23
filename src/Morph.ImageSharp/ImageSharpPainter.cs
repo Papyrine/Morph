@@ -774,7 +774,7 @@ static class ImageSharpPainter
         if (shape.Subpaths is {Count: > 0})
         {
             var path = ImageSharpShapeDrawing.BuildPath(shape, x, y, width, height);
-            canvas.Save(ImageSharpShapeDrawing.NonzeroFill);
+            canvas.Save(shape.EvenOdd ? ImageSharpShapeDrawing.EvenOddFill : ImageSharpShapeDrawing.NonzeroFill);
             if (fill != null)
             {
                 canvas.Fill(fill, path);

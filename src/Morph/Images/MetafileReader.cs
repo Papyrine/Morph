@@ -19,6 +19,9 @@ static class MetafileReader
     const uint emfSignature = 0x464D4520;
     const uint placeableKey = 0x9AC6CDD7;
 
+    // SetPolyFillMode's WINDING; the other mode is ALTERNATE, 1.
+    const uint winding = 2;
+
     /// <summary>The drawing in <paramref name="data"/>; null when it is neither format, or draws nothing.</summary>
     public static MetafileDrawing? Read(byte[] data)
     {
@@ -78,6 +81,9 @@ static class MetafileReader
         public Brush Brush { get; init; } = new("FFFFFF");
 
         public Font Font { get; init; } = new("Arial", 12, false, false, false, 0);
+
+        // ALTERNATE, the mode a device context starts in, and not WINDING.
+        public bool EvenOdd { get; init; } = true;
 
         public string TextColor { get; init; } = "000000";
 
@@ -244,7 +250,7 @@ static class MetafileReader
 
             // A zero-width pen is a cosmetic one, a single device pixel wide.
             var width = state.Pen.Width > 0 ? DeviceLength(state.Pen.Width) : 1;
-            items.Add(new MetafilePath(drawn, closed, fillHex, lineHex, width));
+            items.Add(new MetafilePath(drawn, closed, fillHex, lineHex, width, fillHex != null && state.EvenOdd));
         }
 
         // The path a record fills, strokes or clips to, which uses it up. One whose bracket was never ended
@@ -528,6 +534,12 @@ static class MetafileReader
                     state = state with
                     {
                         MapMode = (int) U32(8)
+                    };
+                    break;
+                case 19:
+                    state = state with
+                    {
+                        EvenOdd = U32(8) != winding
                     };
                     break;
                 case 22:
@@ -892,6 +904,12 @@ static class MetafileReader
                     state = state with
                     {
                         WindowExtent = (state.WindowExtent.X * I16(6) / I16(4), state.WindowExtent.Y * I16(2) / I16(0))
+                    };
+                    break;
+                case 0x0106 when length >= 2:
+                    state = state with
+                    {
+                        EvenOdd = U16(0) != winding
                     };
                     break;
                 case 0x012E when length >= 2:

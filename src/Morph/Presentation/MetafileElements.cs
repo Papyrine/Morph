@@ -73,6 +73,7 @@ static class MetafileElements
             HorizontalAnchor = HorizontalAnchor.Page,
             VerticalAnchor = VerticalAnchor.Paragraph,
             FillColorHex = path.FillHex,
+            EvenOdd = path.EvenOdd,
             LineColorHex = path.LineHex,
             LineWidthPoints = path.LineHex == null ? null : Math.Max(0.25, path.LineWidth * height),
             Subpaths = [.. figures.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => ((point.X - minX) / boxWidth, (point.Y - minY) / boxHeight))])],

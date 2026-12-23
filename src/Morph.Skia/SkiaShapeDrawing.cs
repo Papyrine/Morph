@@ -165,11 +165,13 @@ static class SkiaShapeDrawing
 
     internal static SKPath BuildPolygonPath(FloatingShapeElement shape, float x, float y, float width, float height)
     {
-        var path = new SKPath();
         // Each sub-path is its own contour, closed unless the outline is open (a fill closes it
-        // anyway). SKPath's default Winding (nonzero) fill type matches DrawingML's default custGeom
-        // fill, so oppositely-wound nested contours read as holes instead of being fused into one
-        // polygon by connector lines.
+        // anyway). Winding (nonzero) matches DrawingML's default custGeom fill, so oppositely-wound
+        // nested contours read as holes instead of being fused into one polygon by connector lines.
+        var path = new SKPath
+        {
+            FillType = shape.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding
+        };
         foreach (var contour in shape.Subpaths!)
         {
             for (var i = 0; i < contour.Count; i++)

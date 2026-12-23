@@ -150,6 +150,12 @@ static class ImageSharpShapeDrawing
         IntersectionRule = IntersectionRule.NonZero
     };
 
+    // FloatingShapeElement.EvenOdd: a metafile's polygons.
+    internal static readonly DrawingOptions EvenOddFill = new()
+    {
+        IntersectionRule = IntersectionRule.EvenOdd
+    };
+
     internal static IPath BuildPath(FloatingShapeElement shape, float x, float y, float width, float height, bool close = true)
     {
         var rotRad = (float) (shape.RotationDegrees * Math.PI / 180.0);

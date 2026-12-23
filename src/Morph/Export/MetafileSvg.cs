@@ -61,6 +61,11 @@ static class MetafileSvg
         }
 
         builder.Append("\" fill=\"").Append(path.FillHex is { } fill ? $"#{fill}" : "none").Append('"');
+        if (path.EvenOdd)
+        {
+            builder.Append(" fill-rule=\"evenodd\"");
+        }
+
         if (path.LineHex is { } line)
         {
             builder.Append(" stroke=\"#").Append(line).Append("\" stroke-width=\"")
