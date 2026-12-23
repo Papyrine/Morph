@@ -93,6 +93,25 @@ static class TableLayout
         };
     }
 
+    /// <summary>
+    /// The margins of the part of a merge one page holds, the rows <paramref name="first"/> to
+    /// <paramref name="last"/>: a part carried on from the page before takes its top margin from the row it
+    /// opens in, as one that a page break cuts takes its bottom margin from the row it is cut under.
+    /// </summary>
+    internal static CellSpacing MergePadding(TableCellProperties cellProps, TableProperties tableProps, TableRow head, TableRow first, TableRow last)
+    {
+        var padding = MergePadding(cellProps, tableProps, head, last);
+        if (ReferenceEquals(head, first))
+        {
+            return padding;
+        }
+
+        return padding with
+        {
+            Top = Math.Max(OwnPadding(cellProps, tableProps, head).Top, RowVerticalPadding(first, tableProps).Top)
+        };
+    }
+
     internal static CellSpacing OwnPadding(TableCellProperties cellProps, TableProperties tableProps, TableRow? row) =>
         cellProps.Padding ?? row?.OverrideCellPadding ?? tableProps.DefaultCellPadding;
 

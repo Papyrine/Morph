@@ -43,101 +43,14 @@ static class TableHeightCalculator
     {
         var colCount = colWidths.Length;
 
-        // First pass: Calculate heights for non-merged cells only.
+        // First pass: each row by itself, its merged cells left out.
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
-            var row = table.Rows[rowIndex];
-            // Row height comes from the measured content; MeasureCellHeight already floors each
-            // cell at its (possibly empty) paragraph's line height, so no artificial row minimum is
-            // needed. A blanket 20pt floor inflated short rows — e.g. the thin coloured spacer rows
-            // in header banner tables (content ~3-6pt) ballooned to 20pt each. Rows WITH an explicit
-            // w:trHeight are applied verbatim in the second pass.
-            float maxHeight = 0;
-
-            var gridColIndex = row.GridBefore;
-            for (var cellIndex = 0; cellIndex < row.Cells.Count && gridColIndex < colCount; cellIndex++)
-            {
-                var cell = row.Cells[cellIndex];
-                var span = cell.Properties.GridSpan;
-
-                // Skip cells that are part of a vertical merge — handled in the third pass.
-                if (cell.Properties.VerticalMerge is VerticalMergeType.Continue or VerticalMergeType.Restart)
-                {
-                    gridColIndex += span;
-                    continue;
-                }
-
-                // Sum column widths for horizontally merged cells.
-                float cellWidth = 0;
-                for (var i = 0; i < span && gridColIndex + i < colCount; i++)
-                {
-                    cellWidth += colWidths[gridColIndex + i];
-                }
-
-                // Detached-border geometry loses the horizontal insets from the content measure —
-                // see TableLayout.CellSpacingInsets for the Word-probed gap law.
-                cellWidth -= (float) TableLayout.CellSpacingInsets(
-                    table.Properties, gridColIndex, span, colCount).Horizontal;
-
-                var cellHeight = MeasureCellHeight(cell, cellWidth, table.Properties, measurer, row);
-                maxHeight = Math.Max(maxHeight, cellHeight);
-
-                gridColIndex += span;
-            }
-
-            // w:tblCellSpacing expands the row slot by the top and bottom insets — the cell box keeps
-            // its content size while the gaps land above and below it. The first and last rows carry
-            // one extra inset each: the table FRAME sits a further gap outside the outermost cell
-            // rules (_probe_cellspacing at 2/6/12pt: frame-to-cell reads 11/27/52px at 150 DPI,
-            // 2 × spacing plus the rules' half-widths, while cell-to-cell is the two adjacent insets
-            // meeting). Each inset is the spacing plus the rule's own width — see
-            // TableLayout.CellSpacingInsets for the reading that put the width in.
-            if (table.Properties.CellSpacingPoints > 0)
-            {
-                var frame = table.Properties.DefaultBorders;
-                heights[rowIndex] = maxHeight + (float) (TableLayout.CellInset(table.Properties, frame?.Top) + TableLayout.CellInset(table.Properties, frame?.Bottom));
-                if (rowIndex == 0)
-                {
-                    heights[rowIndex] += (float) TableLayout.SpacingInset(table.Properties, frame?.Top);
-                }
-
-                if (rowIndex == table.Rows.Count - 1)
-                {
-                    heights[rowIndex] += (float) TableLayout.SpacingInset(table.Properties, frame?.Bottom);
-                }
-            }
-            else
-            {
-                heights[rowIndex] = maxHeight;
-            }
-
+            heights[rowIndex] = OwnRowHeight(table, rowIndex, colWidths, measurer);
             yield return rowIndex;
         }
 
-        // Second pass: Apply explicit row heights (w:trHeight). "exact" (w:hRule="exact") pins the row
-        // to that height verbatim; every other rule ("atLeast", or the omitted default) treats it as a
-        // FLOOR — the row still grows to fit its content, per Word, even on a vMerge letterhead grid
-        // whose rows all carry an explicit height: business-plans/08 has a cell whose 1-inch w:tcMar
-        // top margin dwarfs a 342-twip trHeight, and pinning it lands its "Prepared for:" heading on
-        // the contact block.
-        //
-        // The declared value is not the row's box: an atLeast floor is the content box with the row's
-        // top and bottom margins outside it, and an exact height holds the top margin with the bottom
-        // one added (TableLayout.DeclaredRowHeight carries the probe).
-        for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
-        {
-            var row = table.Rows[rowIndex];
-            if (TableLayout.DeclaredRowHeight(row, table.Properties) is not { } declaredHeight)
-            {
-                continue;
-            }
-
-            heights[rowIndex] = row.IsExactHeight
-                ? declaredHeight
-                : Math.Max(heights[rowIndex], declaredHeight);
-        }
-
-        // Third pass: distribute vMerge-Restart cell content across spanned rows.
+        // Second pass: distribute vMerge-Restart cell content across spanned rows.
         // Runs after explicit heights so vMerge can expand rows when content overflows.
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
@@ -162,7 +75,7 @@ static class TableHeightCalculator
                     // Its bottom margin is its last row's (TableLayout.MergePadding).
                     var contentHeight = MeasureCellHeight(cell, cellWidth, table.Properties, measurer, row, table.Rows[Math.Min(rowIndex + rowSpan, table.Rows.Count) - 1]);
 
-                    // The merged box runs straight across the edges between its rows, so the room the fourth
+                    // The merged box runs straight across the edges between its rows, so the room the third
                     // pass reserves for each of them holds the merged content too. resumes/05's section
                     // headings are two-row merges beside a rule that closes the first row: Word's heading
                     // box is 33.03pt across that 1.5pt rule, and leaving the rule out of the span grew each
@@ -201,7 +114,7 @@ static class TableHeightCalculator
             yield return rowIndex;
         }
 
-        // Fourth pass: border-collapse height. Word grows the table box by every collapsed horizontal
+        // Third pass: border-collapse height. Word grows the table box by every collapsed horizontal
         // edge — the outer top of the first row and the outer bottom of the last row always, and (when
         // <paramref name="addInteriorBorders"/> is set) each interior edge between two rows. Word draws
         // each edge on the boundary and insets the content below it, so a table of N rows accrues its
@@ -228,32 +141,129 @@ static class TableHeightCalculator
         // three exact rows (22.3 + 25.9 + 66.2pt) under a bordered layout table: Word starts the
         // "Memorandum" heading at exactly margin + 114.4pt, while growing those rows by their outer top,
         // outer bottom and two interior edges put every line on the page ~3pt low.
-        if (heights.Length > 0)
+        for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
-            var lastRowIndex = table.Rows.Count - 1;
-            if (!IsPinnedExact(table.Rows[0]))
+            heights[rowIndex] = WithEdges(table, colCount, rowIndex, heights[rowIndex], addInteriorBorders);
+        }
+    }
+
+    /// <summary>
+    /// A row's height by itself: its unmerged cells' content, or its declared <c>w:trHeight</c>. What a
+    /// vertical merge ending in it adds, and the row's edges (<see cref="WithEdges"/>), come on top.
+    /// </summary>
+    internal static float OwnRowHeight(TableElement table, int rowIndex, float[] colWidths, IParagraphMeasurer measurer)
+    {
+        var colCount = colWidths.Length;
+        var row = table.Rows[rowIndex];
+        // Row height comes from the measured content; MeasureCellHeight already floors each
+        // cell at its (possibly empty) paragraph's line height, so no artificial row minimum is
+        // needed. A blanket 20pt floor inflated short rows — e.g. the thin coloured spacer rows
+        // in header banner tables (content ~3-6pt) ballooned to 20pt each. Rows WITH an explicit
+        // w:trHeight are applied verbatim below.
+        float maxHeight = 0;
+
+        var gridColIndex = row.GridBefore;
+        for (var cellIndex = 0; cellIndex < row.Cells.Count && gridColIndex < colCount; cellIndex++)
+        {
+            var cell = row.Cells[cellIndex];
+            var span = cell.Properties.GridSpan;
+
+            // Skip cells that are part of a vertical merge — handled by RowHeightSteps.
+            if (cell.Properties.VerticalMerge is VerticalMergeType.Continue or VerticalMergeType.Restart)
             {
-                heights[0] += TopEdgeReserve(table, colCount, rowIndex: 0);
+                gridColIndex += span;
+                continue;
             }
 
-            if (!IsPinnedExact(table.Rows[lastRowIndex]))
+            // Sum column widths for horizontally merged cells.
+            float cellWidth = 0;
+            for (var i = 0; i < span && gridColIndex + i < colCount; i++)
             {
-                heights[^1] += HorizontalBorderWidth(table, colCount, lastRowIndex, top: false);
+                cellWidth += colWidths[gridColIndex + i];
             }
 
-            if (addInteriorBorders)
-            {
-                for (var rowIndex = 1; rowIndex < table.Rows.Count; rowIndex++)
-                {
-                    if (IsPinnedExact(table.Rows[rowIndex]))
-                    {
-                        continue;
-                    }
+            // Detached-border geometry loses the horizontal insets from the content measure —
+            // see TableLayout.CellSpacingInsets for the Word-probed gap law.
+            cellWidth -= (float) TableLayout.CellSpacingInsets(
+                table.Properties, gridColIndex, span, colCount).Horizontal;
 
-                    heights[rowIndex] += TopEdgeReserve(table, colCount, rowIndex);
-                }
+            var cellHeight = MeasureCellHeight(cell, cellWidth, table.Properties, measurer, row);
+            maxHeight = Math.Max(maxHeight, cellHeight);
+
+            gridColIndex += span;
+        }
+
+        // w:tblCellSpacing expands the row slot by the top and bottom insets — the cell box keeps
+        // its content size while the gaps land above and below it. The first and last rows carry
+        // one extra inset each: the table FRAME sits a further gap outside the outermost cell
+        // rules (_probe_cellspacing at 2/6/12pt: frame-to-cell reads 11/27/52px at 150 DPI,
+        // 2 × spacing plus the rules' half-widths, while cell-to-cell is the two adjacent insets
+        // meeting). Each inset is the spacing plus the rule's own width — see
+        // TableLayout.CellSpacingInsets for the reading that put the width in.
+        var height = maxHeight;
+        if (table.Properties.CellSpacingPoints > 0)
+        {
+            var frame = table.Properties.DefaultBorders;
+            height = maxHeight + (float) (TableLayout.CellInset(table.Properties, frame?.Top) + TableLayout.CellInset(table.Properties, frame?.Bottom));
+            if (rowIndex == 0)
+            {
+                height += (float) TableLayout.SpacingInset(table.Properties, frame?.Top);
+            }
+
+            if (rowIndex == table.Rows.Count - 1)
+            {
+                height += (float) TableLayout.SpacingInset(table.Properties, frame?.Bottom);
             }
         }
+
+        // Explicit row heights (w:trHeight). "exact" (w:hRule="exact") pins the row
+        // to that height verbatim; every other rule ("atLeast", or the omitted default) treats it as a
+        // FLOOR — the row still grows to fit its content, per Word, even on a vMerge letterhead grid
+        // whose rows all carry an explicit height: business-plans/08 has a cell whose 1-inch w:tcMar
+        // top margin dwarfs a 342-twip trHeight, and pinning it lands its "Prepared for:" heading on
+        // the contact block.
+        //
+        // The declared value is not the row's box: an atLeast floor is the content box with the row's
+        // top and bottom margins outside it, and an exact height holds the top margin with the bottom
+        // one added (TableLayout.DeclaredRowHeight carries the probe).
+        if (TableLayout.DeclaredRowHeight(row, table.Properties) is not { } declaredHeight)
+        {
+            return height;
+        }
+
+        return row.IsExactHeight
+            ? declaredHeight
+            : Math.Max(height, declaredHeight);
+    }
+
+    /// <summary>
+    /// A row's height with the horizontal edges it reserves: the table's outer top on the first row and
+    /// outer bottom on the last, and with <paramref name="addInteriorBorders"/> the edge above any other.
+    /// </summary>
+    internal static float WithEdges(TableElement table, int colCount, int rowIndex, float height, bool addInteriorBorders)
+    {
+        if (IsPinnedExact(table.Rows[rowIndex]))
+        {
+            return height;
+        }
+
+        if (rowIndex == 0)
+        {
+            height += TopEdgeReserve(table, colCount, rowIndex);
+        }
+
+        if (rowIndex == table.Rows.Count - 1)
+        {
+            height += HorizontalBorderWidth(table, colCount, rowIndex, top: false);
+        }
+
+        if (addInteriorBorders &&
+            rowIndex > 0)
+        {
+            height += TopEdgeReserve(table, colCount, rowIndex);
+        }
+
+        return height;
     }
 
     // A row whose w:trHeight carries w:hRule="exact": its height is that value verbatim, so neither

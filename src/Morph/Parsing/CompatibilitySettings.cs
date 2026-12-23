@@ -50,6 +50,13 @@ sealed class CompatibilitySettings
     public bool KeepsSpacingBeforeAfterPageBreakBefore => CompatibilityMode <= 14;
 
     /// <summary>
+    /// Whether the rows a repeated header row's vertical merge runs down into are repeated with it
+    /// (Word 2013+ behavior). In mode 14 and older Word repeats the flagged rows alone. The Word probe
+    /// is on <c>Fragmenter.PlaceTableRowByRowSteps</c>.
+    /// </summary>
+    public bool RepeatsRowsMergedWithHeader => CompatibilityMode >= 15;
+
+    /// <summary>
     /// <c>w:doNotUseHTMLParagraphAutoSpacing</c>: a paragraph whose spacing is "Auto"
     /// (<c>w:beforeAutospacing</c> / <c>w:afterAutospacing</c>) takes the amount declared beside the
     /// flag, everywhere, where a document without the setting gives it 14pt and nothing at a cell's

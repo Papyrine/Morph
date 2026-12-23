@@ -4466,18 +4466,80 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return total;
         }
 
-        // A table taller than a column, placed row by row. Rows do not split: one that will not fit moves
-        // whole to the next region. w:tblHeader rows are re-emitted after each break. A trailing run of empty
-        // rows is carried like any other row, not absorbed: Word moves a 100pt row holding only an empty
+        // A table taller than a column, placed row by row. A row that will not fit is split
+        // (PlaceSplitRow) or moves whole to the next region. w:tblHeader rows are re-emitted after each
+        // break. A trailing run of empty rows is carried like any other row, not absorbed:
+        // Word moves a 100pt row holding only an empty
         // paragraph onto the next page with its height honoured (_probe_trail2_para: the paragraph after the
         // table starts at 174.72pt, where absorption predicts 75.36), and LibreOffice has no absorption rule.
         IEnumerable<int> PlaceTableRowByRowSteps(TableElement table, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, float keepAfter)
         {
+            // A page breaks between the rows of a vertical merge as between any others, and the merged cell
+            // carries on overleaf: Word fits each of its rows by itself, 1pt over the margin moving one
+            // as it does a plain row, splits one that is cut by the page's foot, and pours the merged text
+            // through the parts of the cell from page to page. Word-probed (_probe_merge*, compatibility
+            // modes 12 and 15 alike, 2026-12-23: 200pt pages of 20pt lines): ten rows merged beside eight
+            // lines of text, six of them on the first page, show six lines there and two overleaf.
+            // OpenMerge follows each merge down its rows, and what a merge's last row has to grow by depends
+            // on where the breaks fell (RegrowRows), so the row heights are this placing's own to change.
+            //
+            // Excel breaks its pages between a merge's rows too, but prints the merge's text once, where the
+            // whole merge puts it, cut at the page's foot: a sheet has rules of its own (ResumeMerges).
+            List<OpenMerge>? merges = null;
+            var tableHeights = rowHeights;
+            if (!table.Properties.IsSheetGrid &&
+                table.Rows.Any(IsMergeContinuation))
+            {
+                merges = [];
+                rowHeights = [.. rowHeights];
+            }
+
             var headerCount = 0;
             while (headerCount < table.Rows.Count &&
                    table.Rows[headerCount].IsHeader)
             {
                 headerCount++;
+            }
+
+            // From compatibility mode 15 a merge that starts in the repeated rows takes the rows it runs
+            // down into with it: Word repeats three rows where only the first is flagged and its first cell
+            // is merged down all three (_probe_merge4; mode 12 repeats the one row and prints the merged
+            // text over the rows after it).
+            while (merges != null &&
+                   compatibility.RepeatsRowsMergedWithHeader &&
+                   headerCount > 0 &&
+                   headerCount < table.Rows.Count &&
+                   IsMergeContinuation(table.Rows[headerCount]))
+            {
+                headerCount++;
+            }
+
+            // Header rows that leave a page no room for the row after them, or for a first line of it where
+            // it can split, are not repeated at all: Word sets ten header rows that fill the page once, and
+            // the rows after them from the top of the next, and repeats nine with one row under them
+            // (_probe_merge5, merged or not). Repeated, they would send every row after them off the paper.
+            if (headerCount > 0 &&
+                headerCount < table.Rows.Count &&
+                !table.Properties.IsSheetGrid)
+            {
+                // A row of nothing but merged cells has no height of its own.
+                var following = headerCount;
+                while (following < table.Rows.Count - 1 &&
+                       rowHeights[following] <= 0)
+                {
+                    following++;
+                }
+
+                var room = rowHeights[following];
+                if (CanSplitRow(table, table.Rows[following]))
+                {
+                    room = Math.Min(room, minFragmentHeight);
+                }
+
+                if (rowHeights.Take(headerCount).Sum() + room > contentHeight)
+                {
+                    headerCount = 0;
+                }
             }
 
             for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
@@ -4487,26 +4549,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 var rowHeight = rowHeights[rowIndex];
                 var row = table.Rows[rowIndex];
-
-                // A vertical-merge CONTINUATION row never breaks from its predecessor — a break between
-                // them would tear the merged cell apart, so the span head carries the only break decision
-                // and the continuations stack under it wherever it landed, overflowing the bottom margin
-                // and clipping at the paper edge if they must. Word-measured on resumes/06: a sidebar's
-                // restartless-continue rows run to the paper edge (bar band at 750–792, clipped) rather
-                // than moving to a page they would comfortably fit.
-                //
-                // A sheet's grid has no such tie: Excel breaks its pages between rows whatever merges cross
-                // them, so a merge's rows are fitted one by one as any row is.
-                if (!table.Properties.IsSheetGrid &&
-                    IsMergeContinuation(row))
-                {
-                    items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false));
-                    ResolvePendingFloats();
-                    CommitRowNotes(row, y + rowHeight);
-                    y += rowHeight;
-                    atRegionTop = false;
-                    continue;
-                }
 
                 // Keep with next: where a row starts a kept run — it keeps with the row below, and the row
                 // above does not keep with it — the run has to fit, past the last row taking what the table
@@ -4520,7 +4562,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     (rowIndex == 0 ? !keptBefore : !RowKeeps(table.Rows[rowIndex - 1])) &&
                     y + KeptRun(table, colWidths, rowHeights, rowIndex, keepAfter) > contentBottom)
                 {
-                    BreakTable(table);
+                    BreakTable(table, merges, colWidths, rowHeights, colCount, rowIndex);
                     broke = true;
                 }
 
@@ -4535,24 +4577,25 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // floor included: Word moves a floored row whose floor misses the space whatever its content
                 // does (_probe_floorfit_single/_last/_mid/_enddoc).
                 //
-                // A row carrying a vertical merge is exempt: a merge span is one drawn unit whose overflow
-                // Word clips at the paper edge rather than moving it, so its HEAD keeps HasSpaceFor's slack
-                // (resumes/06's span head, 1.1pt over the margin, stays). A sheet's merge is fitted strictly:
-                // weekly-lesson-planner's two-row label merge, 5pt past the margin, prints overleaf in Excel.
-                var overflows = HasMergedCell(row) && !table.Properties.IsSheetGrid
-                    ? !HasSpaceFor(rowHeight)
-                    : y + rowHeight > contentBottom;
+                // A row of a merge is fitted as strictly, in Word (above) and in Excel alike:
+                // weekly-lesson-planner's two-row label merge, 5pt past the margin, prints overleaf.
+                var overflows = y + rowHeight > contentBottom;
                 var doesNotFitHere = !atRegionTop &&
                                      overflows &&
                                      !TableHeightCalculator.IsPinnedExact(row);
-                var oversize = rowHeight > contentHeight;
+
+                // A row that only the text of a merge ending in it makes taller than a region can still be
+                // moved, and that text runs on from there (below).
+                var oversize = rowHeight > contentHeight &&
+                               !(merges != null &&
+                                 OwnRowHeight(table, rowIndex, colWidths, colCount) <= contentHeight);
 
                 // A fit-triggered split may be rejected (the fragment placed in the remainder must
                 // genuinely split — see PlaceSplitRow), falling through to the move-whole path below. An
                 // oversize row has no such escape: moving it cannot rescue it, so its split always stands.
                 if ((oversize || doesNotFitHere) &&
-                    CanSplitRow(row) &&
-                    PlaceSplitRow(table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, headerCount, allowReject: !oversize))
+                    CanSplitRow(table, row) &&
+                    PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headerCount, allowReject: !oversize, merges))
                 {
                     continue;
                 }
@@ -4562,32 +4605,76 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     !oversize &&
                     overflows)
                 {
-                    BreakTable(table);
+                    BreakTable(table, merges, colWidths, rowHeights, colCount, rowIndex);
                     broke = true;
                 }
 
-                if (broke &&
-                    headerCount > 0 &&
-                    rowIndex >= headerCount)
+                if (broke)
                 {
-                    for (var headerIndex = 0; headerIndex < headerCount; headerIndex++)
+                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headerCount, rowIndex);
+                }
+
+                if (merges != null)
+                {
+                    if (broke)
                     {
-                        items.Add(BuildRow(y, table, headerIndex, colWidths, rowHeights, colCount, tableX, tableWidth, true));
-                        y += rowHeights[headerIndex];
-                        atRegionTop = false;
+                        RegrowRows(table, merges, colWidths, rowHeights, colCount, rowIndex);
+                        rowHeight = rowHeights[rowIndex];
+                    }
+
+                    // The text of a merge that ends in this row may be more than the page has left even now.
+                    // It runs on overleaf, w:cantSplit or not: that holds the row's own cells together,
+                    // and in mode 15 Word splits such a row where no page holds it whole (_probe_merge2:
+                    // thirty lines merged down three rows; mode 12 cuts them off at the paper's edge).
+                    if (y + rowHeight > contentBottom &&
+                        !TableHeightCalculator.IsPinnedExact(row) &&
+                        (CanSplitRow(table, row) ||
+                         rowHeight > OwnRowHeight(table, rowIndex, colWidths, colCount) + 0.01f))
+                    {
+                        PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headerCount, allowReject: false, merges);
+                        continue;
                     }
                 }
 
-                items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false, resumeMerges: broke && table.Properties.IsSheetGrid));
+                items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false, resumeMerges: broke && table.Properties.IsSheetGrid, merges));
                 ResolvePendingFloats();
                 CommitRowNotes(row, y + rowHeight);
                 y += rowHeight;
                 atRegionTop = false;
+                CloseMerges(table, merges, colWidths, rowHeights, colCount, rowIndex, y);
             }
         }
 
-        // Any cell continuing a vertical merge ties this row to the one above; see the tie rule in
-        // PlaceTableRowByRow.
+        // The w:tblHeader rows again, above row `nextRow` at the top of the page it has moved to, at the
+        // heights they have in the table whole: a header row may itself have been split.
+        void RepeatHeaders(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] tableHeights, int colCount, float tableX, float tableWidth, int headerCount, int nextRow)
+        {
+            // Not while a merge that starts in them still has text to bring over, which stands where theirs
+            // would: Word leaves them out there and repeats them once the text is all placed
+            // (_probe_merge4, mode 12: nine lines merged down eleven rows from a header row, five of them on
+            // the first page, against three lines down nine). From mode 15 the rows repeated take in the
+            // whole of the merge.
+            if (nextRow < headerCount ||
+                merges != null &&
+                merges.Exists(_ => _.Head < headerCount &&
+                                   _.Start != null))
+            {
+                return;
+            }
+
+            for (var headerIndex = 0; headerIndex < headerCount; headerIndex++)
+            {
+                items.Add(BuildRow(y, table, headerIndex, colWidths, tableHeights, colCount, tableX, tableWidth, true));
+                y += tableHeights[headerIndex];
+                atRegionTop = false;
+            }
+        }
+
+        // A row's height without what a merge ending in it adds.
+        float OwnRowHeight(TableElement table, int rowIndex, float[] colWidths, int colCount) =>
+            TableHeightCalculator.WithEdges(table, colCount, rowIndex, TableHeightCalculator.OwnRowHeight(table, rowIndex, colWidths, measurer), addInteriorBorders: true);
+
+        // Whether any cell of the row continues a vertical merge from the row above.
         static bool IsMergeContinuation(TableRow row)
         {
             foreach (var cell in row.Cells)
@@ -4601,32 +4688,23 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return false;
         }
 
-        // Any vertical-merge participation at all — a span HEAD included; see the strict-floor exemption.
-        static bool HasMergedCell(TableRow row)
-        {
-            foreach (var cell in row.Cells)
-            {
-                if (cell.Properties.VerticalMerge != VerticalMergeType.None)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        // A row may be split across pages when nothing in it ties its cells to one box. w:cantSplit says so
-        // outright, and Word honours it even when splitting is the only way to show the content: a
+        // Whether a row may be split across pages. w:cantSplit says it may not, and Word honours it even
+        // when splitting is the only way to show the content: a
         // cantSplit row taller than any page overflows the content area and clips at the paper edge rather
         // than continuing overleaf (Word-probed, _probe_cantsplit_tall_on — the flagged row ran to 791.5pt
         // on a 792pt page and the following paragraph was alone on page 2, where the unflagged control
-        // split 53/17). Falling through to the move-whole path below reproduces that. A vertical merge ties
-        // the cells too — the merged cell's height derives from the rows it spans.
-        static bool CanSplitRow(TableRow row)
+        // split 53/17). Falling through to the move-whole path reproduces that. A row of a merge splits as
+        // any other does, the merged cell with it, except in a sheet, whose rows Excel never splits.
+        static bool CanSplitRow(TableElement table, TableRow row)
         {
             if (row.CannotSplit)
             {
                 return false;
+            }
+
+            if (!table.Properties.IsSheetGrid)
+            {
+                return true;
             }
 
             foreach (var cell in row.Cells)
@@ -4652,7 +4730,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // and a row whose floor alone misses from being cut to a stub. A fragment built after the sliver
         // advance is exempt: it has a whole region, and a non-continuing fragment there is the carried-whole-
         // row case (_probe_trail2_nested: authored floor honoured at the region top).
-        bool PlaceSplitRow(TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, int headerCount, bool allowReject)
+        //
+        // A merge the row is part of is cut with it: its part on the page ends at the fragment's foot. Only
+        // the merge's last row owes its text any room (BuildRowFragment).
+        bool PlaceSplitRow(TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, float[] tableHeights, int colCount, float tableX, float tableWidth, int headerCount, bool allowReject, List<OpenMerge>? merges)
         {
             var row = table.Rows[rowIndex];
             var starts = new CellSplitPoint?[row.Cells.Count];
@@ -4671,6 +4752,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                                 TableLayout.DeclaredRowHeight(row, table.Properties) is { } rowFloor &&
                                 rowFloor > contentHeight;
 
+            // A row that only the text of a merge ending in it makes too tall is no stub where all of its
+            // own cells fit: Word sets the row's one line on the page's last (_probe_merge5, three rows
+            // merged beside seven lines, with three lines of the page left) and carries on the merged text.
+            var smallest = minFragmentHeight;
+            if (merges is {Count: > 0})
+            {
+                smallest = Math.Min(smallest, OwnRowHeight(table, rowIndex, colWidths, colCount));
+            }
+
             var isFirstFragment = true;
             while (true)
             {
@@ -4678,10 +4768,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // region rather than emitting a stub. minFragmentHeight is one generous line.
                 var advanced = false;
                 if (!atRegionTop &&
-                    (contentBottom - y < minFragmentHeight ||
+                    (contentBottom - y < smallest ||
                      isFirstFragment && floorOversize))
                 {
-                    AdvanceColumnOrPage();
+                    BreakTable(table, merges, colWidths, rowHeights, colCount, rowIndex);
                     advanced = true;
                 }
 
@@ -4692,22 +4782,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // one CARRIED WHOLE TO A FRESH REGION, which is when BuildRowFragment honours the w:trHeight
                 // floor (business-plans/13's page 20: 21.6pt, not 11pt content).
                 var carriedToRegionTop = atRegionTop;
-                if ((!isFirstFragment || advanced) &&
-                    headerCount > 0 &&
-                    rowIndex >= headerCount)
+                if (!isFirstFragment || advanced)
                 {
-                    for (var headerIndex = 0; headerIndex < headerCount; headerIndex++)
-                    {
-                        items.Add(BuildRow(y, table, headerIndex, colWidths, rowHeights, colCount, tableX, tableWidth, true));
-                        y += rowHeights[headerIndex];
-                        atRegionTop = false;
-                    }
+                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headerCount, rowIndex);
+                }
+
+                if (advanced &&
+                    merges != null)
+                {
+                    RegrowRows(table, merges, colWidths, rowHeights, colCount, rowIndex);
                 }
 
                 var available = isFirstFragment && floorOversize
                     ? contentHeight
-                    : Math.Max(minFragmentHeight, contentBottom - y);
-                var (fragment, continuations, height, usedHeight) = BuildRowFragment(y, table, rowIndex, colWidths, colCount, tableX, tableWidth, starts, available, isFirstFragment, carriedToRegionTop);
+                    : Math.Max(smallest, contentBottom - y);
+                var (fragment, continuations, height, usedHeight, hosted) = BuildRowFragment(y, table, rowIndex, colWidths, colCount, tableX, tableWidth, starts, available, isFirstFragment, carriedToRegionTop, merges);
 
                 var finished = true;
                 foreach (var continuation in continuations)
@@ -4756,29 +4845,57 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     finished &&
                     !floorOversize)
                 {
-                    items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false));
+                    items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false, merges: merges));
                     ResolvePendingFloats();
                     CommitRowNotes(table.Rows[rowIndex], y + rowHeights[rowIndex]);
                     y += rowHeights[rowIndex];
                     atRegionTop = false;
+                    CloseMerges(table, merges, colWidths, rowHeights, colCount, rowIndex, y);
                     return true;
                 }
 
                 items.Add(fragment);
+                foreach (var merge in hosted)
+                {
+                    merge.Host = fragment;
+                    if (!merges!.Contains(merge))
+                    {
+                        merges.Add(merge);
+                    }
+                }
+
                 ResolvePendingFloats();
                 CommitRowNotes(table.Rows[rowIndex], y + height);
+                var fragmentTop = y;
                 y += height;
                 atRegionTop = false;
 
+                // The rule the fragment closed itself with, which its cells stand above (BuildRowFragment).
+                var closingEdge = TableHeightCalculator.IsPinnedExact(row)
+                    ? 0f
+                    : TableHeightCalculator.HorizontalBorderWidth(table, colCount, rowIndex, top: false);
+
                 if (finished)
                 {
+                    if (merges != null)
+                    {
+                        rowHeights[rowIndex] = height;
+                    }
+
+                    CloseMerges(table, merges, colWidths, rowHeights, colCount, rowIndex, y, closingEdge);
+
                     // The fragment that ends the row closed itself with its own rule, and the next row
                     // opens on that same rule rather than drawing its own under it: _probe_rowsplit's
                     // split row ends overleaf on ONE 6pt rule (378.05-384.05) before the next row.
-                    if (rowIndex < table.Rows.Count - 1 &&
-                        !TableHeightCalculator.IsPinnedExact(row))
+                    if (rowIndex < table.Rows.Count - 1)
                     {
-                        y -= TableHeightCalculator.HorizontalBorderWidth(table, colCount, rowIndex, top: false);
+                        y -= closingEdge;
+                    }
+
+                    if (merges is {Count: > 0})
+                    {
+                        rowHeights[rowIndex] = y - fragmentTop;
+                        RegrowRows(table, merges, colWidths, rowHeights, colCount, rowIndex + 1);
                     }
 
                     return true;
@@ -4786,6 +4903,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 starts = continuations;
                 isFirstFragment = false;
+                CutMerges(table, merges, colWidths, rowHeights, colCount, rowIndex, y, closingEdge);
                 AdvanceColumnOrPage();
             }
         }
@@ -4793,7 +4911,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // One fragment of a split row: the same geometry as BuildRow, but each cell lays out only what fits in
         // <paramref name="available"/> starting from its own carried split point. Every fragment draws its
         // whole box, split edges included (FragmentBorders).
-        (PlacedTableRow Row, CellSplitPoint?[] Continuations, float Height, float ContentHeight) BuildRowFragment(
+        //
+        // The part of a merge is drawn once the fragment stands (CutMerges, CloseMerges); the merges whose
+        // part on this page opens here come back in Hosted. The merge's last row alone makes room for its
+        // text, as an unsplit one grows for it: Word-probed (_probe_merge2, nine lines merged down five
+        // rows from the fifth line of a ten-line page), the last row takes the page's last two lines, its
+        // own cell done on the first, and the merge's other three go overleaf. In any other row the
+        // merged text only shows what the row's own cells leave it (_probe_merge3: 15pt under a cut row
+        // took no more of its 10pt lines).
+        (PlacedTableRow Row, CellSplitPoint?[] Continuations, float Height, float ContentHeight, List<OpenMerge> Hosted) BuildRowFragment(
             float rowY,
             TableElement table,
             int rowIndex,
@@ -4804,9 +4930,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             CellSplitPoint?[] starts,
             float available,
             bool isFirstFragment,
-            bool atRegionStart)
+            bool atRegionStart,
+            List<OpenMerge>? merges)
         {
             var row = table.Rows[rowIndex];
+            var hosted = new List<OpenMerge>();
             var cells = new List<PlacedCell>();
             var continuations = new CellSplitPoint?[row.Cells.Count];
             var cellX = tableX + LeadingGridWidth(colWidths, row.GridBefore);
@@ -4841,6 +4969,34 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                      offset++)
                 {
                     cellWidth += colWidths[gridColIndex + offset];
+                }
+
+                if (merges != null &&
+                    MergeAt(merges, table, cell, rowIndex, gridColIndex) is var (spanned, merge) &&
+                    spanned)
+                {
+                    if (merge is {Host: null})
+                    {
+                        merge.From = rowIndex;
+                        merge.X = cellX;
+                        merge.Top = rowY;
+                        merge.Width = cellWidth;
+                        merge.CellIndex = cells.Count;
+                        hosted.Add(merge);
+                    }
+
+                    if (merge is {Start: not null} &&
+                        merge.Last == rowIndex)
+                    {
+                        var part = BuildMergePart(merge, table, colWidths, [], colCount, rowIndex, rowY + available, bottomEdge, cut: true);
+                        continuations[cellIndex] = part.Continuation;
+                        anyContinues |= part.Continuation != null;
+                        usedHeight = Math.Max(usedHeight, part.Foot - rowY - horizontalEdges);
+                    }
+
+                    cellX += cellWidth;
+                    gridColIndex += span;
+                    continue;
                 }
 
                 var padding = TableLayout.GetEffectivePadding(cell.Properties, table.Properties, row);
@@ -4930,7 +5086,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     });
             }
 
-            return (new(tableX, rowY, tableWidth, fragmentHeight, table, rowIndex, false, boxed), continuations, fragmentHeight, usedHeight + horizontalEdges);
+            return (new(tableX, rowY, tableWidth, fragmentHeight, table, rowIndex, false, boxed), continuations, fragmentHeight, usedHeight + horizontalEdges, hosted);
         }
 
         // A spreadsheet icon set's icon, as Excel draws it in a 16px square at 100%: placed by the cell's
@@ -5052,9 +5208,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // Builds a placed row at the current cursor: the row box plus each cell's box, shading, borders and
         // laid-out content. Merge-continuation cells contribute nothing (the originating cell covers them),
-        // and a merge-restart cell's box spans the merged rows' heights.
-        PlacedTableRow BuildRow(float rowY, TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, bool isRepeatedHeader, bool resumeMerges = false)
+        // and a merge-restart cell's box spans the merged rows' heights. With `merges`, the merged cells are
+        // left for the page's end or the merge's to draw (OpenMerge), and the row only takes them in.
+        PlacedTableRow BuildRow(float rowY, TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, bool isRepeatedHeader, bool resumeMerges = false, List<OpenMerge>? merges = null)
         {
+            List<OpenMerge>? hosted = null;
             var row = table.Rows[rowIndex];
             var rowHeight = rowHeights[rowIndex];
             var cells = new List<PlacedCell>();
@@ -5098,6 +5256,25 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 for (var offset = 0; offset < span && gridColIndex + offset < colCount; offset++)
                 {
                     cellWidth += colWidths[gridColIndex + offset];
+                }
+
+                if (merges != null &&
+                    MergeAt(merges, table, cell, rowIndex, gridColIndex) is var (spanned, merge) &&
+                    spanned)
+                {
+                    if (merge is {Host: null})
+                    {
+                        merge.From = rowIndex;
+                        merge.X = cellX;
+                        merge.Top = rowY;
+                        merge.Width = cellWidth;
+                        merge.CellIndex = cells.Count;
+                        (hosted ??= []).Add(merge);
+                    }
+
+                    cellX += cellWidth;
+                    gridColIndex += span;
+                    continue;
                 }
 
                 if (cell.Properties.VerticalMerge == VerticalMergeType.Continue)
@@ -5224,7 +5401,360 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 ResumeMerges(cells, resumed, rowY, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth);
             }
 
-            return new(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells);
+            var placed = new PlacedTableRow(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells);
+            if (hosted != null)
+            {
+                foreach (var merge in hosted)
+                {
+                    merge.Host = placed;
+                    if (!merges!.Contains(merge))
+                    {
+                        merges.Add(merge);
+                    }
+                }
+            }
+
+            return placed;
+        }
+
+        // The vertical merge a cell of a table placed row by row belongs to: the one it opens, or the one it
+        // continues. Not Spanned is a cell to be drawn as any other — one in no merge, or heading one that
+        // no row continues. A continuation with nothing above it to continue is spanned by no merge at all,
+        // and draws nothing.
+        static (bool Spanned, OpenMerge? Merge) MergeAt(List<OpenMerge> merges, TableElement table, TableCell cell, int rowIndex, int gridColumn)
+        {
+            switch (cell.Properties.VerticalMerge)
+            {
+                case VerticalMergeType.Continue:
+                    return (true, merges.Find(_ => _.GridColumn == gridColumn));
+                case VerticalMergeType.Restart:
+                    // A split row comes back to the merge it opened with each fragment.
+                    if (merges.Find(_ => _.GridColumn == gridColumn) is { } opened)
+                    {
+                        return (true, opened);
+                    }
+
+                    var last = TableLayout.VerticalMergeEndRow(table, rowIndex, gridColumn);
+                    return last == rowIndex ? (false, null) : (true, new(cell, rowIndex, last, gridColumn));
+                default:
+                    return (false, null);
+            }
+        }
+
+        // The part of a merge that stands on one page, from the row it opened in there down to row `to`,
+        // whose foot is at `foot`, with `footEdge` of that kept for the rule that closes it. What Word
+        // draws, probed (_probe_merge1-4):
+        //   - the merged cell's own shading, and the edges the rows of the part declare: its top is the
+        //     first one's top edge and its bottom the last one's bottom edge, so a part is closed at
+        //     the page's foot, and reopened, as the rows beside it are;
+        //   - `cut`, as many of the text's lines as the part holds, and the rest overleaf. A nested table
+        //     is cut between its rows. A page whose part is too short for even the next line shows none;
+        //   - text aligned to the centre or the foot in the merge's first part is so within that part, even
+        //     where it runs on; the parts after it are all set from the top;
+        //   - rotated text whole in the first part, wrapped to that part's height, and none after.
+        // Foot is how far down the text and its margins reach.
+        (List<PlacedCell> Cells, CellSplitPoint? Continuation, float Foot) BuildMergePart(OpenMerge merge, TableElement table, float[] colWidths, float[] rowHeights, int colCount, int to, float foot, float footEdge, bool cut)
+        {
+            var cell = merge.Cell;
+            var properties = cell.Properties;
+            var head = table.Rows[merge.Head];
+            var opens = !merge.IsCarriedOn;
+            var (padding, topEdge, insetLeft, insetRight, gaps) = MergePartInsets(merge, table, colCount, to);
+
+            var boxX = merge.X + (float) gaps.Left;
+            var boxY = merge.Top + (float) gaps.Top;
+            var boxWidth = merge.Width - (float) gaps.Horizontal;
+            var whole = opens && !cut && rowHeights.Length > 0;
+            var boxHeight = (whole ? TableLayout.CalculateVerticalMergeHeight(table, merge.Head, merge.GridColumn, rowHeights) : foot - merge.Top) - (float) gaps.Vertical;
+            var textX = boxX + insetLeft;
+            var textY = boxY + (float) padding.Top + topEdge;
+            var textWidth = boxWidth - insetLeft - insetRight;
+            var textHeight = boxHeight - (float) padding.Vertical - topEdge - footEdge;
+
+            IReadOnlyList<PlacedItem> content = [];
+            CellSplitPoint? continuation = null;
+            var usedHeight = 0f;
+            var paragraphTops = opens ? new List<float>() : null;
+            if (properties.TextDirection != CellTextDirection.LeftToRight)
+            {
+                if (opens)
+                {
+                    content = LayoutRotatedCellContent(cell, textX, textY, textWidth, textHeight);
+                }
+            }
+            else if (merge.Start is { } start)
+            {
+                // A part that is this row's alone has to take something, or a line taller than any page would
+                // be put off for ever. The tolerance is for the rounding of a foot summed row by row.
+                (content, continuation, usedHeight) = LayoutCellFragment(
+                    cell,
+                    textX,
+                    textY,
+                    textWidth,
+                    textHeight,
+                    opens ? properties.VerticalAlignment : CellVerticalAlignment.Top,
+                    start,
+                    cut ? Math.Max(0f, textHeight) + 0.01f : null,
+                    head,
+                    boxX + boxWidth,
+                    paragraphTops,
+                    mergePart: true,
+                    mayBeEmpty: merge.From < merge.Last);
+            }
+
+            content = CutPicturesAtCellEdge(content, boxX + boxWidth);
+
+            // The merge's anchored drawings go with its first part, as a split row's go with its first
+            // fragment.
+            List<PlacedItem> floatShapes = [];
+            if (paragraphTops != null)
+            {
+                floatShapes = ResolveCellFloats(cell, boxX, boxWidth, boxHeight, textX, textY, paragraphTops, behindText: true);
+                var frontShapes = ResolveCellFloats(cell, boxX, boxWidth, boxHeight, textX, textY, paragraphTops, behindText: false);
+                if (frontShapes.Count > 0)
+                {
+                    content = [.. content, .. frontShapes];
+                }
+            }
+
+            // One box where its rows agree on its sides, else a content-less box per row, as in BuildRow.
+            var segments = TableLayout.MergeSegmentBorders(table, merge.From, to, merge.GridColumn, colCount);
+            var together = table.Properties.CellSpacingPoints > 0 ||
+                           segments.All(_ => _.Left == segments[0].Left &&
+                                             _.Right == segments[0].Right);
+            var borders = together
+                ? segments[0] with
+                {
+                    Bottom = segments[^1].Bottom
+                }
+                : null;
+
+            // An exact last row does not grow for the text (_probe_merge4: eleven lines down six exact 30pt
+            // rows, broken after the third, end at the foot of the sixth), so it is cut there.
+            var clipVertically = properties.ClipOverflow ||
+                                 head.IsExactHeight ||
+                                 !cut && table.Rows[merge.Last].IsExactHeight ||
+                                 properties.TextDirection != CellTextDirection.LeftToRight;
+            List<PlacedCell> cells = [new(boxX, boxY, boxWidth, boxHeight, properties.BackgroundColorHex, borders, content, true, (float) properties.ClipSpillLeftPoints, (float) properties.ClipSpillRightPoints, footEdge, properties.Diagonals, floatShapes, ClipVertically: clipVertically)];
+            if (!together &&
+                rowHeights.Length > 0)
+            {
+                var segmentY = merge.Top;
+                for (var segment = 0; segment < segments.Length; segment++)
+                {
+                    var isLast = segment == segments.Length - 1;
+                    var segmentHeight = isLast && !whole ? foot - segmentY : rowHeights[merge.From + segment];
+                    cells.Add(new(merge.X, segmentY, merge.Width, segmentHeight, null, segments[segment], [], BottomEdgeInset: isLast ? footEdge : 0f));
+                    segmentY += segmentHeight;
+                }
+            }
+
+            return (cells, continuation, textY + usedHeight + (float) (padding.Bottom + gaps.Bottom) + footEdge);
+        }
+
+        // What stands between the box of a merge's part and its text, the part running from the row it opens
+        // in on this page to row `to`: the margins of those two rows, the edge above the first, and the gaps
+        // of a table whose cells stand apart.
+        static (CellSpacing Padding, float TopEdge, float Left, float Right, CellSpacing Gaps) MergePartInsets(OpenMerge merge, TableElement table, int colCount, int to)
+        {
+            var properties = merge.Cell.Properties;
+            var head = table.Rows[merge.Head];
+            var first = table.Rows[merge.From];
+            var padding = TableLayout.MergePadding(properties, table.Properties, head, first, table.Rows[to]);
+            var topEdge = TableHeightCalculator.IsPinnedExact(first) ? 0f : TableHeightCalculator.TopEdgeReserve(table, colCount, merge.From);
+            var borders = TableLayout.ResolveCellBorders(properties, table.Properties, merge.Head, merge.GridColumn, table.Rows.Count, colCount, head, table.Rows);
+            var (left, right) = SideInsets(padding, borders);
+            var gaps = table.Properties.CellSpacingPoints > 0
+                ? TableLayout.CellSpacingInsets(table.Properties, merge.GridColumn, properties.GridSpan, colCount, merge.From, table.Rows.Count)
+                : new(0);
+            return (padding, topEdge, left, right, gaps);
+        }
+
+        // Draws the merges that end in the row just placed, whose foot is at `foot`. A fragment closed by its
+        // own rule says how much of its height that rule is (`closingEdge`); any other row reserves its
+        // bottom edge only where it closes the table.
+        void CloseMerges(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] rowHeights, int colCount, int rowIndex, float foot, float? closingEdge = null)
+        {
+            if (merges == null)
+            {
+                return;
+            }
+
+            for (var index = 0; index < merges.Count; index++)
+            {
+                var merge = merges[index];
+                if (merge.Last != rowIndex)
+                {
+                    continue;
+                }
+
+                var row = table.Rows[rowIndex];
+                var footEdge = closingEdge ??
+                               (rowIndex < table.Rows.Count - 1 || TableHeightCalculator.IsPinnedExact(row)
+                                   ? 0f
+                                   : TableHeightCalculator.HorizontalBorderWidth(table, colCount, rowIndex, top: false));
+                StandInHost(merges, merge, BuildMergePart(merge, table, colWidths, rowHeights, colCount, rowIndex, foot, footEdge, cut: false).Cells);
+                merges.RemoveAt(index);
+                index--;
+            }
+        }
+
+        // Cuts every merge still open at a page break: what its rows down to `rowIndex` hold of it is drawn on
+        // this page, and it carries on from there in the first of its rows overleaf.
+        void CutMerges(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] rowHeights, int colCount, int rowIndex, float foot, float footEdge)
+        {
+            if (merges == null)
+            {
+                return;
+            }
+
+            foreach (var merge in merges)
+            {
+                if (merge.Host == null)
+                {
+                    continue;
+                }
+
+                var (cells, continuation, _) = BuildMergePart(merge, table, colWidths, rowHeights, colCount, rowIndex, foot, footEdge, cut: true);
+                StandInHost(merges, merge, cells);
+                merge.Start = continuation;
+                merge.Host = null;
+                merge.IsCarriedOn = true;
+            }
+        }
+
+        // Puts a merge's part among the cells of the row it opened in, where its own cell belongs.
+        void StandInHost(List<OpenMerge> merges, OpenMerge merge, List<PlacedCell> cells)
+        {
+            var host = merge.Host!;
+            var index = items.Count - 1;
+            while (!ReferenceEquals(items[index], host))
+            {
+                index--;
+            }
+
+            var filled = host with
+            {
+                Cells = [.. host.Cells.Take(merge.CellIndex), .. cells, .. host.Cells.Skip(merge.CellIndex)]
+            };
+            items[index] = filled;
+            foreach (var other in merges)
+            {
+                if (!ReferenceEquals(other.Host, host))
+                {
+                    continue;
+                }
+
+                other.Host = filled;
+                if (other.GridColumn > merge.GridColumn)
+                {
+                    other.CellIndex += cells.Count;
+                }
+            }
+        }
+
+        // How far the last row of a merge grows for its text depends on how much of the text the pages before
+        // have taken, which is only ever whole lines: Word-probed (_probe_merge2), nine 20pt lines merged
+        // down six 30pt rows fill the 180pt exactly on one page, but broken after the third row they leave
+        // 10pt of it empty, and the last row grows by the 10pt the other five then lack. So once a page has
+        // broken a merge, the rows from the next one on are sized again: only a row that ends a merge can
+        // have grown, and each is taken back to its own height and grown for what is left.
+        void RegrowRows(TableElement table, List<OpenMerge> merges, float[] colWidths, float[] rowHeights, int colCount, int nextRow)
+        {
+            var reach = nextRow - 1;
+            var affected = new List<OpenMerge>();
+            foreach (var merge in merges)
+            {
+                affected.Add(merge);
+                reach = Math.Max(reach, merge.Last);
+            }
+
+            // A merge that starts beside one of those, and ends in or past the same rows, is sized on them.
+            for (var rowIndex = nextRow; rowIndex <= reach; rowIndex++)
+            {
+                var row = table.Rows[rowIndex];
+                var gridColumn = row.GridBefore;
+                foreach (var cell in row.Cells)
+                {
+                    if (gridColumn >= colCount)
+                    {
+                        break;
+                    }
+
+                    if (cell.Properties.VerticalMerge == VerticalMergeType.Restart)
+                    {
+                        var last = TableLayout.VerticalMergeEndRow(table, rowIndex, gridColumn);
+                        affected.Add(new(cell, rowIndex, last, gridColumn)
+                        {
+                            Width = colWidths.Skip(gridColumn).Take(cell.Properties.GridSpan).Sum()
+                        });
+                        reach = Math.Max(reach, last);
+                    }
+
+                    gridColumn += cell.Properties.GridSpan;
+                }
+            }
+
+            foreach (var last in affected.Select(_ => _.Last).Distinct())
+            {
+                rowHeights[last] = OwnRowHeight(table, last, colWidths, colCount);
+            }
+
+            foreach (var merge in affected)
+            {
+                var last = table.Rows[merge.Last];
+                if (merge.Start == null ||
+                    TableHeightCalculator.IsPinnedExact(last))
+                {
+                    continue;
+                }
+
+                // The rows the part has: those placed since it opened on this page, then those to come.
+                var begun = merge.Head < nextRow;
+                var room = 0f;
+                if (begun)
+                {
+                    if (merge.Host == null)
+                    {
+                        merge.From = nextRow;
+                    }
+                    else
+                    {
+                        room = y - merge.Top;
+                    }
+                }
+
+                for (var rowIndex = begun ? nextRow : merge.Head; rowIndex <= merge.Last; rowIndex++)
+                {
+                    room += rowHeights[rowIndex];
+                }
+
+                float needed;
+                if (!merge.IsCarriedOn)
+                {
+                    needed = TableHeightCalculator.MeasureCellHeight(merge.Cell, merge.Width, table.Properties, measurer, table.Rows[merge.Head], last);
+                    if (!TableHeightCalculator.IsPinnedExact(table.Rows[merge.Head]))
+                    {
+                        needed += TableHeightCalculator.TopEdgeReserve(table, colCount, merge.Head);
+                    }
+                }
+                else
+                {
+                    var (padding, topEdge, insetLeft, insetRight, gaps) = MergePartInsets(merge, table, colCount, merge.Last);
+                    var (_, _, textHeight) = LayoutCellFragment(merge.Cell, 0, 0, merge.Width - (float) gaps.Horizontal - insetLeft - insetRight, 0, CellVerticalAlignment.Top, merge.Start.Value, null, table.Rows[merge.Head], mergePart: true);
+                    needed = textHeight + topEdge + (float) (padding.Vertical + gaps.Vertical);
+                }
+
+                if (merge.Last == table.Rows.Count - 1)
+                {
+                    needed += TableHeightCalculator.HorizontalBorderWidth(table, colCount, merge.Last, top: false);
+                }
+
+                if (needed > room)
+                {
+                    rowHeights[merge.Last] += needed - room;
+                }
+            }
         }
 
         // A sheet's merge that a page break parts is printed by Excel on both pages, each cut at the rows
@@ -5260,14 +5790,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
         }
 
-        // A break between a table's rows: a sheet's merges are cut at the page's foot first.
-        void BreakTable(TableElement table)
+        // A break between a table's rows, above row `nextRow`: the merges it parts are cut at the page's foot
+        // first, a sheet's by Excel's rule.
+        void BreakTable(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] rowHeights, int colCount, int nextRow)
         {
             if (table.Properties.IsSheetGrid)
             {
                 CutAtFoot(table);
             }
 
+            CutMerges(table, merges, colWidths, rowHeights, colCount, nextRow - 1, y, footEdge: 0f);
             AdvanceColumnOrPage();
         }
 
@@ -5524,6 +6056,46 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return (rows, rowY - top);
         }
 
+        // The rows of a nested table from `from` on that fit above `limit`, for a cell that breaks across
+        // pages: LayoutNestedTable's, stopping before the first row that does not and handing back its
+        // index. A row that continues a merge of the nested table's own is not parted from the row above.
+        // At least one row is taken unless the caller has somewhere better for it (`mayBeEmpty`).
+        (IReadOnlyList<PlacedItem> Items, float Height, int? NextRow) LayoutNestedRows(TableElement table, float left, float top, float width, int from, float limit, bool mayBeEmpty)
+        {
+            var colCount = TableLayout.GetColumnCount(table);
+            if (colCount == 0 || table.Rows.Count == 0)
+            {
+                return ([], 0f, null);
+            }
+
+            var (colWidths, rowHeights) = TableGeometry(table, colCount, width);
+            var tableWidth = colWidths.Sum();
+            var rows = new List<PlacedItem>();
+            var rowY = top;
+            for (var rowIndex = from; rowIndex < table.Rows.Count; rowIndex++)
+            {
+                if ((rows.Count > 0 || mayBeEmpty) &&
+                    !IsMergeContinuation(table.Rows[rowIndex]))
+                {
+                    var foot = rowY + rowHeights[rowIndex];
+                    for (var tied = rowIndex + 1; tied < table.Rows.Count && IsMergeContinuation(table.Rows[tied]); tied++)
+                    {
+                        foot += rowHeights[tied];
+                    }
+
+                    if (foot > limit)
+                    {
+                        return (rows, rowY - top, rowIndex);
+                    }
+                }
+
+                rows.Add(BuildRow(rowY, table, rowIndex, colWidths, rowHeights, colCount, left, tableWidth, false));
+                rowY += rowHeights[rowIndex];
+            }
+
+            return (rows, rowY - top, null);
+        }
+
         // A table's column widths and row heights at one measure. Both derive only from the table, that
         // width and the measurer, and every caller treats them as read-only, so they are computed once per
         // (table, width) and shared: a header or footer table is measured to reserve its band and laid out
@@ -5618,6 +6190,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         /// <paramref name="paragraphTops"/>, when given to a fragment from the cell's start, is filled with
         /// the top of each <see cref="ParagraphElement"/> of the cell's content before its spacing, in
         /// order — what a drawing anchored to it is measured from (<see cref="ResolveCellFloats"/>).
+        /// <paramref name="mergePart"/> is a page's part of a vertical merge (<see cref="BuildMergePart"/>)
+        /// rather than a split row's fragment: it is aligned within its box even where the content runs on,
+        /// a nested table in it breaks between its rows, a split point's line then counting those, and
+        /// where it <paramref name="mayBeEmpty"/> it takes no line that does not fit.
         /// </summary>
         (IReadOnlyList<PlacedItem> Items, CellSplitPoint? Continuation, float Height) LayoutCellFragment(
             TableCell cell,
@@ -5630,7 +6206,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             float? budget,
             TableRow? row = null,
             float? cellRight = null,
-            List<float>? paragraphTops = null)
+            List<float>? paragraphTops = null,
+            bool mergePart = false,
+            bool mayBeEmpty = false)
         {
             var lines = new List<PlacedItem>();
             var cellY = contentTop;
@@ -5713,10 +6291,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var resumeLine = elementIndex == start.ElementIndex ? start.LineIndex : 0;
 
                 // Anything already placed and no room left for this element: stop here and let the caller
-                // continue the cell on the next page.
+                // continue the cell on the next page. An end mark that takes no height needs no room.
                 if (budget != null &&
-                    lines.Count > 0 &&
-                    cellY >= limit)
+                    (lines.Count > 0 || mayBeEmpty) &&
+                    cellY >= limit &&
+                    !(mergePart && element is ParagraphElement {IsCollapsedCellMark: true}))
                 {
                     continuation = new(elementIndex, resumeLine);
                     break;
@@ -5783,9 +6362,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     FlushCellBorderRun();
                     cellY += first ? 0 : lastCellAfter;
                     first = false;
-                    var (nestedItems, nestedHeight) = LayoutNestedTable(nestedTable, contentLeft, cellY, contentWidth);
-                    lines.AddRange(nestedItems);
-                    cellY += nestedHeight;
+                    if (mergePart)
+                    {
+                        var (partItems, partHeight, nextRow) = LayoutNestedRows(nestedTable, contentLeft, cellY, contentWidth, resumeLine, limit, mayBeEmpty || lines.Count > 0);
+                        lines.AddRange(partItems);
+                        cellY += partHeight;
+                        if (nextRow is { } nextNestedRow)
+                        {
+                            continuation = new(elementIndex, nextNestedRow);
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        var (nestedItems, nestedHeight) = LayoutNestedTable(nestedTable, contentLeft, cellY, contentWidth);
+                        lines.AddRange(nestedItems);
+                        cellY += nestedHeight;
+                    }
+
                     lastCellAfter = 0;
                     lastCellContextual = false;
                     lastCellIsParagraph = false;
@@ -5797,6 +6391,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (element is WordArtElement cellWordArt)
                 {
                     FlushCellBorderRun();
+
+                    // It goes over whole, as a line does.
+                    if (mergePart &&
+                        (lines.Count > 0 || mayBeEmpty) &&
+                        cellY + (first ? 0 : lastCellAfter) + (float) cellWordArt.HeightPoints > limit)
+                    {
+                        continuation = new(elementIndex, 0);
+                        break;
+                    }
 
                     // Its paragraph keeps its spacing, as in the page flow (PlaceWordArt): the larger of the
                     // after before it and its own before, and its own after under it. wedding/08's badge
@@ -6009,7 +6612,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     {
                         var candidate = paragraphLines[lineIndex];
                         var afterReserve = lineIndex == paragraphLines.Count - 1 ? (float) properties.SpacingAfterPoints : 0f;
-                        if ((lines.Count > 0 || take > 0) &&
+                        if ((lines.Count > 0 || take > 0 || mayBeEmpty) &&
                             probeY + candidate.Height + afterReserve > limit)
                         {
                             break;
@@ -6021,7 +6624,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     // Only when a break actually falls here and there is somewhere better to put the
                     // paragraph — with nothing placed yet, moving it on would just empty this fragment.
-                    if (lines.Count > 0 &&
+                    if ((lines.Count > 0 || mayBeEmpty) &&
                         take < remaining)
                     {
                         if (properties.KeepLines)
@@ -6140,13 +6743,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // (top alignment leaves it at the padded top). A nested table moves with it: Word centres
             // _probe_cellheights' 30.6pt nested table in a 60pt centred row 14.7pt down, and resumes/06's
             // skill bars sit mid-row. Skipped for a split row — its content no longer has one box to be
-            // centred in, and Word tops each fragment out.
+            // centred in, and Word tops each fragment out — but not for a merge's part, which has a box of
+            // its own (BuildMergePart).
             // A spreadsheet cell (ClipOverflow) centres or bottoms text taller than its row as well, the
             // overhang cut at both edges: modern-basic-black-yellow-standard's 60pt INVOICE in a 55pt
             // centred row stands as high as Excel prints it, where topping it out put it 9pt low and
             // cut its foot.
             var overhangs = cell.Properties.ClipOverflow;
-            var offset = budget != null
+            var offset = budget != null && !mergePart
                 ? 0f
                 : verticalAlignment switch
                 {
@@ -6936,7 +7540,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         //     widow control, or keep-lines — moves whole;
         //   - a chain of kept paragraphs moves as one, an empty paragraph in it included;
         //   - a row keeps exactly when the FIRST paragraph of its FIRST cell does. Keep-with-next in the
-        //     second or third cell, or on the first cell's second paragraph, left the row unkept;
+        //     second or third cell, or on the first cell's second paragraph, left the row unkept. A row
+        //     that continues a merge there is held by the empty paragraph of that continuation, and
+        //     nothing else about a merge holds its rows together (_probe_merge2);
         //   - a kept last row goes over with what follows and the table splits before it; a table whose
         //     every row keeps moves whole;
         //   - nothing is kept across a page break or a page-break-before;
@@ -7075,9 +7681,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
                     {
                         var row = table.Rows[rowIndex];
-                        if (!RowKeeps(row) &&
-                            (rowIndex + 1 == table.Rows.Count ||
-                             !IsMergeContinuation(table.Rows[rowIndex + 1])))
+                        if (!RowKeeps(row))
                         {
                             bottom += HeldOfRow(table, rowIndex, colWidths, rowHeights[rowIndex]);
                             bound = false;
@@ -7238,7 +7842,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // The height of the kept run of rows starting at `start`: the row, and each row below it for as
-        // long as the row above keeps with it (a merge continuation always does), then — when the run
+        // long as the row above keeps with it, then — when the run
         // reaches the last row and that row keeps — whatever the table keeps with.
         float KeptRun(TableElement table, float[] colWidths, float[] rowHeights, int start, float keepAfter)
         {
@@ -7256,8 +7860,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     return run + HeldOfRow(table, rowIndex, colWidths, rowHeights[rowIndex]);
                 }
 
-                if (!RowKeeps(row) &&
-                    !IsMergeContinuation(table.Rows[rowIndex + 1]))
+                if (!RowKeeps(row))
                 {
                     return run + HeldOfRow(table, rowIndex, colWidths, rowHeights[rowIndex]);
                 }
@@ -7280,7 +7883,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         float HeldOfRow(TableElement table, int rowIndex, float[] colWidths, float rowHeight)
         {
             var row = table.Rows[rowIndex];
-            if (!CanSplitRow(row) ||
+            if (!CanSplitRow(table, row) ||
                 TableHeightCalculator.IsPinnedExact(row))
             {
                 return rowHeight;
@@ -7306,6 +7909,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 gridColIndex += cell.Properties.GridSpan;
+
+                // Merged text asks nothing of the rows it runs down.
+                if (cell.Properties.VerticalMerge != VerticalMergeType.None)
+                {
+                    continue;
+                }
+
                 var padding = TableLayout.GetEffectivePadding(cell.Properties, table.Properties, row);
                 if (cell.Content is not [ParagraphElement paragraph, ..])
                 {
@@ -7351,8 +7961,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var startsRun = rowIndex == 0
                     ? !atRegionTop &&
                       !keptBefore
-                    : !RowKeeps(table.Rows[rowIndex - 1]) &&
-                      !IsMergeContinuation(row);
+                    : !RowKeeps(table.Rows[rowIndex - 1]);
                 if (startsRun &&
                     RowKeeps(row) &&
                     top + KeptRun(table, colWidths, rowHeights, rowIndex, keepAfter) > contentBottom)
