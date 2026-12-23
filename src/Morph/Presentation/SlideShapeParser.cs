@@ -935,7 +935,7 @@ sealed class SlideShapeParser(
             string.IsNullOrEmpty(relationshipId) ||
             !hostPart.TryGetPartById(relationshipId, out var part) ||
             ResolveGeometry(frame.Transform, transform) is not { } box ||
-            chartReader.Read(part.RootElement) is not { } read)
+            chartReader.Read(ChartReader.Root(part)) is not { } read)
         {
             return null;
         }

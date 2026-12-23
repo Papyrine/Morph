@@ -3084,6 +3084,9 @@ Embedded chart visualizations (bar, line, pie, area, etc.).
 >
 > **A legend down the side stands its entries 1.48 lines apart and its plot a font size further off (2026-11-01).** Read off Word's XPS of `chart_column_line`'s line chart: its 10pt right legend keys its entries 18.1pt apart and stands 15.7pt right of the plot, where the composer had stacked them a line apart and 5.8pt off, so the plot ran 11.5pt wider than Word's. PowerPoint's 12pt right legends do the same (`chart-bar-column`: 1.47 lines apart, 21pt off against 12). Across the charts it moved, 33 renders came out nearer the references and 15 further (SSIM +0.20 in all); `chart-combo` is the worst of those, its secondary axis standing between plot and legend.
 >
+> **What a chart's settings do (2026-12-24).** Read off PowerPoint 16's own exports of probe decks that varied one setting each; the tests are in `SpecTests/Charts`.
+> - **A cache's counts are not believed.** `c:ptCount` and `c:pt/@idx` are numbers in a file: a chart of a few hundred bytes naming two billion points asked for 32GB, and a point at -1 lost the whole deck. A cache reaches as far as its points do, with the empty places between and after them kept (a range is often taken past the end of its data) only up to 100 and 8 for each point it has, and then out of 20,000 shared by the chart (`ChartReader.Places`). A value that is not a finite number is a blank, a major unit that would set over 1,000 ticks is not used, and a chart part whose XML cannot be read (`ChartReader.Root`) leaves its place empty and the rest of its slide, sheet or page as it was. Test: `DamagedChartTests`.
+>
 > Still short of Word: the HTML export draws only a pie or doughnut's slices.
 
 

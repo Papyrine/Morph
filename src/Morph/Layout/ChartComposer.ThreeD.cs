@@ -574,7 +574,7 @@ sealed partial class ChartComposer
     {
         var bands = new List<(double Low, double High, string Color)>();
         var index = 0;
-        for (var low = minimum; low < maximum - unit * 1e-6; low += unit, index++)
+        for (var low = minimum; low < maximum - unit * 1e-6 && index < mostTicks; low += unit, index++)
         {
             var color = chart.BandFills.TryGetValue(index, out var fill)
                 ? fill

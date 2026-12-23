@@ -53,7 +53,7 @@ sealed partial class DocumentParser
         {
             if (int.TryParse(point.GetAttributes().FirstOrDefault(_ => _.LocalName == "idx").Value, out var pointIndex) &&
                 double.TryParse(Child(point, "v")?.InnerText, NumberStyles.Float, CultureInfo.InvariantCulture, out var pointValue) &&
-                pointValue > 0)
+                pointValue is > 0 and < 1e300)
             {
                 values[pointIndex] = pointValue;
             }

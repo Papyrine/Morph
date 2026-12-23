@@ -557,7 +557,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var chartSpace = chartPart.RootElement;
+        var chartSpace = ChartReader.Root(chartPart);
         var slices = PieSliceRun(chartSpace, extent.Cx.Value, extent.Cy.Value, runProps);
         if (new ChartReader(currentThemeColors, currentThemeFonts, culture).Read(chartSpace) is not { } model)
         {
@@ -601,7 +601,8 @@ sealed partial class DocumentParser
                 } height
             } ||
             chartReference.GetAttributes().FirstOrDefault(_ => _.LocalName == "id").Value is not {Length: > 0} relationshipId ||
-            hostPart.PartOrNull(relationshipId)?.RootElement is not { } chartSpace ||
+            hostPart.PartOrNull(relationshipId) is not { } chartPart ||
+            ChartReader.Root(chartPart) is not { } chartSpace ||
             new ChartReader(currentThemeColors, currentThemeFonts, culture).Read(chartSpace) is not { } model)
         {
             return null;

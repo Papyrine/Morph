@@ -1622,7 +1622,8 @@ sealed partial class ChartComposer(
             : dataMaximum);
         if (maximum <= minimum)
         {
-            maximum = minimum + 1;
+            // By 1, or for a bound so large that 1 is lost in it, by enough to tell the two apart
+            maximum = minimum + Math.Max(1, Math.Abs(minimum) * 1e-6);
         }
 
         var padded = maximum;
@@ -1641,7 +1642,10 @@ sealed partial class ChartComposer(
             paddedMinimum = minimum - 0.05 * (maximum - minimum);
         }
 
-        var unit = axis?.MajorUnit is > 0 ? axis.MajorUnit.Value : NiceUnit(padded - paddedMinimum, fine);
+        // A unit that sets more ticks than an axis could show apart is a damaged file's: one of 1E-300 had
+        // the ticks counted until memory ran out
+        var range = padded - paddedMinimum;
+        var unit = axis?.MajorUnit is > 0 and var own && own * mostTicks >= range ? own : NiceUnit(range, fine);
         if (axis?.Maximum == null)
         {
             maximum = Math.Ceiling(padded / unit - 1e-9) * unit;
@@ -1655,6 +1659,8 @@ sealed partial class ChartComposer(
 
         return (minimum, maximum, unit);
     }
+
+    const int mostTicks = 1000;
 
     static double NiceUnit(double range, bool inclusive = false)
     {
@@ -1719,11 +1725,12 @@ sealed partial class ChartComposer(
         return 0;
     }
 
-    // The ticks from an axis's minimum to its maximum, a major unit apart.
+    // The ticks from an axis's minimum to its maximum, a major unit apart. A unit too small to move a tick
+    // of this size at all still comes to an end.
     static List<double> Ticks(double minimum, double maximum, double unit)
     {
         var ticks = new List<double>();
-        for (var tick = minimum; tick <= maximum + unit * 1e-6; tick += unit)
+        for (var tick = minimum; tick <= maximum + unit * 1e-6 && ticks.Count <= mostTicks; tick += unit)
         {
             ticks.Add(Math.Abs(tick) < unit * 1e-9 ? 0 : tick);
         }

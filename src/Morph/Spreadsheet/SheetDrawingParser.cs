@@ -222,7 +222,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var relationshipId = reference?.GetAttributes().FirstOrDefault(_ => _.LocalName == "id").Value;
         if (string.IsNullOrEmpty(relationshipId) ||
             !drawingsPart.TryGetPartById(relationshipId, out var part) ||
-            chartReader.Read(part.RootElement) is not { } chart)
+            chartReader.Read(ChartReader.Root(part)) is not { } chart)
         {
             return null;
         }

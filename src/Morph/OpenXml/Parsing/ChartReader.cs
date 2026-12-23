@@ -25,6 +25,14 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     // c:date1904 of the chart being read, which its category labels and every plot's model take.
     DateSystem dateSystem;
 
+    // How many places a chart's caches may keep empty: so many each and some for every point it has, and past
+    // those an allowance for the whole chart. A range is often taken beyond the end of its data, and Office
+    // keeps a category for each of its cells; but ptCount and idx are only numbers in a file, and a chart
+    // naming two billion of them asked for 32GB before a point was read.
+    const int freePlaces = 100;
+    const int sharedPlaces = 20_000;
+    int placesLeft;
+
     // The Office theme's accents, for a package with no theme.
     static readonly string[] defaultPalette = ["4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"];
 
@@ -49,6 +57,23 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         ["surface3DChart"] = ChartKind.Surface
     };
 
+    /// <summary>
+    /// A chart part's root, or null where its XML cannot be read: a damaged chart leaves its place empty,
+    /// and the slide, sheet or page it is on converts without it.
+    /// </summary>
+    public static OpenXmlPartRootElement? Root(OpenXmlPart part)
+    {
+        try
+        {
+            return part.RootElement;
+        }
+        catch (Exception exception)
+            when (exception is XmlException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     public ChartModel? Read(OpenXmlElement? chartSpace)
     {
         var chart = Child(chartSpace, "chart");
@@ -58,6 +83,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return null;
         }
 
+        placesLeft = sharedPlaces;
         dateSystem = DateSystem.From1900;
         if (On(Child(chartSpace, "date1904")))
         {
@@ -341,7 +367,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Values = Numbers(Child(ser, "val") ?? Child(ser, "yVal")),
             XValues = Numbers(Child(ser, "xVal")),
             BubbleSizes = Numbers(Child(ser, "bubbleSize")),
-            PaletteIndex = Value(Child(ser, "idx")) is { } order ? (int) order : null,
+            PaletteIndex = Value(Child(ser, "idx")) is >= 0 and var order ? (int) order : null,
             FillAlpha = Child(properties, "solidFill") is A.SolidFill solidFill ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
             NoLine = Child(Child(properties, "ln"), "noFill") != null,
             Marker = Marker(Child(ser, "marker"), automaticMarker),
@@ -562,7 +588,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return null;
     }
 
-    static double?[] Numbers(OpenXmlElement? values)
+    IReadOnlyList<double?> Numbers(OpenXmlElement? values)
     {
         var cache = values?.Descendants().FirstOrDefault(_ => _.LocalName is "numCache" or "numLit");
         if (cache == null)
@@ -570,25 +596,71 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return [];
         }
 
-        var count = (int) (Value(Child(cache, "ptCount")) ?? 0);
-        var points = new SortedDictionary<int, double>();
+        var points = new SortedDictionary<int, double?>();
         foreach (var point in cache.Elements().Where(_ => _.LocalName == "pt"))
         {
-            if (int.TryParse(Attribute(point, "idx"), out var index) &&
-                double.TryParse(Child(point, "v")?.InnerText, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            if (Index(point) is { } index &&
+                Number(Child(point, "v")?.InnerText) is { } number)
             {
                 points[index] = number;
             }
         }
 
-        var length = Math.Max(count, points.Count == 0 ? 0 : points.Keys.Max() + 1);
-        var result = new double?[length];
-        foreach (var (index, number) in points)
+        return Places(cache, points, null);
+    }
+
+    // A cache's points in their places, the places between and after them empty, as far as its ptCount says
+    // or its last point stands. The empty ones past a few to each point come out of the chart's allowance,
+    // of which the end of a cache takes no more than half, so that points still to come find some left.
+    List<T> Places<T>(OpenXmlElement cache, SortedDictionary<int, T> points, T empty)
+    {
+        var free = freePlaces + 8 * points.Count;
+        var places = new List<T>();
+
+        bool Extend(int length, int allowance)
         {
-            result[index] = number;
+            var added = length - places.Count;
+            var charged = Math.Max(0, added - free);
+            if (charged > allowance)
+            {
+                return false;
+            }
+
+            free -= added - charged;
+            placesLeft -= charged;
+            places.AddRange(Enumerable.Repeat(empty, added));
+            return true;
         }
 
-        return result;
+        foreach (var (index, value) in points)
+        {
+            if (!Extend(index, placesLeft))
+            {
+                break;
+            }
+
+            places.Add(value);
+        }
+
+        var count = (int) Math.Clamp(Value(Child(cache, "ptCount")) ?? 0, 0, places.Count + free + placesLeft / 2);
+        if (count > places.Count)
+        {
+            Extend(count, placesLeft);
+        }
+
+        return places;
+    }
+
+    // A point's place in its cache; one before the first is a damaged file's.
+    static int? Index(OpenXmlElement point)
+    {
+        if (int.TryParse(Attribute(point, "idx"), out var index) &&
+            index >= 0)
+        {
+            return index;
+        }
+
+        return null;
     }
 
     // A category axis's labels: cached strings, or cached numbers in their own format.
@@ -614,7 +686,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         ];
     }
 
-    static List<string> CachedStrings(OpenXmlElement holder)
+    List<string> CachedStrings(OpenXmlElement holder)
     {
         var cache = holder.Descendants().FirstOrDefault(_ => _.LocalName is "strCache" or "strLit" or "multiLvlStrCache");
         if (cache == null)
@@ -624,27 +696,16 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
         // A multi-level cache lists its innermost level first, which is the one the axis labels.
         var level = cache.LocalName == "multiLvlStrCache" ? Child(cache, "lvl") ?? cache : cache;
-        var count = (int) (Value(Child(cache, "ptCount")) ?? 0);
-        var result = new string[count];
-        Array.Fill(result, "");
+        var points = new SortedDictionary<int, string>();
         foreach (var point in level.Elements().Where(_ => _.LocalName == "pt"))
         {
-            if (int.TryParse(Attribute(point, "idx"), out var index) &&
-                index >= 0)
+            if (Index(point) is { } index)
             {
-                if (index >= result.Length)
-                {
-                    // A point past ptCount: grow to it, filling the gap as the start was filled.
-                    var old = result.Length;
-                    Array.Resize(ref result, index + 1);
-                    Array.Fill(result, "", old, result.Length - old);
-                }
-
-                result[index] = Child(point, "v")?.InnerText ?? "";
+                points[index] = Child(point, "v")?.InnerText ?? "";
             }
         }
 
-        return [.. result];
+        return Places(cache, points, "");
     }
 
     static ChartRect? Rect(OpenXmlElement? manual)
@@ -682,6 +743,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var values = series.Count > 0 ? series[0].Values : [];
         var splitType = Attribute(Child(plot, "splitType"), "val") ?? "auto";
         var splitPosition = Value(Child(plot, "splitPos"));
+        var last = (int) Math.Clamp(splitPosition ?? 2, 0, values.Count);
         var total = values.Sum(_ => _ is > 0 ? _.Value : 0);
         var second = splitType switch
         {
@@ -693,7 +755,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 .Where(_ => _ >= 0 && _ < values.Count)
                 .Order()
                 .ToList(),
-            _ => Enumerable.Range(Math.Max(0, values.Count - (int) (splitPosition ?? 2)), Math.Min(values.Count, (int) (splitPosition ?? 2))).ToList()
+            _ => Enumerable.Range(values.Count - last, last).ToList()
         };
 
         return new(
@@ -738,7 +800,16 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return 0;
         }
 
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        return Number(text);
+    }
+
+    // A number the chart can be drawn from. Not a number, an infinity, and a number so near the end of what
+    // a double holds that an axis over it is infinite, are none: each left the axis without ticks, or with
+    // no end of them.
+    static double? Number(string? text)
+    {
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
+            Math.Abs(number) < 1e300)
         {
             return number;
         }
