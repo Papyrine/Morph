@@ -98,6 +98,10 @@ sealed class FormulaSheet(string name, int index)
         return cell;
     }
 
+    public bool LeavesOut(FormulaCell cell, RangeFilter filter) =>
+        filter != RangeFilter.None &&
+        (cell.Subtotal || (filter == RangeFilter.SubtotalsAndHidden && HiddenRows.Contains(cell.Row)));
+
     /// <summary>The cells there are within an area, row by row.</summary>
     public AreaCells In(int firstRow, int firstColumn, int lastRow, int lastColumn) =>
         new(this, firstRow, firstColumn, lastRow, lastColumn);

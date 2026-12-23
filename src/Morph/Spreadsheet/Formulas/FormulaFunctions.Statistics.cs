@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 static partial class FormulaFunctions
 {
     static void RegisterStatistics(Action<FormulaFunction> add)
@@ -16,7 +18,7 @@ static partial class FormulaFunctions
         add(new("AVERAGEIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Average)));
         add(new("MINIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Min)));
         add(new("MAXIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Max)));
-        add(new("MEDIAN", 1, 255, _ => Summary(_, Median)));
+        add(new("MEDIAN", 1, 255, _ => Summary(_, Median, true)));
         add(new("MODE", 1, 255, _ => Summary(_, Mode)));
         add(new("MODE.SNGL", 1, 255, _ => Summary(_, Mode)));
         add(new("STDEV", 1, 255, _ => Summary(_, SampleDeviation)));
@@ -41,39 +43,34 @@ static partial class FormulaFunctions
 
     static FormulaValue Average(FunctionArguments args)
     {
-        var numbers = new List<double>();
-        if (Numbers(args, 0, numbers) is { } error)
+        var tally = Tally(args, true);
+        if (tally.Error is { } error)
         {
-            return error;
+            return Error(error);
         }
 
-        if (numbers.Count == 0)
+        return Average(tally);
+    }
+
+    static FormulaValue Average(RangeTally tally)
+    {
+        if (tally.Numbers == 0)
         {
             return Error(FormulaError.DivideByZero);
         }
 
-        return Number(Total(numbers) / numbers.Count);
+        return Number(tally.Total / tally.Numbers);
     }
 
     static FormulaValue Extreme(FunctionArguments args, bool largest)
     {
-        var numbers = new List<double>();
-        if (Numbers(args, 0, numbers) is { } error)
+        var tally = Tally(args, false);
+        if (tally.Error is { } error)
         {
-            return error;
+            return Error(error);
         }
 
-        if (numbers.Count == 0)
-        {
-            return Number(0);
-        }
-
-        if (largest)
-        {
-            return Number(numbers.Max());
-        }
-
-        return Number(numbers.Min());
+        return Number(largest ? tally.Most : tally.Least);
     }
 
     // COUNT counts the numbers in ranges; typed in, it counts the logicals and the text that reads as a
@@ -92,7 +89,7 @@ static partial class FormulaFunctions
             var raw = args.Raw(index);
             if (raw.IsReference)
             {
-                count += args.Evaluator.Cells(raw.Area).Count(_ => _.Value.IsNumber);
+                count += args.Evaluator.Tally(raw.Area).Numbers;
                 continue;
             }
 
@@ -129,7 +126,7 @@ static partial class FormulaFunctions
             var raw = args.Raw(index);
             if (raw.IsReference)
             {
-                count += args.Evaluator.Cells(raw.Area).Count(_ => !_.Value.IsBlank);
+                count += args.Evaluator.Tally(raw.Area).Filled;
                 continue;
             }
 
@@ -160,325 +157,28 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var filled = args.Evaluator.Cells(area).Count(_ => !Empty(_.Value));
-        return Number((double) area.Rows * area.Columns - filled);
+        return Number((double) area.Rows * area.Columns - args.Evaluator.Tally(area).Written);
     }
 
-    static bool Empty(FormulaValue value) =>
-        value.IsBlank ||
-        (value.IsText && value.Text.Length == 0);
-
-    // An array of criteria counts for each: SUMPRODUCT(1/COUNTIF(r, r&"")) is how many different values
-    // r holds, as inventory-list-accessibility-guide counts its bins.
-    static FormulaValue CountIf(FunctionArguments args)
+    // Of numbers in order of size.
+    static FormulaValue Median(ReadOnlySpan<double> sorted)
     {
-        var criteria = args.Evaluator.Operand(args.Raw(1));
-        if (criteria.IsArray)
-        {
-            return FormulaEvaluator.Map(criteria, _ => CountMatching(args, _));
-        }
-
-        return CountMatching(args, args.Evaluator.Scalar(criteria));
-    }
-
-    static FormulaValue CountMatching(FunctionArguments args, FormulaValue criterion)
-    {
-        var wanted = FormulaCriterion.Parse(criterion, args.DateSystem);
-        var raw = args.Raw(0);
-        if (raw.IsArray)
-        {
-            var inArray = 0;
-            foreach (var value in raw.Array)
-            {
-                if (wanted.Matches(value))
-                {
-                    inArray++;
-                }
-            }
-
-            return Number(inArray);
-        }
-
-        if (!raw.IsReference)
-        {
-            return Error(FormulaError.Value);
-        }
-
-        var area = raw.Area;
-        var count = 0d;
-        var present = 0;
-        foreach (var (_, value) in args.Evaluator.Cells(area))
-        {
-            present++;
-            if (wanted.Matches(value))
-            {
-                count++;
-            }
-        }
-
-        // The cells there are none of match a criterion that matches blank.
-        if (wanted.Matches(FormulaValue.Blank))
-        {
-            count += (double) area.Rows * area.Columns - present;
-        }
-
-        return Number(count);
-    }
-
-    enum ConditionalKind
-    {
-        Count,
-        Sum,
-        Average,
-        Min,
-        Max
-    }
-
-    // COUNTIFS, SUMIFS and the rest: pairs of a range and its criterion from `first`, every range the
-    // same size, the value range (if any) first.
-    static FormulaValue Conditional(FunctionArguments args, int first, ConditionalKind kind)
-    {
-        if ((args.Count - first) % 2 != 0)
-        {
-            return Error(FormulaError.Value);
-        }
-
-        var evaluator = args.Evaluator;
-        var ranges = new List<FormulaValue>();
-        var tests = new List<FormulaCriterion>();
-        for (var index = first; index < args.Count; index += 2)
-        {
-            var range = args.Raw(index);
-            if (range is
-                {
-                    IsReference: false,
-                    IsArray: false
-                })
-            {
-                return Error(FormulaError.Value);
-            }
-
-            ranges.Add(range);
-            var criterion = args.Scalar(index + 1);
-            tests.Add(FormulaCriterion.Parse(criterion, args.DateSystem));
-        }
-
-        FormulaValue? values = null;
-        if (first == 1)
-        {
-            values = args.Raw(0);
-            if (values.Value is
-                {
-                    IsReference: false,
-                    IsArray: false
-                })
-            {
-                return Error(FormulaError.Value);
-            }
-        }
-
-        var every = new List<FormulaValue>(ranges);
-        if (values is { } valueRange)
-        {
-            every.Add(valueRange);
-        }
-
-        var (rows, columns) = Declared(ranges[0]);
-        foreach (var range in every)
-        {
-            if (Declared(range) != (rows, columns))
-            {
-                return Error(FormulaError.Value);
-            }
-        }
-
-        // Only as far as any of the ranges has cells: past that every range is blank.
-        var reach = every.Select(_ => Size(evaluator, _)).ToList();
-        var bounded = (Rows: Math.Min(rows, reach.Max(_ => _.Rows)), Columns: Math.Min(columns, reach.Max(_ => _.Columns)));
-
-        var count = 0;
-        var total = 0d;
-        var extreme = double.NaN;
-        for (var r = 0; r < bounded.Rows; r++)
-        {
-            for (var c = 0; c < bounded.Columns; c++)
-            {
-                var all = true;
-                for (var index = 0; index < ranges.Count && all; index++)
-                {
-                    all = tests[index].Matches(At(evaluator, ranges[index], r, c));
-                }
-
-                if (!all)
-                {
-                    continue;
-                }
-
-                if (values is not { } source)
-                {
-                    count++;
-                    continue;
-                }
-
-                var value = At(evaluator, source, r, c);
-                if (value.IsError)
-                {
-                    return value;
-                }
-
-                if (!value.IsNumber)
-                {
-                    continue;
-                }
-
-                count++;
-                total += value.Number;
-                if (double.IsNaN(extreme) ||
-                    (kind == ConditionalKind.Max && value.Number > extreme) ||
-                    (kind == ConditionalKind.Min && value.Number < extreme))
-                {
-                    extreme = value.Number;
-                }
-            }
-        }
-
-        switch (kind)
-        {
-            case ConditionalKind.Count:
-                return Number(count);
-            case ConditionalKind.Sum:
-                return Number(total);
-            case ConditionalKind.Average:
-                if (count == 0)
-                {
-                    return Error(FormulaError.DivideByZero);
-                }
-
-                return Number(total / count);
-            default:
-                if (double.IsNaN(extreme))
-                {
-                    return Number(0);
-                }
-
-                return Number(extreme);
-        }
-    }
-
-    // A range's size as written, whole columns and all.
-    static (int Rows, int Columns) Declared(FormulaValue range)
-    {
-        if (range.IsReference)
-        {
-            return (range.Area.Rows, range.Area.Columns);
-        }
-
-        return (range.Array.GetLength(0), range.Array.GetLength(1));
-    }
-
-    static FormulaValue SumIf(FunctionArguments args) =>
-        IfWithValues(args, ConditionalKind.Sum);
-
-    static FormulaValue AverageIf(FunctionArguments args) =>
-        IfWithValues(args, ConditionalKind.Average);
-
-    // SUMIF and AVERAGEIF: the values are the range itself, or a range of the same size starting where
-    // the third argument starts, whatever size it is written as — as Excel reads it.
-    static FormulaValue IfWithValues(FunctionArguments args, ConditionalKind kind)
-    {
-        var range = args.Raw(0);
-        if (range is
-            {
-                IsReference: false,
-                IsArray: false
-            })
-        {
-            return Error(FormulaError.Value);
-        }
-
-        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateSystem);
-        var values = range;
-        if (!args.IsMissing(2))
-        {
-            values = args.Raw(2);
-            if (values.IsReference &&
-                range.IsReference)
-            {
-                var start = values.Area;
-                values = FormulaValue.FromArea(new(start.Sheet, start.FirstRow, start.FirstColumn, start.FirstRow + range.Area.Rows - 1, start.FirstColumn + range.Area.Columns - 1));
-            }
-        }
-
-        var evaluator = args.Evaluator;
-        var (rows, columns) = Size(evaluator, range);
-        var count = 0;
-        var total = 0d;
-        for (var r = 0; r < rows; r++)
-        {
-            for (var c = 0; c < columns; c++)
-            {
-                if (!wanted.Matches(At(evaluator, range, r, c)))
-                {
-                    continue;
-                }
-
-                var value = At(evaluator, values, r, c);
-                if (value.IsError)
-                {
-                    return value;
-                }
-
-                if (value.IsNumber)
-                {
-                    count++;
-                    total += value.Number;
-                }
-            }
-        }
-
-        if (kind == ConditionalKind.Sum)
-        {
-            return Number(total);
-        }
-
-        if (count == 0)
-        {
-            return Error(FormulaError.DivideByZero);
-        }
-
-        return Number(total / count);
-    }
-
-    static FormulaValue Summary(FunctionArguments args, Func<List<double>, FormulaValue> summarise)
-    {
-        var numbers = new List<double>();
-        if (Numbers(args, 0, numbers) is { } error)
-        {
-            return error;
-        }
-
-        return summarise(numbers);
-    }
-
-    static FormulaValue Median(List<double> numbers)
-    {
-        if (numbers.Count == 0)
+        if (sorted.Length == 0)
         {
             return Error(FormulaError.Number);
         }
 
-        numbers.Sort();
-        var middle = numbers.Count / 2;
-        if (numbers.Count % 2 == 1)
+        var middle = sorted.Length / 2;
+        if (sorted.Length % 2 == 1)
         {
-            return Number(numbers[middle]);
+            return Number(sorted[middle]);
         }
 
-        return Number((numbers[middle - 1] + numbers[middle]) / 2);
+        return Number((sorted[middle - 1] + sorted[middle]) / 2);
     }
 
     // The value that comes most often, the first to come so often if several do; #N/A if none repeats.
-    static FormulaValue Mode(List<double> numbers)
+    static FormulaValue Mode(ReadOnlySpan<double> numbers)
     {
         var best = double.NaN;
         var most = 1;
@@ -502,28 +202,39 @@ static partial class FormulaFunctions
         return Number(best);
     }
 
-    static FormulaValue SampleVariance(List<double> numbers) =>
+    static FormulaValue SampleVariance(ReadOnlySpan<double> numbers) =>
         Variance(numbers, 1, false);
 
-    static FormulaValue PopulationVariance(List<double> numbers) =>
+    static FormulaValue PopulationVariance(ReadOnlySpan<double> numbers) =>
         Variance(numbers, 0, false);
 
-    static FormulaValue SampleDeviation(List<double> numbers) =>
+    static FormulaValue SampleDeviation(ReadOnlySpan<double> numbers) =>
         Variance(numbers, 1, true);
 
-    static FormulaValue PopulationDeviation(List<double> numbers) =>
+    static FormulaValue PopulationDeviation(ReadOnlySpan<double> numbers) =>
         Variance(numbers, 0, true);
 
-    static FormulaValue Variance(List<double> numbers, int lost, bool root)
+    static FormulaValue Variance(ReadOnlySpan<double> numbers, int lost, bool root)
     {
-        if (numbers.Count - lost <= 0)
+        if (numbers.Length - lost <= 0)
         {
             return Error(FormulaError.DivideByZero);
         }
 
-        var mean = numbers.Average();
-        var sum = numbers.Sum(_ => (_ - mean) * (_ - mean));
-        var variance = sum / (numbers.Count - lost);
+        var total = 0d;
+        foreach (var number in numbers)
+        {
+            total += number;
+        }
+
+        var mean = total / numbers.Length;
+        var sum = 0d;
+        foreach (var number in numbers)
+        {
+            sum += (number - mean) * (number - mean);
+        }
+
+        var variance = sum / (numbers.Length - lost);
         if (root)
         {
             return Number(Math.Sqrt(variance));
@@ -534,41 +245,77 @@ static partial class FormulaFunctions
 
     static FormulaValue Kth(FunctionArguments args, bool largest)
     {
-        var numbers = new List<double>();
-        foreach (var value in args.Array(0))
+        var evaluator = args.Evaluator;
+        var raw = args.Raw(0);
+        if (raw.IsReference &&
+            evaluator.Run(raw.Area) is { } run)
         {
-            if (value.IsError)
+            var tally = evaluator.Tally(run, raw.Area.LastRow);
+            if (tally.Error is { } error)
             {
-                return value;
+                return Error(error);
             }
 
-            if (value.IsNumber)
-            {
-                numbers.Add(value.Number);
-            }
+            // Worked out first: it can be a formula that asks for the numbers in order of size itself.
+            var place = args.Number(1);
+            return Kth(run.Sorted(tally.Numbers), place, largest);
         }
 
-        var k = args.Number(1);
+        var numbers = evaluator.Book.Memory.Rent();
+        try
+        {
+            if (raw.IsReference)
+            {
+                if (evaluator.Numbers(raw.Area, RangeFilter.None, numbers) is { } error)
+                {
+                    return Error(error);
+                }
+            }
+            else
+            {
+                foreach (var value in evaluator.ToArray(raw))
+                {
+                    if (value.IsError)
+                    {
+                        return value;
+                    }
+
+                    if (value.IsNumber)
+                    {
+                        numbers.Add(value.Number);
+                    }
+                }
+            }
+
+            numbers.Sort();
+            return Kth(CollectionsMarshal.AsSpan(numbers), args.Number(1), largest);
+        }
+        finally
+        {
+            evaluator.Book.Memory.Return(numbers);
+        }
+    }
+
+    static FormulaValue Kth(ReadOnlySpan<double> sorted, FormulaValue k, bool largest)
+    {
         if (k.IsError)
         {
             return k;
         }
 
         if (k.Number < 1 ||
-            k.Number > numbers.Count)
+            k.Number > sorted.Length)
         {
             return Error(FormulaError.Number);
         }
 
         // Between two places both take the smaller number: SMALL(r, 1.9) is the first, LARGE(r, 1.1) the second.
-        var position = (int) (largest ? Math.Ceiling(k.Number) : Math.Floor(k.Number));
-        numbers.Sort();
         if (largest)
         {
-            return Number(numbers[^position]);
+            return Number(sorted[^(int) Math.Ceiling(k.Number)]);
         }
 
-        return Number(numbers[position - 1]);
+        return Number(sorted[(int) Math.Floor(k.Number) - 1]);
     }
 
     static FormulaValue Rank(FunctionArguments args, bool average)
@@ -591,25 +338,37 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var ahead = 0;
-        var same = 0;
-        var ascending = order.Number != 0;
-        foreach (var (_, value) in args.Evaluator.Cells(raw.Area))
+        int less;
+        int same;
+        int count;
+        if (args.Evaluator.Run(raw.Area) is { } run)
         {
-            if (!value.IsNumber)
+            count = args.Evaluator.Tally(run, raw.Area.LastRow).Numbers;
+            var sorted = run.Sorted(count);
+            less = SortedNumbers.Below(sorted, number.Number);
+            same = SortedNumbers.UpTo(sorted, number.Number) - less;
+        }
+        else
+        {
+            less = 0;
+            same = 0;
+            count = 0;
+            foreach (var (_, value) in args.Evaluator.Cells(raw.Area))
             {
-                continue;
-            }
+                if (!value.IsNumber)
+                {
+                    continue;
+                }
 
-            var compared = value.Number.CompareTo(number.Number);
-            if (compared == 0)
-            {
-                same++;
-            }
-            else if ((compared > 0 && !ascending) ||
-                     (compared < 0 && ascending))
-            {
-                ahead++;
+                count++;
+                if (value.Number < number.Number)
+                {
+                    less++;
+                }
+                else if (value.Number == number.Number)
+                {
+                    same++;
+                }
             }
         }
 
@@ -618,6 +377,8 @@ static partial class FormulaFunctions
             return Error(FormulaError.NotAvailable);
         }
 
+        // With an order given it counts from the least.
+        var ahead = order.Number == 0 ? count - less - same : less;
         if (average)
         {
             return Number(ahead + (same + 1) / 2d);
@@ -637,146 +398,90 @@ static partial class FormulaFunctions
         }
 
         var code = (int) Math.Truncate(which.Number);
-        var skipHidden = code > 100;
+        var filter = code > 100 ? RangeFilter.SubtotalsAndHidden : RangeFilter.Subtotals;
         code %= 100;
         if (code is < 1 or > 11)
         {
             return Error(FormulaError.Value);
         }
 
-        var evaluator = args.Evaluator;
-        var values = new List<FormulaValue>();
         for (var index = 1; index < args.Count; index++)
         {
-            var raw = args.Raw(index);
-            if (!raw.IsReference)
+            if (!args.Raw(index).IsReference)
             {
                 return Error(FormulaError.Value);
             }
+        }
 
-            var area = raw.Area;
-            foreach (var (cell, value) in evaluator.Cells(area))
-            {
-                if (cell.Subtotal ||
-                    (skipHidden && evaluator.Book.RowHidden(area.Sheet, cell.Row)))
-                {
-                    continue;
-                }
+        switch (code)
+        {
+            case 7:
+                return Subtotal(args, filter, SampleDeviation);
+            case 8:
+                return Subtotal(args, filter, PopulationDeviation);
+            case 10:
+                return Subtotal(args, filter, SampleVariance);
+            case 11:
+                return Subtotal(args, filter, PopulationVariance);
+        }
 
-                values.Add(value);
-            }
+        var ordered = code is 1 or 6 or 9;
+        var tally = new RangeTally();
+        for (var index = 1; index < args.Count; index++)
+        {
+            Tally(args.Evaluator, args.Raw(index).Area, filter, ordered && index > 1, ref tally);
+        }
+
+        // The two that count do not mind an error.
+        if (code == 2)
+        {
+            return Number(tally.Numbers);
         }
 
         if (code == 3)
         {
-            return Number(values.Count(_ => !_.IsBlank));
+            return Number(tally.Filled);
         }
 
-        if (code == 2)
+        if (tally.Error is { } error)
         {
-            return Number(values.Count(_ => _.IsNumber));
+            return Error(error);
         }
 
-        if (values.FirstOrDefault(_ => _.IsError) is {IsError: true} error)
+        return code switch
         {
-            return error;
-        }
-
-        var numbers = values
-            .Where(_ => _.IsNumber)
-            .Select(_ => _.Number)
-.ToList();
-        switch (code)
-        {
-            case 1:
-                if (numbers.Count == 0)
-                {
-                    return Error(FormulaError.DivideByZero);
-                }
-
-                return Number(Total(numbers) / numbers.Count);
-            case 4:
-                return Number(numbers.Count == 0 ? 0 : numbers.Max());
-            case 5:
-                return Number(numbers.Count == 0 ? 0 : numbers.Min());
-            case 6:
-                return Number(numbers.Count == 0 ? 0 : numbers.Aggregate(1d, (total, each) => total * each));
-            case 7:
-                return SampleDeviation(numbers);
-            case 8:
-                return PopulationDeviation(numbers);
-            case 9:
-                return Number(Total(numbers));
-            case 10:
-                return SampleVariance(numbers);
-            default:
-                return PopulationVariance(numbers);
-        }
+            1 => Average(tally),
+            4 => Number(tally.Most),
+            5 => Number(tally.Least),
+            6 => Number(tally.Product),
+            _ => Number(tally.Total)
+        };
     }
 
-    static FormulaValue SumProduct(FunctionArguments args)
+    static FormulaValue Subtotal(FunctionArguments args, RangeFilter filter, Summarise summarise)
     {
-        FormulaValue[,]? product = null;
-        for (var index = 0; index < args.Count; index++)
+        var evaluator = args.Evaluator;
+        if (args.Count == 2)
         {
-            var array = args.Array(index);
-            if (product == null)
+            return Summary(evaluator, args.Raw(1).Area, filter, summarise, false);
+        }
+
+        var numbers = evaluator.Book.Memory.Rent();
+        try
+        {
+            for (var index = 1; index < args.Count; index++)
             {
-                product = new FormulaValue[array.GetLength(0), array.GetLength(1)];
-                for (var r = 0; r < array.GetLength(0); r++)
+                if (evaluator.Numbers(args.Raw(index).Area, filter, numbers) is { } error)
                 {
-                    for (var c = 0; c < array.GetLength(1); c++)
-                    {
-                        if (array[r, c].IsError)
-                        {
-                            return array[r, c];
-                        }
-
-                        product[r, c] = Number(Factor(array[r, c]));
-                    }
-                }
-
-                continue;
-            }
-
-            if (array.GetLength(0) != product.GetLength(0) ||
-                array.GetLength(1) != product.GetLength(1))
-            {
-                return Error(FormulaError.Value);
-            }
-
-            for (var r = 0; r < array.GetLength(0); r++)
-            {
-                for (var c = 0; c < array.GetLength(1); c++)
-                {
-                    if (array[r, c].IsError)
-                    {
-                        return array[r, c];
-                    }
-
-                    product[r, c] = Number(product[r, c].Number * Factor(array[r, c]));
+                    return Error(error);
                 }
             }
-        }
 
-        var total = 0d;
-        foreach (var value in product!)
+            return Summarised(numbers, summarise, false);
+        }
+        finally
         {
-            total += value.Number;
+            evaluator.Book.Memory.Return(numbers);
         }
-
-        return Number(total);
-    }
-
-    // What SUMPRODUCT multiplies by: a number as it is, and anything else 0 — logicals too, which is why
-    // a comparison is written --(A1:A9>0) or multiplied by another to count.
-    static double Factor(FormulaValue value)
-    {
-        if (value.IsNumber)
-        {
-            return value.Number;
-        }
-
-        return 0;
     }
 }

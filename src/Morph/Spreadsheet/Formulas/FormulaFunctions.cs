@@ -37,69 +37,6 @@ static partial class FormulaFunctions
     static FormulaValue Number(double value) =>
         FormulaValue.FromNumber(value);
 
-    /// <summary>
-    /// The numbers of the arguments as SUM reads them: in ranges and arrays only the numbers, typed as
-    /// arguments the logicals and the text that reads as a number too. An error anywhere is the result.
-    /// </summary>
-    static FormulaValue? Numbers(FunctionArguments args, int first, List<double> into)
-    {
-        for (var index = first; index < args.Count; index++)
-        {
-            if (args.IsMissing(index))
-            {
-                into.Add(0);
-                continue;
-            }
-
-            var raw = args.Raw(index);
-            if (raw.IsReference)
-            {
-                foreach (var (_, value) in args.Evaluator.Cells(raw.Area))
-                {
-                    if (value.IsError)
-                    {
-                        return value;
-                    }
-
-                    if (value.IsNumber)
-                    {
-                        into.Add(value.Number);
-                    }
-                }
-
-                continue;
-            }
-
-            if (raw.IsArray)
-            {
-                foreach (var value in raw.Array)
-                {
-                    if (value.IsError)
-                    {
-                        return value;
-                    }
-
-                    if (value.IsNumber)
-                    {
-                        into.Add(value.Number);
-                    }
-                }
-
-                continue;
-            }
-
-            var number = FormulaCoercion.ToNumber(raw, args.DateSystem);
-            if (number.IsError)
-            {
-                return number;
-            }
-
-            into.Add(number.Number);
-        }
-
-        return null;
-    }
-
     /// <summary>Every value of the arguments, ranges read cell by cell, and blank cells left out.</summary>
     static IEnumerable<FormulaValue> Values(FunctionArguments args, int first)
     {

@@ -1,0 +1,125 @@
+/// <summary>
+/// What SUM, COUNT, MAX and the like want to know of some values, added up as they are come to. A sum of
+/// doubles depends on the order they are added in, so the values have to be given in the order Excel reads
+/// them, and a tally can be gone on with but two cannot be added together (<see cref="Join"/>).
+/// </summary>
+struct RangeTally
+{
+    /// <summary>How many numbers there are.</summary>
+    public int Numbers { get; private set; }
+
+    /// <summary>How many values that are not blank, an empty text among them.</summary>
+    public int Filled { get; private set; }
+
+    /// <summary>How many values that are neither blank nor an empty text.</summary>
+    public int Written { get; private set; }
+
+    /// <summary>Whether nothing has been added that is not blank.</summary>
+    public readonly bool IsEmpty => Filled == 0;
+
+    public double Sum { get; private set; }
+
+    /// <summary>The sum of the squares.</summary>
+    public double Squares { get; private set; }
+
+    /// <summary>The product, 0 of no numbers.</summary>
+    public double Product { get; private set; }
+
+    /// <summary>The least number, 0 of none, as MIN has it.</summary>
+    public double Least { get; private set; }
+
+    /// <summary>The largest number, 0 of none, as MAX has it.</summary>
+    public double Most { get; private set; }
+
+    /// <summary>The first error come to; what is added up after it is of no use.</summary>
+    public FormulaError? Error { get; private set; }
+
+    /// <summary>Whether some cell read rests on TODAY, RAND and the like.</summary>
+    public bool Volatile { get; private set; }
+
+    // The sum before the last number, and that number, which can cancel each other.
+    double before;
+    double last;
+
+    /// <summary>
+    /// The sum as SUM gives it, its last addition 0 where it all but cancels
+    /// (<see cref="FormulaEvaluator.Cancelled"/>), wherever the SUM stands: SUM(0.1, 0.2, -0.3) is 0, and
+    /// with a 0 after them 5.55E-17.
+    /// </summary>
+    public readonly double Total => FormulaEvaluator.Cancelled(before, last, Sum);
+
+    public void Add(double number)
+    {
+        if (Numbers == 0)
+        {
+            Product = number;
+            Least = number;
+            Most = number;
+        }
+        else
+        {
+            Product *= number;
+            Least = Math.Min(Least, number);
+            Most = Math.Max(Most, number);
+        }
+
+        Numbers++;
+        Filled++;
+        Written++;
+        Squares += number * number;
+        before = Sum;
+        last = number;
+        Sum += number;
+    }
+
+    /// <summary>Adds a value from a range or an array, of which only the numbers are added up.</summary>
+    public void Add(FormulaValue value)
+    {
+        switch (value.Kind)
+        {
+            case FormulaValueKind.Number:
+                Add(value.Number);
+                return;
+            case FormulaValueKind.Blank:
+                return;
+            case FormulaValueKind.Error:
+                Error ??= value.Error;
+                break;
+            case FormulaValueKind.Text when value.Text.Length == 0:
+                Filled++;
+                return;
+        }
+
+        Filled++;
+        Written++;
+    }
+
+    public void Add(FormulaCell cell)
+    {
+        Volatile |= cell.Volatile;
+        Add(cell.Value);
+    }
+
+    /// <summary>An argument that is an error, or cannot be read as a number.</summary>
+    public void Fail(FormulaError error) =>
+        Error ??= error;
+
+    /// <summary>
+    /// Adds what does not depend on the order: how many there are, the least and the largest, and the first
+    /// error. The sums are then of no use.
+    /// </summary>
+    public void Join(RangeTally other)
+    {
+        if (other.Numbers > 0)
+        {
+            Least = Numbers == 0 ? other.Least : Math.Min(Least, other.Least);
+            Most = Numbers == 0 ? other.Most : Math.Max(Most, other.Most);
+        }
+
+        Numbers += other.Numbers;
+        Filled += other.Filled;
+        Written += other.Written;
+        Error ??= other.Error;
+        Volatile |= other.Volatile;
+    }
+}

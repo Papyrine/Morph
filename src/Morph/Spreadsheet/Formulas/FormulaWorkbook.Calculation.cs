@@ -9,6 +9,17 @@ sealed partial class FormulaWorkbook
     // The array formulas that fill a block of cells, which their results are laid over.
     List<FormulaCell> arrayMasters = [];
 
+    /// <summary>What has been learnt of the ranges formulas read, since the workbook was last worked out.</summary>
+    internal RangeMemory Memory => memory ??= new(this);
+
+    RangeMemory? memory;
+
+    /// <summary>
+    /// Whether anything is remembered of a range (<see cref="RangeMemory"/>). Off, every formula reads every
+    /// range through, which gives the same values: the tests see that it does.
+    /// </summary>
+    internal bool Remembers { get; init; } = true;
+
     /// <summary>What is in a cell now, its formula worked out first if it has not been yet.</summary>
     public FormulaValue Value(int sheet, int row, int column, FormulaEvaluator? reader = null)
     {
@@ -45,6 +56,7 @@ sealed partial class FormulaWorkbook
     {
         NeedsExcel = false;
         arrayMasters = [];
+        Memory.Forget();
         var formulas = new List<FormulaCell>();
         foreach (var sheet in sheets)
         {
@@ -301,6 +313,8 @@ sealed partial class FormulaWorkbook
     // An array formula's result laid over its block: each cell its value, #N/A where the result is smaller.
     void Spread(FormulaCell master, SheetRange block, FormulaValue result)
     {
+        // It writes cells that some formula may have read before it, reached through OFFSET or INDIRECT.
+        Memory.Forget();
         var values = result.IsArray
             ? result.Array
             : new[,]

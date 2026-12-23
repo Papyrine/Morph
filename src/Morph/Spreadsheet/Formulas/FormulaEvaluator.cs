@@ -560,6 +560,95 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         }
     }
 
+    /// <summary>What is remembered of a range, null while it is to be read through (<see cref="RangeMemory.Run"/>).</summary>
+    public RangeRun? Run(FormulaArea area, RangeFilter filter = RangeFilter.None)
+    {
+        if (Book.Settle(area))
+        {
+            return Book.Memory.Run(area, filter);
+        }
+
+        return null;
+    }
+
+    /// <summary>What a range comes to.</summary>
+    public RangeTally Tally(FormulaArea area, RangeFilter filter = RangeFilter.None)
+    {
+        if (Run(area, filter) is { } run)
+        {
+            return Tally(run, area.LastRow);
+        }
+
+        var tally = new RangeTally();
+        Add(area, filter, ref tally);
+        return tally;
+    }
+
+    public RangeTally Tally(RangeRun run, int lastRow)
+    {
+        var tally = run.Tally(lastRow);
+        Volatile |= tally.Volatile;
+        return tally;
+    }
+
+    /// <summary>Puts a range's numbers in a list, in the order they are read, or gives the first error there is.</summary>
+    public FormulaError? Numbers(FormulaArea area, RangeFilter filter, List<double> into)
+    {
+        foreach (var (cell, value) in Cells(area))
+        {
+            if (Book.Sheets[area.Sheet].LeavesOut(cell, filter))
+            {
+                continue;
+            }
+
+            if (value.IsError)
+            {
+                return value.Error;
+            }
+
+            if (value.IsNumber)
+            {
+                into.Add(value.Number);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Goes on with a tally through a range.</summary>
+    public void Add(FormulaArea area, RangeFilter filter, ref RangeTally tally)
+    {
+        if (area.Sheet < 0 ||
+            area.Sheet >= Book.Sheets.Count)
+        {
+            return;
+        }
+
+        var cells = Book.Sheets[area.Sheet];
+        if (!Book.Settle(area))
+        {
+            foreach (var (cell, value) in Cells(area))
+            {
+                if (!cells.LeavesOut(cell, filter))
+                {
+                    tally.Add(value);
+                }
+            }
+
+            return;
+        }
+
+        foreach (var cell in cells.In(area.FirstRow, area.FirstColumn, area.LastRow, area.LastColumn))
+        {
+            if (!cells.LeavesOut(cell, filter))
+            {
+                tally.Add(cell);
+            }
+        }
+
+        Volatile |= tally.Volatile;
+    }
+
     // Operators
 
     FormulaValue Unary(UnaryNode node)

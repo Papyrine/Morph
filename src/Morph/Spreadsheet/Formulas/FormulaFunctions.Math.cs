@@ -2,9 +2,9 @@ static partial class FormulaFunctions
 {
     static void RegisterMath(Action<FormulaFunction> add)
     {
-        add(new("SUM", 1, 255, Sum));
-        add(new("PRODUCT", 1, 255, _ => Fold(_, 0, 1d, (total, value) => total * value)));
-        add(new("SUMSQ", 1, 255, _ => Fold(_, 0, 0d, (total, value) => total + value * value)));
+        add(new("SUM", 1, 255, _ => Added(_, tally => tally.Total)));
+        add(new("PRODUCT", 1, 255, _ => Added(_, tally => tally.Product)));
+        add(new("SUMSQ", 1, 255, _ => Added(_, tally => tally.Squares)));
         add(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
         add(new("INT", 1, 1, _ => Unary(_, Int)));
         add(new("SIGN", 1, 1, _ => Unary(_, Sign)));
@@ -39,58 +39,16 @@ static partial class FormulaFunctions
         });
     }
 
-    static FormulaValue Sum(FunctionArguments args)
+    // Of no numbers every one of these is 0, PRODUCT too: not the 1 an empty product is elsewhere.
+    static FormulaValue Added(FunctionArguments args, Func<RangeTally, double> result)
     {
-        var numbers = new List<double>();
-        if (Numbers(args, 0, numbers) is { } error)
+        var tally = Tally(args, true);
+        if (tally.Error is { } error)
         {
-            return error;
+            return Error(error);
         }
 
-        return Number(Total(numbers));
-    }
-
-    // The last of the numbers added is one that can cancel (FormulaEvaluator.Cancelled), wherever the SUM
-    // stands: SUM(0.1, 0.2, -0.3) is 0, and with a 0 after them 5.55E-17.
-    static double Total(List<double> numbers)
-    {
-        var before = 0d;
-        var total = 0d;
-        foreach (var number in numbers)
-        {
-            before = total;
-            total += number;
-        }
-
-        if (numbers.Count == 0)
-        {
-            return 0;
-        }
-
-        return FormulaEvaluator.Cancelled(before, numbers[^1], total);
-    }
-
-    static FormulaValue Fold(FunctionArguments args, int first, double seed, Func<double, double, double> step)
-    {
-        var numbers = new List<double>();
-        if (Numbers(args, first, numbers) is { } error)
-        {
-            return error;
-        }
-
-        // Of no numbers every one of these is 0, PRODUCT too: not the 1 an empty product is elsewhere.
-        if (numbers.Count == 0)
-        {
-            return Number(0);
-        }
-
-        var total = seed;
-        foreach (var number in numbers)
-        {
-            total = step(total, number);
-        }
-
-        return Number(total);
+        return Number(result(tally));
     }
 
     static FormulaValue Unary(FunctionArguments args, Func<double, double> map) =>
