@@ -373,10 +373,10 @@ sealed class WorkbookGrid
             code.Contains('%') &&
             !code.Contains('"'))
         {
-            return FormulaCoercion.NumberText(number * 100) + "%";
+            return FormulaCoercion.NumberInputText(number * 100) + "%";
         }
 
-        return FormulaCoercion.NumberText(number);
+        return FormulaCoercion.NumberInputText(number);
     }
 
     // A code with day, month or year letters or an hour outside quotes and brackets is a date's.

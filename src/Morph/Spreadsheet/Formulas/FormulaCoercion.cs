@@ -210,35 +210,58 @@ static class FormulaCoercion
 
     /// <summary>
     /// A number as Excel writes it into text: to fifteen significant digits, without a thousands
-    /// separator, in E notation only past 1E+21 or for the very small.
+    /// separator, in E notation only where it would take more than twenty characters written out.
     /// </summary>
-    public static string NumberText(double number)
+    public static string NumberText(double number) =>
+        NumberText(number, 20);
+
+    /// <summary>
+    /// A number as Excel's formula bar shows it, which goes one character further than text does
+    /// before E notation: 1E+20 there is 100000000000000000000.
+    /// </summary>
+    public static string NumberInputText(double number) =>
+        NumberText(number, 21);
+
+    static string NumberText(double number, int longest)
     {
-        if (number == 0)
+        // A whole number of up to fifteen digits, as most are.
+        if (Math.Abs(number) < 1e15 &&
+            number == Math.Truncate(number))
         {
-            return "0";
+            return ((long) number).ToString(CultureInfo.InvariantCulture);
         }
 
-        var text = number.ToString("G15", CultureInfo.InvariantCulture);
-        if (!text.Contains('E'))
+        // The digits and the power of ten apart: "-1.23456789012345E-005".
+        var scientific = number.ToString("E14", CultureInfo.InvariantCulture);
+        var mark = scientific.IndexOf('E');
+        var power = int.Parse(scientific.AsSpan(mark + 1), CultureInfo.InvariantCulture);
+        var sign = number < 0 ? "-" : string.Empty;
+        var digits = scientific[sign.Length..mark].Replace(".", string.Empty, StringComparison.Ordinal).TrimEnd('0');
+        string plain;
+        int length;
+        if (power < 0)
         {
-            return text;
+            length = 1 - power + digits.Length;
+            plain = length > longest ? string.Empty : $"0.{new string('0', -power - 1)}{digits}";
+        }
+        else if (digits.Length <= power + 1)
+        {
+            length = power + 1;
+            plain = length > longest ? string.Empty : digits.PadRight(length, '0');
+        }
+        else
+        {
+            length = digits.Length + 1;
+            plain = $"{digits[..(power + 1)]}.{digits[(power + 1)..]}";
         }
 
-        var rounded = double.Parse(text, CultureInfo.InvariantCulture);
-        var magnitude = Math.Abs(rounded);
-        if (magnitude is >= 1e15 and < 1e21)
+        if (length <= longest)
         {
-            return rounded.ToString("0", CultureInfo.InvariantCulture);
+            return sign + plain;
         }
 
-        if (magnitude is < 1e15 and >= 1e-9)
-        {
-            return rounded.ToString("0.###############", CultureInfo.InvariantCulture);
-        }
-
-        // .NET writes E-05, Excel E-5.
-        return Regex.Replace(text, @"E([+-])0*(\d)", "E$1$2");
+        var fraction = digits.Length > 1 ? $".{digits[1..]}" : string.Empty;
+        return $"{sign}{digits[0]}{fraction}E{power.ToString("+00;-00", CultureInfo.InvariantCulture)}";
     }
 
     /// <summary>A value as a logical, for IF, AND and the like: text other than TRUE and FALSE is #VALUE!.</summary>
