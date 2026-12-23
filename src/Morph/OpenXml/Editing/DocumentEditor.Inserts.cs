@@ -676,9 +676,10 @@ static partial class DocumentEditor
                 throw new InvalidOperationException("A link has to be within one paragraph.");
             }
 
-            foreach (var run in runs)
+            var nodes = Linkable(runs);
+            foreach (var node in nodes)
             {
-                Unwrap(run);
+                Unwrap(node);
             }
 
             var link = new Hyperlink
@@ -701,23 +702,23 @@ static partial class DocumentEditor
             }
 
             // Runs that follow one another in one place are one link; where the text is divided —
-            // part of it a tracked insertion — each part is a link to the same place.
-            var follows = runs
-                .Select((run, index) => index > 0 &&
-                                        ReferenceEquals(Following(runs[index - 1]), run)).ToList();
+            // part of it in a content control — each part is a link to the same place.
+            var follows = nodes
+                .Select((node, index) => index > 0 &&
+                                         ReferenceEquals(Following(nodes[index - 1]), node)).ToList();
             Hyperlink? open = null;
-            for (var index = 0; index < runs.Count; index++)
+            for (var index = 0; index < nodes.Count; index++)
             {
-                var run = runs[index];
+                var node = nodes[index];
                 if (open == null ||
                     !follows[index])
                 {
                     open = (Hyperlink) link.CloneNode(true);
-                    run.InsertBeforeSelf(open);
+                    node.InsertBeforeSelf(open);
                 }
 
-                run.Remove();
-                open.AppendChild(run);
+                node.Remove();
+                open.AppendChild(node);
             }
 
             Define("Hyperlink");
@@ -730,10 +731,42 @@ static partial class DocumentEditor
             }
         }
 
-        // The run after a run, past the marks that can stand between two.
-        static OpenXmlElement? Following(OoxmlRun run)
+        // What of the paragraph goes in a link of these runs: each run, or, for those in a tracked insertion,
+        // the insertion, divided off from what else it holds. A link goes round an insertion and never
+        // inside it: the schema has no place for one there, and the SDK reads it as unknown, so its text
+        // was gone from the page when the file was next read. Word reads the two alike (probed 2026-12-24).
+        List<OpenXmlElement> Linkable(List<OoxmlRun> runs)
         {
-            var next = run.NextSibling();
+            var nodes = new List<OpenXmlElement>();
+            for (var index = 0; index < runs.Count; index++)
+            {
+                var first = runs[index];
+                if (first.Parent is not (InsertedRun or MoveToRun))
+                {
+                    nodes.Add(first);
+                    continue;
+                }
+
+                var last = first;
+                while (index + 1 < runs.Count &&
+                       ReferenceEquals(Following(last), runs[index + 1]))
+                {
+                    index++;
+                    last = runs[index];
+                }
+
+                Divide(Point.Ahead(first));
+                Divide(Point.Behind(last));
+                nodes.Add(first.Parent);
+            }
+
+            return nodes;
+        }
+
+        // The element after a run or an insertion, past the marks that can stand between two.
+        static OpenXmlElement? Following(OpenXmlElement element)
+        {
+            var next = element.NextSibling();
             while (next is BookmarkStart or BookmarkEnd or ProofError)
             {
                 next = next.NextSibling();
@@ -864,21 +897,21 @@ static partial class DocumentEditor
             return runs;
         }
 
-        // Takes a run out of the link it is in, dividing the link where the run is only part of it.
-        void Unwrap(OoxmlRun run)
+        // Takes a run or an insertion out of the link it is in, dividing the link where it is only part of it.
+        void Unwrap(OpenXmlElement element)
         {
-            if (run.Parent is not Hyperlink)
+            if (element.Parent is not Hyperlink)
             {
                 return;
             }
 
-            // The run begins a link of its own, and then ends it.
-            Divide(Point.Ahead(run));
-            Divide(Point.Behind(run));
-            if (run.Parent is Hyperlink link)
+            // It begins a link of its own, and then ends it.
+            Divide(Point.Ahead(element));
+            Divide(Point.Behind(element));
+            if (element.Parent is Hyperlink link)
             {
-                run.Remove();
-                link.InsertBeforeSelf(run);
+                element.Remove();
+                link.InsertBeforeSelf(element);
                 if (!link.HasChildren)
                 {
                     link.Remove();

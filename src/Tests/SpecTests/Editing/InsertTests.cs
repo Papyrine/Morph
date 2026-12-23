@@ -233,6 +233,50 @@ public class InsertTests
         await Assert.That(Read(edited, _ => _.MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())).IsEqualTo("https://example.com/");
     }
 
+    // The link goes round the insertion. Inside it, where the schema has no place for one, the SDK reads the
+    // link as unknown when the file is next opened, and its text was gone from the page. Word reads the two
+    // alike (probed 2026-12-24).
+    [Test]
+    public async Task ALinkInserted_Tracked_IsRoundTheInsertion_AndStillRead()
+    {
+        var docx = Build(P(R("See here")) + section);
+
+        var edited = DocumentEditor.InsertLink(docx, 0, 4, "the site ", "https://example.com/", Tracked);
+
+        await Assert.That(Shape(edited)).IsEqualTo("[See ]<{+[the site ]+}>[here] ¶");
+        await Assert.That(string.Concat(DocumentOutline.Read(edited).Paragraphs[0].Units.Select(_ => _.Text))).IsEqualTo("See the site here");
+        await Assert.That(Describe(ReviewEditor.ResolveAll(edited, accept: true))).IsEqualTo("See the site here¶");
+        await Assert.That(Describe(ReviewEditor.ResolveAll(edited, accept: false))).IsEqualTo("See here¶");
+    }
+
+    // Text part of it a tracked insertion is one link, the insertion divided where the link ends in it.
+    [Test]
+    public async Task ALink_OfTextPartlyInserted_IsOneLink()
+    {
+        var docx = Build(P(R("Visit "), "<w:ins w:id=\"1\" w:author=\"Bob\" w:date=\"2026-01-01T00:00:00Z\"><w:r><w:t xml:space=\"preserve\">our site today</w:t></w:r></w:ins>") + section);
+
+        var edited = DocumentEditor.Link(docx, At(0, 0), At(1, 8), "https://example.com/", Plain);
+
+        await Assert.That(Shape(edited)).IsEqualTo("<[Visit ]{+[our site]+}>{+[ today]+} ¶");
+        var insertions = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.InsertedRun>().Select(inserted => inserted.Author!.Value + inserted.Id!.Value).ToList());
+        await Assert.That(insertions).HasDistinctItems();
+        await Assert.That(insertions.All(_ => _.StartsWith("Bob", StringComparison.Ordinal))).IsTrue();
+    }
+
+    // A link typed in under tracking, given another address: the insertion comes out of the one and goes
+    // in the other.
+    [Test]
+    public async Task ALink_OfAnInsertionInALink_TakesItsPlace()
+    {
+        var docx = Build(P("<w:hyperlink w:anchor=\"top\">", R("old "), "<w:ins w:id=\"1\" w:author=\"Bob\" w:date=\"2026-01-01T00:00:00Z\"><w:r><w:t>new</w:t></w:r></w:ins></w:hyperlink>") + section);
+
+        var edited = DocumentEditor.Link(docx, At(1, 0), At(1, 3), "#end", Plain);
+
+        await Assert.That(Shape(edited)).IsEqualTo("<[old ]><{+[new]+}> ¶");
+        var anchors = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Hyperlink>().Select(link => link.Anchor!.Value!).ToList());
+        await Assert.That(string.Join(' ', anchors)).IsEqualTo("top end");
+    }
+
     [Test]
     public async Task ALinkInsertedAtTheEnd_FollowsTheText()
     {

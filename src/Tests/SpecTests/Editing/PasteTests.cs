@@ -137,7 +137,9 @@ public class PasteTests
     // Several links in several paragraphs, into the middle of a link there is: each is its own, side by
     // side or not, and their relationships are numbered in the order they stand in.
     [Test]
-    public async Task Links_IntoALink_AreEachTheirOwn()
+    [Arguments(false, "<[a]><[one]><[two]> ¶ <[and ]><[three]><[b]> ¶ [After] ¶")]
+    [Arguments(true, "<[a]><{+[one]+}><{+[two]+}> ¶+ <{+[and ]+}><{+[three]+}><[b]> ¶ [After] ¶")]
+    public async Task Links_IntoALink_AreEachTheirOwn(bool track, string expected)
     {
         var docx = Build(P($"<w:hyperlink w:anchor=\"top\">{R("ab")}</w:hyperlink>") + P(R("After")), styles: styles);
 
@@ -149,9 +151,9 @@ public class PasteTests
                 Para(new("one", default, "https://example.com/1"), new("two", default, "https://example.com/2")),
                 Para(Text("and "), new("three", default, "https://example.com/3"))
             ],
-            Plain);
+            track ? Tracked : Plain);
 
-        await Assert.That(Shape(result.Document)).IsEqualTo("<[a]><[one]><[two]> ¶ <[and ]><[three]><[b]> ¶ [After] ¶");
+        await Assert.That(Shape(result.Document)).IsEqualTo(expected);
         var links = Read(
             result.Document,
             document => document.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Hyperlink>()
