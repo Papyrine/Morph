@@ -5,5 +5,8 @@ enum ReviewPart
     Header,
     Footer,
     Footnotes,
-    Endnotes
+    Endnotes,
+
+    /// <summary>The styles, which a paragraph is never in.</summary>
+    Styles
 }

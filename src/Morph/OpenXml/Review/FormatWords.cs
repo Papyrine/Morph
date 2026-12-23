@@ -189,7 +189,21 @@ sealed class FormatWords
             .Select(_ => _.Length > 0 ? char.ToUpperInvariant(_[0]) + _[1..] : _));
     }
 
-    /// <summary>What a <c>w:rPrChange</c> or <c>w:pPrChange</c> changed; null for anything else, or when it says nothing Word would.</summary>
+    /// <summary>A style's name as Word shows it, and nothing for a change that is in no style: the document's defaults.</summary>
+    public string StyleName(Style? style)
+    {
+        if (style?.StyleId?.Value is { } id)
+        {
+            return styleNames.GetValueOrDefault(id, id);
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// What a <c>w:rPrChange</c>, a <c>w:pPrChange</c> or a list put in changed; null for anything else, or
+    /// when it says nothing Word would.
+    /// </summary>
     public string? Describe(OpenXmlElement change)
     {
         var items = change switch
@@ -197,6 +211,10 @@ sealed class FormatWords
             RunPropertiesChange {Parent: { } now} => Character(change.GetFirstChild<PreviousRunProperties>(), now),
             ParagraphMarkRunPropertiesChange {Parent: { } now} => Character(change.GetFirstChild<PreviousParagraphMarkRunProperties>(), now),
             ParagraphPropertiesChange {Parent: { } now} => Paragraph(change.GetFirstChild<ParagraphPropertiesExtended>(), now),
+
+            // A list alone, with no record of what the paragraph was: Word says "Formatted Bullets and
+            // Numbering" of it (2026-12-24), and describes the list where there is one.
+            Inserted {Parent: NumberingProperties {Parent: { } now}} when now.GetFirstChild<ParagraphPropertiesChange>() == null => ["Bullets and Numbering"],
             _ => []
         };
 

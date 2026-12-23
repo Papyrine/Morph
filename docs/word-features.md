@@ -3672,9 +3672,9 @@ Insertions, deletions, and formatting changes tracked with author/date metadata.
 - **OOXML (moves)**: `w:moveFrom` / `w:moveTo`, tied by the `w:name` of the `w:moveFromRangeStart` / `w:moveToRangeStart` each sits in
 - **Parse**: `DocumentParser.ExtractTrackedChanges()` walks `w:ins` and `w:del` descendants for the model record. `ParseRun` reads each run's `RevisionMark` off the markup around it (`RevisionOf`: the nearest `w:ins` / `w:del` / `w:moveTo` / `w:moveFrom` between the run and its paragraph) and layers it onto the resolved run properties, so a revision is drawn wherever the run was reached from — the paragraph, a content control, a hyperlink.
 - **Render**: **markup view**, which is what Word PRINTS — an insertion underlined, a deletion struck through, both in the revision colour. `w:delText` is read alongside `w:t` (it is a sibling type, not a subclass, so a deleted run yielded no text at all before it was handled). Moved text is drawn as a deletion where it was and an insertion where it went. A picture in the line takes its run's mark (`LaidOutImage.Revision`) and the layout draws Word's rules over it as `PlacedShading` after its line (`Flow.RevisionRules`): an inserted picture is underlined as its run's text would be, a deleted one struck through its vertical middle, across its width, by a 1.8pt rule drawn over it, and either bars its line. Word-probed 2026-12-06 (`_probe_tracked_pictures`, read from the XPS): the strike was 1.8pt for pictures 40, 50, 100 and 150pt tall in 8, 12 and 24pt runs, centred on the middle to within Word's pixel snapping (≤0.35pt), while the underline followed the run's font (0.6pt at 12pt, 1.8pt at 24pt). A floating picture is drawn plainly, with only a bar beside the line holding its anchor, which is **not modelled**: the layout does not know which line an anchor falls on.
-- **Review**: the Blazor viewer lists tracked changes and accepts or rejects them, singly or all at once. `DocumentReview` gathers the elements of one edit into one `ReviewChange` (adjacent revisions of one kind by one author, the paragraph marks between them included), and `ReviewEditor` settles them — both in `src/Morph/OpenXml/Review/`.
+- **Review**: the Blazor viewer lists tracked changes and accepts or rejects them, singly or all at once. `DocumentReview` gathers the elements of one edit into one `ReviewChange` (adjacent revisions of one kind by one author, the paragraph marks between them and a content control put in with them included), and lists what changed in a style too; `ReviewEditor` settles them, and settling them all settles those in the numbering and in comments as well, which Word does not count and the pane does not list — both in `src/Morph/OpenXml/Review/`.
 - **Editing**: the Blazor viewer also WRITES tracked changes. With the document's `w:trackRevisions` on (the viewer's Track changes button sets it), or its protection enforcing tracked changes, text typed into a paragraph is a `w:ins`, text deleted a `w:del`, a paragraph split an inserted mark, a join a deleted one, and a formatting or alignment change a `w:rPrChange` / `w:pPrChange` holding what was there. `DocumentEditor` in `src/Morph/OpenXml/Editing/`.
-- **Test**: `tracked_changes/`, spec tests `TrackedChangesTests`, `RevisionMarkTests`, `ChangeBarTests`, `TrackedPictureTests`, `BreakInRunTests`, `DocumentReviewTests`, `FormatWordsTests`, `ReviewEditorTests`, `DocumentEditorTests`, `TrackedHandInTests`, `EditCorpusTests`
+- **Test**: `tracked_changes/`, spec tests `TrackedChangesTests`, `RevisionMarkTests`, `ChangeBarTests`, `TrackedPictureTests`, `BreakInRunTests`, `DocumentReviewTests`, `FormatWordsTests`, `ReviewEditorTests`, `ResolveAllTests`, `DocumentEditorTests`, `TrackedHandInTests`, `EditCorpusTests`
 
 > **Contributors**: Rendering "as accepted" (dropping deletions) was the original choice and it is **wrong against Word**: Word's own render of `tracked_changes/01` shows "removed." struck through in red on the page, so accepting the change silently deleted ink Word draws. The revision colour is `D13438`, sampled from that render at 150 DPI; Word cycles a palette per author and only the first entry is modelled, which covers the whole corpus (exactly one document carries tracked changes). The model record on `ParsedDocument.TrackedChanges` is unaffected either way, so a consumer that wants the accepted text still has it.
 >
@@ -3720,6 +3720,10 @@ Insertions, deletions, and formatting changes tracked with author/date metadata.
 > | formatting (`w:rPrChange`, `w:pPrChange`, `w:sectPrChange`, table properties) | the record of the old formatting goes | the old formatting is put back |
 > | a table row or cell inserted | the mark goes | the row or cell goes, and a table left without rows with it |
 > | a table row or cell deleted | the row or cell goes | the mark goes |
+> | cells merged or split (`w:cellMerge`) | the cell is merged as `w:vMerge` says | as `w:vMergeOrig` says |
+> | a list put in (`w:numPr/w:ins`) | the mark goes | the mark goes, and the list stays unless a `w:pPrChange` says what was there |
+> | a content control put in or moved to (`w:customXmlInsRangeStart`, …) | the marks go | the control goes, what it holds stays |
+> | a content control taken out or moved from | the control goes, what it holds stays | the marks go |
 >
 > **Word-probed 2026-09-27** (Word 16 over COM — `Documents.Open` read-only, then the object model;
 > the fixtures are the documents `ReviewEditorTests` builds):
@@ -3733,6 +3737,15 @@ Insertions, deletions, and formatting changes tracked with author/date metadata.
 > - **A paragraph deleted whole leaves its neighbours as they were** — `keep` / (deleted, centred) /
 >   `after` (right) accepts to `keep` and a right-aligned `after`. This follows from the rule above
 >   and needs no case of its own.
+> - **The next paragraph can be in a table** (2026-12-24, `ResolveAllTests`). A paragraph whose mark
+>   goes just before a table joins the first of its first cell: an empty one is gone, and text left in
+>   it heads the cell. The same between two tables, before a table in a cell, and first in the
+>   document. Before a content control an empty paragraph goes too; one with text Word joins only
+>   where the control holds a single paragraph, by making it a control within the line, which
+>   `ReviewEditor` does not do: the paragraph stays apart, as Word leaves it before a longer control.
+> - **Word settles revisions it does not count.** `AcceptAllRevisions` and `RejectAllRevisions` settle
+>   those in the numbering's levels and in the comments, though `Revisions` lists neither; a changed
+>   style is one revision of its own (`wdRevisionStyleDefinition`), "Style Definition: …".
 > - **Word counts the same changes.** Insertions `one ` and a bold `two` with an inserted paragraph
 >   mark and `three` in the next paragraph, then `alone`, then another author's `bob` and their
 >   deleted `gone`: `Revisions.Count` is 4 — `one two¶three`, `alone`, `bob`, `gone` — which is what

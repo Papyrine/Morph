@@ -13,8 +13,13 @@ enum ReviewChangeKind
     /// <summary>Character formatting changed: <c>w:rPrChange</c>.</summary>
     Formatting,
 
-    /// <summary>Paragraph formatting changed: <c>w:pPrChange</c>, <c>w:numberingChange</c>.</summary>
+    /// <summary>
+    /// Paragraph formatting changed: <c>w:pPrChange</c>, <c>w:numberingChange</c>, <c>w:numPr/w:ins</c>.
+    /// </summary>
     ParagraphFormatting,
+
+    /// <summary>What a style is changed: <c>w:pPrChange</c> and <c>w:rPrChange</c> in <c>w:style</c>.</summary>
+    StyleFormatting,
 
     /// <summary>Page setup changed: <c>w:sectPrChange</c>.</summary>
     SectionFormatting,

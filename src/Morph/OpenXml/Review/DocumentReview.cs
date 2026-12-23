@@ -86,6 +86,11 @@ sealed class DocumentReview
             changes.AddRange(reader.Changes().Select(_ => (index, _.Order, _.Change)));
         }
 
+        if (RevisionElements.Styles(document) is { } styles)
+        {
+            changes.AddRange(StyleChanges(roots.Count, styles, words));
+        }
+
         var (allowsComments, allowsResolving) = Permissions(document);
         return new()
         {
@@ -104,6 +109,34 @@ sealed class DocumentReview
             AllowsResolving = editable &&
                               allowsResolving
         };
+    }
+
+    // One change for each style and author, as Word has it: "Style Definition: Quote: Font: Bold,
+    // Centered", the characters' formatting first (Revision.FormatDescription, 2026-12-24).
+    static IEnumerable<(int Part, int Order, ReviewChange Change)> StyleChanges(int partIndex, OpenXmlElement styles, FormatWords words)
+    {
+        var changes = RevisionElements.Enumerate(styles)
+            .Select((element, ordinal) => (Element: element, Ordinal: ordinal, Style: element.Ancestors<Style>().FirstOrDefault()));
+        foreach (var change in changes.GroupBy(_ => (_.Style, Author: RevisionElements.Author(_.Element))))
+        {
+            var first = change.First();
+            var described = change
+                .OrderBy(_ => _.Element is ParagraphPropertiesChange)
+                .Select(_ => words.Describe(_.Element))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal);
+            var description = string.Join(", ", described);
+            yield return (partIndex, first.Ordinal, new()
+            {
+                Key = RevisionElements.Key(partIndex, [.. change.Select(_ => _.Ordinal)]),
+                Kind = ReviewChangeKind.StyleFormatting,
+                Author = change.Key.Author,
+                Date = RevisionElements.Date(first.Element),
+                Text = words.StyleName(change.Key.Style),
+                Description = description.Length > 0 ? description : null,
+                Part = ReviewPart.Styles
+            });
+        }
     }
 
     // w:documentProtection restricts editing only while it is enforced. Read-only and forms protection
@@ -303,7 +336,8 @@ sealed class DocumentReview
         public List<int> Runs { get; } = [];
         public StringBuilder Text { get; } = new();
 
-        // What a formatting change did (FormatWords), from the first of its elements that says.
+        // What a formatting change did (FormatWords), from the first of its elements that says; and
+        // that a content control is among what was put in, taken out or moved.
         public string? Description { get; set; }
 
         // Where a change that covers no run sits.
@@ -358,6 +392,9 @@ sealed class DocumentReview
         Dictionary<OoxmlRun, int> runOrdinals = [];
         readonly Dictionary<OpenXmlElement, Builder> builderOf = [with(ReferenceEqualityComparer.Instance)];
         readonly Dictionary<string, Builder> moves = [with(StringComparer.Ordinal)];
+
+        // The change a content control was put in, taken out or moved by, until its closing tag's range.
+        readonly Dictionary<OpenXmlElement, Builder> controls = [with(ReferenceEqualityComparer.Instance)];
         readonly List<Builder> builders = [];
         readonly Stack<Flow> flows = new();
 
@@ -560,6 +597,10 @@ sealed class DocumentReview
                     StartContainer(element);
                     break;
 
+                case not null when RevisionElements.IsControlRangeStart(element):
+                    ControlRange(element);
+                    break;
+
                 case Inserted or Deleted or MoveFrom or MoveTo when element.Parent is ParagraphMarkRunProperties:
                     Flow.Marks.Add(element);
                     break;
@@ -593,6 +634,11 @@ sealed class DocumentReview
                     break;
 
                 case NumberingChange when element.Ancestors<Paragraph>().FirstOrDefault() is { } paragraph:
+                    ParagraphFormatting(element, paragraph);
+                    break;
+
+                case Inserted when element.Parent is NumberingProperties &&
+                                   element.Ancestors<Paragraph>().FirstOrDefault() is { } paragraph:
                     ParagraphFormatting(element, paragraph);
                     break;
 
@@ -668,6 +714,55 @@ sealed class DocumentReview
             }
 
             Add(current, element);
+        }
+
+        // A content control is put in or taken out by a range round each of its tags, and its text, where
+        // that was too, by revisions of its own: all of it is one change. Word shows one with its text as
+        // one, and one round text that was there as two with nothing in them.
+        void ControlRange(OpenXmlElement start)
+        {
+            var (end, opened) = RevisionElements.ControlRange(start);
+            Builder? builder = null;
+            if (opened.Count == 0 &&
+                start.Ancestors().FirstOrDefault(controls.ContainsKey) is { } closing)
+            {
+                builder = controls[closing];
+            }
+
+            if (builder == null)
+            {
+                if (start is CustomXmlMoveFromRangeStart or CustomXmlMoveToRangeStart)
+                {
+                    builder = MoveBuilder(start, start is CustomXmlMoveFromRangeStart);
+                    Flow.Current = null;
+                }
+                else
+                {
+                    var kind = start is CustomXmlInsRangeStart ? ReviewChangeKind.Insertion : ReviewChangeKind.Deletion;
+                    if (Flow.Current is not { } current ||
+                        !SameHand(current, kind, start))
+                    {
+                        Flow.Current = current = NewBuilder(kind, start);
+                    }
+
+                    builder = current;
+                }
+            }
+
+            Add(builder, start);
+            if (end != null)
+            {
+                Add(builder, end);
+            }
+
+            foreach (var control in opened)
+            {
+                controls[control] = builder;
+                if (control is SdtElement)
+                {
+                    builder.Description = "Content control";
+                }
+            }
         }
 
         // A move's halves are tied by the name on the range each sits in. One written without its range

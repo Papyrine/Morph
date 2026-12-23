@@ -21,14 +21,16 @@ sealed record ReviewChange
 
     /// <summary>
     /// The text the change covers — inserted, deleted, moved or reformatted — with a line break for
-    /// each paragraph mark in it. Empty for a change that covers none, such as a page-setup change.
+    /// each paragraph mark in it. Empty for a change that covers none, such as a page-setup change. For a
+    /// change to a style, the style's name.
     /// </summary>
     public required string Text { get; init; }
 
     /// <summary>
     /// What a formatting change did, in Word's words: "Font: Bold", "Centered, Space After: 12 pt"
-    /// (<see cref="FormatWords"/>). Null for every other kind, and for a formatting change Word would
-    /// have nothing to say of.
+    /// (<see cref="FormatWords"/>), or that a content control was put in, taken out or moved, which its
+    /// text does not show. Null for any other change, and for a formatting change Word would have nothing
+    /// to say of.
     /// </summary>
     public string? Description { get; init; }
 

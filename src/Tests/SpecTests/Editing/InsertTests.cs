@@ -126,10 +126,9 @@ public class InsertTests
 
         var changes = DocumentReview.Read(result.Document).Changes.Select(_ => _.Kind).ToList();
         await Assert.That(changes).Contains(ReviewChangeKind.RowInsertion);
-        // The table goes; the paragraph it divided stays divided, its new mark settled while the
-        // table still stood between the halves.
+        // The table goes, and the paragraph it divided is one again, as in Word (probed 2026-12-24).
         var rejected = ReviewEditor.ResolveAll(result.Document, accept: false);
-        await Assert.That(Describe(rejected)).IsEqualTo("Text¶¶");
+        await Assert.That(Describe(rejected)).IsEqualTo("Text¶");
     }
 
     [Test]

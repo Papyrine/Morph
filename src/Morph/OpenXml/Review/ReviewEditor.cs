@@ -87,10 +87,16 @@ static class ReviewEditor
     static void Resolve(WordprocessingDocument document, Dictionary<int, HashSet<int>>? ordinalsByPart, bool accept)
     {
         var removals = new Removals();
-        var roots = RevisionElements.Roots(document);
+        var roots = RevisionElements.Roots(document).Select(_ => _.Root).ToList();
+        if (ordinalsByPart == null ||
+            ordinalsByPart.Keys.Any(_ => _ >= roots.Count))
+        {
+            roots.AddRange(RevisionElements.Definitions(document));
+        }
+
         for (var index = 0; index < roots.Count; index++)
         {
-            var root = roots[index].Root;
+            var root = roots[index];
             var targets = RevisionElements.Enumerate(root).ToList();
             if (ordinalsByPart != null)
             {
@@ -102,10 +108,10 @@ static class ReviewEditor
                 targets = [.. targets.Where((_, ordinal) => ordinals.Contains(ordinal))];
             }
 
-            // In file order. Settling one revision can take others with it — the deletion inside a
-            // rejected insertion, the formatting change on a paragraph whose mark went — and those
+            // In file order, within each stage. Settling one revision can take others with it — the
+            // deletion inside a rejected insertion, the paragraph marks in a deleted row — and those
             // are no longer part of the document when their turn comes.
-            foreach (var target in targets)
+            foreach (var target in targets.OrderBy(Stage))
             {
                 if (!RevisionElements.IsAttached(target, root))
                 {
@@ -124,6 +130,26 @@ static class ReviewEditor
         }
 
         DropOrphanedComments(document, removals);
+    }
+
+    // Rows and cells go first, so that a paragraph whose mark goes joins what is still after it. The
+    // marks go last, when a paragraph holds only what stays; and so do the merges of cells, which the
+    // cells' old properties would take off again.
+    static int Stage(OpenXmlElement target)
+    {
+        if (target is CellInsertion or CellDeletion ||
+            target.Parent is TableRowProperties)
+        {
+            return 0;
+        }
+
+        if (target is CellMerge ||
+            RevisionElements.IsParagraphMark(target))
+        {
+            return 2;
+        }
+
+        return 1;
     }
 
     static void Apply(OpenXmlElement element, bool accept, Removals removals)
@@ -159,6 +185,28 @@ static class ReviewEditor
                 element.Remove();
                 break;
 
+            // The numbering stays both ways, as Word leaves it: what the paragraph's was before is in
+            // the change of its properties.
+            case Inserted when element.Parent is NumberingProperties:
+                element.Remove();
+                break;
+
+            // Rejecting takes a control that was put in off what it holds, which stays; accepting does
+            // the same to one that was taken out.
+            case CustomXmlInsRangeStart or CustomXmlMoveToRangeStart when !accept:
+            case CustomXmlDelRangeStart or CustomXmlMoveFromRangeStart when accept:
+                foreach (var control in RevisionElements.ControlRange(element).Controls)
+                {
+                    TakeOff(control);
+                }
+
+                element.Remove();
+                break;
+
+            case not null when RevisionElements.IsControlRange(element):
+                element.Remove();
+                break;
+
             case Inserted or Deleted when element.Parent is TableRowProperties {Parent: OoxmlTableRow row}:
                 element.Remove();
                 if (element is Inserted != accept)
@@ -177,12 +225,8 @@ static class ReviewEditor
 
                 break;
 
-            case CellMerge merge:
-                if (!accept)
-                {
-                    RestoreMerge(merge);
-                }
-
+            case CellMerge {Parent: OoxmlTableCellProperties properties} merge:
+                properties.VerticalMerge = Merged((accept ? merge.VerticalMerge : merge.VerticalMergeOriginal)?.Value);
                 element.Remove();
                 break;
 
@@ -194,7 +238,8 @@ static class ReviewEditor
                 TablePropertyExceptionsChange or
                 TableGridChange or
                 TableRowPropertiesChange or
-                TableCellPropertiesChange:
+                TableCellPropertiesChange or
+                OpenXmlUnknownElement:
                 if (accept)
                 {
                     element.Remove();
@@ -301,7 +346,17 @@ static class ReviewEditor
             }
         }
 
-        var restored = change.FirstChild?.ChildElements.Select(_ => _.CloneNode(true)).ToList() ?? [];
+        // A revision among the old properties, such as that of a list put in before they changed, was
+        // settled with this one.
+        var restored = change.FirstChild?.ChildElements
+            .Where(_ => !RevisionElements.IsRevision(_))
+            .Select(_ => _.CloneNode(true))
+            .ToList() ?? [];
+        foreach (var revision in restored.SelectMany(RevisionElements.Enumerate).ToList())
+        {
+            revision.Remove();
+        }
+
         if (keptFirst)
         {
             foreach (var property in restored)
@@ -338,27 +393,41 @@ static class ReviewEditor
             _ => false
         };
 
-    // w:cellMerge records the cell's vertical merge before the change in w:vMergeOrig.
-    static void RestoreMerge(CellMerge merge)
+    // w:cellMerge says how the cell is merged with the ones above and below it in w:vMerge, and how it
+    // was before the change in w:vMergeOrig; neither being there is a cell of its own. A w:vMerge
+    // element beside it gives way (Word-probed, 2026-12-24).
+    static VerticalMerge? Merged(VerticalMergeRevisionValues? merge)
     {
-        if (merge.Parent is not OoxmlTableCellProperties properties)
+        if (merge is not { } value)
         {
-            return;
+            return null;
         }
 
-        properties.RemoveAllChildren<VerticalMerge>();
-        if (merge.VerticalMergeOriginal?.Value is not { } original)
+        var merged = new VerticalMerge();
+        if (value == VerticalMergeRevisionValues.Restart)
         {
-            return;
+            merged.Val = MergedCellValues.Restart;
         }
 
-        var restored = new VerticalMerge();
-        if (original == VerticalMergeRevisionValues.Restart)
+        return merged;
+    }
+
+    // Takes a content control, or a custom XML element, off what it holds.
+    static void TakeOff(OpenXmlElement control)
+    {
+        var content = control.ChildElements.FirstOrDefault(_ => _.LocalName == "sdtContent");
+        if (control is CustomXmlElement)
         {
-            restored.Val = MergedCellValues.Restart;
+            content = control;
         }
 
-        properties.InsertBefore(restored, merge);
+        foreach (var child in content?.ChildElements.Where(_ => _ is not CustomXmlProperties).ToList() ?? [])
+        {
+            child.Remove();
+            control.InsertBeforeSelf(child);
+        }
+
+        control.Remove();
     }
 
     static void RemoveRow(OoxmlTableRow row, Removals removals)
@@ -408,7 +477,7 @@ static class ReviewEditor
     // formatting standing for both — was written first and was wrong.
     static void MergeWithNext(Paragraph paragraph)
     {
-        if (NextBlock(paragraph) is not Paragraph next)
+        if (NextParagraph(paragraph) is not { } next)
         {
             return;
         }
@@ -432,6 +501,28 @@ static class ReviewEditor
         paragraph.Remove();
     }
 
+    // The paragraph one joins when its mark goes: the next in the document, which before a table is the
+    // first of its first cell. Word-probed 2026-12-24: an empty paragraph before a table, a deletion
+    // accepted, is gone; one with text left in it gives the text to the cell; and the same before a
+    // table in a cell, between two tables, and first in the document.
+    //
+    // Before a content control, only an empty paragraph goes. Word gives one's text to a control that
+    // holds a single paragraph by making the control part of the line, and leaves it apart otherwise,
+    // which is what is done here for both.
+    //
+    // The last paragraph of a cell, a control or a story has nothing to join, and stays.
+    static Paragraph? NextParagraph(Paragraph paragraph) =>
+        NextBlock(paragraph) switch
+        {
+            Paragraph next => next,
+            Table table => table.Descendants<Paragraph>().FirstOrDefault(),
+            SdtBlock control when IsEmpty(paragraph) => control.Descendants<Paragraph>().FirstOrDefault(),
+            _ => null
+        };
+
+    static bool IsEmpty(Paragraph paragraph) =>
+        paragraph.ChildElements.All(_ => _ is OoxmlParagraphProperties || IsRangeMark(_));
+
     // The block after a paragraph, looking past the range marks that can sit between blocks.
     static OpenXmlElement? NextBlock(OpenXmlElement element)
     {
@@ -451,7 +542,8 @@ static class ReviewEditor
             CommentRangeStart or CommentRangeEnd or
             MoveFromRangeStart or MoveFromRangeEnd or MoveToRangeStart or MoveToRangeEnd or
             PermStart or PermEnd or
-            ProofError;
+            ProofError ||
+        RevisionElements.IsControlRange(element);
 
     // A comment whose reference went with rejected or deleted text has nothing left to be about.
     static void DropOrphanedComments(WordprocessingDocument document, Removals removals)

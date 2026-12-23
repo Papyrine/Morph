@@ -467,7 +467,7 @@ the text each unresolved comment is attached to is highlighted on the page.
 | --- | --- |
 | A card | Choosing one scrolls to its text and highlights it. Clicking revised or commented text on a page chooses its card. A formatting change says what it changed, in the words Word's balloon uses: "Font: Bold, Font color: Red", "Centered, Space After: 12 pt". |
 | Accept / Reject | Settles one tracked change and moves to the next. A change is everything Word recorded for one edit: an insertion running across a bold word and into the next paragraph is three elements and a paragraph mark in the file, and one card here. |
-| Accept all / Reject all | Settles every tracked change, the ones in headers, footers and notes included. |
+| Accept all / Reject all | Settles every tracked change, the ones in headers, footers, notes and styles included, and with them those in the numbering and in comments, which Word settles too though neither it nor the pane lists them. |
 | New comment | Attaches a comment to the text selected on the pages. The selection can start and end anywhere, and run across paragraphs and pages. |
 | Reply, Resolve / Reopen | Adds to a thread, or marks it resolved — a resolved thread stays listed, dimmed, and is no longer highlighted. |
 | Edit, Delete | Rewords or removes a comment. Deleting the comment that started a thread removes its replies with it. |
@@ -484,9 +484,9 @@ the server's under Blazor Server, and UTC in a WebAssembly app built without tim
 reads a comment's date at face value, so one dated in UTC shows there as made hours ago. The UTC time is
 written beside it (`commentsExtensible.xml`), as Word does.
 
-What is recognised as a tracked change: inserted, deleted and moved text (paragraph marks included);
-character, paragraph, table and page-setup formatting changes; inserted and deleted table rows and cells,
-and merged cells. Rejecting a formatting change puts back the formatting it replaced.
+What is recognised as a tracked change: inserted, deleted and moved text (paragraph marks included) and
+content controls; character, paragraph, list, style, table and page-setup formatting changes; inserted and
+deleted table rows and cells, and merged cells. Rejecting a formatting change puts back the formatting it replaced.
 
 Limits worth knowing:
 

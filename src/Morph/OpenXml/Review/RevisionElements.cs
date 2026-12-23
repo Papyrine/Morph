@@ -54,6 +54,64 @@ static class RevisionElements
         return roots;
     }
 
+    /// <summary>
+    /// The styles, when any of them has a revision. They are numbered on from <see cref="Roots"/>, which
+    /// they are not among: what is here has no paragraphs of the document.
+    /// </summary>
+    public static OpenXmlPartRootElement? Styles(WordprocessingDocument document) =>
+        Revised(document.MainDocumentPart?.StyleDefinitionsPart);
+
+    /// <summary>
+    /// The parts beside the document's text that hold revisions, <see cref="Styles"/> first: Word settles
+    /// the changes in the numbering and in the comments with the rest, though it counts none of them.
+    /// </summary>
+    public static IEnumerable<OpenXmlPartRootElement> Definitions(WordprocessingDocument document) =>
+        new[]
+            {
+                Styles(document),
+                Revised(document.MainDocumentPart?.NumberingDefinitionsPart),
+                Revised(document.MainDocumentPart?.WordprocessingCommentsPart)
+            }
+            .OfType<OpenXmlPartRootElement>();
+
+    // A part whose tree is loaded is written again when the package is saved, so one that is not loaded
+    // yet is only looked through.
+    static OpenXmlPartRootElement? Revised(OpenXmlPart? part)
+    {
+        if (part == null ||
+            !(part.IsRootElementLoaded || HoldsRevision(part)))
+        {
+            return null;
+        }
+
+        if (part.RootElement is { } root &&
+            Enumerate(root).Any())
+        {
+            return root;
+        }
+
+        return null;
+    }
+
+    static bool HoldsRevision(OpenXmlPart part)
+    {
+        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+        using var reader = XmlReader.Create(stream);
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element &&
+                reader.NamespaceURI == wordNamespace &&
+                (reader.LocalName is "ins" or "del" or "moveFrom" or "moveTo" ||
+                 reader.LocalName.StartsWith("customXml", StringComparison.Ordinal) ||
+                 reader.LocalName.EndsWith("Change", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Every revision element under <paramref name="root"/>, in document order.</summary>
     public static IEnumerable<OpenXmlElement> Enumerate(OpenXmlElement root) =>
         root.Descendants().Where(IsRevision);
@@ -67,7 +125,83 @@ static class RevisionElements
             SectionPropertiesChange or
             TablePropertiesChange or TablePropertyExceptionsChange or TableGridChange or
             TableRowPropertiesChange or TableCellPropertiesChange or
-            CellInsertion or CellDeletion or CellMerge;
+            CellInsertion or CellDeletion or CellMerge ||
+        IsControlRange(element) ||
+        IsUntypedChange(element);
+
+    // The SDK has no type for a change in a numbering level's properties, among others.
+    static bool IsUntypedChange(OpenXmlElement element) =>
+        element is OpenXmlUnknownElement {LocalName: "pPrChange" or "rPrChange", NamespaceUri: wordNamespace};
+
+    /// <summary>
+    /// Whether the element starts or ends a range that says a content control was put in, taken out or
+    /// moved: <c>w:customXmlInsRangeStart</c> and its like.
+    /// </summary>
+    public static bool IsControlRange(OpenXmlElement element) =>
+        IsControlRangeStart(element) ||
+        element is
+            CustomXmlInsRangeEnd or CustomXmlDelRangeEnd or
+            CustomXmlMoveFromRangeEnd or CustomXmlMoveToRangeEnd;
+
+    public static bool IsControlRangeStart(OpenXmlElement element) =>
+        element is
+            CustomXmlInsRangeStart or CustomXmlDelRangeStart or
+            CustomXmlMoveFromRangeStart or CustomXmlMoveToRangeStart;
+
+    /// <summary>
+    /// Where a control's range ends, and the controls it is about: those that start in it. Word writes a
+    /// range round each of a control's two tags, so the second is about none — it closes the control it
+    /// starts in.
+    /// </summary>
+    public static (OpenXmlElement? End, List<OpenXmlElement> Controls) ControlRange(OpenXmlElement start)
+    {
+        var id = Id(start);
+        var controls = new List<OpenXmlElement>();
+        for (var element = Following(start); element != null; element = Following(element))
+        {
+            if (Ends(start, element) &&
+                Id(element) == id)
+            {
+                return (element, controls);
+            }
+
+            if (element is SdtElement or CustomXmlElement)
+            {
+                controls.Add(element);
+            }
+        }
+
+        // A range that is never closed is about nothing.
+        return (null, []);
+    }
+
+    static bool Ends(OpenXmlElement start, OpenXmlElement end) =>
+        start switch
+        {
+            CustomXmlInsRangeStart => end is CustomXmlInsRangeEnd,
+            CustomXmlDelRangeStart => end is CustomXmlDelRangeEnd,
+            CustomXmlMoveFromRangeStart => end is CustomXmlMoveFromRangeEnd,
+            _ => end is CustomXmlMoveToRangeEnd
+        };
+
+    // The element that starts next in the file.
+    static OpenXmlElement? Following(OpenXmlElement element)
+    {
+        if (element.FirstChild is { } child)
+        {
+            return child;
+        }
+
+        for (var current = element; current != null; current = current.Parent)
+        {
+            if (current.NextSibling() is { } sibling)
+            {
+                return sibling;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Whether the element wraps the content it changes: <c>w:ins</c>, <c>w:del</c>, <c>w:moveFrom</c>, <c>w:moveTo</c>.</summary>
     public static bool IsContainer(OpenXmlElement element) =>

@@ -1133,6 +1133,7 @@ public partial class MorphViewer
             ReviewChangeKind.Move => "Moved",
             ReviewChangeKind.Formatting => "Formatted",
             ReviewChangeKind.ParagraphFormatting => "Paragraph formatted",
+            ReviewChangeKind.StyleFormatting => "Style changed",
             ReviewChangeKind.SectionFormatting => "Page setup changed",
             ReviewChangeKind.TableFormatting => "Table formatted",
             ReviewChangeKind.RowInsertion => insertedRows,
