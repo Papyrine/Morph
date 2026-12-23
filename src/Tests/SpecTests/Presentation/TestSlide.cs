@@ -9,6 +9,9 @@ sealed record TestSlide(string Shapes)
     /// <summary>The slide's own <c>p:bg</c>.</summary>
     public string Background { get; init; } = "";
 
+    /// <summary>The slide master's <c>p:bg</c>.</summary>
+    public string MasterBackground { get; init; } = "";
+
     /// <summary>The deck's picture part, embedded on the slide as <c>rIdPicture</c>.</summary>
     public byte[]? Picture { get; init; }
 

@@ -63,7 +63,7 @@ static class TestDeck
         var master = layout.AddNewPart<SlideMasterPart>();
         presentation.AddPart(master);
         master.AddNewPart<ThemePart>().Theme = new(Theme(slide));
-        master.SlideMaster = new($"<p:sldMaster {namespaces}><p:cSld><p:spTree>{group}</p:spTree></p:cSld></p:sldMaster>");
+        master.SlideMaster = new($"<p:sldMaster {namespaces}><p:cSld>{slide.MasterBackground}<p:spTree>{group}</p:spTree></p:cSld></p:sldMaster>");
         layout.SlideLayout = new($"<p:sldLayout {namespaces}><p:cSld><p:spTree>{group}{slide.LayoutShapes}</p:spTree></p:cSld></p:sldLayout>");
         part.Slide = new($"<p:sld {namespaces}><p:cSld>{slide.Background}<p:spTree>{group}{slide.Shapes}</p:spTree></p:cSld></p:sld>");
         if (slide.Picture is { } picture)
@@ -74,6 +74,15 @@ static class TestDeck
         }
 
         return part;
+    }
+
+    /// <summary>A blank picture, to embed as <see cref="TestSlide.Picture"/>.</summary>
+    public static byte[] Png(int width, int height)
+    {
+        using var image = new Image<Rgba32>(width, height);
+        using var stream = new MemoryStream();
+        image.SaveAsPng(stream);
+        return stream.ToArray();
     }
 
     /// <summary>A shape filling the box, in EMU, whose <c>p:spPr</c> ends in <paramref name="properties"/>.</summary>

@@ -39,8 +39,8 @@ sealed class SlideShapeParser(
     // blend over. Set per slide by ParseSlide.
     string? slideBackgroundHex;
 
-    // The slide's background fill, which a shape with p:sp/@useBgFill takes as its own. Set per slide.
-    FloatingShapeElement? slideBackground;
+    // The slide's background, which a shape with p:sp/@useBgFill takes as its own fill. Set per slide.
+    DocumentElement? slideBackground;
 
     /// <summary>
     /// Emits the slide's shapes in <c>spTree</c> order. Paint order is document order, which is also
@@ -60,20 +60,15 @@ sealed class SlideShapeParser(
         var masterPart = layoutPart?.SlideMasterPart;
         var master = masterPart?.SlideMaster;
         var ordinal = 0u;
-        slideBackgroundHex = null;
 
         // Bottom to top: background, then the master's decoration, then the layout's, then the
         // slide's own shapes. Emission order is paint order.
-        if (ResolveBackground(slidePart, layoutPart, masterPart, ordinal) is { } background)
+        slideBackground = ResolveBackground(slidePart, layoutPart, masterPart, ordinal);
+        slideBackgroundHex = (slideBackground as FloatingShapeElement)?.FillColorHex;
+        if (slideBackground != null)
         {
-            elements.Add(background);
-            slideBackgroundHex = (background as FloatingShapeElement)?.FillColorHex;
-            slideBackground = background as FloatingShapeElement;
+            elements.Add(slideBackground);
             ordinal++;
-        }
-        else
-        {
-            slideBackground = null;
         }
 
         // A layout may suppress the master's decoration (p:sldLayout/@showMasterSp), and a slide may
@@ -115,8 +110,9 @@ sealed class SlideShapeParser(
 
         foreach (var child in tree.ChildElements)
         {
-            if (child is P.Shape shape &&
-                SlidePlaceholders.Placeholder(shape) != null)
+            if (Hidden(child) ||
+                (child is P.Shape shape &&
+                 SlidePlaceholders.Placeholder(shape) != null))
             {
                 continue;
             }
@@ -129,49 +125,48 @@ sealed class SlideShapeParser(
     }
 
     /// <summary>
-    /// The full-bleed shape standing in for the slide's background fill, or null when nothing in the
-    /// chain declares one. <c>p:bg</c> resolves slide → layout → master, first declaration winning.
+    /// The full-bleed shape or picture standing in for the slide's background fill, or null when nothing
+    /// in the chain declares one. <c>p:bg</c> resolves slide → layout → master, first declaration winning.
     /// </summary>
     DocumentElement? ResolveBackground(SlidePart slidePart, SlideLayoutPart? layoutPart, SlideMasterPart? masterPart, uint ordinal)
     {
-        var background =
-            slidePart.Slide?.CommonSlideData?.Background ??
-            (OpenXmlElement?) layoutPart?.SlideLayout?.CommonSlideData?.Background ??
-            masterPart?.SlideMaster?.CommonSlideData?.Background;
+        var (background, hostPart) =
+            slidePart.Slide?.CommonSlideData?.Background is { } own ? (own, slidePart) :
+            layoutPart?.SlideLayout?.CommonSlideData?.Background is { } layouts ? (layouts, layoutPart) :
+            (masterPart?.SlideMaster?.CommonSlideData?.Background, (OpenXmlPart?) masterPart);
         if (background == null)
         {
             return null;
         }
 
         // Either a direct fill (p:bgPr) or a reference into the theme's background fill styles
-        // (p:bgRef), whose own child is the colour to use. Only the colour of a bgRef is honoured —
-        // the indexed fill style it points at is approximated as a plain solid.
+        // (p:bgRef), whose own child is the colour to use.
         var properties = background.GetFirstChild<P.BackgroundProperties>();
         var reference = background.GetFirstChild<P.BackgroundStyleReference>();
-
-        if (properties?.GetFirstChild<A.GradientFill>() is { } gradient)
+        var slide = new ResolvedBox(0, 0, slideWidthPoints, slideHeightPoints, 0, false, false);
+        if (properties?.GetFirstChild<A.BlipFill>() is { } picture)
         {
-            return BackgroundShape(SlideGradient.AsDrawn(ShapeParser.ExtractGradientFill(gradient, themeColors)), null, 1, ordinal);
+            return PictureFilled(picture, null, hostPart, slide, ordinal);
         }
 
-        var solid = properties?.GetFirstChild<A.SolidFill>();
-        var colorSource = (OpenXmlElement?) solid ?? reference;
-        if (colorSource == null)
+        var index = reference?.Index?.Value;
+        if (reference != null &&
+            ShapeParser.ExtractSolidFillColor(reference, themeColors) is { } referenced &&
+            fillStyles.Fill(index, referenced) is A.BlipFill themePicture &&
+            PictureFilled(themePicture, null, themePart, slide, ordinal) is { } drawn)
+        {
+            return drawn;
+        }
+
+        var fill = reference != null
+            ? ResolveFillReference(reference, index)
+            : ResolveFill(properties, null);
+        if (fill is {ColorHex: null, Gradient: null})
         {
             return null;
         }
 
-        var color = ShapeParser.ExtractSolidFillColor(colorSource, themeColors);
-        if (color == null)
-        {
-            return null;
-        }
-
-        return BackgroundShape(null, color, solid != null ? ShapeParser.ExtractSolidFillAlpha(solid) : 1, ordinal);
-    }
-
-    FloatingShapeElement BackgroundShape(GradientFill? gradient, string? color, double alpha, uint ordinal) =>
-        new()
+        return new FloatingShapeElement
         {
             WidthPoints = slideWidthPoints,
             HeightPoints = slideHeightPoints,
@@ -179,11 +174,12 @@ sealed class SlideShapeParser(
             VerticalPositionPoints = 0,
             HorizontalAnchor = HorizontalAnchor.Page,
             VerticalAnchor = VerticalAnchor.Paragraph,
-            FillColorHex = color,
-            FillAlpha = alpha,
-            Gradient = gradient,
+            FillColorHex = fill.ColorHex,
+            FillAlpha = fill.Alpha,
+            Gradient = fill.Gradient,
             RelativeHeight = ordinal
         };
+    }
 
     void Walk(
         OpenXmlElement tree,
@@ -252,18 +248,33 @@ sealed class SlideShapeParser(
                     break;
 
                 case P.Shape shape:
-                    if (ParseShape(shape, transform, placeholders, defaultTextStyle, master, ordinal, hostPart) is { } parsed)
+                {
+                    var picture = ShapePicture(shape, transform, placeholders, hostPart, ordinal);
+                    var parsed = ParseShape(shape, transform, placeholders, defaultTextStyle, master, ordinal, picture != null);
+                    if (parsed != null &&
+                        HardShadow(placeholders.ResolveEffectSource(shape), parsed) is { } shadow)
                     {
-                        if (HardShadow(placeholders.ResolveEffectSource(shape), parsed) is { } shadow)
-                        {
-                            elements.Add(shadow);
-                        }
+                        elements.Add(shadow);
+                    }
 
+                    if (picture != null)
+                    {
+                        elements.Add(picture);
+                    }
+
+                    if (parsed != null)
+                    {
                         elements.Add(parsed);
+                    }
+
+                    if (picture != null ||
+                        parsed != null)
+                    {
                         ordinal++;
                     }
 
                     break;
+                }
 
                 case P.Picture picture:
                     if (ParsePicture(picture, transform, hostPart, placeholders, ordinal) is { } image)
@@ -392,7 +403,7 @@ sealed class SlideShapeParser(
         OpenXmlElement? defaultTextStyle,
         P.SlideMaster? master,
         uint ordinal,
-        OpenXmlPart? hostPart = null)
+        bool pictureFilled)
     {
         var geometry = ResolveGeometry(placeholders.ResolveTransform(shape), transform);
         if (geometry is not { } box)
@@ -405,25 +416,24 @@ sealed class SlideShapeParser(
         // useBgFill fills the shape with the slide's background: savon's title slide and luminous's
         // agenda stand their text on a white panel cut from a white background, which the shape's
         // style reference (accent1) would paint magenta, and its empty spPr not at all.
-        var fill = shape.UseBackgroundFill?.Value == true
-            ? (ColorHex: slideBackground?.FillColorHex, Alpha: slideBackground?.FillAlpha ?? 1, Gradient: slideBackground?.Gradient)
-            : ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle);
+        (string? ColorHex, double Alpha, GradientFill? Gradient) fill = (null, 1, null);
+        if (shape.UseBackgroundFill?.Value == true)
+        {
+            if (slideBackground is FloatingShapeElement background)
+            {
+                fill = (background.FillColorHex, background.FillAlpha, background.Gradient);
+            }
+        }
+        else if (!pictureFilled)
+        {
+            fill = ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle);
+        }
+
         var outlineSource = placeholders.ResolveOutlineSource(shape);
         var outline = ResolveOutline(outlineSource, shape.ShapeStyle);
         var declaredOutline = outlineSource?.GetFirstChild<A.Outline>();
         var dashes = DocumentParser.MapPresetDashPattern(declaredOutline?.GetFirstChild<A.PresetDash>()?.Val);
         var roundCap = declaredOutline?.CapType?.Value == A.LineCapValues.Round;
-
-        // A shape filled with a picture is that picture cut to the shape: sketchlines' agenda layout
-        // fills three blobs with photos (two duotoned), which drew in the style's accent red
-        if (shape.UseBackgroundFill?.Value != true &&
-            !HasVisibleText(shape.TextBody) &&
-            shape.ShapeProperties?.GetFirstChild<A.BlipFill>() is { } pictureFill &&
-            hostPart != null &&
-            PictureFilled(pictureFill, shapeProperties, hostPart, box, ordinal) is { } picture)
-        {
-            return picture;
-        }
 
         if (HasVisibleText(shape.TextBody))
         {
@@ -768,18 +778,112 @@ sealed class SlideShapeParser(
         };
     }
 
-    /// <summary>A shape's picture fill, drawn as the picture clipped to the shape's geometry.</summary>
-    FloatingImageElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart hostPart, ResolvedBox box, uint ordinal)
+    /// <summary>
+    /// The picture under a shape's outline and text, cut to the shape: its own picture fill, or the part
+    /// of the slide's background picture it stands on for one that says <c>useBgFill</c>. sketchlines'
+    /// agenda layout fills three blobs with photos (two duotoned), which drew in the style's accent red.
+    /// </summary>
+    DocumentElement? ShapePicture(P.Shape shape, SlideTransform transform, SlidePlaceholders placeholders, OpenXmlPart? hostPart, uint ordinal)
     {
+        var useBackground = shape.UseBackgroundFill?.Value == true;
+        var background = useBackground ? slideBackground as FloatingImageElement : null;
+        var fill = useBackground ? null : shape.ShapeProperties?.GetFirstChild<A.BlipFill>();
+        if ((background == null && fill == null) ||
+            ResolveGeometry(placeholders.ResolveTransform(shape), transform) is not { } box)
+        {
+            return null;
+        }
+
+        var geometrySource = placeholders.ResolveGeometrySource(shape);
+        if (fill != null)
+        {
+            return PictureFilled(fill, geometrySource, hostPart, box, ordinal);
+        }
+
+        // The background shows through in place, so a turned shape would need it turned back: left out.
+        if (background == null ||
+            box.RotationDegrees != 0)
+        {
+            return null;
+        }
+
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, (box.Width, box.Height));
+        var crop = background.Crop ?? new();
+        var across = 1 - crop.Left - crop.Right;
+        var down = 1 - crop.Top - crop.Bottom;
+        return new FloatingImageElement
+        {
+            ImageData = background.ImageData,
+            ContentType = background.ContentType,
+            RasterFallbackData = background.RasterFallbackData,
+            RasterFallbackContentType = background.RasterFallbackContentType,
+            WidthPoints = box.Width,
+            HeightPoints = box.Height,
+            HorizontalPositionPoints = box.X,
+            VerticalPositionPoints = box.Y,
+            HorizontalAnchor = HorizontalAnchor.Page,
+            VerticalAnchor = VerticalAnchor.Paragraph,
+            WrapType = WrapType.None,
+            Crop = new()
+            {
+                Left = crop.Left + across * box.X / slideWidthPoints,
+                Right = crop.Right + across * (1 - (box.X + box.Width) / slideWidthPoints),
+                Top = crop.Top + down * box.Y / slideHeightPoints,
+                Bottom = crop.Bottom + down * (1 - (box.Y + box.Height) / slideHeightPoints)
+            },
+            ClipToEllipse = clipToEllipse,
+            ClipSubpaths = clipSubpaths,
+            ColorEffect = background.ColorEffect,
+            DuotoneColorHex = background.DuotoneColorHex,
+            DuotoneLightColorHex = background.DuotoneLightColorHex,
+            Opacity = background.Opacity,
+            RelativeHeight = ordinal
+        };
+    }
+
+    /// <summary>
+    /// A picture fill over a box, clipped to the geometry it fills: stretched over it (<c>a:stretch</c>)
+    /// or repeated at the picture's own size (<c>a:tile</c>).
+    /// </summary>
+    DocumentElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart? hostPart, ResolvedBox box, uint ordinal)
+    {
+        if (hostPart == null)
+        {
+            return null;
+        }
+
         var (data, contentType, rasterFallback, rasterFallbackContentType) = ShapeParser.ExtractPicture(fill, hostPart, partBytes);
         if (data is not {Length: > 0})
         {
             return null;
         }
 
+        if (BlipReader.ReadTile(fill, data) is { } tile)
+        {
+            return new FloatingShapeElement
+            {
+                ImageData = data,
+                ImageContentType = contentType,
+                ImageTile = tile,
+                ImageOpacity = BlipReader.ReadBlipOpacity(fill.Blip),
+                WidthPoints = box.Width,
+                HeightPoints = box.Height,
+                HorizontalPositionPoints = box.X,
+                VerticalPositionPoints = box.Y,
+                HorizontalAnchor = HorizontalAnchor.Page,
+                VerticalAnchor = VerticalAnchor.Paragraph,
+                Preset = ResolvePreset(geometrySource),
+                Subpaths = ResolveSubpaths(geometrySource, box.Width, box.Height),
+                RotationDegrees = box.RotationDegrees,
+                FlipHorizontal = box.FlipHorizontal,
+                FlipVertical = box.FlipVertical,
+                RelativeHeight = ordinal
+            };
+        }
+
         var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(fill.Blip, themeColors);
         var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, (box.Width, box.Height));
-        return new()
+        return new FloatingImageElement
         {
             ImageData = data,
             ContentType = contentType,
@@ -795,7 +899,7 @@ sealed class SlideShapeParser(
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
-            Crop = ReadCrop(fill),
+            Crop = BlipReader.ReadCrop(fill),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
             ColorEffect = colorEffect,
