@@ -89,15 +89,15 @@ static class SheetNames
     /// Text in quotes is text, and stays as it was.
     /// </summary>
     public static string Renamed(string formula, string old, string name) =>
-        Rewrite(formula, token =>
+        FormulaRewriter.Rewrite(formula, _ =>
         {
-            if (token.Kind is not (FormulaTokenKind.Reference or FormulaTokenKind.Name) ||
-                !string.Equals(token.Sheet, old, StringComparison.OrdinalIgnoreCase))
+            if (_.Kind is not (FormulaTokenKind.Reference or FormulaTokenKind.Name) ||
+                !string.Equals(_.Sheet, old, StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
 
-            return (token.Start, token.Text.LastIndexOf('!'), Spelled(name));
+            return (_.Start, _.Text.LastIndexOf('!'), Spelled(name));
         });
 
     /// <summary>
@@ -106,7 +106,7 @@ static class SheetNames
     /// writes <c>Data!A1*2</c> as <c>#REF!*2</c> once Data is gone.
     /// </summary>
     public static string Deleted(string formula, string sheet, ISet<string> tables) =>
-        Rewrite(formula, token =>
+        FormulaRewriter.Rewrite(formula, token =>
         {
             var gone = token.Kind switch
             {
@@ -121,46 +121,4 @@ static class SheetNames
 
             return (token.Start, token.Length, "#REF!");
         });
-
-    // A formula with some of its tokens' text replaced: from where, how many characters, by what.
-    static string Rewrite(string formula, Func<FormulaToken, (int Start, int Length, string Text)?> replace)
-    {
-        if (string.IsNullOrEmpty(formula))
-        {
-            return formula;
-        }
-
-        List<FormulaToken> tokens;
-        try
-        {
-            tokens = FormulaLexer.Tokenize(formula);
-        }
-        catch (FormulaSyntaxException)
-        {
-            return formula;
-        }
-
-        StringBuilder? builder = null;
-        var copied = 0;
-        foreach (var token in tokens)
-        {
-            if (replace(token) is not var (start, length, text))
-            {
-                continue;
-            }
-
-            builder ??= new(formula.Length + 8);
-            builder.Append(formula, copied, start - copied);
-            builder.Append(text);
-            copied = start + length;
-        }
-
-        if (builder == null)
-        {
-            return formula;
-        }
-
-        builder.Append(formula, copied, formula.Length - copied);
-        return builder.ToString();
-    }
 }

@@ -1,4 +1,5 @@
 using S = DocumentFormat.OpenXml.Spreadsheet;
+using X14 = DocumentFormat.OpenXml.Office2010.Excel;
 using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 using XM = DocumentFormat.OpenXml.Office.Excel;
 using TC = DocumentFormat.OpenXml.Office2019.Excel.ThreadedComments;
@@ -56,12 +57,20 @@ static partial class WorkbookEditor
             var shift = new SheetShift(SheetName(_, sheet), rows, at, Math.Min(count, max - at + 1), delete);
             Refuse(worksheet, shift);
             var tables = TableChanges(worksheet, shift);
+            if (KeepFirstDataRow(worksheet, shift) is { } rest)
+            {
+                shift = rest;
+                Refuse(worksheet, shift);
+                tables = TableChanges(worksheet, shift);
+            }
+
             WriteOutShared(_, worksheet, shift);
             var anchored = tables
                 .Where(_ => _.AtFirstDataRow)
                 .Select(_ => _.Table)
                 .ToHashSet();
             ShiftFormulas(_, worksheet, shift, anchored);
+            MoveRules(_, shift);
             if (rows)
             {
                 ShiftRows(worksheet, shift);
@@ -280,13 +289,15 @@ static partial class WorkbookEditor
     // Formulas
 
     /// <summary>
-    /// Every formula in the workbook that names the sheet's cells: in cells, conditional formats,
-    /// validations and links on every sheet, in Excel 2010's extensions to those, in tables' calculated
-    /// columns and totals, in defined names, in charts' series and in PivotTables' sources.
+    /// Every formula in the workbook that names the sheet's cells: in cells and links on every sheet, in
+    /// sparklines, in tables' calculated columns and totals, in defined names, in charts' series and in
+    /// PivotTables' sources. Those of conditional formats and validations, one formula for many cells, are
+    /// <see cref="MoveRules"/>'s.
     ///
     /// A calculated column's formula is the formula of its first data row (Excel 16 over COM, 2026-11-17),
     /// and moves as that cell's does — but for a table inserted into at its first data row, whose new first
-    /// row takes the formula as it was, and keeps it: <paramref name="anchored"/>.
+    /// row takes the formula as it was, and one that loses its first data row, where the next takes it as it
+    /// was (Excel 16 over COM, 2026-12-24): <paramref name="anchored"/>.
     /// </summary>
     static void ShiftFormulas(SpreadsheetDocument document, S.Worksheet edited, SheetShift shift, HashSet<S.Table> anchored)
     {
@@ -327,20 +338,6 @@ static partial class WorkbookEditor
                 }
             }
 
-            foreach (var format in worksheet.Elements<S.ConditionalFormatting>())
-            {
-                foreach (var formula in format.Descendants<S.Formula>())
-                {
-                    Rewrite(formula, shift, name);
-                }
-            }
-
-            foreach (var validation in worksheet.Descendants<S.DataValidation>())
-            {
-                Rewrite(validation.Formula1, shift, name);
-                Rewrite(validation.Formula2, shift, name);
-            }
-
             foreach (var link in worksheet.Descendants<S.Hyperlink>())
             {
                 if (link.Location?.Value is {Length: > 0} location &&
@@ -351,8 +348,7 @@ static partial class WorkbookEditor
                 }
             }
 
-            // Excel 2010's conditional formats, validations and sparklines keep their formulas as xm:f.
-            foreach (var formula in worksheet.Descendants<XM.Formula>())
+            foreach (var formula in worksheet.Descendants<X14.SparklineGroups>().SelectMany(_ => _.Descendants<XM.Formula>()))
             {
                 Rewrite(formula, shift, name);
             }
@@ -405,14 +401,14 @@ static partial class WorkbookEditor
         }
     }
 
-    static void Rewrite(OpenXmlLeafTextElement? element, SheetShift shift, string? sheet, string? table = null)
+    static void Rewrite(OpenXmlLeafTextElement? element, CellMovement movement, string? sheet, string? table = null)
     {
         if (element?.Text is not {Length: > 0} text)
         {
             return;
         }
 
-        var moved = shift.Formula(text, sheet, table);
+        var moved = movement.Formula(text, sheet, table);
         if (moved != text)
         {
             element.Text = moved;
@@ -630,10 +626,10 @@ static partial class WorkbookEditor
     // The sheet's own ranges
 
     /// <summary>
-    /// What else on the sheet names its cells by range: merges, conditional formats, validations, links,
-    /// the used range, the views' selection and scroll, the filter, page breaks, ignored errors, protected
-    /// ranges, Excel 2010's extensions and — for columns — the columns' widths and styles. A merge left one
-    /// cell is no merge; anything else whose cells all went goes too.
+    /// What else on the sheet names its cells by range: merges, links, the used range, the views' selection
+    /// and scroll, the filter, page breaks, ignored errors, protected ranges, sparklines and — for columns
+    /// — the columns' widths and styles. A merge left one cell is no merge; anything else whose cells all
+    /// went goes too. (Conditional formats and validations are <see cref="MoveRules"/>'s.)
     /// </summary>
     static void ShiftRanges(S.Worksheet worksheet, SheetShift shift)
     {
@@ -657,52 +653,6 @@ static partial class WorkbookEditor
             if (count == 0)
             {
                 merges.Remove();
-            }
-        }
-
-        foreach (var format in worksheet.Elements<S.ConditionalFormatting>().ToList())
-        {
-            var sqref = format.SequenceOfReferences?.InnerText;
-            if (shift.Ranges(sqref) is not { } moved)
-            {
-                format.Remove();
-                continue;
-            }
-
-            if (moved != sqref)
-            {
-                format.SequenceOfReferences = new()
-                {
-                    InnerText = moved
-                };
-            }
-        }
-
-        if (worksheet.GetFirstChild<S.DataValidations>() is { } validations)
-        {
-            foreach (var validation in validations.Elements<S.DataValidation>().ToList())
-            {
-                var sqref = validation.SequenceOfReferences?.InnerText;
-                if (shift.Ranges(sqref) is not { } moved)
-                {
-                    validation.Remove();
-                    continue;
-                }
-
-                if (moved != sqref)
-                {
-                    validation.SequenceOfReferences = new()
-                    {
-                        InnerText = moved
-                    };
-                }
-            }
-
-            var count = validations.Elements<S.DataValidation>().Count();
-            validations.Count = (uint) count;
-            if (count == 0)
-            {
-                validations.Remove();
             }
         }
 
@@ -809,8 +759,8 @@ static partial class WorkbookEditor
             }
         }
 
-        // Excel 2010's conditional formats, validations and sparklines say where they stand as xm:sqref.
-        foreach (var sqref in worksheet.Descendants<XM.ReferenceSequence>().ToList())
+        // A sparkline says where it stands as xm:sqref.
+        foreach (var sqref in worksheet.Descendants<X14.SparklineGroups>().SelectMany(_ => _.Descendants<XM.ReferenceSequence>()).ToList())
         {
             if (shift.Ranges(sqref.Text) is { } moved)
             {
@@ -1039,8 +989,8 @@ static partial class WorkbookEditor
         public bool Grown { get; set; }
 
         /// <summary>
-        /// Rows inserted at its first data row, which then hold its calculated columns' formulas as they
-        /// were, so those are left as they were.
+        /// Rows inserted at its first data row, or deleted from it on, so that another row is then its
+        /// first and holds its calculated columns' formulas as they were: those are left as they were.
         /// </summary>
         public bool AtFirstDataRow { get; set; }
 
@@ -1198,6 +1148,8 @@ static partial class WorkbookEditor
         var gone = Math.Max(0, Math.Min(dataLast, shift.Last) - Math.Max(dataFirst, shift.At) + 1);
         if (gone < dataLast - dataFirst + 1)
         {
+            change.AtFirstDataRow = shift.At <= dataFirst &&
+                                    dataFirst <= shift.Last;
             return;
         }
 
@@ -1211,6 +1163,57 @@ static partial class WorkbookEditor
         {
             LastRow = range.FirstRow + headers
         };
+    }
+
+    /// <summary>
+    /// A table keeps a row of data. Every one deleted leaves it its first, emptied, and deletes the rows
+    /// after that (Excel 16 over COM, 2026-12-24): what else stands in that row stays, and what is below the
+    /// table does not come up into it. Gives the change that is left to make, or null when no table is
+    /// emptied.
+    /// </summary>
+    static SheetShift? KeepFirstDataRow(S.Worksheet worksheet, SheetShift shift)
+    {
+        if (!shift.Rows ||
+            !shift.Delete)
+        {
+            return null;
+        }
+
+        foreach (var tablePart in worksheet.WorksheetPart?.TableDefinitionParts ?? [])
+        {
+            if (tablePart.Table is not { } table ||
+                CellReference.ParseRange(table.Reference?.Value) is not { } range)
+            {
+                continue;
+            }
+
+            var headers = (int) (table.HeaderRowCount?.Value ?? 1);
+            var totals = (int) (table.TotalsRowCount?.Value ?? 0);
+            if (headers == 0 ||
+                shift.At != range.FirstRow + headers ||
+                shift.Last < range.LastRow - totals)
+            {
+                continue;
+            }
+
+            var first = range with
+            {
+                FirstRow = shift.At,
+                LastRow = shift.At
+            };
+            foreach (var cell in CellsIn(worksheet, first).ToList())
+            {
+                ExpandShared(worksheet, cell);
+                cell.CellFormula = null;
+                cell.CellValue = null;
+                cell.InlineString = null;
+                cell.DataType = null;
+            }
+
+            return new(shift.Sheet, true, shift.At + 1, shift.Count - 1, true);
+        }
+
+        return null;
     }
 
     static void ApplyTables(SpreadsheetDocument document, S.Worksheet worksheet, SheetShift shift, List<TableChange> changes)

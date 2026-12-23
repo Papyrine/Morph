@@ -16,7 +16,7 @@
 /// alike. Only a shared formula's text depends on where its cell is, and the editor writes those out per
 /// cell before anything moves.
 /// </summary>
-sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
+sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete) : CellMovement
 {
     /// <summary>The sheet's name, which a reference from another sheet names it by.</summary>
     public string Sheet { get; } = sheet;
@@ -257,7 +257,8 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
                 };
             }
 
-            if (OverBody(reference))
+            if (reference.Shape == ReferenceShape.Area &&
+                OverBody(new(reference.FirstRow, reference.FirstColumn, reference.LastRow, reference.LastColumn)))
             {
                 return reference with
                 {
@@ -306,20 +307,19 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
         };
     }
 
-    bool OverBody(FormulaReference reference)
+    bool OverBody(SheetRange range)
     {
-        if (Delete ||
-            reference.Shape != ReferenceShape.Area)
+        if (Delete)
         {
             return false;
         }
 
         foreach (var body in Bodies)
         {
-            if (body.FirstRow == reference.FirstRow &&
-                body.LastRow == reference.LastRow &&
-                reference.FirstColumn >= body.FirstColumn &&
-                reference.LastColumn <= body.LastColumn)
+            if (body.FirstRow == range.FirstRow &&
+                body.LastRow == range.LastRow &&
+                range.FirstColumn >= body.FirstColumn &&
+                range.LastColumn <= body.LastColumn)
             {
                 return true;
             }
@@ -349,77 +349,166 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
     /// or a column that was deleted made <c>#REF!</c>. Only those are rewritten; the rest of the text stays
     /// as it was written. A formula that cannot be read is left as it is.
     /// </summary>
-    /// <param name="formula">The formula, without its <c>=</c>.</param>
-    /// <param name="ownSheet">The sheet the formula is on, which its references without a sheet's name
-    /// name; null for a defined name's, which name their sheets.</param>
-    /// <param name="ownTable">The table a structured reference without a table's name, <c>[@Price]</c>,
-    /// stands in.</param>
-    public string Formula(string formula, string? ownSheet, string? ownTable = null)
-    {
-        if (string.IsNullOrEmpty(formula))
+    public override string Formula(string formula, string? ownSheet, string? ownTable = null) =>
+        FormulaRewriter.Rewrite(formula, _ =>
         {
-            return formula;
-        }
-
-        List<FormulaToken> tokens;
-        try
-        {
-            tokens = FormulaLexer.Tokenize(formula);
-        }
-        catch (FormulaSyntaxException)
-        {
-            return formula;
-        }
-
-        StringBuilder? builder = null;
-        var copied = 0;
-        foreach (var token in tokens)
-        {
-            string replacement;
-            int start;
-            if (token is {Kind: FormulaTokenKind.Reference, Reference: { } reference})
+            if (_ is {Kind: FormulaTokenKind.Reference, Reference: { } reference})
             {
-                var named = token.Sheet ?? ownSheet;
-                if (named == null ||
-                    !string.Equals(named, Sheet, StringComparison.OrdinalIgnoreCase))
+                if ((_.Sheet ?? ownSheet) is not { } named ||
+                    !Concerns(named))
                 {
-                    continue;
+                    return null;
                 }
 
                 var moved = Adjust(reference);
                 if (moved == reference)
                 {
-                    continue;
+                    return null;
                 }
 
-                replacement = moved.Write();
-                start = token.ReferenceStart;
-            }
-            else if (token.Kind == FormulaTokenKind.Structured &&
-                     Lost.Count > 0 &&
-                     Gone(token, ownTable))
-            {
-                replacement = "#REF!";
-                start = token.Start;
-            }
-            else
-            {
-                continue;
+                return (_.ReferenceStart, _.Start + _.Length - _.ReferenceStart, moved.Write());
             }
 
-            builder ??= new(formula.Length + 8);
-            builder.Append(formula, copied, start - copied);
-            builder.Append(replacement);
-            copied = token.Start + token.Length;
-        }
+            if (_.Kind == FormulaTokenKind.Structured &&
+                Lost.Count > 0 &&
+                Gone(_, ownTable))
+            {
+                return (_.Start, _.Length, "#REF!");
+            }
 
-        if (builder == null)
+            return null;
+        });
+
+    public override bool Concerns(string sheet) =>
+        string.Equals(sheet, Sheet, StringComparison.OrdinalIgnoreCase);
+
+    // How many of the rows deleted an end of a range is followed through one by one.
+    const int followed = 32;
+
+    public override IEnumerable<int> Edges(bool rows)
+    {
+        if (rows != Rows)
         {
-            return formula;
+            yield break;
         }
 
-        builder.Append(formula, copied, formula.Length - copied);
-        return builder.ToString();
+        yield return At;
+        if (!Delete)
+        {
+            // What is pushed off the sheet's end.
+            yield return Max - Count + 1;
+            yield break;
+        }
+
+        // An end of a range among the rows deleted falls back to their edge whichever of them it was in, so
+        // each of them leaves it as far from its cell as no other does. Past so many, those further on
+        // are taken as the last of them is, as Excel takes them all: a rule is not made into thousands.
+        for (var index = At + 1; index <= Math.Min(Last, At + followed); index++)
+        {
+            yield return index;
+        }
+
+        yield return Last + 1;
+    }
+
+    /// <summary>
+    /// Where an area goes. New rows take what the row above them has, even just past an area's end, as
+    /// they take its look, and new columns what the one on their left has (Excel 16 over COM, 2026-12-24);
+    /// rows inserted at a table's first data row take what that row had, where the area is over the table's
+    /// data. An area reaching the sheet's last row still does.
+    /// </summary>
+    public override IEnumerable<AreaPiece> Pieces(string sheet, SheetRange area)
+    {
+        if (!Concerns(sheet))
+        {
+            yield return new(area, area.FirstRow, area.FirstColumn, area);
+            yield break;
+        }
+
+        var (first, last) = (area.FirstColumn, area.LastColumn);
+        if (Rows)
+        {
+            (first, last) = (area.FirstRow, area.LastRow);
+        }
+
+        var before = Math.Min(last, At - 1);
+        if (first < At)
+        {
+            yield return Piece(first, before, first, first, before);
+        }
+
+        if (!Delete)
+        {
+            if (first < At &&
+                before == At - 1)
+            {
+                yield return Piece(before, before, before, At, Last);
+            }
+            else if (OverBody(area))
+            {
+                yield return Piece(At, At, At + Count, At, Last);
+            }
+
+            var from = Math.Max(first, At);
+            var to = Math.Min(last, Max - Count);
+            if (from <= to)
+            {
+                yield return Piece(from, to, from + Count, from + Count, to + Count);
+            }
+
+            yield break;
+        }
+
+        var end = before;
+        var now = before;
+        if (last > Last)
+        {
+            var from = Math.Max(first, Last + 1);
+            end = last;
+            now = last - Count;
+            yield return Piece(from, last, from - Count, from - Count, now);
+        }
+
+        if (last == Max &&
+            now < Max &&
+            end >= first)
+        {
+            yield return Piece(end, end, now, now + 1, Max);
+        }
+
+        AreaPiece Piece(int fromFirst, int fromLast, int place, int toFirst, int toLast)
+        {
+            if (Rows)
+            {
+                return new(
+                    area with
+                    {
+                        FirstRow = fromFirst,
+                        LastRow = fromLast
+                    },
+                    place,
+                    area.FirstColumn,
+                    area with
+                    {
+                        FirstRow = toFirst,
+                        LastRow = toLast
+                    });
+            }
+
+            return new(
+                area with
+                {
+                    FirstColumn = fromFirst,
+                    LastColumn = fromLast
+                },
+                area.FirstRow,
+                place,
+                area with
+                {
+                    FirstColumn = toFirst,
+                    LastColumn = toLast
+                });
+        }
     }
 
     // Whether a structured reference names a table deleted, or one of the columns deleted from it.

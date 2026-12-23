@@ -634,7 +634,11 @@ a grid rather than on pages. Three layers, as for Word documents:
   **probed over COM** and is written where it is applied — a new row looks like the row above, a range
   over a table's data rows grows with rows inserted at its first data row, a calculated column's formula is
   its first data row's, a new table column is named after the one on its left, and a table is not resized
-  while another table shares the rows changed. `SheetShiftTests` replays the probes and inserts then
+  while another table shares the rows changed. Conditional formats and validations are moved **cell by
+  cell** (`RuleMovement`), because a rule holds one formula, written for the first cell of all its
+  ranges and read in every other as if copied there: each cell's own formula is moved, and the cells
+  whose formulas no longer copy from one another are divided into rules of their own, as Excel divides
+  them (`RuleMovementTests`). `SheetShiftTests` replays the probes and inserts then
   deletes again in every corpus workbook, expecting every formula and value back. To check a change against
   Excel itself, have Excel make the same insert or delete over COM and compare the two files cell by cell:
   over the corpus that matched on every operation but the display of a name read back as `#REF!`.
