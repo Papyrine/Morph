@@ -36,9 +36,10 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
             .ToArray() ?? [];
 
         var parsedRows = new List<TableRow>(rows.Length);
+        var merges = new Dictionary<int, A.TableCell>();
         for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
         {
-            parsedRows.Add(ParseRow(rows[rowIndex], style, properties, rowIndex, rows.Length, columnWidths));
+            parsedRows.Add(ParseRow(rows[rowIndex], style, properties, rowIndex, rows.Length, columnWidths, merges));
         }
 
         return new()
@@ -54,23 +55,42 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         };
     }
 
+    /// <summary>
+    /// A row writes an <c>a:tc</c> for every grid column, so a cell's place among them is its column, and
+    /// the cells a <c>gridSpan</c> reaches over are left out: they hold nothing, and the model's cells
+    /// stand one after another. PowerPoint drops them by their place, whether or not they say
+    /// <c>hMerge</c> (probed 2026-12-24). <paramref name="merges"/> holds the first cell of the vertical
+    /// merge open in each column.
+    /// </summary>
     TableRow ParseRow(
         A.TableRow row,
         TableStyleResolver style,
         A.TableProperties? properties,
         int rowIndex,
         int rowCount,
-        double[] columnWidths)
+        double[] columnWidths,
+        Dictionary<int, A.TableCell> merges)
     {
         var cells = row.Elements<A.TableCell>().ToArray();
         var parsed = new List<TableCell>(cells.Length);
+        var columnCount = Math.Max(columnWidths.Length, cells.Length);
 
-        for (var columnIndex = 0; columnIndex < cells.Length; columnIndex++)
+        var span = 1;
+        for (var columnIndex = 0; columnIndex < cells.Length; columnIndex += span)
         {
+            var cell = cells[columnIndex];
+            span = Math.Clamp(cell.GridSpan?.Value ?? 1, 1, columnCount - columnIndex);
+            if (cell.VerticalMerge?.Value != true)
+            {
+                merges[columnIndex] = cell;
+            }
+
             parsed.Add(ParseCell(
-                cells[columnIndex],
-                style.Resolve(properties, rowIndex, rowCount, columnIndex, cells.Length),
-                columnIndex < columnWidths.Length ? columnWidths[columnIndex] : null));
+                cell,
+                merges.GetValueOrDefault(columnIndex),
+                style.Resolve(properties, rowIndex, rowCount, columnIndex, columnCount, span),
+                columnIndex < columnWidths.Length ? columnWidths.Skip(columnIndex).Take(span).Sum() : null,
+                span));
         }
 
         return new()
@@ -83,7 +103,7 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         };
     }
 
-    TableCell ParseCell(A.TableCell cell, TableStyleCell styled, double? widthPoints)
+    TableCell ParseCell(A.TableCell cell, A.TableCell? mergeStart, TableStyleCell styled, double? widthPoints, int span)
     {
         var properties = cell.TableCellProperties;
 
@@ -111,8 +131,10 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
                     (properties?.RightMargin?.Value ?? defaultSideMarginEmu) / OoxmlUnits.EmusPerPoint,
                     (properties?.BottomMargin?.Value ?? defaultEndMarginEmu) / OoxmlUnits.EmusPerPoint,
                     (properties?.LeftMargin?.Value ?? defaultSideMarginEmu) / OoxmlUnits.EmusPerPoint),
-                Borders = ResolveBorders(properties, styled),
-                GridSpan = cell.GridSpan?.Value ?? 1,
+                Borders = cell.VerticalMerge?.Value == true
+                    ? MergedBorders(mergeStart?.TableCellProperties, styled)
+                    : ResolveBorders(properties, styled),
+                GridSpan = span,
                 VerticalMerge = cell.VerticalMerge?.Value == true
                     ? VerticalMergeType.Continue
                     : cell.RowSpan?.Value > 1
@@ -130,6 +152,17 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
             Right = Edge(properties?.GetFirstChild<A.RightBorderLineProperties>()) ?? styled.Right ?? BorderEdge.None,
             Top = Edge(properties?.GetFirstChild<A.TopBorderLineProperties>()) ?? styled.Top ?? BorderEdge.None,
             Bottom = Edge(properties?.GetFirstChild<A.BottomBorderLineProperties>()) ?? styled.Bottom ?? BorderEdge.None
+        };
+
+    // The rest of a vertical merge: its foot is the one its first cell declares, whatever the cells it
+    // covers say of theirs (probed 2026-12-24).
+    CellBorders MergedBorders(A.TableCellProperties? start, TableStyleCell styled) =>
+        new()
+        {
+            Left = styled.Left ?? BorderEdge.None,
+            Right = styled.Right ?? BorderEdge.None,
+            Top = BorderEdge.None,
+            Bottom = Edge(start?.GetFirstChild<A.BottomBorderLineProperties>()) ?? styled.Bottom ?? BorderEdge.None
         };
 
     BorderEdge? Edge(OpenXmlElement? line)

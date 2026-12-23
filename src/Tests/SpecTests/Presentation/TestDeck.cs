@@ -85,6 +85,22 @@ static class TestDeck
          <p:txBody>{textBody}<a:p>{(text.Length == 0 ? "" : $"<a:r><a:rPr/><a:t>{text}</a:t></a:r>")}</a:p></p:txBody></p:sp>
          """;
 
+    /// <summary>
+    /// A table whose <c>a:tblPr</c> says <paramref name="attributes"/> and names the table style
+    /// <paramref name="styleId"/>, its columns in points and each row the markup of its cells.
+    /// </summary>
+    public static string Table(string attributes, string styleId, int[] columns, params string[] rows)
+    {
+        var style = styleId.Length == 0 ? "" : $"<a:tableStyleId>{styleId}</a:tableStyleId>";
+        var grid = string.Concat(columns.Select(_ => $"""<a:gridCol w="{_ * 12700}"/>"""));
+        var body = string.Concat(rows.Select(_ => $"""<a:tr h="254000">{_}</a:tr>"""));
+        return $"""
+                <p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>
+                <p:xfrm><a:off x="0" y="0"/><a:ext cx="{columns.Sum() * 12700}" cy="{rows.Length * 254000}"/></p:xfrm>
+                <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr {attributes}>{style}</a:tblPr><a:tblGrid>{grid}</a:tblGrid>{body}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>
+                """;
+    }
+
     static string Theme(TestSlide slide)
     {
         var line = $"""<a:ln w="12700">{placeholderFill}</a:ln>""";

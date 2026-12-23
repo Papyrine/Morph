@@ -127,8 +127,11 @@ sealed class TableStyleResolver
         }
     }
 
-    /// <summary>The cell's resolved fill, borders and text treatment from the style alone.</summary>
-    public TableStyleCell Resolve(A.TableProperties? properties, int rowIndex, int rowCount, int columnIndex, int columnCount)
+    /// <summary>
+    /// The cell's resolved fill, borders and text treatment from the style alone. A cell spanning
+    /// columns takes its first column's, and the right edge of its last.
+    /// </summary>
+    public TableStyleCell Resolve(A.TableProperties? properties, int rowIndex, int rowCount, int columnIndex, int columnCount, int columnSpan = 1)
     {
         var result = new TableStyleCell();
 
@@ -158,7 +161,7 @@ sealed class TableStyleResolver
                 result = result with
                 {
                     Left = Edge(borders, columnIndex == region.FirstColumn ? "left" : "insideV") ?? result.Left,
-                    Right = Edge(borders, columnIndex == region.LastColumn ? "right" : "insideV") ?? result.Right,
+                    Right = Edge(borders, columnIndex + columnSpan - 1 >= region.LastColumn ? "right" : "insideV") ?? result.Right,
                     Top = Edge(borders, rowIndex == region.FirstRow ? "top" : "insideH") ?? result.Top,
                     Bottom = Edge(borders, rowIndex == region.LastRow ? "bottom" : "insideH") ?? result.Bottom
                 };
