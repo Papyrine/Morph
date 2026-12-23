@@ -124,10 +124,10 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // properties the character style explicitly defines.
     Dictionary<string, Style>? stylesById;
 
-    // Hyperlink relationship id → resolved URL. mainPart.HyperlinkRelationships is an OfType<>
+    // Hyperlink relationship id → resolved URL, a part at a time. HyperlinkRelationships is an OfType<>
     // filter over the part's full relationship list, re-enumerated per w:hyperlink — quadratic
     // on link-heavy documents (TOCs, bibliographies).
-    Dictionary<string, string>? hyperlinkUrlsByRelId;
+    readonly Dictionary<OpenXmlPart, Dictionary<string, string>> hyperlinkUrls = [];
 
     // One decompressed buffer per image part, shared by every drawing that references it, so
     // repeated logos/icons hold one array and the render-side byte[]-identity caches dedupe them.
@@ -529,7 +529,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         // on the last paragraph of the section. The next section's properties are stored in the next sectPr.
         var sectionPropsList = outline.Sections;
         stylesById = null;
-        hyperlinkUrlsByRelId = null;
+        hyperlinkUrls.Clear();
         imagePartBytes.Clear();
         nextSectionSettings = new();
         nextSectionProps = new();

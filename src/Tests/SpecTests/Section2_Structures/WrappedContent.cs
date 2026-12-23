@@ -101,7 +101,7 @@ static class WrappedContent
 
     /// <summary>
     /// A document of <paramref name="body"/>, whose links go to example.com, with a header, a footnote and a
-    /// comment that hold what is given.
+    /// comment that hold what is given. The links of a header and a note go to addresses of their own.
     /// </summary>
     public static byte[] Document(string body, string? header = null, string? footnote = null, string? comment = null)
     {
@@ -120,6 +120,7 @@ static class WrappedContent
             if (header != null)
             {
                 var part = main.AddNewPart<HeaderPart>("header");
+                part.AddHyperlinkRelationship(new("https://example.com/header"), true, "link");
                 Write(part, "hdr", header);
                 section = "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"header\"/></w:sectPr>";
             }
@@ -127,6 +128,7 @@ static class WrappedContent
             if (footnote != null)
             {
                 var part = main.AddNewPart<FootnotesPart>();
+                part.AddHyperlinkRelationship(new("https://example.com/note"), true, "link");
                 Write(part, "footnotes", $"<w:footnote w:id=\"1\">{footnote}</w:footnote>");
             }
 

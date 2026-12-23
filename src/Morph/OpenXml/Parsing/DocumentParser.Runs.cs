@@ -471,18 +471,7 @@ sealed partial class DocumentParser
         string? target = null;
         if (hyperlink.Id?.Value is { } relationshipId)
         {
-            if (hyperlinkUrlsByRelId == null)
-            {
-                hyperlinkUrlsByRelId = new(StringComparer.Ordinal);
-                foreach (var relationship in mainPart.HyperlinkRelationships)
-                {
-                    hyperlinkUrlsByRelId.TryAdd(
-                        relationship.Id,
-                        relationship.Uri.IsAbsoluteUri ? relationship.Uri.AbsoluteUri : relationship.Uri.OriginalString);
-                }
-            }
-
-            hyperlinkUrlsByRelId.TryGetValue(relationshipId, out target);
+            HyperlinkUrls(ResolveHostPart(hyperlink, mainPart)).TryGetValue(relationshipId, out target);
         }
 
         if (hyperlink.Anchor?.Value is {Length: > 0} anchor)
@@ -496,6 +485,26 @@ sealed partial class DocumentParser
         }
 
         return target;
+    }
+
+    // The addresses a part's links go to, by relationship id. The ids are the part's own: a header's rId1
+    // is not the document's.
+    Dictionary<string, string> HyperlinkUrls(OpenXmlPart part)
+    {
+        if (!hyperlinkUrls.TryGetValue(part, out var urls))
+        {
+            urls = new(StringComparer.Ordinal);
+            foreach (var relationship in part.HyperlinkRelationships)
+            {
+                urls.TryAdd(
+                    relationship.Id,
+                    relationship.Uri.IsAbsoluteUri ? relationship.Uri.AbsoluteUri : relationship.Uri.OriginalString);
+            }
+
+            hyperlinkUrls[part] = urls;
+        }
+
+        return urls;
     }
 
     // Word's revision colour for a single author, sampled from its own render of

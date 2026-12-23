@@ -106,4 +106,21 @@ public class FieldRunsTests
         static string Bold(ParsedDocument document) =>
             string.Join('|', document.Elements.OfType<ParagraphElement>().Select(_ => _.Runs.Single().Properties.Bold));
     }
+
+    // The ids of a part's relationships are its own: a header's link is not the document's.
+    [Test]
+    public async Task ALink_GoesWhereItsOwnPartSays()
+    {
+        var docx = Document(
+            P(Link(R("body")) + "<w:r><w:footnoteReference w:id=\"1\"/></w:r>"),
+            header: P(Link(Field("PAGE", R("7")))) + Table($"<w:tr>{Cell(P(Link(R("cell"))))}</w:tr>") + P(""),
+            footnote: P("<w:r><w:footnoteRef/></w:r>" + Link(R("note"))));
+        await ReadsAlike(docx, _ => Describe(_.Elements), $"[body{url}|1]");
+        await ReadsAlike(docx, _ => Describe(_.Header!.Elements.Take(1)), "[{Page}@https://example.com/header]");
+        await ReadsAlike(
+            docx,
+            _ => _.Header!.Elements.OfType<TableElement>().Single().Rows[0].Cells[0].Content.OfType<ParagraphElement>().Single().Runs[0].HyperlinkUrl!,
+            "https://example.com/header");
+        await ReadsAlike(docx, _ => Describe(_.Footnotes.Single().Elements), "[1|note@https://example.com/note]");
+    }
 }
