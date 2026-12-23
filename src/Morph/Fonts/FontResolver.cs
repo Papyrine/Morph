@@ -68,7 +68,7 @@ sealed class FontResolver<TFont> : IDisposable
 
         yield return (("Aptos", 700, true), loadFromBytes(EmbeddedFonts.Aptos700Italic));
 
-        yield return (("Morph Bullets", 400, false), loadFromBytes(EmbeddedFonts.Bullets));
+        yield return ((SymbolFonts.Fallback, 400, false), loadFromBytes(EmbeddedFonts.Bullets));
     }
 
     static readonly FontFileCache allFontsCache =
@@ -141,6 +141,13 @@ sealed class FontResolver<TFont> : IDisposable
         var candidates = FontHelpers.GetCandidateNames(fontFamily);
         var targetWeight = FontHelpers.ResolveTargetWeight(fontFamily, bold);
         var key = (candidates.Original, targetWeight, italic);
+
+        // The embedded symbol face comes in one weight, upright, and answers for bold and italic as any
+        // family of one file does. It is in no directory for the search below to find its nearest face in.
+        if (candidates.Original == SymbolFonts.Fallback)
+        {
+            key = (SymbolFonts.Fallback, 400, false);
+        }
 
         if (cache.TryGetValue(key, out var font))
         {

@@ -107,6 +107,19 @@ public class SymbolCharTests
         await AssertMeasuredLikeText(runs);
     }
 
+    // The fallback has one face, which serves a bold and an italic run too: it is measured there, and not
+    // in the default font, and a painter that is told its name finds it.
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
+    public async Task The_fallback_face_answers_for_bold_and_italic(bool bold, bool italic)
+    {
+        using var resolver = LayoutFonts.CreateResolver(fallbackDirectory, null);
+
+        await Assert.That(resolver.Resolve(SymbolFonts.Fallback, bold, italic)).IsSameReferenceAs(resolver.Resolve(SymbolFonts.Fallback, false, false));
+    }
+
     // Each box takes its own width on the line, and the text after it starts past it.
     static async Task AssertMeasuredLikeText(List<PlacedRun> runs)
     {
@@ -163,6 +176,21 @@ public class SymbolCharTests
             await Assert.That(width).IsGreaterThan(10);
             await Assert.That(height).IsGreaterThan(10);
         }
+    }
+
+    [Test]
+    [Arguments("skia", "<w:b/>")]
+    [Arguments("skia", "<w:i/>")]
+    [Arguments("imagesharp", "<w:b/>")]
+    [Arguments("imagesharp", "<w:i/>")]
+    [Arguments("pdf", "<w:b/>")]
+    [Arguments("pdf", "<w:i/>")]
+    public async Task Each_backend_draws_a_bold_and_an_italic_box_in_the_fallback(string backend, string style)
+    {
+        var (width, height) = InkSize(Render(backend, Document(checkedBox.Replace("<w:sz ", style + "<w:sz ")), fallbackDirectory));
+
+        await Assert.That(width).IsGreaterThan(10);
+        await Assert.That(height).IsGreaterThan(10);
     }
 
     [Test]
