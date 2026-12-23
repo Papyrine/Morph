@@ -52,7 +52,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.DivideByZero);
         }
 
-        return Number(numbers.Sum() / numbers.Count);
+        return Number(Total(numbers) / numbers.Count);
     }
 
     static FormulaValue Extreme(FunctionArguments args, bool largest)
@@ -694,7 +694,7 @@ static partial class FormulaFunctions
                     return Error(FormulaError.DivideByZero);
                 }
 
-                return Number(numbers.Average());
+                return Number(Total(numbers) / numbers.Count);
             case 4:
                 return Number(numbers.Count == 0 ? 0 : numbers.Max());
             case 5:
@@ -706,7 +706,7 @@ static partial class FormulaFunctions
             case 8:
                 return PopulationDeviation(numbers);
             case 9:
-                return Number(numbers.Sum());
+                return Number(Total(numbers));
             case 10:
                 return SampleVariance(numbers);
             default:

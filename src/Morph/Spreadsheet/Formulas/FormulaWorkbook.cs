@@ -376,7 +376,7 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
             FormulaValue result;
             try
             {
-                result = evaluator.Evaluate(cell.Node);
+                result = evaluator.EvaluateCell(cell.Node);
                 if (cell.ArrayRange is { } block)
                 {
                     result = evaluator.Arrayed(result);

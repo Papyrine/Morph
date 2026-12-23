@@ -22,7 +22,14 @@ sealed record UnaryNode(string Operator, FormulaNode Operand) : FormulaNode;
 
 sealed record PercentNode(FormulaNode Operand) : FormulaNode;
 
-sealed record BinaryNode(string Operator, FormulaNode Left, FormulaNode Right) : FormulaNode;
+sealed record BinaryNode(string Operator, FormulaNode Left, FormulaNode Right) : FormulaNode
+{
+    /// <summary>
+    /// Whether it was written in brackets of its own, which changes what a sum that cancels comes to
+    /// (<see cref="FormulaEvaluator.EvaluateCell"/>): <c>=(0.1+0.2-0.3)</c> is 5.55E-17.
+    /// </summary>
+    public bool Bracketed { get; init; }
+}
 
 /// <summary>A function, by its name in capitals with Excel's <c>_xlfn.</c> prefix taken off.</summary>
 sealed record CallNode(string Name, IReadOnlyList<FormulaNode> Arguments) : FormulaNode;

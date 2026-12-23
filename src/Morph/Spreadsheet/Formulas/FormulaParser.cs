@@ -144,6 +144,14 @@ sealed class FormulaParser
             case FormulaTokenKind.Open:
                 var inner = Expression(0);
                 Expect(FormulaTokenKind.Close, "A closing bracket is missing.");
+                if (inner is BinaryNode binary)
+                {
+                    return binary with
+                    {
+                        Bracketed = true
+                    };
+                }
+
                 return inner;
             case FormulaTokenKind.OpenBrace:
                 return Array();

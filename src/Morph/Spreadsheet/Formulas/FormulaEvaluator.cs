@@ -62,6 +62,64 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         }
     }
 
+    /// <summary>
+    /// A cell's whole formula worked out. One that ends on a <c>+</c> or a <c>-</c> is 0 where the two sides
+    /// all but cancel (<see cref="Cancelled"/>), so <c>=0.1+0.2-0.3</c> is 0; what is in brackets or in a
+    /// function is not, and nor is what is compared.
+    /// </summary>
+    public FormulaValue EvaluateCell(FormulaNode node)
+    {
+        if (node is not BinaryNode
+            {
+                Operator: "+" or "-",
+                Bracketed: false
+            } binary)
+        {
+            return Evaluate(node);
+        }
+
+        var left = Operand(Evaluate(binary.Left));
+        var right = Operand(Evaluate(binary.Right));
+        if (left.IsArray ||
+            right.IsArray)
+        {
+            return Pairwise(left, right, (l, r) => Arithmetic(l, r, binary.Operator));
+        }
+
+        var result = Arithmetic(left, right, binary.Operator);
+        if (!result.IsNumber)
+        {
+            return result;
+        }
+
+        return FormulaValue.FromNumber(
+            Cancelled(
+                FormulaCoercion.ToNumber(left, Book.DateSystem).Number,
+                FormulaCoercion.ToNumber(right, Book.DateSystem).Number,
+                result.Number));
+    }
+
+    /// <summary>
+    /// What is left of two numbers added: nothing where it is under 2^-49 of the larger one's power of
+    /// two, which Excel takes for the error of the sum and not a difference. (1+7*2^-52)-1 is 0 and
+    /// (1+8*2^-52)-1 is 1.78E-15.
+    /// </summary>
+    public static double Cancelled(double left, double right, double sum)
+    {
+        if (sum == 0)
+        {
+            return 0;
+        }
+
+        var larger = Math.Max(Math.Abs(left), Math.Abs(right));
+        if (Math.Abs(sum) < Math.ScaleB(1, Math.ILogB(larger) - 49))
+        {
+            return 0;
+        }
+
+        return sum;
+    }
+
     /// <summary>What a formula's result puts in its cell: one value, a blank one being 0.</summary>
     public FormulaValue Final(FormulaValue value)
     {

@@ -2,7 +2,7 @@ static partial class FormulaFunctions
 {
     static void RegisterMath(Action<FormulaFunction> add)
     {
-        add(new("SUM", 1, 255, _ => Fold(_, 0, 0d, (total, value) => total + value)));
+        add(new("SUM", 1, 255, Sum));
         add(new("PRODUCT", 1, 255, _ => Fold(_, 0, 1d, (total, value) => total * value)));
         add(new("SUMSQ", 1, 255, _ => Fold(_, 0, 0d, (total, value) => total + value * value)));
         add(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
@@ -37,6 +37,37 @@ static partial class FormulaFunctions
         {
             Volatile = true
         });
+    }
+
+    static FormulaValue Sum(FunctionArguments args)
+    {
+        var numbers = new List<double>();
+        if (Numbers(args, 0, numbers) is { } error)
+        {
+            return error;
+        }
+
+        return Number(Total(numbers));
+    }
+
+    // The last of the numbers added is one that can cancel (FormulaEvaluator.Cancelled), wherever the SUM
+    // stands: SUM(0.1, 0.2, -0.3) is 0, and with a 0 after them 5.55E-17.
+    static double Total(List<double> numbers)
+    {
+        var before = 0d;
+        var total = 0d;
+        foreach (var number in numbers)
+        {
+            before = total;
+            total += number;
+        }
+
+        if (numbers.Count == 0)
+        {
+            return 0;
+        }
+
+        return FormulaEvaluator.Cancelled(before, numbers[^1], total);
     }
 
     static FormulaValue Fold(FunctionArguments args, int first, double seed, Func<double, double, double> step)
