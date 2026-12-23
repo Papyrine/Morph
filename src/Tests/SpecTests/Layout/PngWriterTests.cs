@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 /// <summary>
 /// A page is written as the smallest 8-bit PNG its pixels allow (<see cref="PngWriter"/>), and every form
 /// decodes to exactly the pixels it was given.
@@ -76,5 +78,34 @@ public class PngWriterTests
         PngWriter.Write(output, wide, width, height, (width + 5) * 4);
 
         await Assert.That(PngDecoder.Decode(new MemoryStream(output.ToArray())).Rgba.SequenceEqual(pixels)).IsTrue();
+    }
+
+    // A PNG reader may check them, and some refuse a file whose checks are wrong: the CRC of each chunk's
+    // type and data (the PNG specification, annex D), worked out here a bit at a time.
+    [Test]
+    public async Task Every_chunk_carries_its_check()
+    {
+        var png = Encode(Pixels((x, y) => ((byte) (x * 7), (byte) (y * 11), (byte) (x * y), 255)));
+
+        var checks = new List<string>();
+        for (var at = 8; at < png.Length;)
+        {
+            var length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+            var check = uint.MaxValue;
+            foreach (var value in png.AsSpan(at + 4, length + 4))
+            {
+                check ^= value;
+                for (var bit = 0; bit < 8; bit++)
+                {
+                    check = (check & 1) == 0 ? check >> 1 : check >> 1 ^ 0xEDB88320;
+                }
+            }
+
+            var isRight = BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(at + 8 + length)) == ~check;
+            checks.Add($"{Encoding.ASCII.GetString(png, at + 4, 4)} {isRight}");
+            at += length + 12;
+        }
+
+        await Assert.That(string.Join(' ', checks)).IsEqualTo("IHDR True IDAT True IEND True");
     }
 }

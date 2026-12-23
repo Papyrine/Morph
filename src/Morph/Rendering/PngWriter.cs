@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 /// <summary>
 /// Encodes a rendered page as the smallest of the four 8-bit PNG forms its pixels allow, where the
 /// backends' own encoders always write 8-bit RGBA:
@@ -6,23 +8,33 @@
 /// * RGB when every pixel is opaque;
 /// * RGBA otherwise.
 /// Every form decodes to the same pixels, so a page reads exactly as before; only the bytes shrink.
-/// Rows take PNG's adaptive filter (the one of its five filters whose output sums smallest), except a
+/// Rows take PNG's adaptive filter (<see cref="PngFilters"/>, the one of five whose output sums smallest), except a
 /// palette's, which the specification advises leaving unfiltered since an index is not a magnitude.
 /// The bit depth stays 8 throughout, as every decoder handles it.
 /// </summary>
 static class PngWriter
 {
     static readonly byte[] signature = [137, 80, 78, 71, 13, 10, 26, 10];
-    static readonly uint[] crcTable = BuildCrcTable();
+    static readonly uint[][] crcTables = BuildCrcTables();
+    const uint opaqueBlack = 0xFF000000;
+
+    // One below zlib's default, which deflating took most of an encoding at. Over 133 pages of the Word
+    // corpus this one takes about three fifths of the time and writes files 0.2% larger at the median and
+    // 2.8% at the most; the level below it is quicker again, but some pages grow by 6%.
+    static readonly ZLibCompressionOptions compression = new()
+    {
+        CompressionLevel = 5
+    };
 
     /// <summary>
     /// Writes the pixels as a PNG. <paramref name="rgba"/> holds <paramref name="height"/> rows of
     /// <paramref name="width"/> RGBA pixels, <paramref name="stride"/> bytes apart. Opaque pixels are the
     /// same premultiplied or not; a translucent page is taken as straight alpha.
     /// </summary>
-    public static void Write(Stream output, ReadOnlySpan<byte> rgba, int width, int height, int stride, CompressionLevel level = CompressionLevel.Optimal)
+    public static void Write(Stream output, ReadOnlySpan<byte> rgba, int width, int height, int stride)
     {
-        var (opaque, grey, palette, indices) = Analyse(rgba, width, height, stride);
+        var (opaque, grey) = Analyse(rgba, width, height, stride);
+        var palette = opaque && !grey ? Palette(rgba, width, height, stride) : null;
 
         byte colourType;
         int channels;
@@ -31,7 +43,7 @@ static class PngWriter
             colourType = 0;
             channels = 1;
         }
-        else if (opaque && palette != null)
+        else if (palette != null)
         {
             colourType = 3;
             channels = 1;
@@ -56,69 +68,34 @@ static class PngWriter
         header[9] = colourType;
         WriteChunk(output, "IHDR"u8, header);
 
-        if (colourType == 3)
+        if (palette is var (colours, _))
         {
-            var entries = new byte[palette!.Count * 3];
-            for (var index = 0; index < palette.Count; index++)
+            var entries = new byte[colours.Count * 3];
+            for (var index = 0; index < colours.Count; index++)
             {
-                entries[index * 3] = (byte) (palette[index] >> 16);
-                entries[index * 3 + 1] = (byte) (palette[index] >> 8);
-                entries[index * 3 + 2] = (byte) palette[index];
+                entries[index * 3] = (byte) colours[index];
+                entries[index * 3 + 1] = (byte) (colours[index] >> 8);
+                entries[index * 3 + 2] = (byte) (colours[index] >> 16);
             }
 
             WriteChunk(output, "PLTE"u8, entries);
         }
 
         using var compressed = new MemoryStream();
-        using (var zlib = new ZLibStream(compressed, level, leaveOpen: true))
+        using (var zlib = new ZLibStream(compressed, compression, leaveOpen: true))
         {
-            var rowLength = width * channels;
-            var previous = new byte[rowLength];
-            var current = new byte[rowLength];
-            var filtered = new byte[rowLength + 1];
-            var best = new byte[rowLength + 1];
-            for (var y = 0; y < height; y++)
+            if (palette is var (_, indices))
             {
-                var row = rgba.Slice(y * stride, width * 4);
-                if (colourType == 3)
+                var line = new byte[width + 1];
+                for (var y = 0; y < height; y++)
                 {
-                    best[0] = 0;
-                    indices.AsSpan(y * width, width).CopyTo(best.AsSpan(1));
-                    zlib.Write(best, 0, rowLength + 1);
-                    continue;
+                    indices.AsSpan(y * width, width).CopyTo(line.AsSpan(1));
+                    zlib.Write(line);
                 }
-
-                Pack(row, current, colourType);
-
-                // A row the same as the one above filters to all zeros under Up, the least any filter
-                // can sum to, and the adaptive choice takes the first filter that reaches it: None when
-                // the row is itself all zeros (its raw bytes are then the same zeros), Up otherwise. Most
-                // of a page is such rows — its margins, and the whole of a page with nothing on it — and
-                // trying all five filters on each had made encoding a large page cost twenty times its
-                // painting (MalformedPackageTests' 14,400pt pages). The bytes are the five-way search's.
-                if (y > 0 &&
-                    current.AsSpan().SequenceEqual(previous))
-                {
-                    best[0] = current.AsSpan().IndexOfAnyExcept((byte) 0) < 0 ? (byte) 0 : (byte) 2;
-                    best.AsSpan(1).Clear();
-                    zlib.Write(best, 0, rowLength + 1);
-                    (previous, current) = (current, previous);
-                    continue;
-                }
-
-                var bestSum = long.MaxValue;
-                for (byte filter = 0; filter < 5; filter++)
-                {
-                    var sum = Filter(filter, current, previous, channels, filtered);
-                    if (sum < bestSum)
-                    {
-                        bestSum = sum;
-                        (best, filtered) = (filtered, best);
-                    }
-                }
-
-                zlib.Write(best, 0, rowLength + 1);
-                (previous, current) = (current, previous);
+            }
+            else
+            {
+                WriteFiltered(zlib, rgba, width, height, stride, channels);
             }
         }
 
@@ -126,97 +103,141 @@ static class PngWriter
         WriteChunk(output, "IEND"u8, []);
     }
 
-    // Whether every pixel is opaque, whether every one is grey, and — when there are at most 256
-    // colours — the palette and each pixel's index into it, in reading order.
-    static (bool Opaque, bool Grey, List<uint>? Palette, byte[] Indices) Analyse(ReadOnlySpan<byte> rgba, int width, int height, int stride)
+    static void WriteFiltered(ZLibStream zlib, ReadOnlySpan<byte> rgba, int width, int height, int stride, int channels)
     {
-        var grey = true;
-        List<uint>? palette = [];
-        var lookup = new Dictionary<uint, byte>();
-        var indices = new byte[width * height];
-        var last = uint.MaxValue;
-        byte lastIndex = 0;
+        var rowLength = width * channels;
+
+        // A pixel of zeros stands left of each row, for the filters to read there (PngFilters.Apply).
+        var previous = new byte[channels + rowLength];
+        var current = new byte[channels + rowLength];
+        var blank = new byte[rowLength + 1];
+        var filtered = new byte[PngFilters.Count][];
+        for (var filter = 0; filter < filtered.Length; filter++)
+        {
+            filtered[filter] = new byte[rowLength + 1];
+        }
+
         for (var y = 0; y < height; y++)
         {
-            var row = rgba.Slice(y * stride, width * 4);
-
-            // A row the same as the one above holds nothing new: its pixels were all checked there, and
-            // its indices are that row's.
-            if (y > 0 &&
-                row.SequenceEqual(rgba.Slice((y - 1) * stride, width * 4)))
+            // A row the same as the one above filters to all zeros under Up, the least any filter
+            // can sum to, and the adaptive choice takes the first filter that reaches it: None when
+            // the row is itself all zeros (its raw bytes are then the same zeros), Up otherwise. Most
+            // of a page is such rows: its margins, and the whole of a page with nothing on it.
+            if (IsRepeated(rgba, width, stride, y))
             {
-                if (palette != null)
-                {
-                    indices.AsSpan((y - 1) * width, width).CopyTo(indices.AsSpan(y * width, width));
-                }
-
+                blank[0] = previous.AsSpan().IndexOfAnyExcept((byte) 0) < 0 ? (byte) 0 : (byte) 2;
+                zlib.Write(blank);
                 continue;
             }
 
-            for (var x = 0; x < width; x++)
+            Pack(rgba.Slice(y * stride, width * 4), current.AsSpan(channels), channels);
+            zlib.Write(filtered[PngFilters.Apply(current, previous, channels, filtered)]);
+            (previous, current) = (current, previous);
+        }
+    }
+
+    // Whether every pixel is opaque, and whether every one is a grey.
+    static (bool Opaque, bool Grey) Analyse(ReadOnlySpan<byte> rgba, int width, int height, int stride)
+    {
+        var grey = true;
+        for (var y = 0; y < height; y++)
+        {
+            if (IsRepeated(rgba, width, stride, y))
             {
-                var r = row[x * 4];
-                var g = row[x * 4 + 1];
-                var b = row[x * 4 + 2];
-                if (row[x * 4 + 3] != 255)
+                continue;
+            }
+
+            foreach (var pixel in Row(rgba, width, stride, y))
+            {
+                if (pixel < opaqueBlack)
                 {
-                    return (false, false, null, []);
+                    return (false, false);
                 }
 
-                if (r != g || g != b)
-                {
-                    grey = false;
-                }
-
-                if (palette == null)
-                {
-                    continue;
-                }
-
-                var colour = (uint) (r << 16 | g << 8 | b);
-                if (colour != last)
-                {
-                    if (!lookup.TryGetValue(colour, out lastIndex))
-                    {
-                        if (palette.Count == 256)
-                        {
-                            palette = null;
-                            continue;
-                        }
-
-                        lastIndex = (byte) palette.Count;
-                        lookup[colour] = lastIndex;
-                        palette.Add(colour);
-                    }
-
-                    last = colour;
-                }
-
-                indices[y * width + x] = lastIndex;
+                // Red against green, and green against blue.
+                grey &= ((pixel ^ pixel >> 8) & 0xFFFF) == 0;
             }
         }
 
-        return (true, grey, palette, indices);
+        return (true, grey);
     }
 
-    static void Pack(ReadOnlySpan<byte> row, byte[] packed, byte colourType)
+    // The colours of an opaque page in the order they are met, as pixels, and each pixel's index into them
+    // in reading order. Null once there are more than 256.
+    static (List<uint> Colours, byte[] Indices)? Palette(ReadOnlySpan<byte> rgba, int width, int height, int stride)
     {
-        var width = row.Length / 4;
-        switch (colourType)
+        var colours = new List<uint>();
+        var lookup = new Dictionary<uint, byte>();
+        var indices = new byte[width * height];
+
+        // No opaque pixel is zero.
+        var last = 0u;
+        byte lastIndex = 0;
+        for (var y = 0; y < height; y++)
         {
-            case 0:
-                for (var x = 0; x < width; x++)
+            var row = Row(rgba, width, stride, y);
+            var line = indices.AsSpan(y * width, width);
+
+            // A row the same as the one above has its indices.
+            if (IsRepeated(rgba, width, stride, y))
+            {
+                indices.AsSpan((y - 1) * width, width).CopyTo(line);
+                continue;
+            }
+
+            for (var x = 0; x < row.Length; x++)
+            {
+                var pixel = row[x];
+                if (pixel != last)
+                {
+                    if (!lookup.TryGetValue(pixel, out lastIndex))
+                    {
+                        if (colours.Count == 256)
+                        {
+                            return null;
+                        }
+
+                        lastIndex = (byte) colours.Count;
+                        lookup[pixel] = lastIndex;
+                        colours.Add(pixel);
+                    }
+
+                    last = pixel;
+                }
+
+                line[x] = lastIndex;
+            }
+        }
+
+        return (colours, indices);
+    }
+
+    // Whether a row is the one above again, as most of a page's are: its margins and its flat fills.
+    static bool IsRepeated(ReadOnlySpan<byte> rgba, int width, int stride, int y) =>
+        y > 0 &&
+        rgba.Slice(y * stride, width * 4).SequenceEqual(rgba.Slice((y - 1) * stride, width * 4));
+
+    // A row's pixels: red in the low byte, alpha in the high one.
+    static ReadOnlySpan<uint> Row(ReadOnlySpan<byte> rgba, int width, int stride, int y) =>
+        MemoryMarshal.Cast<byte, uint>(rgba.Slice(y * stride, width * 4));
+
+    static void Pack(ReadOnlySpan<byte> row, Span<byte> packed, int channels)
+    {
+        switch (channels)
+        {
+            case 1:
+                for (var x = 0; x < packed.Length; x++)
                 {
                     packed[x] = row[x * 4];
                 }
 
                 break;
-            case 2:
-                for (var x = 0; x < width; x++)
+            case 3:
+                for (int from = 0, to = 0; to < packed.Length; from += 4, to += 3)
                 {
-                    packed[x * 3] = row[x * 4];
-                    packed[x * 3 + 1] = row[x * 4 + 1];
-                    packed[x * 3 + 2] = row[x * 4 + 2];
+                    packed[to] = row[from];
+                    packed[to + 1] = row[from + 1];
+                    packed[to + 2] = row[from + 2];
                 }
 
                 break;
@@ -224,53 +245,6 @@ static class PngWriter
                 row.CopyTo(packed);
                 break;
         }
-    }
-
-    // Applies one of PNG's five row filters into output (its first byte the filter type) and returns
-    // the sum of the filtered bytes taken as signed — the adaptive heuristic's measure.
-    static long Filter(byte filter, byte[] current, byte[] previous, int channels, byte[] output)
-    {
-        output[0] = filter;
-        long sum = 0;
-        for (var i = 0; i < current.Length; i++)
-        {
-            var left = i >= channels ? current[i - channels] : 0;
-            int up = previous[i];
-            var upLeft = i >= channels ? previous[i - channels] : 0;
-            var predicted = filter switch
-            {
-                1 => left,
-                2 => up,
-                3 => (left + up) / 2,
-                4 => Paeth(left, up, upLeft),
-                _ => 0
-            };
-            var value = (byte) (current[i] - predicted);
-            output[i + 1] = value;
-            sum += value < 128 ? value : 256 - value;
-        }
-
-        return sum;
-    }
-
-    static int Paeth(int left, int up, int upLeft)
-    {
-        var estimate = left + up - upLeft;
-        var toLeft = Math.Abs(estimate - left);
-        var toUp = Math.Abs(estimate - up);
-        var toUpLeft = Math.Abs(estimate - upLeft);
-        if (toLeft <= toUp &&
-            toLeft <= toUpLeft)
-        {
-            return left;
-        }
-
-        if (toUp <= toUpLeft)
-        {
-            return up;
-        }
-
-        return upLeft;
     }
 
     static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
@@ -287,30 +261,52 @@ static class PngWriter
         output.Write(check);
     }
 
+    // Eight bytes at a step, a table to each: a byte at a time took as long as filtering the page does.
     static uint Crc(uint crc, ReadOnlySpan<byte> data)
     {
+        var tables = crcTables;
+        while (data.Length >= 8)
+        {
+            var low = crc ^ BinaryPrimitives.ReadUInt32LittleEndian(data);
+            var high = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+            crc = tables[7][low & 0xFF] ^
+                  tables[6][low >> 8 & 0xFF] ^
+                  tables[5][low >> 16 & 0xFF] ^
+                  tables[4][low >> 24] ^
+                  tables[3][high & 0xFF] ^
+                  tables[2][high >> 8 & 0xFF] ^
+                  tables[1][high >> 16 & 0xFF] ^
+                  tables[0][high >> 24];
+            data = data[8..];
+        }
+
         foreach (var value in data)
         {
-            crc = crcTable[(crc ^ value) & 0xFF] ^ (crc >> 8);
+            crc = tables[0][(crc ^ value) & 0xFF] ^ (crc >> 8);
         }
 
         return crc;
     }
 
-    static uint[] BuildCrcTable()
+    // The first table is a byte's own, and each of the rest that byte's with one more zero byte after it.
+    static uint[][] BuildCrcTables()
     {
-        var table = new uint[256];
-        for (uint n = 0; n < 256; n++)
+        var tables = new uint[8][];
+        for (var table = 0; table < tables.Length; table++)
         {
-            var c = n;
-            for (var k = 0; k < 8; k++)
+            tables[table] = new uint[256];
+            for (uint value = 0; value < 256; value++)
             {
-                c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
-            }
+                var crc = table == 0 ? value : tables[table - 1][value];
+                for (var bit = 0; bit < 8; bit++)
+                {
+                    crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+                }
 
-            table[n] = c;
+                tables[table][value] = crc;
+            }
         }
 
-        return table;
+        return tables;
     }
 }
