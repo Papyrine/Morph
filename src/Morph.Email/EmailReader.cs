@@ -109,29 +109,13 @@ static class EmailReader
         return new(
             headers.Subject,
             Format(headers.From),
-            Date(headers),
+            // The header as it was sent: headers.Date is a Delivery-Date's where one follows it
+            EmailDate.Read(headers.RawHeaders["Date"]),
             Addresses(headers.To),
             Addresses(headers.Cc),
             Addresses(headers.Bcc),
             Attachments(files, shown),
             body);
-    }
-
-    // The header's own value keeps the sender's offset; the parsed DateSent is UTC.
-    static DateTimeOffset? Date(MessageHeader headers)
-    {
-        if (!string.IsNullOrWhiteSpace(headers.Date) &&
-            DateTimeOffset.TryParse(headers.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-        {
-            return date;
-        }
-
-        if (headers.DateSent == DateTimeOffset.MinValue)
-        {
-            return null;
-        }
-
-        return headers.DateSent;
     }
 
     static List<string> Addresses(List<RfcMailAddress>? addresses) =>
