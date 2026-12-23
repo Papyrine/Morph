@@ -6,7 +6,7 @@ static partial class FormulaFunctions
         add(new("PRODUCT", 1, 255, _ => Fold(_, 0, 1d, (total, value) => total * value)));
         add(new("SUMSQ", 1, 255, _ => Fold(_, 0, 0d, (total, value) => total + value * value)));
         add(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
-        add(new("INT", 1, 1, _ => Unary(_, Math.Floor)));
+        add(new("INT", 1, 1, _ => Unary(_, Int)));
         add(new("SIGN", 1, 1, _ => Unary(_, Sign)));
         add(new("SQRT", 1, 1, _ => Unary(_, Root)));
         add(new("EXP", 1, 1, _ => Unary(_, Math.Exp)));
@@ -73,6 +73,19 @@ static partial class FormulaFunctions
 
             return Number(map(number.Number));
         });
+
+    // A number that reads as the whole number above it to fifteen digits is that number: 4.35*100 is
+    // 434.99999999999994 and its INT 435.
+    static double Int(double value)
+    {
+        var ceiling = Math.Ceiling(value);
+        if (FormulaCoercion.ToFifteenDigits(value) == ceiling)
+        {
+            return ceiling;
+        }
+
+        return Math.Floor(value);
+    }
 
     static double Sign(double value) =>
         Math.Sign(value);

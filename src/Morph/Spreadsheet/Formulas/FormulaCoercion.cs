@@ -264,6 +264,28 @@ static class FormulaCoercion
         return $"{sign}{digits[0]}{fraction}E{power.ToString("+00;-00", CultureInfo.InvariantCulture)}";
     }
 
+    /// <summary>
+    /// The number a number reads as to fifteen significant digits, which is what Excel shows, rounds and
+    /// compares: 435 for the 434.99999999999994 that 4.35*100 comes to.
+    /// </summary>
+    public static double ToFifteenDigits(double number)
+    {
+        if (Math.Abs(number) < 1e15 &&
+            number == Math.Truncate(number))
+        {
+            return number;
+        }
+
+        Span<char> digits = stackalloc char[32];
+        if (number.TryFormat(digits, out var written, "G15", CultureInfo.InvariantCulture) &&
+            double.TryParse(digits[..written], NumberStyles.Float, CultureInfo.InvariantCulture, out var rounded))
+        {
+            return rounded;
+        }
+
+        return number;
+    }
+
     /// <summary>A value as a logical, for IF, AND and the like: text other than TRUE and FALSE is #VALUE!.</summary>
     public static FormulaValue ToBoolean(FormulaValue value)
     {
