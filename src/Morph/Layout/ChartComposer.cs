@@ -23,6 +23,9 @@ sealed partial class ChartComposer(
     float padding = 5f;
     float labelGap = 4f;
 
+    // The chart's own box, which its data labels are kept inside
+    (float X, float Y, float Width, float Height) bounds;
+
     // How far an axis's labels stand from the plot: beside it 0.95 of their size, under it 0.63.
     // Probed in PowerPoint 16 (2026-11-22) on chart-scatter's slide with its axis labels at 8, 12 and
     // 24pt: the value labels' ink ends 11, 16 and 31px (96 dpi) short of the plot and the axis labels'
@@ -46,6 +49,7 @@ sealed partial class ChartComposer(
         chart = Scaled(chart, scale);
         padding = 5f * (float) scale;
         labelGap = 4f * (float) scale;
+        bounds = (x, y, width, height);
 
         if (chart.Area.FillHex != null || chart.Area.Line != null)
         {
@@ -314,16 +318,8 @@ sealed partial class ChartComposer(
         var valueReversed = valueAxis?.Reversed == true;
 
         // Where a value lands along the value axis, from the plot's left (horizontal) or bottom (vertical).
-        float ValueOffset(double value)
-        {
-            var fraction = (float) ((value - minimum) / (maximum - minimum));
-            if (valueReversed)
-            {
-                fraction = 1 - fraction;
-            }
-
-            return fraction * (horizontal ? plot.Width : plot.Height);
-        }
+        float ValueOffset(double value) =>
+            Fraction(value, minimum, maximum, valueReversed) * (horizontal ? plot.Width : plot.Height);
 
         // The page coordinate of a value: x when the bars run across, y when they stand up.
         float ValueAt(double value)
@@ -337,16 +333,8 @@ sealed partial class ChartComposer(
         }
 
         // The page y of a value on the secondary axis, which runs up the plot as the primary does.
-        float SecondaryAt(double value)
-        {
-            var fraction = (float) ((value - secondaryMinimum) / (secondaryMaximum - secondaryMinimum));
-            if (secondaryAxis?.Reversed == true)
-            {
-                fraction = 1 - fraction;
-            }
-
-            return plot.Y + plot.Height - fraction * plot.Height;
-        }
+        float SecondaryAt(double value) =>
+            plot.Y + plot.Height - Fraction(value, secondaryMinimum, secondaryMaximum, secondaryAxis?.Reversed == true) * plot.Height;
 
         // Gridlines, at every tick across the plot.
         if (valueAxis?.MajorGridlines is { } gridlines)
@@ -402,16 +390,16 @@ sealed partial class ChartComposer(
             switch (layer.Kind)
             {
                 case ChartKind.Bar:
-                    Bars(layer, categoryCount, band, Stacked(layer), Percent(layer), BandStart, at, horizontal, floor, items);
+                    Bars(layer, categoryCount, band, Stacked(layer), Percent(layer), BandStart, at, horizontal, floor, plot, items, dataLabels);
                     break;
                 case ChartKind.Area:
-                    Areas(layer, categoryCount, Stacked(layer), Percent(layer), Along, at, floor, items, dataLabels);
+                    Areas(layer, categoryCount, Stacked(layer), Percent(layer), Along, at, floor, plot, items, dataLabels);
                     break;
                 case ChartKind.Stock:
-                    Stock(layer, categoryCount, band, Along, at, items, dataLabels);
+                    Stock(layer, categoryCount, band, Along, at, plot, items, dataLabels);
                     break;
                 default:
-                    Lines(layer, categoryCount, Along, at, horizontal, items, dataLabels);
+                    Lines(layer, categoryCount, Along, at, horizontal, plot, items, dataLabels);
                     break;
             }
         }
@@ -489,6 +477,59 @@ sealed partial class ChartComposer(
         }
     }
 
+    // How far along an axis a value stands, from nothing at one end to 1 at the other. A value far past an
+    // axis's fixed end is held at a thousand times its length: nothing beyond the plot shows, a line out to
+    // such a point still leaves the plot where it should, and a coordinate stays one a painter can draw.
+    static float Fraction(double value, double minimum, double maximum, bool reversed)
+    {
+        var fraction = (float) Math.Clamp((value - minimum) / (maximum - minimum), -1000, 1000);
+        return reversed ? 1 - fraction : fraction;
+    }
+
+    // A series' shapes, cut at the plot's edge where an axis's fixed bounds, or a thick stroke along the
+    // axis, take them past it; one wholly outside is left out. PowerPoint 16 cuts bars, lines, areas and
+    // bubbles alike, their outlines with them (probed 2026-12-24).
+    static void AddClipped(List<PlacedItem> items, List<PlacedShape> shapes, (float X, float Y, float Width, float Height) plot)
+    {
+        const float tolerance = 0.02f;
+        var right = plot.X + plot.Width;
+        var bottom = plot.Y + plot.Height;
+        var shown = new List<PlacedShape>();
+        var cut = false;
+        foreach (var shape in shapes)
+        {
+            var stroke = shape.Shape.LineColorHex == null ? 0 : (float) ShapeStroke.WidthPoints(shape.Shape.LineWidthPoints) / 2;
+            var from = (X: shape.X - stroke, Y: shape.Y - stroke);
+            var to = (X: shape.X + shape.Width + stroke, Y: shape.Y + shape.Height + stroke);
+            if (from.X < plot.X - tolerance ||
+                from.Y < plot.Y - tolerance ||
+                to.X > right + tolerance ||
+                to.Y > bottom + tolerance)
+            {
+                if (to.X <= plot.X + tolerance ||
+                    to.Y <= plot.Y + tolerance ||
+                    from.X >= right - tolerance ||
+                    from.Y >= bottom - tolerance)
+                {
+                    continue;
+                }
+
+                cut = true;
+            }
+
+            shown.Add(shape);
+        }
+
+        if (cut)
+        {
+            items.Add(new PlacedClipGroup(plot.X, plot.Y, plot.Width, plot.Height, shown));
+        }
+        else
+        {
+            items.AddRange(shown);
+        }
+    }
+
     void Bars(
         ChartModel chart,
         int categoryCount,
@@ -499,8 +540,12 @@ sealed partial class ChartComposer(
         Func<double, float> valueAt,
         bool horizontal,
         double minimum,
-        List<PlacedItem> items)
+        (float X, float Y, float Width, float Height) plot,
+        List<PlacedItem> items,
+        List<PlacedItem> labels)
     {
+        var bars = new List<PlacedShape>();
+
         // A category's band holds its bars and one gap: n bars overlapping by `overlap` of a bar, and a gap
         // of `gap` bars split either side.
         var slots = stacked ? 1 : chart.Series.Count;
@@ -512,17 +557,17 @@ sealed partial class ChartComposer(
         // Past a bar's end, or over the axis for one whose cell held an error
         void Label(ChartSeries series, int category, string text, float start, float end, float across)
         {
-            if (series.Labels is not { } labels ||
-                labels.Deleted.Contains(category))
+            if (series.Labels is not { } dataLabels ||
+                dataLabels.Deleted.Contains(category))
             {
                 return;
             }
 
-            var labelWidth = TextWidth(text, labels.Text) + 2;
-            var labelHeight = LineHeight(text, labels.Text);
-            items.AddRange(horizontal
-                ? this.Label(text, labels.Text, Math.Max(start, end) + labelGap, across + barWidth / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
-                : this.Label(text, labels.Text, across + barWidth / 2 - labelWidth / 2, Math.Min(start, end) - labelGap - labelHeight, labelWidth, labelHeight, TextAlignment.Center));
+            var labelWidth = TextWidth(text, dataLabels.Text) + 2;
+            var labelHeight = LineHeight(text, dataLabels.Text);
+            labels.AddRange(horizontal
+                ? DataLabel(text, dataLabels.Text, Math.Max(start, end) + labelGap, across + barWidth / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
+                : DataLabel(text, dataLabels.Text, across + barWidth / 2 - labelWidth / 2, Math.Min(start, end) - labelGap - labelHeight, labelWidth, labelHeight, TextAlignment.Center));
         }
 
         for (var category = 0; category < categoryCount; category++)
@@ -588,20 +633,22 @@ sealed partial class ChartComposer(
                 var fill = PointColor(chart, series, index, category);
                 if (fill != null || series.Line != null)
                 {
-                    items.Add(horizontal
+                    bars.Add(horizontal
                         ? Rectangle(Math.Min(start, end), across, Math.Abs(end - start), barWidth, fill, series.Line)
                         : Rectangle(across, Math.Min(start, end), barWidth, Math.Abs(end - start), fill, series.Line));
                 }
 
-                if (series.Labels is { } labels)
+                if (series.Labels is { } dataLabels)
                 {
-                    Label(series, category, DataLabelText(labels, series.FormatCode, raw, total, chart, category), start, end, across);
+                    Label(series, category, DataLabelText(dataLabels, series.FormatCode, raw, total, chart, category), start, end, across);
                 }
             }
         }
+
+        AddClipped(items, bars, plot);
     }
 
-    void Lines(ChartModel chart, int categoryCount, Func<int, float> along, Func<double, float> valueAt, bool horizontal, List<PlacedItem> items, List<PlacedItem> labels)
+    void Lines(ChartModel chart, int categoryCount, Func<int, float> along, Func<double, float> valueAt, bool horizontal, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items, List<PlacedItem> labels)
     {
         var levels = Levels(chart, categoryCount);
         for (var index = 0; index < chart.Series.Count; index++)
@@ -620,7 +667,7 @@ sealed partial class ChartComposer(
                 points.Add(horizontal ? (valueAt(value), at) : (at, valueAt(value)));
             }
 
-            SeriesLine(chart, series, index, points, false, items);
+            SeriesLine(chart, series, index, points, false, plot, items);
             PointLabels(chart, series, points, "r", labels);
         }
     }
@@ -657,19 +704,32 @@ sealed partial class ChartComposer(
         var beside = labelGap * 2;
         return position switch
         {
-            "l" => Label(text, style, x - beside - width, y - height / 2, width, height, TextAlignment.Right),
-            "t" or "outEnd" => Label(text, style, x - width / 2, y - labelGap - height, width, height, TextAlignment.Center),
-            "b" or "inBase" => Label(text, style, x - width / 2, y + labelGap, width, height, TextAlignment.Center),
-            "ctr" or "inEnd" => Label(text, style, x - width / 2, y - height / 2, width, height, TextAlignment.Center),
-            _ => Label(text, style, x + beside, y - height / 2, width, height, TextAlignment.Left)
+            "l" => DataLabel(text, style, x - beside - width, y - height / 2, width, height, TextAlignment.Right),
+            "t" or "outEnd" => DataLabel(text, style, x - width / 2, y - labelGap - height, width, height, TextAlignment.Center),
+            "b" or "inBase" => DataLabel(text, style, x - width / 2, y + labelGap, width, height, TextAlignment.Center),
+            "ctr" or "inEnd" => DataLabel(text, style, x - width / 2, y - height / 2, width, height, TextAlignment.Center),
+            _ => DataLabel(text, style, x + beside, y - height / 2, width, height, TextAlignment.Left)
         };
+    }
+
+    // A label set where its point puts it, then moved in to stay 1.5pt inside the chart: PowerPoint keeps
+    // the label of a value past the axis's end, at the chart's edge however far out the value lies.
+    IReadOnlyList<PlacedItem> DataLabel(string text, ChartTextStyle style, float x, float y, float width, float height, TextAlignment alignment)
+    {
+        var inset = 0.3f * padding;
+
+        float Inside(float at, float size, float start, float length) =>
+            Math.Max(start + inset, Math.Min(at, start + length - inset - size));
+
+        return Label(text, style, Inside(x, width, bounds.X, bounds.Width), Inside(y, height, bounds.Y, bounds.Height), width, height, alignment);
     }
 
     // A stock chart: each category's high-low line from its highest value to its lowest, then its up-down
     // bar from the first series (the open) to the last (the close) — open where the close is higher,
     // filled where it is lower — then any line or marker the series draw themselves.
-    void Stock(ChartModel chart, int categoryCount, float band, Func<int, float> along, Func<double, float> valueAt, List<PlacedItem> items, List<PlacedItem> labels)
+    void Stock(ChartModel chart, int categoryCount, float band, Func<int, float> along, Func<double, float> valueAt, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items, List<PlacedItem> labels)
     {
+        var shapes = new List<PlacedShape>();
         for (var category = 0; category < categoryCount; category++)
         {
             var values = chart.Series
@@ -684,7 +744,7 @@ sealed partial class ChartComposer(
             var x = along(category);
             if (chart.HighLowLines is { } highLow)
             {
-                items.Add(Rule(x, valueAt(values.Max()), x, valueAt(values.Min()), highLow));
+                shapes.Add(Rule(x, valueAt(values.Max()), x, valueAt(values.Min()), highLow));
             }
 
             if (chart is {UpDownBars: { } bars, Series.Count: >= 2} &&
@@ -697,11 +757,12 @@ sealed partial class ChartComposer(
                 var top = valueAt(Math.Max(open, close));
                 var bottom = valueAt(Math.Min(open, close));
                 var fill = close >= open ? bars.Up : bars.Down;
-                items.Add(Rectangle(x - width / 2, top, width, Math.Max(bottom - top, 0.01f), fill.FillHex, fill.Line));
+                shapes.Add(Rectangle(x - width / 2, top, width, Math.Max(bottom - top, 0.01f), fill.FillHex, fill.Line));
             }
         }
 
-        Lines(chart, categoryCount, along, valueAt, false, items, labels);
+        AddClipped(items, shapes, plot);
+        Lines(chart, categoryCount, along, valueAt, false, plot, items, labels);
     }
 
     // The value a point is drawn at: its own, or nothing for a blank in a chart that shows blanks so. Null
@@ -729,8 +790,9 @@ sealed partial class ChartComposer(
         series.Unavailable.Contains(point);
 
     // A line, scatter or radar series: its line through the points in turn (a gap breaks it; a radar's
-    // closes on its first point), then a marker on each point, over the line.
-    static void SeriesLine(ChartModel chart, ChartSeries series, int index, List<(float X, float Y)?> points, bool closed, List<PlacedItem> items)
+    // closes on its first point), then a marker on each point, over the line. The line is cut at the plot's
+    // edge, where it has one, and a marker drawn whole or, for a point outside, not at all.
+    static void SeriesLine(ChartModel chart, ChartSeries series, int index, List<(float X, float Y)?> points, bool closed, (float X, float Y, float Width, float Height)? plot, List<PlacedItem> items)
     {
         var color = SeriesColor(chart, series, index);
         if (!series.NoLine)
@@ -746,13 +808,23 @@ sealed partial class ChartComposer(
                 path.Add(path[0]);
             }
 
+            var strokes = new List<PlacedShape>();
             for (var point = 1; point < path.Count; point++)
             {
                 if (path[point - 1] is { } from &&
                     path[point] is { } to)
                 {
-                    items.Add(Rule(from.X, from.Y, to.X, to.Y, stroke));
+                    strokes.Add(Rule(from.X, from.Y, to.X, to.Y, stroke));
                 }
+            }
+
+            if (plot is { } box)
+            {
+                AddClipped(items, strokes, box);
+            }
+            else
+            {
+                items.AddRange(strokes);
             }
         }
 
@@ -760,7 +832,8 @@ sealed partial class ChartComposer(
         {
             foreach (var point in points)
             {
-                if (point is { } at)
+                if (point is { } at &&
+                    (plot is not { } box || Within(box, at)))
                 {
                     items.Add(Marker(marker, at.X, at.Y, color));
                 }
@@ -768,11 +841,20 @@ sealed partial class ChartComposer(
         }
     }
 
+    static bool Within((float X, float Y, float Width, float Height) box, (float X, float Y) point)
+    {
+        const float tolerance = 0.02f;
+        return point.X >= box.X - tolerance &&
+               point.X <= box.X + box.Width + tolerance &&
+               point.Y >= box.Y - tolerance &&
+               point.Y <= box.Y + box.Height + tolerance;
+    }
+
     // An area chart's series, each a polygon from its line down to the axis, or to the series under it
     // when stacked. Later series paint over earlier ones, as Office draws them.
     // A label stands in the middle of its series' band at each point, between the band's top and its
     // bottom, as PowerPoint centres an area's labels (chart-labels-area-radar).
-    void Areas(ChartModel chart, int categoryCount, bool stacked, bool percent, Func<int, float> along, Func<double, float> valueAt, double minimum, List<PlacedItem> items, List<PlacedItem> labels)
+    void Areas(ChartModel chart, int categoryCount, bool stacked, bool percent, Func<int, float> along, Func<double, float> valueAt, double minimum, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items, List<PlacedItem> labels)
     {
         var baseline = Math.Max(0, minimum);
         var below = new double[categoryCount];
@@ -827,7 +909,11 @@ sealed partial class ChartComposer(
                     outline.Add((along(category), valueAt(stacked ? below[category] : baseline)));
                 }
 
-                AddShape(items, Polygon(outline, PointColor(chart, series, index, 0), series.Line));
+                if (Polygon(outline, PointColor(chart, series, index, 0), series.Line) is { } shape)
+                {
+                    AddClipped(items, [shape], plot);
+                }
+
                 first = last;
             }
 
@@ -970,27 +1056,11 @@ sealed partial class ChartComposer(
             items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.FillHex, chart.Plot.Line));
         }
 
-        float XAt(double value)
-        {
-            var fraction = (float) ((value - xMinimum) / (xMaximum - xMinimum));
-            if (xAxis?.Reversed == true)
-            {
-                fraction = 1 - fraction;
-            }
+        float XAt(double value) =>
+            plot.X + Fraction(value, xMinimum, xMaximum, xAxis?.Reversed == true) * plot.Width;
 
-            return plot.X + fraction * plot.Width;
-        }
-
-        float YAt(double value)
-        {
-            var fraction = (float) ((value - yMinimum) / (yMaximum - yMinimum));
-            if (yAxis?.Reversed == true)
-            {
-                fraction = 1 - fraction;
-            }
-
-            return plot.Y + plot.Height - fraction * plot.Height;
-        }
+        float YAt(double value) =>
+            plot.Y + plot.Height - Fraction(value, yMinimum, yMaximum, yAxis?.Reversed == true) * plot.Height;
 
         if (yAxis?.MajorGridlines is { } rows)
         {
@@ -1021,15 +1091,21 @@ sealed partial class ChartComposer(
                 var order = Enumerable.Range(0, placed.Count)
                     .Where(point => placed[point] != null && SizeOf(index, point) is > 0)
                     .OrderByDescending(point => SizeOf(index, point));
+                var shapes = new List<PlacedShape>();
                 foreach (var point in order)
                 {
                     var at = placed[point]!.Value;
-                    AddShape(items, Bubble(chart, series, index, point, at.X, at.Y, Diameter(SizeOf(index, point)!.Value)));
+                    if (Bubble(chart, series, index, point, at.X, at.Y, Diameter(SizeOf(index, point)!.Value)) is { } bubble)
+                    {
+                        shapes.Add(bubble);
+                    }
                 }
+
+                AddClipped(items, shapes, plot);
             }
             else
             {
-                SeriesLine(chart, series, index, placed, false, items);
+                SeriesLine(chart, series, index, placed, false, plot, items);
             }
 
             PointLabels(chart, series, placed, "r", dataLabels);
@@ -1223,7 +1299,7 @@ sealed partial class ChartComposer(
             }
             else
             {
-                SeriesLine(chart, series, index, placed, true, items);
+                SeriesLine(chart, series, index, placed, true, null, items);
             }
 
             // A label stands out along its spoke past its point, by a fifth of the radius: PowerPoint

@@ -7079,6 +7079,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     Y = group.Y + dy,
                     Items = [.. group.Items.Select(_ => ShiftComposed(_, dx, dy))]
                 },
+                PlacedClipGroup clip => clip with
+                {
+                    X = clip.X + dx,
+                    Y = clip.Y + dy,
+                    Items = [.. clip.Items.Select(_ => ShiftComposed(_, dx, dy))]
+                },
                 _ => item with
                 {
                     X = item.X + dx,

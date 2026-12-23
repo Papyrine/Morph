@@ -6340,18 +6340,29 @@ static class HtmlExporter
             });
             var items = composer.Compose(chart, 0, 0, (float) width, (float) height, scale);
 
-            foreach (var item in items)
-            {
-                if (item is not PlacedShape placed)
-                {
-                    continue;
-                }
+            AppendItems(items);
 
-                var shapeWidth = Math.Max(placed.Width, 0.01);
-                var shapeHeight = Math.Max(placed.Height, 0.01);
-                builder.Append($"""<svg x="{Number(placed.X)}" y="{Number(placed.Y)}" width="{Number(shapeWidth)}" height="{Number(shapeHeight)}" viewBox="0 0 {Number(shapeWidth)} {Number(shapeHeight)}" preserveAspectRatio="none" overflow="visible">""");
-                AppendShapeGeometry(placed.Shape, shapeWidth, shapeHeight, DocumentExportHelpers.NormalizeColor(placed.Shape.FillColorHex) ?? "none");
-                builder.Append("</svg>");
+            void AppendItems(IEnumerable<PlacedItem> drawn)
+            {
+                foreach (var item in drawn)
+                {
+                    if (item is PlacedClipGroup clip)
+                    {
+                        // Its viewBox is its own box, so what is in it keeps the chart's coordinates
+                        var box = $"{Number(clip.X)} {Number(clip.Y)} {Number(clip.Width)} {Number(clip.Height)}";
+                        builder.Append($"""<svg x="{Number(clip.X)}" y="{Number(clip.Y)}" width="{Number(clip.Width)}" height="{Number(clip.Height)}" viewBox="{box}" preserveAspectRatio="none" overflow="hidden">""");
+                        AppendItems(clip.Items);
+                        builder.Append("</svg>");
+                    }
+                    else if (item is PlacedShape placed)
+                    {
+                        var shapeWidth = Math.Max(placed.Width, 0.01);
+                        var shapeHeight = Math.Max(placed.Height, 0.01);
+                        builder.Append($"""<svg x="{Number(placed.X)}" y="{Number(placed.Y)}" width="{Number(shapeWidth)}" height="{Number(shapeHeight)}" viewBox="0 0 {Number(shapeWidth)} {Number(shapeHeight)}" preserveAspectRatio="none" overflow="visible">""");
+                        AppendShapeGeometry(placed.Shape, shapeWidth, shapeHeight, DocumentExportHelpers.NormalizeColor(placed.Shape.FillColorHex) ?? "none");
+                        builder.Append("</svg>");
+                    }
+                }
             }
 
             foreach (var (content, x, y, boxWidth, boxHeight, alignment) in labels)
