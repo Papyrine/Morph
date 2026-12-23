@@ -554,13 +554,14 @@ static partial class FormulaFunctions
             return k;
         }
 
-        var position = (int) Math.Ceiling(k.Number);
-        if (position < 1 ||
-            position > numbers.Count)
+        if (k.Number < 1 ||
+            k.Number > numbers.Count)
         {
             return Error(FormulaError.Number);
         }
 
+        // Between two places both take the smaller number: SMALL(r, 1.9) is the first, LARGE(r, 1.1) the second.
+        var position = (int) (largest ? Math.Ceiling(k.Number) : Math.Floor(k.Number));
         numbers.Sort();
         if (largest)
         {
