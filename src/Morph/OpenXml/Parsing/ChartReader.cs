@@ -347,6 +347,29 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Stroke(Child(properties, "ln")));
     }
 
+    // The text of the cells a series' labels are taken from (Excel 2013's Value From Cells), by point.
+    static Dictionary<int, string> CellTexts(OpenXmlElement ser)
+    {
+        var texts = new Dictionary<int, string>();
+        var cache = Child(ser, "extLst")?
+            .Descendants()
+            .FirstOrDefault(_ => _ is
+            {
+                LocalName: "dlblRangeCache",
+                NamespaceUri: c15Namespace
+            });
+        foreach (var point in cache?.Elements().Where(_ => _.LocalName == "pt") ?? [])
+        {
+            if (Index(point) is { } index &&
+                Child(point, "v")?.InnerText is { } text)
+            {
+                texts[index] = text;
+            }
+        }
+
+        return texts;
+    }
+
     // A series without a dLbls of its own takes the plot's (c:barChart/c:dLbls and its kin), which is
     // where a chart's Data Labels switch writes them: chart-3d-labels' value labels are only there.
     ChartSeries Series(OpenXmlElement ser, ChartTextStyle labelText, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
@@ -402,12 +425,24 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             PointLines = pointLines,
             ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
             PointExplosions = pointExplosions,
-            Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText) : null
+            Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText, CellTexts(ser)) : null
         };
     }
 
-    ChartDataLabels? DataLabels(OpenXmlElement labels, ChartTextStyle labelText)
+    ChartDataLabels? DataLabels(OpenXmlElement labels, ChartTextStyle labelText, Dictionary<int, string> cellTexts)
     {
+        if (On(Child(labels, "delete")))
+        {
+            return null;
+        }
+
+        var block = LabelSettings(
+            labels,
+            new()
+            {
+                Text = labelText
+            });
+        var points = new Dictionary<int, ChartDataLabels>();
         var deleted = new HashSet<int>();
         var offsets = new Dictionary<int, (double X, double Y)>();
         var sizes = new Dictionary<int, (double Width, double Height)>();
@@ -423,6 +458,24 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 deleted.Add((int) index);
                 continue;
             }
+
+            // It takes the series' format, look and separator where it has none, but not its place
+            var own = LabelSettings(label, block);
+            var cells = label
+                .Descendants()
+                .Any(_ => _ is
+                          {
+                              LocalName: "showDataLabelsRange",
+                              NamespaceUri: c15Namespace
+                          } &&
+                          On(_));
+            points[(int) index] = own with
+            {
+                Separator = own.Separator ?? ", ",
+                Typed = own.ShowsAnything || cells
+                    ? TypedText(Child(Child(label, "tx"), "rich"), cellTexts.GetValueOrDefault((int) index))
+                    : null
+            };
 
             if (Child(Child(label, "layout"), "manualLayout") is { } manual)
             {
@@ -445,39 +498,85 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             }
         }
 
-        // A point's own dLbl can carry the flags and text the series' block leaves out; the block's own
-        // settles the rest.
-        var styled = labels
-            .Elements()
-            .FirstOrDefault(_ => _.LocalName == "dLbl" &&
-                                 Child(_, "txPr") != null);
-        var result = new ChartDataLabels
-        {
-            ShowValue = Flag(labels, "showVal") ||
-                        labels.Elements()
-                            .Any(_ => _.LocalName == "dLbl" &&
-                                      Flag(_, "showVal")),
-            ShowPercent = Flag(labels, "showPercent"),
-            ShowCategory = Flag(labels, "showCatName"),
-            FormatCode = Localize(Attribute(Child(labels, "numFmt"), "formatCode")),
-            Position = Attribute(Child(labels, "dLblPos"), "val"),
-            Text = TextStyle(Child(labels, "txPr") ?? Child(styled, "txPr"), labelText),
-            Deleted = deleted,
-            Offsets = offsets,
-            Sizes = sizes
-        };
-
-        if (result is
-            {
-                ShowValue: false,
-                ShowPercent: false,
-                ShowCategory: false
-            })
+        if (!block.ShowsAnything &&
+            !points.Values.Any(_ => _.ShowsAnything))
         {
             return null;
         }
 
-        return result;
+        return block with
+        {
+            Points = points,
+            Deleted = deleted,
+            Offsets = offsets,
+            Sizes = sizes
+        };
+    }
+
+    // What a c:dLbls, or one point's c:dLbl, says of its labels. A part it leaves unsaid is shown: PowerPoint
+    // 16 reads an empty c:dLbls as series, category and value (probed 2026-12-24).
+    ChartDataLabels LabelSettings(OpenXmlElement labels, ChartDataLabels inherited)
+    {
+        bool Shown(string flag) =>
+            Child(labels, flag) is not { } element || On(element);
+
+        return new()
+        {
+            ShowValue = Shown("showVal"),
+            ShowPercent = Shown("showPercent"),
+            ShowCategory = Shown("showCatName"),
+            ShowSeries = Shown("showSerName"),
+            FormatCode = Localize(Attribute(Child(labels, "numFmt"), "formatCode")) ?? inherited.FormatCode,
+            Separator = Child(labels, "separator")?.InnerText ?? inherited.Separator,
+            Position = Attribute(Child(labels, "dLblPos"), "val"),
+            Text = TextStyle(Child(labels, "txPr") ?? Child(Child(labels, "tx"), "rich"), inherited.Text)
+        };
+    }
+
+    // A label's typed text, a line to each paragraph. Null for none, and for text that comes from cells the
+    // file does not hold, which leaves the label the parts it asks for.
+    static List<(string? Field, string Text)>? TypedText(OpenXmlElement? rich, string? cellText)
+    {
+        if (rich == null)
+        {
+            return null;
+        }
+
+        var pieces = new List<(string? Field, string Text)>();
+        foreach (var paragraph in rich.Elements().Where(_ => _.LocalName == "p"))
+        {
+            if (pieces.Count > 0)
+            {
+                pieces.Add((null, "\n"));
+            }
+
+            foreach (var piece in paragraph.Elements())
+            {
+                var text = Child(piece, "t")?.InnerText ?? "";
+                switch (piece.LocalName)
+                {
+                    case "br":
+                        pieces.Add((null, "\n"));
+                        break;
+                    case "r":
+                        pieces.Add((null, text));
+                        break;
+                    case "fld" when Attribute(piece, "type") == "CELLRANGE":
+                        if (cellText == null)
+                        {
+                            return null;
+                        }
+
+                        pieces.Add((null, cellText));
+                        break;
+                    case "fld":
+                        pieces.Add((Attribute(piece, "type"), text));
+                        break;
+                }
+            }
+        }
+
+        return pieces;
     }
 
     ChartAxis Axis(OpenXmlElement axis, ChartTextStyle labelText)
@@ -756,8 +855,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(x, y, Value(Child(manual, "w")) ?? 1 - x, Value(Child(manual, "h")) ?? 1 - y);
     }
 
-    static bool Flag(OpenXmlElement? parent, string localName) =>
-        On(Child(parent, localName));
 
     // A CT_Boolean: present with no val means on.
     static bool On(OpenXmlElement? element) =>

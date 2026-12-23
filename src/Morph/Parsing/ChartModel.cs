@@ -259,6 +259,10 @@ sealed record ChartSeries
 /// </summary>
 sealed record ChartMarker(string Symbol, double SizePoints, string? FillHex, ChartStroke? Line);
 
+/// <summary>
+/// A series' data labels (<c>c:dLbls</c>), and under them those of the points that have one of their own
+/// (<c>c:dLbl</c>), whose settings are theirs alone: <see cref="For"/> gives the ones a point goes by.
+/// </summary>
 sealed record ChartDataLabels
 {
     public bool ShowValue { get; init; }
@@ -267,16 +271,52 @@ sealed record ChartDataLabels
 
     public bool ShowCategory { get; init; }
 
+    public bool ShowSeries { get; init; }
+
     public string? FormatCode { get; init; }
+
+    /// <summary>
+    /// What stands between the parts of a label (<c>c:separator</c>); null is a comma and a space, or a line
+    /// break between a pie's category and its percent.
+    /// </summary>
+    public string? Separator { get; init; }
 
     /// <summary>
     /// Where a label stands against its point (<c>c:dLblPos</c>: t, b, l, r, ctr, outEnd, inEnd, inBase,
     /// bestFit); null takes the kind's own place — right of a line or scatter point, centred in an area's
-    /// band, out along a radar's spoke, past a bar's end.
+    /// band, out along a radar's spoke, past a bar's end or in the middle of a stacked one.
     /// </summary>
     public string? Position { get; init; }
 
     public required ChartTextStyle Text { get; init; }
+
+    /// <summary>
+    /// The text typed over a point's label (<c>c:dLbl/c:tx/c:rich</c>), in pieces: text as it is, or a field
+    /// (<c>a:fld/@type</c>) that stands for one of the point's parts. Null shows the parts asked for.
+    /// </summary>
+    public IReadOnlyList<(string? Field, string Text)>? Typed { get; init; }
+
+    /// <summary>The points with a label of their own.</summary>
+    public IReadOnlyDictionary<int, ChartDataLabels> Points { get; init; } = new Dictionary<int, ChartDataLabels>();
+
+    public bool ShowsAnything =>
+        ShowValue ||
+        ShowPercent ||
+        ShowCategory ||
+        ShowSeries ||
+        Typed != null;
+
+    /// <summary>What a point's label goes by, or null where the point has none.</summary>
+    public ChartDataLabels? For(int point)
+    {
+        var labels = Points.GetValueOrDefault(point, this);
+        if (Deleted.Contains(point) || !labels.ShowsAnything)
+        {
+            return null;
+        }
+
+        return labels;
+    }
 
     /// <summary>Points whose label is deleted (<c>c:dLbl/c:delete</c>).</summary>
     public IReadOnlySet<int> Deleted { get; init; } = new HashSet<int>();

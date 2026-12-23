@@ -6383,7 +6383,12 @@ static class HtmlExporter
                         CellVerticalAlignment.Bottom => "flex-end",
                         _ => "flex-start"
                     };
-                    builder.Append($"""<foreignObject x="{Number(x)}" y="{Number(y)}" width="{Number(boxWidth)}" height="{Number(boxHeight)}" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 100%; height: 100%; justify-content: {justify}; align-items: {align}; white-space: nowrap; line-height: 1.2""");
+
+                    // A label of two lines has its break kept, and each line set as the label is
+                    var wrap = text.Contains('\n')
+                        ? $"pre; text-align: {paragraph.Properties.Alignment.ToString().ToLowerInvariant()}"
+                        : "nowrap";
+                    builder.Append($"""<foreignObject x="{Number(x)}" y="{Number(y)}" width="{Number(boxWidth)}" height="{Number(boxHeight)}" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 100%; height: 100%; justify-content: {justify}; align-items: {align}; white-space: {wrap}; line-height: 1.2""");
                     if (properties != null)
                     {
                         if (properties.FontFamily is { } family)

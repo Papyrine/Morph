@@ -27,7 +27,8 @@ public class ChartTests
         await Assert.That(series.FormatCode).IsEqualTo("0%");
         await Assert.That(series.Labels!.Deleted).Contains(0);
         await Assert.That(series.Labels.Offsets.ContainsKey(1)).IsTrue();
-        await Assert.That(series.Labels.Text.SizePoints).IsEqualTo(53);
+        await Assert.That(series.Labels.For(1)!.Text.SizePoints).IsEqualTo(53);
+        await Assert.That(series.Labels.For(0)).IsNull();
     }
 
     // The label was resized to nearly the whole chart (c15:layout, 99.5% by 99.99%), so the chart's edges

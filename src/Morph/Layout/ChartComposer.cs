@@ -582,20 +582,42 @@ sealed partial class ChartComposer(
         var gap = Math.Max(0, chart.GapWidthPercent / 100);
         var barWidth = (float) (band / (slots - (slots - 1) * overlap + gap));
 
-        // Past a bar's end, or over the axis for one whose cell held an error
-        void Label(ChartSeries series, int category, string text, float start, float end, float across)
-        {
-            if (series.Labels is not { } dataLabels ||
-                dataLabels.Deleted.Contains(category))
-            {
-                return;
-            }
+        // Which way along the page the values grow
+        var onward = valueAt(1e300) > valueAt(baseline);
 
-            var labelWidth = TextWidth(text, dataLabels.Text) + 2;
-            var labelHeight = LineHeight(text, dataLabels.Text);
+        // A bar's label: past its end, just inside it, in the middle of the bar or at its foot, the places of
+        // a bar that hangs down being the same turned over
+        void Label(ChartSeries series, int category, ChartDataLabels look, string text, double from, double to, float across, string place)
+        {
+            var labelWidth = TextWidth(text, look.Text) + 2;
+            var labelHeight = LineHeight(text, look.Text);
+            var size = horizontal ? labelWidth : labelHeight;
+            var start = valueAt(from);
+            var end = valueAt(to);
+            var outward = to >= from == onward;
+            var (at, after) = place switch
+            {
+                "ctr" => ((start + end) / 2 - size / 2, (bool?) null),
+                "inEnd" => outward ? (end - labelGap - size, false) : (end + labelGap, true),
+                "inBase" => outward ? (start + labelGap, true) : (start - labelGap - size, false),
+                _ => outward ? (end + labelGap, true) : (end - labelGap - size, false)
+            };
+            var moved = Moved(series, category);
             labels.AddRange(horizontal
-                ? DataLabel(text, dataLabels.Text, Math.Max(start, end) + labelGap, across + barWidth / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
-                : DataLabel(text, dataLabels.Text, across + barWidth / 2 - labelWidth / 2, Math.Min(start, end) - labelGap - labelHeight, labelWidth, labelHeight, TextAlignment.Center));
+                ? DataLabel(
+                    text,
+                    look.Text,
+                    at + moved.X,
+                    across + barWidth / 2 - labelHeight / 2 + moved.Y,
+                    labelWidth,
+                    labelHeight,
+                    after switch
+                    {
+                        null => TextAlignment.Center,
+                        true => TextAlignment.Left,
+                        false => TextAlignment.Right
+                    })
+                : DataLabel(text, look.Text, across + barWidth / 2 - labelWidth / 2 + moved.X, at + moved.Y, labelWidth, labelHeight, TextAlignment.Center));
         }
 
         for (var category = 0; category < categoryCount; category++)
@@ -620,10 +642,11 @@ sealed partial class ChartComposer(
 
                 if (Drawn(chart, series, category) is not { } raw)
                 {
-                    if (series.Unavailable.Contains(category) && series.Labels is {ShowValue: true})
+                    // Over the axis, for one whose cell held an error
+                    if (series.Unavailable.Contains(category) && series.Labels?.For(category) is {ShowValue: true} missing)
                     {
-                        var at = valueAt(stacked ? positive : baseline);
-                        Label(series, category, "#N/A", at, at, across);
+                        var at = stacked ? positive : baseline;
+                        Label(series, category, missing, "#N/A", at, at, across, "outEnd");
                     }
 
                     continue;
@@ -665,9 +688,12 @@ sealed partial class ChartComposer(
                         : Rectangle(across, Math.Min(start, end), barWidth, Math.Abs(end - start), fill, series.Line));
                 }
 
-                if (series.Labels is { } dataLabels)
+                if (PointText(chart, series, category, raw, 0) is var (look, text))
                 {
-                    Label(series, category, DataLabelText(dataLabels, series.FormatCode, raw, total, chart, category), start, end, across);
+                    var place = look.Position is "ctr" or "inEnd" or "inBase" or "outEnd"
+                        ? look.Position
+                        : stacked ? "ctr" : "outEnd";
+                    Label(series, category, look, text, from, to, across, place);
                 }
             }
         }
@@ -702,23 +728,27 @@ sealed partial class ChartComposer(
     // A series' data labels, each against its point where Position (or else the kind's own place) puts it.
     void PointLabels(ChartModel chart, ChartSeries series, IReadOnlyList<(float X, float Y)?> points, string place, List<PlacedItem> labels)
     {
-        if (series.Labels is not { } dataLabels)
-        {
-            return;
-        }
-
         for (var point = 0; point < points.Count; point++)
         {
-            if (points[point] is not { } at ||
-                dataLabels.Deleted.Contains(point) ||
-                Drawn(chart, series, point) is not { } value)
+            if (points[point] is { } at &&
+                Drawn(chart, series, point) is { } value &&
+                PointText(chart, series, point, value, 0) is var (look, text))
             {
-                continue;
+                var moved = Moved(series, point);
+                labels.AddRange(PointLabel(text, look.Text, at.X + moved.X, at.Y + moved.Y, look.Position ?? place));
             }
-
-            var text = DataLabelText(dataLabels, series.FormatCode, value, 0, chart, point);
-            labels.AddRange(PointLabel(text, dataLabels.Text, at.X, at.Y, dataLabels.Position ?? place));
         }
+    }
+
+    // How far a point's label has been dragged from its place, which the file keeps as a part of the chart.
+    (float X, float Y) Moved(ChartSeries series, int point)
+    {
+        if (series.Labels?.Offsets.TryGetValue(point, out var offset) == true)
+        {
+            return ((float) (offset.X * bounds.Width), (float) (offset.Y * bounds.Height));
+        }
+
+        return (0, 0);
     }
 
     // A label against a point: right or left of it, above or below it, or centred on it (c:dLblPos). A
@@ -740,9 +770,15 @@ sealed partial class ChartComposer(
     }
 
     // A label set where its point puts it, then moved in to stay 1.5pt inside the chart: PowerPoint keeps
-    // the label of a value past the axis's end, at the chart's edge however far out the value lies.
+    // the label of a value past the axis's end, at the chart's edge however far out the value lies. The lines
+    // of a label of several are centred on each other, whichever side of its point it is.
     IReadOnlyList<PlacedItem> DataLabel(string text, ChartTextStyle style, float x, float y, float width, float height, TextAlignment alignment)
     {
+        if (text.Contains('\n'))
+        {
+            alignment = TextAlignment.Center;
+        }
+
         var inset = 0.3f * padding;
 
         float Inside(float at, float size, float start, float length) =>
@@ -1443,25 +1479,21 @@ sealed partial class ChartComposer(
 
             // A label sits mid-slice, halfway across the ring (a third of the way in from a pie's rim),
             // then moves by its manual offset, which is a fraction of the chart.
-            if (series.Labels is { } dataLabels &&
-                !dataLabels.Deleted.Contains(point))
+            if (PointText(chart, series, point, values[point], total) is var (look, text))
             {
-                var text = DataLabelText(dataLabels, series.FormatCode, values[point], total, chart, point);
                 var radius = hole > 0 ? (1 + hole) / 4 : 1 / 3.0;
                 var middle = (angle + sweep / 2) * Math.PI / 180;
                 var centreX = circleX + diameter * (float) (0.5 + radius * Math.Sin(middle));
                 var centreY = circleY + diameter * (float) (0.5 - radius * Math.Cos(middle));
-                if (dataLabels.Offsets.TryGetValue(point, out var offset))
-                {
-                    centreX += (float) (offset.X * chartWidth);
-                    centreY += (float) (offset.Y * chartHeight);
-                }
+                var moved = Moved(series, point);
+                centreX += moved.X;
+                centreY += moved.Y;
 
                 // A resized label is a box of its own, centred where the label would be and kept
                 // inside the chart, with its text centred in it. personal-budget's "62%" is a box
                 // 99.5% of the chart's width and height, so the chart's edges hold it and its text
                 // sits in the doughnut's hole, where Excel draws it, whatever its slice.
-                if (dataLabels.Sizes.TryGetValue(point, out var size))
+                if (series.Labels!.Sizes.TryGetValue(point, out var size))
                 {
                     var boxWidth = (float) (size.Width * chartWidth);
                     var boxHeight = (float) (size.Height * chartHeight);
@@ -1471,9 +1503,9 @@ sealed partial class ChartComposer(
                     centreY = boxY + boxHeight / 2;
                 }
 
-                var labelWidth = TextWidth(text, dataLabels.Text) + 2;
-                var labelHeight = LineHeight(text, dataLabels.Text);
-                labels.AddRange(Label(text, dataLabels.Text, centreX - labelWidth / 2, centreY - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
+                var labelWidth = TextWidth(text, look.Text) + 2;
+                var labelHeight = LineHeight(text, look.Text);
+                labels.AddRange(Label(text, look.Text, centreX - labelWidth / 2, centreY - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
             }
 
             angle += sweep;
@@ -2216,33 +2248,72 @@ sealed partial class ChartComposer(
                chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count];
     }
 
-    static string DataLabelText(ChartDataLabels labels, string? sourceFormat, double value, double total, ChartModel chart, int point)
+    // The label settings a point goes by and what its label says: the text typed over it, its fields filled
+    // in, or the parts it shows in the order Office gives them. Null where it has none, or it says nothing.
+    // The total is what the point is a part of, or nothing in a chart whose points are not parts of a whole.
+    static (ChartDataLabels Look, string Text)? PointText(ChartModel chart, ChartSeries series, int point, double value, double total)
     {
-        var parts = new List<string>();
-        if (labels.ShowCategory &&
-            point < chart.Categories.Count)
+        if (series.Labels?.For(point) is not { } labels)
         {
-            parts.Add(chart.Categories[point]);
+            return null;
         }
 
-        if (labels.ShowValue)
+        string Shown(double number, string? format) =>
+            NumberFormat.Format(number, format, chart.DateSystem).Text;
+
+        string? Value() =>
+            Shown(value, labels.FormatCode is { } own && own != "General" ? own : series.FormatCode);
+
+        string? Percent() =>
+            total > 0 ? Shown(value / total, "0%") : null;
+
+        string Name() =>
+            series.Name ?? $"Series {(series.PaletteIndex ?? 0) + 1}";
+
+        // A scatter chart's points have no category but their x
+        string? Category()
         {
-            parts.Add(NumberFormat.Format(
-                value,
-                labels.FormatCode is { } own &&
-                own != "General"
-                    ? own
-                    : sourceFormat,
-                chart.DateSystem).Text);
+            if (chart.Kind is ChartKind.Scatter or ChartKind.Bubble)
+            {
+                var across = series.XValues.Count == 0 ? point + 1 : series.XValues.ElementAtOrDefault(point);
+                return across is { } x ? Shown(x, null) : null;
+            }
+
+            return chart.Categories.ElementAtOrDefault(point);
         }
 
-        if (labels.ShowPercent &&
-            total > 0)
+        string text;
+        if (labels.Typed != null)
         {
-            parts.Add(NumberFormat.Format(value / total, "0%", chart.DateSystem).Text);
+            text = string.Concat(labels.Typed.Select(_ => _.Field switch
+            {
+                "VALUE" or "YVALUE" => Value(),
+                "CATEGORYNAME" or "XVALUE" => Category(),
+                "SERIESNAME" => Name(),
+                "PERCENTAGE" => Percent(),
+                _ => _.Text
+            }));
+        }
+        else
+        {
+            // A pie's category stands over its percent when they are all it shows
+            var stood = labels is {ShowCategory: true, ShowPercent: true, ShowValue: false, ShowSeries: false} && total > 0;
+            var parts = new[]
+            {
+                labels.ShowSeries ? Name() : null,
+                labels.ShowCategory ? Category() : null,
+                labels.ShowValue ? Value() : null,
+                labels.ShowPercent ? Percent() : null
+            };
+            text = string.Join(labels.Separator ?? (stood ? "\n" : ", "), parts.Where(_ => !string.IsNullOrEmpty(_)));
         }
 
-        return string.Join(", ", parts);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return (labels, text);
     }
 
     // A slice of a pie, an outline in the unit square of the box its circle fills; null where it shows
@@ -2386,7 +2457,13 @@ sealed partial class ChartComposer(
                         Labels = _.Labels is { } labels
                             ? labels with
                             {
-                                Text = Text(labels.Text)
+                                Text = Text(labels.Text),
+                                Points = labels.Points.ToDictionary(
+                                    point => point.Key,
+                                    point => point.Value with
+                                    {
+                                        Text = Text(point.Value.Text)
+                                    })
                             }
                             : null
                     })
