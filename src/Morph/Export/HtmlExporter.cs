@@ -6276,7 +6276,7 @@ static class HtmlExporter
                 if (shape.Gradient is { } gradient)
                 {
                     builder.Append("<defs>");
-                    AppendGradient(gradient, shapeId);
+                    AppendGradient(gradient, width, height, shapeId);
                     builder.Append("</defs>");
                     fill = $"url(#shape-grad-{shapeId})";
                 }
@@ -6623,14 +6623,11 @@ static class HtmlExporter
             }
         }
 
-        void AppendGradient(GradientFill gradient, int shapeId)
+        // The same axis the painters draw (GradientFill.Axis), in the units of the shape's viewBox.
+        void AppendGradient(GradientFill gradient, double width, double height, int shapeId)
         {
-            // DirectionDegrees: 0 = top-to-bottom, clockwise positive. Project onto an
-            // objectBoundingBox axis through the box centre.
-            var radians = gradient.DirectionDegrees * Math.PI / 180.0;
-            var directionX = Math.Sin(radians);
-            var directionY = Math.Cos(radians);
-            builder.Append($"""<linearGradient id="shape-grad-{shapeId}" x1="{Number(0.5 - directionX / 2)}" y1="{Number(0.5 - directionY / 2)}" x2="{Number(0.5 + directionX / 2)}" y2="{Number(0.5 + directionY / 2)}">""");
+            var (start, end) = gradient.Axis(0, 0, width, height);
+            builder.Append($"""<linearGradient id="shape-grad-{shapeId}" gradientUnits="userSpaceOnUse" x1="{Number(start.X)}" y1="{Number(start.Y)}" x2="{Number(end.X)}" y2="{Number(end.Y)}">""");
             foreach (var stop in gradient.AllStops)
             {
                 var color = DocumentExportHelpers.NormalizeColor(stop.ColorHex) ?? "#000000";

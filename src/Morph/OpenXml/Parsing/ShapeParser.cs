@@ -1189,6 +1189,7 @@ static class ShapeParser
             StartColorHex = first,
             EndColorHex = last,
             DirectionDegrees = angle,
+            Scaled = lin?.Scaled?.Value == true,
             StartAlpha = firstAlpha,
             EndAlpha = lastAlpha,
             Stops = all

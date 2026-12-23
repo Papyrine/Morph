@@ -292,21 +292,15 @@ static class PdfShapeDrawing
         return builder.Build();
     }
 
-    // Linear gradient mirroring the Skia/ImageSharp backends: angle 0° points along +X, clockwise
-    // positive (OOXML a:lin/@ang), projected onto the bounding box as start/end points.
+    // A linear gradient across the shape's bounding box (GradientFill.Axis), as the raster backends'.
     internal static Paint BuildGradientPaint(GradientFill gradient, double x, double y, double width, double height)
     {
-        var radians = gradient.DirectionDegrees * Math.PI / 180.0;
-        var directionX = Math.Cos(radians);
-        var directionY = Math.Sin(radians);
-        var centerX = x + width / 2;
-        var centerY = y + height / 2;
-        var halfDiagonal = Math.Sqrt(width * width + height * height) / 2;
+        var (start, end) = gradient.Axis(x, y, width, height);
         return Paint.LinearGradient(
-            (float) (centerX - directionX * halfDiagonal),
-            (float) (centerY - directionY * halfDiagonal),
-            (float) (centerX + directionX * halfDiagonal),
-            (float) (centerY + directionY * halfDiagonal),
+            (float) start.X,
+            (float) start.Y,
+            (float) end.X,
+            (float) end.Y,
             [
                 .. gradient.AllStops.Select(_ =>
                 {

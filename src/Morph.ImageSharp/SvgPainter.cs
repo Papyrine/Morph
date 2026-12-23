@@ -1040,23 +1040,18 @@ static class SvgPainter
             svg.Append("/>");
         }
 
-        // ImageSharpPainter.BuildGradientBrush: corner to corner through the box centre along the angle.
+        // ImageSharpPainter.BuildGradientBrush, along the same GradientFill.Axis.
         string Gradient(GradientFill gradient, double x, double y, double width, double height)
         {
-            var radians = gradient.DirectionDegrees * Math.PI / 180.0;
-            var dx = Math.Cos(radians);
-            var dy = Math.Sin(radians);
-            var centreX = x + width / 2;
-            var centreY = y + height / 2;
-            var halfDiagonal = Math.Sqrt(width * width + height * height) / 2;
+            var (start, end) = gradient.Axis(x, y, width, height);
             var id = NextId();
             svg.Append("<linearGradient id=\"");
             svg.Append(id);
             svg.Append("\" gradientUnits=\"userSpaceOnUse\"");
-            Attribute("x1", centreX - dx * halfDiagonal);
-            Attribute("y1", centreY - dy * halfDiagonal);
-            Attribute("x2", centreX + dx * halfDiagonal);
-            Attribute("y2", centreY + dy * halfDiagonal);
+            Attribute("x1", start.X);
+            Attribute("y1", start.Y);
+            Attribute("x2", end.X);
+            Attribute("y2", end.Y);
             svg.Append('>');
             foreach (var stop in gradient.AllStops)
             {

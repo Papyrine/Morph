@@ -565,7 +565,7 @@ public class HtmlExporterTests
     [Test]
     public Task FloatingShapeGradientFill() =>
         // A gradient-filled floating shape emits a <defs><linearGradient> whose axis is derived from
-        // the direction (90° → horizontal: x1=0 → x2=1), then fills the geometry via
+        // the direction (90° runs down the shape), then fills the geometry via
         // url(#shape-grad-N). Guards the gradient SVG emission, which nothing under Inputs exercises.
         VerifyHtml(Doc(new FloatingShapeElement
         {

@@ -2846,11 +2846,11 @@ Controls whether floating elements render behind or in front of document text.
 Linear or radial gradient fills for shapes.
 
 - **OOXML**: `a:gradFill` with gradient stops and direction
-- **Model**: `GradientFill` record (start colour, end colour, angle in degrees, and the two stops' `a:alpha` as `StartAlpha` / `EndAlpha`) on `FloatingShapeElement.Gradient`. Multi-stop gradients are flattened to a 2-stop linear; radial / path gradients fall through to the start colour as a solid fill. Stop alpha landed 2026-09-05: labels/04's pale hexagons declare their stops at partial alpha over the page and drew saturated without it; the SVG export emits it as `stop-opacity`.
-- **Parse**: `ShapeParser.ExtractGradientFill` reads `a:gradFill > a:gsLst` stops (sorted by position) and `a:lin/@ang` (60000ths-of-degree → degrees).
-- **Render**: Skia uses `SKShader.CreateLinearGradient` with start/end points pivoted on the bounding box; ImageSharp uses `LinearGradientBrush` with two `ColorStop`s; the PDF backend uses `XLinearGradientBrush` between the same two pivot points. All fill the shape's bounding rectangle.
+- **Model**: `GradientFill` record (start colour, end colour, angle in degrees, and the two stops' `a:alpha` as `StartAlpha` / `EndAlpha`) on `FloatingShapeElement.Gradient`. A gradient of more than two stops, or whose stops do not sit at its ends, keeps them all in `Stops`; radial / path gradients draw as a linear one. Stop alpha landed 2026-09-05: labels/04's pale hexagons declare their stops at partial alpha over the page and drew saturated without it; the SVG export emits it as `stop-opacity`.
+- **Parse**: `ShapeParser.ExtractGradientFill` reads `a:gradFill > a:gsLst` stops (sorted by position), `a:lin/@ang` (60000ths-of-degree → degrees) and `a:lin/@scaled`.
+- **Render**: every painter and the HTML export's SVG run the stops between the two points `GradientFill.Axis` gives: on the line through the box's centre in the gradient's direction, only far enough apart that the box's corners take the end colours. Probed in PowerPoint 16 at eight angles, scaled and not (2026-12-24); it had been the box's diagonal at every angle, so a gradient straight across or down never reached its end colours, and the HTML export had the two axes swapped. Word draws the same axis: cover-letters/06's bands match its reference at both ends.
 
-> **AI**: Radial / path gradients and intermediate stops aren't modelled — the 2-stop simplification covers most templates that use a "white-to-tint" feature box. Theme-coloured stops resolve through `ThemeColors.ResolveColor` so accent colours come through.
+> **AI**: Radial / path gradients aren't modelled. Theme-coloured stops resolve through `ThemeColors.ResolveColor` so accent colours come through.
 
 
 #### Complex Shapes (Bezier/Path) `PARTIAL`

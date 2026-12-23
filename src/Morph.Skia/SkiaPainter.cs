@@ -1023,21 +1023,15 @@ static class SkiaPainter
         }
     }
 
-    // A linear gradient across the shape's bounding box: angle 0° points along
-    // +X (OOXML a:lin/@ang), the stops run corner-to-corner through the box centre. The caller owns and
-    // disposes the returned paint and its shader.
+    // A linear gradient across the shape's bounding box (GradientFill.Axis). The caller owns and disposes
+    // the returned paint and its shader.
     static SKPaint BuildGradientPaint(GradientFill gradient, float x, float y, float width, float height)
     {
-        var radians = gradient.DirectionDegrees * Math.PI / 180.0;
-        var dx = (float) Math.Cos(radians);
-        var dy = (float) Math.Sin(radians);
-        var centreX = x + width / 2;
-        var centreY = y + height / 2;
-        var halfDiagonal = (float) Math.Sqrt(width * width + height * height) / 2;
+        var (start, end) = gradient.Axis(x, y, width, height);
         var stops = gradient.AllStops;
         var shader = SKShader.CreateLinearGradient(
-            new(centreX - dx * halfDiagonal, centreY - dy * halfDiagonal),
-            new(centreX + dx * halfDiagonal, centreY + dy * halfDiagonal),
+            new((float) start.X, (float) start.Y),
+            new((float) end.X, (float) end.Y),
             [.. stops.Select(_ => SkiaShapeDrawing.ParseColor(_.ColorHex, _.Alpha))],
             gradient.Stops == null ? null : [.. stops.Select(_ => (float) _.Position)],
             SKShaderTileMode.Clamp);

@@ -26,8 +26,14 @@ sealed record GradientFill
     /// <summary>Last stop colour as 6-digit hex.</summary>
     public required string EndColorHex { get; init; }
 
-    /// <summary>Direction in degrees. 0° = top-to-bottom (matches OOXML `a:lin/@ang` divided by 60000).</summary>
+    /// <summary>Direction in degrees, clockwise from left-to-right (<c>a:lin/@ang</c> divided by 60000).</summary>
     public required double DirectionDegrees { get; init; }
+
+    /// <summary>
+    /// The direction is that of a square and is stretched with the box (<c>a:lin/@scaled</c>): 45° runs
+    /// square to the box's other diagonal, whatever its proportions.
+    /// </summary>
+    public bool Scaled { get; init; }
 
     /// <summary>
     /// Opacity of the first and last stops, 0..1 (<c>a:alpha</c> on the stop colour, 1 when absent).
@@ -37,6 +43,34 @@ sealed record GradientFill
     public double StartAlpha { get; init; } = 1.0;
 
     public double EndAlpha { get; init; } = 1.0;
+
+    /// <summary>
+    /// Where the first and the last stop stand for a box: on the line through its centre in the
+    /// gradient's direction, just far enough apart that the box's corners take the end colours. Read
+    /// off PowerPoint 16's export of a 220 by 110pt box at 0, 30, 45, 90, 135 and 210 degrees, scaled
+    /// and not (2026-12-24), to a pixel each.
+    /// </summary>
+    public ((double X, double Y) Start, (double X, double Y) End) Axis(double x, double y, double width, double height)
+    {
+        var radians = DirectionDegrees * Math.PI / 180;
+
+        // Rounded so that a right angle's zero is one, not 6e-17
+        var across = Math.Round(Math.Cos(radians), 12) * (Scaled ? height : 1);
+        var down = Math.Round(Math.Sin(radians), 12) * (Scaled ? width : 1);
+        var length = Math.Sqrt(across * across + down * down);
+        if (length > 0)
+        {
+            across /= length;
+            down /= length;
+        }
+
+        var half = (Math.Abs(across) * width + Math.Abs(down) * height) / 2;
+        var centreX = x + width / 2;
+        var centreY = y + height / 2;
+        return (
+            (centreX - across * half, centreY - down * half),
+            (centreX + across * half, centreY + down * half));
+    }
 }
 
 /// <summary>One stop of a <see cref="GradientFill"/>: where along it (0..1), its colour and opacity.</summary>
