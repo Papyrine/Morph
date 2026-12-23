@@ -30,7 +30,8 @@
         "InlineImageFlipVertical": false,
         "InlineImageOpacity": 1.0,
         "InlineImageClipToEllipse": false,
-        "IsTab": false
+        "IsTab": false,
+        "HyperlinkUrl": "https://example.com"
       }
     ],
     "Properties": {

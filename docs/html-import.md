@@ -28,6 +28,10 @@ Of these Word 16 (2026-12-24) leaves out `<script>`, `<style>` and `display: non
 
 Named colours resolve through the full CSS Color Level 4 set (147 entries in `namedColors`, up from an initial 10). `transparent` is deliberately absent — it must mean "no fill", not a colour.
 
+## Links
+
+The runs of an `<a href>` carry its address in `Run.HyperlinkUrl`, as a Word link's do, white space around it trimmed and one that `DocumentExportHelpers.IsSafeLink` refuses (`javascript:` and the like) left out. It is `0000FF` and underlined whatever is around it, and its own `style` is over that, as in Word (2026-12-24): `html_complex`'s link is the `#0066CC` it asks for, where it had been `0000FF`. An `<a>` with no `href`, the target of a link, is plain text; its name is not kept, so a `#name` link of an HTML export goes nowhere.
+
 ## Which font unstyled HTML gets
 
 `HtmlParser.Parse(html)` defaults to **Times New Roman**, and for body text that is right: Word renders an AltChunk's paragraphs and headings in the browser-default serif, not in the destination document's Normal. Verified by rendering `html_basic_formatting` — which declares no CSS at all — through Word, where every line comes back serif. Repointing the AltChunk path at the host document's default font measured **+0.2790 AE / −0.2595 SSIM across 55 scenario/backend pairs**, so the hardcoded serif is load-bearing, not an oversight.

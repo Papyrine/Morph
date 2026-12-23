@@ -831,12 +831,16 @@ sealed class HtmlParser
                 break;
 
             case "a":
-                // Render links as blue underlined text
-                ParseInlineNodes(element.ChildNodes, runs, props with
+                var firstLinked = runs.Count;
+                ParseInlineNodes(element.ChildNodes, runs, AnchorLook(element, props));
+                if (LinkTarget(element) is { } target)
                 {
-                    ColorHex = "0000FF",
-                    Underline = true
-                });
+                    for (var index = firstLinked; index < runs.Count; index++)
+                    {
+                        runs[index] = runs[index].WithHyperlink(target);
+                    }
+                }
+
                 break;
 
             case "br":
@@ -914,6 +918,50 @@ sealed class HtmlParser
                 ParseInlineNodes(element.ChildNodes, runs, props);
                 break;
         }
+    }
+
+    // A link is blue and underlined whatever is around it, and its own style is over that, as in Word's
+    // import (2026-12-24: a red span's link is blue, one whose style is green and undecorated is that). An
+    // <a> that goes nowhere, the target of a link, is text.
+    static RunProperties AnchorLook(IElement anchor, RunProperties outer)
+    {
+        if (!anchor.HasAttribute("href"))
+        {
+            return ParseSpanStyle(anchor, outer);
+        }
+
+        var look = ParseSpanStyle(
+            anchor,
+            outer with
+            {
+                ColorHex = "0000FF",
+                Underline = true
+            });
+        if (anchor.GetAttribute("style") is { } style &&
+            ParseStyleAttribute(style).TryGetValue("text-decoration", out var decoration) &&
+            decoration.Contains("none", StringComparison.OrdinalIgnoreCase))
+        {
+            return look with
+            {
+                Underline = outer.Underline
+            };
+        }
+
+        return look;
+    }
+
+    // Where a link goes, null for one the exporters would not write (javascript: and the like). White space
+    // around an address is not of it.
+    static string? LinkTarget(IElement anchor)
+    {
+        var address = anchor.GetAttribute("href")?.Trim();
+        if (string.IsNullOrEmpty(address) ||
+            !DocumentExportHelpers.IsSafeLink(address))
+        {
+            return null;
+        }
+
+        return address;
     }
 
     static RunProperties ParseFontElement(IElement element, RunProperties baseProps)
