@@ -183,14 +183,14 @@ static partial class FormulaFunctions
 
     static FormulaValue CountMatching(FunctionArguments args, FormulaValue criterion)
     {
-        var matches = FormulaCriteria.Parse(criterion, args.DateSystem);
+        var wanted = FormulaCriterion.Parse(criterion, args.DateSystem);
         var raw = args.Raw(0);
         if (raw.IsArray)
         {
             var inArray = 0;
             foreach (var value in raw.Array)
             {
-                if (matches(value))
+                if (wanted.Matches(value))
                 {
                     inArray++;
                 }
@@ -210,14 +210,14 @@ static partial class FormulaFunctions
         foreach (var (_, value) in args.Evaluator.Cells(area))
         {
             present++;
-            if (matches(value))
+            if (wanted.Matches(value))
             {
                 count++;
             }
         }
 
         // The cells there are none of match a criterion that matches blank.
-        if (matches(FormulaValue.Blank))
+        if (wanted.Matches(FormulaValue.Blank))
         {
             count += (double) area.Rows * area.Columns - present;
         }
@@ -245,7 +245,7 @@ static partial class FormulaFunctions
 
         var evaluator = args.Evaluator;
         var ranges = new List<FormulaValue>();
-        var tests = new List<Func<FormulaValue, bool>>();
+        var tests = new List<FormulaCriterion>();
         for (var index = first; index < args.Count; index += 2)
         {
             var range = args.Raw(index);
@@ -260,7 +260,7 @@ static partial class FormulaFunctions
 
             ranges.Add(range);
             var criterion = args.Scalar(index + 1);
-            tests.Add(FormulaCriteria.Parse(criterion, args.DateSystem));
+            tests.Add(FormulaCriterion.Parse(criterion, args.DateSystem));
         }
 
         FormulaValue? values = null;
@@ -306,7 +306,7 @@ static partial class FormulaFunctions
                 var all = true;
                 for (var index = 0; index < ranges.Count && all; index++)
                 {
-                    all = tests[index](At(evaluator, ranges[index], r, c));
+                    all = tests[index].Matches(At(evaluator, ranges[index], r, c));
                 }
 
                 if (!all)
@@ -396,7 +396,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var matches = FormulaCriteria.Parse(args.Scalar(1), args.DateSystem);
+        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateSystem);
         var values = range;
         if (!args.IsMissing(2))
         {
@@ -417,7 +417,7 @@ static partial class FormulaFunctions
         {
             for (var c = 0; c < columns; c++)
             {
-                if (!matches(At(evaluator, range, r, c)))
+                if (!wanted.Matches(At(evaluator, range, r, c)))
                 {
                     continue;
                 }

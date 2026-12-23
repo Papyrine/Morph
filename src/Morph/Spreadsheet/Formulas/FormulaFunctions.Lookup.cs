@@ -40,7 +40,7 @@ static partial class FormulaFunctions
         if (wanted.IsText &&
             (wanted.Text.Contains('*') || wanted.Text.Contains('?') || wanted.Text.Contains('~')))
         {
-            var pattern = FormulaCriteria.Wildcard(wanted.Text);
+            var pattern = FormulaCriterion.Wildcard(wanted.Text);
             return _ => _.IsText && pattern.IsMatch(_.Text);
         }
 

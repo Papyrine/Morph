@@ -340,7 +340,7 @@ static partial class FormulaFunctions
             return Number(found + 1);
         }
 
-        var pattern = FormulaCriteria.Wildcard(wanted.Text).ToString();
+        var pattern = FormulaCriterion.Wildcard(wanted.Text).ToString();
         // Not anchored: SEARCH finds the pattern anywhere.
         var loose = new Regex(pattern[1..^1], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
         var match = loose.Match(within.Text, from - 1);

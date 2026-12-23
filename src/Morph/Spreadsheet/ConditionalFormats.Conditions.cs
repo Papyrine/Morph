@@ -245,7 +245,7 @@ sealed partial class ConditionalFormats
         if (key.Kind == FormulaValueKind.Text &&
             key.Value.AsSpan().IndexOfAny('*', '?') >= 0)
         {
-            var pattern = FormulaCriteria.Wildcard(key.Value);
+            var pattern = FormulaCriterion.Wildcard(key.Value);
             return counts
                 .Where(_ => _.Key.Kind == FormulaValueKind.Text && pattern.IsMatch(_.Key.Value))
                 .Sum(_ => _.Value) > 1;
