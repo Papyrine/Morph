@@ -137,7 +137,7 @@ static partial class WorkbookEditor
     /// <summary>
     /// Copies a range's cells — what they hold and how they look — to another place, a formula moved as a
     /// copied formula moves: its relative references by as far as the cell went. A cut moves them instead,
-    /// formulas as they were, and clears where they came from.
+    /// formulas reading what they read before, and what names them following them (<see cref="Cut"/>).
     /// </summary>
     public static byte[] Copy(byte[] xlsx, int fromSheet, SheetRange from, int toSheet, int toRow, int toColumn, bool cut, DateTime now) =>
         Edit(xlsx, now, _ =>
@@ -152,6 +152,12 @@ static partial class WorkbookEditor
                 throw new InvalidOperationException("The cells would go off the edge of the sheet.");
             }
 
+            if (cut)
+            {
+                Cut(_, fromSheet, from, toSheet, toRow, toColumn);
+                return;
+            }
+
             // Read whole before anything is written, as the two places may overlap.
             var shared = new SharedFormulas(source);
             var copied = new List<(int Row, int Column, S.Cell Cell, string? Formula)>();
@@ -162,23 +168,10 @@ static partial class WorkbookEditor
                 string? formula = null;
                 if (shared.TextOf(cell) is { } text)
                 {
-                    formula = text;
-                    if (!cut)
-                    {
-                        formula = FormulaShifter.Shift(text, rows, columns);
-                    }
+                    formula = FormulaShifter.Shift(text, rows, columns);
                 }
 
                 copied.Add((row, column, (S.Cell) cell.CloneNode(true), formula));
-            }
-
-            if (cut)
-            {
-                foreach (var cell in CellsIn(source, from).ToList())
-                {
-                    shared.WriteOut(cell);
-                    cell.Remove();
-                }
             }
 
             if (!ReferenceEquals(source, target))

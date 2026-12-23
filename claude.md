@@ -644,6 +644,13 @@ a grid rather than on pages. Three layers, as for Word documents:
   deletes again in every corpus workbook, expecting every formula and value back. To check a change against
   Excel itself, have Excel make the same insert or delete over COM and compare the two files cell by cell:
   over the corpus that matched on every operation but the display of a name read back as `#REF!`.
+- **Cells cut and pasted** (`WorkbookEditor.Cut.cs`, which `Copy` calls for a cut): `CellMove` is the other
+  `CellMovement` beside `SheetShift`, and holds what a cut does to a reference — it follows cells that were
+  all cut, to another sheet too, and stretches after an end that was; cells pasted over are `#REF!`. Its
+  rules were probed over COM and held against every range of eight rows under 41 cuts (`CutTests`). A
+  rule goes with its cells and is moved cell by cell as above, which is one step further than Excel goes: for
+  a rule relative both ways (`A1=3`) it looks only at the first cell, and leaves the others reading cells
+  that are gone. A table cut whole moves with its cells, and merges, links, comments and sparklines stay.
 - **Sheets added, renamed, deleted and moved** (`WorkbookEditor.Sheets.cs`; `SheetNames` holds Excel's
   rules, probed over COM): a new sheet is Sheet1, Sheet2 and on, the first no sheet has; a rename rewrites
   every formula, name and chart that names the sheet, quoting the new name where a formula could misread it

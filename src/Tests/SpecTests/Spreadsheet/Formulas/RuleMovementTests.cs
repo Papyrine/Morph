@@ -161,25 +161,11 @@ public class RuleMovementTests
             .ToArray();
         var formulas = Enumerable.Range(4, 5).Select(_ => ($"E{_}", FormulaShifter.Shift(calculated, _ - 4, 0)));
         var body = WrittenWorkbook.Cells(12, 8, [.. headings, .. formulas, ("H1", "SUM(C4:C8)"), ("H2", "C4+C8"), ("H12", "C9")]) + Format("B4:B8", "$C4>3");
-        var xlsx = WrittenWorkbook.Create([("Data", body.Replace("><is>", " t=\"inlineStr\"><is>"))]);
-        var stream = new MemoryStream();
-        stream.Write(xlsx);
-        using (var document = SpreadsheetDocument.Open(stream, true))
-        {
-            var worksheet = WrittenWorkbook.Sheet(document, 0);
-            var part = worksheet.WorksheetPart!.AddNewPart<TableDefinitionPart>();
-            part.Table = new(
-                $"<table xmlns=\"{WrittenWorkbook.Main}\" id=\"1\" name=\"Table1\" displayName=\"Table1\" ref=\"B3:E8\" totalsRowShown=\"0\"><autoFilter ref=\"B3:E8\"/><tableColumns count=\"4\"><tableColumn id=\"1\" name=\"Name\"/><tableColumn id=\"2\" name=\"Price\"/><tableColumn id=\"3\" name=\"Count\"/><tableColumn id=\"4\" name=\"Total\"><calculatedColumnFormula>{calculated}</calculatedColumnFormula></tableColumn></tableColumns></table>");
-            worksheet.AppendChild(new S.TableParts(new S.TablePart
-            {
-                Id = worksheet.WorksheetPart!.GetIdOfPart(part)
-            })
-            {
-                Count = 1
-            });
-        }
-
-        return stream.ToArray();
+        return WrittenWorkbook.AddTable(
+            WrittenWorkbook.Create([("Data", body)]),
+            0,
+            "id=\"1\" name=\"Table1\" displayName=\"Table1\" ref=\"B3:E8\" totalsRowShown=\"0\"",
+            $"<autoFilter ref=\"B3:E8\"/><tableColumns count=\"4\"><tableColumn id=\"1\" name=\"Name\"/><tableColumn id=\"2\" name=\"Price\"/><tableColumn id=\"3\" name=\"Count\"/><tableColumn id=\"4\" name=\"Total\"><calculatedColumnFormula>{calculated}</calculatedColumnFormula></tableColumn></tableColumns>");
     }
 
     static (string Range, string Calculated) Column(byte[] xlsx) =>

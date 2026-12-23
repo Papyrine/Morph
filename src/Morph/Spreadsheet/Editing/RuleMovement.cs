@@ -21,7 +21,8 @@ static class RuleMovement
     /// <param name="formulas">The rule's formulas, without their <c>=</c>.</param>
     /// <param name="sheet">The sheet the rule is on.</param>
     /// <param name="movement">The edit.</param>
-    public static List<RulePart>? Parts(string? ranges, IReadOnlyList<string> formulas, string sheet, CellMovement movement)
+    /// <param name="alone">Whether a cell has one such rule at most, as it has one validation.</param>
+    public static List<RulePart>? Parts(string? ranges, IReadOnlyList<string> formulas, string sheet, CellMovement movement, bool alone = false)
     {
         if (Areas(ranges) is not { } areas)
         {
@@ -61,33 +62,40 @@ static class RuleMovement
         }
 
         // The cells whose formulas read alike, each formula written as it reads in A1.
-        var groups = new List<(string[] Formulas, List<(int Area, SheetRange Range)> Ranges)>();
+        var groups = new List<(string? Sheet, string[] Formulas, List<(int Area, SheetRange Range)> Ranges)>();
         var byText = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var area = 0; area < areas.Count; area++)
         {
-            foreach (var piece in movement.Pieces(sheet, areas[area]))
+            foreach (var piece in movement.Pieces(sheet, areas[area], alone))
             {
                 foreach (var block in Blocks(piece, rows, columns))
                 {
                     var texts = formulas
                         .Select(_ => InFirstCell(_, anchor, block, sheet, movement))
                         .ToArray();
-                    var key = string.Join('\0', texts);
+                    var key = string.Join('\0', texts.Prepend(block.Sheet ?? string.Empty));
                     if (!byText.TryGetValue(key, out var index))
                     {
                         index = groups.Count;
                         byText[key] = index;
-                        groups.Add((texts, []));
+                        groups.Add((block.Sheet, texts, []));
                     }
 
-                    groups[index].Ranges.Add((area, block.To));
+                    // Cells pasted over others that read the same rule are covered once.
+                    List<SheetRange> covered = [block.To];
+                    foreach (var (_, taken) in groups[index].Ranges)
+                    {
+                        covered = covered.SelectMany(_ => CellMove.Without(_, taken)).ToList();
+                    }
+
+                    groups[index].Ranges.AddRange(covered.Select(_ => (area, _)));
                 }
             }
         }
 
-        return groups.Select(_ => Part(_.Formulas, _.Ranges, groups.Count > 1)).ToList();
+        return groups.Select(_ => Part(_.Sheet, _.Formulas, _.Ranges, groups.Count > 1)).ToList();
 
-        RulePart Part(string[] texts, List<(int Area, SheetRange Range)> found, bool split)
+        RulePart Part(string? on, string[] texts, List<(int Area, SheetRange Range)> found, bool split)
         {
             var merged = found
                 .GroupBy(_ => _.Area)
@@ -118,7 +126,7 @@ static class RuleMovement
                 spelled = ranges!;
             }
 
-            return new(spelled, written);
+            return new(spelled, written, on);
         }
     }
 
@@ -226,7 +234,7 @@ static class RuleMovement
                     };
                 }
 
-                yield return new(from, row, column, to);
+                yield return new(from, row, column, to, piece.Sheet);
             }
         }
     }
@@ -309,7 +317,7 @@ static class RuleMovement
 
             var here = Moved(reference, block.From.FirstRow - anchor.Row, block.From.FirstColumn - anchor.Column);
             var qualifier = _.Text[..(_.ReferenceStart - _.Start)];
-            var moved = movement.Formula(qualifier + here.Write(), sheet);
+            var moved = movement.RuleFormula(qualifier + here.Write(), sheet, block);
             return (_.Start, _.Length, Copied(moved, 1 - block.Row, 1 - block.Column));
         });
 

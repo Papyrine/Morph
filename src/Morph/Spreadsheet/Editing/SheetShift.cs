@@ -349,7 +349,7 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
     /// or a column that was deleted made <c>#REF!</c>. Only those are rewritten; the rest of the text stays
     /// as it was written. A formula that cannot be read is left as it is.
     /// </summary>
-    public override string Formula(string formula, string? ownSheet, string? ownTable = null) =>
+    public override string Formula(string formula, string? ownSheet, string? ownTable = null, string? landed = null) =>
         FormulaRewriter.Rewrite(formula, _ =>
         {
             if (_ is {Kind: FormulaTokenKind.Reference, Reference: { } reference})
@@ -417,7 +417,7 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
     /// rows inserted at a table's first data row take what that row had, where the area is over the table's
     /// data. An area reaching the sheet's last row still does.
     /// </summary>
-    public override IEnumerable<AreaPiece> Pieces(string sheet, SheetRange area)
+    public override IEnumerable<AreaPiece> Pieces(string sheet, SheetRange area, bool alone)
     {
         if (!Concerns(sheet))
         {

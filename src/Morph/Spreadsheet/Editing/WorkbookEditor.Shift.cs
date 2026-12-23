@@ -64,12 +64,14 @@ static partial class WorkbookEditor
                 tables = TableChanges(worksheet, shift);
             }
 
-            WriteOutShared(_, worksheet, shift);
+            WriteOutShared(_, shift, (each, row, column) => ReferenceEquals(each, worksheet) &&
+                                                            AlongAxis(row, column) >= shift.At);
             var anchored = tables
                 .Where(_ => _.AtFirstDataRow)
                 .Select(_ => _.Table)
                 .ToHashSet();
-            ShiftFormulas(_, worksheet, shift, anchored);
+            MoveFormulas(_, shift, anchored);
+            ShiftReferences(_, worksheet, shift);
             MoveRules(_, shift);
             if (rows)
             {
@@ -93,6 +95,16 @@ static partial class WorkbookEditor
                 {
                     location.Reference = moved;
                 }
+            }
+
+            int AlongAxis(int row, int column)
+            {
+                if (rows)
+                {
+                    return row;
+                }
+
+                return column;
             }
         });
 
@@ -206,26 +218,18 @@ static partial class WorkbookEditor
 
     /// <summary>
     /// A shared formula's text depends on where its cells are, so a group whose cells move, or whose text
-    /// changes, is written out per cell before anything moves: on the sheet changed, those with a cell at
-    /// or past the change; on the others, those whose cells name the sheet's moved cells.
+    /// changes, is written out per cell before anything moves: those with a cell that moves
+    /// (<paramref name="moves"/>, of a sheet's cell at a row and column), and those that name one that does.
     /// </summary>
-    static void WriteOutShared(SpreadsheetDocument document, S.Worksheet edited, SheetShift shift)
+    static void WriteOutShared(SpreadsheetDocument document, CellMovement movement, Func<S.Worksheet, int, int, bool> moves)
     {
         foreach (var (worksheet, name) in Sheets(document))
         {
             StateReferences(worksheet);
-            var own = ReferenceEquals(worksheet, edited);
-            WriteOutShared(worksheet, (text, row, column) =>
-            {
-                var at = column;
-                if (shift.Rows)
-                {
-                    at = row;
-                }
-
-                return (own && at >= shift.At) ||
-                       shift.Formula(text, name) != text;
-            });
+            WriteOutShared(
+                worksheet,
+                (text, row, column) => moves(worksheet, row, column) ||
+                                       movement.Formula(text, name) != text);
         }
     }
 
@@ -289,31 +293,22 @@ static partial class WorkbookEditor
     // Formulas
 
     /// <summary>
-    /// Every formula in the workbook that names the sheet's cells: in cells and links on every sheet, in
-    /// sparklines, in tables' calculated columns and totals, in defined names, in charts' series and in
-    /// PivotTables' sources. Those of conditional formats and validations, one formula for many cells, are
-    /// <see cref="MoveRules"/>'s.
+    /// Every formula in the workbook that names cells an edit moves: in cells on every sheet, in sparklines,
+    /// in tables' calculated columns and totals, in defined names and in charts' series. Those of conditional
+    /// formats and validations, one formula for many cells, are <see cref="MoveRules"/>'s.
     ///
     /// A calculated column's formula is the formula of its first data row (Excel 16 over COM, 2026-11-17),
     /// and moves as that cell's does — but for a table inserted into at its first data row, whose new first
     /// row takes the formula as it was, and one that loses its first data row, where the next takes it as it
     /// was (Excel 16 over COM, 2026-12-24): <paramref name="anchored"/>.
     /// </summary>
-    static void ShiftFormulas(SpreadsheetDocument document, S.Worksheet edited, SheetShift shift, HashSet<S.Table> anchored)
+    static void MoveFormulas(SpreadsheetDocument document, CellMovement movement, HashSet<S.Table> anchored)
     {
         var workbookPart = document.WorkbookPart!;
         foreach (var (worksheet, name) in Sheets(document))
         {
-            // A structured reference without a table's name stands in its cell's table, which matters only
-            // where a table loses columns.
-            List<(SheetRange Range, string Name)> tables = [];
-            if (ReferenceEquals(worksheet, edited) &&
-                shift.Lost.Count > 0)
-            {
-                tables = TablesOf(worksheet);
-            }
-
-            var own = ReferenceEquals(worksheet, edited);
+            // A structured reference without a table's name stands in its cell's table.
+            var tables = TablesOf(worksheet);
             foreach (var cell in worksheet.Descendants<S.Cell>())
             {
                 if (cell.CellFormula is not {Text: {Length: > 0} text} formula)
@@ -321,36 +316,18 @@ static partial class WorkbookEditor
                     continue;
                 }
 
-                // An array formula's block moves with it; one cut into was refused.
-                if (own &&
-                    formula.FormulaType?.Value == S.CellFormulaValues.Array &&
-                    shift.Reference(formula.Reference?.Value) is { } block &&
-                    block != formula.Reference?.Value)
-                {
-                    formula.Reference = block;
-                }
-
-                var table = TableAt(tables, RowOf(cell), ColumnOf(cell));
-                var moved = shift.Formula(text, name, table);
+                var row = RowOf(cell);
+                var column = ColumnOf(cell);
+                var moved = movement.Formula(text, name, TableAt(tables, row, column), movement.Landed(name, row, column));
                 if (moved != text)
                 {
                     formula.Text = moved;
                 }
             }
 
-            foreach (var link in worksheet.Descendants<S.Hyperlink>())
-            {
-                if (link.Location?.Value is {Length: > 0} location &&
-                    shift.Formula(location, name) is var moved &&
-                    moved != location)
-                {
-                    link.Location = moved;
-                }
-            }
-
             foreach (var formula in worksheet.Descendants<X14.SparklineGroups>().SelectMany(_ => _.Descendants<XM.Formula>()))
             {
-                Rewrite(formula, shift, name);
+                Rewrite(formula, movement, name);
             }
 
             foreach (var tablePart in worksheet.WorksheetPart?.TableDefinitionParts ?? [])
@@ -360,22 +337,30 @@ static partial class WorkbookEditor
                     continue;
                 }
 
+                // A table goes to another sheet only whole.
+                string? landed = null;
+                if (CellReference.ParseRange(table.Reference?.Value) is { } range &&
+                    movement.Landed(name, range.FirstRow, range.FirstColumn) != null)
+                {
+                    landed = movement.Landed(name, range.LastRow, range.LastColumn);
+                }
+
                 var tableName = table.DisplayName?.Value ?? table.Name?.Value;
                 foreach (var column in table.TableColumns?.Elements<S.TableColumn>() ?? [])
                 {
                     if (!anchored.Contains(table))
                     {
-                        Rewrite(column.CalculatedColumnFormula, shift, name, tableName);
+                        Rewrite(column.CalculatedColumnFormula, movement, name, tableName, landed);
                     }
 
-                    Rewrite(column.TotalsRowFormula, shift, name, tableName);
+                    Rewrite(column.TotalsRowFormula, movement, name, tableName, landed);
                 }
             }
         }
 
         foreach (var defined in workbookPart.Workbook?.DefinedNames?.Elements<S.DefinedName>() ?? [])
         {
-            Rewrite(defined, shift, null);
+            Rewrite(defined, movement, null);
         }
 
         foreach (var chart in Charts(workbookPart))
@@ -384,12 +369,41 @@ static partial class WorkbookEditor
             {
                 if (leaf.LocalName == "f")
                 {
-                    Rewrite(leaf, shift, null);
+                    Rewrite(leaf, movement, null);
+                }
+            }
+        }
+    }
+
+    // What names the sheet's cells and is no formula: the block an array formula fills, a link's place in the
+    // workbook, a PivotTable's source.
+    static void ShiftReferences(SpreadsheetDocument document, S.Worksheet edited, SheetShift shift)
+    {
+        foreach (var formula in edited.Descendants<S.CellFormula>())
+        {
+            // An array formula's block moves with it; one cut into was refused.
+            if (formula.FormulaType?.Value == S.CellFormulaValues.Array &&
+                shift.Reference(formula.Reference?.Value) is { } block &&
+                block != formula.Reference?.Value)
+            {
+                formula.Reference = block;
+            }
+        }
+
+        foreach (var (worksheet, name) in Sheets(document))
+        {
+            foreach (var link in worksheet.Descendants<S.Hyperlink>())
+            {
+                if (link.Location?.Value is {Length: > 0} location &&
+                    shift.Formula(location, name) is var moved &&
+                    moved != location)
+                {
+                    link.Location = moved;
                 }
             }
         }
 
-        foreach (var cache in workbookPart.PivotTableCacheDefinitionParts)
+        foreach (var cache in document.WorkbookPart!.PivotTableCacheDefinitionParts)
         {
             if (cache.PivotCacheDefinition?.CacheSource?.WorksheetSource is {Reference.Value: { } reference} source &&
                 string.Equals(source.Sheet?.Value, shift.Sheet, StringComparison.OrdinalIgnoreCase) &&
@@ -401,14 +415,14 @@ static partial class WorkbookEditor
         }
     }
 
-    static void Rewrite(OpenXmlLeafTextElement? element, CellMovement movement, string? sheet, string? table = null)
+    static void Rewrite(OpenXmlLeafTextElement? element, CellMovement movement, string? sheet, string? table = null, string? landed = null)
     {
         if (element?.Text is not {Length: > 0} text)
         {
             return;
         }
 
-        var moved = movement.Formula(text, sheet, table);
+        var moved = movement.Formula(text, sheet, table, landed);
         if (moved != text)
         {
             element.Text = moved;

@@ -80,37 +80,15 @@ sealed class CellIndex(S.Worksheet worksheet)
     public S.Cell Cell(int row, int column)
     {
         var line = Row(row);
-        S.Cell? after = null;
-        var next = line.GetFirstChild<S.Cell>();
-        if (last != null &&
-            ReferenceEquals(last.Parent, line) &&
-            CellReference.ColumnOf(last.CellReference?.Value) <= column)
+        var before = Before(line, column + 1);
+        if (before != null &&
+            ColumnOf(before) == column)
         {
-            next = last;
+            last = before;
+            return before;
         }
 
-        while (next != null)
-        {
-            var at = CellReference.ColumnOf(next.CellReference?.Value);
-            if (at == column)
-            {
-                last = next;
-                return next;
-            }
-
-            if (at > column)
-            {
-                break;
-            }
-
-            after = next;
-            next = next.NextSibling<S.Cell>();
-        }
-
-        var made = new S.Cell
-        {
-            CellReference = CellReference.Format(column, row)
-        };
+        var made = new S.Cell();
         if (line.StyleIndex?.Value is { } rowStyle &&
             line.CustomFormat?.Value == true)
         {
@@ -121,18 +99,56 @@ sealed class CellIndex(S.Worksheet worksheet)
             made.StyleIndex = columnStyle;
         }
 
-        if (after == null)
+        Stand(made, line, before, row, column);
+        return made;
+    }
+
+    /// <summary>Stands a cell at a place, which has none.</summary>
+    public void Put(S.Cell cell, int row, int column)
+    {
+        var line = Row(row);
+        Stand(cell, line, Before(line, column), row, column);
+    }
+
+    void Stand(S.Cell cell, S.Row line, S.Cell? before, int row, int column)
+    {
+        cell.CellReference = CellReference.Format(column, row);
+        if (before == null)
         {
-            line.PrependChild(made);
+            line.PrependChild(cell);
         }
         else
         {
-            line.InsertAfter(made, after);
+            line.InsertAfter(cell, before);
         }
 
-        last = made;
-        return made;
+        last = cell;
     }
+
+    // The last of a row's cells before a column.
+    S.Cell? Before(S.Row line, int column)
+    {
+        S.Cell? before = null;
+        var next = line.GetFirstChild<S.Cell>();
+        if (last != null &&
+            ReferenceEquals(last.Parent, line) &&
+            ColumnOf(last) < column)
+        {
+            next = last;
+        }
+
+        while (next != null &&
+               ColumnOf(next) < column)
+        {
+            before = next;
+            next = next.NextSibling<S.Cell>();
+        }
+
+        return before;
+    }
+
+    static int ColumnOf(S.Cell cell) =>
+        CellReference.ColumnOf(cell.CellReference?.Value);
 
     uint? ColumnStyle(int column) =>
         worksheet.GetFirstChild<S.Columns>()?

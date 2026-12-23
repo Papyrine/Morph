@@ -47,7 +47,10 @@ static class WrittenWorkbook
         return stream.ToArray();
     }
 
-    /// <summary>A sheet's cells: numbers in as many rows and columns, and the formulas given over them.</summary>
+    /// <summary>
+    /// A sheet's cells: numbers in as many rows and columns, and the formulas given over them, or the markup
+    /// where what is given is that.
+    /// </summary>
     public static string Cells(int rows, int columns, params (string Cell, string Formula)[] formulas)
     {
         var own = formulas.ToDictionary(_ => _.Cell, _ => _.Formula);
@@ -60,7 +63,7 @@ static class WrittenWorkbook
                 var name = CellReference.Format(column, row);
                 if (own.TryGetValue(name, out var formula))
                 {
-                    builder.Append($"<c r=\"{name}\">{(formula.StartsWith('<') ? formula : $"<f>{Escape(formula)}</f>")}</c>");
+                    builder.Append(Cell(name, formula));
                     continue;
                 }
 
@@ -71,6 +74,43 @@ static class WrittenWorkbook
         }
 
         return builder.Append("</sheetData>").ToString();
+    }
+
+    static string Cell(string name, string content)
+    {
+        if (content.StartsWith("<is>"))
+        {
+            return $"<c r=\"{name}\" t=\"inlineStr\">{content}</c>";
+        }
+
+        if (content.StartsWith('<'))
+        {
+            return $"<c r=\"{name}\">{content}</c>";
+        }
+
+        return $"<c r=\"{name}\"><f>{Escape(content)}</f></c>";
+    }
+
+    /// <summary>Puts a table on a sheet: its element's attributes, and what it holds.</summary>
+    public static byte[] AddTable(byte[] xlsx, int sheet, string attributes, string xml)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(xlsx);
+        using (var document = SpreadsheetDocument.Open(stream, true))
+        {
+            var worksheet = Sheet(document, sheet);
+            var part = worksheet.WorksheetPart!.AddNewPart<TableDefinitionPart>();
+            part.Table = new($"<table xmlns=\"{Main}\" {attributes}>{xml}</table>");
+            worksheet.AppendChild(new S.TableParts(new S.TablePart
+            {
+                Id = worksheet.WorksheetPart!.GetIdOfPart(part)
+            })
+            {
+                Count = 1
+            });
+        }
+
+        return stream.ToArray();
     }
 
     public static string Escape(string text) =>
