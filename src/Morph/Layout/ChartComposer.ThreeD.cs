@@ -51,32 +51,30 @@ sealed partial class ChartComposer
     void Plot3D(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
     {
         var view = chart.View3D!;
+        var surface = chart.Kind == ChartKind.Surface;
+
+        // A surface's bands are a step apart, so its axis stays an ordinary one
+        var valueAxis = surface && chart.ValueAxis is { } own ? own with {LogBase = null} : chart.ValueAxis;
+        chart = Measurable(chart, valueAxis);
         var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
         if (categoryCount == 0)
         {
             return;
         }
 
-        var surface = chart.Kind == ChartKind.Surface;
         var rows = view.SeriesInRows ? chart.Series.Count : 1;
         var stacked = Stacked(chart);
         var percent = Percent(chart);
-        var (dataMin, dataMax) = DataRange(chart, categoryCount);
-        var valueAxis = chart.ValueAxis;
         var valueStyle = valueAxis?.Text ?? chart.Text;
         var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
-        double minimum;
-        double maximum;
-        double unit;
+        ChartScale values;
         List<double> ticks;
         List<string> valueLabels;
 
         void ScaleValues(double length, double room)
         {
-            (minimum, maximum, unit) = percent
-                ? PercentScale(dataMin, dataMax, valueAxis, length, room)
-                : Scale(dataMin, dataMax, valueAxis, false, true);
-            ticks = Ticks(minimum, maximum, unit);
+            values = AxisScale([chart], categoryCount, valueAxis, length, room, false, true);
+            ticks = values.Ticks();
             valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
         }
 
@@ -170,21 +168,13 @@ sealed partial class ChartComposer
             return;
         }
 
-        if (percent)
+        if (percent || values.Logarithmic)
         {
             ScaleValues(frame.Length, horizontal ? TextWidth(valueLabels[^1], valueStyle) : LineHeight("0", valueStyle));
         }
 
-        double Up(double value)
-        {
-            var fraction = (value - minimum) / (maximum - minimum);
-            if (valueAxis?.Reversed == true)
-            {
-                fraction = 1 - fraction;
-            }
-
-            return Math.Clamp(fraction, 0, 1);
-        }
+        double Up(double value) =>
+            Math.Clamp(values.Fraction(value), 0, 1);
 
         // The walls and floor behind it all, then the value axis's gridlines across them.
         if (view.Walls.FillHex != null || view.Walls.Line != null)
@@ -213,8 +203,8 @@ sealed partial class ChartComposer
 
         if (categoryAxis is {Deleted: false, Line: { } categoryLine})
         {
-            var from = frame.At(0, Up(Math.Clamp(0, minimum, maximum)), 0);
-            var to = frame.At(span, Up(Math.Clamp(0, minimum, maximum)), 0);
+            var from = frame.At(0, Up(values.Origin), 0);
+            var to = frame.At(span, Up(values.Origin), 0);
             items.Add(Rule(from.X, from.Y, to.X, to.Y, categoryLine));
         }
 
@@ -246,13 +236,13 @@ sealed partial class ChartComposer
         switch (chart.Kind)
         {
             case ChartKind.Bar:
-                Bars3D(chart, frame, categoryCount, rows, barWidth, rowDepth * depthScale, thickness * depthScale, gapDepth, gap, slots, overlap, stacked, percent, Up, minimum, items, PointLabel);
+                Bars3D(chart, frame, categoryCount, rows, barWidth, rowDepth * depthScale, thickness * depthScale, gapDepth, gap, slots, overlap, stacked, percent, Up, values.Origin, items, PointLabel);
                 break;
             case ChartKind.Area:
-                Areas3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, stacked, percent, Across, Up, minimum, items);
+                Areas3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, stacked, percent, Across, Up, values.Origin, items);
                 break;
             case ChartKind.Surface:
-                Surface3D(chart, frame, categoryCount, depth, Up, minimum, maximum, unit, items);
+                Surface3D(chart, frame, categoryCount, depth, Up, values.Minimum, values.Maximum, values.Step, items);
                 break;
             default:
                 Lines3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, Across, Up, items, PointLabel);
@@ -319,11 +309,10 @@ sealed partial class ChartComposer
         bool stacked,
         bool percent,
         Func<double, double> up,
-        double minimum,
+        double baseline,
         List<PlacedItem> items,
         Action<int, int, double, (float X, float Y), (float X, float Y)>? label = null)
     {
-        var baseline = Math.Max(0, minimum);
         for (var row = rows - 1; row >= 0; row--)
         {
             var front = row * rowDepth + thickness * gapDepth / 2;
@@ -331,7 +320,7 @@ sealed partial class ChartComposer
             for (var category = 0; category < categoryCount; category++)
             {
                 var total = percent ? chart.Series.Sum(_ => Math.Abs(At(_, category))) : 1;
-                var below = baseline;
+                double below = 0;
                 for (var index = 0; index < chart.Series.Count; index++)
                 {
                     if (rows > 1 && index != row)
@@ -417,11 +406,9 @@ sealed partial class ChartComposer
 
     // A 3-D area chart's series as slabs: the top of each slab, then its right end, then its front face,
     // the rows from the back. Stacked series share a row, each standing on the one before.
-    static void Areas3D(ChartModel chart, Frame frame, int categoryCount, int rows, double rowDepth, double thickness, bool stacked, bool percent, Func<int, double> across, Func<double, double> up, double minimum, List<PlacedItem> items)
+    static void Areas3D(ChartModel chart, Frame frame, int categoryCount, int rows, double rowDepth, double thickness, bool stacked, bool percent, Func<int, double> across, Func<double, double> up, double baseline, List<PlacedItem> items)
     {
-        var baseline = Math.Max(0, minimum);
         var below = new double[categoryCount];
-        Array.Fill(below, baseline);
         var order = rows > 1 ? Enumerable.Range(0, chart.Series.Count).Reverse() : Enumerable.Range(0, chart.Series.Count);
         foreach (var index in order)
         {

@@ -482,6 +482,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Minimum = Value(Child(scaling, "min")),
             Maximum = Value(Child(scaling, "max")),
             MajorUnit = Value(Child(axis, "majorUnit")),
+            LogBase = Value(Child(scaling, "logBase")) is >= 2 and <= 1000 and var logBase ? logBase : null,
             ShowLabels = Attribute(Child(axis, "tickLblPos"), "val") != "none",
             FormatCode = Localize(Attribute(Child(axis, "numFmt"), "formatCode")),
             Text = TextStyle(Child(axis, "txPr"), labelText),

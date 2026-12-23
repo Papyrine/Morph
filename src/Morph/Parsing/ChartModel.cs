@@ -292,6 +292,12 @@ sealed record ChartAxis
 
     public double? MajorUnit { get; init; }
 
+    /// <summary>
+    /// <c>c:scaling/c:logBase</c>: the axis is logarithmic, a power of this to each step, and its
+    /// <see cref="MajorUnit"/> is the factor between ticks. Null for an ordinary axis.
+    /// </summary>
+    public double? LogBase { get; init; }
+
     /// <summary>Whether tick labels are drawn (<c>c:tickLblPos</c> other than none).</summary>
     public bool ShowLabels { get; init; } = true;
 
