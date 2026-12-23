@@ -283,6 +283,91 @@ public class MetafilePlaybackTests
         await Assert.That(Paths(data).Single().EvenOdd).IsEqualTo(evenOdd);
     }
 
+    // MM_ISOTROPIC: a logical unit is as long down as it is across, so the longer side of the viewport is
+    // cut to fit as each extent is set. The boxes are where GDI draws the window's own rectangle.
+    [Test]
+    public async Task An_isotropic_window_is_scaled_alike_both_ways()
+    {
+        var wide = Mapped([9, 100, 100], [11, 1000, 500], (0, 0, 100, 100));
+        var tall = Mapped([9, 100, 100], [11, 400, 1000], (0, 0, 100, 100));
+        var strip = Mapped([9, 200, 50], [11, 1000, 500], (0, 0, 200, 50));
+        // The viewport set first is cut to the window it finds, 250mm square, and cut again.
+        var viewportFirst = Mapped([11, 1000, 500], [9, 200, 50], (0, 0, 200, 50));
+
+        await Assert.That(OnlyBox(wide)).IsEqualTo((0, 0, 500, 500));
+        await Assert.That(OnlyBox(tall)).IsEqualTo((0, 0, 400, 400));
+        await Assert.That(OnlyBox(strip)).IsEqualTo((0, 0, 1000, 250));
+        await Assert.That(OnlyBox(viewportFirst)).IsEqualTo((0, 0, 500, 125));
+
+        static byte[] Mapped(int[] first, int[] second, (int Left, int Top, int Right, int Bottom) box) =>
+            new EmfBuilder()
+                .Record(17, 7)
+                .Record((uint) first[0], first[1], first[2])
+                .Record((uint) second[0], second[1], second[2])
+                .Fill(red)
+                .Rectangle(box.Left, box.Top, box.Right, box.Bottom)
+                .Build();
+    }
+
+    [Test]
+    public async Task An_isotropic_viewport_that_runs_up_stays_up()
+    {
+        var data = new EmfBuilder()
+            .Record(17, 7)
+            .Record(9, 100, 100)
+            .Record(11, 1000, -500)
+            .Record(12, 0, 1000)
+            .Fill(red)
+            .Rectangle(0, 0, 100, 100)
+            .Build();
+
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 500, 500, 1000));
+    }
+
+    // The other modes keep to GDI's rules for the extents too: MM_ANISOTROPIC maps the window onto the
+    // viewport as they are, extents are refused in a mode with units of its own and when one is 0, and
+    // MM_ANISOTROPIC keeps those of the mode before it, where MM_TEXT puts back pixels.
+    [Test]
+    public async Task Extents_count_in_the_mode_they_are_set_in()
+    {
+        var anisotropic = Box([17, 8], [9, 100, 100], [11, 1000, 500]);
+        var before = Box([9, 100, 100], [11, 1000, 500], [17, 8]);
+        var nothing = Box([17, 8], [9, 100, 100], [11, 1000, 500], [9, 0, 50]);
+        var kept = Box([17, 7], [9, 100, 100], [11, 1000, 500], [17, 8], [11, 1000, 250]);
+        var text = Box([17, 8], [9, 100, 100], [11, 1000, 500], [17, 1]);
+        // 100 tenths of a millimetre, at 4 pixels to the millimetre and up from the page's foot.
+        var tenths = Box([17, 2], [12, 0, 1000]);
+
+        await Assert.That(anisotropic).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(before).IsEqualTo((0, 0, 100, 100));
+        await Assert.That(nothing).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(kept).IsEqualTo((0, 0, 1000, 250));
+        await Assert.That(text).IsEqualTo((0, 0, 100, 100));
+        await Assert.That(tenths).IsEqualTo((0, 960, 40, 1000));
+
+        static (double Left, double Top, double Right, double Bottom) Box(params int[][] records)
+        {
+            var builder = new EmfBuilder();
+            foreach (var record in records)
+            {
+                builder.Record((uint) record[0], record[1..]);
+            }
+
+            return OnlyBox(builder.Fill(red).Rectangle(0, 0, 100, 100).Build());
+        }
+    }
+
+    [Test]
+    public async Task A_window_with_no_size_is_passed_over()
+    {
+        var box = (0, 0, 1000, 1000);
+        var extent = new WmfBuilder().Window(0, 0, 0, 100).RedFill().Rectangle(0, 0, 1000, 500).Build(box);
+        var noBox = new WmfBuilder().Window(0, 0, 100, 100).RedFill().Rectangle(0, 0, 100, 50).Build((5, 5, 5, 5));
+
+        await Assert.That(OnlyBox(extent)).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(OnlyBox(noBox)).IsEqualTo((0, 0, 1000, 500));
+    }
+
     // A placeable WMF's window is stretched over its box, whatever its own units and origin are. The
     // boxes are GDI+'s.
     [Test]

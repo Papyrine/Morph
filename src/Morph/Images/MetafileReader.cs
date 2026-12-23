@@ -22,6 +22,10 @@ static class MetafileReader
     // SetPolyFillMode's WINDING; the other mode is ALTERNATE, 1.
     const uint winding = 2;
 
+    // SetMapMode's two modes whose extents a file sets.
+    const uint isotropic = 7;
+    const uint anisotropic = 8;
+
     /// <summary>The drawing in <paramref name="data"/>; null when it is neither format, or draws nothing.</summary>
     public static MetafileDrawing? Read(byte[] data)
     {
@@ -89,7 +93,7 @@ static class MetafileReader
 
         public uint TextAlign { get; init; }
 
-        public int MapMode { get; init; } = 1;
+        public uint MapMode { get; init; } = 1;
 
         public (double X, double Y) WindowOrigin { get; init; }
 
@@ -121,9 +125,9 @@ static class MetafileReader
         double frameWidth = 1;
         double frameHeight = 1;
 
-        // EMF fixed map modes are scaled by the reference device's pixels per millimetre.
-        double pixelsPerMillimetreX = 96 / 25.4;
-        double pixelsPerMillimetreY = 96 / 25.4;
+        // The device an EMF was recorded on, which its frame and its map modes are measured by.
+        (double X, double Y) devicePixels = (96, 96);
+        (double X, double Y) deviceMillimetres = (25.4, 25.4);
 
         // The path being drawn into between BeginPath and EndPath, null outside them, and the one EndPath
         // left for a record that fills, strokes or clips to it.
@@ -178,31 +182,89 @@ static class MetafileReader
             return ((worldX - state.WindowOrigin.X) * scaleX + state.ViewportOrigin.X, (worldY - state.WindowOrigin.Y) * scaleY + state.ViewportOrigin.Y);
         }
 
-        // How far one logical unit runs in device units, along x and along y, for the map mode.
-        (double X, double Y) PageScale()
+        // How far one logical unit runs in device units, along x and along y: the window's extent onto the
+        // viewport's, neither of which is ever 0.
+        (double X, double Y) PageScale() =>
+            (state.ViewportExtent.X / state.WindowExtent.X, state.ViewportExtent.Y / state.WindowExtent.Y);
+
+        // Each mode sets the extents it maps by, but for MM_ANISOTROPIC, which keeps the ones it finds.
+        void SetMapMode(uint mode)
         {
-            return state.MapMode switch
+            // The logical units to a millimetre: MM_LOMETRIC, MM_HIMETRIC, MM_LOENGLISH, MM_HIENGLISH and
+            // MM_TWIPS. MM_ISOTROPIC starts as MM_LOMETRIC does.
+            double units;
+            switch (mode)
             {
-                // MM_ISOTROPIC, MM_ANISOTROPIC: the window's extent onto the viewport's.
-                7 or 8 => (Ratio(state.ViewportExtent.X, state.WindowExtent.X), Ratio(state.ViewportExtent.Y, state.WindowExtent.Y)),
-                // MM_LOMETRIC, MM_HIMETRIC, MM_LOENGLISH, MM_HIENGLISH, MM_TWIPS: fixed units, y up.
-                2 => (pixelsPerMillimetreX / 10, -pixelsPerMillimetreY / 10),
-                3 => (pixelsPerMillimetreX / 100, -pixelsPerMillimetreY / 100),
-                4 => (pixelsPerMillimetreX * 0.254, -pixelsPerMillimetreY * 0.254),
-                5 => (pixelsPerMillimetreX * 0.0254, -pixelsPerMillimetreY * 0.0254),
-                6 => (pixelsPerMillimetreX * 25.4 / 1440, -pixelsPerMillimetreY * 25.4 / 1440),
-                _ => (1, 1)
-            };
-
-            static double Ratio(double viewport, double window)
-            {
-                if (window == 0)
-                {
-                    return 1;
-                }
-
-                return viewport / window;
+                case 1:
+                    state = state with
+                    {
+                        MapMode = mode,
+                        WindowExtent = (1, 1),
+                        ViewportExtent = (1, 1)
+                    };
+                    return;
+                case 2 or 7:
+                    units = 10;
+                    break;
+                case 3:
+                    units = 100;
+                    break;
+                case 4:
+                    units = 100 / 25.4;
+                    break;
+                case 5:
+                    units = 1000 / 25.4;
+                    break;
+                case 6:
+                    units = 1440 / 25.4;
+                    break;
+                case anisotropic:
+                    state = state with
+                    {
+                        MapMode = mode
+                    };
+                    return;
+                default:
+                    return;
             }
+
+            // The whole device, in millimetres onto pixels, with y up.
+            state = state with
+            {
+                MapMode = mode,
+                WindowExtent = (deviceMillimetres.X * units, deviceMillimetres.Y * units),
+                ViewportExtent = (devicePixels.X, -devicePixels.Y)
+            };
+        }
+
+        // SetWindowExtEx and SetViewportExtEx, which do nothing in a mode of fixed units, or with a 0.
+        void SetExtents((double X, double Y) window, (double X, double Y) viewport)
+        {
+            if (state.MapMode is not (isotropic or anisotropic) ||
+                window.X == 0 ||
+                window.Y == 0 ||
+                viewport.X == 0 ||
+                viewport.Y == 0)
+            {
+                return;
+            }
+
+            // MM_ISOTROPIC cuts the viewport to where a logical unit is as long down the device as it is
+            // across. It is cut again with each extent that is set, so which was set first shows.
+            if (state.MapMode == isotropic)
+            {
+                var across = Math.Abs(viewport.X / window.X) * deviceMillimetres.X / devicePixels.X;
+                var down = Math.Abs(viewport.Y / window.Y) * deviceMillimetres.Y / devicePixels.Y;
+                viewport = across > down
+                    ? (viewport.X * down / across, viewport.Y)
+                    : (viewport.X, viewport.Y * across / down);
+            }
+
+            state = state with
+            {
+                WindowExtent = window,
+                ViewportExtent = viewport
+            };
         }
 
         // A logical length in device units: its run along x and along y, averaged.
@@ -438,14 +500,17 @@ static class MetafileReader
             // EMR_HEADER: the frame in hundredths of a millimetre, and the reference device's size in
             // pixels and millimetres, which turn it into device units.
             var frame = (L: BitConverter.ToInt32(data, 24), T: BitConverter.ToInt32(data, 28), R: BitConverter.ToInt32(data, 32), B: BitConverter.ToInt32(data, 36));
-            var devicePixels = (X: BitConverter.ToInt32(data, 72), Y: BitConverter.ToInt32(data, 76));
-            var deviceMillimetres = (X: BitConverter.ToInt32(data, 80), Y: BitConverter.ToInt32(data, 84));
-            if (deviceMillimetres is {X: > 0, Y: > 0})
+            var pixels = (X: BitConverter.ToInt32(data, 72), Y: BitConverter.ToInt32(data, 76));
+            var millimetres = (X: BitConverter.ToInt32(data, 80), Y: BitConverter.ToInt32(data, 84));
+            if (pixels is {X: > 0, Y: > 0} &&
+                millimetres is {X: > 0, Y: > 0})
             {
-                pixelsPerMillimetreX = (double) devicePixels.X / deviceMillimetres.X;
-                pixelsPerMillimetreY = (double) devicePixels.Y / deviceMillimetres.Y;
+                devicePixels = pixels;
+                deviceMillimetres = millimetres;
             }
 
+            var pixelsPerMillimetreX = devicePixels.X / deviceMillimetres.X;
+            var pixelsPerMillimetreY = devicePixels.Y / deviceMillimetres.Y;
             frameLeft = frame.L / 100.0 * pixelsPerMillimetreX;
             frameTop = frame.T / 100.0 * pixelsPerMillimetreY;
             frameWidth = (frame.R - frame.L) / 100.0 * pixelsPerMillimetreX;
@@ -507,10 +572,7 @@ static class MetafileReader
             switch (type)
             {
                 case 9:
-                    state = state with
-                    {
-                        WindowExtent = (I32(8), I32(12))
-                    };
+                    SetExtents((I32(8), I32(12)), state.ViewportExtent);
                     break;
                 case 10:
                     state = state with
@@ -519,10 +581,7 @@ static class MetafileReader
                     };
                     break;
                 case 11:
-                    state = state with
-                    {
-                        ViewportExtent = (I32(8), I32(12))
-                    };
+                    SetExtents(state.WindowExtent, (I32(8), I32(12)));
                     break;
                 case 12:
                     state = state with
@@ -531,10 +590,7 @@ static class MetafileReader
                     };
                     break;
                 case 17:
-                    state = state with
-                    {
-                        MapMode = (int) U32(8)
-                    };
+                    SetMapMode(U32(8));
                     break;
                 case 19:
                     state = state with
@@ -774,21 +830,26 @@ static class MetafileReader
             // pixels of whatever it is played on, at a size that has nothing to do with the frame's.
             state = state with
             {
-                MapMode = 8
+                MapMode = anisotropic
             };
             var offset = 0;
             if (BitConverter.ToUInt32(data, 0) == placeableKey)
             {
                 // The placeable header's box is the frame, and the window until the records set one. One
-                // given the wrong way round is the same box.
+                // given the wrong way round is the same box, and one with no size is none.
                 var (left, top, right, bottom) = (BitConverter.ToInt16(data, 6), BitConverter.ToInt16(data, 8), BitConverter.ToInt16(data, 10), BitConverter.ToInt16(data, 12));
-                state = state with
+                if (left != right &&
+                    top != bottom)
                 {
-                    WindowOrigin = (Math.Min(left, right), Math.Min(top, bottom)),
-                    WindowExtent = (Math.Abs(right - left), Math.Abs(bottom - top))
-                };
-                windowIsBox = true;
-                FrameWmf();
+                    state = state with
+                    {
+                        WindowOrigin = (Math.Min(left, right), Math.Min(top, bottom)),
+                        WindowExtent = (Math.Abs(right - left), Math.Abs(bottom - top))
+                    };
+                    windowIsBox = true;
+                    FrameWmf();
+                }
+
                 offset = 22;
             }
 
@@ -818,14 +879,13 @@ static class MetafileReader
         // over from then on: only the proportions matter, since the frame becomes the unit square.
         void FrameWmf()
         {
-            var (width, height) = state.WindowExtent;
-            if (wmfFramed || width == 0 || height == 0)
+            if (wmfFramed)
             {
                 return;
             }
 
-            frameWidth = Math.Abs(width);
-            frameHeight = Math.Abs(height);
+            frameWidth = Math.Abs(state.WindowExtent.X);
+            frameHeight = Math.Abs(state.WindowExtent.Y);
             state = state with
             {
                 ViewportExtent = (frameWidth, frameHeight)
@@ -881,7 +941,7 @@ static class MetafileReader
                     };
                     windowIsBox = false;
                     break;
-                case 0x020C when length >= 4:
+                case 0x020C when length >= 4 && I16(0) != 0 && I16(2) != 0:
                     // The first extent set is of a window at 0,0 unless an origin was set before it: the
                     // box's own origin goes with the box's extent.
                     state = state with
@@ -899,7 +959,7 @@ static class MetafileReader
                         WindowOrigin = (state.WindowOrigin.X + I16(2), state.WindowOrigin.Y + I16(0))
                     };
                     break;
-                case 0x0410 when length >= 8 && I16(0) != 0 && I16(4) != 0:
+                case 0x0410 when length >= 8 && I16(0) != 0 && I16(2) != 0 && I16(4) != 0 && I16(6) != 0:
                     // ScaleWindowExt: a divisor and a multiplier down, then across.
                     state = state with
                     {
