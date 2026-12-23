@@ -50,6 +50,8 @@ sealed class PartLoader : IDisposable
             writer.WriteEndElement();
         }
 
+        XmlNesting.Check(xml.GetBuffer().AsSpan(0, (int) xml.Length), "The document's body");
+
         var source = SmartTags.Strip(xml, stripped, writerSettings) ? stripped : xml;
         source.Position = 0;
         part.UnloadRootElement();

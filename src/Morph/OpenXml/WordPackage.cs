@@ -27,12 +27,15 @@ static class WordPackage
         "aFChunk"
     };
 
-    /// <summary>Opens a file for reading.</summary>
-    public static WordprocessingDocument Open(Stream stream)
+    /// <summary>
+    /// Opens a file for reading. Where <paramref name="streamed"/>, the main part's tree is never loaded:
+    /// a <see cref="PartLoader"/> loads its body a stretch at a time, and checks each.
+    /// </summary>
+    public static WordprocessingDocument Open(Stream stream, bool streamed = false)
     {
         try
         {
-            return OpenWhole(stream, false, new());
+            return OpenWhole(stream, false, new(), streamed);
         }
         catch (InvalidOperationException)
         {
@@ -44,7 +47,7 @@ static class WordPackage
                 throw;
             }
 
-            return OpenWhole(copy, false, new());
+            return OpenWhole(copy, false, new(), streamed);
         }
     }
 
@@ -72,18 +75,35 @@ static class WordPackage
     // The package, once every part it names has been found. The SDK looks them all up the first time any
     // part's tree is read, to see whether the package is a Strict one, and keeps the answer, so asking here
     // costs a file nothing and brings its complaint before anything has been read.
-    static WordprocessingDocument OpenWhole(Stream stream, bool editable, OpenSettings settings)
+    static WordprocessingDocument OpenWhole(Stream stream, bool editable, OpenSettings settings, bool streamed = false)
     {
         var document = WordprocessingDocument.Open(stream, editable, settings);
         try
         {
             _ = document.StrictRelationshipFound;
+            CheckNesting(document, streamed);
             return document;
         }
         catch
         {
             document.Dispose();
             throw;
+        }
+    }
+
+    // Reads through the parts whose trees the SDK loads. The glossary is not one: the building blocks a
+    // template offers are never looked at.
+    static void CheckNesting(WordprocessingDocument document, bool streamed)
+    {
+        foreach (var part in document.GetAllParts())
+        {
+            if (part.ContentType.StartsWith("application/vnd.", StringComparison.Ordinal) &&
+                part.ContentType.EndsWith("+xml", StringComparison.Ordinal) &&
+                part is not GlossaryDocumentPart &&
+                !(streamed && part is MainDocumentPart))
+            {
+                XmlNesting.Check(part);
+            }
         }
     }
 

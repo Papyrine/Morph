@@ -1482,6 +1482,8 @@ Tables within table cells.
 > putting the document on four pages to Word's three. With the measure, every one of its education
 > rows ends within 0.3pt of Word's XPS. `IsCollapsedCellMark` had been parsed since the deleted
 > production renderers and read by nothing in the engine — another engine-flip orphan.
+>
+> **Contributors — a limit on nesting (`XmlNesting`, 2026-12-24).** A part whose elements stand more than 256 deep, about 84 tables in one another, is refused with an `InvalidDataException` as the package opens, before the SDK loads its tree, for reading and for editing. Word opens 3,200 tables in one another; 1,000 used up the stack here and ended the process, which nothing can catch. The deepest document of the corpus stands 24 deep. Markup nested to the limit needs 400 KB of stack (`XmlNestingTests`).
 
 
 #### Table Indent `DONE`
