@@ -190,8 +190,22 @@ static partial class FormulaFunctions
             return Error(FormulaError.DivideByZero);
         }
 
-        // The result takes the divisor's sign: MOD(-3, 2) is 1.
-        return Number(n.Number - d.Number * Math.Floor(n.Number / d.Number));
+        // Excel gives up on a quotient this large: MOD(1125899999999, 1) is 0 and one more is #NUM!.
+        if (Math.Abs(n.Number / d.Number) >= 1_125_900_000_000)
+        {
+            return Error(FormulaError.Number);
+        }
+
+        // The exact remainder of the two as they are held, n - d * floor(n / d) having rounded away what
+        // MOD(1, 0.1) has left: 0.09999999999999995, not 0. It takes the divisor's sign: MOD(-3, 2) is 1.
+        var remainder = n.Number % d.Number;
+        if (remainder != 0 &&
+            Math.Sign(remainder) != Math.Sign(d.Number))
+        {
+            remainder += d.Number;
+        }
+
+        return Number(remainder);
     }
 
     static FormulaValue Quotient(FunctionArguments args)
