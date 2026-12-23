@@ -20,9 +20,9 @@ static class MetafileReader
     /// <summary>The drawing in <paramref name="data"/>; null when it is neither format, or draws nothing.</summary>
     public static MetafileDrawing? Read(byte[] data)
     {
+        var player = new Player();
         try
         {
-            var player = new Player();
             if (data.Length >= 44 &&
                 BitConverter.ToUInt32(data, 0) == 1 &&
                 BitConverter.ToUInt32(data, 40) == emfSignature)
@@ -33,14 +33,14 @@ static class MetafileReader
             {
                 player.PlayWmf(data);
             }
-
-            return player.Finish();
         }
         catch (Exception exception) when (exception is ArgumentException or IndexOutOfRangeException or OverflowException)
         {
-            // A truncated or malformed record ends the reading; the picture is left out.
-            return null;
+            // A damaged header or EMF record ends the playing, as it does in GDI and GDI+, which keep what
+            // was drawn before it (probed 2026-12-24).
         }
+
+        return player.Finish();
     }
 
     sealed record Pen(string? ColorHex, double Width);
@@ -235,9 +235,15 @@ static class MetafileReader
                 return;
             }
 
+            List<IReadOnlyList<(double X, double Y)>> drawn = [.. figures.Where(_ => _.Count >= 2)];
+            if (drawn.Count == 0)
+            {
+                return;
+            }
+
             // A zero-width pen is a cosmetic one, a single device pixel wide.
             var width = state.Pen.Width > 0 ? DeviceLength(state.Pen.Width) : 1;
-            items.Add(new MetafilePath([.. figures.Where(_ => _.Count >= 2).Select(IReadOnlyList<(double X, double Y)> (_) => _)], closed, fillHex, lineHex, width));
+            items.Add(new MetafilePath(drawn, closed, fillHex, lineHex, width));
         }
 
         void Text(double x, double y, string text)
@@ -440,8 +446,8 @@ static class MetafileReader
             while (offset + 8 <= data.Length)
             {
                 var type = BitConverter.ToUInt32(data, offset);
-                var size = (int) BitConverter.ToUInt32(data, offset + 4);
-                if (size < 8 || offset + size > data.Length)
+                var size = BitConverter.ToInt32(data, offset + 4);
+                if (size < 8 || size > data.Length - offset)
                 {
                     break;
                 }
@@ -456,19 +462,30 @@ static class MetafileReader
             }
         }
 
+        // Everything is read from within the record: a count or an offset that leads out of it throws, and
+        // before anything is allocated for it. A polygon of 2 billion points in a file of 168 bytes made the
+        // conversion throw OutOfMemoryException.
         void PlayEmfRecord(byte[] data, int at, uint type, int size)
         {
-            int I32(int offset) => BitConverter.ToInt32(data, at + offset);
-            uint U32(int offset) => BitConverter.ToUInt32(data, at + offset);
-            short I16(int offset) => BitConverter.ToInt16(data, at + offset);
-            float F32(int offset) => BitConverter.ToSingle(data, at + offset);
+            ReadOnlySpan<byte> Bytes(int offset, int count, int width = 1) => data.AsSpan(at, size).Slice(offset, checked(count * width));
+            int I32(int offset) => BinaryPrimitives.ReadInt32LittleEndian(Bytes(offset, 4));
+            uint U32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(Bytes(offset, 4));
+            float F32(int offset) => BinaryPrimitives.ReadSingleLittleEndian(Bytes(offset, 4));
 
             // Points from offset on: count of them, 32-bit or 16-bit pairs.
-            List<(double X, double Y)> Points(int offset, int count, bool small) =>
-            [
-                .. Enumerable.Range(0, count)
-                    .Select(_ => small ? (I16(offset + _ * 4), I16(offset + _ * 4 + 2)) : ((double) I32(offset + _ * 8), (double) I32(offset + _ * 8 + 4)))
-            ];
+            List<(double X, double Y)> Points(int offset, int count, bool small)
+            {
+                var pairs = Bytes(offset, count, small ? 4 : 8);
+                var points = new List<(double X, double Y)>(count);
+                for (var index = 0; index < count; index++)
+                {
+                    points.Add(small
+                        ? (BinaryPrimitives.ReadInt16LittleEndian(pairs[(index * 4)..]), BinaryPrimitives.ReadInt16LittleEndian(pairs[(index * 4 + 2)..]))
+                        : (BinaryPrimitives.ReadInt32LittleEndian(pairs[(index * 8)..]), BinaryPrimitives.ReadInt32LittleEndian(pairs[(index * 8 + 4)..])));
+                }
+
+                return points;
+            }
 
             switch (type)
             {
@@ -555,8 +572,8 @@ static class MetafileReader
                     break;
                 case 82:
                 {
-                    var face = Encoding.Unicode.GetString(data, at + 40, 64).Split('\0')[0];
-                    objects[U32(8)] = ReadFont(I32(12), I32(20), I32(28), data[at + 32] != 0, data[at + 33] != 0, face);
+                    var face = Encoding.Unicode.GetString(Bytes(40, 64)).Split('\0')[0];
+                    objects[U32(8)] = ReadFont(I32(12), I32(20), I32(28), Bytes(32, 1)[0] != 0, Bytes(33, 1)[0] != 0, face);
                     break;
                 }
                 case 37:
@@ -598,20 +615,18 @@ static class MetafileReader
                 case 3 or 4 or 86 or 87:
                 {
                     var small = type is 86 or 87;
-                    Draw([DeviceFigure(Points(28, (int) U32(24), small))], type is 3 or 86);
+                    Draw([DeviceFigure(Points(28, I32(24), small))], type is 3 or 86);
                     break;
                 }
                 case 7 or 8 or 90 or 91:
                 {
                     var small = type is 90 or 91;
-                    var polygons = (int) U32(24);
-                    var counts = Enumerable.Range(0, polygons)
-                        .Select(_ => (int) U32(32 + _ * 4))
-                        .ToList();
-                    var pointsAt = 32 + polygons * 4;
-                    var figures = new List<List<(double X, double Y)>>();
-                    foreach (var count in counts)
+                    var polygons = I32(24);
+                    var pointsAt = 32 + Bytes(32, polygons, 4).Length;
+                    var figures = new List<List<(double X, double Y)>>(polygons);
+                    for (var index = 0; index < polygons; index++)
                     {
+                        var count = I32(32 + index * 4);
                         figures.Add(DeviceFigure(Points(pointsAt, count, small)));
                         pointsAt += count * (small ? 4 : 8);
                     }
@@ -621,7 +636,7 @@ static class MetafileReader
                 }
                 case 2 or 85:
                 {
-                    var points = Points(28, (int) U32(24), type == 85);
+                    var points = Points(28, I32(24), type == 85);
                     if (points.Count >= 4)
                     {
                         var figure = new List<(double X, double Y)>
@@ -641,7 +656,7 @@ static class MetafileReader
                 case 5 or 6 or 88 or 89:
                 {
                     // From the current position, which they move on to their last point.
-                    var points = Points(28, (int) U32(24), type is 88 or 89);
+                    var points = Points(28, I32(24), type is 88 or 89);
                     if (points.Count == 0)
                     {
                         break;
@@ -711,16 +726,15 @@ static class MetafileReader
                 case 84 or 83:
                 {
                     // EMRTEXT: the reference point, then the string, UTF-16 or 8-bit.
-                    var count = (int) U32(44);
-                    var stringAt = (int) U32(48);
-                    if (count <= 0 || stringAt + count > size)
+                    var count = I32(44);
+                    if (count == 0)
                     {
                         break;
                     }
 
                     var text = type == 84
-                        ? Encoding.Unicode.GetString(data, at + stringAt, count * 2)
-                        : Encoding.Latin1.GetString(data, at + stringAt, count);
+                        ? Encoding.Unicode.GetString(Bytes(I32(48), count, 2))
+                        : Encoding.Latin1.GetString(Bytes(I32(48), count));
                     Text(I32(36), I32(40), text);
                     break;
                 }
@@ -749,9 +763,9 @@ static class MetafileReader
             offset += 18;
             while (offset + 6 <= data.Length)
             {
-                var words = (int) BitConverter.ToUInt32(data, offset);
+                var words = BitConverter.ToInt32(data, offset);
                 var function = BitConverter.ToUInt16(data, offset + 4);
-                if (words < 3 || offset + words * 2 > data.Length || function == 0)
+                if (words < 3 || words > (data.Length - offset) / 2 || function == 0)
                 {
                     break;
                 }
@@ -788,40 +802,47 @@ static class MetafileReader
             return slot;
         }
 
+        // A record too short for its fields, or for the points or the text it counts, is passed over and the
+        // rest is played, as GDI+ does (probed 2026-12-24); each case says what it needs.
         void PlayWmfRecord(byte[] data, int at, ushort function, int length)
         {
             short I16(int offset) => BitConverter.ToInt16(data, at + offset);
             ushort U16(int offset) => BitConverter.ToUInt16(data, at + offset);
             uint U32(int offset) => BitConverter.ToUInt32(data, at + offset);
 
-            List<(double X, double Y)> Points(int offset, int count) =>
-            [
-                .. Enumerable.Range(0, count)
-                    .Select(_ => ((double) I16(offset + _ * 4), (double) I16(offset + _ * 4 + 2)))
-            ];
+            // Null when the record does not hold that many.
+            List<(double X, double Y)>? Points(int offset, int count)
+            {
+                if (count < 0 || count > (length - offset) / 4)
+                {
+                    return null;
+                }
+
+                return [.. Enumerable.Range(0, count).Select(_ => ((double) I16(offset + _ * 4), (double) I16(offset + _ * 4 + 2)))];
+            }
 
             switch (function)
             {
-                case 0x020B:
+                case 0x020B when length >= 4:
                     state = state with
                     {
                         WindowOrigin = (I16(2), I16(0))
                     };
                     break;
-                case 0x020C:
+                case 0x020C when length >= 4:
                     state = state with
                     {
                         WindowExtent = (I16(2), I16(0))
                     };
                     SetFrame(state.WindowOrigin.X, state.WindowOrigin.Y, I16(2), I16(0));
                     break;
-                case 0x012E:
+                case 0x012E when length >= 2:
                     state = state with
                     {
                         TextAlign = U16(0)
                     };
                     break;
-                case 0x0209:
+                case 0x0209 when length >= 4:
                     state = state with
                     {
                         TextColor = Color(U32(0))
@@ -830,18 +851,18 @@ static class MetafileReader
                 case 0x001E:
                     Save();
                     break;
-                case 0x0127:
+                case 0x0127 when length >= 2:
                     Restore(I16(0));
                     break;
-                case 0x02FA:
+                case 0x02FA when length >= 10:
                     objects[FreeSlot()] = new Pen((U16(0) & 0xF) == 5 ? null : Color(U32(6)), I16(2));
                     break;
-                case 0x02FC:
+                case 0x02FC when length >= 6:
                     objects[FreeSlot()] = new Brush(U16(0) == 1 ? null : Color(U32(2)));
                     break;
-                case 0x02FB:
+                case 0x02FB when length >= 18:
                 {
-                    var face = Encoding.Latin1.GetString(data, at + 18, Math.Max(0, Math.Min(32, length - 18))).Split('\0')[0];
+                    var face = Encoding.Latin1.GetString(data, at + 18, Math.Min(32, length - 18)).Split('\0')[0];
                     objects[FreeSlot()] = ReadFont(I16(0), I16(4), I16(8), data[at + 10] != 0, data[at + 11] != 0, face);
                     break;
                 }
@@ -849,19 +870,19 @@ static class MetafileReader
                     // Palettes, pattern brushes and regions take a slot too, though nothing here uses them.
                     objects[FreeSlot()] = new Brush(null);
                     break;
-                case 0x012D:
+                case 0x012D when length >= 2:
                     Select(U16(0));
                     break;
-                case 0x01F0:
+                case 0x01F0 when length >= 2:
                     objects.Remove(U16(0));
                     break;
-                case 0x0214:
+                case 0x0214 when length >= 4:
                     state = state with
                     {
                         Position = (I16(2), I16(0))
                     };
                     break;
-                case 0x0213:
+                case 0x0213 when length >= 4:
                 {
                     var to = (X: (double) I16(2), Y: (double) I16(0));
                     Draw([[state.Position, to]], false);
@@ -871,10 +892,10 @@ static class MetafileReader
                     };
                     break;
                 }
-                case 0x0324 or 0x0325:
-                    Draw([Points(2, I16(0))], function == 0x0324);
+                case 0x0324 or 0x0325 when length >= 2 && Points(2, I16(0)) is { } points:
+                    Draw([points], function == 0x0324);
                     break;
-                case 0x0538:
+                case 0x0538 when length >= 2 && length >= 2 + U16(0) * 2:
                 {
                     var polygons = U16(0);
                     var pointsAt = 2 + polygons * 2;
@@ -882,14 +903,19 @@ static class MetafileReader
                     for (var index = 0; index < polygons; index++)
                     {
                         var count = U16(2 + index * 2);
-                        figures.Add(Points(pointsAt, count));
+                        if (Points(pointsAt, count) is not { } figure)
+                        {
+                            return;
+                        }
+
+                        figures.Add(figure);
                         pointsAt += count * 4;
                     }
 
                     Draw(figures, true);
                     break;
                 }
-                case 0x041B or 0x061C:
+                case 0x041B or 0x061C when length >= (function == 0x061C ? 12 : 8):
                 {
                     // Bottom, right, top, left — after a round rectangle's corner size.
                     var skip = function == 0x061C ? 4 : 0;
@@ -897,17 +923,17 @@ static class MetafileReader
                     Draw([[(left, top), (right, top), (right, bottom), (left, bottom)]], true);
                     break;
                 }
-                case 0x0418:
+                case 0x0418 when length >= 8:
                     Draw([Ellipse(I16(6), I16(4), I16(2), I16(0))], true);
                     break;
-                case 0x0521:
+                case 0x0521 when length >= 6 && length >= 6 + U16(0) + (U16(0) & 1):
                 {
                     var count = U16(0);
                     var padded = count + (count & 1);
                     Text(I16(2 + padded + 2), I16(2 + padded), Encoding.Latin1.GetString(data, at + 2, count));
                     break;
                 }
-                case 0x0A32:
+                case 0x0A32 when length >= 8:
                 {
                     var (y, x, count, options) = (I16(0), I16(2), I16(4), U16(6));
                     var textAt = 8 + ((options & 0x6) != 0 ? 8 : 0);

@@ -1,0 +1,110 @@
+using TUnit.Assertions.Enums;
+
+/// <summary>
+/// The rules <see cref="MetafileReader"/> plays a metafile by, each checked against how Windows plays the
+/// same bytes (GDI+ through <c>Graphics.DrawImage</c>, and <c>PlayEnhMetaFile</c> for an EMF, 2026-12-24).
+/// The files are built here, one rule each.
+/// </summary>
+public class MetafilePlaybackTests
+{
+    const int red = 0x0000FF;
+
+    static List<MetafilePath> Paths(byte[] data) =>
+        [.. MetafileReader.Read(data)!.Items.Cast<MetafilePath>()];
+
+    // The box a path's points lie in, in thousandths of the frame.
+    static (double Left, double Top, double Right, double Bottom) Box(MetafilePath path)
+    {
+        var points = path.Figures.SelectMany(_ => _).ToList();
+        return (
+            Math.Round(points.Min(_ => _.X) * 1000),
+            Math.Round(points.Min(_ => _.Y) * 1000),
+            Math.Round(points.Max(_ => _.X) * 1000),
+            Math.Round(points.Max(_ => _.Y) * 1000));
+    }
+
+    static (double Left, double Top, double Right, double Bottom) OnlyBox(byte[] data) =>
+        Box(Paths(data).Single());
+
+    // A polygon, a poly-polygon and a text that claim 2 billion points or characters. GDI and GDI+ stop at
+    // such a record and keep what was drawn before it.
+    [Test]
+    [Arguments(3, new[] {0, 0, 10, 10, 0x7FFFFFFF, 1, 1, 9, 9})]
+    [Arguments(3, new[] {0, 0, 10, 10, -1, 1, 1, 9, 9})]
+    [Arguments(86, new[] {0, 0, 10, 10, 1000, 1, 1, 9, 9})]
+    [Arguments(2, new[] {0, 0, 10, 10, 0x7FFFFFFF, 1, 1, 9, 9})]
+    [Arguments(6, new[] {0, 0, 10, 10, 0x7FFFFFFF, 1, 1, 9, 9})]
+    [Arguments(8, new[] {0, 0, 10, 10, 0x7FFFFFFF, 8, 4, 4})]
+    [Arguments(8, new[] {0, 0, 10, 10, 2, 8, 0x7FFFFFFF, 4, 1, 1, 9, 9})]
+    [Arguments(84, new[] {0, 0, 10, 10, 1, 0, 0, 100, 100, 0x7FFFFFFF, 0x7FFFFFFF, 0, 0, 0, 0, 0, 0})]
+    [Arguments(43, new[] {1, 1})]
+    public async Task An_emf_record_that_claims_more_than_it_holds_ends_the_drawing(int type, int[] values)
+    {
+        var data = new EmfBuilder()
+            .Fill(red)
+            .Rectangle(0, 0, 500, 500)
+            .Record((uint) type, values)
+            .Rectangle(500, 500, 1000, 1000)
+            .Build();
+
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
+    }
+
+    // The whole of a 168-byte file that made a conversion throw OutOfMemoryException.
+    [Test]
+    public async Task An_emf_of_nothing_but_a_damaged_record_is_no_drawing()
+    {
+        var data = new EmfBuilder()
+            .Record(8, 0, 0, 10, 10, 0x7FFFFFFF, 8, 4, 4)
+            .Build();
+
+        await Assert.That(data.Length).IsEqualTo(168);
+        await Assert.That(MetafileReader.Read(data)).IsNull();
+        await Assert.That(MetafileSvg.Write(data, 100, 100)).IsNull();
+    }
+
+    // GDI+ passes over a WMF's damaged record and plays the rest.
+    [Test]
+    [Arguments(0x0538, new[] {2000, 4, 1, 1, 2, 2})]
+    [Arguments(0x0538, new[] {2, 4, 4, 1, 1, 2, 2})]
+    [Arguments(0x0324, new[] {32000, 1, 1, 2, 2})]
+    [Arguments(0x0325, new[] {-4, 1, 1, 2, 2})]
+    [Arguments(0x041B, new[] {32000})]
+    [Arguments(0x0521, new[] {32000, 0x4141})]
+    [Arguments(0x0A32, new[] {0, 0, 32000, 0, 0x4141})]
+    [Arguments(0x020C, new int[0])]
+    public async Task A_wmf_record_that_claims_more_than_it_holds_is_passed_over(int function, int[] words)
+    {
+        var data = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill()
+            .Rectangle(0, 0, 500, 500)
+            .Record((ushort) function, words)
+            .Rectangle(500, 500, 1000, 1000)
+            .Build((0, 0, 1000, 1000));
+
+        var boxes = Paths(data).ConvertAll(Box);
+        await Assert.That(boxes).IsEquivalentTo([(0d, 0d, 500d, 500d), (500d, 500d, 1000d, 1000d)], CollectionOrdering.Matching);
+    }
+
+    // A record whose size in bytes wraps past an int once sent the reader back over the records before it,
+    // for ever. GDI+ ends there, as at any record longer than the file.
+    [Test]
+    [Arguments(0x7FFFFFFF)]
+    [Arguments(0x7FFFFFF9)]
+    [Arguments(0x40000003)]
+    [Arguments(-1)]
+    public async Task A_wmf_record_longer_than_the_file_ends_the_drawing(int words)
+    {
+        var data = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill()
+            .Rectangle(0, 0, 500, 500)
+            .Rectangle(500, 500, 1000, 1000)
+            .Build((0, 0, 1000, 1000));
+        // The second rectangle's record, 7 words of it, stands before the 3 words that end the file.
+        BitConverter.GetBytes(words).CopyTo(data, data.Length - 20);
+
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
+    }
+}
