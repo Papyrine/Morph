@@ -615,8 +615,23 @@ a grid rather than on pages. Three layers, as for Word documents:
   `SUM(IF(...))`). The functions are `FormulaFunctions.*.cs` (~150); one the engine lacks makes the cell
   keep its cached value and the workbook ask Excel to recalculate on load (`NeedsExcel`,
   `fullCalcOnLoad`). `FormulaCorpusTests` works out every corpus workbook and compares every formula with
-  Excel's cached value — **a new function or rule must keep it green** — and `FormulaEngineTests` pins the
-  rules one by one.
+  Excel's cached value — **a new function or rule must keep it green** — `FormulaEngineTests` pins the
+  rules one by one, and `FormulaResultTests` (a file for each rule) the values Excel gave when asked over COM.
+  **A formula filled down must not read its range through in every row**: every value-changing edit works the
+  whole workbook out, on one WebAssembly thread, and 8,000 running totals took seconds and 4.8 GB. So a
+  sheet keeps its cells by column (`FormulaColumn`; `FormulaSheet.In` goes through a range with nothing
+  listed), and `RangeMemory` keeps what was learnt of the ranges read: a running tally from each start
+  (`RangeRun`, `RangeTally`; its numbers in order of size for RANK, LARGE and MEDIAN), where each value of
+  a column stands (`ColumnIndex`, for lookups and criteria), what a set of criteria has come to
+  (`ConditionalRun`), and a column as plain numbers (`ColumnNumbers`, for `ProductNumbers`, which works a
+  SUMPRODUCT out in arrays of `double` and gives up to the value-by-value way on anything else).
+  Three rules keep it right: a range is asked of the memory only once `FormulaWorkbook.Settle` says every
+  formula in it is worked out, and read cell by cell otherwise; a cell worked out later is added to what is
+  known (`FormulaColumn.WorkedOut`); and everything is forgotten when a recalculation starts or an array
+  formula writes its block. The answers have to be those of reading the range through, to the last bit, so
+  numbers are still added in row order. `RangeMemoryTests` compares random workbooks (`RandomWorkbook`) with
+  the same worked out with `FormulaWorkbook.Remembers` off, and checks that four times the rows allocate
+  about four times as much: a function that reads ranges belongs in both.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),
