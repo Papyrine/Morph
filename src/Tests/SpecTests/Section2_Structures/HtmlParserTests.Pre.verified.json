@@ -5,7 +5,7 @@
         "Text": "  code\n  here  ",
         "Properties": {
           "FontFamily": "Courier New",
-          "FontSizePoints": 11.0,
+          "FontSizePoints": 10.0,
           "Bold": false,
           "Italic": false,
           "Underline": false,
@@ -34,7 +34,6 @@
     ],
     "Properties": {
       "AddsSpacingBefore": false,
-      "SpacingAfterPoints": 8.0,
       "LineSpacingMultiplier": 1.0,
       "SnapToGrid": true,
       "ContextualSpacing": false,

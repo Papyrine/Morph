@@ -1,7 +1,8 @@
 ﻿class InlineStyle
 {
-    public TextAlignment Alignment { get; set; } = TextAlignment.Left;
-    public string? Color { get; set; }
+    /// <summary>What the element's text is aligned to, null when it does not say.</summary>
+    public TextAlignment? Alignment { get; set; }
+
     public string? BackgroundColor { get; set; }
     public double? TextIndent { get; set; }
     public double? LineHeight { get; set; }

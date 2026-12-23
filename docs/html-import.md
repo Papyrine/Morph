@@ -21,9 +21,9 @@ Of these Word 16 (2026-12-24) leaves out `<script>`, `<style>` and `display: non
 
 `<p>`, `<div>` and `<h1>`–`<h6>` are block elements, so their inline `style` never reaches the character path — that path (`ParseSpanStyle` → `ApplyStyleToRunProps`) originally fired only for `<span>` and `<font>`. A block's own `font-size`, `font-family`, `font-weight`, `font-style`, `text-decoration` and `color` were silently dropped.
 
-`CreateParagraph` now runs the block element through `ParseSpanStyle` to build its base run properties, so `<p style="font-size:18pt">` sizes its text. Two rules ride along:
+`HtmlParser.BodyFlow` runs the block element through `ParseSpanStyle` to build its base run properties, so `<p style="font-size:18pt">` sizes its text. Two rules ride along:
 
-- **`background-color` becomes full-width paragraph shading**, not a run highlight — Word paints the band across the content width. The base run properties clear `BackgroundColorHex` afterwards so a glyph-tight highlight is not painted on top of the band. `ParseContainer` pushes a `<div>`'s background down onto its child paragraphs.
+- **`background-color` becomes full-width paragraph shading**, not a run highlight — Word paints the band across the content width. The base run properties clear `BackgroundColorHex` afterwards so a glyph-tight highlight is not painted on top of the band. A `<div>`'s background is each of its paragraphs' (`ContainerFlow`).
 - **`font-family` takes only the first family.** CSS gives a comma-separated fallback list with optionally-quoted names; handing the whole string to the font loader throws, because `Times New Roman', serif` reads as one missing family. `FirstFontFamily` splits, trims and unquotes.
 
 Named colours resolve through the full CSS Color Level 4 set (147 entries in `namedColors`, up from an initial 10). `transparent` is deliberately absent — it must mean "no fill", not a colour.
@@ -36,11 +36,35 @@ The runs of an `<a href>` carry its address in `Run.HyperlinkUrl`, as a Word lin
 
 `HtmlParser.Parse(html)` defaults to **Times New Roman**, and for body text that is right: Word renders an AltChunk's paragraphs and headings in the browser-default serif, not in the destination document's Normal. Verified by rendering `html_basic_formatting` — which declares no CSS at all — through Word, where every line comes back serif. Repointing the AltChunk path at the host document's default font measured **+0.2790 AE / −0.2595 SSIM across 55 scenario/backend pairs**, so the hardcoded serif is load-bearing, not an oversight.
 
-**But it does not hold inside tables and lists.** A probe carrying one word in a paragraph, a table cell, a `ul`, an `ol` and a heading renders the paragraph and heading in Times while the cell and both list items come back in the host document's default — Aptos where the package declares no styles part. `html_complex` and `html_lists` confirm it in production references: headings and lead-in paragraphs are serif, list items and cell text sans.
+**But it does not hold inside tables and lists, nor for text in no paragraph** (Loose text, below). A probe carrying one word in a paragraph, a table cell, a `ul`, an `ol` and a heading renders the paragraph and heading in Times while the cell and both list items come back in the host document's default — Aptos where the package declares no styles part. `html_complex` and `html_lists` confirm it in production references: headings and lead-in paragraphs are serif, list items and cell text sans.
 
-`ParseAltChunk` passes both looks in an `HtmlTextDefaults`: `Text`, the serif that body paragraphs and headings keep, and `ListItem`, `Cell` and `CellParagraph`, which are the host document's Normal. Standalone HTML input has no host document, so `HtmlTextDefaults.Of` gives it one face throughout. Landing the font measured −0.0136 AE / +0.0082 SSIM over 28 pairs, the tables gaining most (`html_table_styled` −0.0074 AE / +0.009 SSIM per backend); the list scenarios tick up a hair on AE from the new-ink offset as their glyphs move to the correct narrower font, which the crops confirm is closer to Word.
+`ParseAltChunk` passes both looks in an `HtmlTextDefaults`: `Text`, the serif that body paragraphs and headings keep, and `Normal`, `NormalParagraph`, `Cell` and `CellParagraph`, which are the host document's Normal. Standalone HTML input has no host document, so `HtmlTextDefaults.Of` gives it one face throughout. Landing the font measured −0.0136 AE / +0.0082 SSIM over 28 pairs, the tables gaining most (`html_table_styled` −0.0074 AE / +0.009 SSIM per backend); the list scenarios tick up a hair on AE from the new-ink offset as their glyphs move to the correct narrower font, which the crops confirm is closer to Word.
 
-**It is the whole of Normal, not its font alone** (2026-12-24, a host with a 20pt red Calibri Normal on a double line): list items and cell text take its size and colour too, and cell text its line and its space after. A `<p>` in a cell stays in the serif, at 12pt and black, as one outside a table does. All that body paragraphs take of the host's is the weight and colour of a table style: a chunk in the first row of a table whose style sets that row in bold red comes out bold and red, at its own 12pt where the style says 16. A table of the chunk's own stands outside that style.
+**It is the whole of Normal, not its font alone** (2026-12-24, a host with a 20pt red Calibri Normal on a double line): loose text, list items and cell text take its size and colour too, and all but a list item its line and its space after. A `<p>` in a cell stays in the serif, at 12pt and black, as one outside a table does. All that body paragraphs take of the host's is the weight and colour of a table style: a chunk in the first row of a table whose style sets that row in bold red comes out bold and red, at its own 12pt where the style says 16. A table of the chunk's own stands outside that style.
+
+## Loose text
+
+Text that is in no `<p>`, heading, list or cell — `<body>Hello <b>World</b></body>`, a `<div>`'s own text, what stands between two `<p>`s — is **one paragraph from the block before it to the block after it, in the document's Normal**: its font, size, colour, line and space after, where a `<p>` is the browser's serif on a single line with 14pt round it. `HtmlParser.Flow.cs` reads a page that way: text, pictures and inline elements gather into a line, and any block ends it, wherever the block stands: `<b>one<p>two</p>three</b>` is three bold paragraphs. Each text node and each inline element had been a paragraph of its own.
+
+Word-probed 2026-12-24 with some 150 fragments, each a chunk between marked paragraphs in a host whose Normal is 16pt red Calibri on a double line with 5pt after it, read off the document Word made of it and off its XPS. Morph stands their lines within 1.1pt of Word's, those beside a picture or a rule apart.
+
+| what | rule |
+|---|---|
+| Between a loose line and a `<p>`, a heading or a list, either way round | the larger of Normal's space and the 14pt |
+| Above a loose line that opens a chunk, or that follows a table | nothing of its own |
+| A `<div>`'s vertical margins | the larger of them and the space of the block they are outside of: `margin:0` leaves Normal's space, and a `<p>`'s 14pt, as they are; `margin:60px` makes 45pt of either |
+| A `<div>`'s side margins | set in all that is in it, over its paragraphs' own |
+| What a `<div>`, a `<center>` or the `<body>` says of its text (font, size, colour, `text-align`, `align`) | reaches loose lines, `<p>`s, headings (not their size or weight) and list items, but no table cell |
+| `<blockquote>` | 36pt in on both sides, `<p>`s and loose lines alike |
+| `<dt>`, `<dd>` | loose lines, the term not bold, the description 36pt in with the `<p>`s in it |
+| `<pre>` | HTML Preformatted: 10pt Courier New, single, no space round it, its inline elements kept |
+| `<address>` | HTML Address: the serif in italic, single, no space round it |
+
+**A `<br>` that ends a line ends it as the block after it does**, and shows nothing more; a second one leaves 12pt under the line in place of an empty one, and only from the third on is there an empty line. A `<br>` with nothing else in its line is an empty paragraph. A space after a `<br>` is dropped.
+
+**After a list, the first loose line has no space under it** (`followsClosedLine`), whatever stands between the two but another paragraph: in the first cell of a table that follows a list the text has none, so that a row of cells centred on their middle stands it 2.4pt lower than the cell beside it. A line that ended in two `<br>`s does the same to the one after it. The header row under a list in `quarterly-review`'s HTML is the one place in the samples it shows, where the first header stands 4pt lower than the rest.
+
+Morph parts from Word in one thing: `<legend>`, `<section>`, `<article>`, `<figure>`, `<figcaption>`, `<summary>` and the other elements of HTML5 are blocks, as in every browser, where Word reads them as inline elements and runs their text together.
 
 ## A chunk in its document
 
@@ -49,13 +73,12 @@ Word-probed 2026-12-24 with one chunk between marked paragraphs, in the body, a 
 | what | rule |
 |---|---|
 | Above the first paragraph, heading or list | **14pt**, collapsing with the space after what stands above: 14pt under a paragraph with none, 30pt under one with 30. A `margin:0` of its own stays 0. |
+| Above loose text | only what stands above and Normal ask for: no 14pt |
 | At the top of a cell, a header or the document, or right after a page break | none |
 | Below a chunk that ends in a table, or holds nothing | an empty paragraph in the document's Normal |
 | A cell that ends in the chunk (no paragraph after it) | the cell ends in the chunk's last paragraph: no empty one is added, and a last `<p>` or heading loses its 14pt after. A list keeps its own. |
 
-`CollapseDeclaredMargins` opens the first paragraph (`underBlock`) and `ParseAltChunk` does the rest. The part's content type decides how Word reads the file: it refuses to open a document whose chunk is not what its type says.
-
-Still short of Word: loose text beside inline markup, as in `<body>Hello <b>World</b></body>`, becomes a paragraph for each piece where Word keeps one line, in the host's Normal; and what follows a table that is under a list in the same chunk stands 7.7pt too low.
+`HtmlParser.Spaced` opens the first paragraph (`underBlock`) and closes the last (`endsCell`), and `ParseAltChunk` does the rest. The part's content type decides how Word reads the file: it refuses to open a document whose chunk is not what its type says.
 
 ## Measured constants
 
@@ -71,7 +94,7 @@ These are Word-derived numbers. They are not defaults anyone would guess, and ch
 | `margin-left` indent | CSS px **× 0.75** → `LeftIndentPoints` | Word's staircase for `html_css_margin_padding` measures 78px and 156px at 150 DPI for `margin-left: 50px`/`100px` — exactly 37.5pt/75pt. The `margin` shorthand's left component carries the same meaning (a `margin: 20px` paragraph starts 31px ≈ 15pt in). |
 | A cell's CSS `width` | its **content box**: the cell's side padding is added | `html_table_styled`'s 100px and 200px columns of a 400px table stand 161px and 315px at 150 dpi in Word (156 and 312 declared), its flexible third 146px; read as the whole cell the flexible column ran 156px, and with the padding added it runs 150 (2026-10-31, `HtmlParser.ParseTable`). |
 | A cell's CSS `margin` | **more cell margin**, at 0.75pt a pixel, on top of its padding: the row shares its top and bottom as it shares any cell margin, and a bottom deeper than the plain one is taken out of the 8pt under the cell's text first | `html_table_cell_margin_css` (2026-10-31): the `margin: 10px; padding: 5px` cell's text stands 25px in from its border at 150 dpi, the `margin-left: 20px` cell's 35px, both cells of the `margin-top: 15px` row set their text 40px under the row's top, and the rows stand 42.7 and 43.7pt (44.6 and 46.6 since). Read as a gap outside each border, in pixels as points, the boxes stood apart and the text 1px in; read as padding with the 8pt kept, the rows stood 52pt. |
-| Empty `<p>` | dropped | Word renders a normal single paragraph gap between the neighbours of `<p></p>`, not a blank line (`html_paragraphs` bands match Word only with the element gone). Whitespace-only counts as empty; `&nbsp;`, images and `<br>` are content (`HtmlParser.IsEmptyParagraph`). |
+| Empty `<p>` | dropped | Word renders a normal single paragraph gap between the neighbours of `<p></p>`, not a blank line (`html_paragraphs` bands match Word only with the element gone). Whitespace-only counts as empty; `&nbsp;`, images and `<br>` are content (`HtmlParser.EndLine`). |
 
 ## Tables
 
@@ -156,20 +179,19 @@ style token; both probe packages re-rendered through RenderHelper for the drawn 
   undeclared margin counting as the ~14pt auto (a `margin: 0` paragraph before an unstyled one
   still gets the full auto gap; two `margin: 0` paragraphs pack tight). The engine's
   `max(spacing-after, next spacing-before)` reproduces every case except a declared bottom
-  smaller than an undeclared neighbour's auto — `HtmlParser.CollapseDeclaredMargins` lifts
-  exactly those.
+  smaller than an undeclared neighbour's auto — `HtmlParser.SpaceAfter` lifts exactly those.
 - **CSS cell padding is the cell's margins at 0.75pt a pixel, and a first cell's left padding hangs
   the table** (2026-10-28, `_probe_pad`: one-row bordered tables with 40px or 80px on one side of the
   first cell). 40px of top padding dropped the text 30pt and 80px 60pt; 40px of left padding put the
   table's edge 33pt left of the margin and its text on the margin, as the table's own cellpadding
   already did. The padding had been read 1pt a pixel and the table left at the margin.
 - **A block under a table takes the auto gap as its own Before.** A table leaves no spacing-after
-  for the auto to collapse into, so `CollapseDeclaredMargins` gives an undeclared top 14pt there:
+  for the auto to collapse into, so `HtmlParser.SpaceBefore` gives an undeclared top 14pt there:
   html_complex's "3. Lists" heading had opened flush against the data table above it, where Word's
   XPS sets its line 14.0pt below (2026-10-28).
 - **A bordered `<div>` renders identically to a bordered `<p>`** — Word stores it as `w:divBdr`
   in `webSettings.xml` (same units) and draws one contiguous box around all the div's paragraphs.
-  `ParseContainer` pushes the box onto each child paragraph; identical border records then group
+  `HtmlParser.ReadContainer` gives each child paragraph the box; identical border records then group
   into a single box through `SharesBorderGroupWith`. (Round-tripping through Word's own DOCX
   and Morph's OOXML parser LOSES these boxes — Morph does not read `webSettings.xml` — so the
   HTML path is the more faithful one.)
@@ -197,17 +219,17 @@ Word's imported list rows measure the bare line box — 30.5px/row at 150 DPI ag
 runs uniform straight through every nesting level (`html_nested_lists`' six items land on one
 30.5px grid, sub-list boundaries included). Only the LAST item of the outermost list block carries
 the ordinary 14pt block pitch, giving the ~42px gap the references show before whatever follows
-(`HtmlParser.EndListBlock`).
+(`HtmlParser.SpaceAfter`).
 
 ## Edge whitespace sheds
 
 Source indentation such as `<p style="…">\n    text\n</p>` renders in neither a browser nor Word,
 but the literal newlines became soft breaks and each took a line box — a bordered box grew two
-blank lines taller than Word's until `TrimEdgeWhitespace` dropped them.
+blank lines taller than Word's until `TrimEdgeWhitespace` dropped them. A `<br>` is no white space (Loose text).
 
 INTERNAL whitespace collapses by CSS's own rule (`HtmlParser.CollapseWhitespace`, 2026-10-11): a run
-of spaces, tabs and line ends is one space, none where the text before it already ended in one,
-and `<pre>` or a `white-space: pre…` style keeps its text as typed. Source line ends had become
+of spaces, tabs and line ends is one space, none where the text before it already ended in one or in a
+`<br>`, and `<pre>` or a `white-space: pre…` style keeps its text as typed. Source line ends had become
 breaks, each its own line. The collapse was first tried 2026-07-21 and reverted, because with the
 breaks gone `html_complex`'s intro set on one line where Word sets two; the cause was the text
 size (11pt against Word's 12, Measured constants), and at 12pt the intro wraps where Word wraps it.
@@ -236,8 +258,9 @@ half-spacings) to it, which puts all four fills on Word's to the pixel.
 
 ### Block children of a cell (2026-11-01)
 
-A cell whose content is `<p>`s and `<div>`s, and nothing else but white space, is a paragraph to each
-(`_probe_cellblocks`, 24pt text, cellpadding and cellspacing 0, off the XPS). A `<div>` is a cell
+A cell's content is read as a page's is (Loose text; `CellFlow` says what its text is set in), so that
+headings, lists, quotations, preformatted text and rules in it are their own. The rules were first read off cells of
+`<p>`s and `<div>`s (`_probe_cellblocks`, 24pt text, cellpadding and cellspacing 0, off the XPS). A `<div>` is a cell
 paragraph like the cell's own text: the cell's Aptos, 278/240 lines and 8pt after (two `<div>`s: 42.0pt
 between baselines, an 83.5pt cell). A `<p>` is a body paragraph: Times New Roman, a single line and
 the 14pt auto spacing after it, except after the last, where Word's auto spacing stops at the cell's

@@ -6,7 +6,7 @@
         "Properties": {
           "FontFamily": "Times New Roman",
           "FontSizePoints": 12.0,
-          "Bold": true,
+          "Bold": false,
           "Italic": false,
           "Underline": false,
           "DoubleUnderline": false,
@@ -34,8 +34,8 @@
     ],
     "Properties": {
       "AddsSpacingBefore": false,
-      "SpacingAfterPoints": 14.0,
-      "LineSpacingMultiplier": 1.0,
+      "SpacingAfterPoints": 8.0,
+      "LineSpacingMultiplier": 1.1583333333333334,
       "SnapToGrid": true,
       "ContextualSpacing": false,
       "SuppressLineNumbers": false,
@@ -96,8 +96,8 @@
     ],
     "Properties": {
       "AddsSpacingBefore": false,
-      "SpacingAfterPoints": 14.0,
-      "LineSpacingMultiplier": 1.0,
+      "SpacingAfterPoints": 8.0,
+      "LineSpacingMultiplier": 1.1583333333333334,
       "SnapToGrid": true,
       "LeftIndentPoints": 36.0,
       "ContextualSpacing": false,
@@ -159,8 +159,8 @@
     ],
     "Properties": {
       "AddsSpacingBefore": false,
-      "SpacingAfterPoints": 14.0,
-      "LineSpacingMultiplier": 1.0,
+      "SpacingAfterPoints": 8.0,
+      "LineSpacingMultiplier": 1.1583333333333334,
       "SnapToGrid": true,
       "LeftIndentPoints": 36.0,
       "ContextualSpacing": false,

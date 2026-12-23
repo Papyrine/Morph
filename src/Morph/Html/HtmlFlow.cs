@@ -1,0 +1,60 @@
+/// <summary>
+/// What the content of an element is read in: the look of its text, the paragraph a line of that text makes, and
+/// what the elements around it say of both.
+/// </summary>
+sealed record HtmlFlow
+{
+    /// <summary>The look of text that stands here.</summary>
+    public required RunProperties Text { get; init; }
+
+    /// <summary>
+    /// The look a <c>&lt;p&gt;</c> or a heading that stands here starts from. Word sets those in the browser's
+    /// serif and loose text in the document's Normal, and what the elements around them say is over both.
+    /// </summary>
+    public required RunProperties Block { get; init; }
+
+    /// <summary>
+    /// The paragraph a line of text here makes, but for its spacing (<see cref="Top"/>, <see cref="Bottom"/>)
+    /// and for what the elements around it say of it: its alignment, how far it is set in, its shading and box.
+    /// </summary>
+    public required ParagraphProperties Line { get; init; }
+
+    /// <summary>The space over a line's paragraph, null for Word's automatic one (<see cref="HtmlBlock.Top"/>).</summary>
+    public double? Top { get; init; }
+
+    /// <summary>The space under a line's paragraph, null for Word's automatic one.</summary>
+    public double? Bottom { get; init; }
+
+    /// <summary>
+    /// Whether a line here is loose text, in no paragraph or heading of its own, which Word sets as the
+    /// document's Normal.
+    /// </summary>
+    public bool IsLoose { get; init; }
+
+    /// <summary>The style the paragraphs here are of, a definition list's term or description; null for none.</summary>
+    public string? StyleId { get; init; }
+
+    /// <summary>What <c>text-align</c> the elements around say, null when none does.</summary>
+    public TextAlignment? Alignment { get; init; }
+
+    /// <summary>How far the elements around set their blocks in from the left, in points.</summary>
+    public double Indent { get; init; }
+
+    /// <summary>How far the elements around set their blocks in from the right, in points.</summary>
+    public double RightIndent { get; init; }
+
+    /// <summary>The shading of the nearest element around that has one, which its paragraphs carry.</summary>
+    public string? Shading { get; init; }
+
+    /// <summary>The nearest element around with borders, whose paragraphs share the one box.</summary>
+    public InlineStyle? Box { get; init; }
+
+    /// <summary>Where the link around goes, null in none.</summary>
+    public string? Link { get; init; }
+
+    /// <summary>Whether white space in text stands as it is typed.</summary>
+    public bool KeepsWhitespace { get; init; }
+
+    /// <summary>Whether this is a <c>&lt;pre&gt;</c>, whose lines keep the white space at their ends too.</summary>
+    public bool IsPreformatted { get; init; }
+}

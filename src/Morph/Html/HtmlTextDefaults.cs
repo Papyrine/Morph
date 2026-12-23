@@ -1,7 +1,8 @@
 /// <summary>
 /// What HTML text is set in where nothing in the markup says otherwise. Word sets a paragraph and a heading
-/// in the browser's default serif, but a list item and a table cell in the Normal style of the document the
-/// HTML goes into: its font, size and colour, and in a cell its paragraph spacing too.
+/// in the browser's default serif, but text that is in neither, a list item and a table cell in the Normal
+/// style of the document the HTML goes into: its font, size and colour, and but for a list item its paragraph
+/// spacing too.
 /// </summary>
 sealed record HtmlTextDefaults
 {
@@ -16,15 +17,23 @@ sealed record HtmlTextDefaults
 
     public required RunProperties Text { get; init; }
 
-    public required RunProperties ListItem { get; init; }
+    /// <summary>The look of loose text and of a list item: Normal where the HTML stands.</summary>
+    public required RunProperties Normal { get; init; }
 
-    public required RunProperties Cell { get; init; }
+    /// <summary>The paragraph a line of loose text makes.</summary>
+    public ParagraphProperties NormalParagraph { get; init; } = Normal240;
 
     /// <summary>
-    /// A cell's own paragraph, which is Word's Normal: unless the document has another, a 278/240 line with
-    /// 8pt after it.
+    /// The look of a table cell's text. A table of the HTML's own stands outside the style of a table the HTML
+    /// is in, which <see cref="Normal"/> takes the weight and colour of.
     /// </summary>
-    public ParagraphProperties CellParagraph { get; init; } = new()
+    public required RunProperties Cell { get; init; }
+
+    /// <summary>A cell's own paragraph.</summary>
+    public ParagraphProperties CellParagraph { get; init; } = Normal240;
+
+    // Word's Normal, unless the document has another: a 278/240 line with 8pt after it.
+    static ParagraphProperties Normal240 { get; } = new()
     {
         LineSpacingMultiplier = 278.0 / 240,
         SpacingAfterPoints = 8
@@ -43,7 +52,7 @@ sealed record HtmlTextDefaults
         return new()
         {
             Text = properties,
-            ListItem = properties,
+            Normal = properties,
             Cell = properties
         };
     }

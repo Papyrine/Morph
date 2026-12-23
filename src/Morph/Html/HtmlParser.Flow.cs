@@ -1,0 +1,749 @@
+/// <summary>
+/// Reads a page's content in order: text and inline elements gather into a line, which is a paragraph once a
+/// block or the end is reached, wherever the block stands (Word-probed 2026-12-24; docs/html-import.md, Loose
+/// text).
+/// </summary>
+sealed partial class HtmlParser
+{
+    /// <summary>
+    /// The space Word sets over and under a block of HTML that declares none.
+    ///
+    /// Word's AltChunk HTML import spaces block paragraphs ~14pt apart (measured <c>&lt;p&gt;</c> pitch ≈ 57px
+    /// at 150 DPI vs a ~29px line box); 8pt packed them ~6pt too tight, so every band and line drifted up the
+    /// page. Headings take the same 14pt: a probe of every heading level against paragraphs and against each
+    /// other set every gap 14pt (±1pt of whole-pixel line metrics) below the line before; the 12pt headings had
+    /// here left each heading's successor ~1.8pt high (_probe_htmlheadings, 2026-10-30).
+    /// </summary>
+    const double autoSpacingPoints = 14;
+
+    // The space under a line that ends in two line breaks: the last ends the line as the block does, and the one
+    // before it leaves this under it in place of an empty line.
+    const double endingBreakPoints = 12;
+
+    // How deep tables may stand in each other's cells.
+    const int maxTableDepth = 1;
+
+    // How many tables are around what is being read.
+    int tableDepth;
+
+    // Whether the paragraph above was a list's last or a line that ended in two line breaks. Word sets the loose
+    // text after either with no space under it, whatever stands between them but another paragraph: the cell a
+    // table opens with too.
+    bool followsClosedLine;
+
+    // Text in no paragraph, heading, list or table.
+    HtmlFlow LooseFlow() =>
+        new()
+        {
+            Text = defaults.Normal,
+            Block = defaults.Text,
+            Line = defaults.NormalParagraph,
+            Top = defaults.NormalParagraph.SpacingBeforePoints,
+            Bottom = defaults.NormalParagraph.SpacingAfterPoints,
+            IsLoose = true
+        };
+
+    // underBlock: whether the content stands under something else, which its first paragraph keeps its distance
+    // from. endsCell: whether its last paragraph is a table cell's.
+    List<DocumentElement> ReadContent(IElement element, HtmlFlow flow, bool underBlock, bool endsCell)
+    {
+        var blocks = new HtmlBlocks();
+        ReadNodes(element.ChildNodes, flow, blocks);
+        EndLine(flow, blocks);
+        return Spaced(blocks.Read, underBlock, endsCell);
+    }
+
+    void ReadNodes(INodeList nodes, HtmlFlow flow, HtmlBlocks blocks)
+    {
+        foreach (var node in nodes)
+        {
+            switch (node)
+            {
+                case IText text:
+                    ReadText(text.Data, flow, blocks.Line);
+                    break;
+
+                case IElement element:
+                    ReadElement(element, flow, blocks);
+                    break;
+            }
+        }
+    }
+
+    void ReadElement(IElement element, HtmlFlow flow, HtmlBlocks blocks)
+    {
+        switch (element.LocalName)
+        {
+            case "br":
+                blocks.Line.Add(TextRun("\n", flow));
+                break;
+
+            case "img":
+                ReadPicture(element, flow, blocks.Line);
+                break;
+
+            case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
+                ReadBlock(element, HeadingFlow(element, flow), flow, blocks);
+                break;
+
+            case "p":
+                ReadBlock(element, BodyFlow(element, flow, flow.Block), flow, blocks);
+                break;
+
+            case "pre" or "listing" or "xmp":
+                ReadBlock(element, PreformattedFlow(element, flow), flow, blocks);
+                break;
+
+            case "figcaption":
+                ReadBlock(element, CaptionFlow(element, flow), flow, blocks);
+                break;
+
+            case "ul" or "ol":
+                EndLine(flow, blocks);
+                ReadList(element, flow, blocks);
+                break;
+
+            case "table":
+                EndLine(flow, blocks);
+                ReadTable(element, flow, blocks);
+                break;
+
+            case "hr":
+                EndLine(flow, blocks);
+                blocks.Read.Add(
+                    new()
+                    {
+                        Element = new HorizontalRuleElement(),
+                        Top = 0,
+                        Bottom = 0
+                    });
+                followsClosedLine = false;
+                break;
+
+            // A legend and those HTML5 added Word reads as inline elements, running their text into their
+            // neighbours'; every browser sets them as blocks.
+            case "div" or "center" or "form" or "fieldset" or "legend" or "address" or "blockquote" or "dl" or "dt" or "dd" or
+                "article" or "aside" or "footer" or "header" or "main" or "nav" or "section" or "search" or "hgroup" or
+                "details" or "summary" or "dialog" or "figure" or
+                // A table's parts stand in none only past the depth tables are read to.
+                "caption" or "tr" or "td" or "th":
+                ReadContainer(element, flow, blocks);
+                break;
+
+            default:
+                ReadNodes(element.ChildNodes, InlineFlow(element, flow), blocks);
+                break;
+        }
+    }
+
+    void ReadBlock(IElement element, HtmlFlow inner, HtmlFlow outer, HtmlBlocks blocks)
+    {
+        EndLine(outer, blocks);
+        ReadNodes(element.ChildNodes, inner, blocks);
+        EndLine(inner, blocks);
+    }
+
+    /// <summary>
+    /// An element that holds blocks and is none itself, a <c>&lt;div&gt;</c> most of all. Its shading is paragraph
+    /// shading in Word, a full-width band behind everything it wraps, and its border and padding are Word's
+    /// w:divBdr, rendered exactly like a w:pBdr around its paragraphs (probed 2026-08-24: an amplified bordered
+    /// div and an identically bordered <c>&lt;p&gt;</c> render pixel-identical boxes, and a two-paragraph div gets
+    /// ONE contiguous box). Morph has no block-box model, so each paragraph inside that declares none of its own
+    /// carries both; identical border records then group into a single box through SharesBorderGroupWith. Its
+    /// vertical margins are space outside the box, over its first block and under its last.
+    /// </summary>
+    void ReadContainer(IElement element, HtmlFlow flow, HtmlBlocks blocks)
+    {
+        EndLine(flow, blocks);
+        var first = blocks.Read.Count;
+        var style = ParseInlineStyle(element);
+        ReadBlock(element, ContainerFlow(element, style, flow), flow, blocks);
+        if (style == null ||
+            blocks.Read.Count <= first)
+        {
+            return;
+        }
+
+        blocks.Read[first].Top = Margin(style.MarginTopPoints, blocks.Read[first].Top);
+        blocks.Read[^1].Bottom = Margin(style.MarginBottomPoints, blocks.Read[^1].Bottom);
+
+        // It collapses with the spacing of the block it is outside of: the larger of them stands, a div with no
+        // margin leaving a paragraph's automatic 14pt as it is.
+        static double? Margin(double? margin, double? spacing)
+        {
+            if (margin > (spacing ?? autoSpacingPoints))
+            {
+                return margin;
+            }
+
+            return spacing;
+        }
+    }
+
+    static HtmlFlow ContainerFlow(IElement element, InlineStyle? style, HtmlFlow flow)
+    {
+        flow = InlineFlow(element, flow, keepsShading: false) with
+        {
+            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
+            Indent = flow.Indent + (style?.MarginLeftPoints ?? 0),
+            RightIndent = flow.RightIndent + (style?.MarginRightPoints ?? 0),
+            Shading = style?.BackgroundColor ?? flow.Shading,
+            Box = style?.Borders == null ? flow.Box : style
+        };
+
+        // A quotation is set in on both sides, and a definition's description on its left. That and its term keep
+        // their role as a style id (DocumentExportHelpers.DefinitionRole), so the HTML export writes the list
+        // again; the term is plain text in Word, as in a browser. An address is Word's HTML Address: the
+        // browser's serif in italic on a single line, with no space around it.
+        return element.LocalName switch
+        {
+            "address" => flow with
+            {
+                Text = flow.Block with
+                {
+                    Italic = true
+                },
+                Block = flow.Block with
+                {
+                    Italic = true
+                },
+                Line = BlockProperties,
+                Top = 0,
+                Bottom = 0,
+                IsLoose = false
+            },
+            "blockquote" => flow with
+            {
+                Indent = flow.Indent + 36,
+                RightIndent = flow.RightIndent + 36
+            },
+            "dt" => flow with
+            {
+                StyleId = DocumentExportHelpers.DefinitionTermStyle
+            },
+            "dd" => flow with
+            {
+                Indent = flow.Indent + 36,
+                StyleId = DocumentExportHelpers.DefinitionDescriptionStyle
+            },
+            _ => flow
+        };
+    }
+
+    // A paragraph or a heading: its own size and weight, then the element's OWN inline character styles
+    // (font-size, font-family, font-weight/style, text-decoration, color) over them, its background a full-width
+    // paragraph shading rather than a glyph-tight highlight painted on top of the band.
+    static HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look)
+    {
+        var style = ParseInlineStyle(element);
+        look = ParseSpanStyle(element, look) with
+        {
+            BackgroundColorHex = look.BackgroundColorHex
+        };
+        return flow with
+        {
+            Text = look,
+            Block = look,
+            Line = BlockProperties with
+            {
+                FirstLineIndentPoints = style?.TextIndent ?? 0,
+                // Single spacing: Word's two-line HTML paragraph sets its baselines 13.8pt apart,
+                // 12pt Times New Roman's own line (_probe_htmlsize).
+                LineSpacingMultiplier = style?.LineHeight ?? 1.0
+            },
+            // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
+            // tight, exactly as Word's import zeroes their w:spacing).
+            Top = style?.MarginTopPoints,
+            Bottom = style?.MarginBottomPoints,
+            IsLoose = false,
+            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
+            Indent = flow.Indent + (style?.MarginLeftPoints ?? 0),
+            RightIndent = flow.RightIndent + (style?.MarginRightPoints ?? 0),
+            Shading = style?.BackgroundColor ?? flow.Shading,
+            Box = style?.Borders == null ? flow.Box : style,
+            KeepsWhitespace = KeepsWhitespace(element) ?? flow.KeepsWhitespace
+        };
+    }
+
+    static HtmlFlow HeadingFlow(IElement element, HtmlFlow flow)
+    {
+        var level = element.LocalName[1] - '0';
+        return BodyFlow(
+            element,
+            flow,
+            flow.Block with
+            {
+                FontSizePoints = GetHeadingFontSize(level),
+                Bold = true
+            }) with
+        {
+            StyleId = $"Heading{level}"
+        };
+    }
+
+    // Word's HTML Preformatted: 10pt Courier New on a single line, with no space around it.
+    static HtmlFlow PreformattedFlow(IElement element, HtmlFlow flow)
+    {
+        var body = BodyFlow(
+            element,
+            flow,
+            flow.Block with
+            {
+                FontFamily = "Courier New",
+                FontSizePoints = 10
+            });
+        return body with
+        {
+            Top = body.Top ?? 0,
+            Bottom = body.Bottom ?? 0,
+            KeepsWhitespace = true,
+            IsPreformatted = true
+        };
+    }
+
+    static HtmlFlow CaptionFlow(IElement element, HtmlFlow flow)
+    {
+        var body = BodyFlow(
+            element,
+            flow,
+            flow.Block with
+            {
+                Italic = true
+            });
+        return body with
+        {
+            Top = body.Top ?? 0,
+            Bottom = body.Bottom ?? 8
+        };
+    }
+
+    // An inline element changes the look of what is in it, blocks included: Word sets all of
+    // `<b>one<p>two</p>three</b>` in bold.
+    static HtmlFlow InlineFlow(IElement element, HtmlFlow flow, bool keepsShading = true)
+    {
+        var text = InlineLook(element, flow.Text, keepsShading);
+        var block = ReferenceEquals(flow.Text, flow.Block) ? text : InlineLook(element, flow.Block, keepsShading);
+        return flow with
+        {
+            Text = text,
+            Block = block,
+            Link = element.LocalName == "a" ? LinkTarget(element) ?? flow.Link : flow.Link,
+            KeepsWhitespace = KeepsWhitespace(element) ?? flow.KeepsWhitespace
+        };
+    }
+
+    static RunProperties InlineLook(IElement element, RunProperties look, bool keepsShading)
+    {
+        if (element.LocalName == "a")
+        {
+            return AnchorLook(element, look);
+        }
+
+        var shading = look.BackgroundColorHex;
+        look = ParseSpanStyle(
+            element,
+            element.LocalName switch
+            {
+                "b" or "strong" => look with
+                {
+                    Bold = true
+                },
+                "i" or "em" => look with
+                {
+                    Italic = true
+                },
+                "u" => look with
+                {
+                    Underline = true
+                },
+                "s" or "strike" or "del" => look with
+                {
+                    Strikethrough = true
+                },
+                "font" => ParseFontElement(element, look),
+                // Render sub/sup as smaller text
+                "sub" or "sup" => look with
+                {
+                    FontSizePoints = look.FontSizePoints * 0.7
+                },
+                "mark" => look with
+                {
+                    BackgroundColorHex = "FFFF00"
+                },
+                "small" => look with
+                {
+                    FontSizePoints = look.FontSizePoints * 0.8
+                },
+                "code" => look with
+                {
+                    FontFamily = "Courier New"
+                },
+                _ => look
+            });
+        if (keepsShading)
+        {
+            return look;
+        }
+
+        return look with
+        {
+            BackgroundColorHex = shading
+        };
+    }
+
+    // Whether an element keeps the white space in it as typed; null when it does not say.
+    static bool? KeepsWhitespace(IElement element)
+    {
+        if (element.LocalName == "textarea")
+        {
+            return true;
+        }
+
+        if (element.GetAttribute("style") is { } style &&
+            style.Contains("white-space", StringComparison.OrdinalIgnoreCase) &&
+            ParseStyleAttribute(style).TryGetValue("white-space", out var value))
+        {
+            return value.Contains("pre", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return null;
+    }
+
+    static TextAlignment? AlignmentOf(IElement element, InlineStyle? style)
+    {
+        if (style?.Alignment is { } declared)
+        {
+            return declared;
+        }
+
+        if (element.LocalName == "center")
+        {
+            return TextAlignment.Center;
+        }
+
+        if (element.GetAttribute("align") is { } attribute)
+        {
+            return ParseAlignment(attribute);
+        }
+
+        return null;
+    }
+
+    static TextAlignment ParseAlignment(string value) =>
+        value.Trim().ToLowerInvariant() switch
+        {
+            "center" or "middle" => TextAlignment.Center,
+            "right" => TextAlignment.Right,
+            "justify" => TextAlignment.Justify,
+            _ => TextAlignment.Left
+        };
+
+    static Run TextRun(string text, HtmlFlow flow) =>
+        new()
+        {
+            Text = text,
+            Properties = flow.Text,
+            HyperlinkUrl = flow.Link
+        };
+
+    static void ReadText(string data, HtmlFlow flow, List<Run> line)
+    {
+        var text = flow.KeepsWhitespace ? data : CollapseWhitespace(data, line);
+        if (text.Length > 0)
+        {
+            line.Add(TextRun(text, flow));
+        }
+    }
+
+    static void ReadPicture(IElement element, HtmlFlow flow, List<Run> line)
+    {
+        var (data, contentType) = ParseDataUri(element.GetAttribute("src") ?? "");
+        if (data == null)
+        {
+            return;
+        }
+
+        var (width, height) = ImageSize(element, data);
+        line.Add(
+            new()
+            {
+                Text = "",
+                Properties = flow.Text,
+                HyperlinkUrl = flow.Link,
+                InlineImageData = data,
+                InlineImageWidthPoints = width,
+                InlineImageHeightPoints = height,
+                InlineImageContentType = contentType
+            });
+    }
+
+    /// <summary>
+    /// HTML's own whitespace rule for running text: any run of spaces, tabs and line ends is ONE
+    /// space, and none at all where the text before it already ended in one or in a break, or where
+    /// there is none. The source's line ends are how the markup was typed, not breaks in the
+    /// paragraph — Word and every browser set two words typed on two source lines as two words on
+    /// one line. Left in, each line end became a break of its own, and html_complex's two-line intro
+    /// (typed over three source lines) took three.
+    /// </summary>
+    static string CollapseWhitespace(string text, List<Run> line)
+    {
+        var afterSpace = line is [] or [.., {InlineImageData: null, Text: [.., ' ' or '\n']}];
+        var builder = new StringBuilder(text.Length);
+        foreach (var character in text)
+        {
+            if (character is ' ' or '\t' or '\r' or '\n' or '\f')
+            {
+                if (!afterSpace)
+                {
+                    builder.Append(' ');
+                }
+
+                afterSpace = true;
+                continue;
+            }
+
+            builder.Append(character);
+            afterSpace = false;
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Makes a paragraph of the text and pictures gathered since the last block. White space alone makes none,
+    /// and is dropped at the ends of what does. A line break that ends the line ends it as the block after it
+    /// does, so that it shows only where nothing else is in the line, as an empty paragraph.
+    /// </summary>
+    void EndLine(HtmlFlow flow, HtmlBlocks blocks)
+    {
+        if (blocks.Line.Count == 0)
+        {
+            return;
+        }
+
+        var runs = blocks.TakeLine();
+        var breaks = 0;
+        if (flow.IsPreformatted)
+        {
+            DropLastLineEnd(runs);
+        }
+        else
+        {
+            TrimEdgeWhitespace(runs);
+            while (breaks < 2 &&
+                   runs is [.., {Text: "\n"}])
+            {
+                runs.RemoveAt(runs.Count - 1);
+                breaks++;
+            }
+
+            TrimEdgeWhitespace(runs);
+        }
+
+        if (runs.Count == 0)
+        {
+            if (breaks == 0)
+            {
+                return;
+            }
+
+            runs.Add(TextRun("", flow));
+        }
+
+        AddParagraph(runs, flow, blocks, endsInBreak: breaks > 1);
+    }
+
+    void AddParagraph(List<Run> runs, HtmlFlow flow, HtmlBlocks blocks, bool endsInBreak)
+    {
+        var properties = flow.Line with
+        {
+            Alignment = flow.Alignment ?? flow.Line.Alignment,
+            LeftIndentPoints = flow.Line.LeftIndentPoints + flow.Indent,
+            RightIndentPoints = flow.Line.RightIndentPoints + flow.RightIndent,
+            BackgroundColorHex = flow.Shading ?? flow.Line.BackgroundColorHex,
+            StyleId = flow.StyleId ?? flow.Line.StyleId
+        };
+        if (flow.Box is { } box)
+        {
+            properties = properties with
+            {
+                Borders = box.Borders,
+                BorderTopSpacePoints = box.BorderTopSpacePoints,
+                BorderBottomSpacePoints = box.BorderBottomSpacePoints,
+                BorderLeftSpacePoints = box.BorderLeftSpacePoints,
+                BorderRightSpacePoints = box.BorderRightSpacePoints
+            };
+        }
+
+        var bottom = flow.Bottom;
+        if (endsInBreak)
+        {
+            bottom = endingBreakPoints;
+        }
+        else if (flow.IsLoose &&
+                 followsClosedLine)
+        {
+            bottom = 0;
+        }
+
+        followsClosedLine = endsInBreak;
+        blocks.Read.Add(
+            new()
+            {
+                Runs = runs,
+                Properties = properties,
+                Top = flow.Top,
+                Bottom = bottom
+            });
+    }
+
+    /// <summary>Sheds whitespace at the very start and end of a block's inline content — source
+    /// indentation like <c>&lt;p style="…"&gt;\n    text\n&lt;/p&gt;</c>, which neither a browser
+    /// nor Word renders. The literal newlines otherwise become soft line breaks and each takes a
+    /// line box (a bordered box grew two blank lines taller than Word's). A line break is not
+    /// whitespace, and INTERNAL whitespace is collapsed as it is read (docs/html-import.md).</summary>
+    static void TrimEdgeWhitespace(List<Run> runs)
+    {
+        while (runs is [{InlineImageData: null, Text: not "\n"} first, ..])
+        {
+            var trimmed = first.Text.TrimStart(' ', '\t', '\r', '\n');
+            if (trimmed.Length == first.Text.Length)
+            {
+                break;
+            }
+
+            if (trimmed.Length == 0)
+            {
+                runs.RemoveAt(0);
+                continue;
+            }
+
+            runs[0] = first.WithText(trimmed);
+            break;
+        }
+
+        while (runs is [.., {InlineImageData: null, Text: not "\n"} last])
+        {
+            var trimmed = last.Text.TrimEnd(' ', '\t', '\r', '\n');
+            if (trimmed.Length == last.Text.Length)
+            {
+                break;
+            }
+
+            if (trimmed.Length == 0)
+            {
+                runs.RemoveAt(runs.Count - 1);
+                continue;
+            }
+
+            runs[^1] = last.WithText(trimmed);
+            break;
+        }
+    }
+
+    // The line end before a </pre> ends the last line rather than starting an empty one; AngleSharp has dropped
+    // the one after the <pre>, as HTML says.
+    static void DropLastLineEnd(List<Run> runs)
+    {
+        if (runs is not [.., {InlineImageData: null, Text: [.., '\n']} last])
+        {
+            return;
+        }
+
+        if (last.Text.Length == 1)
+        {
+            runs.RemoveAt(runs.Count - 1);
+            return;
+        }
+
+        runs[^1] = last.WithText(last.Text[..^1]);
+    }
+
+    /// <summary>
+    /// The blocks as the document's elements, each paragraph with its spacing. Word collapses adjacent vertical
+    /// margins the way a browser does: the gap between two paragraphs is the LARGER of the first's bottom and the
+    /// second's top, an undeclared margin counting as the ~14pt NormalWeb auto spacing (probed 2026-08-24: a
+    /// `margin: 0` paragraph followed by an unstyled one still renders Word's full auto gap). The layout engine
+    /// already takes max(spacing-after, next spacing-before), so an automatic space is written once, under the
+    /// paragraph above it.
+    /// </summary>
+    static List<DocumentElement> Spaced(List<HtmlBlock> blocks, bool underBlock, bool endsCell)
+    {
+        var elements = new List<DocumentElement>(blocks.Count);
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            elements.Add(
+                block.Element ??
+                new ParagraphElement
+                {
+                    Runs = block.Runs,
+                    Properties = block.Properties! with
+                    {
+                        SpacingBeforePoints = SpaceBefore(blocks, i, underBlock),
+                        SpacingAfterPoints = SpaceAfter(blocks, i, endsCell)
+                    }
+                });
+        }
+
+        return elements;
+    }
+
+    static double SpaceBefore(List<HtmlBlock> blocks, int index, bool underBlock)
+    {
+        var top = blocks[index].Top;
+        if (index == 0)
+        {
+            // Embedded in a document under a paragraph or a table of it, the first paragraph opens its auto
+            // spacing under that as well, which collapses into a larger spacing-after there: Word sets the
+            // first line of a chunk 14pt below a paragraph with none after it, and 30pt below one with 30
+            // (n-after0, n-after30: a paragraph, a heading and a list alike, in the body, a cell and a header,
+            // 2026-12-24). At the top of a cell, a header or a document it has none.
+            return top ?? (underBlock ? autoSpacingPoints : 0);
+        }
+
+        // A table leaves no spacing-after for the auto top of the block under it to collapse into, so that auto
+        // is the block's own Before. html_complex's "3. Lists" heading opened flush against the data table above
+        // it, where Word's XPS sets its line 14.0pt below the table (2026-10-28), an 18pt heading taking the full
+        // 14 here.
+        if (blocks[index - 1] is {Element: TableElement} table)
+        {
+            return Math.Max(top ?? autoSpacingPoints, table.Bottom ?? 0);
+        }
+
+        return top ?? 0;
+    }
+
+    static double SpaceAfter(List<HtmlBlock> blocks, int index, bool endsCell)
+    {
+        var block = blocks[index];
+        if (index == blocks.Count - 1)
+        {
+            // Word's auto spacing under a <p> or a heading stops at the cell's edge, where a list keeps its own.
+            return block.Bottom ?? (endsCell && block.List == null ? 0 : autoSpacingPoints);
+        }
+
+        var next = blocks[index + 1];
+        if (next.Element != null)
+        {
+            return Math.Max(block.Bottom ?? autoSpacingPoints, next.Top ?? 0);
+        }
+
+        // Word's own list rows measure the bare line box (30.5px at 150 DPI against the line's own ~30px, where a
+        // 4pt item spacing overshot to 38.5), and the pitch runs uniform straight through every nesting level
+        // (html_nested_lists' six items land on one 30.5px grid).
+        if (block.List != null &&
+            block.List == next.List)
+        {
+            return block.Bottom ?? 0;
+        }
+
+        // The auto over the next paragraph is written here, so a smaller declared space gives way to it.
+        if (next.Top == null)
+        {
+            return Math.Max(block.Bottom ?? autoSpacingPoints, autoSpacingPoints);
+        }
+
+        return block.Bottom ?? autoSpacingPoints;
+    }
+}

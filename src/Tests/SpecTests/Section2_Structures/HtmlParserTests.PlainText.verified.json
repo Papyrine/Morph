@@ -34,7 +34,8 @@
     ],
     "Properties": {
       "AddsSpacingBefore": false,
-      "LineSpacingMultiplier": 1.0,
+      "SpacingAfterPoints": 8.0,
+      "LineSpacingMultiplier": 1.1583333333333334,
       "SnapToGrid": true,
       "ContextualSpacing": false,
       "SuppressLineNumbers": false,

@@ -419,25 +419,13 @@ sealed partial class DocumentParser
 
         using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
         using var reader = new StreamReader(stream, Encoding.UTF8);
-        var elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock);
 
         // A cell that ends in the chunk, as no cell should but Word lets it, ends in its last paragraph.
-        // Word's auto spacing under a <p> or a heading stops at the cell's edge, where a list keeps its own.
-        if (altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
-            altChunk.NextSibling() == null)
+        var endsCell = altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
+                       altChunk.NextSibling() == null;
+        var elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock, endsCell);
+        if (endsCell)
         {
-            if (elements is [.., ParagraphElement {Properties: {Numbering: null, SpacingAfterPoints: 14}} last])
-            {
-                elements[^1] = new ParagraphElement
-                {
-                    Runs = last.Runs,
-                    Properties = last.Properties with
-                    {
-                        SpacingAfterPoints = 0
-                    }
-                };
-            }
-
             return elements;
         }
 
@@ -453,14 +441,15 @@ sealed partial class DocumentParser
 
     // What an embedded HTML file's text is set in. Its paragraphs keep the browser-default serif Word
     // imports them in, taking only the weight and the colour of a table style around them (the colour as
-    // every run that names none does), while its list items and table cells are the host document's Normal. A
-    // table of its own stands outside the style of the one it is in. Verified by Word probe (see HtmlParser
-    // and docs/html-import.md).
+    // every run that names none does), while its loose text, list items and table cells are the host document's
+    // Normal. A table of its own stands outside the style of the one it is in. Verified by Word probe (see
+    // HtmlParser and docs/html-import.md).
     HtmlTextDefaults HtmlDefaults(MainDocumentPart mainPart)
     {
         var tableStyleRun = tableStyleRunDefaults;
         var tableStyleId = currentTableStyleId;
-        var listItem = ParseRunProperties(null, mainPart);
+        var normal = ParseRunProperties(null, mainPart);
+        var normalParagraph = ParseParagraphProperties(null, mainPart);
         tableStyleRunDefaults = null;
         currentTableStyleId = null;
         try
@@ -474,7 +463,8 @@ sealed partial class DocumentParser
                     Bold = tableStyleRun?.Bold == true,
                     Italic = tableStyleRun?.Italic == true
                 },
-                ListItem = listItem,
+                Normal = normal,
+                NormalParagraph = normalParagraph,
                 Cell = ParseRunProperties(null, mainPart),
                 CellParagraph = ParseParagraphProperties(null, mainPart)
             };

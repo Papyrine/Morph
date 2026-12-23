@@ -1,11 +1,66 @@
 ﻿[
   {
-    "ImageData": "iVBORw0KGgo=",
-    "WidthPoints": 150.0,
-    "HeightPoints": 112.5,
-    "ContentType": "image/png",
-    "FlipHorizontal": false,
-    "FlipVertical": false,
-    "Opacity": 1.0
+    "Runs": [
+      {
+        "Text": "",
+        "Properties": {
+          "FontFamily": "Times New Roman",
+          "FontSizePoints": 12.0,
+          "Bold": false,
+          "Italic": false,
+          "Underline": false,
+          "DoubleUnderline": false,
+          "IsRevisionMark": false,
+          "Strikethrough": false,
+          "DoubleStrikethrough": false,
+          "AllCaps": false,
+          "SmallCaps": false,
+          "CharacterScalePercent": 100.0,
+          "IsRightToLeft": false,
+          "LinePitchShareAbove": 1.0,
+          "HasReflection": false,
+          "Hidden": false,
+          "Emboss": false,
+          "Imprint": false,
+          "OutlineOnly": false
+        },
+        "InlineImageData": "iVBORw0KGgo=",
+        "InlineImageWidthPoints": 150.0,
+        "InlineImageHeightPoints": 112.5,
+        "InlineImageContentType": "image/png",
+        "InlineImageFlipHorizontal": false,
+        "InlineImageFlipVertical": false,
+        "InlineImageOpacity": 1.0,
+        "InlineImageClipToEllipse": false,
+        "IsTab": false
+      }
+    ],
+    "Properties": {
+      "AddsSpacingBefore": false,
+      "SpacingAfterPoints": 8.0,
+      "LineSpacingMultiplier": 1.1583333333333334,
+      "SnapToGrid": true,
+      "ContextualSpacing": false,
+      "SuppressLineNumbers": false,
+      "SuppressAutoHyphens": false,
+      "KeepLines": false,
+      "KeepNext": false,
+      "WidowControl": true,
+      "PageBreakBefore": false,
+      "BorderBetween": {
+        "IsVisible": false,
+        "WidthPoints": 0.5,
+        "ColorHex": "000000",
+        "HoldsSpace": false
+      },
+      "DefaultTabStopPoints": 36.0,
+      "IsRightToLeft": false,
+      "MirrorIndents": false
+    },
+    "IsAnchorOnlyMark": false,
+    "IsSectionBreakMark": false,
+    "IsCollapsedCellMark": false,
+    "PropertiesRevised": false,
+    "MarkRevised": false
   }
 ]

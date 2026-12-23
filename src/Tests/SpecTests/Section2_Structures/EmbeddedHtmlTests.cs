@@ -99,6 +99,7 @@ public class EmbeddedHtmlTests
         await Spaces("<p style=\"margin:0\">A</p>", above + Chunk + P(R("C")), "above 0/0; A 0/0; C 0/8");
         await Spaces("<h1>A</h1>", above + Chunk + P(R("C")), "above 0/0; A 14/14; C 0/8");
         await Spaces("<ul><li>A</li></ul>", above + Chunk + P(R("C")), "above 0/0; A 14/14; C 0/8");
+        await Spaces("A", above + Chunk + P(R("C")), "above 0/0; A 0/8; C 0/8");
     }
 
     // A cell that ends in a chunk ends in the chunk's last paragraph, whose own space after it is the cell's
@@ -122,7 +123,8 @@ public class EmbeddedHtmlTests
         await Reads(P(R("before")) + Chunk + P(R("after")), "[before] [] [after]", "");
     }
 
-    // A paragraph and a heading are set as a browser would; a list and a table as the document's own text is.
+    // A paragraph and a heading are set as a browser would; loose text, a list and a table as the document's own
+    // text is.
     [Test]
     public async Task AChunksListsAndTables_TakeTheLookOfTheDocumentsOwnText()
     {
@@ -130,16 +132,20 @@ public class EmbeddedHtmlTests
             """
             <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="60" w:line="480" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:color w:val="C00000"/><w:sz w:val="40"/></w:rPr></w:style>
             """;
-        const string chunk = "<p>P</p><h2>H</h2><ul><li>L</li></ul><table><tr><td>T</td><td><p>Q</p></td></tr></table>";
+        const string chunk = "N <b>n</b><p>P</p><h2>H</h2><table><tr><td>T</td><td><p>Q</p></td></tr></table><ul><li>L</li></ul>";
         var docx = Document(Chunk + P(R("after")), chunk: chunk, styles: styles);
         await ReadsAlike(
             docx,
             _ => string.Join("; ", Paragraphs(_.Elements).Where(paragraph => paragraph.Runs.Count > 0).Select(Look)),
-            "P Times New Roman 12 ; H Times New Roman 18 bold ; L Calibri 20 C00000; T Calibri 20 C00000; Q Times New Roman 12 ; after Calibri 20 C00000");
+            "N n Calibri 20 C00000; P Times New Roman 12 ; H Times New Roman 18 bold ; T Calibri 20 C00000; Q Times New Roman 12 ; L Calibri 20 C00000; after Calibri 20 C00000");
 
-        var cell = Paragraphs(Parse(docx).Elements).Single(_ => _.Runs.Text() == "T");
+        var paragraphs = Paragraphs(Parse(docx).Elements).ToList();
+        var cell = paragraphs.Single(_ => _.Runs.Text() == "T");
         await Assert.That(cell.Properties.LineSpacingMultiplier).IsEqualTo(2);
         await Assert.That(cell.Properties.SpacingAfterPoints).IsEqualTo(3);
+        var loose = paragraphs[0];
+        await Assert.That(loose.Properties.LineSpacingMultiplier).IsEqualTo(2);
+        await Assert.That(loose.Properties.SpacingAfterPoints).IsEqualTo(14);
     }
 
     // A table style bolds the paragraphs of a chunk in its cells, but not a table of the chunk's own, which
@@ -152,12 +158,12 @@ public class EmbeddedHtmlTests
             <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
             <w:style w:type="table" w:styleId="Heavy"><w:name w:val="Heavy"/><w:rPr><w:b/></w:rPr></w:style>
             """;
-        const string chunk = "<p>P</p><table><tr><td>T</td></tr></table>";
+        const string chunk = "N<p>P</p><table><tr><td>T</td></tr></table>";
         var body = TableOf(Chunk + P("")).Replace("<w:tblPr/>", "<w:tblPr><w:tblStyle w:val=\"Heavy\"/></w:tblPr>");
         await ReadsAlike(
             Document(body, chunk: chunk, styles: styles),
             _ => string.Join("; ", Paragraphs(_.Elements).Where(paragraph => paragraph.Runs.Count > 0).Select(paragraph => $"{paragraph.Runs.Text()} {paragraph.Runs[0].Properties.Bold}")),
-            "P True; T False");
+            "N True; P True; T False");
     }
 
     static string TableOf(string content) =>

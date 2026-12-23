@@ -1,29 +1,22 @@
 ﻿/// <summary>
 /// Parses HTML content embedded in DOCX via AltChunk.
 /// </summary>
-sealed class HtmlParser
+sealed partial class HtmlParser
 {
-    // The size of HTML text (see HtmlTextDefaults).
-    const double defaultFontSizePoints = HtmlTextDefaults.FontSizePoints;
-
     readonly HtmlTextDefaults defaults;
 
     HtmlParser(HtmlTextDefaults defaults) =>
         this.defaults = defaults;
 
     /// <summary>
-    /// What every paragraph built here starts from: single line spacing. The model's own default
-    /// multiple is 1.08, Word's for a document with no styles, and an HTML paragraph, list item or
-    /// cell is set on its font's own line (<see cref="HtmlTextDefaults.FontSizePoints"/> has the probe: list
-    /// items 14.4pt apart at 12pt).
+    /// What a paragraph, a heading and a list item start from: single line spacing. The model's own default
+    /// multiple is 1.08, Word's for a document with no styles, and these are set on their font's own line
+    /// (<see cref="HtmlTextDefaults.FontSizePoints"/> has the probe: list items 14.4pt apart at 12pt).
     /// </summary>
     static ParagraphProperties BlockProperties { get; } = new()
     {
         LineSpacingMultiplier = 1.0
     };
-
-    RunProperties DefaultRunProps() =>
-        defaults.Text;
 
     public static List<DocumentElement> Parse(string html) =>
         Parse(html, "Times New Roman");
@@ -48,114 +41,19 @@ sealed class HtmlParser
     public static List<DocumentElement> Parse(string html, string defaultFontFamily) =>
         Parse(html, HtmlTextDefaults.Of(defaultFontFamily));
 
-    // underBlock: whether the HTML goes in under something else (see CollapseDeclaredMargins).
-    public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false)
+    // underBlock: whether the HTML goes in under something else, which its first paragraph keeps its distance
+    // from. endsCell: whether a cell of the document it goes into ends in it.
+    public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false, bool endsCell = false)
     {
-        var instance = new HtmlParser(defaults);
-        var elements = new List<DocumentElement>();
-        var document = angleSharpParser.ParseDocument(html);
-
-        var body = document.Body;
+        var body = angleSharpParser.ParseDocument(html).Body;
         if (body == null)
         {
-            return elements;
+            return [];
         }
 
         HtmlHiddenElements.Remove(body);
-        instance.ParseNodes(body.ChildNodes, elements);
-        instance.CollapseDeclaredMargins(elements, underBlock);
-        return elements;
-    }
-
-    // Word collapses adjacent vertical margins the way a browser does: the gap between two
-    // paragraphs is the LARGER of the first's bottom and the second's top, an undeclared margin
-    // counting as the ~14pt NormalWeb auto spacing (probed 2026-08-24: a `margin: 0` paragraph
-    // followed by an unstyled one still renders Word's full auto gap). The layout engine already
-    // takes max(spacing-after, next spacing-before), which reproduces every case except a DECLARED
-    // bottom smaller than an UNDECLARED neighbour top — that neighbour's Before is 0 in this
-    // model, its auto living in the default spacing-after — so lift exactly those Afters to the
-    // successor's auto. Two paragraphs BOTH declaring their facing margins keep the true
-    // collapsed value (a `margin: 0` pair packs tight, like the paragraphs of a padded div).
-    readonly Dictionary<ParagraphElement, double> declaredBottomMargins = [];
-    readonly HashSet<ParagraphElement> declaredTopMargins = [];
-
-    void CollapseDeclaredMargins(List<DocumentElement> elements, bool underBlock)
-    {
-        // Embedded in a document under a paragraph or a table of it, the first paragraph opens its auto
-        // spacing under that as well, which collapses into a larger spacing-after there: Word sets the
-        // first line of a chunk 14pt below a paragraph with none after it, and 30pt below one with 30
-        // (n-after0, n-after30: a paragraph, a heading and a list alike, in the body, a cell and a header,
-        // 2026-12-24). At the top of a cell, a header or a document it has none.
-        if (underBlock &&
-            elements is [ParagraphElement first, ..] &&
-            !declaredTopMargins.Contains(first))
-        {
-            elements[0] = OpenedByAutoSpacing(first);
-        }
-
-        for (var i = 0; i < elements.Count - 1; i++)
-        {
-            // A table leaves no spacing-after for the auto top of the block under it to collapse
-            // into, so that auto is the block's own Before. html_complex's "3. Lists" heading
-            // opened flush against the data table above it, where Word's XPS sets its line 14.0pt
-            // below the table (2026-10-28), an 18pt heading taking the full 14 here.
-            if (elements[i] is TableElement &&
-                elements[i + 1] is ParagraphElement afterTable &&
-                !declaredTopMargins.Contains(afterTable))
-            {
-                elements[i + 1] = OpenedByAutoSpacing(afterTable);
-                continue;
-            }
-
-            if (elements[i] is not ParagraphElement para ||
-                !declaredBottomMargins.TryGetValue(para, out var bottom) ||
-                elements[i + 1] is not ParagraphElement next ||
-                declaredTopMargins.Contains(next))
-            {
-                continue;
-            }
-
-            const double auto = 14;
-            if (auto <= bottom)
-            {
-                continue;
-            }
-
-            elements[i] = new ParagraphElement
-            {
-                Runs = para.Runs,
-                Properties = para.Properties with
-                {
-                    SpacingAfterPoints = auto
-                },
-                IsAnchorOnlyMark = para.IsAnchorOnlyMark,
-                IsSectionBreakMark = para.IsSectionBreakMark,
-                IsCollapsedCellMark = para.IsCollapsedCellMark
-            };
-        }
-    }
-
-    ParagraphElement OpenedByAutoSpacing(ParagraphElement paragraph)
-    {
-        var opened = new ParagraphElement
-        {
-            Runs = paragraph.Runs,
-            Properties = paragraph.Properties with
-            {
-                SpacingBeforePoints = 14
-            },
-            IsAnchorOnlyMark = paragraph.IsAnchorOnlyMark,
-            IsSectionBreakMark = paragraph.IsSectionBreakMark,
-            IsCollapsedCellMark = paragraph.IsCollapsedCellMark
-        };
-
-        // What it declares of the space under it is still to collapse with the block after it.
-        if (declaredBottomMargins.Remove(paragraph, out var bottom))
-        {
-            declaredBottomMargins[opened] = bottom;
-        }
-
-        return opened;
+        var instance = new HtmlParser(defaults);
+        return instance.ReadContent(body, InlineFlow(body, instance.LooseFlow()), underBlock, endsCell);
     }
 
     /// <summary>
@@ -169,755 +67,6 @@ sealed class HtmlParser
     {
         cancel.ThrowIfCancellationRequested();
         return Task.FromResult(Parse(html, defaultFontFamily));
-    }
-
-    void ParseNodes(INodeList nodes, List<DocumentElement> elements)
-    {
-        foreach (var node in nodes)
-        {
-            ParseNode(node, elements);
-        }
-    }
-
-    void ParseNode(INode node, List<DocumentElement> elements)
-    {
-        switch (node)
-        {
-            case IText textNode:
-                if (textNode.TextContent.TryTrim(out var text))
-                {
-                    elements.Add(
-                        new ParagraphElement
-                        {
-                            Properties = BlockProperties,
-                            Runs =
-                            [
-                                new()
-                                {
-                                    Text = text,
-                                    Properties = DefaultRunProps()
-                                }
-                            ]
-                        });
-                }
-
-                break;
-
-            case IElement element:
-                ParseElement(element, elements);
-                break;
-        }
-    }
-
-    void ParseElement(IElement element, List<DocumentElement> elements)
-    {
-        switch (element.LocalName)
-        {
-            case "h1":
-            case "h2":
-            case "h3":
-            case "h4":
-            case "h5":
-            case "h6":
-                var level = int.Parse(element.TagName.AsSpan(1));
-                var headingStyle = ParseInlineStyle(element);
-                var headingPara = CreateParagraph(element, GetHeadingFontSize(level), true, headingStyle, styleId: $"Heading{level}");
-                elements.Add(headingPara);
-                break;
-
-            case "p":
-                // Word drops an EMPTY <p> outright — the reference shows a normal single
-                // paragraph gap between its neighbours, not the blank line an empty paragraph
-                // element would take (html_paragraphs). Whitespace-only counts as empty, but a
-                // no-break space is real content (Word renders <p>&nbsp;</p> as a blank line),
-                // as is any embedded image or explicit break.
-                if (IsEmptyParagraph(element))
-                {
-                    break;
-                }
-
-                var style = ParseInlineStyle(element);
-                var para = CreateParagraph(element, defaultFontSizePoints, false, style);
-                elements.Add(para);
-                break;
-
-            case "ul":
-                var bulletListStart = elements.Count;
-                ParseList(element, elements);
-                EndListBlock(elements, bulletListStart);
-                break;
-
-            case "ol":
-                var numberListStart = elements.Count;
-                ParseOrderedList(element, elements);
-                EndListBlock(elements, numberListStart);
-                break;
-
-            case "table":
-                var table = ParseTable(element);
-                if (table != null)
-                {
-                    elements.Add(table);
-                }
-
-                break;
-
-            case "br":
-                elements.Add(
-                    new ParagraphElement
-                    {
-                        Runs =
-                        [
-                            new()
-                            {
-                                Text = "",
-                                Properties = DefaultRunProps()
-                            }
-                        ],
-                        Properties = BlockProperties with
-                        {
-                            SpacingAfterPoints = 0
-                        }
-                    });
-                break;
-
-            case "blockquote":
-                var bqElements = new List<DocumentElement>();
-                ParseNodes(element.ChildNodes, bqElements);
-                foreach (var el in bqElements)
-                {
-                    if (el is ParagraphElement p)
-                    {
-                        elements.Add(
-                            new ParagraphElement
-                            {
-                                Runs = p.Runs,
-                                Properties = p.Properties with
-                                {
-                                    LeftIndentPoints = p.Properties.LeftIndentPoints + 36
-                                }
-                            });
-                    }
-                    else
-                    {
-                        elements.Add(el);
-                    }
-                }
-
-                break;
-
-            case "pre":
-                elements.Add(
-                    new ParagraphElement
-                    {
-                        Runs =
-                        [
-                            new()
-                            {
-                                Text = element.TextContent,
-                                Properties = new()
-                                {
-                                    FontFamily = "Courier New"
-                                }
-                            }
-                        ],
-                        Properties = BlockProperties with
-                        {
-                            SpacingAfterPoints = 8
-                        }
-                    });
-                break;
-
-            case "hr":
-                elements.Add(new HorizontalRuleElement());
-                break;
-
-            case "dl":
-                ParseDefinitionList(element, elements);
-                break;
-
-            case "figure":
-                foreach (var child in element.ChildNodes)
-                {
-                    if (child is IElement childEl &&
-                        childEl.TagName.Equals("figcaption", StringComparison.OrdinalIgnoreCase))
-                    {
-                        var captionRuns = ParseInlineElements(
-                            childEl,
-                            DefaultRunProps() with
-                            {
-                                FontSizePoints = defaultFontSizePoints,
-                                Italic = true
-                            });
-                        elements.Add(
-                            new ParagraphElement
-                            {
-                                Runs = captionRuns.Count > 0
-                                    ? captionRuns
-                                    :
-                                    [
-                                        new()
-                                        {
-                                            Text = "",
-                                            Properties = DefaultRunProps() with
-                                            {
-                                                FontSizePoints = defaultFontSizePoints,
-                                                Italic = true
-                                            }
-                                        }
-                                    ],
-                                Properties = BlockProperties with
-                                {
-                                    SpacingAfterPoints = 8
-                                }
-                            });
-                    }
-                    else
-                    {
-                        ParseNode(child, elements);
-                    }
-                }
-
-                break;
-
-            case "figcaption":
-                var figRuns = ParseInlineElements(
-                    element,
-                    DefaultRunProps() with
-                    {
-                        FontSizePoints = defaultFontSizePoints,
-                        Italic = true
-                    });
-                elements.Add(
-                    new ParagraphElement
-                    {
-                        Runs = figRuns.Count > 0
-                            ? figRuns
-                            :
-                            [
-                                new()
-                                {
-                                    Text = "",
-                                    Properties = DefaultRunProps() with
-                                    {
-                                        FontSizePoints = defaultFontSizePoints,
-                                        Italic = true
-                                    }
-                                }
-                            ],
-                        Properties = BlockProperties with
-                        {
-                            SpacingAfterPoints = 8
-                        }
-                    });
-                break;
-
-            case "img":
-                var imgElement = ParseImgElement(element);
-                if (imgElement != null)
-                {
-                    elements.Add(imgElement);
-                }
-
-                break;
-
-            case "div":
-            case "section":
-            case "article":
-            case "main":
-            case "header":
-            case "footer":
-            case "nav":
-            case "aside":
-                // Container elements - process children
-                ParseContainer(element, elements);
-                break;
-
-            default:
-                // For other elements, try to extract content
-                if (!string.IsNullOrWhiteSpace(element.TextContent))
-                {
-                    var defaultPara = CreateParagraph(element, defaultFontSizePoints, false);
-                    elements.Add(defaultPara);
-                }
-
-                break;
-        }
-    }
-
-    static bool IsEmptyParagraph(IElement element)
-    {
-        if (element.QuerySelector("img, br") != null)
-        {
-            return false;
-        }
-
-        foreach (var ch in element.TextContent)
-        {
-            // Only ordinary inter-word whitespace is ignorable; U+00A0 (&nbsp;) and anything
-            // else is content.
-            if (ch is not (' ' or '\t' or '\r' or '\n'))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    void ParseContainer(IElement element, List<DocumentElement> elements)
-    {
-        var style = ParseInlineStyle(element);
-        if (style == null ||
-            (style.BackgroundColor == null &&
-             style.Borders == null &&
-             style.MarginTopPoints == null &&
-             style.MarginBottomPoints == null))
-        {
-            ParseNodes(element.ChildNodes, elements);
-            return;
-        }
-
-        // A container carrying its own background-color (e.g. <div style="background-color:#E0E0E0">)
-        // is paragraph shading in Word — a full-width band behind everything it wraps — and a
-        // container border/padding is Word's w:divBdr, rendered exactly like a w:pBdr around the
-        // div's paragraphs (probed 2026-08-24: an amplified bordered div and an identically
-        // bordered <p> render pixel-identical boxes, and a two-paragraph div gets ONE contiguous
-        // box). Morph has no block-box model, so push the fill and the box onto each child
-        // paragraph that doesn't declare its own; identical border records then group into a
-        // single box through SharesBorderGroupWith. The div's vertical margins are space outside
-        // the box: spacing before on the first paragraph, after on the last.
-        var children = new List<DocumentElement>();
-        ParseNodes(element.ChildNodes, children);
-        var lastParagraph = children.OfType<ParagraphElement>().LastOrDefault();
-        var seenFirstParagraph = false;
-        foreach (var child in children)
-        {
-            if (child is not ParagraphElement para)
-            {
-                elements.Add(child);
-                continue;
-            }
-
-            var props = para.Properties;
-            if (style.BackgroundColor != null &&
-                props.BackgroundColorHex == null)
-            {
-                props = props with
-                {
-                    BackgroundColorHex = style.BackgroundColor
-                };
-            }
-
-            if (style.Borders != null &&
-                props.Borders == null)
-            {
-                props = props with
-                {
-                    Borders = style.Borders,
-                    BorderTopSpacePoints = style.BorderTopSpacePoints,
-                    BorderBottomSpacePoints = style.BorderBottomSpacePoints,
-                    BorderLeftSpacePoints = style.BorderLeftSpacePoints,
-                    BorderRightSpacePoints = style.BorderRightSpacePoints
-                };
-            }
-
-            var declaredTop = declaredTopMargins.Remove(para);
-            var declaredBottom = declaredBottomMargins.Remove(para, out var bottomValue);
-            if (!seenFirstParagraph)
-            {
-                seenFirstParagraph = true;
-                if (style.MarginTopPoints is { } marginTop)
-                {
-                    props = props with
-                    {
-                        SpacingBeforePoints = marginTop
-                    };
-                    declaredTop = true;
-                }
-            }
-
-            if (ReferenceEquals(para, lastParagraph) &&
-                style.MarginBottomPoints is { } marginBottom)
-            {
-                props = props with
-                {
-                    SpacingAfterPoints = marginBottom
-                };
-                declaredBottom = true;
-                bottomValue = marginBottom;
-            }
-
-            var clone = new ParagraphElement
-            {
-                Runs = para.Runs,
-                Properties = props,
-                IsAnchorOnlyMark = para.IsAnchorOnlyMark,
-                IsSectionBreakMark = para.IsSectionBreakMark,
-                IsCollapsedCellMark = para.IsCollapsedCellMark
-            };
-            if (declaredTop)
-            {
-                declaredTopMargins.Add(clone);
-            }
-
-            if (declaredBottom)
-            {
-                declaredBottomMargins[clone] = bottomValue;
-            }
-
-            elements.Add(clone);
-        }
-    }
-
-    ParagraphElement CreateParagraph(IElement element, double fontSize, bool bold, InlineStyle? style = null, string? styleId = null)
-    {
-        // Base run props: the heading size/bold, then the block element's OWN inline character
-        // styles (font-size, font-family, font-weight/style, text-decoration, color) applied on
-        // top — <p style="font-size:18pt"> is a block element, so those declarations never reach
-        // the character path that only fires for <span>/<font>. Its background-color becomes
-        // full-width paragraph shading below, so it is cleared here to avoid a redundant
-        // glyph-tight highlight painted on top of the band.
-        var baseProps = ParseSpanStyle(
-                element,
-                DefaultRunProps() with
-                {
-                    FontSizePoints = fontSize,
-                    Bold = bold || defaults.Text.Bold
-                }) with
-            {
-                BackgroundColorHex = null
-            };
-
-        var runs = ParseInlineElements(element, baseProps);
-
-        var paragraph = new ParagraphElement
-        {
-            Runs = runs.Count > 0
-                ? runs
-                :
-                [
-                    new()
-                    {
-                        Text = "",
-                        Properties = baseProps
-                    }
-                ],
-            Properties = new()
-            {
-                Alignment = style?.Alignment ?? TextAlignment.Left,
-                // Word's AltChunk HTML import spaces block paragraphs ~14pt apart (measured
-                // <p> pitch ≈ 57px at 150 DPI vs a ~29px line box); 8pt packed them ~6pt too
-                // tight, so every band/line drifted up the page. Headings take the same 14pt: a
-                // probe of every heading level against paragraphs and against each other set every
-                // gap 14pt (±1pt of whole-pixel line metrics) below the line before; the 12pt
-                // headings had here left each heading's successor ~1.8pt high
-                // (_probe_htmlheadings, 2026-10-30). A declared vertical margin replaces the default outright (`margin: 0` packs
-                // paragraphs tight, exactly as Word's import zeroes their w:spacing).
-                SpacingBeforePoints = style?.MarginTopPoints ?? 0,
-                SpacingAfterPoints = style?.MarginBottomPoints ?? 14,
-                FirstLineIndentPoints = style?.TextIndent ?? 0,
-                LeftIndentPoints = style?.MarginLeftPoints ?? 0,
-                RightIndentPoints = style?.MarginRightPoints ?? 0,
-                // Single spacing: Word's two-line HTML paragraph sets its baselines 13.8pt apart,
-                // 12pt Times New Roman's own line (_probe_htmlsize).
-                LineSpacingMultiplier = style?.LineHeight ?? 1.0,
-                BackgroundColorHex = style?.BackgroundColor,
-                Borders = style?.Borders,
-                BorderTopSpacePoints = style?.BorderTopSpacePoints ?? 0,
-                BorderBottomSpacePoints = style?.BorderBottomSpacePoints ?? 0,
-                BorderLeftSpacePoints = style?.BorderLeftSpacePoints ?? 0,
-                BorderRightSpacePoints = style?.BorderRightSpacePoints ?? 0,
-                StyleId = styleId
-            }
-        };
-
-        if (style?.MarginBottomPoints is { } declaredBottom)
-        {
-            declaredBottomMargins[paragraph] = declaredBottom;
-        }
-
-        if (style?.MarginTopPoints != null)
-        {
-            declaredTopMargins.Add(paragraph);
-        }
-
-        return paragraph;
-    }
-
-    static List<Run> ParseInlineElements(IElement element, RunProperties baseProps)
-    {
-        var runs = new List<Run>();
-        ParseInlineNodes(element.ChildNodes, runs, baseProps);
-        TrimEdgeWhitespace(runs);
-        return runs;
-    }
-
-    /// <summary>Sheds whitespace at the very start and end of a block's inline content — source
-    /// indentation like <c>&lt;p style="…"&gt;\n    text\n&lt;/p&gt;</c>, which neither a browser
-    /// nor Word renders. The literal newlines otherwise become soft line breaks and each takes a
-    /// line box (a bordered box grew two blank lines taller than Word's). INTERNAL whitespace is
-    /// deliberately untouched — see docs/html-import.md.</summary>
-    static void TrimEdgeWhitespace(List<Run> runs)
-    {
-        while (runs.Count > 0 &&
-               runs[0] is {InlineImageData: null, InlineShapeGroup: null, IsTab: false} first)
-        {
-            var trimmed = first.Text.TrimStart(' ', '\t', '\r', '\n');
-            if (trimmed.Length == first.Text.Length)
-            {
-                break;
-            }
-
-            if (trimmed.Length == 0)
-            {
-                runs.RemoveAt(0);
-                continue;
-            }
-
-            runs[0] = first.WithText(trimmed);
-            break;
-        }
-
-        while (runs.Count > 0 &&
-               runs[^1] is {InlineImageData: null, InlineShapeGroup: null, IsTab: false} last)
-        {
-            var trimmed = last.Text.TrimEnd(' ', '\t', '\r', '\n');
-            if (trimmed.Length == last.Text.Length)
-            {
-                break;
-            }
-
-            if (trimmed.Length == 0)
-            {
-                runs.RemoveAt(runs.Count - 1);
-                continue;
-            }
-
-            runs[^1] = last.WithText(trimmed);
-            break;
-        }
-    }
-
-    static void ParseInlineNodes(INodeList nodes, List<Run> runs, RunProperties props)
-    {
-        foreach (var node in nodes)
-        {
-            switch (node)
-            {
-                case IText textNode:
-                    var text = PreservesWhitespace(textNode)
-                        ? textNode.TextContent
-                        : CollapseWhitespace(textNode.TextContent, runs);
-                    if (!string.IsNullOrEmpty(text))
-                    {
-                        runs.Add(
-                            new()
-                            {
-                                Text = text,
-                                Properties = props
-                            });
-                    }
-
-                    break;
-
-                case IElement element:
-                    ParseInlineElement(element, runs, props);
-                    break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// HTML's own whitespace rule for running text: any run of spaces, tabs and line ends is ONE
-    /// space, and none at all where the text before it already ended in one. The source's line
-    /// ends are how the markup was typed, not breaks in the paragraph — Word and every browser set
-    /// two words typed on two source lines as two words on one line. Left in, each line end became
-    /// a break of its own, and html_complex's two-line intro (typed over three source lines) took
-    /// three.
-    /// </summary>
-    static string CollapseWhitespace(string text, List<Run> runs)
-    {
-        // A text node that follows one ending in a space opens after that space.
-        var afterSpace = runs.Count > 0 &&
-                         runs[^1] is {InlineImageData: null, InlineShapeGroup: null, IsTab: false, Text.Length: > 0} previous &&
-                         previous.Text[^1] == ' ';
-        var builder = new StringBuilder(text.Length);
-        foreach (var character in text)
-        {
-            if (character is ' ' or '\t' or '\r' or '\n' or '\f')
-            {
-                if (!afterSpace)
-                {
-                    builder.Append(' ');
-                }
-
-                afterSpace = true;
-                continue;
-            }
-
-            builder.Append(character);
-            afterSpace = false;
-        }
-
-        return builder.ToString();
-    }
-
-    /// <summary>Whether a text node stands inside an element that keeps its whitespace as typed.</summary>
-    static bool PreservesWhitespace(INode node)
-    {
-        for (var parent = node.ParentElement; parent != null; parent = parent.ParentElement)
-        {
-            if (parent.LocalName is "pre" or "textarea" or "listing" or "xmp")
-            {
-                return true;
-            }
-
-            var style = parent.GetAttribute("style");
-            if (style != null &&
-                style.Contains("white-space", StringComparison.OrdinalIgnoreCase))
-            {
-                return style.Contains("pre", StringComparison.OrdinalIgnoreCase);
-            }
-        }
-
-        return false;
-    }
-
-    static void ParseInlineElement(IElement element, List<Run> runs, RunProperties props)
-    {
-        switch (element.LocalName)
-        {
-            case "b":
-            case "strong":
-                ParseInlineNodes(element.ChildNodes, runs, props with
-                {
-                    Bold = true
-                });
-                break;
-
-            case "i":
-            case "em":
-                ParseInlineNodes(element.ChildNodes, runs, props with
-                {
-                    Italic = true
-                });
-                break;
-
-            case "u":
-                ParseInlineNodes(element.ChildNodes, runs, props with
-                {
-                    Underline = true
-                });
-                break;
-
-            case "s":
-            case "strike":
-            case "del":
-                ParseInlineNodes(element.ChildNodes, runs, props with
-                {
-                    Strikethrough = true
-                });
-                break;
-
-            case "font":
-                var fontProps = ParseFontElement(element, props);
-                ParseInlineNodes(element.ChildNodes, runs, fontProps);
-                break;
-
-            case "span":
-                var spanProps = ParseSpanStyle(element, props);
-                ParseInlineNodes(element.ChildNodes, runs, spanProps);
-                break;
-
-            case "a":
-                var firstLinked = runs.Count;
-                ParseInlineNodes(element.ChildNodes, runs, AnchorLook(element, props));
-                if (LinkTarget(element) is { } target)
-                {
-                    for (var index = firstLinked; index < runs.Count; index++)
-                    {
-                        runs[index] = runs[index].WithHyperlink(target);
-                    }
-                }
-
-                break;
-
-            case "br":
-                runs.Add(
-                    new()
-                    {
-                        Text = "\n",
-                        Properties = props
-                    });
-                break;
-
-            case "sub":
-            case "sup":
-                // Render sub/sup as smaller text
-                ParseInlineNodes(
-                    element.ChildNodes,
-                    runs,
-                    props with
-                    {
-                        FontSizePoints = props.FontSizePoints * 0.7
-                    });
-                break;
-
-            case "mark":
-                ParseInlineNodes(
-                    element.ChildNodes,
-                    runs,
-                    props with
-                    {
-                        BackgroundColorHex = "FFFF00"
-                    });
-                break;
-
-            case "small":
-                ParseInlineNodes(
-                    element.ChildNodes,
-                    runs,
-                    props with
-                    {
-                        FontSizePoints = props.FontSizePoints * 0.8
-                    });
-                break;
-
-            case "code":
-                ParseInlineNodes(
-                    element.ChildNodes,
-                    runs,
-                    props with
-                    {
-                        FontFamily = "Courier New"
-                    });
-                break;
-
-            case "img":
-                var (imgData, imgContentType) = ParseDataUri(element.GetAttribute("src") ?? "");
-                if (imgData != null)
-                {
-                    var (imgWidth, imgHeight) = ImageSize(element, imgData);
-                    runs.Add(
-                        new()
-                        {
-                            Text = "",
-                            Properties = props,
-                            InlineImageData = imgData,
-                            InlineImageWidthPoints = imgWidth,
-                            InlineImageHeightPoints = imgHeight,
-                            InlineImageContentType = imgContentType
-                        });
-                }
-
-                break;
-
-            default:
-                // Process children for unknown inline elements
-                ParseInlineNodes(element.ChildNodes, runs, props);
-                break;
-        }
     }
 
     // A link is blue and underlined whatever is around it, and its own style is over that, as in Word's
@@ -1110,6 +259,7 @@ sealed class HtmlParser
         return props;
     }
 
+    // What an element's style says of a block, null when it has none.
     static InlineStyle? ParseInlineStyle(IElement element)
     {
         var style = element.GetAttribute("style");
@@ -1123,18 +273,7 @@ sealed class HtmlParser
 
         if (styles.TryGetValue("text-align", out var textAlign))
         {
-            result.Alignment = textAlign.ToLowerInvariant() switch
-            {
-                "center" => TextAlignment.Center,
-                "right" => TextAlignment.Right,
-                "justify" => TextAlignment.Justify,
-                _ => TextAlignment.Left
-            };
-        }
-
-        if (styles.TryGetValue("color", out var color))
-        {
-            result.Color = NormalizeColor(color);
+            result.Alignment = ParseAlignment(textAlign);
         }
 
         // A block element's background-color (e.g. <p style="background-color:#FFFFCC">) is
@@ -1278,33 +417,11 @@ sealed class HtmlParser
         return result;
     }
 
-    // Word closes a top-level list block with the ordinary block-paragraph gap: the item pitch is
-    // the bare line box (items carry NO after-spacing — measured 30.5px/row at 150 DPI against the
-    // line's own ~30px, where a 4pt item spacing overshot to 38.5), and only the LAST item of the
-    // outermost list carries the 14pt block pitch, giving the ~42px gap the reference shows before
-    // whatever follows. A nested list's last item gets nothing — the pitch runs uniform straight
-    // through every nesting level (html_nested_lists' six items land on one 30.5px grid).
-    static void EndListBlock(List<DocumentElement> elements, int firstItemIndex)
-    {
-        if (elements.Count <= firstItemIndex ||
-            elements[^1] is not ParagraphElement {Properties.Numbering: not null} lastItem)
-        {
-            return;
-        }
+    void ReadList(IElement listElement, HtmlFlow flow, HtmlBlocks blocks) =>
+        ParseNestedList(listElement, listElement, flow, blocks, 0);
 
-        elements[^1] = new ParagraphElement
-        {
-            Runs = lastItem.Runs,
-            Properties = lastItem.Properties with
-            {
-                SpacingAfterPoints = 14
-            },
-            IsAnchorOnlyMark = lastItem.IsAnchorOnlyMark,
-            IsCollapsedCellMark = lastItem.IsCollapsedCellMark
-        };
-    }
-
-    void ParseList(IElement listElement, List<DocumentElement> elements, int level = 0)
+    // list: the outermost list, which the one read is or is in.
+    void ParseList(IElement listElement, IElement list, HtmlFlow flow, HtmlBlocks blocks, int level)
     {
         foreach (var child in listElement.Children)
         {
@@ -1320,12 +437,12 @@ sealed class HtmlParser
                 // round, filled square \u2014 and repeats from there. Stopping at the open bullet drew
                 // html_nested_lists' third level (Item 1.2.1 / 1.2.2) as hollow circles where Word
                 // shows small filled squares.
-                elements.Add(ListItemParagraph(itemText, BulletForLevel(level), level));
+                AddListItem(itemText, BulletForLevel(level), level, list, flow, blocks);
             }
 
             if (nestedList != null)
             {
-                ParseNestedList(nestedList, elements, level + 1);
+                ParseNestedList(nestedList, list, flow, blocks, level + 1);
             }
         }
     }
@@ -1339,7 +456,7 @@ sealed class HtmlParser
         _ => "▪"
     };
 
-    void ParseOrderedList(IElement listElement, List<DocumentElement> elements, int level = 0)
+    void ParseOrderedList(IElement listElement, IElement list, HtmlFlow flow, HtmlBlocks blocks, int level)
     {
         // <ol start="5"> shifts the first ordinal; absent or invalid values start at 1.
         var number = 1;
@@ -1358,26 +475,26 @@ sealed class HtmlParser
             var (itemText, nestedList) = SplitListItem(child);
             if (!string.IsNullOrEmpty(itemText))
             {
-                elements.Add(ListItemParagraph(itemText, $"{number}.", level));
+                AddListItem(itemText, $"{number}.", level, list, flow, blocks);
                 number++;
             }
 
             if (nestedList != null)
             {
-                ParseNestedList(nestedList, elements, level + 1);
+                ParseNestedList(nestedList, list, flow, blocks, level + 1);
             }
         }
     }
 
-    void ParseNestedList(IElement nestedList, List<DocumentElement> elements, int level)
+    void ParseNestedList(IElement nestedList, IElement list, HtmlFlow flow, HtmlBlocks blocks, int level)
     {
         if (nestedList.TagName.Equals("ul", StringComparison.OrdinalIgnoreCase))
         {
-            ParseList(nestedList, elements, level);
+            ParseList(nestedList, list, flow, blocks, level);
         }
         else
         {
-            ParseOrderedList(nestedList, elements, level);
+            ParseOrderedList(nestedList, list, flow, blocks, level);
         }
     }
 
@@ -1418,39 +535,115 @@ sealed class HtmlParser
     /// the HTML/Markdown exporters reconstruct genuine lists and matches how Word itself imports
     /// HTML list content.
     /// </summary>
-    ParagraphElement ListItemParagraph(string text, string marker, int level)
+    void AddListItem(string text, string marker, int level, IElement list, HtmlFlow flow, HtmlBlocks blocks)
     {
         var textIndent = 36 * (level + 1);
         const double hangingIndent = 18;
-        return new()
-        {
-            Runs =
-            [
-                new()
-                {
-                    Text = text,
-                    Properties = defaults.ListItem
-                }
-            ],
-            Properties = BlockProperties with
+        blocks.Read.Add(
+            new()
             {
-                LeftIndentPoints = textIndent,
-                HangingIndentPoints = hangingIndent,
-                // Zero, not a small value: Word's imported list rows measure the bare line box
-                // (30.5px at 150 DPI) — see EndListBlock for the block-closing gap.
-                SpacingAfterPoints = 0,
-                Numbering = new()
+                List = list,
+                Runs = [TextRun(text, flow)],
+                Properties = BlockProperties with
                 {
-                    Text = marker,
-                    Level = level,
-                    IndentPoints = textIndent,
-                    HangingIndentPoints = hangingIndent
+                    Alignment = flow.Alignment ?? TextAlignment.Left,
+                    LeftIndentPoints = flow.Indent + textIndent,
+                    HangingIndentPoints = hangingIndent,
+                    RightIndentPoints = flow.RightIndent,
+                    BackgroundColorHex = flow.Shading,
+                    Numbering = new()
+                    {
+                        Text = marker,
+                        Level = level,
+                        IndentPoints = textIndent,
+                        HangingIndentPoints = hangingIndent
+                    }
                 }
-            }
-        };
+            });
+        followsClosedLine = true;
     }
 
-    TableElement? ParseTable(IElement tableElement)
+    void ReadTable(IElement tableElement, HtmlFlow flow, HtmlBlocks blocks)
+    {
+        // A table past the depth is read as the lines its cells hold.
+        if (tableDepth == maxTableDepth)
+        {
+            ReadNodes(tableElement.ChildNodes, flow, blocks);
+            EndLine(flow, blocks);
+            return;
+        }
+
+        tableDepth++;
+        var table = ParseTable(tableElement, flow);
+        tableDepth--;
+        if (table != null)
+        {
+            blocks.Read.Add(
+                new()
+                {
+                    Element = table,
+                    Top = 0,
+                    Bottom = 0
+                });
+        }
+    }
+
+    /// <summary>
+    /// What a cell's content is read in. The cell's own font styling reaches its text: a
+    /// <c>&lt;td style="font-size:36pt"&gt;</c> sets its text at 36pt in Word (_probe_cellsize). Its background
+    /// is the cell's own fill, not run shading. Nothing the elements around the table say of their text reaches
+    /// it (2026-12-24: a cell of a table in a centred, blue, 20pt div is plain).
+    ///
+    /// A cell made of <c>&lt;p&gt;</c>s and <c>&lt;div&gt;</c>s is a paragraph to each (_probe_cellblocks,
+    /// 2026-11-01, at 24pt): a <c>&lt;div&gt;</c> is a cell paragraph as the cell's own text is, and a
+    /// <c>&lt;p&gt;</c> a body one, in the body's Times New Roman on a single line with its 14pt after — except
+    /// the last's, as Word's auto spacing stops at the cell's edge (two <c>&lt;p&gt;</c>s: a 69.1pt cell, 41.67pt
+    /// between baselines; two <c>&lt;div&gt;</c>s: 83.5pt and 42.0).
+    ///
+    /// A cell's own paragraph is Word's Normal: a 278/240 line with 8pt after it. Read off Word's XPS
+    /// (_probe_cellsize, cellpadding 0): every cell holds 8.0 to 8.3pt more than its lines at 12, 24 and 36pt text
+    /// and at two lines alike — space after the paragraph, not a taller line. _probe_cellpitch (eight-row
+    /// borderless tables of Aptos at 12, 24 and 48pt) stands its rows 24.96, 41.96 and 75.89pt apart: 8pt and
+    /// 1.414 of the size, which is Aptos's 1.2207 line at 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row
+    /// whose bottom margin a cell's CSS margin deepens takes it out of that, in ParseTable.)
+    /// </summary>
+    HtmlFlow CellFlow(IElement cell, bool isHeader, string? color, TextAlignment? alignment, HtmlFlow around)
+    {
+        return new()
+        {
+            Text = Look(defaults.Cell),
+            // What the cell states of its text a <p> takes too, over the look of its own.
+            Block = Look(
+                defaults.Cell with
+                {
+                    FontFamily = defaults.Text.FontFamily,
+                    FontSizePoints = defaults.Text.FontSizePoints,
+                    ColorHex = defaults.Text.ColorHex
+                }),
+            Line = defaults.CellParagraph,
+            Top = defaults.CellParagraph.SpacingBeforePoints,
+            Bottom = defaults.CellParagraph.SpacingAfterPoints,
+            IsLoose = true,
+            Alignment = alignment,
+            Link = around.Link,
+            KeepsWhitespace = KeepsWhitespace(cell) ?? around.KeepsWhitespace
+        };
+
+        RunProperties Look(RunProperties look)
+        {
+            look = look with
+            {
+                Bold = isHeader || look.Bold
+            };
+            return ParseSpanStyle(cell, look) with
+            {
+                BackgroundColorHex = look.BackgroundColorHex,
+                ColorHex = color ?? look.ColorHex
+            };
+        }
+    }
+
+    TableElement? ParseTable(IElement tableElement, HtmlFlow flow)
     {
         var rows = new List<TableRow>();
 
@@ -1772,13 +965,7 @@ sealed class HtmlParser
 
                     if (cellStyles.TryGetValue("text-align", out var textAlign))
                     {
-                        cellAlignment = textAlign.ToLowerInvariant() switch
-                        {
-                            "center" => TextAlignment.Center,
-                            "right" => TextAlignment.Right,
-                            "justify" => TextAlignment.Justify,
-                            _ => TextAlignment.Left
-                        };
+                        cellAlignment = ParseAlignment(textAlign);
                     }
 
                     if (cellStyles.TryGetValue("width", out var cssWidth))
@@ -1857,102 +1044,12 @@ sealed class HtmlParser
                     newRowspans[colIndex] = rs - 1;
                 }
 
-                var cellElements = new List<DocumentElement>();
+                var cellElements = ReadContent(
+                    cell,
+                    CellFlow(cell, isHeader, cellTextColor, cellAlignment, flow),
+                    underBlock: false,
+                    endsCell: true);
                 rowContents.Add(cellElements);
-                var cellRunProperties = defaults.Cell with
-                {
-                    Bold = isHeader || defaults.Cell.Bold
-                };
-                if (cellTextColor != null)
-                {
-                    cellRunProperties = cellRunProperties with
-                    {
-                        ColorHex = cellTextColor
-                    };
-                }
-
-                // The cell's own font styling reaches its text: a <td style="font-size:36pt"> sets its
-                // text at 36pt in Word (_probe_cellsize). Its background and colour are the cell's own fill and text colour above, not run
-                // shading.
-                if (cell.GetAttribute("style") is {Length: > 0} fontStyle)
-                {
-                    var runStyles = ParseStyleAttribute(fontStyle)
-                        .Where(_ => _.Key is not ("background" or "background-color" or "color"))
-                        .Select(_ => $"{_.Key}:{_.Value}");
-                    cellRunProperties = ApplyStyleToRunProps(string.Join(';', runStyles), cellRunProperties);
-                }
-
-                // A cell made of <p>s and <div>s is a paragraph to each (_probe_cellblocks, 2026-11-01, at
-                // 24pt): a <div> is a cell paragraph as the cell's own text is, and a <p> a body one, in
-                // the body's Times New Roman on a single line with its 14pt after — except the last's,
-                // as Word's auto spacing stops at the cell's edge (two <p>s: a 69.1pt cell, 41.67pt
-                // between baselines; two <div>s: 83.5pt and 42.0). Anything else in the cell is one
-                // paragraph, as before.
-                var blocks = CellBlocks(cell);
-                for (var blockIndex = 0; blockIndex < blocks.Count; blockIndex++)
-                {
-                    var block = blocks[blockIndex];
-                    var isBodyParagraph = block != cell &&
-                                          block.TagName.Equals("p", StringComparison.OrdinalIgnoreCase);
-                    var blockAlignment = cellAlignment;
-                    if (block != cell &&
-                        block.GetAttribute("style") is {Length: > 0} blockStyle &&
-                        ParseStyleAttribute(blockStyle).TryGetValue("text-align", out var blockTextAlign))
-                    {
-                        blockAlignment = blockTextAlign.ToLowerInvariant() switch
-                        {
-                            "center" => TextAlignment.Center,
-                            "right" => TextAlignment.Right,
-                            "justify" => TextAlignment.Justify,
-                            _ => TextAlignment.Left
-                        };
-                    }
-
-                    // What the cell states of its text a <p> takes too, over the look of its own.
-                    var blockRunProperties = isBodyParagraph
-                        ? cellRunProperties with
-                        {
-                            FontFamily = cellRunProperties.FontFamily == defaults.Cell.FontFamily ? defaults.Text.FontFamily : cellRunProperties.FontFamily,
-                            FontSizePoints = cellRunProperties.FontSizePoints.Equals(defaults.Cell.FontSizePoints) ? defaults.Text.FontSizePoints : cellRunProperties.FontSizePoints,
-                            ColorHex = cellRunProperties.ColorHex == defaults.Cell.ColorHex ? defaults.Text.ColorHex : cellRunProperties.ColorHex
-                        }
-                        : cellRunProperties;
-
-                    // The cell's inline content keeps its own formatting (<b>, <i>, <span style>...)
-                    // layered over the cell's run properties, rather than flattening to one run.
-                    var cellRuns = ParseInlineElements(block, blockRunProperties);
-                    if (!cellRuns.Any(_ =>
-                            _.InlineImageData != null ||
-                            _.InlineShapeGroup != null ||
-                            !string.IsNullOrWhiteSpace(_.Text)))
-                    {
-                        continue;
-                    }
-
-                    cellElements.Add(
-                        new ParagraphElement
-                        {
-                            // A cell's own paragraph is Word's Normal: a 278/240 line with 8pt after it.
-                            // Read off Word's XPS (_probe_cellsize, cellpadding 0): every cell holds 8.0
-                            // to 8.3pt more than its lines at 12, 24 and 36pt text and at two lines alike
-                            // — space after the paragraph, not a taller line. _probe_cellpitch (eight-row
-                            // borderless tables of Aptos at 12, 24 and 48pt) stands its rows 24.96, 41.96
-                            // and 75.89pt apart: 8pt and 1.414 of the size, which is Aptos's 1.2207 line at
-                            // 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row whose bottom margin a cell's
-                            // CSS margin deepens takes it out of that, below.)
-                            Properties = (isBodyParagraph ? BlockProperties : defaults.CellParagraph) with
-                            {
-                                Alignment = blockAlignment ?? TextAlignment.Left,
-                                // A <p>'s 14pt auto spacing stands over the 8pt of loose text before
-                                // it: 47.8pt between baselines there, against 41.8 the other way round
-                                // (_probe_cellmixed at 24pt)
-                                SpacingAfterPoints = isBodyParagraph || IsBodyParagraphAt(blocks, blockIndex + 1, cell)
-                                    ? blockIndex == blocks.Count - 1 ? 0 : 14
-                                    : defaults.CellParagraph.SpacingAfterPoints
-                            },
-                            Runs = cellRuns
-                        });
-                }
 
                 cells.Add(
                     new()
@@ -2477,69 +1574,6 @@ sealed class HtmlParser
         return null;
     }
 
-    void ParseDefinitionList(IElement element, List<DocumentElement> elements)
-    {
-        foreach (var child in element.Children)
-        {
-            switch (child.LocalName)
-            {
-                // Each keeps its role as a style id (DocumentExportHelpers.DefinitionRole), so the HTML
-                // export writes the list again.
-                case "dt":
-                    var termParagraph = CreateParagraph(child, defaultFontSizePoints, true);
-                    elements.Add(
-                        new ParagraphElement
-                        {
-                            Runs = termParagraph.Runs,
-                            Properties = termParagraph.Properties with
-                            {
-                                StyleId = DocumentExportHelpers.DefinitionTermStyle
-                            }
-                        });
-                    break;
-                case "dd":
-                    var ddPara = CreateParagraph(child, defaultFontSizePoints, false);
-                    elements.Add(
-                        new ParagraphElement
-                        {
-                            Runs = ddPara.Runs,
-                            Properties = ddPara.Properties with
-                            {
-                                LeftIndentPoints = 36,
-                                StyleId = DocumentExportHelpers.DefinitionDescriptionStyle
-                            }
-                        });
-                    break;
-            }
-        }
-    }
-
-    static ImageElement? ParseImgElement(IElement element)
-    {
-        var src = element.GetAttribute("src");
-        if (string.IsNullOrEmpty(src) ||
-            !src.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var (data, contentType) = ParseDataUri(src);
-        if (data == null)
-        {
-            return null;
-        }
-
-        var (width, height) = ImageSize(element, data);
-
-        return new()
-        {
-            ImageData = data,
-            WidthPoints = width,
-            HeightPoints = height,
-            ContentType = contentType
-        };
-    }
-
     static (byte[]? Data, string? ContentType) ParseDataUri(string src)
     {
         if (string.IsNullOrEmpty(src) ||
@@ -2639,63 +1673,6 @@ sealed class HtmlParser
         return double.TryParse(span, out result);
     }
 
-    // CSS length to POINTS, honouring the unit: a px value is 0.75pt (the same 96→72 DPI ratio the
-    // image and cellpadding attributes use), a pt value passes through, a bare number is treated as
-    // px. Word sizes a `width: 400px` table at 300pt — measured at 623px against 625 predicted at
-    // 150 DPI. Unlike TryParseCssDimension (which reads px as pt), so use this only where the value
-    // is a genuine CSS length whose px→pt scaling has been Word-confirmed.
-    /// <summary>
-    /// The blocks a cell's paragraphs come from: each <c>&lt;p&gt;</c> and <c>&lt;div&gt;</c> child,
-    /// and each run of other content between them gathered into a <c>&lt;div&gt;</c> of its own — Word
-    /// sets loose text beside a <c>&lt;p&gt;</c> as a cell paragraph in the cell's face
-    /// (_probe_cellmixed, 2026-11-01). The cell itself when it holds no block child.
-    /// </summary>
-    static List<IElement> CellBlocks(IElement cell)
-    {
-        if (!cell.Children.Any(IsCellBlock))
-        {
-            return [cell];
-        }
-
-        List<IElement> blocks = [];
-        IElement? loose = null;
-        foreach (var node in cell.ChildNodes.ToList())
-        {
-            if (node is IElement element &&
-                IsCellBlock(element))
-            {
-                blocks.Add(element);
-                loose = null;
-                continue;
-            }
-
-            if (loose == null)
-            {
-                if (node is not IElement &&
-                    string.IsNullOrWhiteSpace(node.TextContent))
-                {
-                    continue;
-                }
-
-                loose = cell.Owner!.CreateElement("div");
-                blocks.Add(loose);
-            }
-
-            loose.AppendChild(node.Clone());
-        }
-
-        return blocks;
-    }
-
-    static bool IsBodyParagraphAt(List<IElement> blocks, int index, IElement cell) =>
-        index < blocks.Count &&
-        blocks[index] != cell &&
-        blocks[index].TagName.Equals("p", StringComparison.OrdinalIgnoreCase);
-
-    static bool IsCellBlock(IElement element) =>
-        element.TagName.Equals("p", StringComparison.OrdinalIgnoreCase) ||
-        element.TagName.Equals("div", StringComparison.OrdinalIgnoreCase);
-
     static CellVerticalAlignment? VerticalAlignmentOf(string? value)
     {
         var trimmed = value.AsSpan().Trim();
@@ -2752,6 +1729,11 @@ sealed class HtmlParser
         return first ?? second;
     }
 
+    // CSS length to POINTS, honouring the unit: a px value is 0.75pt (the same 96→72 DPI ratio the
+    // image and cellpadding attributes use), a pt value passes through, a bare number is treated as
+    // px. Word sizes a `width: 400px` table at 300pt — measured at 623px against 625 predicted at
+    // 150 DPI. Unlike TryParseCssDimension (which reads px as pt), so use this only where the value
+    // is a genuine CSS length whose px→pt scaling has been Word-confirmed.
     static bool TryParseCssLengthToPoints(CharSpan value, out double points)
     {
         var span = value.Trim();

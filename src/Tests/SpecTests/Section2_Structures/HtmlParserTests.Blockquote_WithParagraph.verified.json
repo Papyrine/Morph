@@ -38,6 +38,7 @@
       "LineSpacingMultiplier": 1.0,
       "SnapToGrid": true,
       "LeftIndentPoints": 36.0,
+      "RightIndentPoints": 36.0,
       "ContextualSpacing": false,
       "SuppressLineNumbers": false,
       "SuppressAutoHyphens": false,
