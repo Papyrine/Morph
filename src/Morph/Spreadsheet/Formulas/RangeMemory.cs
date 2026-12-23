@@ -17,10 +17,19 @@ sealed class RangeMemory(FormulaWorkbook book)
     const int seldom = 2;
 
     readonly Dictionary<RangeStart, (int Asked, RangeRun? Run)> runs = [];
+    readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
 
-    public void Forget() =>
+    public void Forget()
+    {
         runs.Clear();
+        foreach (var column in columns)
+        {
+            column.Forget();
+        }
+
+        columns.Clear();
+    }
 
     /// <summary>
     /// What there is to know of the ranges that start where an area does, or null while it is better read
@@ -28,19 +37,12 @@ sealed class RangeMemory(FormulaWorkbook book)
     /// </summary>
     public RangeRun? Run(FormulaArea area, RangeFilter filter = RangeFilter.None)
     {
-        if (!book.Remembers ||
-            area.Sheet < 0 ||
-            area.Sheet >= book.Sheets.Count)
+        if (IsShort(area))
         {
             return null;
         }
 
         var sheet = book.Sheets[area.Sheet];
-        if (Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow < RangeRun.Short)
-        {
-            return null;
-        }
-
         var start = new RangeStart(area.Sheet, area.FirstRow, area.FirstColumn, Math.Min(area.LastColumn, sheet.MaxColumn), filter);
         ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(runs, start, out _);
         if (known.Asked < seldom)
@@ -51,6 +53,49 @@ sealed class RangeMemory(FormulaWorkbook book)
 
         return known.Run ??= new(sheet, start);
     }
+
+    /// <summary>
+    /// Where the values stand in the column an area is of, or null while it is better gone through. As
+    /// with <see cref="Run"/>, the area's cells have to have been worked out.
+    /// </summary>
+    public ColumnIndex? Index(FormulaArea area)
+    {
+        if (AskedOften(area) is not { } column)
+        {
+            return null;
+        }
+
+        return column.Index ??= new(column, book.DateSystem);
+    }
+
+    FormulaColumn? AskedOften(FormulaArea area)
+    {
+        if (area.FirstColumn != area.LastColumn ||
+            IsShort(area) ||
+            book.Sheets[area.Sheet].Column(area.FirstColumn) is not { } column)
+        {
+            return null;
+        }
+
+        if (column.Asked >= seldom)
+        {
+            return column;
+        }
+
+        if (column.Asked == 0)
+        {
+            columns.Add(column);
+        }
+
+        column.Asked++;
+        return null;
+    }
+
+    bool IsShort(FormulaArea area) =>
+        !book.Remembers ||
+        area.Sheet < 0 ||
+        area.Sheet >= book.Sheets.Count ||
+        Math.Min(area.LastRow, book.Sheets[area.Sheet].MaxRow) - area.FirstRow < RangeRun.Short;
 
     /// <summary>A list for a formula to put a range's numbers in, to be handed back once it is done.</summary>
     public List<double> Rent()

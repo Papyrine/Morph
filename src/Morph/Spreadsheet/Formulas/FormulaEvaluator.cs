@@ -571,6 +571,19 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return null;
     }
 
+    /// <summary>Where the values of a range one column wide stand, null while it is to be read through.</summary>
+    public ColumnIndex? Index(FormulaArea area)
+    {
+        if (!Book.Settle(area) ||
+            Book.Memory.Index(area) is not { } index)
+        {
+            return null;
+        }
+
+        Volatile |= Book.Sheets[area.Sheet].Column(area.FirstColumn) is {Volatile: true};
+        return index;
+    }
+
     /// <summary>What a range comes to.</summary>
     public RangeTally Tally(FormulaArea area, RangeFilter filter = RangeFilter.None)
     {
@@ -724,7 +737,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             Math.Max(a.LastColumn, b.LastColumn)));
     }
 
-    FormulaValue Scalar(string op, FormulaValue left, FormulaValue right)
+    /// <summary>An operator between two single values.</summary>
+    public FormulaValue Scalar(string op, FormulaValue left, FormulaValue right)
     {
         switch (op)
         {

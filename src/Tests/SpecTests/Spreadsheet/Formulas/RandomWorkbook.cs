@@ -244,7 +244,8 @@ sealed class RandomWorkbook
                 31 => $"SUMPRODUCT(({cells}{comparison}{one})*({beside}{otherComparison}{two})*{further})",
                 32 => number switch
                 {
-                    1 => $"SUMPRODUCT(1/COUNTIF({cells},{cells}&\"\"))",
+                    // Every cell against every other, in every row: slow over many.
+                    1 when rows < 100 => $"SUMPRODUCT(1/COUNTIF({cells},{cells}&\"\"))",
                     2 => $"SUMPRODUCT(({cells}+{one})^2/{number})",
                     3 => $"SUMPRODUCT(-{cells}%,{beside}-{one})",
                     4 => $"SUMPRODUCT(({cells}<>\"\")*1)",

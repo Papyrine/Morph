@@ -306,7 +306,7 @@ sealed partial class FormulaWorkbook
         {
             depth--;
             cell.State = CellState.Computed;
-            ColumnOf(cell).Done(cell);
+            ColumnOf(cell).WorkedOut(cell);
         }
     }
 

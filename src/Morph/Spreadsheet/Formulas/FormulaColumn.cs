@@ -24,6 +24,21 @@ sealed class FormulaColumn(int number)
 
     public bool HasFormulas => formulas.Count > 0;
 
+    /// <summary>Whether some cell in it rests on TODAY, RAND and the like.</summary>
+    public bool Volatile { get; private set; }
+
+    /// <summary>Where its values stand, once lookups have asked often enough (<see cref="RangeMemory.Index"/>).</summary>
+    public ColumnIndex? Index { get; set; }
+
+    /// <summary>How often it has been gone through without one.</summary>
+    public int Asked { get; set; }
+
+    public void Forget()
+    {
+        Index = null;
+        Asked = 0;
+    }
+
     /// <summary>The place of the first cell at or below a row; the count when there is none.</summary>
     public int From(int row) =>
         From(cells, row);
@@ -91,6 +106,7 @@ sealed class FormulaColumn(int number)
     public void FindFormulas()
     {
         formulas.Clear();
+        Volatile = false;
         foreach (var cell in cells)
         {
             if (cell is
@@ -122,6 +138,14 @@ sealed class FormulaColumn(int number)
 
     public void Done(FormulaCell cell) =>
         next[cell.Place] = cell.Place + 1;
+
+    /// <summary>Takes in a formula that has just been worked out.</summary>
+    public void WorkedOut(FormulaCell cell)
+    {
+        Done(cell);
+        Volatile |= cell.Volatile;
+        Index?.Add(cell);
+    }
 
     /// <summary>The first formula in some rows still to do.</summary>
     public FormulaCell? ToDo(int firstRow, int lastRow)

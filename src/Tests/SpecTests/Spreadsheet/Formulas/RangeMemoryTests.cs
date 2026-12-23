@@ -111,6 +111,11 @@ public class RangeMemoryTests
     [Arguments("MEDIAN(A$1:AROW#)")]
     [Arguments("LARGE(A$1:A$ROWS#,ROW#)")]
     [Arguments("RANK(AROW#,A$1:A$ROWS#)")]
+    [Arguments("VLOOKUP(\"key\"&ROW#,B$1:C$ROWS#,2,FALSE)")]
+    [Arguments("IFERROR(VLOOKUP(ROW#+0.5,A$1:C$ROWS#,3,FALSE),0)")]
+    [Arguments("MATCH(AROW#,A$1:A$ROWS#,0)")]
+    [Arguments("MATCH(ROW#,A$1:AROW#)")]
+    [Arguments("XLOOKUP(BROW#,B$1:B$ROWS#,C$1:C$ROWS#)")]
     public async Task AFormulaFilledDown_TakesInProportionToItsRows(string formula)
     {
         Allocated(formula, 100);

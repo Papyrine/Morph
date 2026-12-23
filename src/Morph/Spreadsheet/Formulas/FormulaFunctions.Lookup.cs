@@ -35,75 +35,6 @@ static partial class FormulaFunctions
         return wanted;
     }
 
-    static Func<FormulaValue, bool>? Pattern(FormulaValue wanted)
-    {
-        if (wanted.IsText &&
-            (wanted.Text.Contains('*') || wanted.Text.Contains('?') || wanted.Text.Contains('~')))
-        {
-            var pattern = FormulaCriterion.Wildcard(wanted.Text);
-            return _ => _.IsText && pattern.IsMatch(_.Text);
-        }
-
-        return null;
-    }
-
-    // What an exact VLOOKUP, HLOOKUP or MATCH finds: a match of a pattern, or the very same thing. They
-    // take numbers to the last bit, where = takes them to fifteen digits, and text letter by letter, so an
-    // e and an accent written apart is not the é that = says it is.
-    static Func<FormulaValue, bool> Exactly(FormulaValue wanted) =>
-        Pattern(wanted) ??
-        (wanted.IsText
-            ? _ => _.IsText && _.Text.Equals(wanted.Text, StringComparison.OrdinalIgnoreCase)
-            : _ => _.Kind == wanted.Kind && _.Number == wanted.Number);
-
-    // Which comes first of two values of a kind: numbers to the last bit, and text as < has it.
-    static int Order(FormulaValue left, FormulaValue right)
-    {
-        if (left.IsNumber &&
-            right.IsNumber)
-        {
-            return left.Number.CompareTo(right.Number);
-        }
-
-        return FormulaCoercion.Compare(left, right);
-    }
-
-    // An approximate lookup over sorted values: the last that is not past the one wanted, of the same
-    // kind, stopping at the first that is past it.
-    static int Approximate(int count, Func<int, FormulaValue> at, FormulaValue wanted, bool descending)
-    {
-        var found = -1;
-        for (var index = 0; index < count; index++)
-        {
-            var value = at(index);
-            if (value.Kind != wanted.Kind)
-            {
-                continue;
-            }
-
-            var order = Order(value, wanted);
-            if (descending)
-            {
-                order = -order;
-            }
-
-            if (order > 0)
-            {
-                break;
-            }
-
-            found = index;
-            if (order == 0 &&
-                !descending)
-            {
-                // The last of equal values, as a binary search over sorted data finds.
-                continue;
-            }
-        }
-
-        return found;
-    }
-
     static FormulaValue TableLookup(FunctionArguments args, bool vertical)
     {
         var wanted = Wanted(args);
@@ -142,7 +73,6 @@ static partial class FormulaFunctions
         var evaluator = args.Evaluator;
         var (rows, columns) = Size(evaluator, table);
         var across = vertical ? columns : rows;
-        var along = vertical ? rows : columns;
         var offset = (int) which.Number - 1;
         if (offset < 0)
         {
@@ -154,34 +84,8 @@ static partial class FormulaFunctions
             return Error(FormulaError.Reference);
         }
 
-        FormulaValue Key(int index)
-        {
-            if (vertical)
-            {
-                return At(evaluator, table, index, 0);
-            }
-
-            return At(evaluator, table, 0, index);
-        }
-
-        int found;
-        if (approximate.Boolean)
-        {
-            found = Approximate(along, Key, wanted, false);
-        }
-        else
-        {
-            var matches = Exactly(wanted);
-            found = -1;
-            for (var index = 0; index < along; index++)
-            {
-                if (matches(Key(index)))
-                {
-                    found = index;
-                    break;
-                }
-            }
-        }
+        var keys = new LookupVector(evaluator, table, vertical ? rows : columns, vertical);
+        var found = approximate.Boolean ? keys.Approximate(wanted, false) : keys.Exact(wanted);
 
         if (found < 0)
         {
@@ -196,18 +100,18 @@ static partial class FormulaFunctions
         return At(evaluator, table, offset, found);
     }
 
-    // A one-row or one-column range or array as a list.
-    static (int Count, Func<int, FormulaValue> At)? Vector(FormulaEvaluator evaluator, FormulaValue source)
+    // A one-row or one-column range or array, null for one that is neither.
+    static LookupVector? Vector(FormulaEvaluator evaluator, FormulaValue source)
     {
         var (rows, columns) = Size(evaluator, source);
         if (rows == 1)
         {
-            return (columns, _ => At(evaluator, source, 0, _));
+            return new(evaluator, source, columns, false);
         }
 
         if (columns == 1)
         {
-            return (rows, _ => At(evaluator, source, _, 0));
+            return new(evaluator, source, rows, true);
         }
 
         return null;
@@ -227,34 +131,17 @@ static partial class FormulaFunctions
             return type;
         }
 
-        if (Vector(args.Evaluator, args.Raw(1)) is not var (count, at))
+        if (Vector(args.Evaluator, args.Raw(1)) is not { } vector)
         {
             return Error(FormulaError.NotAvailable);
         }
 
-        int found;
-        switch (Math.Sign(type.Number))
+        var found = Math.Sign(type.Number) switch
         {
-            case 0:
-                var matches = Exactly(wanted);
-                found = -1;
-                for (var index = 0; index < count; index++)
-                {
-                    if (matches(at(index)))
-                    {
-                        found = index;
-                        break;
-                    }
-                }
-
-                break;
-            case > 0:
-                found = Approximate(count, at, wanted, false);
-                break;
-            default:
-                found = Approximate(count, at, wanted, true);
-                break;
-        }
+            0 => vector.Exact(wanted),
+            1 => vector.Approximate(wanted, false),
+            _ => vector.Approximate(wanted, true)
+        };
 
         if (found < 0)
         {
@@ -381,7 +268,7 @@ static partial class FormulaFunctions
         var evaluator = args.Evaluator;
         var lookIn = args.Raw(1);
         var results = args.Raw(2);
-        if (Vector(evaluator, lookIn) is not var (count, at))
+        if (Vector(evaluator, lookIn) is not { } vector)
         {
             return Error(FormulaError.Value);
         }
@@ -399,41 +286,8 @@ static partial class FormulaFunctions
         }
 
         var backwards = search.Number < 0;
-        var found = -1;
-        var best = FormulaValue.Blank;
-        var pattern = mode.Number == 2 ? Pattern(wanted) : null;
-
-        // Text is the same here as = has it, and a blank cell found where one is looked for.
-        var matches = pattern ?? (_ => _.Kind == wanted.Kind && Order(_, wanted) == 0);
-        for (var step = 0; step < count; step++)
-        {
-            var index = step;
-            if (backwards)
-            {
-                index = count - 1 - step;
-            }
-
-            var value = at(index);
-            if (matches(value))
-            {
-                found = index;
-                break;
-            }
-
-            // -1 takes the next smaller when nothing is equal, 1 the next larger.
-            if (mode.Number is -1 or 1 &&
-                value.Kind == wanted.Kind)
-            {
-                var order = Order(value, wanted);
-                var side = (int) mode.Number;
-                if (Math.Sign(order) == side &&
-                    (found < 0 || Math.Sign(Order(value, best)) == -side))
-                {
-                    found = index;
-                    best = value;
-                }
-            }
-        }
+        var side = mode.Number is -1 or 1 ? (int) mode.Number : 0;
+        var found = vector.Nearest(wanted, side, mode.Number == 2, backwards);
 
         if (found < 0)
         {
@@ -448,7 +302,7 @@ static partial class FormulaFunctions
         // The row or column of the results that stands where the match does.
         var (rows, columns) = Size(evaluator, results);
         var (lookRows, _) = Size(evaluator, lookIn);
-        var vertical = lookRows > 1 || count == 1 && rows > 1;
+        var vertical = lookRows > 1 || (vector.Count == 1 && rows > 1);
         if (results.IsReference)
         {
             var area = results.Area;
