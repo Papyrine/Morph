@@ -1,8 +1,8 @@
 /// <summary>
 /// What HTML text is set in where nothing in the markup says otherwise. Word sets a paragraph and a heading
 /// in the browser's default serif, but text that is in neither, a list item and a table cell in the Normal
-/// style of the document the HTML goes into: its font, size and colour, and but for a list item its paragraph
-/// spacing too.
+/// style of the document the HTML goes into: its font, size and colour, and but for the text beside a list
+/// item's marker its line and paragraph spacing too.
 /// </summary>
 sealed record HtmlTextDefaults
 {

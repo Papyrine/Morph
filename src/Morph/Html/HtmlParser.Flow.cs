@@ -20,8 +20,9 @@ sealed partial class HtmlParser
     // before it leaves this under it in place of an empty line.
     const double endingBreakPoints = 12;
 
-    // How deep tables may stand in each other's cells.
-    const int maxTableDepth = 1;
+    // How deep tables may stand in each other's cells, as DocumentParser caps a document's: laying a table out
+    // recurses into its cells' tables, and markup can nest them without end.
+    const int maxTableDepth = 64;
 
     // How many tables are around what is being read.
     int tableDepth;
@@ -50,7 +51,22 @@ sealed partial class HtmlParser
         var blocks = new HtmlBlocks();
         ReadNodes(element.ChildNodes, flow, blocks);
         EndLine(flow, blocks);
+        if (endsCell)
+        {
+            DropLineEndAfterTable(blocks.Read);
+        }
+
         return Spaced(blocks.Read, underBlock, endsCell);
+    }
+
+    // The empty line that line breaks make after a table is the end of the cell the two stand in, which Word gives
+    // no height.
+    static void DropLineEndAfterTable(List<HtmlBlock> blocks)
+    {
+        if (blocks is [.., {Element: TableElement}, {Runs: [{Text: "", InlineImageData: null}], Properties.Numbering: null}])
+        {
+            blocks.RemoveAt(blocks.Count - 1);
+        }
     }
 
     void ReadNodes(INodeList nodes, HtmlFlow flow, HtmlBlocks blocks)
@@ -426,6 +442,11 @@ sealed partial class HtmlParser
             return TextAlignment.Center;
         }
 
+        return AttributeAlignment(element);
+    }
+
+    static TextAlignment? AttributeAlignment(IElement element)
+    {
         if (element.GetAttribute("align") is { } attribute)
         {
             return ParseAlignment(attribute);

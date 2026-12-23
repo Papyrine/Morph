@@ -699,6 +699,7 @@ sealed partial class HtmlParser
             // gaps inside a row: the row is the height and four of the half-spacings Word keeps.
             var rowVerticalAlignment = VerticalAlignmentOf(tr.GetAttribute("valign"));
             var rowHeight = AttributeHeight(tr);
+            var rowAlignment = DeclaredAlignment(tr) ?? DeclaredAlignment(tr.ParentElement);
             var rowStyleAttribute = tr.GetAttribute("style");
             if (!string.IsNullOrEmpty(rowStyleAttribute))
             {
@@ -749,9 +750,10 @@ sealed partial class HtmlParser
                 CellBorders? cellCssBorders = null;
                 var cellBgColor = rowBackgroundColor;
                 var cellTextColor = rowTextColor;
-                // A header cell centres its text unless its style says otherwise, as a browser's does:
+                // A cell's text stands where its own style or align says, else where its row's or its row
+                // group's does. A header cell that is told nothing centres it, as a browser's does:
                 // html_table's three <th>s each stand 18px in from where a left-aligned cell starts
-                TextAlignment? cellAlignment = isHeader ? TextAlignment.Center : null;
+                var cellAlignment = AttributeAlignment(cell) ?? rowAlignment ?? (isHeader ? TextAlignment.Center : null);
                 var cellVerticalAlignment = VerticalAlignmentOf(cell.GetAttribute("valign"));
                 rowHeight = Taller(rowHeight, AttributeHeight(cell));
                 double? cellWidthPoints = null;
@@ -1061,7 +1063,11 @@ sealed partial class HtmlParser
         // (WidthOverhangPoints), its cell text spanning the text column: html_css_alignment's
         // width:100% border=1 table puts "Top aligned" on the margin, its frame 3.75pt left of it
         // (Word's render, 2026-11-29), where a frame on the margin put the text 8px right.
-        var leftInset = (firstCellPaddingLeft ?? defaultCellPadding?.Left ?? 0) + borderWidthPoints + 2 * cellSpacingPoints;
+        // A table in a cell hangs out by nothing: its frame stands where the cell's text does, its own text
+        // 3.6pt further in (2026-12-24).
+        var leftInset = tableDepth > 1
+            ? 0
+            : (firstCellPaddingLeft ?? defaultCellPadding?.Left ?? 0) + borderWidthPoints + 2 * cellSpacingPoints;
 
         return new()
         {
@@ -1070,7 +1076,8 @@ sealed partial class HtmlParser
             {
                 DefaultBorders = defaultBorders,
                 DefaultCellPadding = defaultCellPadding ?? new CellSpacing(),
-                IndentPoints = -leftInset,
+                Alignment = TableAlignment(tableElement, flow),
+                IndentPoints = flow.Indent + (ParseInlineStyle(tableElement)?.MarginLeftPoints ?? 0) - leftInset,
                 WidthOverhangPoints = fillContainer ? 2 * leftInset : 0,
                 PreferredWidthPoints = preferredWidthPoints,
                 FillContainer = fillContainer,
@@ -1080,6 +1087,28 @@ sealed partial class HtmlParser
                 InsideVerticalBorder = insideRule
             }
         };
+    }
+
+    // A table stands where its align says, else where the text around it does: Word centres one in a <center>, in a
+    // <div> whose text is centred by align or by style, and in a cell that is (2026-12-24). An align of left or
+    // right it floats too, with the text after the table beside it; Morph sets that text below it.
+    static TextAlignment TableAlignment(IElement tableElement, HtmlFlow flow) =>
+        (AttributeAlignment(tableElement) ?? flow.Alignment) switch
+        {
+            TextAlignment.Center => TextAlignment.Center,
+            TextAlignment.Right => TextAlignment.Right,
+            _ => TextAlignment.Left
+        };
+
+    // What a row, or the group of rows it is in, says of its cells' text. A table's align is its own place.
+    static TextAlignment? DeclaredAlignment(IElement? element)
+    {
+        if (element is null or {LocalName: "table"})
+        {
+            return null;
+        }
+
+        return AlignmentOf(element, ParseInlineStyle(element));
     }
 
     // Direct structural rows only: QuerySelectorAll("tr") also matched the rows of NESTED

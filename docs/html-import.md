@@ -123,6 +123,26 @@ A declared width also bounds the **flexible** columns. `TableLayout.CalculateCol
 
 **The padding rule is applied only to auto-width tables; the outdent to all (2026-11-29).** Word widens a `width:100%` table by the inset at each end so its cell text still spans the text column exactly: `html_css_alignment`'s `border=1` full-width table puts "Top aligned" on the margin and its frame 3.75pt left of it. Such a table now hangs by the inset like any other and runs as far past the right margin (`TableProperties.WidthOverhangPoints`, twice the inset), its columns shared out over the widened box, where it had stood on the margin with its text 8px right of Word's (html_table_styled +0.006, html_complex +0.001). Correcting the full-width table's cellpadding rate alone still moves every column away from Word — `html_complex` measured +0.015 AE per backend — so that half stays, and has to land with the column distribution.
 
+### Tables in cells, lists and wrappers
+
+A table is a table wherever it stands: in a cell, a list item, a `<center>`, a `<form>` or any other element. In a cell or a wrapper it was the text of its cells run together. Tables are read 64 deep, as `DocumentParser` reads a document's; what is in one deeper is read as lines.
+
+Word-probed 2026-12-24, in the same host as loose text:
+
+| what | rule |
+|---|---|
+| A table in a cell | among the paragraphs around it, its frame where the cell's text starts and its own text 3.6pt further in: on the page a table hangs out by that, in a cell it does not |
+| The end of a cell that ends in a table | no height, the `<br>`s after the table included |
+| A table in a `<blockquote>`, a list item, a `<dd>` or a `<div>` with a left margin | set in as far as the text there is, and by its own `margin-left` |
+| A table in a `<center>`, or in an element whose text is centred or set right by `align` or `text-align`, a cell included | stands there itself, its own `align` first; its cells' text does not |
+| `align` on a `<td>`, `<tr>` or `<tbody>` | where the text of their cells stands: the nearest first, a `text-align` over an `align`. A `<th>` centres its text only when none says anything. |
+| The column of a cell with a table in it | as wide as that table's columns together, or the width it declares |
+| The column of a cell with indented text | holds the indents with the text, a list item's with its marker's room once more: Word's column for a 16pt "a" is 13.0pt, and 67.7pt for it in a list |
+
+The last two are the column fit's (`TableLayout.MeasureCellContentWidth`), for tables that have no grid of their own, as no HTML table has. A nested table's place in its cell is `Fragmenter.NestedTableLeft`'s, which a Word document's nested tables share.
+
+Where Morph parts from Word: a table whose own `align` is `left` or `right` floats in Word, the text after it beside it, and here has that text below it. Not read yet: a table's `<caption>`, and the `width` and `bgcolor` attributes of the tables, rows and cells that have them (a cell's `width` is).
+
 ### Borders, fills and cell spacing
 
 Probed against Word with one filled table per variant, measured across the header row at 150 DPI:

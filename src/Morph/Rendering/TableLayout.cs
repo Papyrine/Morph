@@ -1116,7 +1116,7 @@ static class TableLayout
                 // re-wrap.
                 horizontalChrome += (float) CellSpacingInsets(tableProps, gridColIndex, span, colCount).Horizontal;
 
-                var (cellPref, cellMin) = MeasureCellContentWidth(cell, measurer, preferred);
+                var (cellPref, cellMin) = MeasureCellContentWidth(cell, measurer, preferred, tableProps.GridColumnWidths is not {Count: > 0});
 
                 // The minimums alone are asked for a word that would otherwise break: a cell with no
                 // text needs no width for its padding's sake, a spanned cell's word is held by its
@@ -1162,13 +1162,26 @@ static class TableLayout
         }
     }
 
-    static (float Preferred, float Minimum) MeasureCellContentWidth(TableCell cell, IParagraphMeasurer measurer, bool preferred = true)
+    // countsIndents: whether the table has no grid of its own, so that the columns are this fit's alone, as every
+    // HTML table's are. Word's fit of one (2026-12-24, the grids it wrote for chunks of 16pt Calibri) holds each
+    // paragraph's side indents with its text: a <p> with a 45pt margin each side makes a 105.9pt column of 11.3pt
+    // of text. A list item it holds with its marker's room once more than its indent has: 67.7pt for the 7.7pt
+    // of an item 36pt in whose marker hangs 18pt. A first line's indent it leaves out.
+    static (float Preferred, float Minimum) MeasureCellContentWidth(TableCell cell, IParagraphMeasurer measurer, bool preferred, bool countsIndents)
     {
         var pref = 0f;
         var min = 0f;
 
         foreach (var element in cell.Content)
         {
+            if (element is TableElement {Properties: {IsFloating: false, GridColumnWidths: not {Count: > 0}}} nested)
+            {
+                var (nestedPref, nestedMin) = MeasureNestedTableWidth(nested, measurer, preferred);
+                pref = Math.Max(pref, nestedPref);
+                min = Math.Max(min, nestedMin);
+                continue;
+            }
+
             ParagraphElement? para = null;
             if (element is ParagraphElement direct)
             {
@@ -1198,6 +1211,20 @@ static class TableLayout
             // paragraph laid out at a 1pt measure — every word on its own line, widest one wins.
             var minimum = measurer.MeasureLongestTokenWidth(para);
 
+            if (countsIndents &&
+                minimum > 0)
+            {
+                var properties = para.Properties;
+                var indents = (float) (properties.LeftIndentPoints + properties.RightIndentPoints);
+                if (properties.Numbering != null)
+                {
+                    indents += (float) properties.HangingIndentPoints;
+                }
+
+                natural += indents;
+                minimum += indents;
+            }
+
             if (natural > pref)
             {
                 pref = natural;
@@ -1210,6 +1237,49 @@ static class TableLayout
         }
 
         return (pref, min);
+    }
+
+    // What a table in a cell asks of the cell's column: its own columns' widths together, each as its content or a
+    // width its cells declare has it, and no less than the width the table declares.
+    static (float Preferred, float Minimum) MeasureNestedTableWidth(TableElement table, IParagraphMeasurer measurer, bool preferred)
+    {
+        var colCount = GetColumnCount(table);
+        var prefs = new float[colCount];
+        var mins = new float[colCount];
+        foreach (var _ in ColumnContentWidthSteps(table, colCount, measurer, preferred, prefs, mins))
+        {
+        }
+
+        var declared = new float[colCount];
+        foreach (var row in table.Rows)
+        {
+            var gridColIndex = row.GridBefore;
+            foreach (var cell in row.Cells)
+            {
+                if (gridColIndex >= colCount)
+                {
+                    break;
+                }
+
+                if (cell.Properties is {GridSpan: 1, WidthPoints: { } width})
+                {
+                    declared[gridColIndex] = Math.Max(declared[gridColIndex], (float) width);
+                }
+
+                gridColIndex += Math.Max(1, cell.Properties.GridSpan);
+            }
+        }
+
+        var pref = 0f;
+        var min = 0f;
+        for (var i = 0; i < colCount; i++)
+        {
+            min += Math.Max(declared[i], mins[i]);
+            pref += declared[i] > 0 ? Math.Max(declared[i], mins[i]) : prefs[i];
+        }
+
+        var tableWidth = (float) (table.Properties.PreferredWidthPoints ?? 0);
+        return (Math.Max(pref, tableWidth), Math.Max(min, tableWidth));
     }
 
     // Vertical-merge occupancy, one pass per table: row index → the starting grid columns of

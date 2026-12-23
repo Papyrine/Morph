@@ -1462,8 +1462,8 @@ Tables with rows and cells containing paragraphs and other content.
 Tables within table cells.
 
 - **Model**: Cell content can contain `TableElement` children; the empty end-of-cell mark directly after one is flagged `ParagraphElement.IsCollapsedCellMark` by `DocumentParser`
-- **Layout**: `TableHeightCalculator.MeasureCellHeight` sizes a nested table from its own column widths and row heights — the geometry `Fragmenter.LayoutNestedTable` places it with — and skips the collapsed mark; `Fragmenter.LayoutCellFragment` places that mark as a zero-height line
-- **Test**: `complex_tables/`, `resumes/06`, `CellHeightLawTests`
+- **Layout**: `TableHeightCalculator.MeasureCellHeight` sizes a nested table from its own column widths and row heights — the geometry `Fragmenter.LayoutNestedTable` places it with — and skips the collapsed mark; `Fragmenter.LayoutCellFragment` places that mark as a zero-height line. `Fragmenter.NestedTableLeft` centres it in the cell or sets it right by its `w:jc`, else as far in as its `w:tblInd`
+- **Test**: `complex_tables/`, `resumes/06`, `labels/09` (centred), `CellHeightLawTests`, `HtmlNestedTableTests`
 
 > **Contributors — measured, and the trailing mark collapses (2026-10-01).** XPS-read on
 > `_probe_cellheights`, a cell holding a 30pt exact nested table and then its end-of-cell mark:
@@ -3999,7 +3999,7 @@ An HTML or text file embedded in the document, printed as if its content stood i
 - **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them. `w:altChunkPr` is not read.
 - **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in and reads it with `HtmlParser`
 - **Model**: ordinary paragraphs and tables. `HtmlTextDefaults` is what the document gives them: its Normal style for text in no paragraph, list items and table cells
-- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`
+- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlNestedTableTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`
 
 > **Contributors**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
 >

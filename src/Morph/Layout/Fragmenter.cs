@@ -6287,6 +6287,28 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return (rows, rowY - top);
         }
 
+        // Where a nested table stands in the cell's text width: by its w:jc as one on the page does
+        // (ComputeTableX), else as far in as its w:tblInd. Word-probed 2026-12-24 on tables of its own HTML
+        // import: centred and right ones stand there, and a 60pt indent sets one 60pt in. One that hangs into
+        // the margin on the page does not hang out of the cell: its frame stands where the cell's text does.
+        float NestedTableLeft(TableElement table, float left, float width)
+        {
+            var properties = table.Properties;
+            if (properties.Alignment is not (TextAlignment.Center or TextAlignment.Right))
+            {
+                return left + Math.Max(0, (float) properties.IndentPoints);
+            }
+
+            var colCount = TableLayout.GetColumnCount(table);
+            if (colCount == 0 || table.Rows.Count == 0)
+            {
+                return left;
+            }
+
+            var slack = width - TableGeometry(table, colCount, width).ColWidths.Sum();
+            return properties.Alignment == TextAlignment.Center ? left + slack / 2 : left + slack;
+        }
+
         // The rows of a nested table from `from` on that fit above `limit`, for a cell that breaks across
         // pages: LayoutNestedTable's, stopping before the first row that does not and handing back its
         // index. A row that continues a merge of the nested table's own is not parted from the row above.
@@ -6595,7 +6617,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     first = false;
                     if (mergePart)
                     {
-                        var (partItems, partHeight, nextRow) = LayoutNestedRows(nestedTable, contentLeft, cellY, contentWidth, resumeLine, limit, mayBeEmpty || lines.Count > 0);
+                        var (partItems, partHeight, nextRow) = LayoutNestedRows(nestedTable, NestedTableLeft(nestedTable, contentLeft, contentWidth), cellY, contentWidth, resumeLine, limit, mayBeEmpty || lines.Count > 0);
                         lines.AddRange(partItems);
                         cellY += partHeight;
                         if (nextRow is { } nextNestedRow)
@@ -6606,7 +6628,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
                     else
                     {
-                        var (nestedItems, nestedHeight) = LayoutNestedTable(nestedTable, contentLeft, cellY, contentWidth);
+                        var (nestedItems, nestedHeight) = LayoutNestedTable(nestedTable, NestedTableLeft(nestedTable, contentLeft, contentWidth), cellY, contentWidth);
                         lines.AddRange(nestedItems);
                         cellY += nestedHeight;
                     }
