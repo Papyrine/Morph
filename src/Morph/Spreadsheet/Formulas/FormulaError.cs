@@ -3,7 +3,7 @@
 /// flow through arithmetic, are caught by <c>IFERROR</c> and are what the file caches for the cell
 /// (<c>t="e"</c>) — rather than exceptions.
 /// </summary>
-enum FormulaError
+enum FormulaError : byte
 {
     Null,
     DivideByZero,

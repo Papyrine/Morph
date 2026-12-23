@@ -1,8 +1,12 @@
 /// <summary>One sheet's cells, found by position and walked in order.</summary>
 sealed class FormulaSheet(string name, int index)
 {
-    readonly Dictionary<long, FormulaCell> cells = [];
-    readonly SortedDictionary<int, SortedDictionary<int, FormulaCell>> rows = [];
+    // In the order they were added, which for a file is the order it holds them in.
+    readonly List<FormulaCell> cells = [];
+
+    // The columns with a cell in them, left to right, and the same by number.
+    readonly List<FormulaColumn> columns = [];
+    FormulaColumn?[] byNumber = [];
 
     public string Name { get; } = name;
 
@@ -15,104 +19,86 @@ sealed class FormulaSheet(string name, int index)
 
     public int MaxColumn { get; private set; }
 
-    public IEnumerable<FormulaCell> Cells => cells.Values;
+    public IReadOnlyList<FormulaCell> Cells => cells;
 
-    static long Key(int row, int column) =>
-        (long) row * (CellReference.MaxColumn + 1) + column;
+    public IReadOnlyList<FormulaColumn> Columns => columns;
+
+    public FormulaColumn? Column(int column)
+    {
+        if (column >= 0 &&
+            column < byNumber.Length)
+        {
+            return byNumber[column];
+        }
+
+        return null;
+    }
+
+    /// <summary>The columns with a formula to be worked out in them, once <see cref="FindFormulas"/> has looked.</summary>
+    public IReadOnlyList<FormulaColumn> FormulaColumns { get; private set; } = [];
+
+    public void FindFormulas()
+    {
+        foreach (var column in columns)
+        {
+            column.FindFormulas();
+        }
+
+        FormulaColumns = [.. columns.Where(_ => _.HasFormulas)];
+    }
+
+    /// <summary>The place among some columns of the first at or right of one; the count when there is none.</summary>
+    public static int From(IReadOnlyList<FormulaColumn> columns, int column)
+    {
+        var low = 0;
+        var high = columns.Count;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (columns[middle].Number < column)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
+    }
 
     public FormulaCell? Find(int row, int column) =>
-        cells.GetValueOrDefault(Key(row, column));
+        Column(column)?.Find(row);
 
     public FormulaCell Add(int row, int column)
     {
-        var key = Key(row, column);
-        if (cells.TryGetValue(key, out var existing))
+        var held = Column(column);
+        if (held == null)
+        {
+            held = new(column);
+            if (column >= byNumber.Length)
+            {
+                Array.Resize(ref byNumber, Math.Max(column + 1, byNumber.Length * 2));
+            }
+
+            byNumber[column] = held;
+            columns.Insert(From(columns, column), held);
+        }
+        else if (held.Find(row) is { } existing)
         {
             return existing;
         }
 
-        var cell = new FormulaCell(row, column);
-        cells[key] = cell;
-        if (!rows.TryGetValue(row, out var line))
-        {
-            line = [];
-            rows[row] = line;
-        }
-
-        line[column] = cell;
+        var cell = new FormulaCell(row, column, Index);
+        cells.Add(cell);
+        held.Add(cell);
         MaxRow = Math.Max(MaxRow, row);
         MaxColumn = Math.Max(MaxColumn, column);
         return cell;
     }
 
     /// <summary>The cells there are within an area, row by row.</summary>
-    public IEnumerable<FormulaCell> In(int firstRow, int firstColumn, int lastRow, int lastColumn)
-    {
-        if (lastRow - firstRow < rows.Count)
-        {
-            for (var row = firstRow; row <= Math.Min(lastRow, MaxRow); row++)
-            {
-                if (!rows.TryGetValue(row, out var line))
-                {
-                    continue;
-                }
-
-                foreach (var cell in Line(line, firstColumn, lastColumn))
-                {
-                    yield return cell;
-                }
-            }
-
-            yield break;
-        }
-
-        foreach (var (row, line) in rows)
-        {
-            if (row < firstRow)
-            {
-                continue;
-            }
-
-            if (row > lastRow)
-            {
-                yield break;
-            }
-
-            foreach (var cell in Line(line, firstColumn, lastColumn))
-            {
-                yield return cell;
-            }
-        }
-    }
-
-    static IEnumerable<FormulaCell> Line(SortedDictionary<int, FormulaCell> line, int firstColumn, int lastColumn)
-    {
-        if (lastColumn - firstColumn < line.Count)
-        {
-            for (var column = firstColumn; column <= lastColumn; column++)
-            {
-                if (line.TryGetValue(column, out var cell))
-                {
-                    yield return cell;
-                }
-            }
-
-            yield break;
-        }
-
-        foreach (var (column, cell) in line)
-        {
-            if (column < firstColumn)
-            {
-                continue;
-            }
-
-            if (column > lastColumn)
-            {
-                yield break;
-            }
-
-            yield return cell;
-        }
-    }
+    public AreaCells In(int firstRow, int firstColumn, int lastRow, int lastColumn) =>
+        new(this, firstRow, firstColumn, lastRow, lastColumn);
 }

@@ -1,5 +1,5 @@
 /// <summary>What a value is: a cell's content, a formula's result, or something in between.</summary>
-enum FormulaValueKind
+enum FormulaValueKind : byte
 {
     Blank,
     Number,
@@ -21,17 +21,20 @@ enum FormulaValueKind
 /// <summary>
 /// One value of a formula, as Excel has them: blank, a number, text, a logical, an error, an array of
 /// values, or a reference to cells. Dates are numbers (serial days), as they are in the file.
+///
+/// Kept to 24 bytes, the text, the array or the area being one field, because an operation over a range
+/// makes one for every cell of it: SUMPRODUCT over 8,000 rows makes 40,000 of them in a formula.
 /// </summary>
 readonly struct FormulaValue
 {
-    FormulaValue(FormulaValueKind kind, double number = 0, string? text = null, FormulaError error = FormulaError.Value, FormulaValue[,]? array = null, FormulaArea area = default)
+    readonly object? content;
+
+    FormulaValue(FormulaValueKind kind, double number = 0, object? content = null, FormulaError error = FormulaError.Value)
     {
         Kind = kind;
         Number = number;
-        Text = text;
+        this.content = content;
         Error = error;
-        Array = array;
-        Area = area;
     }
 
     public FormulaValueKind Kind { get; }
@@ -39,15 +42,26 @@ readonly struct FormulaValue
     /// <summary>The number, or for a logical 1 or 0.</summary>
     public double Number { get; }
 
-    public string Text => field ?? string.Empty;
+    public string Text => content as string ?? string.Empty;
 
     public bool Boolean => Number != 0;
 
     public FormulaError Error { get; }
 
-    public FormulaValue[,] Array => field ?? new FormulaValue[0, 0];
+    public FormulaValue[,] Array => content as FormulaValue[,] ?? new FormulaValue[0, 0];
 
-    public FormulaArea Area { get; }
+    public FormulaArea Area
+    {
+        get
+        {
+            if (content is FormulaArea area)
+            {
+                return area;
+            }
+
+            return default;
+        }
+    }
 
     public bool IsBlank => Kind == FormulaValueKind.Blank;
 
@@ -69,13 +83,12 @@ readonly struct FormulaValue
 
     public static FormulaValue False { get; } = new(FormulaValueKind.Boolean);
 
-    public static FormulaValue EmptyText { get; } = new(FormulaValueKind.Text, text: string.Empty);
+    public static FormulaValue EmptyText { get; } = new(FormulaValueKind.Text, content: string.Empty);
 
     /// <summary>A number; an infinity or a NaN, which Excel has no way to hold, is <c>#NUM!</c>.</summary>
     public static FormulaValue FromNumber(double number)
     {
-        if (double.IsNaN(number) ||
-            double.IsInfinity(number))
+        if (!double.IsFinite(number))
         {
             return FromError(FormulaError.Number);
         }
@@ -90,7 +103,7 @@ readonly struct FormulaValue
     }
 
     public static FormulaValue FromText(string text) =>
-        new(FormulaValueKind.Text, text: text);
+        new(FormulaValueKind.Text, content: text);
 
     public static FormulaValue FromBoolean(bool value)
     {
@@ -114,11 +127,11 @@ readonly struct FormulaValue
             return values[0, 0];
         }
 
-        return new(FormulaValueKind.Array, array: values);
+        return new(FormulaValueKind.Array, content: values);
     }
 
     public static FormulaValue FromArea(FormulaArea area) =>
-        new(FormulaValueKind.Reference, area: area);
+        new(FormulaValueKind.Reference, content: area);
 
     public override string ToString() =>
         Kind switch

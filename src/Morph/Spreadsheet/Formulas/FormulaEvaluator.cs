@@ -465,6 +465,23 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     {
         var bounded = Bounded(area);
         var values = new FormulaValue[bounded.Rows, bounded.Columns];
+        if (bounded.Sheet < 0 ||
+            bounded.Sheet >= Book.Sheets.Count)
+        {
+            return values;
+        }
+
+        if (Book.Settle(bounded))
+        {
+            foreach (var cell in Book.Sheets[bounded.Sheet].In(bounded.FirstRow, bounded.FirstColumn, bounded.LastRow, bounded.LastColumn))
+            {
+                Volatile |= cell.Volatile;
+                values[cell.Row - bounded.FirstRow, cell.Column - bounded.FirstColumn] = cell.Value;
+            }
+
+            return values;
+        }
+
         for (var r = 0; r < bounded.Rows; r++)
         {
             for (var c = 0; c < bounded.Columns; c++)
@@ -523,10 +540,23 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             yield break;
         }
 
-        var cells = Book.Sheets[area.Sheet].In(area.FirstRow, area.FirstColumn, area.LastRow, area.LastColumn).ToList();
-        foreach (var cell in cells)
+        var settled = Book.Settle(area);
+        var cells = Book.Sheets[area.Sheet].In(area.FirstRow, area.FirstColumn, area.LastRow, area.LastColumn);
+        if (settled)
         {
-            yield return (cell, CellValue(area.Sheet, cell.Row, cell.Column));
+            foreach (var cell in cells)
+            {
+                Volatile |= cell.Volatile;
+                yield return (cell, cell.Value);
+            }
+
+            yield break;
+        }
+
+        // A cell worked out as it is come to can be an array formula that puts cells in the range.
+        foreach (var cell in cells.ToList())
+        {
+            yield return (cell, Book.Value(cell, this));
         }
     }
 

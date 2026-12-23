@@ -2,11 +2,14 @@
 /// A cell as the calculation sees it: its value, and the formula it is worked out from if it has one.
 /// <see cref="Cached"/> is what the file held, which a formula the engine cannot work out keeps.
 /// </summary>
-sealed class FormulaCell(int row, int column)
+sealed class FormulaCell(int row, int column, int sheet)
 {
     public int Row { get; } = row;
 
     public int Column { get; } = column;
+
+    /// <summary>Its sheet, by its place in the workbook.</summary>
+    public int Sheet { get; } = sheet;
 
     public FormulaValue Value { get; set; }
 
@@ -35,7 +38,8 @@ sealed class FormulaCell(int row, int column)
     /// <summary>Whether the formula is a SUBTOTAL or AGGREGATE, which SUBTOTAL leaves out of its ranges.</summary>
     internal bool Subtotal { get; set; }
 
-    internal List<FormulaCell>? Precedents { get; set; }
+    /// <summary>The formula's place among its column's, while the workbook is worked out.</summary>
+    internal int Place { get; set; }
 
     /// <summary>The cell's element in the sheet it was read from, which the results are written back to.</summary>
     public DocumentFormat.OpenXml.Spreadsheet.Cell? Element { get; set; }
@@ -43,9 +47,10 @@ sealed class FormulaCell(int row, int column)
     public bool HasFormula => Formula != null;
 }
 
-enum CellState
+/// <summary>Where a cell is in being worked out. One not being worked out, its value the file's, is as good as done.</summary>
+enum CellState : byte
 {
+    Computed,
     Pending,
-    Computing,
-    Computed
+    Computing
 }
