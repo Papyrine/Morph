@@ -7,7 +7,8 @@ using OoxmlDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
 /// way (an element's InnerXml or constructor, OpenXmlReader) as ISO Strict, translating it to Transitional:
 /// a Transitional <c>w:ind</c>'s <c>w:left</c> then reads as <c>w:start</c>, and <c>w:tblLook</c>'s
 /// <c>w:firstRow</c> is folded into its <c>w:val</c>. So a body read a stretch at a time
-/// (<see cref="BodyReader"/>) has each stretch loaded here, and reads as the whole part would have.
+/// (<see cref="BodyReader"/>) has each stretch loaded here, and reads as the whole part would have, but
+/// for its smart tags: what they hold is loaded in their place (<see cref="SmartTags"/>).
 /// </summary>
 sealed class PartLoader : IDisposable
 {
@@ -24,6 +25,7 @@ sealed class PartLoader : IDisposable
     readonly WordprocessingDocument package;
     readonly MainDocumentPart part;
     readonly MemoryStream xml = new();
+    readonly MemoryStream stripped = new();
 
     public PartLoader()
     {
@@ -48,9 +50,10 @@ sealed class PartLoader : IDisposable
             writer.WriteEndElement();
         }
 
-        xml.Position = 0;
+        var source = SmartTags.Strip(xml, stripped, writerSettings) ? stripped : xml;
+        source.Position = 0;
         part.UnloadRootElement();
-        part.FeedData(xml);
+        part.FeedData(source);
         return part.Document ?? throw new InvalidOperationException("The loaded part has no document.");
     }
 
@@ -59,16 +62,24 @@ sealed class PartLoader : IDisposable
         package.Dispose();
         packageStream.Dispose();
         xml.Dispose();
+        stripped.Dispose();
     }
 }
 
-/// <summary>An element's start tag as it was read, to be written again.</summary>
+/// <summary>An element's start tag, as it was read or made without attributes, to be written.</summary>
 sealed class ElementStart
 {
     readonly string prefix;
     readonly string localName;
     readonly string namespaceUri;
     readonly List<(string Prefix, string LocalName, string Namespace, string Value)> attributes = [];
+
+    public ElementStart(string prefix, string localName, string namespaceUri)
+    {
+        this.prefix = prefix;
+        this.localName = localName;
+        this.namespaceUri = namespaceUri;
+    }
 
     // reader: on the element. It is left there.
     public ElementStart(XmlReader reader)

@@ -71,37 +71,24 @@ sealed partial class DocumentParser
         table.Descendants<Paragraph>().SelectMany(_ => ParseParagraph(_, mainPart));
 
     /// <summary>
-    /// A row's cells in document order, unwrapping any cell-level content control. Word wraps a
-    /// templated cell in <c>w:sdt</c> (an <see cref="SdtCell"/> whose <see cref="SdtContentCell"/>
-    /// holds the real <c>w:tc</c>): menus/03's "EVENT TITLE", resumes/19's Skills list and
-    /// wedding/11's venue block live in one, and newsletters/09 has a row of 4 direct cells against
-    /// an 11-column grid. Order is preserved so a row that mixes plain and wrapped cells keeps its
-    /// left-to-right layout.
+    /// A row's cells in document order, unwrapping any cell-level content control or custom XML markup.
+    /// Word wraps a templated cell in <c>w:sdt</c> (an <see cref="SdtCell"/> whose
+    /// <see cref="SdtContentCell"/> holds the real <c>w:tc</c>): menus/03's "EVENT TITLE", resumes/19's
+    /// Skills list and wedding/11's venue block live in one, and newsletters/09 has a row of 4 direct
+    /// cells against an 11-column grid. Order is preserved so a row that mixes plain and wrapped cells
+    /// keeps its left-to-right layout.
     /// </summary>
     static IEnumerable<DocumentFormat.OpenXml.Wordprocessing.TableCell> RowCells(
-        DocumentFormat.OpenXml.Wordprocessing.TableRow row)
-    {
-        foreach (var child in row.ChildElements)
-        {
-            if (child is DocumentFormat.OpenXml.Wordprocessing.TableCell cell)
-            {
-                yield return cell;
-            }
-            else if (child is SdtCell {SdtContentCell: { } content})
-            {
-                foreach (var wrapped in content.Elements<DocumentFormat.OpenXml.Wordprocessing.TableCell>())
-                {
-                    yield return wrapped;
-                }
-            }
-        }
-    }
+        DocumentFormat.OpenXml.Wordprocessing.TableRow row) =>
+        row.UnwrappedChildren().OfType<DocumentFormat.OpenXml.Wordprocessing.TableCell>();
 
     TableElement? ParseTableCore(Table table, MainDocumentPart mainPart)
     {
         var rows = new List<TableRow>();
         var tableProps = table.GetFirstChild<OoxmlTableProperties>();
-        var rowList = table.Elements<DocumentFormat.OpenXml.Wordprocessing.TableRow>().ToList();
+        // A row can stand in a content control too: each of a repeating section's does, in one of its own
+        // within the section's.
+        var rowList = table.UnwrappedChildren().OfType<DocumentFormat.OpenXml.Wordprocessing.TableRow>().ToList();
         var totalRows = rowList.Count;
 
         // Look up table style border info (including conditional formatting) early,
@@ -302,8 +289,8 @@ sealed partial class DocumentParser
                     tableStyleRunDefaults = layeredRun;
                 }
 
-                // Parse cell content (paragraphs, nested tables, SdtBlocks, etc.)
-                foreach (var cellChild in cell.ChildElements)
+                // Parse cell content: paragraphs and nested tables, those in a content control included.
+                foreach (var cellChild in cell.UnwrappedChildren())
                 {
                     switch (cellChild)
                     {
@@ -319,29 +306,6 @@ sealed partial class DocumentParser
                             if (ParseTable(nestedTable, mainPart) is { } nested)
                             {
                                 cellContent.Add(nested);
-                            }
-
-                            break;
-                        case SdtBlock sdtBlock:
-                            // Block-level content control - extract and parse paragraphs from its content,
-                            // that of any control nested in it included
-                            foreach (var sdtChild in sdtBlock.ContentBlocks())
-                            {
-                                if (sdtChild is Paragraph sdtPara)
-                                {
-                                    cellContent.AddRange(ParseParagraph(sdtPara, mainPart));
-                                }
-                                else if (sdtChild is Table sdtTable)
-                                {
-                                    if (tableDepth >= maxTableDepth)
-                                    {
-                                        cellContent.AddRange(FlattenTable(sdtTable, mainPart));
-                                    }
-                                    else if (ParseTable(sdtTable, mainPart) is { } nestedSdt)
-                                    {
-                                        cellContent.Add(nestedSdt);
-                                    }
-                                }
                             }
 
                             break;

@@ -43,27 +43,67 @@ static class OpenXmlExtensions
     }
 
     /// <summary>
-    /// The paragraphs, tables and other blocks a block-level content control holds, in document order,
-    /// with each control nested directly in it unwrapped in turn. Word nests one block-level control in
-    /// another, as a form does that wraps a template's control in one of its own, and the inner control's
-    /// blocks print like any other: reading only the outer control's own children dropped them.
+    /// The children of a body, a cell, a row or a table (or of a header, a note or a text box), in document
+    /// order, each element that only wraps others giving way to what it wraps (<see cref="Unwrapped"/>).
     /// </summary>
-    public static IEnumerable<OpenXmlElement> ContentBlocks(this SdtBlock control)
-    {
-        foreach (var child in control.SdtContentBlock?.ChildElements ?? [])
-        {
-            if (child is SdtBlock nested)
-            {
-                foreach (var block in nested.ContentBlocks())
-                {
-                    yield return block;
-                }
+    public static IEnumerable<OpenXmlElement> UnwrappedChildren(this OpenXmlElement container) =>
+        container.ChildElements.SelectMany(_ => _.Unwrapped());
 
-                continue;
+    /// <summary>
+    /// The blocks, rows or cells an element stands for: itself, or what it holds when it only wraps them, as
+    /// a content control does, custom XML markup (<c>w:customXml</c>) and an <c>mc:AlternateContent</c>.
+    /// Word nests them (a form wraps a template's control in one of its own, a repeating section wraps each
+    /// of its rows in a control in the section's) and what is in them prints like any other content, so they
+    /// are unwrapped all the way in: whatever reads only its own kind of child would drop the rest.
+    /// </summary>
+    public static IEnumerable<OpenXmlElement> Unwrapped(this OpenXmlElement element)
+    {
+        var content = element switch
+        {
+            SdtBlock control => control.SdtContentBlock,
+            SdtRow control => control.SdtContentRow,
+            SdtCell control => control.SdtContentCell,
+            CustomXmlBlock or CustomXmlRow or CustomXmlCell => element,
+            AlternateContent alternate => alternate.SelectedBranch(),
+            _ => null
+        };
+
+        if (content == null)
+        {
+            return [element];
+        }
+
+        return content.UnwrappedChildren();
+    }
+
+    /// <summary>
+    /// Whether an element stands among a story's blocks: a paragraph, a table, or what wraps them.
+    /// </summary>
+    public static bool IsBlock(this OpenXmlElement element) =>
+        element is Paragraph or Table or SdtBlock or CustomXmlBlock or AlternateContent;
+
+    /// <summary>
+    /// The branch of an <c>mc:AlternateContent</c> to read: the first <c>mc:Choice</c> whose
+    /// <c>Requires</c> namespaces are all recognised, else the <c>mc:Fallback</c>, if there is one.
+    /// </summary>
+    public static OpenXmlElement? SelectedBranch(this OpenXmlElement alternate)
+    {
+        OpenXmlElement? fallback = null;
+        foreach (var branch in alternate.ChildElements)
+        {
+            if (branch.LocalName == "Choice" &&
+                IsChoiceUnderstood(branch))
+            {
+                return branch;
             }
 
-            yield return child;
+            if (branch.LocalName == "Fallback")
+            {
+                fallback ??= branch;
+            }
         }
+
+        return fallback;
     }
 
     /// <summary>
@@ -304,28 +344,7 @@ static class OpenXmlExtensions
                 continue;
             }
 
-            OpenXmlElement? choice = null;
-            OpenXmlElement? fallback = null;
-            foreach (var branch in child.ChildElements)
-            {
-                if (branch.LocalName == "Choice" &&
-                    IsChoiceUnderstood(branch))
-                {
-                    choice = branch;
-                }
-                else if (branch.LocalName == "Fallback")
-                {
-                    fallback = branch;
-                }
-            }
-
-            var selected = choice ?? fallback;
-            if (selected == null)
-            {
-                continue;
-            }
-
-            foreach (var inner in selected.ChildElements)
+            foreach (var inner in child.SelectedBranch()?.ChildElements ?? [])
             {
                 if (inner.LocalName == localName)
                 {

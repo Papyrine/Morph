@@ -791,7 +791,7 @@ sealed partial class DocumentParser
 
         // Parse the content as document elements
         var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.ChildElements)
+        foreach (var element in txbxContent.UnwrappedChildren())
         {
             if (element is Paragraph para)
             {
@@ -1796,7 +1796,7 @@ sealed partial class DocumentParser
         }
 
         var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.ChildElements)
+        foreach (var element in txbxContent.UnwrappedChildren())
         {
             if (element is Paragraph para)
             {
@@ -2086,7 +2086,7 @@ sealed partial class DocumentParser
         // lays it out paragraph by paragraph.
         if (isAnchored &&
             transform == WordArtTransform.None &&
-            txbxContent.ChildElements.Count(_ => _ is Paragraph or Table) > 1)
+            txbxContent.UnwrappedChildren().Count(_ => _ is Paragraph or Table) > 1)
         {
             return null;
         }

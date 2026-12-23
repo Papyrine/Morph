@@ -79,6 +79,33 @@ public class LivePackageTests
             .Because($"{scenario}'s first edit wrote otherwise through its prepared package than through its file");
     }
 
+    // The parse takes a smart tag out from around its text in the tree (SmartTags) and puts it back, in the
+    // body, the header and the notes: the next edit writes the tags as they were. Their text is drawn, though
+    // the outline, which reads the markup as it is, has none of it to edit.
+    [Test]
+    public async Task SmartTags_AreDrawnFromALivePackage_AndKeptInIt()
+    {
+        static string Sentence(string place) =>
+            WrappedContent.P(WrappedContent.R("from ") + WrappedContent.Smart(WrappedContent.R(place)) + WrappedContent.Smart(WrappedContent.R(" by sea")) + WrappedContent.R(" at noon"));
+
+        var docx = WrappedContent.Document(
+            Sentence("Paris") + WrappedContent.P(WrappedContent.R("noted") + WrappedContent.Smart("<w:r><w:footnoteReference w:id=\"1\"/></w:r>")),
+            header: Sentence("Rome"),
+            footnote: Sentence("Oslo"));
+        var paragraph = DocumentOutline.Read(docx).Paragraphs[0];
+
+        // As above, everything that relies on the package runs before the first await.
+        var (borrowed, first) = EditAndBorrow(docx, paragraph);
+        using var stream = new MemoryStream(first);
+        var read = DocumentConverter.Parse(stream, null, captureSources: true);
+        var (live, fresh) = EditAgain(first, paragraph.Ordinal);
+
+        await Assert.That(borrowed!.Elements.OfType<ParagraphElement>().First().Runs.Text()).IsEqualTo("from Paris by sea at noonx");
+        await Assert.That(Drawn(borrowed!)).IsEqualTo(Drawn(read));
+        await Assert.That(Parts(live)).IsEqualTo(Parts(fresh));
+        await Assert.That(Regex.Count(Parts(live), @"<(\w+:)?smartTag ")).IsEqualTo(7);
+    }
+
     [Test]
     public async Task AReleasedPackage_IsNotBorrowed()
     {

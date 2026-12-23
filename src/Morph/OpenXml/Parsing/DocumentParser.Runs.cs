@@ -246,7 +246,7 @@ sealed partial class DocumentParser
             props.GetFirstChild<SdtContentDate>() != null ||
             props.GetFirstChild<SdtContentText>() != null)
         {
-            return sdtRun.SdtContentRun?.Descendants<OoxmlRun>().All(_ => _.InnerText.Length == 0) ?? true;
+            return sdtRun.SdtContentRun?.InnerText.Length is null or 0;
         }
 
         return false;
@@ -532,8 +532,11 @@ sealed partial class DocumentParser
         return RevisionMark.None;
     }
 
-    // A paragraph's children, with the runs of a tracked insertion, deletion or move standing among them
-    // as its own runs do, so that each is read as any run is: its pictures, breaks and fields included.
+    // A paragraph's children, with what a tracked insertion, deletion or move holds standing among them as
+    // its own children do, so that each is read as any is: a run's pictures, breaks and fields included, a
+    // link, a content control and an equation. So does what the other wrappers hold that a sentence can
+    // have in the middle of it: custom XML markup, text set in a direction of its own (w:dir, w:bdo) and an
+    // mc:AlternateContent. (Smart tags are gone by here: see SmartTags.)
     //
     // Tracked changes render as Word PRINTS them, which is the All Markup view: an insertion underlined
     // and a deletion struck through, both in the revision colour (tracked_changes/01). The revision
@@ -542,42 +545,81 @@ sealed partial class DocumentParser
     // A move is a deletion where the text was and an insertion where it went, and is drawn as the two.
     // (Word's own markup sets a move apart in green with doubled rules; that distinction is not
     // modelled.) Which mark a run takes is read off the markup around it — see RevisionOf.
-    static IEnumerable<OpenXmlElement> ParagraphChildren(Paragraph paragraph)
-    {
-        foreach (var child in paragraph.ChildElements)
-        {
-            if (child is InsertedRun or DeletedRun or MoveToRun or MoveFromRun)
-            {
-                foreach (var run in RunsWithin(child))
-                {
-                    yield return run;
-                }
-
-                continue;
-            }
-
-            yield return child;
-        }
-    }
-
-    // The runs inside a revision or a hyperlink, through any revisions nested in it: a deletion inside
-    // an insertion, either inside a link. (The schema puts a revision inside a link, never around one.)
-    static IEnumerable<OoxmlRun> RunsWithin(OpenXmlElement container)
+    static IEnumerable<OpenXmlElement> ParagraphChildren(OpenXmlElement container)
     {
         foreach (var child in container.ChildElements)
         {
+            var content = child switch
+            {
+                InsertedRun or DeletedRun or MoveToRun or MoveFromRun => child,
+                CustomXmlRun or BidirectionalEmbedding or BidirectionalOverride => child,
+                AlternateContent alternate => alternate.SelectedBranch(),
+                _ => null
+            };
+
+            if (content == null)
+            {
+                yield return child;
+                continue;
+            }
+
+            foreach (var nested in ParagraphChildren(content))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    // The runs and equations inside a hyperlink, a content control or a simple field, in order, through
+    // whatever is nested in it: a revision, another of the three, or any of the wrappers a paragraph's own
+    // children can stand in. What a run's drawing holds is the drawing's, and is not among them.
+    static IEnumerable<OpenXmlElement> RunsWithin(OpenXmlElement container)
+    {
+        foreach (var child in ParagraphChildren(container))
+        {
             switch (child)
             {
-                case OoxmlRun run:
-                    yield return run;
+                case OoxmlRun or DocumentFormat.OpenXml.Math.OfficeMath or DocumentFormat.OpenXml.Math.Paragraph:
+                    yield return child;
                     break;
-                case InsertedRun or DeletedRun or MoveToRun or MoveFromRun:
+                case SdtRun {SdtContentRun: { } content}:
+                    foreach (var nested in RunsWithin(content))
+                    {
+                        yield return nested;
+                    }
+
+                    break;
+                case Hyperlink or SimpleField:
                     foreach (var nested in RunsWithin(child))
                     {
                         yield return nested;
                     }
 
                     break;
+            }
+        }
+    }
+
+    // A run's children, each with whether it is the run's own. Text can stand in an mc:AlternateContent of
+    // the run instead, as Word writes an emoji its older versions had no way to name (w16se:symEx, with the
+    // character itself as the fallback). It takes no position in the run (SourceRuns), so it is marked as
+    // not the run's own. A picture or a shape in one, which is what most hold, is the caller's of ParseRun.
+    static IEnumerable<(OpenXmlElement Child, bool Own)> RunChildren(OoxmlRun run)
+    {
+        foreach (var child in run.ChildElements)
+        {
+            yield return (child, true);
+            if (child is not AlternateContent alternate)
+            {
+                continue;
+            }
+
+            foreach (var chosen in alternate.SelectedBranch()?.ChildElements ?? [])
+            {
+                if (chosen is not (Drawing or Picture or DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject))
+                {
+                    yield return (chosen, false);
+                }
             }
         }
     }
@@ -647,6 +689,12 @@ sealed partial class DocumentParser
     static bool DeclaresAsciiFont(RunFonts? fonts) =>
         fonts != null &&
         (fonts.Ascii?.HasValue == true || fonts.AsciiTheme?.HasValue == true);
+
+    // The fonts a run's own properties name. Word names those of an emoji it writes in an
+    // mc:AlternateContent (RunChildren) in another, in the run's properties.
+    static RunFonts? DeclaredFonts(OpenXmlElement? properties) =>
+        properties?.GetFirstChild<RunFonts>() ??
+        properties?.GetFirstChild<AlternateContent>()?.SelectedBranch()?.GetFirstChild<RunFonts>();
 
     static string? ComplexScriptFontFamily(RunFonts? fonts)
     {
@@ -746,9 +794,10 @@ sealed partial class DocumentParser
             or >= '\u00B0' and <= '\u00B4' or >= '\u00B6' and <= '\u00BA' or >= '\u00BC' and <= '\u00BF'
             or '\u00D7' or '\u00F7';
 
-    // breaksAt, when given, is told of each page or column break among the run's children how many of
-    // the model runs come before it, for the caller to close the paragraph on the text before the break.
-    List<Run> ParseRun(OoxmlRun run, MainDocumentPart mainPart, string? paragraphStyleId = null, string? hyperlinkUrl = null, bool emitLineBreaks = false, Dictionary<Break, int>? breaksAt = null)
+    // placesAt, when given, is told of each page or column break among the run's children, and of each that
+    // is or can hold a drawing, how many of the model runs come before it, for the caller to break the
+    // paragraph or draw there.
+    List<Run> ParseRun(OoxmlRun run, MainDocumentPart mainPart, string? paragraphStyleId = null, string? hyperlinkUrl = null, bool emitLineBreaks = false, Dictionary<OpenXmlElement, int>? placesAt = null)
     {
         var result = new List<Run>();
         RunProperties? properties = null;
@@ -783,9 +832,13 @@ sealed partial class DocumentParser
         var position = 0;
         var textStart = 0;
 
+        // Whether the child being read is the run's own, and takes positions in it (RunChildren).
+        var inPosition = true;
+
         RunSource? SourceAt(int start, bool atomic = false)
         {
-            if (!stamped)
+            if (!stamped ||
+                !inPosition)
             {
                 return null;
             }
@@ -815,15 +868,21 @@ sealed partial class DocumentParser
                 new()
                 {
                     Text = text,
-                    Properties = ApplyEastAsiaHint(GetProperties(), run.RunProperties?.GetFirstChild<RunFonts>(), text),
+                    Properties = ApplyEastAsiaHint(GetProperties(), DeclaredFonts(run.RunProperties), text),
                     HyperlinkUrl = hyperlinkUrl,
                     Source = SourceAt(textStart)
                 });
             textBuilder.Clear();
         }
 
-        foreach (var child in run.ChildElements)
+        foreach (var (child, own) in RunChildren(run))
         {
+            if (own != inPosition)
+            {
+                FlushText();
+                inPosition = own;
+            }
+
             switch (child)
             {
                 case Text textElement:
@@ -1014,10 +1073,15 @@ sealed partial class DocumentParser
                 // either side of it (e.g. <w:r><w:br/><w:t>An</w:t></w:r>) survives in order.
                 // Opt-in: callers that emit their own break runs (the SDT paths) leave this off.
                 // Page/column breaks are structural and stay with the caller's paragraph splitting.
-                case Break structural when breaksAt != null &&
+                case Break structural when placesAt != null &&
                                            (structural.Type?.Value == BreakValues.Page || structural.Type?.Value == BreakValues.Column):
                     FlushText();
-                    breaksAt[structural] = result.Count;
+                    placesAt[structural] = result.Count;
+                    break;
+                // The run's drawings are the caller's to draw, each at its place in the text.
+                case Drawing or AlternateContent or Picture when placesAt != null:
+                    FlushText();
+                    placesAt[child] = result.Count;
                     break;
                 case Break breakChild when emitLineBreaks &&
                                            breakChild.Type?.Value != BreakValues.Page &&
@@ -1034,7 +1098,10 @@ sealed partial class DocumentParser
                     break;
             }
 
-            position += SourceRuns.Length(child);
+            if (own)
+            {
+                position += SourceRuns.Length(child);
+            }
         }
 
         FlushText();
@@ -1172,7 +1239,7 @@ sealed partial class DocumentParser
 
         // Override with inline properties, read in one pass over the children; ??= keeps
         // GetFirstChild's first-in-document-order semantics on duplicate children.
-        RunFonts? runFonts = null;
+        var runFonts = DeclaredFonts(props);
         FontSize? fontSizeElement = null;
         Bold? boldElement = null;
         Italic? italicElement = null;
@@ -1209,9 +1276,6 @@ sealed partial class DocumentParser
         {
             switch (child)
             {
-                case RunFonts element:
-                    runFonts ??= element;
-                    break;
                 case FontSize element:
                     fontSizeElement ??= element;
                     break;

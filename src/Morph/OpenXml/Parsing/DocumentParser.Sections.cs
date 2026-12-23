@@ -170,7 +170,7 @@ sealed partial class DocumentParser
     (IReadOnlyList<Footnote> Notes, ParagraphElement? Separator, ParagraphElement? Continuation) ExtractFootnotes(MainDocumentPart mainPart) =>
         ExtractNotes(
             mainPart,
-            mainPart.FootnotesPart?.Footnotes?.Elements<DocumentFormat.OpenXml.Wordprocessing.Footnote>(),
+            mainPart.FootnotesPart?.Footnotes,
             footnoteCitationNumbers,
             footnoteNumberFormat,
             (id, text, elements) => new Footnote
@@ -184,7 +184,7 @@ sealed partial class DocumentParser
     (IReadOnlyList<Endnote> Notes, ParagraphElement? Separator, ParagraphElement? Continuation) ExtractEndnotes(MainDocumentPart mainPart) =>
         ExtractNotes(
             mainPart,
-            mainPart.EndnotesPart?.Endnotes?.Elements<DocumentFormat.OpenXml.Wordprocessing.Endnote>(),
+            mainPart.EndnotesPart?.Endnotes,
             endnoteCitationNumbers,
             endnoteNumberFormat,
             (id, text, elements) => new Endnote
@@ -199,7 +199,7 @@ sealed partial class DocumentParser
     // part's entries is one.
     (IReadOnlyList<TNote> Notes, ParagraphElement? Separator, ParagraphElement? Continuation) ExtractNotes<TNote>(
         MainDocumentPart mainPart,
-        IEnumerable<FootnoteEndnoteType>? notes,
+        OpenXmlPartRootElement? notes,
         Dictionary<string, int> citations,
         NumberFormatValues format,
         Func<string, string, List<DocumentElement>, TNote> make)
@@ -209,10 +209,11 @@ sealed partial class DocumentParser
             return ([], null, null);
         }
 
+        SmartTags.Unwrap(notes, restore);
         var result = new List<TNote>();
         ParagraphElement? separator = null;
         ParagraphElement? continuation = null;
-        foreach (var note in notes)
+        foreach (var note in notes.Elements<FootnoteEndnoteType>())
         {
             if (note.Type?.HasValue == true &&
                 note.Type.Value != FootnoteEndnoteValues.Normal)
@@ -306,6 +307,8 @@ sealed partial class DocumentParser
             return [];
         }
 
+        SmartTags.Unwrap(commentsPart.Comments, restore);
+
         // Map each w:commentRangeStart's id → the ordinal of the paragraph it stands in, which the
         // scan numbered as it met it.
         var anchorByCommentId = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -353,7 +356,8 @@ sealed partial class DocumentParser
                     Text = text,
                     Paragraphs =
                     [
-                        .. ooxmlComment.Elements<Paragraph>()
+                        .. ooxmlComment.UnwrappedChildren()
+                            .OfType<Paragraph>()
                             .Select(_ => string.Concat(
                                 _.Descendants<Text>()
                                     .Select(text => text.Text)))
@@ -988,6 +992,8 @@ sealed partial class DocumentParser
             return null;
         }
 
+        SmartTags.Unwrap(rootElement, restore);
+
         // A band's part is shared by the sections that show it; its percentage-sized art takes the
         // first section's page, as its aligned art does.
         if (anchorAlignmentPage != null)
@@ -1016,7 +1022,9 @@ sealed partial class DocumentParser
 
     void AppendHeaderFooterElements(OpenXmlElement container, MainDocumentPart mainPart, List<DocumentElement> elements)
     {
-        foreach (var element in container.ChildElements)
+        // Word's built-in galleries (e.g. "Page Numbers (Bottom of Page)") wrap the whole footer in a
+        // content control, without which it would parse empty.
+        foreach (var element in container.UnwrappedChildren())
         {
             switch (element)
             {
@@ -1028,16 +1036,6 @@ sealed partial class DocumentParser
                     if (parsedTable != null)
                     {
                         elements.Add(parsedTable);
-                    }
-
-                    break;
-                case SdtBlock sdt:
-                    // Word's built-in galleries (e.g. "Page Numbers (Bottom of Page)") wrap the
-                    // whole footer in a content control — unwrap it, or the footer parses empty.
-                    var content = sdt.SdtContentBlock;
-                    if (content != null)
-                    {
-                        AppendHeaderFooterElements(content, mainPart, elements);
                     }
 
                     break;

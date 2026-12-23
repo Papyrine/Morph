@@ -272,7 +272,7 @@ sealed partial class DocumentParser
             Scan(element);
             ParseElement(element);
             if (reader != null &&
-                element is Paragraph or Table or SdtBlock)
+                element.IsBlock())
             {
                 while (body.FirstChild is { } first &&
                        !ReferenceEquals(first, element))
@@ -292,7 +292,7 @@ sealed partial class DocumentParser
         {
             for (var sibling = element.NextSibling(); sibling != null; sibling = sibling.NextSibling())
             {
-                if (sibling is Paragraph or Table or SdtBlock)
+                if (sibling.IsBlock())
                 {
                     return true;
                 }
@@ -371,47 +371,29 @@ sealed partial class DocumentParser
 
         void ParseElement(OpenXmlElement element)
         {
-            switch (element)
+            foreach (var block in element.Unwrapped())
             {
-                case Paragraph para:
-                    var parsedElements = ParseParagraph(para, mainPart);
-                    elements.AddRange(parsedElements);
-                    break;
+                switch (block)
+                {
+                    case Paragraph para:
+                        var parsedElements = ParseParagraph(para, mainPart);
+                        elements.AddRange(parsedElements);
+                        break;
 
-                case Table table:
-                    var parsedTable = ParseTable(table, mainPart);
-                    if (parsedTable != null)
-                    {
-                        elements.Add(parsedTable);
-                    }
-
-                    break;
-
-                case AltChunk altChunk:
-                    var altChunkElements = ParseAltChunk(altChunk, mainPart);
-                    elements.AddRange(altChunkElements);
-                    break;
-
-                case SdtBlock sdtBlock:
-                    // Block-level content control at document body level - extract and parse its content,
-                    // that of any control nested in it included
-                    foreach (var sdtChild in sdtBlock.ContentBlocks())
-                    {
-                        if (sdtChild is Paragraph sdtPara)
+                    case Table table:
+                        var parsedTable = ParseTable(table, mainPart);
+                        if (parsedTable != null)
                         {
-                            elements.AddRange(ParseParagraph(sdtPara, mainPart));
+                            elements.Add(parsedTable);
                         }
-                        else if (sdtChild is Table sdtTable)
-                        {
-                            var parsedSdtTable = ParseTable(sdtTable, mainPart);
-                            if (parsedSdtTable != null)
-                            {
-                                elements.Add(parsedSdtTable);
-                            }
-                        }
-                    }
 
-                    break;
+                        break;
+
+                    case AltChunk altChunk:
+                        var altChunkElements = ParseAltChunk(altChunk, mainPart);
+                        elements.AddRange(altChunkElements);
+                        break;
+                }
             }
         }
     }
@@ -892,61 +874,326 @@ sealed partial class DocumentParser
 
         props = shared.Share(props);
 
-        // Whether a run holds a page break, or a column break that is not ignored in a table.
-        bool BreaksTheFlow(OoxmlRun breaking) =>
-            breaking.ChildElements
-                .OfType<Break>()
-                .Any(_ => _.Type?.Value == BreakValues.Page ||
-                          (_.Type?.Value == BreakValues.Column && !IgnoresBreak(_)));
-
-        // A run of a content control read as the plain run path below reads one: its text, with its line
-        // breaks in place, and each page or column break in it closing the paragraph on the text ahead of
-        // it, the text after it opening the next.
-        void AddBrokenRun(OoxmlRun brokenRun)
+        // The text gathered so far, closed off as a paragraph ahead of what ends it.
+        void EndParagraph()
         {
-            var breaksAt = new Dictionary<Break, int>(ReferenceEqualityComparer.Instance);
-            var parsed = ParseRun(brokenRun, mainPart, paragraphStyleId, emitLineBreaks: true, breaksAt: breaksAt);
-            var taken = 0;
-            foreach (var breakElement in brokenRun.ChildElements.OfType<Break>())
+            if (runs.Count == 0)
             {
-                if (breaksAt.TryGetValue(breakElement, out var before))
+                return;
+            }
+
+            result.Add(
+                new ParagraphElement
                 {
-                    runs.AddRange(parsed.Skip(taken).Take(before - taken));
-                    taken = before;
+                    Runs = new List<Run>(runs),
+                    Properties = props
+                });
+            runs.Clear();
+        }
+
+        // The text gathered ahead of a drawing is closed off as a paragraph of its own only
+        // when the drawing takes a place in the flow (an inline WordArt box, ink). Floating
+        // art is lifted out of the line: the text either side of its anchor is still ONE
+        // paragraph on one line (brochures/06's second page opens on a 4pt paragraph
+        // holding a space, an anchored group and another space).
+        void EndParagraphAhead(IReadOnlyList<DocumentElement> drawn)
+        {
+            if (drawn.All(_ => _ is FloatingShapeElement or FloatingImageElement or FloatingTextBoxElement or FloatingWordArtElement))
+            {
+                return;
+            }
+
+            EndParagraph();
+        }
+
+        // A drawing (an image, an icon, WordArt, ink or shapes) of a run, linked to url when the run is in
+        // a hyperlink: an inline picture stands among the runs, carrying the link as text does.
+        void AddDrawing(Drawing drawing, OoxmlRun run, string? url = null)
+        {
+            // Try background shapes first (solid fill behind text)
+            // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
+            var drawingChildSources = new Dictionary<DocumentElement, OpenXmlElement>();
+            var shapeElements = ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, mainPart, GetPartBytes, drawingChildSources, anchorAlignmentPage);
+
+            // Check if there's a group - groups may contain text boxes and images even without shapes
+            var hasGroup = drawing.Descendants<WPG.WordprocessingGroup>().Any();
+
+            // Inline shape groups (no behindDoc anchor, just <wp:inline> with a wpg:wgp inside)
+            // need to flow with the surrounding text rather than render as floating block content.
+            // Skip the group-as-block branch for inline drawings so the inline-image path catches them.
+            var isInlineGroup = hasGroup &&
+                                drawing.Descendants().Any(_ => _.LocalName == "inline");
+
+            // A FRONT-of-text anchored drawing whose art is a blip-filled, solid or line
+            // text-free wsp reaches neither ShapeParser (behindDoc-only) nor the
+            // pic-based image path, so it goes through the walk (newsletters/08's cover
+            // photo, resumes/10's accent circle, cards/01's dashed fold guides). For
+            // behindDoc standalones ShapeParser already emitted a copy and the
+            // position/size dedup below eats the walk's twin. Text-CARRYING solid shapes
+            // stay on the ParseTextBox path further down.
+            var hasAnchoredFillShape =
+                drawing.GetFirstChild<DW.Anchor>() != null &&
+                drawing.Descendants<WPS.WordprocessingShape>().Any(shape =>
+                    shape.GetFirstChild<WPS.ShapeProperties>() is { } shapeProperties &&
+                    (shapeProperties.GetFirstChild<A.BlipFill>() != null ||
+                     ((shapeProperties.GetFirstChild<A.SolidFill>() != null ||
+                       ShapeParser.IsLineShape(shapeProperties)) &&
+                      TextBoxHasNoText(shape))));
+
+            if ((shapeElements.Count > 0 || hasGroup || hasAnchoredFillShape) &&
+                !isInlineGroup)
+            {
+                // For grouped drawings anchored inside table cells the walk below owns the
+                // children: its nested-group transform math is right, while ShapeParser's
+                // flat anchor-extent scaling emits them oversized at group-local positions
+                // (business/05's corner tiles, 2.4x) that the size-sensitive dedup cannot
+                // pair. Body-level groups keep the dual-parser + dedup: there ShapeParser's
+                // flat scaling is right (agendas-minutes/02, newsletters/01/12, wedding/11).
+                var cellGroup = hasGroup &&
+                                para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any();
+
+                // ShapeParser's flat anchor-extent scaling is only meaningful when the
+                // group's nesting is identity (chOff==off, chExt==ext, no rotation) —
+                // Word's usual pattern, where a child's raw EMU coordinates already
+                // live in the root space. A NON-identity nested grpSp rescales or
+                // rotates its children (labels/16's bear sub-groups scale 1.55×), and
+                // SP's per-child flat math puts them at garbage positions that the
+                // size-sensitive dedup can't match — the walk's composed nested
+                // transform is the only correct owner there, exactly as for cell
+                // groups.
+                var nonIdentityNesting = hasGroup &&
+                                         HasNonIdentityNestedGroup(drawing);
+                var walkOwnsChildren = cellGroup || nonIdentityNesting;
+
+                // Also check for images in the same drawing/group (e.g., decorative overlays, SVG backgrounds)
+                var childSources = drawingChildSources;
+                var overlayImages = ParseDrawingElements(drawing, mainPart, childSources);
+
+                // Parse text boxes and solid fill shapes inside the shapes/group (they contain the actual content).
+                // Skip any solid-fill FloatingShapeElement whose position/size matches one
+                // already emitted by ShapeParser above — both parsers traverse the same wgp
+                // group and would otherwise produce duplicates.
+                var shapesFromDrawing = ParseAllShapesFromDrawing(drawing, mainPart, childSources);
+                var walkSurvivors = new List<DocumentElement>();
+                foreach (var shape in shapesFromDrawing)
+                {
+                    // The position/size dedup only applies when ShapeParser's output was
+                    // actually emitted — for cell-anchored groups it is skipped above,
+                    // and deduping against it here would silently eat the only copy
+                    // (labels/14's navy card bodies matched ShapeParser's twins).
+                    if (!walkOwnsChildren &&
+                        shape is FloatingShapeElement fse &&
+                        shapeElements.Any(existing =>
+                            Math.Abs(existing.HorizontalPositionPoints - fse.HorizontalPositionPoints) < 0.5 &&
+                            Math.Abs(existing.VerticalPositionPoints - fse.VerticalPositionPoints) < 0.5 &&
+                            Math.Abs(existing.WidthPoints - fse.WidthPoints) < 0.5 &&
+                            Math.Abs(existing.HeightPoints - fse.HeightPoints) < 0.5))
+                    {
+                        continue;
+                    }
+
+                    walkSurvivors.Add(shape);
                 }
 
-                var breakType = breakElement.Type?.Value;
-                if (breakType != BreakValues.Page &&
-                    (breakType != BreakValues.Column || IgnoresBreak(breakElement)))
+                // Word paints a group's children back-to-front in DOCUMENT order, but the
+                // two sweeps above emit all pictures then all shapes/text boxes — labels/06's
+                // "ADMIT ONE" captions sank under their ticket-body pictures while
+                // labels/11's white base boxes floated over its purple brush art (each
+                // needs the opposite phase order, so no concatenation is ever right).
+                // Re-interleave by each element's source child position within the wgp.
+                // OrderBy is stable, and elements without a mapped source (txbx-nested
+                // pictures) keep their relative order at the end.
+                var groupForOrder = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
+                // The walk parses blip-filled (image-textured) shapes with the same
+                // composed transforms as everything else, so walk-owned groups
+                // suppress ShapeParser's output entirely — keeping its image shapes
+                // alongside the walk's would double-draw them, because the
+                // position/size dedup above is skipped for walk-owned groups.
+                var groupChildren = (walkOwnsChildren
+                        ? []
+                        : shapeElements.Cast<DocumentElement>())
+                    .Concat(overlayImages)
+                    .Concat(walkSurvivors);
+                if (groupForOrder != null)
                 {
-                    continue;
-                }
-
-                if (runs.Count > 0)
-                {
-                    result.Add(
-                        new ParagraphElement
+                    var documentOrder = GroupDrawables(groupForOrder)
+                        .Select((node, index) => (Node: node, Index: index))
+                        .ToDictionary(_ => _.Node, _ => _.Index);
+                    groupChildren = groupChildren.OrderBy(_ =>
+                    {
+                        if (childSources.TryGetValue(_, out var source) &&
+                            documentOrder.TryGetValue(source, out var ordinal))
                         {
-                            Runs = new List<Run>(runs),
-                            Properties = props
-                        });
-                    runs.Clear();
+                            return ordinal;
+                        }
+
+                        return int.MaxValue;
+                    });
                 }
 
-                if (breakType == BreakValues.Page)
+                var drawn = groupChildren.ToList();
+                if (!IsTabOnly(runs))
                 {
-                    result.Add(new PageBreakElement());
+                    EndParagraphAhead(drawn);
+                }
+
+                result.AddRange(drawn);
+
+                return;
+            }
+
+            // Try ink first, then WordArt, then fall back to image
+            var inkElement = InkParser.ParseInk(drawing, mainPart);
+            if (inkElement != null)
+            {
+                // Emit current paragraph content before the ink
+                EndParagraph();
+
+                result.Add(inkElement);
+            }
+            else
+            {
+                var wordArtElement = ParseWordArt(
+                    drawing,
+                    mainPart,
+                    props.Alignment,
+                    spacingBefore: runs.Count > 0 ? 0 : props.SpacingBeforePoints,
+                    spacingAfter: props.SpacingAfterPoints,
+                    hostParagraph: runs.Count > 0 ? null : props);
+                if (wordArtElement != null)
+                {
+                    EndParagraphAhead([wordArtElement]);
+                    result.Add(wordArtElement);
                 }
                 else
                 {
-                    result.Add(new ColumnBreakElement());
+                    // Try text box (positioned text without WordArt transform)
+                    var textBoxElement = ParseTextBox(drawing, mainPart);
+                    if (textBoxElement != null)
+                    {
+                        EndParagraphAhead([textBoxElement]);
+                        result.Add(textBoxElement);
+                    }
+                    else
+                    {
+                        // Check if this is an inline image (wp:inline) - should flow with text
+                        var isInline = drawing.Descendants().Any(_ => _.LocalName == "inline");
+
+                        if (isInline)
+                        {
+                            // The picture's run is set in the run's own font like any other:
+                            // what a line keeps under a picture, and the pitch of a line a
+                            // thin rule stands alone on, are that font's (resumes/09's sidebar
+                            // rules: a 0.7pt rectangle in a 9.5pt heading style). A picture a tracked
+                            // change inserted or deleted carries its mark, which the layout draws.
+                            var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
+                            if (inlineRun != null)
+                            {
+                                runs.Add(url == null ? inlineRun : inlineRun.WithHyperlink(url));
+                            }
+                        }
+                        else
+                        {
+                            // Anchored/floating images are block elements
+                            var imageElements = ParseDrawingElements(drawing, mainPart);
+                            if (imageElements.Count > 0)
+                            {
+                                EndParagraphAhead(imageElements);
+                                result.AddRange(imageElements);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // What a run holds, in order: its text, with its line breaks in place, each drawing where it stands
+        // in the text (python-docx puts a picture and its caption in one run), and each page or column break
+        // closing the paragraph on the text ahead of it, the text after it opening the next (python-docx
+        // writes <w:t>End.</w:t><w:br w:type="page"/> as one run too).
+        // url: the link the run stands in. paginationHints: whether the page breaks Word last rendered
+        // count, where the document keeps them.
+        void AddRun(OoxmlRun run, string? url = null, bool paginationHints = false)
+        {
+            Dictionary<OpenXmlElement, int>? placesAt = null;
+            foreach (var descendant in run.Descendants())
+            {
+                if (descendant is Drawing ||
+                    (descendant is Break {Type: { } type} &&
+                     (type.Value == BreakValues.Page || type.Value == BreakValues.Column)))
+                {
+                    placesAt = new(ReferenceEqualityComparer.Instance);
+                    break;
                 }
             }
 
+            var parsed = ParseRun(run, mainPart, paragraphStyleId, url, emitLineBreaks: true, placesAt: placesAt);
+            var taken = 0;
+            foreach (var runChild in run.ChildElements)
+            {
+                if (placesAt != null)
+                {
+                    if (placesAt.TryGetValue(runChild, out var before))
+                    {
+                        runs.AddRange(parsed.Skip(taken).Take(before - taken));
+                        taken = before;
+                    }
+
+                    if (runChild is Drawing drawing)
+                    {
+                        AddDrawing(drawing, run, url);
+                    }
+
+                    foreach (var nested in runChild.Descendants<Drawing>())
+                    {
+                        AddDrawing(nested, run, url);
+                    }
+                }
+
+                if (runChild is Break breakElement)
+                {
+                    // Line breaks (no type or TextWrapping) are among the runs ParseRun read.
+                    var breakType = breakElement.Type?.Value;
+                    if (breakType == BreakValues.Page)
+                    {
+                        EndParagraph();
+                        result.Add(new PageBreakElement());
+                    }
+                    else if (breakType == BreakValues.Column &&
+                             !IgnoresBreak(breakElement))
+                    {
+                        EndParagraph();
+                        result.Add(new ColumnBreakElement());
+                    }
+                }
+                else if (paginationHints &&
+                         lastRenderedPageBreakCount >= 20 &&
+                         runChild is LastRenderedPageBreak &&
+                         !run.Descendants<Text>().Any() &&
+                         !run.Descendants<DeletedText>().Any() &&
+                         !run.Descendants<Break>().Any())
+                {
+                    // Word caches pagination using lastRenderedPageBreak. Only treat it as a page boundary hint
+                    // when the document has lots of these markers (i.e., likely reflects full-document pagination).
+                    if (result.LastOrDefault() is not PageBreakElement)
+                    {
+                        EndParagraph();
+                        result.Add(
+                            new PageBreakElement
+                            {
+                                FromPaginationHint = true
+                            });
+                    }
+                }
+            }
+
+            // What follows the last of them, or the whole run where it has none.
             runs.AddRange(parsed.Skip(taken));
         }
 
-        foreach (var child in ParagraphChildren(para))
+        // A child of the paragraph, or of an inline content control or a simple field in it: Word lays out
+        // what those hold as it does the paragraph's own runs, so it is read the same way.
+        void AddChild(OpenXmlElement child)
         {
             switch (child)
             {
@@ -954,16 +1201,7 @@ sealed partial class DocumentParser
                     if (IsContentControlType(sdtRun))
                     {
                         // Emit current paragraph content before the content control
-                        if (runs.Count > 0)
-                        {
-                            result.Add(
-                                new ParagraphElement
-                                {
-                                    Runs = new List<Run>(runs),
-                                    Properties = props
-                                });
-                            runs.Clear();
-                        }
+                        EndParagraph();
 
                         var contentControl = ParseSdtRun(sdtRun, mainPart, paragraphStyleId);
                         if (contentControl != null)
@@ -974,85 +1212,21 @@ sealed partial class DocumentParser
                         break;
                     }
 
-                    // SdtRun is an inline (run-level) content control - extract its runs inline
-                    var sdtRunContent = sdtRun.SdtContentRun;
-                    if (sdtRunContent != null)
+                    // An inline (run-level) content control: its content stands in the line.
+                    if (sdtRun.SdtContentRun is { } sdtRunContent)
                     {
                         // A checkbox, drop-down, combo box or date: the runs added from here on show
                         // its value, and each is told so below.
                         var controlFrom = runs.Count;
-                        var controlSplit = false;
-                        foreach (var sdtChildRun in sdtRunContent.Descendants<OoxmlRun>())
+                        var elementsBefore = result.Count;
+                        foreach (var content in ParagraphChildren(sdtRunContent))
                         {
-                            // Page-number fields (Word wraps them in a "Page Numbers" content
-                            // control) resolve the same way as in the plain run loop.
-                            if (HandleFieldControlRun(sdtChildRun) || CaptureSuppressedFieldResult(sdtChildRun))
-                            {
-                                continue;
-                            }
-
-                            // A page or column break keeps the text either side of it in the run.
-                            if (BreaksTheFlow(sdtChildRun))
-                            {
-                                AddBrokenRun(sdtChildRun);
-                                continue;
-                            }
-
-                            // Drawings (images/icons) within the SdtRun child, collected once for
-                            // the drawing loop and the text-content guard.
-                            List<Drawing>? sdtRunDrawings = null;
-                            foreach (var drawing in sdtChildRun.Descendants<Drawing>())
-                            {
-                                (sdtRunDrawings ??= []).Add(drawing);
-                            }
-
-                            // The text of a run without drawings, its line breaks each where it falls:
-                            // <w:t>A</w:t><w:br/><w:t>B</w:t> is A, a break, B, as the plain run path
-                            // reads it.
-                            if (sdtRunDrawings == null)
-                            {
-                                runs.AddRange(ParseRun(sdtChildRun, mainPart, paragraphStyleId, emitLineBreaks: true));
-                                continue;
-                            }
-
-                            // A run with a drawing keeps its line break ahead of the drawing.
-                            if (sdtChildRun.GetFirstChild<Break>() is { } breakElement &&
-                                !IgnoresBreak(breakElement))
-                            {
-                                runs.Add(
-                                    new()
-                                    {
-                                        Text = "\n",
-                                        Properties = ParseRunProperties(sdtChildRun.RunProperties, mainPart)
-                                    });
-                            }
-
-                            foreach (var drawing in sdtRunDrawings)
-                            {
-                                var imageElements = ParseDrawingElements(drawing, mainPart);
-                                if (imageElements.Count > 0)
-                                {
-                                    // Emit current paragraph content before the images
-                                    if (runs.Count > 0)
-                                    {
-                                        result.Add(
-                                            new ParagraphElement
-                                            {
-                                                Runs = new List<Run>(runs),
-                                                Properties = props
-                                            });
-                                        runs.Clear();
-                                    }
-
-                                    result.AddRange(imageElements);
-                                    controlSplit = true;
-                                }
-                            }
+                            AddChild(content);
                         }
 
-                        // A drawing that split the paragraph split the control with it, which is left
-                        // as its text.
-                        if (!controlSplit &&
+                        // A break or a drawing that split the paragraph split the control with it, which
+                        // is left as its text.
+                        if (!result.Skip(elementsBefore).OfType<ParagraphElement>().Any() &&
                             FormControlOf(sdtRun.SdtProperties, string.Concat(runs.Skip(controlFrom).Select(_ => _.Text))) is { } formControl)
                         {
                             for (var index = controlFrom; index < runs.Count; index++)
@@ -1069,7 +1243,7 @@ sealed partial class DocumentParser
                 case SdtCell sdtCell:
                     foreach (var sdtCellRun in sdtCell.Descendants<OoxmlRun>())
                     {
-                        AddBrokenRun(sdtCellRun);
+                        AddRun(sdtCellRun);
                     }
 
                     break;
@@ -1077,7 +1251,7 @@ sealed partial class DocumentParser
                 case SdtBlock sdtBlock:
                     foreach (var sdtBlockRun in sdtBlock.Descendants<OoxmlRun>())
                     {
-                        AddBrokenRun(sdtBlockRun);
+                        AddRun(sdtBlockRun);
                     }
 
                     break;
@@ -1111,9 +1285,9 @@ sealed partial class DocumentParser
                     }
                     else
                     {
-                        foreach (var fieldRun in simpleField.Descendants<OoxmlRun>())
+                        foreach (var content in ParagraphChildren(simpleField))
                         {
-                            runs.AddRange(ParseRun(fieldRun, mainPart, paragraphStyleId));
+                            AddChild(content);
                         }
                     }
 
@@ -1124,38 +1298,25 @@ sealed partial class DocumentParser
                     // visible content is the inner runs; the link target is captured on each run so
                     // the HTML/Markdown exporters can emit links (raster rendering ignores it).
                     //
-                    // A picture in a link (a logo, a social icon) is drawn as it is anywhere else: an
-                    // inline one carries the link as text does, and a floating one is lifted out of the
-                    // line. The link's runs stay out of the plain run path below, whose field handling
-                    // would turn a table of contents' PAGEREF results into live page numbers.
+                    // A picture in a link (a logo, a social icon) is drawn as it is anywhere else. The
+                    // link's runs stay out of the plain run path below, whose field handling would turn a
+                    // table of contents' PAGEREF results into live page numbers.
                     var hyperlinkUrl = ResolveHyperlinkUrl(hyperlink, mainPart);
-                    foreach (var hlRun in RunsWithin(hyperlink))
+                    foreach (var content in RunsWithin(hyperlink))
                     {
-                        foreach (var linkedDrawing in hlRun.Descendants<Drawing>())
+                        if (content is not OoxmlRun linkedRun)
                         {
-                            if (TryParseInlineImageRun(linkedDrawing, mainPart, ApplyRevisionMark(ParseRunProperties(hlRun.RunProperties, mainPart, paragraphStyleId), RevisionOf(hlRun))) is { } linkedPicture)
+                            var equationFrom = runs.Count;
+                            MathParser.AppendMathText(runs, content);
+                            for (var index = equationFrom; index < runs.Count; index++)
                             {
-                                runs.Add(linkedPicture.WithHyperlink(hyperlinkUrl));
-                                continue;
+                                runs[index] = runs[index].WithHyperlink(hyperlinkUrl);
                             }
 
-                            var linkedElements = ParseDrawingElements(linkedDrawing, mainPart);
-                            if (runs.Count > 0 &&
-                                linkedElements.Any(_ => _ is not FloatingImageElement))
-                            {
-                                result.Add(
-                                    new ParagraphElement
-                                    {
-                                        Runs = new List<Run>(runs),
-                                        Properties = props
-                                    });
-                                runs.Clear();
-                            }
-
-                            result.AddRange(linkedElements);
+                            continue;
                         }
 
-                        runs.AddRange(ParseRun(hlRun, mainPart, paragraphStyleId, hyperlinkUrl));
+                        AddRun(linkedRun, hyperlinkUrl);
                     }
 
                     break;
@@ -1252,253 +1413,6 @@ sealed partial class DocumentParser
                         break;
                     }
 
-                    // One walk over the run's subtree collects everything the branches below need.
-                    List<Drawing>? runDrawings = null;
-                    var hasPageOrColumnBreak = false;
-                    foreach (var descendant in run.Descendants())
-                    {
-                        if (descendant is Drawing descendantDrawing)
-                        {
-                            (runDrawings ??= []).Add(descendantDrawing);
-                        }
-                        else if (descendant is Break descendantBreak &&
-                                 (descendantBreak.Type?.Value == BreakValues.Page || descendantBreak.Type?.Value == BreakValues.Column))
-                        {
-                            hasPageOrColumnBreak = true;
-                        }
-                    }
-
-                    // The text gathered ahead of a drawing is closed off as a paragraph of its own only
-                    // when the drawing takes a place in the flow (an inline WordArt box, ink). Floating
-                    // art is lifted out of the line: the text either side of its anchor is still ONE
-                    // paragraph on one line (brochures/06's second page opens on a 4pt paragraph
-                    // holding a space, an anchored group and another space).
-                    void EndParagraphAhead(IReadOnlyList<DocumentElement> drawn)
-                    {
-                        if (runs.Count == 0 ||
-                            drawn.All(_ => _ is FloatingShapeElement or FloatingImageElement or FloatingTextBoxElement or FloatingWordArtElement))
-                        {
-                            return;
-                        }
-
-                        result.Add(
-                            new ParagraphElement
-                            {
-                                Runs = new List<Run>(runs),
-                                Properties = props
-                            });
-                        runs.Clear();
-                    }
-
-                    // Check for drawings (images/icons/WordArt/ink/shapes) within run
-                    foreach (var drawing in runDrawings ?? (IReadOnlyList<Drawing>) [])
-                    {
-                        // Try background shapes first (solid fill behind text)
-                        // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
-                        var drawingChildSources = new Dictionary<DocumentElement, OpenXmlElement>();
-                        var shapeElements = ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, mainPart, GetPartBytes, drawingChildSources, anchorAlignmentPage);
-
-                        // Check if there's a group - groups may contain text boxes and images even without shapes
-                        var hasGroup = drawing.Descendants<WPG.WordprocessingGroup>().Any();
-
-                        // Inline shape groups (no behindDoc anchor, just <wp:inline> with a wpg:wgp inside)
-                        // need to flow with the surrounding text rather than render as floating block content.
-                        // Skip the group-as-block branch for inline drawings so the inline-image path catches them.
-                        var isInlineGroup = hasGroup &&
-                                            drawing.Descendants().Any(_ => _.LocalName == "inline");
-
-                        // A FRONT-of-text anchored drawing whose art is a blip-filled, solid or line
-                        // text-free wsp reaches neither ShapeParser (behindDoc-only) nor the
-                        // pic-based image path, so it goes through the walk (newsletters/08's cover
-                        // photo, resumes/10's accent circle, cards/01's dashed fold guides). For
-                        // behindDoc standalones ShapeParser already emitted a copy and the
-                        // position/size dedup below eats the walk's twin. Text-CARRYING solid shapes
-                        // stay on the ParseTextBox path further down.
-                        var hasAnchoredFillShape =
-                            drawing.GetFirstChild<DW.Anchor>() != null &&
-                            drawing.Descendants<WPS.WordprocessingShape>().Any(shape =>
-                                shape.GetFirstChild<WPS.ShapeProperties>() is { } shapeProperties &&
-                                (shapeProperties.GetFirstChild<A.BlipFill>() != null ||
-                                 ((shapeProperties.GetFirstChild<A.SolidFill>() != null ||
-                                   ShapeParser.IsLineShape(shapeProperties)) &&
-                                  TextBoxHasNoText(shape))));
-
-                        if ((shapeElements.Count > 0 || hasGroup || hasAnchoredFillShape) &&
-                            !isInlineGroup)
-                        {
-                            // For grouped drawings anchored inside table cells the walk below owns the
-                            // children: its nested-group transform math is right, while ShapeParser's
-                            // flat anchor-extent scaling emits them oversized at group-local positions
-                            // (business/05's corner tiles, 2.4x) that the size-sensitive dedup cannot
-                            // pair. Body-level groups keep the dual-parser + dedup: there ShapeParser's
-                            // flat scaling is right (agendas-minutes/02, newsletters/01/12, wedding/11).
-                            var cellGroup = hasGroup &&
-                                            para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any();
-
-                            // ShapeParser's flat anchor-extent scaling is only meaningful when the
-                            // group's nesting is identity (chOff==off, chExt==ext, no rotation) —
-                            // Word's usual pattern, where a child's raw EMU coordinates already
-                            // live in the root space. A NON-identity nested grpSp rescales or
-                            // rotates its children (labels/16's bear sub-groups scale 1.55×), and
-                            // SP's per-child flat math puts them at garbage positions that the
-                            // size-sensitive dedup can't match — the walk's composed nested
-                            // transform is the only correct owner there, exactly as for cell
-                            // groups.
-                            var nonIdentityNesting = hasGroup &&
-                                                     HasNonIdentityNestedGroup(drawing);
-                            var walkOwnsChildren = cellGroup || nonIdentityNesting;
-
-                            // Also check for images in the same drawing/group (e.g., decorative overlays, SVG backgrounds)
-                            var childSources = drawingChildSources;
-                            var overlayImages = ParseDrawingElements(drawing, mainPart, childSources);
-
-                            // Parse text boxes and solid fill shapes inside the shapes/group (they contain the actual content).
-                            // Skip any solid-fill FloatingShapeElement whose position/size matches one
-                            // already emitted by ShapeParser above — both parsers traverse the same wgp
-                            // group and would otherwise produce duplicates.
-                            var shapesFromDrawing = ParseAllShapesFromDrawing(drawing, mainPart, childSources);
-                            var walkSurvivors = new List<DocumentElement>();
-                            foreach (var shape in shapesFromDrawing)
-                            {
-                                // The position/size dedup only applies when ShapeParser's output was
-                                // actually emitted — for cell-anchored groups it is skipped above,
-                                // and deduping against it here would silently eat the only copy
-                                // (labels/14's navy card bodies matched ShapeParser's twins).
-                                if (!walkOwnsChildren &&
-                                    shape is FloatingShapeElement fse &&
-                                    shapeElements.Any(existing =>
-                                        Math.Abs(existing.HorizontalPositionPoints - fse.HorizontalPositionPoints) < 0.5 &&
-                                        Math.Abs(existing.VerticalPositionPoints - fse.VerticalPositionPoints) < 0.5 &&
-                                        Math.Abs(existing.WidthPoints - fse.WidthPoints) < 0.5 &&
-                                        Math.Abs(existing.HeightPoints - fse.HeightPoints) < 0.5))
-                                {
-                                    continue;
-                                }
-
-                                walkSurvivors.Add(shape);
-                            }
-
-                            // Word paints a group's children back-to-front in DOCUMENT order, but the
-                            // two sweeps above emit all pictures then all shapes/text boxes — labels/06's
-                            // "ADMIT ONE" captions sank under their ticket-body pictures while
-                            // labels/11's white base boxes floated over its purple brush art (each
-                            // needs the opposite phase order, so no concatenation is ever right).
-                            // Re-interleave by each element's source child position within the wgp.
-                            // OrderBy is stable, and elements without a mapped source (txbx-nested
-                            // pictures) keep their relative order at the end.
-                            var groupForOrder = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
-                            // The walk parses blip-filled (image-textured) shapes with the same
-                            // composed transforms as everything else, so walk-owned groups
-                            // suppress ShapeParser's output entirely — keeping its image shapes
-                            // alongside the walk's would double-draw them, because the
-                            // position/size dedup above is skipped for walk-owned groups.
-                            var groupChildren = (walkOwnsChildren
-                                    ? []
-                                    : shapeElements.Cast<DocumentElement>())
-                                .Concat(overlayImages)
-                                .Concat(walkSurvivors);
-                            if (groupForOrder != null)
-                            {
-                                var documentOrder = GroupDrawables(groupForOrder)
-                                    .Select((node, index) => (Node: node, Index: index))
-                                    .ToDictionary(_ => _.Node, _ => _.Index);
-                                groupChildren = groupChildren.OrderBy(_ =>
-                                {
-                                    if (childSources.TryGetValue(_, out var source) &&
-                                        documentOrder.TryGetValue(source, out var ordinal))
-                                    {
-                                        return ordinal;
-                                    }
-
-                                    return int.MaxValue;
-                                });
-                            }
-
-                            var drawn = groupChildren.ToList();
-                            if (!IsTabOnly(runs))
-                            {
-                                EndParagraphAhead(drawn);
-                            }
-
-                            result.AddRange(drawn);
-
-                            continue;
-                        }
-
-                        // Try ink first, then WordArt, then fall back to image
-                        var inkElement = InkParser.ParseInk(drawing, mainPart);
-                        if (inkElement != null)
-                        {
-                            // Emit current paragraph content before the ink
-                            if (runs.Count > 0)
-                            {
-                                result.Add(
-                                    new ParagraphElement
-                                    {
-                                        Runs = new List<Run>(runs),
-                                        Properties = props
-                                    });
-                                runs.Clear();
-                            }
-
-                            result.Add(inkElement);
-                        }
-                        else
-                        {
-                            var wordArtElement = ParseWordArt(
-                                drawing,
-                                mainPart,
-                                props.Alignment,
-                                spacingBefore: runs.Count > 0 ? 0 : props.SpacingBeforePoints,
-                                spacingAfter: props.SpacingAfterPoints,
-                                hostParagraph: runs.Count > 0 ? null : props);
-                            if (wordArtElement != null)
-                            {
-                                EndParagraphAhead([wordArtElement]);
-                                result.Add(wordArtElement);
-                            }
-                            else
-                            {
-                                // Try text box (positioned text without WordArt transform)
-                                var textBoxElement = ParseTextBox(drawing, mainPart);
-                                if (textBoxElement != null)
-                                {
-                                    EndParagraphAhead([textBoxElement]);
-                                    result.Add(textBoxElement);
-                                }
-                                else
-                                {
-                                    // Check if this is an inline image (wp:inline) - should flow with text
-                                    var isInline = drawing.Descendants().Any(_ => _.LocalName == "inline");
-
-                                    if (isInline)
-                                    {
-                                        // The picture's run is set in the run's own font like any other:
-                                        // what a line keeps under a picture, and the pitch of a line a
-                                        // thin rule stands alone on, are that font's (resumes/09's sidebar
-                                        // rules: a 0.7pt rectangle in a 9.5pt heading style). A picture a tracked
-                                        // change inserted or deleted carries its mark, which the layout draws.
-                                        var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
-                                        if (inlineRun != null)
-                                        {
-                                            runs.Add(inlineRun);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        // Anchored/floating images are block elements
-                                        var imageElements = ParseDrawingElements(drawing, mainPart);
-                                        if (imageElements.Count > 0)
-                                        {
-                                            EndParagraphAhead(imageElements);
-                                            result.AddRange(imageElements);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // An embedded OLE object (w:object) is drawn from the preview picture it stores, in
                     // the line or floating as its VML shape says (OlePreviewParser).
                     foreach (var oleObject in OlePreviewParser.Objects(run))
@@ -1563,116 +1477,14 @@ sealed partial class DocumentParser
                         result.Add(vmlWordArt);
                     }
 
-                    // The run's own content (text, with line breaks emitted as "\n" runs in document
-                    // order), skipped where the run only holds a drawing. It is read before the breaks
-                    // in it are taken, so that each page or column break closes the paragraph on the
-                    // text ahead of it and the text after it opens the next: python-docx writes
-                    // <w:t>End.</w:t><w:br w:type="page"/> as one run.
-                    List<Run>? parsedRuns = null;
-                    Dictionary<Break, int>? breaksAt = null;
-                    var taken = 0;
-                    if (runDrawings == null)
-                    {
-                        if (hasPageOrColumnBreak)
-                        {
-                            breaksAt = new(ReferenceEqualityComparer.Instance);
-                        }
-
-                        parsedRuns = ParseRun(run, mainPart, paragraphStyleId, emitLineBreaks: true, breaksAt: breaksAt);
-                    }
-
-                    // Check for breaks within run
-                    foreach (var runChild in run.ChildElements)
-                    {
-                        if (runChild is Break breakElement)
-                        {
-                            if (breaksAt != null &&
-                                breaksAt.TryGetValue(breakElement, out var before))
-                            {
-                                runs.AddRange(parsedRuns!.Skip(taken).Take(before - taken));
-                                taken = before;
-                            }
-
-                            var breakType = breakElement.Type?.Value;
-
-                            if (breakType == BreakValues.Page)
-                            {
-                                // Emit current paragraph content before the break
-                                if (runs.Count > 0)
-                                {
-                                    result.Add(
-                                        new ParagraphElement
-                                        {
-                                            Runs = new List<Run>(runs),
-                                            Properties = props
-                                        });
-                                    runs.Clear();
-                                }
-
-                                result.Add(new PageBreakElement());
-                            }
-                            else if (breakType == BreakValues.Column &&
-                                     !IgnoresBreak(breakElement))
-                            {
-                                // Emit current paragraph content before the break
-                                if (runs.Count > 0)
-                                {
-                                    result.Add(
-                                        new ParagraphElement
-                                        {
-                                            Runs = new List<Run>(runs),
-                                            Properties = props
-                                        });
-                                    runs.Clear();
-                                }
-
-                                result.Add(new ColumnBreakElement());
-                            }
-                            // Line breaks (no type or TextWrapping) are emitted in document order
-                            // by ParseRun above (emitLineBreaks), so the text on both sides of the
-                            // break is preserved — nothing to do here.
-                        }
-                        else if (lastRenderedPageBreakCount >= 20 &&
-                                 runChild is LastRenderedPageBreak &&
-                                 !run.Descendants<Text>().Any() &&
-                                 !run.Descendants<DeletedText>().Any() &&
-                                 !run.Descendants<Break>().Any())
-                        {
-                            // Word caches pagination using lastRenderedPageBreak. Only treat it as a page boundary hint
-                            // when the document has lots of these markers (i.e., likely reflects full-document pagination).
-                            if (result.LastOrDefault() is not PageBreakElement)
-                            {
-                                if (runs.Count > 0)
-                                {
-                                    result.Add(
-                                        new ParagraphElement
-                                        {
-                                            Runs = new List<Run>(runs),
-                                            Properties = props
-                                        });
-                                    runs.Clear();
-                                }
-
-                                result.Add(new PageBreakElement
-                                {
-                                    FromPaginationHint = true
-                                });
-                            }
-                        }
-                        else if (runChild is Text)
-                        {
-                            // Regular text - will be handled by ParseRun
-                        }
-                    }
-
-                    // What follows the last break, or the whole run where it has none.
-                    if (parsedRuns != null)
-                    {
-                        runs.AddRange(parsedRuns.Skip(taken));
-                    }
-
+                    AddRun(run, paginationHints: true);
                     break;
             }
+        }
+
+        foreach (var child in ParagraphChildren(para))
+        {
+            AddChild(child);
         }
 
         // Floating art — behind-text or in-front; a shape, picture, text box or WordArt — is lifted
@@ -1993,7 +1805,7 @@ sealed partial class DocumentParser
         {
             for (var sibling = paragraph.PreviousSibling(); sibling != null; sibling = sibling.PreviousSibling())
             {
-                if (sibling is Paragraph or Table or SdtBlock)
+                if (sibling.IsBlock())
                 {
                     return sibling;
                 }
@@ -2006,7 +1818,7 @@ sealed partial class DocumentParser
         {
             for (var sibling = paragraph.NextSibling(); sibling != null; sibling = sibling.NextSibling())
             {
-                if (sibling is Paragraph or Table or SdtBlock)
+                if (sibling.IsBlock())
                 {
                     return sibling;
                 }
@@ -2015,7 +1827,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // The first (or last) block of a table cell, a content control around it looked through.
+        // The first (or last) block of a table cell, whatever wraps it looked through (Unwrapped).
         static bool IsCellEdge(Paragraph paragraph, bool first)
         {
             OpenXmlElement block = paragraph;
@@ -2023,7 +1835,7 @@ sealed partial class DocumentParser
             {
                 var neighbour = first ? block.PreviousSibling() : block.NextSibling();
                 while (neighbour != null &&
-                       neighbour is not (Paragraph or Table or SdtBlock))
+                       !neighbour.IsBlock())
                 {
                     neighbour = first ? neighbour.PreviousSibling() : neighbour.NextSibling();
                 }
@@ -2039,6 +1851,12 @@ sealed partial class DocumentParser
                         return true;
                     case SdtContentBlock {Parent: SdtBlock control}:
                         block = control;
+                        continue;
+                    case CustomXmlBlock markup:
+                        block = markup;
+                        continue;
+                    case AlternateContentChoice or AlternateContentFallback when block.Parent.Parent is AlternateContent alternate:
+                        block = alternate;
                         continue;
                     default:
                         return false;

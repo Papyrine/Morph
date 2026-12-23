@@ -56,6 +56,32 @@ public class RunSourceTests
         await Assert.That(Stamps(runs)).IsEqualTo("'ab'@0+0 '\n'@0+2 'cd'@0+3");
     }
 
+    // Text in an mc:AlternateContent is not one of the run's own positions: it is stamped with none, and
+    // takes none from the text after it. A drawing's place splits the text without taking one either.
+    [Test]
+    public async Task Capture_AlternateContentTakesNoPosition()
+    {
+        var docx = WrappedContent.Document(
+            WrappedContent.P($"<w:r><w:t>ab</w:t>{WrappedContent.Alternate("<w:t>cd</w:t>", "")}<w:t>ef</w:t>{WrappedContent.Picture}<w:t>gh</w:t></w:r>"));
+
+        var runs = Runs(docx, captureSources: true);
+
+        await Assert.That(Stamps(runs)).IsEqualTo("'ab'@0+0 'cd' 'ef'@0+2 ''@0+4 'gh'@0+4");
+    }
+
+    // The SDK reads no run in a smart tag, so the review and edit code count none there, and neither do the
+    // stamps: its text has none, and the runs after it are numbered as if it were not there.
+    [Test]
+    public async Task Capture_ASmartTagsRunsAreNotCounted()
+    {
+        var docx = WrappedContent.Document(
+            WrappedContent.P(WrappedContent.R("a") + WrappedContent.Smart(WrappedContent.R("b")) + WrappedContent.CustomXml(WrappedContent.R("c")) + WrappedContent.R("d")));
+
+        var runs = Runs(docx, captureSources: true);
+
+        await Assert.That(Stamps(runs)).IsEqualTo("'a'@0+0 'b' 'c'@1+0 'd'@2+0");
+    }
+
     // Runs inside a revision are numbered with the rest: the ordinal counts w:r elements wherever they sit.
     [Test]
     public async Task Capture_NumbersRunsInsideTablesAndRevisions()

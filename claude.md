@@ -480,7 +480,7 @@ plan's body was ~580ms, twice per hand-in. Opening a Word document (and an undo)
 the other end: the viewer opens the file for editing first (`DocumentReading.Prepare`), so the parse,
 the reading of its review and outline (`DocumentReading.Read`) and the first edit share that one
 tree, and a read-only viewer lets it go once read. **The parser must therefore leave the tree as it found
-it**: its two writes (`DropRedefinedStyles`, `FoldRelativeSizes`) are journalled and undone when it
+it**: its three writes (`DropRedefinedStyles`, `FoldRelativeSizes`, `SmartTags.Unwrap`) are journalled and undone when it
 parses a borrowed package (`DocumentParser.Parse(WordprocessingDocument)`), and it reads part
 streams read-only, since a read-write stream of a package open for writing is deflated again on
 every save. A new write to the tree in the parser has to join the journal: `LivePackageTests` parses

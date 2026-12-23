@@ -56,7 +56,7 @@ sealed partial class DocumentParser
         }
 
         var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.ChildElements)
+        foreach (var element in txbxContent.UnwrappedChildren())
         {
             if (element is Paragraph paragraph)
             {

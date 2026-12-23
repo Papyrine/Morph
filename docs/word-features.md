@@ -1435,7 +1435,7 @@ Tables with rows and cells containing paragraphs and other content.
 - **Parse**: `DocumentParser.ParseTable()`
 - **Test**: `simple_table/`
 
-> **Contributors — cell-level content controls.** Word wraps a templated cell in `<w:sdt>` (an `SdtCell` whose `SdtContentCell` holds the real `<w:tc>`), so reading only a row's DIRECT `w:tc` children drops those cells and everything in them — menus/03's "EVENT TITLE", resumes/19's Skills list and wedding/11's venue block all live in one and never reached the model. The direct count also UNDER-shoots the grid (newsletters/09 has a row of 4 direct cells against an 11-column `w:tblGrid`), so the surviving cells stretched to the wrong widths. `DocumentParser.RowCells` unwraps `SdtCell` in document order and both the grid-count fallback and the row loop go through it; the unwrapped count then matches the declared grid exactly in every affected scenario. The newly-surfaced content lands a little off Word's exact positions on the two dense newspaper layouts (newsletters/09, brochures/05), which the SSIM metric reads as a regression, but crops confirm the render is more complete — the old baselines were missing whole article columns. Judged on fidelity per `docs/fidelity-audit.md`.
+> **Contributors — cell-level content controls.** Word wraps a templated cell in `<w:sdt>` (an `SdtCell` whose `SdtContentCell` holds the real `<w:tc>`), so reading only a row's DIRECT `w:tc` children drops those cells and everything in them — menus/03's "EVENT TITLE", resumes/19's Skills list and wedding/11's venue block all live in one and never reached the model. The direct count also UNDER-shoots the grid (newsletters/09 has a row of 4 direct cells against an 11-column `w:tblGrid`), so the surviving cells stretched to the wrong widths. `DocumentParser.RowCells` unwraps `SdtCell` in document order (custom XML markup too, and a table's rows are unwrapped the same way, as each row of a repeating section stands in a control) and both the grid-count fallback and the row loop go through it; the unwrapped count then matches the declared grid exactly in every affected scenario. The newly-surfaced content lands a little off Word's exact positions on the two dense newspaper layouts (newsletters/09, brochures/05), which the SSIM metric reads as a regression, but crops confirm the render is more complete — the old baselines were missing whole article columns. Judged on fidelity per `docs/fidelity-audit.md`.
 
 
 #### Nested Tables `DONE`
@@ -2288,7 +2288,7 @@ Explicit break forcing content to the next page.
 
 > **Contributors**: Blank trailing pages (created by trailing breaks with no significant content) are automatically removed via `RemoveBlankTrailingPage()`.
 >
-> A page or column break that shares a run with text closes the paragraph on the text ahead of it, and the text after it opens the next (python-docx writes `<w:t>End.</w:t><w:br w:type="page"/>` as one run): `ParseRun` records where each such break falls among the runs it makes (`breaksAt`), and the paragraph splits them there. The runs of a tracked change and of an inline content control are read the same way, so a break never takes its run's text with it.
+> A page or column break that shares a run with text closes the paragraph on the text ahead of it, and the text after it opens the next (python-docx writes `<w:t>End.</w:t><w:br w:type="page"/>` as one run): `ParseRun` records where each such break falls among the runs it makes (`placesAt`), and the paragraph splits them there. The runs of a tracked change and of an inline content control are read the same way, so a break never takes its run's text with it.
 
 
 #### Line Breaks `DONE`
@@ -3105,7 +3105,7 @@ Content controls are modern form fields introduced in Word 2007, using Structure
 Model: `ContentControlElement` in `DocumentElements.cs`.
 Parse: `DocumentParser` — SDT parsing with type detection.
 
-> **Contributors — a block-level control can hold another directly.** A form that wraps a template's control in one of its own nests `w:sdt` > `w:sdtContent` > `w:sdt` > `w:sdtContent` > `w:p`, and the inner control's paragraphs and tables print like any other. The body and table-cell paths unwrapped only the outer control and took its direct `w:p`/`w:tbl` children, so an inner control and everything in it vanished without a trace: a briefing's whole answer, and the division in its clearance table, so the date below it moved up into the division's line. Both now read `SdtBlock.ContentBlocks()` (`OpenXmlExtensions`), which unwraps nested controls however deep, in document order; the header/footer path already recursed. Spec test: `NestedContentControlTests`.
+> **Contributors — a block-level control can hold another directly.** A form that wraps a template's control in one of its own nests `w:sdt` > `w:sdtContent` > `w:sdt` > `w:sdtContent` > `w:p`, and the inner control's paragraphs and tables print like any other. The body and table-cell paths unwrapped only the outer control and took its direct `w:p`/`w:tbl` children, so an inner control and everything in it vanished without a trace: a briefing's whole answer, and the division in its clearance table, so the date below it moved up into the division's line. Every path now reads `UnwrappedChildren()` (`OpenXmlExtensions`), which unwraps nested controls and the other wrappers however deep, in document order (see Content in Wrapper Elements). Spec test: `NestedContentControlTests`.
 
 
 #### Rich Text Content Control `DONE`
@@ -3490,6 +3490,24 @@ Word version compatibility affecting layout behavior (Word 2010 = mode 14, Word 
 - **Test**: `compatibility_mode_14/`
 
 > **Contributors**: Mode affects line spacing tolerances and table cell spacing rules. Mode 15 = 2% page tolerance, mode <= 14 = 1%. A document that declares no compatibilityMode parses as mode 12 (ECMA-376), matching Word; the `CompatibilitySettings` record default of 15 applies only to HTML-sourced documents. Mode >= 15 also gates the drop of spacing-before after explicit page breaks (see Spacing Before / After).
+
+
+#### Content in Wrapper Elements `DONE`
+
+Markup that marks text or blocks without changing how they print: smart tags, custom XML markup, content controls, text set in a direction of its own and alternate content. What a wrapper holds prints as if it stood in the wrapper's place.
+
+- **OOXML**: `w:smartTag`, `w:customXml`, `w:sdt`, `w:dir`, `w:bdo`, `mc:AlternateContent`, around runs, paragraphs and tables, rows or cells, in the body, headers, footers, notes, comments and text boxes, and inside one another
+- **Parse**: `OpenXmlExtensions.UnwrappedChildren` (blocks, rows and cells), `DocumentParser.ParagraphChildren` and `RunsWithin` (what stands in a line), `DocumentParser.RunChildren` (an `mc:AlternateContent` in a run), `SmartTags` (smart tags)
+- **Test**: `WrappedContentTests`, `NestedContentControlTests`, `LivePackageTests.SmartTags_AreDrawnFromALivePackage_AndKeptInIt`
+
+> **Contributors — one set of walks, for every wrapper (Word-probed 2026-12-23).** Each place that read a container's children used to name the wrappers it knew, and each knew different ones, so the same wrapper kept its text in the body and lost it in a table, a header or a link: of 104 probe documents, each one wrapper in one place, 20 printed the words Word prints. Every walk now goes through the methods above, and 90 do. A new place that reads children goes through them too, and a new wrapper is added to them, not to the caller.
+>
+> - **Smart tags need work of their own**, because the Open XML SDK has no class for `w:smartTag` and loads it and everything in it as `OpenXmlUnknownElement`. Word 2002 to 2007 wrapped each date, place and name it recognised in one, so a sentence printed without its date. `SmartTags.Strip` takes the tags out of the XML of a part `PartLoader` loads; `SmartTags.Unwrap` takes them out of a tree the SDK has loaded, and joins the `restore` journal, so an edited document keeps its tags. A run in one has no `Source`, as `SourceRuns` cannot see it: it is drawn, and the editor's box does not show it.
+> - **An `mc:AlternateContent` reads the first `mc:Choice` whose namespaces are understood, else its `mc:Fallback`** (`SelectedBranch`). Word writes an emoji as one inside a run (`w16se:symEx`, the character itself as the fallback) and its font as another in the run's properties (`DeclaredFonts`).
+> - **A run can hold text and a drawing.** python-docx writes such runs, and all of their text was dropped. `ParseRun` reports how many model runs come before each drawing (`placesAt`), and the paragraph draws it there.
+> - **A link in a content control keeps its address.** The control's runs were read without the link around them, so resumes/05's and newsletters/06's e-mail and web addresses reached the HTML and Markdown as plain text.
+>
+> Still short of Word: Latin text in `w:bdo w:val="rtl"` prints in its own order, where Word reverses it; a PAGE `w:fldSimple` inside a link prints its cached number; and a `w:fldSimple`, `w:hyperlink` or `w:customXml` directly inside `w:ins`, which the schema does not allow and Word does not write, is not read, as the SDK loads it as unknown.
 
 
 ### 10.2 Font Resolution
@@ -3942,17 +3960,17 @@ Read-only mode, form protection, and editing restrictions.
 | 7. Form Controls | 10 | 0 | 1 | 0 | 11 |
 | 8. Themes & Styles | 4 | 0 | 0 | 0 | 4 |
 | 9. Typography | 8 | 0 | 0 | 0 | 8 |
-| 10. Document Infrastructure | 6 | 0 | 0 | 0 | 6 |
+| 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 0 | 0 | 0 | 2 |
-| **Total** | **169** | **6** | **5** | **1** | **181** |
+| **Total** | **170** | **6** | **5** | **1** | **182** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 169
+    "Done" : 170
     "Partial" : 6
     "Todo" : 5
     "Wontfix" : 1

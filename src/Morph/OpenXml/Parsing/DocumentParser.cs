@@ -401,9 +401,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     /// <summary>
     /// Parses a package another owner keeps open — the editor's live one (<c>DocumentReading.Borrow</c>),
     /// whose tree is the file it just saved — and leaves it as it was found. Parsing changes the tree in
-    /// two places, dropping a style defined twice and folding relative sizes into anchors' extents, and
-    /// both are undone, in reverse order, once the document is read; left in, the next save would write
-    /// them into the file.
+    /// three places, dropping a style defined twice, folding relative sizes into anchors' extents and
+    /// taking smart tags out from around their text (<see cref="SmartTags"/>), and all are undone, in
+    /// reverse order, once the document is read; left in, the next save would write them into the file.
     /// </summary>
     public ParsedDocument Parse(WordprocessingDocument document)
     {
@@ -439,6 +439,14 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         using var loader = streamed ? new PartLoader() : null;
         var readOutline = loader == null ? null : BodyOutline.Read(mainPart, loader, cancel);
         using var reader = loader == null ? null : new BodyReader(mainPart, loader, BodyStretchBytes);
+
+        // Sources are counted across the body, the headers and footers, and the notes, the body first,
+        // so that what an editor opens anywhere on a page can be found again in the markup. They are
+        // counted before anything in the markup is changed for the parse: a run in a smart tag has none.
+        var stories = captureSources ? SourceRuns.Stories(doc) : [];
+        runOrdinals = captureSources ? SourceRuns.IndexAll(stories) : null;
+        paragraphSources = captureSources ? SourceRuns.IndexAllParagraphs(stories) : null;
+
         BodyOutline outline;
         Body body;
         if (reader == null)
@@ -446,6 +454,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             var document = mainPart.Document;
             body = document?.Body
                    ?? throw new InvalidOperationException("Document has no body");
+            SmartTags.Unwrap(body, restore);
             outline = BodyOutline.Of(document, body);
         }
         else
@@ -459,11 +468,6 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var scan = new BodyScan(cancel);
         commentedRuns = scan.CommentedRuns;
         lastRenderedPageBreakCount = outline.LastRenderedPageBreaks;
-        // Sources are counted across the body, the headers and footers, and the notes, the body first,
-        // so that what an editor opens anywhere on a page can be found again in the markup.
-        var stories = captureSources ? SourceRuns.Stories(doc) : [];
-        runOrdinals = captureSources ? SourceRuns.IndexAll(stories) : null;
-        paragraphSources = captureSources ? SourceRuns.IndexAllParagraphs(stories) : null;
 
         DropRedefinedStyles(mainPart, restore);
 
