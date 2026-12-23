@@ -19,7 +19,8 @@ static partial class DocumentEditor
     {
         public (Paragraph Paragraph, int Offset)? TypeOver(SourcePosition start, SourcePosition end, string text)
         {
-            var stretches = Between(start, end);
+            var index = Index();
+            var stretches = Between(index, start, end);
             if (stretches.Count == 0)
             {
                 return null;
@@ -29,7 +30,7 @@ static partial class DocumentEditor
             var last = stretches[^1][0].Run.Ancestors<Paragraph>().First();
             var properties = first.ParagraphProperties?.CloneNode(true);
             var look = (OoxmlRunProperties?) stretches[0][0].Run.RunProperties?.CloneNode(true);
-            if (Delete(start, end) is not var (paragraph, offset))
+            if (Delete(index, start, end) is not var (paragraph, offset))
             {
                 return null;
             }

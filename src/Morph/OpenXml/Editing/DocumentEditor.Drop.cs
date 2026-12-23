@@ -379,6 +379,7 @@ static partial class DocumentEditor
             var destination = all[place.At];
 
             // What moves, found before anything is divided, a paragraph at a time.
+            var read = Index();
             var pieces = new List<Piece>();
             var spare = new List<Cell>();
             for (var index = 0; index < chain.Count; index++)
@@ -401,7 +402,7 @@ static partial class DocumentEditor
                     end = place.LastOffset;
                 }
 
-                var units = Units(chain[index]);
+                var units = read.Units(chain[index]);
                 Follow(units);
                 var at = 0;
                 foreach (var unit in units)
@@ -753,7 +754,7 @@ static partial class DocumentEditor
                         continue;
                     }
 
-                    Join(chain[index]);
+                    JoinNext(chain[index]);
                 }
 
                 return;

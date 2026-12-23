@@ -286,27 +286,12 @@ static partial class DocumentEditor
             return [.. Rectangle([first, last]).Rows.SelectMany(_ => _.Cells)];
         }
 
-        // The paragraph a place is in; null for a place in no run there is.
-        Paragraph? ParagraphAt(SourcePosition place)
-        {
-            var ordinal = 0;
-            foreach (var run in Stories().SelectMany(_ => _.Descendants<OoxmlRun>()))
-            {
-                if (ordinal++ == place.Run)
-                {
-                    return run.Ancestors<Paragraph>().FirstOrDefault();
-                }
-            }
-
-            return null;
-        }
-
         // Delete with cells selected clears what they hold and keeps the cells (WordProbe R-T-4, T-05):
         // each cell's content goes as a deletion within it would, tracked or not, the last cell first so
         // that the places of those before it stand. A cell with a table in it has each of its own
         // paragraphs cleared apart, a deletion running across paragraphs only where they follow one
         // another. The caret is left at the first cell's start.
-        (Paragraph Paragraph, int Offset) Clear(List<OoxmlTableCell> cells)
+        (Paragraph Paragraph, int Offset) Clear(StoryIndex index, List<OoxmlTableCell> cells)
         {
             foreach (var cell in Enumerable.Reverse(cells))
             {
@@ -316,9 +301,9 @@ static partial class DocumentEditor
                     : [paragraphs];
                 foreach (var span in Enumerable.Reverse(spans))
                 {
-                    if (Span(span) is var (start, end))
+                    if (Span(index, span) is var (start, end))
                     {
-                        Delete(start, end);
+                        Delete(index, start, end);
                     }
                 }
             }
@@ -328,17 +313,16 @@ static partial class DocumentEditor
 
         // From the first to the last of the paragraphs' text and the things in it that can go; null for
         // paragraphs that hold neither.
-        (SourcePosition Start, SourcePosition End)? Span(List<Paragraph> paragraphs)
+        static (SourcePosition Start, SourcePosition End)? Span(StoryIndex index, List<Paragraph> paragraphs)
         {
-            var ordinals = SourceRuns.IndexAll(Stories());
             SourcePosition? start = null;
             SourcePosition? end = null;
             foreach (var paragraph in paragraphs)
             {
-                foreach (var unit in Units(paragraph))
+                foreach (var unit in index.Units(paragraph))
                 {
                     if (!(unit.Editable || Removable(unit)) ||
-                        !ordinals.TryGetValue(unit.Run, out var run))
+                        !index.TryOrdinal(unit.Run, out var run))
                     {
                         continue;
                     }
@@ -349,7 +333,7 @@ static partial class DocumentEditor
                               Editable: true,
                               Cells.Count: > 0
                           } &&
-                          ordinals.TryGetValue(unit.Cells[^1].Source, out var last)
+                          index.TryOrdinal(unit.Cells[^1].Source, out var last)
                         ? new(last, unit.Cells[^1].Position + 1)
                         : new(run, unit.Start + 1);
                 }

@@ -134,6 +134,33 @@ public class PasteTests
         await Assert.That(addresses).IsEquivalentTo(["https://example.com/", "mailto:a@example.com"]);
     }
 
+    // Several links in several paragraphs, into the middle of a link there is: each is its own, side by
+    // side or not, and their relationships are numbered in the order they stand in.
+    [Test]
+    public async Task Links_IntoALink_AreEachTheirOwn()
+    {
+        var docx = Build(P($"<w:hyperlink w:anchor=\"top\">{R("ab")}</w:hyperlink>") + P(R("After")), styles: styles);
+
+        var result = DocumentEditor.Paste(
+            docx,
+            0,
+            1,
+            [
+                Para(new("one", default, "https://example.com/1"), new("two", default, "https://example.com/2")),
+                Para(Text("and "), new("three", default, "https://example.com/3"))
+            ],
+            Plain);
+
+        await Assert.That(Shape(result.Document)).IsEqualTo("<[a]><[one]><[two]> ¶ <[and ]><[three]><[b]> ¶ [After] ¶");
+        var links = Read(
+            result.Document,
+            document => document.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Hyperlink>()
+                .Where(_ => _.Id != null)
+                .Select(_ => $"{_.InnerText} {_.Id!.Value} {document.MainDocumentPart.HyperlinkRelationships.First(link => link.Id == _.Id!.Value).Uri}")
+                .ToList());
+        await Assert.That(string.Join(", ", links)).IsEqualTo("one rId1 https://example.com/1, two rId2 https://example.com/2, three rId3 https://example.com/3");
+    }
+
     [Test]
     public async Task Tracked_IsAnInsertion_ThatRejectingTakesAway()
     {

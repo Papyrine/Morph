@@ -185,17 +185,20 @@ static partial class DocumentEditor
             }
         }
 
-        foreach (var (ordinal, from, to, address) in links)
+        if (links.Count == 0)
         {
-            var read = DocumentOutline.Read(docx).Paragraphs[ordinal];
-            if (read.PositionAt(from, ending: false) is { } start &&
-                read.PositionAt(to, ending: true) is { } end)
-            {
-                docx = Link(docx, start, end, address, options);
-            }
+            return docx;
         }
 
-        return docx;
+        // In one edit: each its own would read and write the document again.
+        return Edit(
+            docx,
+            options,
+            edit =>
+            {
+                edit.Link(links);
+                return null;
+            }).Document;
     }
 
     sealed partial class Editing

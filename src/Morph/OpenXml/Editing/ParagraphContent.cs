@@ -88,43 +88,6 @@ static class ParagraphContent
         public bool Editable => Kind == EditUnitKind.Text;
     }
 
-    /// <summary>Every paragraph of the part in document order, with its units.</summary>
-    public static List<(Paragraph Paragraph, List<Unit> Units)> ReadAll(OpenXmlElement root) =>
-        ReadAll(root, null);
-
-    /// <summary>
-    /// The paragraphs of the part in document order, with their units, up to and including
-    /// <paramref name="only"/>, when there is one: what is before it is read for the fields it can be in,
-    /// and without its characters (<see cref="Unit.Cells"/>), an object each.
-    /// </summary>
-    public static List<(Paragraph Paragraph, List<Unit> Units)> ReadAll(OpenXmlElement root, Paragraph? only)
-    {
-        // A field can begin in one paragraph and end in a later one — a table of contents does — so
-        // how deep in fields the text is carries over from paragraph to paragraph. It carries within
-        // a story: the text in a text box is no part of the field its anchor sits in.
-        var fields = new Dictionary<OpenXmlElement, Stack<bool>>(ReferenceEqualityComparer.Instance);
-        var paragraphs = new List<(Paragraph, List<Unit>)>();
-        foreach (var paragraph in root.Descendants<Paragraph>())
-        {
-            var story = Story(paragraph, root);
-            if (!fields.TryGetValue(story, out var open))
-            {
-                fields[story] = open = new();
-            }
-
-            var asked = only == null ||
-                        ReferenceEquals(paragraph, only);
-            paragraphs.Add((paragraph, Read(Runs(paragraph), open, asked)));
-            if (only != null &&
-                asked)
-            {
-                break;
-            }
-        }
-
-        return paragraphs;
-    }
-
     /// <summary>
     /// The units of a paragraph, from its runs (<see cref="Runs(Paragraph)"/>) and the fields open where it
     /// begins, which become those open where it ends. Without <paramref name="cells"/>, the units have no
@@ -137,7 +100,83 @@ static class ParagraphContent
         return reader.Units;
     }
 
-    static OpenXmlElement Story(OpenXmlElement paragraph, OpenXmlElement root)
+    /// <summary>
+    /// What a paragraph of the part <paramref name="root"/> is holds, with its characters; null for one
+    /// that is not in it.
+    /// </summary>
+    public static List<Unit>? Read(OpenXmlElement root, Paragraph paragraph)
+    {
+        // A field can begin in one paragraph and end in a later one — a table of contents does — so
+        // how deep in fields the text is carries over from paragraph to paragraph. It carries within
+        // a story: the text in a text box is no part of the field its anchor sits in.
+        var story = Story(paragraph, root);
+        var fields = new Stack<bool>();
+        foreach (var earlier in root.Descendants<Paragraph>())
+        {
+            if (ReferenceEquals(earlier, paragraph))
+            {
+                return Read(Runs(paragraph), fields, cells: true);
+            }
+
+            if (ReferenceEquals(Story(earlier, root), story))
+            {
+                FollowFields(earlier, fields);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Makes the fields open where a paragraph begins those open where it ends, as reading its units does.
+    /// </summary>
+    public static void FollowFields(Paragraph paragraph, Stack<bool> fields)
+    {
+        foreach (var (run, deletion, simple) in Runs(paragraph))
+        {
+            // Deleted text and a simple field are one thing from end to end, whatever they hold, unless
+            // a field round them is open.
+            if (fields.Count == 0 &&
+                (deletion ?? simple) != null)
+            {
+                continue;
+            }
+
+            foreach (var child in run.ChildElements)
+            {
+                if (child is FieldChar mark)
+                {
+                    Nest(mark, fields);
+                }
+            }
+        }
+    }
+
+    // Whether each field that is open has come to its result.
+    static void Nest(FieldChar mark, Stack<bool> fields)
+    {
+        var type = mark.FieldCharType?.Value;
+        if (type == FieldCharValues.Begin)
+        {
+            fields.Push(false);
+            return;
+        }
+
+        if (fields.Count == 0 ||
+            !(type == FieldCharValues.Separate || type == FieldCharValues.End))
+        {
+            return;
+        }
+
+        fields.Pop();
+        if (type == FieldCharValues.Separate)
+        {
+            fields.Push(true);
+        }
+    }
+
+    /// <summary>What a field runs through: the text box a paragraph is in, or else the part.</summary>
+    public static OpenXmlElement Story(OpenXmlElement paragraph, OpenXmlElement root)
     {
         foreach (var ancestor in paragraph.Ancestors())
         {
@@ -318,7 +357,7 @@ static class ParagraphContent
                     Units.Add(field);
                 }
 
-                fields.Push(false);
+                Nest(mark, fields);
                 return;
             }
 
@@ -327,19 +366,12 @@ static class ParagraphContent
                 return;
             }
 
-            if (type == FieldCharValues.Separate)
-            {
-                fields.Pop();
-                fields.Push(true);
-                return;
-            }
-
+            Nest(mark, fields);
             if (type != FieldCharValues.End)
             {
                 return;
             }
 
-            fields.Pop();
             Continue(run, mark);
             if (fields.Count == 0)
             {

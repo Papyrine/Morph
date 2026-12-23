@@ -29,7 +29,7 @@ static partial class DocumentEditor
             };
 
         // The things between two places of a chain of paragraphs that are not text and can go.
-        List<Unit> Atoms(List<Paragraph> chain, SourcePosition start, SourcePosition end)
+        static List<Unit> Atoms(StoryIndex index, List<Paragraph> chain, SourcePosition start, SourcePosition end)
         {
             if (end.Run < start.Run ||
                 (end.Run == start.Run &&
@@ -38,15 +38,14 @@ static partial class DocumentEditor
                 (start, end) = (end, start);
             }
 
-            var ordinals = SourceRuns.IndexAll(Stories());
             var found = new List<Unit>();
             foreach (var paragraph in chain)
             {
-                foreach (var unit in Units(paragraph))
+                foreach (var unit in index.Units(paragraph))
                 {
                     if (unit.Editable ||
                         !Removable(unit) ||
-                        !ordinals.TryGetValue(unit.Run, out var run))
+                        !index.TryOrdinal(unit.Run, out var run))
                     {
                         continue;
                     }

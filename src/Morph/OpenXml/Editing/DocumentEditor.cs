@@ -321,15 +321,14 @@ static partial class DocumentEditor
         List<Unit> Units(Paragraph paragraph)
         {
             var root = paragraph.Ancestors<OpenXmlPartRootElement>().FirstOrDefault() ?? (OpenXmlElement) main.Document!;
-            var read = ParagraphContent.ReadAll(root, paragraph);
-            if (read.Count > 0 &&
-                ReferenceEquals(read[^1].Paragraph, paragraph))
-            {
-                return read[^1].Units;
-            }
-
-            throw new InvalidOperationException("The paragraph is not part of the document.");
+            return ParagraphContent.Read(root, paragraph) ??
+                   throw new InvalidOperationException("The paragraph is not part of the document.");
         }
+
+        // Find and Units each walk the document as far as the paragraph, which is all there is to do for
+        // one; an edit of many reads it once, and asks this.
+        StoryIndex Index() =>
+            new(Stories());
 
         void Follow(IEnumerable<Unit> units)
         {
@@ -356,13 +355,17 @@ static partial class DocumentEditor
 
         public List<Paragraph> Rewrite(int ordinal, IReadOnlyList<NewParagraph> content)
         {
+            var paragraph = Find(ordinal);
+            return Rewrite(paragraph, Units(paragraph), content);
+        }
+
+        List<Paragraph> Rewrite(Paragraph paragraph, List<Unit> units, IReadOnlyList<NewParagraph> content)
+        {
             if (content.Count == 0)
             {
                 throw new InvalidOperationException("A paragraph cannot be rewritten as nothing.");
             }
 
-            var paragraph = Find(ordinal);
-            var units = Units(paragraph);
             Follow(units);
 
             // The text between the things that are not text is edited a stretch at a time: those
@@ -1126,13 +1129,15 @@ static partial class DocumentEditor
             text.Text = whole[..index];
             if (places.TryGetValue(text, out var cells))
             {
-                foreach (var cell in cells.Where(_ => _.Index >= index).ToList())
+                var moved = cells.Where(_ => _.Index >= index).ToList();
+                cells.RemoveAll(_ => _.Index >= index);
+                foreach (var cell in moved)
                 {
-                    cells.Remove(cell);
                     cell.Child = rest;
                     cell.Index -= index;
-                    Placed(rest).Add(cell);
                 }
+
+                Placed(rest).AddRange(moved);
             }
 
             return rest;
@@ -1604,18 +1609,19 @@ static partial class DocumentEditor
         void Erase(List<Cell> cells)
         {
             var run = cells[0].Run;
-            for (var index = cells.Count - 1; index >= 0; index--)
+            var end = cells.Count;
+            while (end > 0)
             {
-                var cell = cells[index];
-                var placed = Placed(cell.Child);
-                placed.Remove(cell);
-                if (cell.Child is not TextType text)
+                var child = cells[end - 1].Child;
+                if (child is not TextType text)
                 {
+                    end--;
+
                     // Once a tab or a break between two texts is gone, they are one text.
-                    var previous = cell.Child.PreviousSibling();
-                    var next = cell.Child.NextSibling();
-                    cell.Child.Remove();
-                    places.Remove(cell.Child);
+                    var previous = child.PreviousSibling();
+                    var next = child.NextSibling();
+                    child.Remove();
+                    places.Remove(child);
                     if (previous is Text kept &&
                         next is Text following)
                     {
@@ -1625,23 +1631,45 @@ static partial class DocumentEditor
                     continue;
                 }
 
-                text.Text = Raw(text).Remove(cell.Index, 1);
-                foreach (var other in placed)
+                // The characters of one text go together: one at a time, each would read the whole of a
+                // long text again.
+                var begin = end - 1;
+                while (begin > 0 &&
+                       ReferenceEquals(cells[begin - 1].Child, child) &&
+                       cells[begin - 1].Index == cells[begin].Index - 1)
                 {
-                    if (other.Index > cell.Index)
-                    {
-                        other.Index--;
-                    }
+                    begin--;
                 }
 
-                if (text.Text.Length == 0)
-                {
-                    text.Remove();
-                    places.Remove(text);
-                }
+                Erase(text, cells.GetRange(begin, end - begin));
+                end = begin;
             }
 
             Vacate(run);
+        }
+
+        // Characters of one text that follow one another.
+        void Erase(TextType text, List<Cell> cells)
+        {
+            var from = cells[0].Index;
+            text.Text = Raw(text).Remove(from, cells.Count);
+            if (text.Text.Length == 0)
+            {
+                text.Remove();
+                places.Remove(text);
+                return;
+            }
+
+            var gone = cells.ToHashSet();
+            var placed = Placed(text);
+            placed.RemoveAll(gone.Contains);
+            foreach (var other in placed)
+            {
+                if (other.Index > from)
+                {
+                    other.Index = Math.Max(from, other.Index - cells.Count);
+                }
+            }
         }
 
         // A run with nothing left in it goes, and so does what wrapped only it.
@@ -1749,7 +1777,10 @@ static partial class DocumentEditor
         }
 
         // The editable characters between two places, a unit's at a time, in document order.
-        List<List<Cell>> Between(SourcePosition start, SourcePosition end)
+        List<List<Cell>> Between(SourcePosition start, SourcePosition end) =>
+            Between(Index(), start, end);
+
+        List<List<Cell>> Between(StoryIndex index, SourcePosition start, SourcePosition end)
         {
             if (end.Run < start.Run ||
                 (end.Run == start.Run &&
@@ -1758,19 +1789,14 @@ static partial class DocumentEditor
                 (start, end) = (end, start);
             }
 
-            var ordinals = SourceRuns.IndexAll(Stories());
             var found = new List<(int Run, List<Cell> Cells)>();
-            foreach (var (_, units) in Stories().SelectMany(ParagraphContent.ReadAll))
+            foreach (var paragraph in index.ParagraphsOfRuns(start.Run, end.Run))
             {
-                foreach (var unit in units)
+                foreach (var unit in index.Units(paragraph))
                 {
-                    if (!unit.Editable)
-                    {
-                        continue;
-                    }
-
-                    var ordinal = ordinals[unit.Run];
-                    if (ordinal < start.Run ||
+                    if (!unit.Editable ||
+                        !index.TryOrdinal(unit.Run, out var ordinal) ||
+                        ordinal < start.Run ||
                         ordinal > end.Run)
                     {
                         continue;
@@ -2050,9 +2076,21 @@ static partial class DocumentEditor
         public (Paragraph Paragraph, int Offset) Join(Paragraph first)
         {
             var offset = Length(Units(first));
-            if (NextBlock(first) is not Paragraph next)
+            var standing = JoinNext(first);
+            if (ReferenceEquals(standing, first))
             {
                 return (first, offset);
+            }
+
+            return (standing, 0);
+        }
+
+        // The paragraph left standing: the first, or the second where the first was empty and went.
+        Paragraph JoinNext(Paragraph first)
+        {
+            if (NextBlock(first) is not Paragraph next)
+            {
+                return first;
             }
 
             var mark = first.ParagraphProperties?.ParagraphMarkRunProperties;
@@ -2068,15 +2106,15 @@ static partial class DocumentEditor
                     Mark(first).PrependChild(Stamp(new Deleted()));
                 }
 
-                return (first, offset);
+                return first;
             }
 
             if (Merge(first, next))
             {
-                return (first, offset);
+                return first;
             }
 
-            return (next, 0);
+            return next;
         }
 
         // The first paragraph takes in the second and keeps its own style, alignment and list place;
@@ -2179,18 +2217,21 @@ static partial class DocumentEditor
             return length;
         }
 
-        public (Paragraph Paragraph, int Offset)? Delete(SourcePosition start, SourcePosition end)
+        public (Paragraph Paragraph, int Offset)? Delete(SourcePosition start, SourcePosition end) =>
+            Delete(Index(), start, end);
+
+        (Paragraph Paragraph, int Offset)? Delete(StoryIndex index, SourcePosition start, SourcePosition end)
         {
             // From one cell into another is the cells between, which keep their places and lose what they
             // hold — though no text of either cell was selected.
-            if (ParagraphAt(start) is { } from &&
-                ParagraphAt(end) is { } to &&
+            if (index.ParagraphOfRun(start.Run) is { } from &&
+                index.ParagraphOfRun(end.Run) is { } to &&
                 CellsApart(from, to) is { } between)
             {
-                return Clear(between);
+                return Clear(index, between);
             }
 
-            var stretches = Between(start, end);
+            var stretches = Between(index, start, end);
             if (stretches.Count == 0)
             {
                 return null;
@@ -2213,7 +2254,7 @@ static partial class DocumentEditor
             // Where the text left standing ahead of the deletion ends.
             var offset = 0;
             var target = stretches[0][0];
-            foreach (var unit in Units(first))
+            foreach (var unit in index.Units(first))
             {
                 if (unit.Editable &&
                     ReferenceEquals(unit.Run, target.Source) &&
@@ -2228,7 +2269,7 @@ static partial class DocumentEditor
 
             // What is not text between the two places goes with the text: a picture, a page
             // break, a field, a note's reference.
-            var atoms = Atoms(chain, start, end);
+            var atoms = Atoms(index, chain, start, end);
             foreach (var cells in stretches.AsEnumerable().Reverse())
             {
                 Remove(cells[0].Run, cells);
@@ -2245,9 +2286,9 @@ static partial class DocumentEditor
             // E-50b, R-E-15). Tracked, the paragraphs stay and their breaks are struck out, as Word's are.
             if (options.Track)
             {
-                for (var index = chain.Count - 2; index >= 0; index--)
+                for (var position = chain.Count - 2; position >= 0; position--)
                 {
-                    Join(chain[index]);
+                    JoinNext(chain[position]);
                 }
             }
             else

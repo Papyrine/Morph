@@ -109,11 +109,7 @@ static partial class DocumentEditor
             options,
             edit =>
             {
-                foreach (var paragraph in ranges.GroupBy(_ => _.Paragraph))
-                {
-                    edit.Replace(paragraph.Key, [.. paragraph], text);
-                }
-
+                edit.Replace(ranges, text);
                 return null;
             }).Document;
 
@@ -523,20 +519,27 @@ static partial class DocumentEditor
         string NextRelationship() =>
             NextRelationship(main);
 
-        static string NextRelationship(OpenXmlPart part)
+        // Each part's ids are read once an edit, which can link hundreds of places, and counted on from there.
+        readonly Dictionary<OpenXmlPart, (HashSet<string> Taken, int Last)> relationships = [];
+
+        string NextRelationship(OpenXmlPart part)
         {
-            var taken = part.Parts.Select(_ => _.RelationshipId)
-                .Concat(part.ExternalRelationships.Select(_ => _.Id))
-                .Concat(part.HyperlinkRelationships.Select(_ => _.Id))
-                .Concat(part.DataPartReferenceRelationships.Select(_ => _.Id))
-                .ToHashSet(StringComparer.Ordinal);
-            var number = 1;
-            while (taken.Contains($"rId{number}"))
+            if (!relationships.TryGetValue(part, out var known))
             {
-                number++;
+                known.Taken = part.Parts.Select(_ => _.RelationshipId)
+                    .Concat(part.ExternalRelationships.Select(_ => _.Id))
+                    .Concat(part.HyperlinkRelationships.Select(_ => _.Id))
+                    .Concat(part.DataPartReferenceRelationships.Select(_ => _.Id))
+                    .ToHashSet(StringComparer.Ordinal);
             }
 
-            return $"rId{number}";
+            do
+            {
+                known.Last++;
+            } while (known.Taken.Contains($"rId{known.Last}"));
+
+            relationships[part] = known;
+            return $"rId{known.Last}";
         }
 
         // Links
@@ -621,44 +624,42 @@ static partial class DocumentEditor
 
             // The text just written, found again by its places, and linked. Its cells are followed, as
             // Between follows the cells it hands out, so splitting one run keeps the others' places.
-            var groups = new List<List<ParagraphContent.Cell>>();
             var written = Units(Find(ordinal));
             Follow(written);
-            place = 0;
-            foreach (var unit in written)
+            LinkRuns(Runs(written, offset, offset + text.Length), target);
+        }
+
+        // Links stretches of paragraphs, each from one place of its paragraph up to another, in document
+        // order. One the paragraph is too short for, or with no text in it, is passed over.
+        public void Link(IReadOnlyList<(int Paragraph, int From, int To, string Target)> links)
+        {
+            var index = Index();
+            foreach (var group in links.GroupBy(_ => _.Paragraph))
             {
-                if (!unit.Editable)
+                if (index.ParagraphAt(group.Key) is not { } paragraph)
                 {
-                    place++;
                     continue;
                 }
 
-                List<ParagraphContent.Cell>? group = null;
-                foreach (var cell in unit.Cells)
+                var units = index.Units(paragraph);
+                Follow(units);
+                var length = Length(units);
+
+                // The last is divided off first, since that moves only the text after it.
+                var stretches = group
+                    .Where(_ => _.To <= length)
+                    .Reverse()
+                    .Select(_ => (Runs: Runs(units, _.From, _.To), _.Target))
+                    .Reverse()
+                    .ToList();
+                foreach (var (runs, target) in stretches)
                 {
-                    if (place >= offset &&
-                        place < offset + text.Length)
+                    if (runs.Count > 0)
                     {
-                        if (group == null)
-                        {
-                            group = [];
-                            groups.Add(group);
-                        }
-
-                        group.Add(cell);
+                        LinkRuns(runs, target);
                     }
-
-                    place++;
                 }
             }
-
-            var runs = new List<OoxmlRun>();
-            foreach (var group in groups.AsEnumerable().Reverse())
-            {
-                runs.Insert(0, Isolate(group));
-            }
-
-            LinkRuns(runs, target);
         }
 
         void LinkRuns(List<OoxmlRun> runs, [Uri] string target)
@@ -743,13 +744,14 @@ static partial class DocumentEditor
 
         public void Unlink(SourcePosition start, SourcePosition end)
         {
-            var cells = Between(start, end).SelectMany(_ => _).ToList();
+            var index = Index();
+            var cells = Between(index, start, end).SelectMany(_ => _).ToList();
             if (cells.Count == 0 &&
                 start == end)
             {
                 cells =
                 [
-                    .. Between(start, start with
+                    .. Between(index, start, start with
                     {
                         Offset = start.Offset + 1
                     }).SelectMany(_ => _)
@@ -759,7 +761,7 @@ static partial class DocumentEditor
                 {
                     cells =
                     [
-                        .. Between(start with
+                        .. Between(index, start with
                         {
                             Offset = start.Offset - 1
                         }, start).SelectMany(_ => _)
@@ -820,14 +822,45 @@ static partial class DocumentEditor
         }
 
         // The runs holding exactly the text between two places, divided off from the text around it.
-        List<OoxmlRun> Runs(SourcePosition start, SourcePosition end)
+        List<OoxmlRun> Runs(SourcePosition start, SourcePosition end) =>
+            Isolate(Between(start, end));
+
+        // The same of a paragraph's units, which are followed, from one place in it up to another.
+        List<OoxmlRun> Runs(List<Unit> units, int from, int to)
         {
-            var runs = new List<OoxmlRun>();
-            foreach (var cells in Between(start, end).AsEnumerable().Reverse())
+            var stretches = new List<List<ParagraphContent.Cell>>();
+            var place = 0;
+            foreach (var unit in units)
             {
-                runs.Insert(0, Isolate(cells));
+                if (place >= to)
+                {
+                    break;
+                }
+
+                var span = Span(unit);
+                var first = Math.Max(from - place, 0);
+                var last = Math.Min(to - place, span);
+                if (unit.Editable &&
+                    first < last)
+                {
+                    stretches.Add(unit.Cells.GetRange(first, last - first));
+                }
+
+                place += span;
             }
 
+            return Isolate(stretches);
+        }
+
+        // The last first, since dividing a run moves only the text after the place.
+        List<OoxmlRun> Isolate(List<List<ParagraphContent.Cell>> stretches)
+        {
+            var runs = stretches
+                .AsEnumerable()
+                .Reverse()
+                .Select(Isolate)
+                .ToList();
+            runs.Reverse();
             return runs;
         }
 
@@ -855,10 +888,19 @@ static partial class DocumentEditor
 
         // Replacing
 
-        public void Replace(int ordinal, List<TextRange> ranges, string text)
+        public void Replace(IReadOnlyList<TextRange> ranges, string text)
         {
-            var paragraph = Find(ordinal);
-            var units = Units(paragraph);
+            var index = Index();
+            foreach (var group in ranges.GroupBy(_ => _.Paragraph))
+            {
+                var paragraph = index.ParagraphAt(group.Key) ??
+                                throw new InvalidOperationException($"The document has no paragraph {group.Key}.");
+                Replace(paragraph, index.Units(paragraph), [.. group], text);
+            }
+        }
+
+        void Replace(Paragraph paragraph, List<Unit> units, List<TextRange> ranges, string text)
+        {
             ranges.Sort((first, second) => first.From.CompareTo(second.From));
             for (var index = 1; index < ranges.Count; index++)
             {
@@ -871,13 +913,17 @@ static partial class DocumentEditor
             const string fixedInPlace = "Text can be replaced only where it is text: not across a picture, a field or a note.";
             var items = new List<NewItem>();
             var place = 0;
+
+            // The first of the ranges that begins past the place, and where those before it end.
+            var next = 0;
+            var until = 0;
             for (var index = 0; index < units.Count; index++)
             {
                 var unit = units[index];
                 if (!unit.Editable)
                 {
-                    if (ranges.Any(_ => _.From <= place &&
-                                        place < _.To))
+                    Reach();
+                    if (place < until)
                     {
                         throw new InvalidOperationException(fixedInPlace);
                     }
@@ -888,17 +934,16 @@ static partial class DocumentEditor
                 }
 
                 var builder = new StringBuilder();
-                for (var character = 0; character < unit.Cells.Count; character++)
+                foreach (var character in unit.Text)
                 {
-                    if (ranges.Any(_ => _.From == place))
+                    if (Reach())
                     {
                         builder.Append(text);
                     }
 
-                    if (!ranges.Any(_ => _.From <= place &&
-                                         place < _.To))
+                    if (place >= until)
                     {
-                        builder.Append(unit.Text[character]);
+                        builder.Append(character);
                     }
 
                     place++;
@@ -912,7 +957,7 @@ static partial class DocumentEditor
 
             if (ranges.Any(_ => _.To > place))
             {
-                throw new InvalidOperationException($"Paragraph {ordinal} is not that long.");
+                throw new InvalidOperationException($"Paragraph {ranges[0].Paragraph} is not that long.");
             }
 
             if (items.Count == 0)
@@ -920,7 +965,22 @@ static partial class DocumentEditor
                 items.Add(new(-1, ""));
             }
 
-            Rewrite(ordinal, [new(items)]);
+            Rewrite(paragraph, units, [new(items)]);
+
+            // Whether a range begins at the place.
+            bool Reach()
+            {
+                var begins = false;
+                while (next < ranges.Count &&
+                       ranges[next].From <= place)
+                {
+                    begins |= ranges[next].From == place;
+                    until = Math.Max(until, ranges[next].To);
+                    next++;
+                }
+
+                return begins;
+            }
         }
     }
 }

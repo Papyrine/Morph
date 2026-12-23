@@ -225,7 +225,7 @@ sealed class DocumentOutline
         public required ReviewPart Part { get; init; }
         public required int Root { get; init; }
 
-        // The story the caret walks, and the one a field runs through (ParagraphContent.ReadAll).
+        // The story the caret walks, and the one a field runs through (ParagraphContent.Story).
         public required OpenXmlElement Story { get; init; }
         public required OpenXmlElement Flow { get; init; }
         public required bool InTable { get; init; }

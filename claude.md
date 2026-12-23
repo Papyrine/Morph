@@ -322,8 +322,12 @@ The editor **edits** a Word document's text, on the same footing and with the sa
   is deleted in place (morph-edit.js `left`, `joinStruck`) and hands in which text it struck and which
   was typed (`NewItem.Struck` / `Typed`), and `DocumentEditor.Told` reads the steps straight off that,
   so a change lands where the reader made it (WordProbe R-R-1) rather than where `TextDiff` would put
-  it; when what the box says is not the old text, the comparison takes over. Its tests are spec tests (`src/Tests/SpecTests/Editing/`); `EditCorpusTests` runs it
-  over every document of the corpus.
+  it; when what the box says is not the old text, the comparison takes over. **An edit of many paragraphs
+  reads the document once**: `Find` and `Units` each walk it up to the one paragraph, so an edit that asks
+  either in a loop costs the square of the document's length. It makes a `StoryIndex` and asks that
+  instead, and `EditScaleTests` compares what an edit of 250 paragraphs allocates with one of 1,000. Its
+  tests are spec tests (`src/Tests/SpecTests/Editing/`); `EditCorpusTests` runs it over every document of
+  the corpus.
 - **`ParagraphElement.Source`** is `Run.Source`'s counterpart for paragraphs: under `captureSources`
   the parser stamps each paragraph with the ordinal of its `w:p`, which is what finds a paragraph with
   no text in it.

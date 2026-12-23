@@ -1040,6 +1040,32 @@ static partial class DocumentEditor
             return level;
         }
 
+        // The highest number of a _Toc bookmark, and the highest id of any: read once, for a table that bookmarks
+        // every heading, and counted on from there.
+        (long Number, int Id)? lastBookmark;
+
+        (long Number, int Id) LastBookmark()
+        {
+            var number = 200000000L;
+            var id = -1;
+            foreach (var start in Stories().SelectMany(_ => _.Descendants<BookmarkStart>()))
+            {
+                if (start.Name?.Value is { } name &&
+                    name.StartsWith("_Toc", StringComparison.Ordinal) &&
+                    long.TryParse(name.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var taken))
+                {
+                    number = Math.Max(number, taken);
+                }
+
+                if (int.TryParse(start.Id?.Value, out var value))
+                {
+                    id = Math.Max(id, value);
+                }
+            }
+
+            return (number, id);
+        }
+
         // The _Toc bookmark round a heading: the one it has, or a new one round its runs — those behind the
         // end of a table of contents, where one ends in it.
         string Bookmarked(Paragraph heading, FieldChar? after)
@@ -1049,20 +1075,11 @@ static partial class DocumentEditor
                 return existing;
             }
 
-            var numbers = Stories()
-                .SelectMany(_ => _.Descendants<BookmarkStart>())
-                .Select(_ => _.Name?.Value)
-                .Where(_ => _ != null &&
-                            _.StartsWith("_Toc", StringComparison.Ordinal))
-                .Select(_ => long.TryParse(_!.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0)
-                .DefaultIfEmpty(200000000)
-                .Max();
-            var name = $"_Toc{Math.Max(numbers, 200000000) + 1}";
-            var id = Stories()
-                .SelectMany(_ => _.Descendants<BookmarkStart>())
-                .Select(_ => int.TryParse(_.Id?.Value, out var value) ? value : -1)
-                .DefaultIfEmpty(-1)
-                .Max() + 1;
+            var (number, id) = lastBookmark ??= LastBookmark();
+            number++;
+            id++;
+            lastBookmark = (number, id);
+            var name = $"_Toc{number}";
             var key = id.ToString(CultureInfo.InvariantCulture);
             var content = Inside(heading);
             if (after != null)
