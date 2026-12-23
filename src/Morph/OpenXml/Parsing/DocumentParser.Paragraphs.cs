@@ -514,19 +514,32 @@ sealed partial class DocumentParser
     BorderEdge ParseBorderEdge(BorderType? border) =>
         BorderParser.ParseBorderEdge(border, currentThemeColors);
 
-    // Per-field parse state for the PAGE/NUMPAGES/SECTIONPAGES tracker (see HandleFieldControlRun
-    // in ParseParagraph). A stack of these follows the fldChar begin…separate…end nesting so a
-    // page field wrapped in another field still resolves.
+    // A complex field open at the run being read (ReadFieldCharacter in ParseParagraph): fields nest, so
+    // the paragraph keeps a stack of these from each one's begin character to its end.
     sealed class FieldParseState
     {
         public readonly StringBuilder Instruction = new();
-        public bool CollectingResult;
+
+        // Whether the field's separator has been met: what stands before it is the field's code, and
+        // what stands after it the result Word last cached.
+        public bool InResult;
+
+        // Whether the field ends outside the paragraph, or nowhere. All of it is read as text, since how
+        // far its code runs is not known here; Word prints a field that never ends as text too.
+        public bool Unclosed;
         public PageFieldKind Kind;
         public string? NumberFormat;
         public string? Bookmark;
         public readonly StringBuilder ResultText = new();
-        public RunProperties? ResultProperties;
-        public RunProperties? SeparateProperties;
+
+        // The run a page number takes its look from: the first of the cached result, else the separator's,
+        // else the code's.
+        public OoxmlRun? FormattedAs;
+        public bool ResultMet;
+
+        // Whether what stands in the field where it is read now is not the paragraph's text: its code, or
+        // a page number's cached result, which a live number stands in for.
+        public bool HidesContent => !Unclosed && (!InResult || Kind != PageFieldKind.None);
 
         // A legacy FORMTEXT or FORMDROPDOWN: the control its cached result shows, and where in the
         // paragraph's runs that result starts (from its separate).
@@ -645,133 +658,254 @@ sealed partial class DocumentParser
                            para.Ancestors<Footer>().Any();
         var props = ParseParagraphProperties(paraProps, mainPart, paragraphStyleId, omitParagraphMark: inScopedPart, paragraph: para);
 
-        // --- PAGE / NUMPAGES / SECTIONPAGES field tracking ---
-        // Word emits these as complex fields: fldChar begin → instrText → fldChar separate →
-        // cached-result run(s) → fldChar end. The cached result is a fixed string (wrong on every
-        // page but the one Word computed it for), so we collapse each page field's result into a
-        // single Run tagged with its PageFieldKind; the renderers substitute the live value. The
-        // tracker is shared by the run loops below (plain runs and inline SDT content).
+        // The link (w:hyperlink) being read, whose address each of the runs in it carries.
+        string? linkUrl = null;
+
+        // --- Complex fields ---
+        // Word writes a field as fldChar begin → instrText → fldChar separate → cached result → fldChar
+        // end, usually a run each, but a run can hold any of them together with text beside them:
+        // python-docx's recipe for a page number is one run holding the begin, the code and the end. So a
+        // run's children are read in order (AddRun), and the field characters among them open and close
+        // the fields here.
+        //
+        // A field's code is not printed, nor is what is nested in it: { IF { PAGE } = 1 "a" "b" } prints
+        // its result alone. The cached result is, except a page number's, which is a fixed string wrong on
+        // every page but the one Word computed it for. That field becomes a single Run tagged with its
+        // PageFieldKind at its end; the renderers substitute the live value.
         var fieldStack = new Stack<FieldParseState>();
+        HashSet<FieldChar>? closedFields = null;
 
-        // Handles a field-control run (fldChar begin/separate/end or instrText). Returns true when
-        // the run was consumed as field plumbing (it carries no visible text). On a page field's
-        // fldChar end it appends the single tagged result run to <paramref name="runs"/>.
-        bool HandleFieldControlRun(OoxmlRun controlRun)
+        // Whether what is read now is a field's, rather than the paragraph's text.
+        bool InHiddenField()
         {
-            var fieldChar = controlRun.GetFirstChild<FieldChar>();
-            if (fieldChar != null)
+            foreach (var state in fieldStack)
             {
-                var type = fieldChar.FieldCharType?.Value;
-                if (type == FieldCharValues.Begin)
+                if (state.HidesContent)
                 {
-                    fieldStack.Push(
-                        new()
-                        {
-                            Form = FieldParser.ParseFormField(controlRun) switch
-                            {
-                                TextFormFieldElement => new()
-                                {
-                                    Kind = FormControlKind.Text
-                                },
-                                DropDownFormFieldElement dropDown => new()
-                                {
-                                    Kind = FormControlKind.DropDown,
-                                    Items = dropDown.Items
-                                },
-                                _ => null
-                            }
-                        });
+                    return true;
                 }
-                else if (type == FieldCharValues.Separate &&
-                         fieldStack.Count > 0)
-                {
-                    var state = fieldStack.Peek();
-                    if (state.Form != null)
-                    {
-                        state.FormResultStart = runs.Count;
-                    }
-
-                    (state.Kind, state.NumberFormat, state.Bookmark) = ClassifyPageField(state.Instruction.ToString());
-                    if (state.Kind != PageFieldKind.None)
-                    {
-                        state.CollectingResult = true;
-                        state.SeparateProperties = ApplyRevisionMark(ParseRunProperties(controlRun.RunProperties, mainPart, paragraphStyleId), RevisionOf(controlRun));
-                    }
-                }
-                else if (type == FieldCharValues.End &&
-                         fieldStack.Count > 0)
-                {
-                    var state = fieldStack.Pop();
-
-                    // The cached result's runs are what the form field shows; they keep their text
-                    // (layout draws it as Word prints it) and share one control for the HTML export.
-                    // A result a drawing split the paragraph across is left as text.
-                    if (state is {Form: { } form, FormResultStart: >= 0 and var start} &&
-                        start < runs.Count)
-                    {
-                        var shown = form with
-                        {
-                            Value = string.Concat(runs.Skip(start).Select(_ => _.Text))
-                        };
-                        for (var index = start; index < runs.Count; index++)
-                        {
-                            runs[index] = runs[index].WithFormControl(shown);
-                        }
-                    }
-
-                    if (state.Kind != PageFieldKind.None)
-                    {
-                        runs.Add(
-                            new()
-                            {
-                                Text = state.ResultText.ToString(),
-                                Properties = state.ResultProperties
-                                             ?? state.SeparateProperties
-                                             ?? ParseRunProperties(null, mainPart, paragraphStyleId),
-                                PageField = state.Kind,
-                                PageFieldNumberFormat = state.NumberFormat,
-                                PageFieldBookmark = state.Bookmark
-                            });
-
-                        if (state.Kind is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages)
-                        {
-                            requiresTotalPageCount = true;
-                        }
-                    }
-                }
-
-                return true;
-            }
-
-            var instruction = controlRun.GetFirstChild<OoxmlFieldCode>();
-            if (instruction != null &&
-                fieldStack.Count > 0)
-            {
-                fieldStack.Peek().Instruction.Append(instruction.Text);
-                return true;
             }
 
             return false;
         }
 
-        // While a page field is between its separate and end, capture the cached result text (kept
-        // for the exporters) and its formatting, and report that the run must not be emitted here —
-        // HandleFieldControlRun emits one tagged run at the field's end instead.
-        bool CaptureSuppressedFieldResult(OoxmlRun resultRun)
+        // The begin characters of the paragraph's fields that end in it too. A text box anchored in it holds
+        // paragraphs of its own, whose fields are theirs.
+        HashSet<FieldChar> ClosedFields()
         {
-            if (fieldStack.Count == 0 || !fieldStack.Peek().CollectingResult)
+            var closed = new HashSet<FieldChar>(ReferenceEqualityComparer.Instance);
+            var open = new Stack<FieldChar>();
+            foreach (var fieldChar in para.Descendants<FieldChar>())
             {
-                return false;
+                if (!ReferenceEquals(fieldChar.Ancestors<Paragraph>().First(), para))
+                {
+                    continue;
+                }
+
+                if (fieldChar.FieldCharType?.Value == FieldCharValues.Begin)
+                {
+                    open.Push(fieldChar);
+                }
+                else if (fieldChar.FieldCharType?.Value == FieldCharValues.End &&
+                         open.TryPop(out var begin))
+                {
+                    closed.Add(begin);
+                }
             }
 
+            return closed;
+        }
+
+        void AddPageField((PageFieldKind Kind, string? NumberFormat, string? Bookmark) field, string cachedText, OoxmlRun? formattedAs)
+        {
+            var properties = ParseRunProperties(formattedAs?.RunProperties, mainPart, paragraphStyleId);
+            runs.Add(
+                new()
+                {
+                    Text = cachedText,
+                    Properties = formattedAs == null ? properties : ApplyRevisionMark(properties, RevisionOf(formattedAs)),
+                    HyperlinkUrl = linkUrl,
+                    PageField = field.Kind,
+                    PageFieldNumberFormat = field.NumberFormat,
+                    PageFieldBookmark = field.Bookmark
+                });
+
+            if (field.Kind is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages)
+            {
+                requiresTotalPageCount = true;
+            }
+        }
+
+        // Opens a field at its begin character. A legacy form field's says what control it is.
+        void BeginField(FieldChar fieldChar, OoxmlRun run)
+        {
+            var formField = FieldParser.ParseFormField(fieldChar, run);
+            if (formField is CheckBoxFormFieldElement checkBoxField &&
+                !InHiddenField())
+            {
+                AddCheckBox(checkBoxField, run);
+            }
+
+            closedFields ??= ClosedFields();
+            fieldStack.Push(
+                new()
+                {
+                    Unclosed = !closedFields.Contains(fieldChar),
+                    // Text-input and dropdown legacy fields deliberately DON'T emit their block widgets:
+                    // Word's print layout renders just the field's cached result text inline ("Name: Enter
+                    // your name" on one line, form_text_fields/form_dropdowns expected renders), and that
+                    // cached text lives in the ordinary runs between the field's separate and end.
+                    Form = formField switch
+                    {
+                        TextFormFieldElement => new()
+                        {
+                            Kind = FormControlKind.Text
+                        },
+                        DropDownFormFieldElement dropDown => new()
+                        {
+                            Kind = FormControlKind.DropDown,
+                            Items = dropDown.Items
+                        },
+                        _ => null
+                    }
+                });
+        }
+
+        void EndField(FieldParseState state, OoxmlRun run)
+        {
+            // The cached result's runs are what the form field shows; they keep their text
+            // (layout draws it as Word prints it) and share one control for the HTML export.
+            // A result a drawing split the paragraph across is left as text.
+            if (state is {Form: { } form, FormResultStart: >= 0 and var start} &&
+                start < runs.Count)
+            {
+                var shown = form with
+                {
+                    Value = string.Concat(runs.Skip(start).Select(_ => _.Text))
+                };
+                for (var index = start; index < runs.Count; index++)
+                {
+                    runs[index] = runs[index].WithFormControl(shown);
+                }
+            }
+
+            if (state.Unclosed ||
+                InHiddenField())
+            {
+                return;
+            }
+
+            // A field Word has not worked out yet has no separator and no result; Word works out a page
+            // number as it prints.
+            var field = state.InResult
+                ? (state.Kind, state.NumberFormat, state.Bookmark)
+                : ClassifyPageField(state.Instruction.ToString());
+            if (field.Kind != PageFieldKind.None)
+            {
+                AddPageField(field, state.ResultText.ToString(), state.FormattedAs ?? run);
+            }
+        }
+
+        // A field character among a run's children: opens a field, turns from its code to its cached
+        // result, or closes it.
+        void ReadFieldCharacter(FieldChar fieldChar, OoxmlRun run)
+        {
+            var type = fieldChar.FieldCharType?.Value;
+            if (type == FieldCharValues.Begin)
+            {
+                BeginField(fieldChar, run);
+            }
+            else if (type == FieldCharValues.Separate &&
+                     fieldStack.TryPeek(out var state))
+            {
+                state.InResult = true;
+                if (state.Form != null)
+                {
+                    state.FormResultStart = runs.Count;
+                }
+
+                (state.Kind, state.NumberFormat, state.Bookmark) = ClassifyPageField(state.Instruction.ToString());
+                state.FormattedAs = run;
+            }
+            else if (type == FieldCharValues.End &&
+                     fieldStack.TryPop(out var ended))
+            {
+                EndField(ended, run);
+            }
+        }
+
+        // A run's child that is a field's rather than the paragraph's text: part of its code, or of a page
+        // number's cached result, whose text is kept for the exporters.
+        void ReadHiddenChild(OpenXmlElement child, OoxmlRun run)
+        {
             var state = fieldStack.Peek();
-            foreach (var text in resultRun.Descendants<Text>())
+            if (ReferenceEquals(child, run.RunProperties) ||
+                (state.InResult && state.Kind == PageFieldKind.None))
+            {
+                return;
+            }
+
+            if (!state.InResult)
+            {
+                // A field's code in a w:t is its code all the same (Word 2026-12-24).
+                if (child is OoxmlFieldCode or Text)
+                {
+                    state.Instruction.Append(child.InnerText);
+                    state.FormattedAs ??= run;
+                }
+
+                return;
+            }
+
+            if (!state.ResultMet)
+            {
+                state.ResultMet = true;
+                state.FormattedAs = run;
+            }
+
+            if (child is Text own)
+            {
+                state.ResultText.Append(own.Text.ReplaceSeparatorsWithSpace());
+                return;
+            }
+
+            foreach (var text in child.Descendants<Text>())
             {
                 state.ResultText.Append(text.Text.ReplaceSeparatorsWithSpace());
             }
+        }
 
-            state.ResultProperties ??= ApplyRevisionMark(ParseRunProperties(resultRun.RunProperties, mainPart, paragraphStyleId), RevisionOf(resultRun));
-            return true;
+        // A FORMCHECKBOX is an INLINE glyph in Word — "☐ Option 1" flows on one line — so it becomes a run
+        // (☐/☒ live in the embedded Morph Bullets face), not a block widget. ffData's size is half-points;
+        // auto-sized boxes track the surrounding run size.
+        void AddCheckBox(CheckBoxFormFieldElement checkBoxField, OoxmlRun run)
+        {
+            var checkBoxProperties = ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId) with
+            {
+                FontFamily = "Morph Bullets"
+            };
+            if (checkBoxField.SizePoints > 0)
+            {
+                checkBoxProperties = checkBoxProperties with
+                {
+                    FontSizePoints = checkBoxField.SizePoints
+                };
+            }
+
+            var checkBoxText = checkBoxField.Checked ? "☒" : "☐";
+            runs.Add(
+                new()
+                {
+                    Text = checkBoxText,
+                    Properties = checkBoxProperties,
+                    HyperlinkUrl = linkUrl,
+                    FormControl = new()
+                    {
+                        Kind = FormControlKind.CheckBox,
+                        Checked = checkBoxField.Checked,
+                        Value = checkBoxText
+                    }
+                });
         }
 
         // Check for numbering (direct on paragraph or from style)
@@ -906,9 +1040,9 @@ sealed partial class DocumentParser
             EndParagraph();
         }
 
-        // A drawing (an image, an icon, WordArt, ink or shapes) of a run, linked to url when the run is in
-        // a hyperlink: an inline picture stands among the runs, carrying the link as text does.
-        void AddDrawing(Drawing drawing, OoxmlRun run, string? url = null)
+        // A drawing (an image, an icon, WordArt, ink or shapes) of a run. An inline picture stands among the
+        // runs, carrying the link the run is in as text does.
+        void AddDrawing(Drawing drawing, OoxmlRun run)
         {
             // Try background shapes first (solid fill behind text)
             // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
@@ -1089,7 +1223,7 @@ sealed partial class DocumentParser
                             var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
                             if (inlineRun != null)
                             {
-                                runs.Add(url == null ? inlineRun : inlineRun.WithHyperlink(url));
+                                runs.Add(linkUrl == null ? inlineRun : inlineRun.WithHyperlink(linkUrl));
                             }
                         }
                         else
@@ -1110,15 +1244,27 @@ sealed partial class DocumentParser
         // What a run holds, in order: its text, with its line breaks in place, each drawing where it stands
         // in the text (python-docx puts a picture and its caption in one run), and each page or column break
         // closing the paragraph on the text ahead of it, the text after it opening the next (python-docx
-        // writes <w:t>End.</w:t><w:br w:type="page"/> as one run too).
-        // url: the link the run stands in. paginationHints: whether the page breaks Word last rendered
-        // count, where the document keeps them.
-        void AddRun(OoxmlRun run, string? url = null, bool paginationHints = false)
+        // writes <w:t>End.</w:t><w:br w:type="page"/> as one run too). A field's characters open and close it
+        // where they stand among them.
+        // paginationHints: whether the page breaks Word last rendered count, where the document keeps them.
+        void AddRun(OoxmlRun run, bool paginationHints = false)
         {
+            // A run wholly of a field's code, or of a page number's cached result, sets no text.
+            if (InHiddenField() &&
+                !run.Elements<FieldChar>().Any())
+            {
+                foreach (var hidden in run.ChildElements)
+                {
+                    ReadHiddenChild(hidden, run);
+                }
+
+                return;
+            }
+
             Dictionary<OpenXmlElement, int>? placesAt = null;
             foreach (var descendant in run.Descendants())
             {
-                if (descendant is Drawing ||
+                if (descendant is Drawing or FieldChar ||
                     (descendant is Break {Type: { } type} &&
                      (type.Value == BreakValues.Page || type.Value == BreakValues.Column)))
                 {
@@ -1127,26 +1273,50 @@ sealed partial class DocumentParser
                 }
             }
 
-            var parsed = ParseRun(run, mainPart, paragraphStyleId, url, emitLineBreaks: true, placesAt: placesAt);
+            var parsed = ParseRun(run, mainPart, paragraphStyleId, linkUrl, emitLineBreaks: true, placesAt: placesAt);
             var taken = 0;
+
+            // Adds what was read of the run up to a place in it, unless that is a field's.
+            void Take(int until)
+            {
+                if (!InHiddenField())
+                {
+                    runs.AddRange(parsed.Skip(taken).Take(until - taken));
+                }
+
+                taken = until;
+            }
+
             foreach (var runChild in run.ChildElements)
             {
+                if (placesAt != null &&
+                    placesAt.TryGetValue(runChild, out var before))
+                {
+                    Take(before);
+                }
+
+                if (runChild is FieldChar fieldChar)
+                {
+                    ReadFieldCharacter(fieldChar, run);
+                    continue;
+                }
+
+                if (InHiddenField())
+                {
+                    ReadHiddenChild(runChild, run);
+                    continue;
+                }
+
                 if (placesAt != null)
                 {
-                    if (placesAt.TryGetValue(runChild, out var before))
-                    {
-                        runs.AddRange(parsed.Skip(taken).Take(before - taken));
-                        taken = before;
-                    }
-
                     if (runChild is Drawing drawing)
                     {
-                        AddDrawing(drawing, run, url);
+                        AddDrawing(drawing, run);
                     }
 
                     foreach (var nested in runChild.Descendants<Drawing>())
                     {
-                        AddDrawing(nested, run, url);
+                        AddDrawing(nested, run);
                     }
                 }
 
@@ -1188,10 +1358,25 @@ sealed partial class DocumentParser
             }
 
             // What follows the last of them, or the whole run where it has none.
-            runs.AddRange(parsed.Skip(taken));
+            Take(parsed.Count);
         }
 
-        // A child of the paragraph, or of an inline content control or a simple field in it: Word lays out
+        void AddMath(OpenXmlElement equation)
+        {
+            var from = runs.Count;
+            MathParser.AppendMathText(runs, equation);
+            if (linkUrl == null)
+            {
+                return;
+            }
+
+            for (var index = from; index < runs.Count; index++)
+            {
+                runs[index] = runs[index].WithHyperlink(linkUrl);
+            }
+        }
+
+        // A child of the paragraph, or of a link, an inline content control or a simple field in it: Word lays out
         // what those hold as it does the paragraph's own runs, so it is read the same way.
         void AddChild(OpenXmlElement child)
         {
@@ -1258,67 +1443,41 @@ sealed partial class DocumentParser
 
                 case SimpleField simpleField:
                     // w:fldSimple wraps the cached result runs of a legacy field. A PAGE/NUMPAGES/
-                    // SECTIONPAGES field collapses to one tagged run (cached text kept for the
+                    // SECTIONPAGES/PAGEREF field collapses to one tagged run (cached text kept for the
                     // exporters; the renderers substitute the live value); anything else renders
                     // its cached result inline. The instruction is also captured on FieldCodes.
-                    var (simpleKind, simpleFormat, simpleBookmark) = ClassifyPageField(simpleField.Instruction?.Value);
-                    if (simpleKind != PageFieldKind.None)
-                    {
-                        var firstResultRun = simpleField.Descendants<OoxmlRun>().FirstOrDefault();
-                        var cachedText = string.Concat(
-                            simpleField.Descendants<Text>()
-                                .Select(_ => _.Text));
-                        runs.Add(
-                            new()
-                            {
-                                Text = cachedText,
-                                Properties = ParseRunProperties(firstResultRun?.RunProperties, mainPart, paragraphStyleId),
-                                PageField = simpleKind,
-                                PageFieldNumberFormat = simpleFormat,
-                                PageFieldBookmark = simpleBookmark
-                            });
-
-                        if (simpleKind is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages)
-                        {
-                            requiresTotalPageCount = true;
-                        }
-                    }
-                    else
+                    var pageField = ClassifyPageField(simpleField.Instruction?.Value);
+                    if (pageField.Kind == PageFieldKind.None)
                     {
                         foreach (var content in ParagraphChildren(simpleField))
                         {
                             AddChild(content);
                         }
                     }
+                    else if (!InHiddenField())
+                    {
+                        AddPageField(
+                            pageField,
+                            string.Concat(simpleField.Descendants<Text>().Select(_ => _.Text)),
+                            simpleField.Descendants<OoxmlRun>().FirstOrDefault());
+                    }
 
                     break;
 
                 case Hyperlink hyperlink:
-                    // w:hyperlink wraps runs that point at an external URL or internal anchor. The
-                    // visible content is the inner runs; the link target is captured on each run so
+                    // w:hyperlink wraps runs that point at an external URL or internal anchor. What it holds
+                    // is read as it is anywhere else, a picture (a logo, a social icon) and a page number
+                    // among them: Word prints the live page of a table of contents' PAGEREFs, which stand in
+                    // links, as it does of any other's. The link target is captured on each run so
                     // the HTML/Markdown exporters can emit links (raster rendering ignores it).
-                    //
-                    // A picture in a link (a logo, a social icon) is drawn as it is anywhere else. The
-                    // link's runs stay out of the plain run path below, whose field handling would turn a
-                    // table of contents' PAGEREF results into live page numbers.
-                    var hyperlinkUrl = ResolveHyperlinkUrl(hyperlink, mainPart);
-                    foreach (var content in RunsWithin(hyperlink))
+                    var outerUrl = linkUrl;
+                    linkUrl ??= ResolveHyperlinkUrl(hyperlink, mainPart);
+                    foreach (var content in ParagraphChildren(hyperlink))
                     {
-                        if (content is not OoxmlRun linkedRun)
-                        {
-                            var equationFrom = runs.Count;
-                            MathParser.AppendMathText(runs, content);
-                            for (var index = equationFrom; index < runs.Count; index++)
-                            {
-                                runs[index] = runs[index].WithHyperlink(hyperlinkUrl);
-                            }
-
-                            continue;
-                        }
-
-                        AddRun(linkedRun, hyperlinkUrl);
+                        AddChild(content);
                     }
 
+                    linkUrl = outerUrl;
                     break;
 
                 case DocumentFormat.OpenXml.Math.OfficeMath inlineMath:
@@ -1326,11 +1485,11 @@ sealed partial class DocumentParser
                     // Proper math layout (radicals, fractions, sub/superscripts, big operators) is
                     // not modelled, so symbols and structure are lost; equations like "a²+b²=c²"
                     // come through as "a2+b2=c2" but at least don't disappear from the page.
-                    MathParser.AppendMathText(runs, inlineMath);
+                    AddMath(inlineMath);
                     break;
 
                 case DocumentFormat.OpenXml.Math.Paragraph mathPara:
-                    MathParser.AppendMathText(runs, mathPara);
+                    AddMath(mathPara);
 
                     // m:oMathPara is display math: Word centres the equation block — OMML's
                     // m:oMathParaPr/m:jc defaults to centerGroup. A w:jc on the paragraph itself
@@ -1362,54 +1521,10 @@ sealed partial class DocumentParser
                     break;
 
                 case OoxmlRun run:
-                    // Check for legacy form fields (FieldChar with FormFieldData)
-                    var formField = FieldParser.ParseFormField(run);
-                    if (formField is CheckBoxFormFieldElement checkBoxField)
+                    if (InHiddenField() &&
+                        !run.Elements<FieldChar>().Any())
                     {
-                        // A FORMCHECKBOX is an INLINE glyph in Word — "☐ Option 1" flows on one
-                        // line — so it becomes a run (☐/☒ live in the embedded Morph Bullets
-                        // face), not a block widget. ffData's size is half-points; auto-sized
-                        // boxes track the surrounding run size.
-                        var checkBoxProperties = ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId) with
-                        {
-                            FontFamily = "Morph Bullets"
-                        };
-                        if (checkBoxField.SizePoints > 0)
-                        {
-                            checkBoxProperties = checkBoxProperties with
-                            {
-                                FontSizePoints = checkBoxField.SizePoints
-                            };
-                        }
-
-                        var checkBoxText = checkBoxField.Checked ? "☒" : "☐";
-                        runs.Add(
-                            new()
-                            {
-                                Text = checkBoxText,
-                                Properties = checkBoxProperties,
-                                FormControl = new()
-                                {
-                                    Kind = FormControlKind.CheckBox,
-                                    Checked = checkBoxField.Checked,
-                                    Value = checkBoxText
-                                }
-                            });
-                        break;
-                    }
-
-                    // Text-input and dropdown legacy fields deliberately DON'T emit their block
-                    // widgets: Word's print layout renders just the field's cached result text
-                    // inline ("Name: Enter your name" on one line, form_text_fields/form_dropdowns
-                    // expected renders), and that cached text lives in the ordinary runs between
-                    // the field's separate/end — falling through to the field plumbing below lets
-                    // it flow exactly like Word.
-
-                    // PAGE/NUMPAGES/SECTIONPAGES field plumbing (fldChar/instrText) carries no text
-                    // and is consumed here; the field's cached result is captured and re-emitted as
-                    // a single tagged run at the field's end (see the tracker above).
-                    if (HandleFieldControlRun(run) || CaptureSuppressedFieldResult(run))
-                    {
+                        AddRun(run);
                         break;
                     }
 

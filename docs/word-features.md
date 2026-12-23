@@ -3506,7 +3506,7 @@ Word version compatibility affecting layout behavior (Word 2010 = mode 14, Word 
 Markup that marks text or blocks without changing how they print: smart tags, custom XML markup, content controls, text set in a direction of its own and alternate content. What a wrapper holds prints as if it stood in the wrapper's place.
 
 - **OOXML**: `w:smartTag`, `w:customXml`, `w:sdt`, `w:dir`, `w:bdo`, `mc:AlternateContent`, around runs, paragraphs and tables, rows or cells, in the body, headers, footers, notes, comments and text boxes, and inside one another
-- **Parse**: `OpenXmlExtensions.UnwrappedChildren` (blocks, rows and cells), `DocumentParser.ParagraphChildren` and `RunsWithin` (what stands in a line), `DocumentParser.RunChildren` (an `mc:AlternateContent` in a run), `SmartTags` (smart tags)
+- **Parse**: `OpenXmlExtensions.UnwrappedChildren` (blocks, rows and cells), `DocumentParser.ParagraphChildren` (what stands in a line), `DocumentParser.RunChildren` (an `mc:AlternateContent` in a run), `SmartTags` (smart tags)
 - **Test**: `WrappedContentTests`, `NestedContentControlTests`, `LivePackageTests.SmartTags_AreDrawnFromALivePackage_AndKeptInIt`
 
 > **Contributors — one set of walks, for every wrapper (Word-probed 2026-12-23).** Each place that read a container's children used to name the wrappers it knew, and each knew different ones, so the same wrapper kept its text in the body and lost it in a table, a header or a link: of 104 probe documents, each one wrapper in one place, 20 printed the words Word prints. Every walk now goes through the methods above, and 90 do. A new place that reads children goes through them too, and a new wrapper is added to them, not to the caller.
@@ -3516,7 +3516,7 @@ Markup that marks text or blocks without changing how they print: smart tags, cu
 > - **A run can hold text and a drawing.** python-docx writes such runs, and all of their text was dropped. `ParseRun` reports how many model runs come before each drawing (`placesAt`), and the paragraph draws it there.
 > - **A link in a content control keeps its address.** The control's runs were read without the link around them, so resumes/05's and newsletters/06's e-mail and web addresses reached the HTML and Markdown as plain text.
 >
-> Still short of Word: Latin text in `w:bdo w:val="rtl"` prints in its own order, where Word reverses it; a PAGE `w:fldSimple` inside a link prints its cached number; and a `w:fldSimple`, `w:hyperlink` or `w:customXml` directly inside `w:ins`, which the schema does not allow and Word does not write, is not read, as the SDK loads it as unknown.
+> Still short of Word: Latin text in `w:bdo w:val="rtl"` prints in its own order, where Word reverses it; and a `w:fldSimple`, `w:hyperlink` or `w:customXml` directly inside `w:ins`, which the schema does not allow and Word does not write, is not read, as the SDK loads it as unknown.
 
 
 ### 10.2 Font Resolution
@@ -3603,8 +3603,8 @@ Clickable links to external URLs or internal bookmarks. Rendered as styled text 
 
 - **OOXML**: `w:hyperlink` with `r:id` (external) or `w:anchor` (internal)
 - **Spec**: [Hyperlinks](http://officeopenxml.com/WPhyperlink.php)
-- **Model**: Parsed as styled runs within `ParagraphElement`; the resolved target is captured on each run as `Run.HyperlinkUrl` (`r:id` → relationship URI, `w:anchor` → `#anchor`). A picture inside a link (a logo, a social icon) is drawn as anywhere else: an inline one is a picture run carrying the link (`Run.WithHyperlink`), a floating one a floating element. The link's runs stay out of the plain run path, whose field handling would turn a table of contents' PAGEREF results into live page numbers.
-- **Test**: `hyperlinks/`, spec tests `LinkedPictureTests`
+- **Model**: Parsed as styled runs within `ParagraphElement`; the resolved target is captured on each run as `Run.HyperlinkUrl` (`r:id` → relationship URI, `w:anchor` → `#anchor`). A picture inside a link (a logo, a social icon) is drawn as anywhere else: an inline one is a picture run carrying the link (`Run.WithHyperlink`), a floating one a floating element. A link's children are read as the paragraph's own are, each run taking its address, so a page number in one is live (see Field Codes).
+- **Test**: `hyperlinks/`, spec tests `LinkedPictureTests`, `FieldRunsTests`
 
 > **Consumers**: Hyperlink text renders with its styled formatting. Links are visual only in the raster (PNG/PDF) output — the page does not contain clickable regions — but the HTML and Markdown exporters emit real `<a href>` / `[text](url)` links from `Run.HyperlinkUrl`. The HTML anchor carries `color: inherit; text-decoration: inherit`: the link's LOOK comes from the document's own resolved runs (a Hyperlink-styled run emits its blue and underline itself), so a plain-styled link — resumes/03's black bare email — no longer picks up the browser's default blue underline on top.
 
@@ -3904,11 +3904,21 @@ Dynamic content fields (date, time, author, page count, expressions, etc.).
 - **OOXML**: `w:fldSimple` (simple fields), `w:fldChar` (complex fields) with instruction text
 - **Spec**: [Fields](http://officeopenxml.com/WPfields.php)
 - **Model**: `FieldCode` record (`Instruction`, `Result`, derived `Keyword`); `ParsedDocument.FieldCodes`. Page-numbering fields additionally tag their result run via `Run.PageField` (`PageFieldKind`), with `ParsedDocument.RequiresTotalPageCount` flagged when a NUMPAGES/SECTIONPAGES field is present.
-- **Parse**: `FieldParser.ExtractFieldCodes()` walks both complex-field begin/separate/end runs (concatenates `w:instrText` and result text, nested fields tracked via stacks) and `w:fldSimple` legacy single-element fields. Independently, `ParseParagraph` classifies `PAGE`/`NUMPAGES`/`SECTIONPAGES` fields (both forms, including SDT-wrapped page-number content controls) and collapses each into one `PageField`-tagged run carrying the cached text and the `\*` numeric-format switch.
+- **Parse**: `FieldParser.ExtractFieldCodes()` walks both complex-field begin/separate/end runs (concatenates `w:instrText` and result text, nested fields tracked via stacks) and `w:fldSimple` legacy single-element fields. Independently, `ParseParagraph` classifies `PAGE`/`NUMPAGES`/`SECTIONPAGES` fields (both forms, including SDT-wrapped page-number content controls) and collapses each into one `PageField`-tagged run carrying the cached text and the `\*` numeric-format switch. The field's characters are read where they stand among a run's children (`AddRun`, `ReadFieldCharacter`), whether they have a run each or share one.
 - **Render**: most fields render Word's cached result inline. `PAGE`/`NUMPAGES`/`SECTIONPAGES` are evaluated per page instead: `PageRendererBase.ResolveParagraphPageFields` (and its header/footer/table walk) substitutes the live value using `RenderContextBase.CurrentPageNumber` / `TotalPageCount` before measurement. The total comes from a gated counting pass the raster/PDF converters run first when `RequiresTotalPageCount` is set. Section-restarted numbering (`w:pgNumType` `@start`/`@fmt`) applies through the render context's display offset and section format (see Page Numbering).
-- **Test**: `field_codes_simple/`, `page_numbers/`, spec test `FieldCodesTests`
+- **Test**: `field_codes_simple/`, `page_numbers/`, spec tests `FieldCodesTests`, `FieldRunsTests`
 
 > **`PAGEREF` reads its bookmark's page (2026-11-01).** Word recomputes it when it prints: `_probe_pageref`'s reference to a chapter heading on page 2, cached as "99", printed "2-2" (the chapter carried as a PAGE field there carries it). The parser tags the result run `PageFieldKind.PageReference` with its bookmark (`Run.PageFieldBookmark`); the body pass that evaluates page fields (`Flow.BodyPageFieldTexts`) reads the page and chapter of the paragraph the bookmark stands in, so a table of contents follows the layout. One asking for "above"/"below" (`\p`), or naming a bookmark the layout did not place, keeps its cached result, and the text exporters write the cached number.
+
+> **What Word prints of a field (Word-probed 2026-12-24, 40 forms).** The rules `ParseParagraph` follows:
+>
+> - **A page number is live wherever its field stands**: in a link as beside one, simple or complex, in the body, a cell or a footer. A linked one printed its cached number.
+> - **The field's characters can share a run** with each other and with the text either side: python-docx's recipe for a page number is one run holding the beginning, the code and the end. Such a field printed nothing, and took the rest of the run's text with it.
+> - **A page number with no cached result is worked out all the same.** Any other field without one prints nothing.
+> - **Nothing in a field's code prints**, neither text in a `w:t` there nor the result of a field nested in it: `{ IF { PAGE } = 1 "a" "b" }` prints its own result alone.
+> - **A field with no end is text**: what follows its beginning prints. A text box's fields are the box's, and do not end one of the paragraph it is anchored in.
+>
+> Still short of Word: a page number in a text box keeps its cached number (`src/todo.md`, #48); `REF`, `IF` and formula fields print their cached result, where Word works them out again.
 
 > **Contributors**: Both forms (legacy single-element `w:fldSimple` and modern `w:fldChar`-bracketed) round-trip through the same `FieldCode` record. The HTML/Markdown exporters evaluate page fields as a ONE-page document — the reflow really is one page, so "Page 1 of 3" exports as "Page 1 of 1" and a header cached mid-document reads 1 rather than its stale ordinal. Presentations are exempt (`ParsedDocument.PageFieldsPreEvaluated`): each slide's `a:fld` caches that slide's own number, which IS the right text per slide-div. `DocumentExportHelpers.CanMerge` refuses to coalesce a field run into its neighbours so the field identity survives to the writer. The counting pass is skipped for documents without a NUMPAGES/SECTIONPAGES field.
 

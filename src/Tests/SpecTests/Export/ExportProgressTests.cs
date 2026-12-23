@@ -10,6 +10,12 @@ public class ExportProgressTests
 {
     static string fonts = (ProjectFiles.ProjectDirectory + ".." + "Fonts").FullPath;
 
+    // Eighteen pages, none of which has to wait for a later one to be drawn.
+    const string streamed = "word/page_vertical_alignment/input.docx";
+
+    // Seven pages of one section, each ended by the paragraph that does not fit on it.
+    const string flowing = "word/complex_spacing/input.docx";
+
     static string Input(string path) =>
         ProjectFiles.ProjectDirectory + "Inputs" + path;
 
@@ -39,7 +45,7 @@ public class ExportProgressTests
     {
         var reports = new List<ExportProgress>();
 
-        new SkiaDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports));
+        new SkiaDocumentConverter().ConvertToImageData(Input(streamed), ImageOptions(reports));
 
         await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
@@ -49,7 +55,7 @@ public class ExportProgressTests
     {
         var reports = new List<ExportProgress>();
 
-        new ImageSharpDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports));
+        new ImageSharpDocumentConverter().ConvertToImageData(Input(streamed), ImageOptions(reports));
 
         await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
@@ -86,7 +92,7 @@ public class ExportProgressTests
     {
         var reports = new List<ExportProgress>();
         var options = ImageOptions(reports, parallelism: 2);
-        var input = Input("word/business-plans/12/input.docx");
+        var input = Input(streamed);
 
         if (skia)
         {
@@ -126,7 +132,7 @@ public class ExportProgressTests
                 Interlocked.Decrement(ref inside);
             }
         };
-        var input = Input("word/business-plans/12/input.docx");
+        var input = Input(streamed);
 
         if (skia)
         {
@@ -141,16 +147,17 @@ public class ExportProgressTests
         await Assert.That(Text(reports)).IsEqualTo(Expected(18));
     }
 
-    // Layout stops at the range's last page, and paint counts only the pages the range draws, which
-    // are all known once the layout reaches the last of them.
+    // Layout stops once the range's last page is finished, which here is with the paragraph that did not fit on
+    // it already on the page after, so that page is reported too and is the last of the seven. Paint counts only
+    // the pages the range draws, which are all known once the layout reaches the last of them.
     [Test]
     public async Task An_image_page_range_paints_only_its_own_pages()
     {
         var reports = new List<ExportProgress>();
 
-        new SkiaDocumentConverter().ConvertToImageData(Input("word/business-plans/12/input.docx"), ImageOptions(reports, new(3, 5)));
+        new SkiaDocumentConverter().ConvertToImageData(Input(flowing), ImageOptions(reports, new(3, 5)));
 
-        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3");
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3 L6");
     }
 
     static string Text(IEnumerable<ExportProgress> reports) =>
@@ -190,9 +197,21 @@ public class ExportProgressTests
     {
         var reports = new List<ExportProgress>();
 
-        PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports));
+        PdfDocumentConverter.ConvertToPdf(Input(streamed), Options(reports));
 
         await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
+    }
+
+    // The contents page reads the pages its headings are on (PAGEREF, in a link to each), so every page is laid
+    // out before the first is drawn.
+    [Test]
+    public async Task Word_reports_a_document_with_a_contents_page_laid_out_then_drawn()
+    {
+        var reports = new List<ExportProgress>();
+
+        PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports));
+
+        await Assert.That(Text(reports)).IsEqualTo(Expected(18));
     }
 
     // The workbook's footer reads "Page &P of &N", which only the whole layout knows, so every page is
@@ -223,23 +242,24 @@ public class ExportProgressTests
     public async Task A_parsed_document_reports_through_its_export()
     {
         var reports = new List<ExportProgress>();
-        var document = new WordDocument(Input("word/business-plans/12/input.docx"));
+        var document = new WordDocument(Input(streamed));
 
         document.ExportToPdf(Options(reports));
 
         await Assert.That(Text(reports)).IsEqualTo(Streamed(18));
     }
 
-    // Layout stops at the range's last page, and paint counts only the pages the range draws, which
-    // are all known once the layout reaches the last of them.
+    // Layout stops once the range's last page is finished, which here is with the paragraph that did not fit on
+    // it already on the page after, so that page is reported too and is the last of the seven. Paint counts only
+    // the pages the range draws, which are all known once the layout reaches the last of them.
     [Test]
     public async Task A_page_range_paints_only_its_own_pages()
     {
         var reports = new List<ExportProgress>();
 
-        PdfDocumentConverter.ConvertToPdf(Input("word/business-plans/12/input.docx"), Options(reports, new(3, 5)));
+        PdfDocumentConverter.ConvertToPdf(Input(flowing), Options(reports, new(3, 5)));
 
-        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3");
+        await Assert.That(Text(reports)).IsEqualTo("L1 L2 L3 P1/? L4 P2/? L5 P3/3 L6");
     }
 
     // A PAGE field in the body lays the document out twice; the second pass must not start the count
@@ -261,7 +281,7 @@ public class ExportProgressTests
     [Test]
     public async Task No_callback_is_no_change()
     {
-        var input = Input("word/business-plans/12/input.docx");
+        var input = Input(streamed);
         var withReports = PdfDocumentConverter.ConvertToPdf(input, Options([]));
         var without = PdfDocumentConverter.ConvertToPdf(input, Options([]) with
         {

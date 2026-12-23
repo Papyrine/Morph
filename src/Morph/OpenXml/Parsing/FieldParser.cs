@@ -98,17 +98,11 @@ static class FieldParser
     }
 
     /// <summary>
-    /// Parses a legacy form field from a run containing FormFieldData.
+    /// Parses the legacy form field that a begin character of <paramref name="run"/> opens, if its
+    /// FormFieldData says it is one.
     /// </summary>
-    public static FormFieldElement? ParseFormField(OoxmlRun run)
+    public static FormFieldElement? ParseFormField(FieldChar fieldChar, OoxmlRun run)
     {
-        // Look for FieldChar with fldCharType="begin" carrying FormFieldData
-        var fieldChar = run.GetFirstChild<FieldChar>();
-        if (fieldChar?.FieldCharType?.Value != FieldCharValues.Begin)
-        {
-            return null;
-        }
-
         // Word nests w:ffData INSIDE the w:fldChar element (it is the field character's
         // payload, not a run sibling); tolerate both placements.
         var ffData = fieldChar.GetFirstChild<FormFieldData>() ?? run.GetFirstChild<FormFieldData>();

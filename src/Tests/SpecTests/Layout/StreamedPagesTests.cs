@@ -670,7 +670,7 @@ public class StreamedPagesTests
         [Matrix(1, 3)] int parallelism,
         [Matrix("whole", "range", "comments")] string drawn)
     {
-        var input = drawn == "comments" ? "word/comments/01/input.docx" : "word/business-plans/12/input.docx";
+        var input = drawn == "comments" ? "word/comments/01/input.docx" : "word/cards/05/input.docx";
         var document = new DocumentParser().Parse(ProjectFiles.ProjectDirectory + "Inputs" + input);
         var options = new ImageExportOptions
         {
@@ -755,7 +755,7 @@ public class StreamedPagesTests
                     },
                     revised
                 ]),
-            _ => new DocumentParser().Parse(input + "word/business-plans/12/input.docx")
+            _ => new DocumentParser().Parse(input + "word/cards/05/input.docx")
         };
         var options = new PdfExportOptions
         {

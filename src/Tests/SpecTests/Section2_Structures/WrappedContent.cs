@@ -64,6 +64,14 @@ static class WrappedContent
     public static string Field(string instruction, string result) =>
         $"<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText> {instruction} </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>{result}<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>";
 
+    /// <summary>The characters of a field, to stand in a run: its beginning, its code and what comes after.</summary>
+    public static string FieldStart(string instruction) =>
+        $"<w:fldChar w:fldCharType=\"begin\"/><w:instrText> {instruction} </w:instrText>";
+
+    public const string FieldSeparator = "<w:fldChar w:fldCharType=\"separate\"/>";
+
+    public const string FieldEnd = "<w:fldChar w:fldCharType=\"end\"/>";
+
     public static string Cell(string content) =>
         $"<w:tc><w:tcPr><w:tcW w:w=\"1000\" w:type=\"dxa\"/></w:tcPr>{content}</w:tc>";
 
@@ -111,13 +119,15 @@ static class WrappedContent
             var section = "";
             if (header != null)
             {
-                Write(main.AddNewPart<HeaderPart>("header"), "hdr", header);
+                var part = main.AddNewPart<HeaderPart>("header");
+                Write(part, "hdr", header);
                 section = "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"header\"/></w:sectPr>";
             }
 
             if (footnote != null)
             {
-                Write(main.AddNewPart<FootnotesPart>(), "footnotes", $"<w:footnote w:id=\"1\">{footnote}</w:footnote>");
+                var part = main.AddNewPart<FootnotesPart>();
+                Write(part, "footnotes", $"<w:footnote w:id=\"1\">{footnote}</w:footnote>");
             }
 
             if (comment != null)

@@ -570,36 +570,6 @@ sealed partial class DocumentParser
         }
     }
 
-    // The runs and equations inside a hyperlink, a content control or a simple field, in order, through
-    // whatever is nested in it: a revision, another of the three, or any of the wrappers a paragraph's own
-    // children can stand in. What a run's drawing holds is the drawing's, and is not among them.
-    static IEnumerable<OpenXmlElement> RunsWithin(OpenXmlElement container)
-    {
-        foreach (var child in ParagraphChildren(container))
-        {
-            switch (child)
-            {
-                case OoxmlRun or DocumentFormat.OpenXml.Math.OfficeMath or DocumentFormat.OpenXml.Math.Paragraph:
-                    yield return child;
-                    break;
-                case SdtRun {SdtContentRun: { } content}:
-                    foreach (var nested in RunsWithin(content))
-                    {
-                        yield return nested;
-                    }
-
-                    break;
-                case Hyperlink or SimpleField:
-                    foreach (var nested in RunsWithin(child))
-                    {
-                        yield return nested;
-                    }
-
-                    break;
-            }
-        }
-    }
-
     // A run's children, each with whether it is the run's own. Text can stand in an mc:AlternateContent of
     // the run instead, as Word writes an emoji its older versions had no way to name (w16se:symEx, with the
     // character itself as the fallback). It takes no position in the run (SourceRuns), so it is marked as
@@ -848,9 +818,9 @@ sealed partial class DocumentParser
             or >= '\u00B0' and <= '\u00B4' or >= '\u00B6' and <= '\u00BA' or >= '\u00BC' and <= '\u00BF'
             or '\u00D7' or '\u00F7';
 
-    // placesAt, when given, is told of each page or column break among the run's children, and of each that
-    // is or can hold a drawing, how many of the model runs come before it, for the caller to break the
-    // paragraph or draw there.
+    // placesAt, when given, is told of each page or column break among the run's children, of each field
+    // character, and of each that is or can hold a drawing, how many of the model runs come before it, for
+    // the caller to break the paragraph, follow the field or draw there.
     List<Run> ParseRun(OoxmlRun run, MainDocumentPart mainPart, string? paragraphStyleId = null, string? hyperlinkUrl = null, bool emitLineBreaks = false, Dictionary<OpenXmlElement, int>? placesAt = null)
     {
         var result = new List<Run>();
@@ -1132,8 +1102,9 @@ sealed partial class DocumentParser
                     FlushText();
                     placesAt[structural] = result.Count;
                     break;
-                // The run's drawings are the caller's to draw, each at its place in the text.
-                case Drawing or AlternateContent or Picture when placesAt != null:
+                // The run's drawings are the caller's to draw, and its fields the caller's to follow, each at
+                // its place in the text.
+                case Drawing or AlternateContent or Picture or FieldChar when placesAt != null:
                     FlushText();
                     placesAt[child] = result.Count;
                     break;
