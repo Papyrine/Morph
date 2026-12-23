@@ -185,6 +185,11 @@ Brackets (`[...]`) in treenode filters are for property-bag filters (e.g. `[Cate
 
 **Prerequisites:** Docker Desktop (with Rosetta enabled on Apple Silicon — see above). The container ships its own .NET SDK matching `global.json`; no host install is required for the canonical workflow. For host-side `dotnet test` shortcuts, the host needs .NET SDK 10.0.300+ locally; see `global.json` for the exact pin. Tests load fonts from the bundled `src/Fonts/` directory via `ExportOptions.FontDirectory`, so no OS-level font install is needed.
 
+### After a push
+
+You should not need to wait for the GH Pages deploy (`deploy-blazor.yml`): the Build workflow (`build.yml`) is the
+one to wait for.
+
 ## Architecture
 
 The conversion pipeline is **Parse → Layout → Paint**, split across multiple assemblies. Every rendered
