@@ -1073,7 +1073,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             Italic = On(run.GetFirstChild<S.Italic>()),
             Strikethrough = On(run.GetFirstChild<S.Strike>()),
             Underline = underline != null && underline.Val?.Value != S.UnderlineValues.None,
-            ColorHex = conditionalColor ?? (run.GetFirstChild<S.Color>() is { } color ? styles.Resolve(color) : null),
+            ColorHex = conditionalColor ?? (run.GetFirstChild<S.Color>() is { } color ? styles.Colors.Resolve(color) : null),
             VerticalAlignment = vertical == S.VerticalAlignmentRunValues.Superscript
                 ? VerticalRunAlignment.Superscript
                 : vertical == S.VerticalAlignmentRunValues.Subscript

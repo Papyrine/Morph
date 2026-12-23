@@ -339,7 +339,6 @@ sealed class TableStyles
     {
         if (format.Fill?.PatternFill is { } fill)
         {
-            // A dxf's solid fill states its colour in bgColor, as a conditional format's does
             overlay = fill.PatternType?.Value == S.PatternValues.None
                 ? overlay with
                 {
@@ -347,7 +346,7 @@ sealed class TableStyles
                 }
                 : overlay with
                 {
-                    BackgroundColorHex = styles.Resolve(fill.BackgroundColor) ?? styles.Resolve(fill.ForegroundColor) ?? overlay.BackgroundColorHex
+                    BackgroundColorHex = styles.Colors.DifferentialFill(fill) ?? overlay.BackgroundColorHex
                 };
         }
 
@@ -355,7 +354,7 @@ sealed class TableStyles
         {
             overlay = overlay with
             {
-                ColorHex = styles.Resolve(font.Color) ?? overlay.ColorHex,
+                ColorHex = styles.Colors.Resolve(font.Color) ?? overlay.ColorHex,
                 Bold = font.Bold is { } bold ? bold.Val?.Value ?? true : overlay.Bold,
                 Italic = font.Italic is { } italic ? italic.Val?.Value ?? true : overlay.Italic
             };

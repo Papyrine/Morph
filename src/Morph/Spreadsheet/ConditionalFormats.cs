@@ -25,7 +25,7 @@ sealed partial class ConditionalFormats
     readonly List<Rule> rules;
     readonly bool stops;
     S.Stylesheet? stylesheet;
-    ThemeColors? themeColors;
+    readonly CellColors colors;
     Func<(FormulaWorkbook Book, int Sheet)?>? formulas;
     (FormulaWorkbook Book, int Sheet)? context;
     bool contextRead;
@@ -38,7 +38,7 @@ sealed partial class ConditionalFormats
     public ConditionalFormats(S.Worksheet worksheet, S.Stylesheet? stylesheet, ThemeColors? themeColors, Func<(FormulaWorkbook Book, int Sheet)?>? formulas = null)
     {
         this.stylesheet = stylesheet;
-        this.themeColors = themeColors;
+        colors = new(themeColors, stylesheet);
         this.formulas = formulas;
         ParseIconSets(worksheet);
 
@@ -440,14 +440,9 @@ sealed partial class ConditionalFormats
             return result;
         }
 
-        var fill = format.Fill?.PatternFill;
-        var background = Resolve(fill?.BackgroundColor) ?? Resolve(fill?.ForegroundColor);
-
         return result with
         {
-            // A dxf fill states its colour in bgColor, the reverse of a cell style's solid fill —
-            // one of the few places SpreadsheetML swaps the two.
-            BackgroundColorHex = background ?? result.BackgroundColorHex,
+            BackgroundColorHex = colors.DifferentialFill(format.Fill?.PatternFill) ?? result.BackgroundColorHex,
             ColorHex = Resolve(format.Font?.Color) ?? result.ColorHex,
             // A dxf states what it turns OFF as well: <i val="0"/> keeps a cell upright, and was read
             // as italic for being present (inventory-list-with-highlighting's highlight rules)
@@ -538,7 +533,7 @@ sealed partial class ConditionalFormats
     // A rule's colours resolve as a cell style's do, tint included: to-do-list's colour scale and
     // the dxf fills of several templates name a theme colour lightened by a tint, which was dropped.
     string? Resolve(S.ColorType? color) =>
-        CellStyles.Resolve(color, themeColors);
+        colors.Resolve(color);
 
     sealed record Rule(
         string Type,

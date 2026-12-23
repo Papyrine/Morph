@@ -1,6 +1,6 @@
 /// <summary>
 /// The legacy 56-entry colour palette a workbook can reference by index instead of by value
-/// (ECMA-376 §18.8.27). Modern files use theme or RGB colours, but indexed entries survive in
+/// (ECMA-376 §18.8.27), which a workbook may replace with its own (<see cref="CellColors"/>). Modern files use theme or RGB colours, but indexed entries survive in
 /// styles carried forward from older workbooks — and index 64/65, the "automatic" foreground and
 /// background, appear in nearly every file as the placeholder inside a solid fill.
 /// </summary>
@@ -19,9 +19,9 @@ static class IndexedPalette
     ];
 
     /// <summary>
-    /// The colour for an index, or null for the two "automatic" sentinels (64 = foreground,
-    /// 65 = background) and anything out of range. Null means "no explicit colour", which lets the
-    /// caller fall back rather than painting a wrong black.
+    /// The colour for an index, or null for the two "automatic" ones (64 = foreground, 65 = background:
+    /// <see cref="CellColors"/>) and anything out of range. Null means "no explicit colour", which lets
+    /// the caller fall back rather than painting a wrong black.
     /// </summary>
     public static string? Resolve(uint index)
     {
