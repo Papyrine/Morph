@@ -122,6 +122,9 @@ public class RangeMemoryTests
     [Arguments("SUMIFS(A$1:A$ROWS#,C$1:C$ROWS#,CROW#,B$1:B$ROWS#,BROW#)")]
     [Arguments("COUNTIF(B$1:BROW#,BROW#)")]
     [Arguments("COUNTIF(A$1:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(A$1:A$ROWS#>AROW#))")]
+    [Arguments("SUMPRODUCT(--(B$1:B$ROWS#=BROW#),A$1:A$ROWS#)")]
+    [Arguments("SUMPRODUCT(A$1:AROW#,A$1:AROW#)")]
     public async Task AFormulaFilledDown_TakesInProportionToItsRows(string formula)
     {
         Allocated(formula, 100);

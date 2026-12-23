@@ -1,0 +1,535 @@
+using System.Buffers;
+
+/// <summary>
+/// Works a SUMPRODUCT out in plain numbers, in arrays used again and again. The usual one,
+/// <c>SUMPRODUCT((A1:A9=A1)*(B1:B9&gt;5)*C1:C9)</c>, is numbers and comparisons throughout, and making a
+/// <see cref="FormulaValue"/> of each cell at each step took gigabytes over a few thousand rows of them.
+///
+/// It gives up, with null, on anything that has more to it than that: an error, text to be worked with, a
+/// result too large, ranges of different sizes. The formula is then worked out value by value, which knows
+/// what Excel makes of each.
+/// </summary>
+sealed class ProductNumbers(FormulaEvaluator evaluator)
+{
+    readonly List<double[]> rented = [];
+
+    public double? Sum(FunctionArguments args)
+    {
+        try
+        {
+            var product = default(ProductOperand);
+            for (var index = 0; index < args.Count; index++)
+            {
+                // Anything but an operation is worked out as an argument is, once.
+                var worked = args.Node(index) is UnaryNode or PercentNode or BinaryNode
+                    ? Work(args.Node(index))
+                    : Operand(args.Raw(index));
+                if (worked is not {IsSingle: false} factor ||
+                    Factors(factor) is not { } factors)
+                {
+                    return null;
+                }
+
+                if (index == 0)
+                {
+                    product = factors;
+                    continue;
+                }
+
+                if (Arithmetic("*", product, factors) is not { } next)
+                {
+                    return null;
+                }
+
+                product = next;
+            }
+
+            var total = 0d;
+            foreach (var number in product.Numbers.Span)
+            {
+                total += number;
+            }
+
+            return total;
+        }
+        finally
+        {
+            foreach (var array in rented)
+            {
+                ArrayPool<double>.Shared.Return(array);
+            }
+        }
+    }
+
+    Memory<double> Rent(int count)
+    {
+        var array = ArrayPool<double>.Shared.Rent(count);
+        rented.Add(array);
+        return array.AsMemory(0, count);
+    }
+
+    // What SUMPRODUCT multiplies by: a number as it is, and anything else in a cell 0.
+    ProductOperand? Factors(ProductOperand operand)
+    {
+        if (operand.Logical)
+        {
+            return null;
+        }
+
+        if (operand.Area is not { } area)
+        {
+            return operand;
+        }
+
+        if (evaluator.Tally(area).Error != null)
+        {
+            return null;
+        }
+
+        return operand.With(Read(area));
+    }
+
+    ProductOperand? Work(FormulaNode node)
+    {
+        switch (node)
+        {
+            case UnaryNode {Operator: "+"} plus:
+                return Work(plus.Operand);
+            case UnaryNode {Operator: "-"} minus:
+                return Combine("*", Work(minus.Operand), ProductOperand.Of(FormulaValue.FromNumber(-1)));
+            case PercentNode percent:
+                return Combine("/", Work(percent.Operand), ProductOperand.Of(FormulaValue.FromNumber(100)));
+            case BinaryNode {Operator: not (":" or "&")} binary:
+                if (Work(binary.Left) is not { } left)
+                {
+                    return null;
+                }
+
+                return Combine(binary.Operator, left, Work(binary.Right));
+            default:
+                return Operand(evaluator.Evaluate(node));
+        }
+    }
+
+    ProductOperand? Operand(FormulaValue value)
+    {
+        if (value.IsReference)
+        {
+            // As far as the sheet has cells, which is as far as the values would be read.
+            var area = evaluator.Bounded(value.Area);
+            if (area.Sheet < 0 ||
+                area.Sheet >= evaluator.Book.Sheets.Count)
+            {
+                return null;
+            }
+
+            if (area.IsSingleCell)
+            {
+                return ProductOperand.Of(evaluator.CellValue(area.Sheet, area.FirstRow, area.FirstColumn));
+            }
+
+            if (!evaluator.Book.Settle(area))
+            {
+                return null;
+            }
+
+            return ProductOperand.Of(area);
+        }
+
+        if (!value.IsArray)
+        {
+            return ProductOperand.Of(value);
+        }
+
+        var array = value.Array;
+        var kind = array.Length == 0 ? FormulaValueKind.Blank : array[0, 0].Kind;
+        if (kind is not (FormulaValueKind.Number or FormulaValueKind.Boolean))
+        {
+            return null;
+        }
+
+        var numbers = Rent(array.Length);
+        var place = 0;
+        foreach (var each in array)
+        {
+            if (each.Kind != kind)
+            {
+                return null;
+            }
+
+            numbers.Span[place] = each.Number;
+            place++;
+        }
+
+        return new(default, null, numbers, kind == FormulaValueKind.Boolean, array.GetLength(0), array.GetLength(1));
+    }
+
+    ProductOperand? Combine(string op, ProductOperand? left, ProductOperand? right)
+    {
+        if (left is not { } first ||
+            right is not { } second)
+        {
+            return null;
+        }
+
+        if (first.IsSingle &&
+            second.IsSingle)
+        {
+            return ProductOperand.Of(evaluator.Scalar(op, first.Single, second.Single));
+        }
+
+        if (!first.IsSingle &&
+            !second.IsSingle &&
+            (first.Rows != second.Rows || first.Columns != second.Columns))
+        {
+            return null;
+        }
+
+        return op switch
+        {
+            "+" or "-" or "*" or "/" or "^" => Arithmetic(op, first, second),
+            _ => Comparison(op, first, second)
+        };
+    }
+
+    ProductOperand? Arithmetic(string op, ProductOperand left, ProductOperand right)
+    {
+        if (left.Count != right.Count &&
+            !left.IsSingle &&
+            !right.IsSingle)
+        {
+            return null;
+        }
+
+        if (Numbers(left) is not { } first ||
+            Numbers(right) is not { } second)
+        {
+            return null;
+        }
+
+        var size = left.IsSingle ? right : left;
+        var result = Rent(size.Count);
+        var worked = op switch
+        {
+            "+" => Work<Addition>(first.Span, second.Span, result.Span),
+            "-" => Work<Subtraction>(first.Span, second.Span, result.Span),
+            "*" => Work<Multiplication>(first.Span, second.Span, result.Span),
+            "/" => Work<Division>(first.Span, second.Span, result.Span),
+            _ => Work<Power>(first.Span, second.Span, result.Span)
+        };
+        if (!worked)
+        {
+            return null;
+        }
+
+        return size.With(result);
+    }
+
+    // An operand as numbers, one for a single value; null when some of it is not one.
+    ReadOnlyMemory<double>? Numbers(ProductOperand operand)
+    {
+        if (operand.IsSingle)
+        {
+            var number = FormulaCoercion.ToNumber(operand.Single, evaluator.Book.DateSystem);
+            if (number.IsError)
+            {
+                return null;
+            }
+
+            return new double[] {number.Number};
+        }
+
+        if (operand.Area is not { } area)
+        {
+            return operand.Numbers;
+        }
+
+        if (IsPlain(area))
+        {
+            return Read(area);
+        }
+
+        var numbers = Rent(operand.Count);
+        numbers.Span.Clear();
+        foreach (var cell in Cells(area))
+        {
+            var number = FormulaCoercion.ToNumber(cell.Value, evaluator.Book.DateSystem);
+            if (number.IsError)
+            {
+                return null;
+            }
+
+            numbers.Span[Place(area, cell)] = number.Number;
+        }
+
+        return numbers;
+    }
+
+    // Whether there is nothing in some cells but numbers.
+    bool IsPlain(FormulaArea area)
+    {
+        var tally = evaluator.Tally(area);
+        return tally.Numbers == tally.Filled;
+    }
+
+    // The numbers of some cells, 0 for a cell with none.
+    ReadOnlyMemory<double> Read(FormulaArea area)
+    {
+        if (evaluator.Book.Memory.Numbers(area) is { } known)
+        {
+            return known;
+        }
+
+        var numbers = Rent(area.Rows * area.Columns);
+        numbers.Span.Clear();
+        foreach (var cell in Cells(area))
+        {
+            if (cell.Value.IsNumber)
+            {
+                numbers.Span[Place(area, cell)] = cell.Value.Number;
+            }
+        }
+
+        return numbers;
+    }
+
+    AreaCells Cells(FormulaArea area) =>
+        evaluator.Book.Sheets[area.Sheet].In(area.FirstRow, area.FirstColumn, area.LastRow, area.LastColumn);
+
+    static int Place(FormulaArea area, FormulaCell cell) =>
+        (cell.Row - area.FirstRow) * area.Columns + cell.Column - area.FirstColumn;
+
+    ProductOperand? Comparison(string op, ProductOperand left, ProductOperand right)
+    {
+        if (left.IsSingle)
+        {
+            return Comparison(
+                op switch
+                {
+                    "<" => ">",
+                    ">" => "<",
+                    "<=" => ">=",
+                    ">=" => "<=",
+                    _ => op
+                },
+                right,
+                left);
+        }
+
+        if (left.Logical ||
+            right.Logical)
+        {
+            return null;
+        }
+
+        if (left.Area is { } area &&
+            !IsPlain(area))
+        {
+            return right.IsSingle ? Comparison(op, left, area, right.Single) : null;
+        }
+
+        if (right.Area is { } other &&
+            !IsPlain(other))
+        {
+            return null;
+        }
+
+        // A blank cell beside a number is 0, and so it is read.
+        if (right is
+            {
+                IsSingle: true,
+                Single.Kind: not (FormulaValueKind.Number or FormulaValueKind.Blank)
+            })
+        {
+            return null;
+        }
+
+        if (Numbers(left) is not { } first ||
+            Numbers(right) is not { } second)
+        {
+            return null;
+        }
+
+        var result = Rent(left.Count);
+        switch (op)
+        {
+            case "=":
+                Work<Same>(first.Span, second.Span, result.Span);
+                break;
+            case "<>":
+                Work<Different>(first.Span, second.Span, result.Span);
+                break;
+            case "<":
+                Work<Less>(first.Span, second.Span, result.Span);
+                break;
+            case ">":
+                Work<More>(first.Span, second.Span, result.Span);
+                break;
+            case "<=":
+                Work<LessOrSame>(first.Span, second.Span, result.Span);
+                break;
+            default:
+                Work<MoreOrSame>(first.Span, second.Span, result.Span);
+                break;
+        }
+
+        return left.With(result, true);
+    }
+
+    // Cells of any kind compared with one value.
+    ProductOperand? Comparison(string op, ProductOperand operand, FormulaArea area, FormulaValue single)
+    {
+        if (single.IsError ||
+            evaluator.Tally(area).Error != null)
+        {
+            return null;
+        }
+
+        var result = Rent(operand.Count);
+        var numbers = result.Span;
+        var ofBlank = Holds(op, FormulaCoercion.Compare(FormulaValue.Blank, single));
+        numbers.Fill(ofBlank);
+
+        // The cells that are the same as a text or a number are few, and an index knows them.
+        if (op is "=" or "<>" &&
+            ofBlank == Holds(op, 1) &&
+            single.IsNumber | single.IsText &&
+            evaluator.Index(area) is { } index)
+        {
+            var rows = single.IsNumber
+                ? index.Rounded(single.Number, area.FirstRow, area.LastRow)
+                : index.Words(single.Text, area.FirstRow, area.LastRow);
+            foreach (var row in rows)
+            {
+                numbers[row - area.FirstRow] = Holds(op, 0);
+            }
+
+            return operand.With(result, true);
+        }
+
+        foreach (var cell in Cells(area))
+        {
+            numbers[Place(area, cell)] = Holds(op, FormulaCoercion.Compare(cell.Value, single));
+        }
+
+        return operand.With(result, true);
+    }
+
+    static double Holds(string op, int order)
+    {
+        var holds = op switch
+        {
+            "=" => order == 0,
+            "<>" => order != 0,
+            "<" => order < 0,
+            ">" => order > 0,
+            "<=" => order <= 0,
+            _ => order >= 0
+        };
+        return holds ? 1 : 0;
+    }
+
+    interface IOperation
+    {
+        static abstract double Work(double left, double right);
+    }
+
+    // Each number of one with the one beside it in the other, or with the only one there is. False when
+    // some result is not a number Excel could hold.
+    static bool Work<TOperation>(ReadOnlySpan<double> left, ReadOnlySpan<double> right, Span<double> result)
+        where TOperation : struct, IOperation
+    {
+        var finite = true;
+        if (left.Length == 1)
+        {
+            var single = left[0];
+            for (var index = 0; index < result.Length; index++)
+            {
+                var number = TOperation.Work(single, right[index]);
+                finite &= double.IsFinite(number);
+                result[index] = number;
+            }
+
+            return finite;
+        }
+
+        if (right.Length == 1)
+        {
+            var single = right[0];
+            for (var index = 0; index < result.Length; index++)
+            {
+                var number = TOperation.Work(left[index], single);
+                finite &= double.IsFinite(number);
+                result[index] = number;
+            }
+
+            return finite;
+        }
+
+        for (var index = 0; index < result.Length; index++)
+        {
+            var number = TOperation.Work(left[index], right[index]);
+            finite &= double.IsFinite(number);
+            result[index] = number;
+        }
+
+        return finite;
+    }
+
+    readonly struct Addition : IOperation
+    {
+        public static double Work(double left, double right) => left + right;
+    }
+
+    readonly struct Subtraction : IOperation
+    {
+        public static double Work(double left, double right) => left - right;
+    }
+
+    readonly struct Multiplication : IOperation
+    {
+        public static double Work(double left, double right) => left * right;
+    }
+
+    readonly struct Division : IOperation
+    {
+        public static double Work(double left, double right) => left / right;
+    }
+
+    readonly struct Power : IOperation
+    {
+        // 0 to the power of 0 is an error in Excel, where it is 1 here.
+        public static double Work(double left, double right) =>
+            left == 0 && right <= 0 ? double.NaN : Math.Pow(left, right);
+    }
+
+    readonly struct Same : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) == 0 ? 1 : 0;
+    }
+
+    readonly struct Different : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) == 0 ? 0 : 1;
+    }
+
+    readonly struct Less : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) < 0 ? 1 : 0;
+    }
+
+    readonly struct More : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) > 0 ? 1 : 0;
+    }
+
+    readonly struct LessOrSame : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) <= 0 ? 1 : 0;
+    }
+
+    readonly struct MoreOrSame : IOperation
+    {
+        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) >= 0 ? 1 : 0;
+    }
+}

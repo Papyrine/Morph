@@ -2,6 +2,19 @@ static partial class FormulaFunctions
 {
     static FormulaValue SumProduct(FunctionArguments args)
     {
+        var evaluator = args.Evaluator;
+        if (evaluator.Book.Remembers)
+        {
+            var unsupported = evaluator.Unsupported;
+            if (new ProductNumbers(evaluator).Sum(args) is { } sum)
+            {
+                return Number(sum);
+            }
+
+            // What it met may be past where the formula stops at an error.
+            evaluator.Unsupported = unsupported;
+        }
+
         FormulaValue[,]? product = null;
         for (var index = 0; index < args.Count; index++)
         {

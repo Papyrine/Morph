@@ -30,12 +30,16 @@ sealed class FormulaColumn(int number)
     /// <summary>Where its values stand, once lookups have asked often enough (<see cref="RangeMemory.Index"/>).</summary>
     public ColumnIndex? Index { get; set; }
 
-    /// <summary>How often it has been gone through without one.</summary>
+    /// <summary>Its numbers in a row, once SUMPRODUCT has asked often enough (<see cref="RangeMemory.Numbers"/>).</summary>
+    public ColumnNumbers? Numbers { get; set; }
+
+    /// <summary>How often it has been gone through with neither.</summary>
     public int Asked { get; set; }
 
     public void Forget()
     {
         Index = null;
+        Numbers = null;
         Asked = 0;
     }
 
@@ -145,6 +149,7 @@ sealed class FormulaColumn(int number)
         Done(cell);
         Volatile |= cell.Volatile;
         Index?.Add(cell);
+        Numbers?.Add(cell);
     }
 
     /// <summary>The first formula in some rows still to do.</summary>

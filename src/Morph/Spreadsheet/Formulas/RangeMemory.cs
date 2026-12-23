@@ -70,6 +70,18 @@ sealed class RangeMemory(FormulaWorkbook book)
         return column.Index ??= new(column, book.DateSystem);
     }
 
+    /// <summary>The numbers of an area one column wide, 0 for a cell with none, on the same terms.</summary>
+    public ReadOnlyMemory<double>? Numbers(FormulaArea area)
+    {
+        if (AskedOften(area) is not { } column)
+        {
+            return null;
+        }
+
+        column.Numbers ??= new(column, book.Sheets[area.Sheet].MaxRow);
+        return column.Numbers.Rows(area.FirstRow, area.LastRow);
+    }
+
     FormulaColumn? AskedOften(FormulaArea area)
     {
         if (area.FirstColumn != area.LastColumn ||
