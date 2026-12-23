@@ -8,7 +8,9 @@
 ///
 /// Points are mapped as GDI maps them: the world transform (EMF), then the window to the viewport for
 /// the map mode, to device units; then the frame the header gives the picture (EMF <c>rclFrame</c> in
-/// device units, a WMF's placeable bounding box or else its window) becomes the unit square. MS Graph's
+/// device units, a WMF's placeable bounding box or else its first window) becomes the unit square. A WMF
+/// is played as it is into a box: the frame is its viewport, and each window it sets is stretched over
+/// it. MS Graph's
 /// charts, which a legacy PowerPoint OLE object keeps only as such a preview, are an anisotropic window
 /// onto device units, drawn in polygons, polylines and <c>ExtTextOutW</c>.
 /// </summary>
@@ -123,10 +125,9 @@ static class MetafileReader
         List<List<(double X, double Y)>>? endedPath;
         bool pathClosed;
 
-        // A WMF's frame is its placeable box or, without one, the first window it sets, both in its
-        // logical units.
+        // Whether a WMF has its frame, and whether its window is still the placeable box, not one it set.
         bool wmfFramed;
-        bool logicalFrame;
+        bool windowIsBox;
 
         public MetafileDrawing? Finish()
         {
@@ -163,15 +164,9 @@ static class MetafileReader
             };
         }
 
-        // A logical point in device units: the world transform, then the window onto the viewport. A WMF
-        // has no device: its frame is in its logical units, which therefore stand as they are.
+        // A logical point in device units: the world transform, then the window onto the viewport.
         (double X, double Y) Device(double x, double y)
         {
-            if (logicalFrame)
-            {
-                return (x, y);
-            }
-
             var (worldX, worldY) = state.World.Apply(x, y);
             var (scaleX, scaleY) = PageScale();
             return ((worldX - state.WindowOrigin.X) * scaleX + state.ViewportOrigin.X, (worldY - state.WindowOrigin.Y) * scaleY + state.ViewportOrigin.Y);
@@ -762,13 +757,26 @@ static class MetafileReader
 
         public void PlayWmf(byte[] data)
         {
-            logicalFrame = true;
+            // Its windows are always stretched over its frame. A viewport it sets is of the device it was
+            // recorded on, and GDI+ passes over it too; a map mode GDI+ obeys, which draws the picture in the
+            // pixels of whatever it is played on, at a size that has nothing to do with the frame's.
+            state = state with
+            {
+                MapMode = 8
+            };
             var offset = 0;
             if (BitConverter.ToUInt32(data, 0) == placeableKey)
             {
-                // The placeable header's box, in the metafile's logical units, is its frame.
+                // The placeable header's box is the frame, and the window until the records set one. One
+                // given the wrong way round is the same box.
                 var (left, top, right, bottom) = (BitConverter.ToInt16(data, 6), BitConverter.ToInt16(data, 8), BitConverter.ToInt16(data, 10), BitConverter.ToInt16(data, 12));
-                SetFrame(left, top, right - left, bottom - top);
+                state = state with
+                {
+                    WindowOrigin = (Math.Min(left, right), Math.Min(top, bottom)),
+                    WindowExtent = (Math.Abs(right - left), Math.Abs(bottom - top))
+                };
+                windowIsBox = true;
+                FrameWmf();
                 offset = 22;
             }
 
@@ -794,18 +802,22 @@ static class MetafileReader
             }
         }
 
-        void SetFrame(double left, double top, double width, double height)
+        // Makes the window's extent the size of a WMF's frame, and of the viewport its windows are stretched
+        // over from then on: only the proportions matter, since the frame becomes the unit square.
+        void FrameWmf()
         {
+            var (width, height) = state.WindowExtent;
             if (wmfFramed || width == 0 || height == 0)
             {
                 return;
             }
 
-            // A flipped box (a y axis running up) is the same frame read the other way.
-            frameLeft = Math.Min(left, left + width);
-            frameTop = Math.Min(top, top + height);
             frameWidth = Math.Abs(width);
             frameHeight = Math.Abs(height);
+            state = state with
+            {
+                ViewportExtent = (frameWidth, frameHeight)
+            };
             wmfFramed = true;
         }
 
@@ -855,13 +867,32 @@ static class MetafileReader
                     {
                         WindowOrigin = (I16(2), I16(0))
                     };
+                    windowIsBox = false;
                     break;
                 case 0x020C when length >= 4:
+                    // The first extent set is of a window at 0,0 unless an origin was set before it: the
+                    // box's own origin goes with the box's extent.
                     state = state with
                     {
+                        WindowOrigin = windowIsBox ? (0, 0) : state.WindowOrigin,
                         WindowExtent = (I16(2), I16(0))
                     };
-                    SetFrame(state.WindowOrigin.X, state.WindowOrigin.Y, I16(2), I16(0));
+                    windowIsBox = false;
+                    FrameWmf();
+                    break;
+                case 0x020F when length >= 4:
+                    // OffsetWindowOrg.
+                    state = state with
+                    {
+                        WindowOrigin = (state.WindowOrigin.X + I16(2), state.WindowOrigin.Y + I16(0))
+                    };
+                    break;
+                case 0x0410 when length >= 8 && I16(0) != 0 && I16(4) != 0:
+                    // ScaleWindowExt: a divisor and a multiplier down, then across.
+                    state = state with
+                    {
+                        WindowExtent = (state.WindowExtent.X * I16(6) / I16(4), state.WindowExtent.Y * I16(2) / I16(0))
+                    };
                     break;
                 case 0x012E when length >= 2:
                     state = state with
@@ -912,7 +943,7 @@ static class MetafileReader
                 case 0x0213 when length >= 4:
                 {
                     var to = (X: (double) I16(2), Y: (double) I16(0));
-                    Draw([[state.Position, to]], false);
+                    Draw([DeviceFigure([state.Position, to])], false);
                     state = state with
                     {
                         Position = to
@@ -920,7 +951,7 @@ static class MetafileReader
                     break;
                 }
                 case 0x0324 or 0x0325 when length >= 2 && Points(2, I16(0)) is { } points:
-                    Draw([points], function == 0x0324);
+                    Draw([DeviceFigure(points)], function == 0x0324);
                     break;
                 case 0x0538 when length >= 2 && length >= 2 + U16(0) * 2:
                 {
@@ -935,7 +966,7 @@ static class MetafileReader
                             return;
                         }
 
-                        figures.Add(figure);
+                        figures.Add(DeviceFigure(figure));
                         pointsAt += count * 4;
                     }
 
@@ -947,11 +978,11 @@ static class MetafileReader
                     // Bottom, right, top, left — after a round rectangle's corner size.
                     var skip = function == 0x061C ? 4 : 0;
                     var (bottom, right, top, left) = (I16(skip), I16(skip + 2), I16(skip + 4), I16(skip + 6));
-                    Draw([[(left, top), (right, top), (right, bottom), (left, bottom)]], true);
+                    Draw([DeviceFigure([(left, top), (right, top), (right, bottom), (left, bottom)])], true);
                     break;
                 }
                 case 0x0418 when length >= 8:
-                    Draw([Ellipse(I16(6), I16(4), I16(2), I16(0))], true);
+                    Draw([DeviceFigure(Ellipse(I16(6), I16(4), I16(2), I16(0)))], true);
                     break;
                 case 0x0521 when length >= 6 && length >= 6 + U16(0) + (U16(0) & 1):
                 {

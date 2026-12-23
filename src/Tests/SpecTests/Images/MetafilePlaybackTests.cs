@@ -217,4 +217,86 @@ public class MetafilePlaybackTests
 
         await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
     }
+
+    // A placeable WMF's window is stretched over its box, whatever its own units and origin are. The
+    // boxes are GDI+'s.
+    [Test]
+    public async Task A_placeable_wmf_maps_its_window_onto_its_box()
+    {
+        var small = Windowed((0, 0, 100, 100), (0, 0, 1000, 1000), (0, 0, 100, 50));
+        var offset = Windowed((0, 0, 1000, 1000), (500, 500, 1500, 1500), (0, 0, 1000, 500));
+        var flipped = Windowed((0, 1000, 1000, -1000), (0, 0, 1000, 1000), (0, 1000, 1000, 800));
+
+        await Assert.That(OnlyBox(small)).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(OnlyBox(offset)).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(OnlyBox(flipped)).IsEqualTo((0, 0, 1000, 200));
+
+        static byte[] Windowed((int Left, int Top, int Width, int Height) window, (int, int, int, int) box, (int Left, int Top, int Right, int Bottom) rectangle) =>
+            new WmfBuilder()
+                .Window(window.Left, window.Top, window.Width, window.Height)
+                .RedFill()
+                .Rectangle(rectangle.Left, rectangle.Top, rectangle.Right, rectangle.Bottom)
+                .Build(box);
+    }
+
+    // The box is the window until the file sets one: its origin alone keeps the box's size, and its extent
+    // alone starts at the origin a window has by default, 0, not at the box's.
+    [Test]
+    public async Task A_placeable_box_is_the_window_until_the_file_sets_one()
+    {
+        var box = (500, 500, 1500, 1500);
+        var none = new WmfBuilder().RedFill().Rectangle(600, 600, 1000, 900).Build(box);
+        var origin = new WmfBuilder().Record(0x020B, 0, 0).RedFill().Rectangle(0, 0, 1000, 500).Build(box);
+        var extent = new WmfBuilder().Record(0x020C, 2000, 2000).RedFill().Rectangle(500, 500, 1500, 1500).Build(box);
+
+        await Assert.That(OnlyBox(none)).IsEqualTo((100, 100, 500, 400));
+        await Assert.That(OnlyBox(origin)).IsEqualTo((0, 0, 1000, 500));
+        await Assert.That(OnlyBox(extent)).IsEqualTo((250, 250, 750, 750));
+    }
+
+    // A window can change part way, and be saved, restored, moved and scaled.
+    [Test]
+    public async Task A_wmf_window_is_the_one_in_force_when_it_draws()
+    {
+        var twice = new WmfBuilder()
+            .Window(0, 0, 1000, 1000)
+            .RedFill()
+            .Record(0x001E)
+            .Window(0, 0, 100, 100)
+            .Rectangle(50, 50, 100, 100)
+            .Record(0x0127, -1)
+            .Rectangle(0, 0, 500, 500)
+            .Build((0, 0, 1000, 1000));
+        var moved = new WmfBuilder()
+            .Window(0, 0, 100, 100)
+            .Record(0x020F, 50, 40)
+            .RedFill()
+            .Rectangle(50, 50, 100, 100)
+            .Build((0, 0, 1000, 1000));
+        var scaled = new WmfBuilder()
+            .Window(0, 0, 100, 100)
+            .Record(0x0410, 1, 4, 1, 2)
+            .RedFill()
+            .Rectangle(0, 0, 100, 100)
+            .Build((0, 0, 1000, 1000));
+
+        await Assert.That(Paths(twice).Select(Box)).IsEquivalentTo([(500d, 500d, 1000d, 1000d), (0d, 0d, 500d, 500d)], CollectionOrdering.Matching);
+        await Assert.That(OnlyBox(moved)).IsEqualTo((100, 0, 600, 500));
+        await Assert.That(OnlyBox(scaled)).IsEqualTo((0, 0, 500, 250));
+    }
+
+    // Without a box the first window is the frame, in whichever order its two halves come.
+    [Test]
+    public async Task A_wmf_without_a_box_is_framed_by_its_first_window()
+    {
+        var data = new WmfBuilder()
+            .Record(0x020C, -200, 100)
+            .Record(0x020B, 200, 0)
+            .RedFill()
+            .Rectangle(0, 200, 100, 150)
+            .Build();
+
+        // The y axis runs up, so the window's top is where y is 200.
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 1000, 250));
+    }
 }
