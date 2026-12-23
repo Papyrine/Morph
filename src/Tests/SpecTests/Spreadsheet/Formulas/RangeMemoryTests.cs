@@ -116,6 +116,12 @@ public class RangeMemoryTests
     [Arguments("MATCH(AROW#,A$1:A$ROWS#,0)")]
     [Arguments("MATCH(ROW#,A$1:AROW#)")]
     [Arguments("XLOOKUP(BROW#,B$1:B$ROWS#,C$1:C$ROWS#)")]
+    [Arguments("SUMIF(B$1:B$ROWS#,BROW#,A$1:A$ROWS#)")]
+    [Arguments("SUMIF(C$1:CROW#,CROW#,A$1:AROW#)")]
+    [Arguments("SUMIF(A$1:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("SUMIFS(A$1:A$ROWS#,C$1:C$ROWS#,CROW#,B$1:B$ROWS#,BROW#)")]
+    [Arguments("COUNTIF(B$1:BROW#,BROW#)")]
+    [Arguments("COUNTIF(A$1:A$ROWS#,\">\"&AROW#)")]
     public async Task AFormulaFilledDown_TakesInProportionToItsRows(string formula)
     {
         Allocated(formula, 100);

@@ -17,12 +17,14 @@ sealed class RangeMemory(FormulaWorkbook book)
     const int seldom = 2;
 
     readonly Dictionary<RangeStart, (int Asked, RangeRun? Run)> runs = [];
+    readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
     readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
 
     public void Forget()
     {
         runs.Clear();
+        conditionals.Clear();
         foreach (var column in columns)
         {
             column.Forget();
@@ -89,6 +91,18 @@ sealed class RangeMemory(FormulaWorkbook book)
 
         column.Asked++;
         return null;
+    }
+
+    /// <summary>What a set of criteria has come to so far, for the next formula that asks the same; null when nothing is remembered.</summary>
+    public ConditionalRun? Conditional(ConditionalKey key)
+    {
+        if (!book.Remembers)
+        {
+            return null;
+        }
+
+        ref var run = ref CollectionsMarshal.GetValueRefOrAddDefault(conditionals, key, out _);
+        return run ??= new();
     }
 
     bool IsShort(FormulaArea area) =>

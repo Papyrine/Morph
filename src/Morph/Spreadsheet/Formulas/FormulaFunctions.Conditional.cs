@@ -18,44 +18,19 @@ static partial class FormulaFunctions
     {
         var wanted = FormulaCriterion.Parse(criterion, args.DateSystem);
         var raw = args.Raw(0);
-        if (raw.IsArray)
-        {
-            var inArray = 0;
-            foreach (var value in raw.Array)
+        if (raw is
             {
-                if (wanted.Matches(value))
-                {
-                    inArray++;
-                }
-            }
-
-            return Number(inArray);
-        }
-
-        if (!raw.IsReference)
+                IsReference: false,
+                IsArray: false
+            })
         {
             return Error(FormulaError.Value);
         }
 
-        var area = raw.Area;
-        var count = 0d;
-        var present = 0;
-        foreach (var (_, value) in args.Evaluator.Cells(area))
-        {
-            present++;
-            if (wanted.Matches(value))
-            {
-                count++;
-            }
-        }
-
-        // The cells there are none of match a criterion that matches blank.
-        if (wanted.Matches(FormulaValue.Blank))
-        {
-            count += (double) area.Rows * area.Columns - present;
-        }
-
-        return Number(count);
+        // Every cell of the range as it is written, down to the last of a whole column, counts where the
+        // criterion matches blank.
+        var (rows, columns) = Declared(raw);
+        return Number(Matching(args.Evaluator, [raw], [wanted], null, rows, columns).Matched);
     }
 
     enum ConditionalKind
@@ -78,7 +53,7 @@ static partial class FormulaFunctions
 
         var evaluator = args.Evaluator;
         var ranges = new List<FormulaValue>();
-        var tests = new List<FormulaCriterion>();
+        var criteria = new List<FormulaCriterion>();
         for (var index = first; index < args.Count; index += 2)
         {
             var range = args.Raw(index);
@@ -92,8 +67,7 @@ static partial class FormulaFunctions
             }
 
             ranges.Add(range);
-            var criterion = args.Scalar(index + 1);
-            tests.Add(FormulaCriterion.Parse(criterion, args.DateSystem));
+            criteria.Add(FormulaCriterion.Parse(args.Scalar(index + 1), args.DateSystem));
         }
 
         FormulaValue? values = null;
@@ -110,36 +84,50 @@ static partial class FormulaFunctions
             }
         }
 
-        var every = new List<FormulaValue>(ranges);
-        if (values is { } valueRange)
-        {
-            every.Add(valueRange);
-        }
-
+        // Only as far as any of the ranges has cells: past that every range is blank.
         var (rows, columns) = Declared(ranges[0]);
-        foreach (var range in every)
+        var (filledRows, filledColumns) = (0, 0);
+        foreach (var range in values is { } valueRange ? [.. ranges, valueRange] : ranges)
         {
             if (Declared(range) != (rows, columns))
             {
                 return Error(FormulaError.Value);
             }
+
+            var size = Size(evaluator, range);
+            filledRows = Math.Max(filledRows, size.Rows);
+            filledColumns = Math.Max(filledColumns, size.Columns);
         }
 
-        // Only as far as any of the ranges has cells: past that every range is blank.
-        var reach = every.Select(_ => Size(evaluator, _)).ToList();
-        var bounded = (Rows: Math.Min(rows, reach.Max(_ => _.Rows)), Columns: Math.Min(columns, reach.Max(_ => _.Columns)));
+        return Result(kind, Matching(evaluator, ranges, criteria, values, Math.Min(rows, filledRows), Math.Min(columns, filledColumns)));
+    }
 
-        var count = 0;
-        var total = 0d;
-        var extreme = double.NaN;
-        for (var r = 0; r < bounded.Rows; r++)
+    // What stands where every criterion holds, in the first rows and columns of ranges that have as many.
+    static ConditionalTally Matching(
+        FormulaEvaluator evaluator,
+        IReadOnlyList<FormulaValue> ranges,
+        IReadOnlyList<FormulaCriterion> criteria,
+        FormulaValue? values,
+        int rows,
+        int columns)
+    {
+        if (ranges.All(_ => Settled(evaluator, _)) &&
+            (values is not { } wanted || Settled(evaluator, wanted)))
         {
-            for (var c = 0; c < bounded.Columns; c++)
+            var pairs = ranges.Zip(criteria, (range, criterion) => (range.Area, criterion)).ToList();
+            return new Conditions(evaluator, pairs, values?.Area, columns).Tally(rows);
+        }
+
+        // An array, or cells that are only worked out as they are come to.
+        var tally = new ConditionalTally();
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
             {
                 var all = true;
                 for (var index = 0; index < ranges.Count && all; index++)
                 {
-                    all = tests[index].Matches(At(evaluator, ranges[index], r, c));
+                    all = criteria[index].Matches(At(evaluator, ranges[index], row, column));
                 }
 
                 if (!all)
@@ -147,54 +135,51 @@ static partial class FormulaFunctions
                     continue;
                 }
 
-                if (values is not { } source)
+                tally.Matched++;
+                if (values is { } added)
                 {
-                    count++;
-                    continue;
-                }
-
-                var value = At(evaluator, source, r, c);
-                if (value.IsError)
-                {
-                    return value;
-                }
-
-                if (!value.IsNumber)
-                {
-                    continue;
-                }
-
-                count++;
-                total += value.Number;
-                if (double.IsNaN(extreme) ||
-                    (kind == ConditionalKind.Max && value.Number > extreme) ||
-                    (kind == ConditionalKind.Min && value.Number < extreme))
-                {
-                    extreme = value.Number;
+                    tally.Values.Add(At(evaluator, added, row, column));
+                    if (tally.Values.Error != null)
+                    {
+                        return tally;
+                    }
                 }
             }
+        }
+
+        return tally;
+    }
+
+    static bool Settled(FormulaEvaluator evaluator, FormulaValue range) =>
+        range.IsReference &&
+        evaluator.Book.Settle(range.Area) &&
+        range.Area.Sheet >= 0 &&
+        range.Area.Sheet < evaluator.Book.Sheets.Count;
+
+    static FormulaValue Result(ConditionalKind kind, ConditionalTally tally)
+    {
+        if (tally.Values.Error is { } error)
+        {
+            return Error(error);
         }
 
         switch (kind)
         {
             case ConditionalKind.Count:
-                return Number(count);
+                return Number(tally.Matched);
             case ConditionalKind.Sum:
-                return Number(total);
+                return Number(tally.Values.Sum);
             case ConditionalKind.Average:
-                if (count == 0)
+                if (tally.Values.Numbers == 0)
                 {
                     return Error(FormulaError.DivideByZero);
                 }
 
-                return Number(total / count);
+                return Number(tally.Values.Sum / tally.Values.Numbers);
+            case ConditionalKind.Min:
+                return Number(tally.Values.Least);
             default:
-                if (double.IsNaN(extreme))
-                {
-                    return Number(0);
-                }
-
-                return Number(extreme);
+                return Number(tally.Values.Most);
         }
     }
 
@@ -242,43 +227,7 @@ static partial class FormulaFunctions
             }
         }
 
-        var evaluator = args.Evaluator;
-        var (rows, columns) = Size(evaluator, range);
-        var count = 0;
-        var total = 0d;
-        for (var r = 0; r < rows; r++)
-        {
-            for (var c = 0; c < columns; c++)
-            {
-                if (!wanted.Matches(At(evaluator, range, r, c)))
-                {
-                    continue;
-                }
-
-                var value = At(evaluator, values, r, c);
-                if (value.IsError)
-                {
-                    return value;
-                }
-
-                if (value.IsNumber)
-                {
-                    count++;
-                    total += value.Number;
-                }
-            }
-        }
-
-        if (kind == ConditionalKind.Sum)
-        {
-            return Number(total);
-        }
-
-        if (count == 0)
-        {
-            return Error(FormulaError.DivideByZero);
-        }
-
-        return Number(total / count);
+        var (rows, columns) = Size(args.Evaluator, range);
+        return Result(kind, Matching(args.Evaluator, [range], [wanted], values, rows, columns));
     }
 }
