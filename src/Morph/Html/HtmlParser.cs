@@ -61,6 +61,7 @@ sealed class HtmlParser
             return elements;
         }
 
+        HtmlHiddenElements.Remove(body);
         instance.ParseNodes(body.ChildNodes, elements);
         instance.CollapseDeclaredMargins(elements, underBlock);
         return elements;
@@ -1197,7 +1198,7 @@ sealed class HtmlParser
         return result;
     }
 
-    static Dictionary<string, string> ParseStyleAttribute(string style)
+    internal static Dictionary<string, string> ParseStyleAttribute(string style)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var remaining = style.AsSpan();

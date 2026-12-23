@@ -11,6 +11,12 @@ Everything below therefore applies to both. Parsing is AngleSharp-based and asyn
 
 The reference for "correct" is Word's own AltChunk import, captured as `expected_*.png` for the `html_*` scenarios in `src/Tests/Inputs/word/` and compared the same way as everything else (`fidelity-audit.md`).
 
+## What is never shown
+
+`HtmlHiddenElements` takes an element that is never shown out of the page before it is read: `<script>`, `<style>`, `<template>`, `<head>`, `<title>`, `<datalist>`, `<noembed>`, `<noframes>`, `<iframe>`, anything `hidden`, and anything whose style says `display: none` or Word's own `mso-hide: all`. `<noscript>` is shown, as no script is run.
+
+Of these Word 16 (2026-12-24) leaves out `<script>`, `<style>` and `display: none`, and prints the text of the rest, `hidden` included. Morph follows the HTML standard there: that text was never meant for a reader. What is `visibility: hidden` both print.
+
 ## Block elements carry character CSS
 
 `<p>`, `<div>` and `<h1>`–`<h6>` are block elements, so their inline `style` never reaches the character path — that path (`ParseSpanStyle` → `ApplyStyleToRunProps`) originally fired only for `<span>` and `<font>`. A block's own `font-size`, `font-family`, `font-weight`, `font-style`, `text-decoration` and `color` were silently dropped.
