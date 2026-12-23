@@ -23,7 +23,7 @@ static partial class DocumentEditor
     public static PageSetup PageSetupOf(byte[] docx, int paragraph)
     {
         using var stream = new MemoryStream(docx, writable: false);
-        using var document = WordprocessingDocument.Open(stream, false);
+        using var document = WordPackage.Open(stream);
         var editing = new Editing(document, new("", DateTimeOffset.MinValue, false));
         return Setup(editing.SectionOf(paragraph));
     }

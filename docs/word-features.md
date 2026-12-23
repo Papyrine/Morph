@@ -3558,6 +3558,8 @@ Word version compatibility affecting layout behavior (Word 2010 = mode 14, Word 
 > Only a Strict file spells a drawing so, and `StrictDrawings` rewrites it with the namespaces: Word puts a shape, a group and a canvas in the drawing's own namespace (the one of `wp:inline`) with a text box's content as `wne:txbxContent`, and writes DrawingML's percentages with their sign (`a:lumMod val="50%"`), thousandths of a percent in a Transitional file and whole percents in a chart.
 >
 > 84 documents of the corpus saved by Word both ways: before, 83 of the Strict copies threw; now 81 lay out as their Transitional copy does, and the other three differ by what Word itself changed (it drops `doNotUseHTMLParagraphAutoSpacing`, and writes a table's indent of -5 as `0.25pt`).
+>
+> **Contributors — a relationship to a part the file does not hold (`WordPackage`; probed over COM, Word 16, 2026-12-24).** The SDK throws for one as soon as it reads any part's tree. Word opens a file whose picture (`media/missing.png`, `../NULL`), styles, settings, numbering, font table, embedded object or thumbnail is missing, and calls it corrupt for a theme or custom XML, and for a header, footer, note, comments, chart or `w:altChunk` the document uses; Morph throws for those still. Open a Word package through `WordPackage`, never `WordprocessingDocument.Open`. An edited file keeps the relationship, led to `NULL`. Word keeps a missing picture's room with a placeholder; Morph leaves the picture out (`MissingPartTests`).
 
 
 #### Content in Wrapper Elements `DONE`

@@ -33,7 +33,7 @@ static class DocumentReading
         var normalized = StrictToTransitional.Normalize(stream);
         try
         {
-            using var document = WordprocessingDocument.Open(normalized, false);
+            using var document = WordPackage.Open(normalized);
             var editable = ReferenceEquals(normalized, stream);
             return (DocumentReview.Read(document, editable), DocumentOutline.Read(document, editable));
         }
@@ -114,7 +114,7 @@ static class DocumentReading
 
         using (stream)
         {
-            using (var document = WordprocessingDocument.Open(stream, true))
+            using (var document = WordPackage.OpenForEditing(stream, new()))
             {
                 make(document);
             }
@@ -157,9 +157,8 @@ static class DocumentReading
     // Captured, the package is saved before it is read and not again after: reading loads parts the
     // edit did not touch, and an autosave would write them back out.
     static WordprocessingDocument OpenCaptured(MemoryStream stream) =>
-        WordprocessingDocument.Open(
+        WordPackage.OpenForEditing(
             stream,
-            true,
             new()
             {
                 AutoSave = false

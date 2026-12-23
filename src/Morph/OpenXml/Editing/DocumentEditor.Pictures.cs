@@ -87,7 +87,7 @@ static partial class DocumentEditor
     public static PictureWrap? PictureWrapOf(byte[] docx, int paragraph, int offset)
     {
         using var stream = new MemoryStream(docx, writable: false);
-        using var document = WordprocessingDocument.Open(stream, false);
+        using var document = WordPackage.Open(stream);
         var editing = new Editing(document, new("", DateTimeOffset.MinValue, false));
         try
         {
@@ -134,7 +134,7 @@ static partial class DocumentEditor
     public static (byte[] Data, string ContentType)? PictureData(byte[] docx, int paragraph, int offset)
     {
         using var stream = new MemoryStream(docx, writable: false);
-        using var document = WordprocessingDocument.Open(stream, false);
+        using var document = WordPackage.Open(stream);
         var editing = new Editing(document, new("", DateTimeOffset.MinValue, false));
         return editing.PictureData(paragraph, offset);
     }

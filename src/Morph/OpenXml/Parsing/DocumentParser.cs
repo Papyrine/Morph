@@ -385,7 +385,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var normalized = StrictToTransitional.Normalize(stream);
         try
         {
-            using var doc = WordprocessingDocument.Open(normalized, false);
+            using var doc = WordPackage.Open(normalized);
             return ParseOwned(doc);
         }
         finally

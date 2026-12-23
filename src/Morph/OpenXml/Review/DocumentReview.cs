@@ -55,7 +55,7 @@ sealed class DocumentReview
         var normalized = StrictToTransitional.Normalize(docx);
         try
         {
-            using var document = WordprocessingDocument.Open(normalized, false);
+            using var document = WordPackage.Open(normalized);
             return Read(document, ReferenceEquals(normalized, docx));
         }
         finally

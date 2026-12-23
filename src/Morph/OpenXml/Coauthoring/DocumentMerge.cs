@@ -182,7 +182,7 @@ static class DocumentMerge
     static void Open(byte[] document)
     {
         using var stream = new MemoryStream(document, writable: false);
-        using var package = WordprocessingDocument.Open(stream, false);
+        using var package = WordPackage.Open(stream);
         _ = package.MainDocumentPart?.Document?.Body ?? throw new InvalidDataException("The merged file has no body.");
     }
 }

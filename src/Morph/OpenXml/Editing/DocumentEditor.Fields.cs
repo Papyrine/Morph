@@ -135,7 +135,7 @@ static partial class DocumentEditor
     public static bool HasContents(byte[] docx)
     {
         using var stream = new MemoryStream(docx, false);
-        using var document = WordprocessingDocument.Open(stream, false);
+        using var document = WordPackage.Open(stream);
         return document.MainDocumentPart?.Document?.Body is { } body &&
                body.Descendants<OoxmlFieldCode>().Any(IsContents);
     }

@@ -21,7 +21,7 @@ static partial class DocumentEditor
     public static FormatCopy CopyFormat(byte[] docx, int paragraph, SourcePosition? at)
     {
         using var stream = new MemoryStream(docx, false);
-        using var document = WordprocessingDocument.Open(stream, false);
+        using var document = WordPackage.Open(stream);
         var editing = new Editing(document, new("", DateTimeOffset.MinValue, false));
         return editing.Copy(paragraph, at);
     }
