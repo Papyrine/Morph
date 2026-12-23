@@ -108,6 +108,26 @@ public class MetafilePlaybackTests
         await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
     }
 
+    // A world transform is four floats of the file's own, and one that is infinite, or no number, or takes a
+    // point past where GDI draws made a PDF conversion throw. What it carries off is not drawn.
+    [Test]
+    [Arguments(float.PositiveInfinity)]
+    [Arguments(float.NaN)]
+    [Arguments(float.MaxValue)]
+    [Arguments(-1e9f)]
+    public async Task What_a_transform_carries_out_of_reach_is_not_drawn(float scale)
+    {
+        var data = new EmfBuilder()
+            .Fill(red)
+            .Rectangle(0, 0, 500, 500)
+            .Record(35, BitConverter.SingleToInt32Bits(scale), 0, 0, BitConverter.SingleToInt32Bits(scale), 0, 0)
+            .Rectangle(100, 100, 200, 200)
+            .Record(84, 0, 0, 10, 10, 1, 0, 0, 100, 100, 2, 76, 0, 0, 0, 0, 0, 0, 'A' | 'B' << 16)
+            .Build();
+
+        await Assert.That(OnlyBox(data)).IsEqualTo((0, 0, 500, 500));
+    }
+
     // The objects a WMF makes take the lowest slot free, and a slot freed is the next one taken.
     [Test]
     public async Task A_wmf_object_takes_the_lowest_free_slot()

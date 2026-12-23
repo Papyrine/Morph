@@ -26,6 +26,10 @@ static class MetafileReader
     const uint isotropic = 7;
     const uint anisotropic = 8;
 
+    // How far off a point can be, in device units, and still be drawn: GDI draws a shape that runs to 2^28
+    // and not one that runs to 2^30 (probed 2026-12-24).
+    const double reach = 1 << 28;
+
     // A LOGFONT's character set whose bytes are the places of a symbol font's glyphs.
     const byte symbolCharacterSet = 2;
 
@@ -148,15 +152,33 @@ static class MetafileReader
 
         public MetafileDrawing? Finish()
         {
-            if (items.Count == 0 ||
-                frameWidth <= 0 ||
+            if (frameWidth <= 0 ||
                 frameHeight <= 0)
             {
                 return null;
             }
 
-            return new([.. items.Select(Normalize)]);
+            List<MetafileItem> drawn = [.. items.Where(WithinReach).Select(Normalize)];
+            if (drawn.Count == 0)
+            {
+                return null;
+            }
+
+            return new(drawn);
         }
+
+        static bool WithinReach(MetafileItem item) =>
+            item switch
+            {
+                MetafilePath path => WithinReach(path.LineWidth) &&
+                                     path.Figures.All(_ => _.All(point => WithinReach(point.X) && WithinReach(point.Y))),
+                MetafileText text => WithinReach(text.X) && WithinReach(text.Y) && WithinReach(text.Size),
+                _ => true
+            };
+
+        // Not for an infinity, nor what is no number.
+        static bool WithinReach(double value) =>
+            Math.Abs(value) <= reach;
 
         // Device units to the unit square; sizes and widths to fractions of the frame's height.
         MetafileItem Normalize(MetafileItem item)
