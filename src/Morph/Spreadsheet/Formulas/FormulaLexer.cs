@@ -144,6 +144,17 @@ static class FormulaLexer
                 {
                     case '!':
                         return Qualified(text, start, after + 1, name.Value);
+                    case ':':
+                        // Jan:Mar!A1, the same cells of each sheet from one to the other.
+                        if (identifier.Match(text, after + 1) is {Success: true} last &&
+                            after + 1 + last.Length is var end &&
+                            end < text.Length &&
+                            text[end] == '!')
+                        {
+                            return Qualified(text, start, end + 1, $"{name.Value}:{last.Value}");
+                        }
+
+                        break;
                     case '(':
                         return new(FormulaTokenKind.Function, name.Value, start, name.Length);
                     case '[':

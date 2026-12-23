@@ -100,6 +100,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             index = Book.SheetIndex(name);
             if (index < 0)
             {
+                // Jan:Mar!A1, the same cells of several sheets: Excel's value is kept.
+                Unsupported |= name.Contains(':');
                 return FormulaValue.FromError(FormulaError.Reference);
             }
         }

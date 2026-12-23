@@ -86,7 +86,7 @@ public partial class SheetEditor
             return;
         }
 
-        if (await ApplyAsync(_ => WorkbookEditor.MoveSheet(_, sheet, to)))
+        if (await ApplyAsync(_ => WorkbookEditor.MoveSheet(_, sheet, to, DateTime.Now)))
         {
             sheetIndex = to;
             Measure();

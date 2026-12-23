@@ -35,7 +35,10 @@ sealed record FormulaToken(FormulaTokenKind Kind, string Text, int Start, int Le
 {
     public double Number { get; init; }
 
-    /// <summary>The sheet a reference or a name is qualified by, unquoted.</summary>
+    /// <summary>
+    /// The sheet a reference or a name is qualified by, unquoted; for the same cells of a range of sheets, the
+    /// two at its ends, <c>Jan:Mar</c> (no sheet's own name can hold a <c>:</c>).
+    /// </summary>
     public string? Sheet { get; init; }
 
     /// <summary>Where the reference itself starts, after any <c>Sheet!</c>.</summary>

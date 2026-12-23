@@ -263,13 +263,13 @@ public class SheetTabTests
                 LocalSheetId = 2
             })));
 
-        xlsx = WorkbookEditor.MoveSheet(xlsx, 0, 2);
+        xlsx = WorkbookEditor.MoveSheet(xlsx, 0, 2, now);
 
         await Assert.That(Joined(Names(xlsx))).IsEqualTo("B|C|A");
         await Assert.That(Defined(xlsx).Select(_ => (_.Name, _.Scope))).IsEquivalentTo([("Here", (uint?) 2), ("_xlnm.Print_Titles", (uint?) 1)]);
         await Assert.That(ActiveTab(xlsx)).IsEqualTo(2u);
 
-        xlsx = WorkbookEditor.MoveSheet(xlsx, 2, 0);
+        xlsx = WorkbookEditor.MoveSheet(xlsx, 2, 0, now);
         await Assert.That(Joined(Names(xlsx))).IsEqualTo("A|B|C");
         await Assert.That(Defined(xlsx).Select(_ => (_.Name, _.Scope))).IsEquivalentTo([("Here", (uint?) 0), ("_xlnm.Print_Titles", (uint?) 2)]);
     }
@@ -287,7 +287,7 @@ public class SheetTabTests
         await Assert.That(() => WorkbookEditor.AddSheet(xlsx, 1)).Throws<InvalidOperationException>();
         await Assert.That(() => WorkbookEditor.RenameSheet(xlsx, 0, "Z")).Throws<InvalidOperationException>();
         await Assert.That(() => WorkbookEditor.DeleteSheet(xlsx, 0, now)).Throws<InvalidOperationException>();
-        await Assert.That(() => WorkbookEditor.MoveSheet(xlsx, 0, 1)).Throws<InvalidOperationException>();
+        await Assert.That(() => WorkbookEditor.MoveSheet(xlsx, 0, 1, now)).Throws<InvalidOperationException>();
     }
 
     static string Corpus(string name) =>
@@ -314,9 +314,9 @@ public class SheetTabTests
         var back = WorkbookEditor.RenameSheet(renamed, 0, names[0]);
         await Assert.That(Cells(back)).IsEquivalentTo(expected);
 
-        var moved = WorkbookEditor.MoveSheet(original, 0, last);
+        var moved = WorkbookEditor.MoveSheet(original, 0, last, now);
         await Assert.That(Errors(moved)).IsLessThanOrEqualTo(errors);
-        await Assert.That(Cells(WorkbookEditor.MoveSheet(moved, last, 0))).IsEquivalentTo(expected);
+        await Assert.That(Cells(WorkbookEditor.MoveSheet(moved, last, 0, now))).IsEquivalentTo(expected);
 
         var added = WorkbookEditor.AddSheet(original, 1);
         await Assert.That(Errors(added)).IsLessThanOrEqualTo(errors);

@@ -23,7 +23,7 @@ static class SheetNames
             name.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("FALSE", StringComparison.OrdinalIgnoreCase))
         {
-            return "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
+            return $"'{Doubled(name)}'";
         }
 
         return name;
@@ -85,32 +85,131 @@ static class SheetNames
     }
 
     /// <summary>
+    /// The first and last sheets of a reference to the same cells of each sheet from one to another,
+    /// <c>Jan:Mar!A1</c>, or null where it is to one sheet's.
+    /// </summary>
+    public static (string First, string Last)? Ends(FormulaToken token)
+    {
+        if (token is {Kind: FormulaTokenKind.Reference or FormulaTokenKind.Name, Sheet: { } sheets} &&
+            sheets.IndexOf(':') is > 0 and var colon)
+        {
+            return (sheets[..colon], sheets[(colon + 1)..]);
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether a formula makes such a reference.</summary>
+    public static bool Ranged(string formula)
+    {
+        var found = false;
+        if (formula.Contains('!') &&
+            formula.Contains(':'))
+        {
+            FormulaRewriter.Rewrite(formula, _ =>
+            {
+                found |= Ends(_) != null;
+                return null;
+            });
+        }
+
+        return found;
+    }
+
+    // Both in one pair of quotes where either needs them, 'Jan:Mar 24'!A1, and one sheet alone by its name.
+    static string Spelled(string first, string last)
+    {
+        if (Same(first, last))
+        {
+            return Spelled(first);
+        }
+
+        if (Spelled(first) == first &&
+            Spelled(last) == last)
+        {
+            return $"{first}:{last}";
+        }
+
+        return $"'{Doubled(first)}:{Doubled(last)}'";
+    }
+
+    static string Doubled(string name) =>
+        name.Replace("'", "''", StringComparison.Ordinal);
+
+    static bool Same(string? name, string other) =>
+        string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
+
+    // How much of a token is the sheet's name before its !, which a name's own text does not hold.
+    static int Qualifier(FormulaToken token)
+    {
+        if (token.Kind == FormulaTokenKind.Reference)
+        {
+            return token.ReferenceStart - token.Start - 1;
+        }
+
+        return token.Length - token.Text.Length - 1;
+    }
+
+    /// <summary>
     /// A formula with every reference to the sheet, and every name qualified by it, spelling its new name.
     /// Text in quotes is text, and stays as it was.
     /// </summary>
     public static string Renamed(string formula, string old, string name) =>
-        FormulaRewriter.Rewrite(formula, _ =>
+        FormulaRewriter.Rewrite(formula, token =>
         {
-            if (_.Kind is not (FormulaTokenKind.Reference or FormulaTokenKind.Name) ||
-                !string.Equals(_.Sheet, old, StringComparison.OrdinalIgnoreCase))
+            if (Ends(token) is var (first, last))
+            {
+                if (!Same(first, old) &&
+                    !Same(last, old))
+                {
+                    return null;
+                }
+
+                return (token.Start, Qualifier(token), Spelled(Now(first), Now(last)));
+            }
+
+            if (token.Kind is not (FormulaTokenKind.Reference or FormulaTokenKind.Name) ||
+                !Same(token.Sheet, old))
             {
                 return null;
             }
 
-            return (_.Start, _.Text.LastIndexOf('!'), Spelled(name));
+            return (token.Start, Qualifier(token), Spelled(name));
+
+            string Now(string end)
+            {
+                if (Same(end, old))
+                {
+                    return name;
+                }
+
+                return end;
+            }
         });
 
     /// <summary>
     /// A formula with every reference to a deleted sheet, a name qualified by it, and a structured
     /// reference to one of its tables, made <c>#REF!</c> whole — the sheet's name with it, as Excel
-    /// writes <c>Data!A1*2</c> as <c>#REF!*2</c> once Data is gone.
+    /// writes <c>Data!A1*2</c> as <c>#REF!*2</c> once Data is gone. A range of sheets that it was an end of
+    /// ends at the sheet next to it.
     /// </summary>
-    public static string Deleted(string formula, string sheet, ISet<string> tables) =>
+    /// <param name="formula">The formula.</param>
+    /// <param name="sheet">The sheet deleted.</param>
+    /// <param name="tables">The tables that were on it.</param>
+    /// <param name="sheets">The workbook's sheets in order, the one deleted among them.</param>
+    public static string Deleted(string formula, string sheet, ISet<string> tables, IReadOnlyList<string> sheets) =>
         FormulaRewriter.Rewrite(formula, token =>
         {
+            if (Ends(token) is var (first, last) &&
+                !Same(first, last) &&
+                (Same(first, sheet) || Same(last, sheet)))
+            {
+                return (token.Start, Qualifier(token), Inwards(first, last, sheet, sheets));
+            }
+
             var gone = token.Kind switch
             {
-                FormulaTokenKind.Reference or FormulaTokenKind.Name => string.Equals(token.Sheet, sheet, StringComparison.OrdinalIgnoreCase),
+                FormulaTokenKind.Reference or FormulaTokenKind.Name => Same(token.Sheet, sheet),
                 FormulaTokenKind.Structured => token.Sheet != null && tables.Contains(token.Sheet),
                 _ => false
             };
@@ -121,4 +220,62 @@ static class SheetNames
 
             return (token.Start, token.Length, "#REF!");
         });
+
+    /// <summary>
+    /// A formula once a sheet has been moved. It names sheets by name, and only a range of them that the sheet
+    /// was an end of, and was moved past the other end of, is written anew: it ends at the sheet that was next
+    /// to it.
+    /// </summary>
+    /// <param name="formula">The formula.</param>
+    /// <param name="sheet">The sheet moved.</param>
+    /// <param name="before">The workbook's sheets in the order they were in.</param>
+    /// <param name="after">The order they are in.</param>
+    public static string Moved(string formula, string sheet, IReadOnlyList<string> before, IReadOnlyList<string> after) =>
+        FormulaRewriter.Rewrite(formula, token =>
+        {
+            if (Ends(token) is not var (first, last) ||
+                (!Same(first, sheet) && !Same(last, sheet)) ||
+                Place(before, first) < Place(before, last) == Place(after, first) < Place(after, last))
+            {
+                return null;
+            }
+
+            return (token.Start, Qualifier(token), Inwards(first, last, sheet, before));
+        });
+
+    // A range of sheets without the sheet that was one end of it, as a formula spells it.
+    static string Inwards(string first, string last, string sheet, IReadOnlyList<string> sheets)
+    {
+        if (Same(first, sheet))
+        {
+            return Spelled(Beside(first, last), last);
+        }
+
+        return Spelled(first, Beside(last, first));
+
+        string Beside(string end, string other)
+        {
+            var to = Place(sheets, other);
+            if (to < 0)
+            {
+                return other;
+            }
+
+            var from = Place(sheets, end);
+            return sheets[from + Math.Sign(to - from)];
+        }
+    }
+
+    static int Place(IReadOnlyList<string> sheets, string name)
+    {
+        for (var index = 0; index < sheets.Count; index++)
+        {
+            if (Same(name, sheets[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
 }

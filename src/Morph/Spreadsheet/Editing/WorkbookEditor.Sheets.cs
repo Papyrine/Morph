@@ -65,7 +65,7 @@ static partial class WorkbookEditor
 
     /// <summary>
     /// Renames a sheet, as Excel does: every formula, name and chart that names it spells the new name —
-    /// in quotes where it has to be (<see cref="SheetNames.Spelled"/>) — and a link's target, which Excel
+    /// in quotes where it has to be (<see cref="SheetNames.Spelled(string)"/>) — and a link's target, which Excel
     /// leaves alone, is left alone. A name Excel would refuse is refused (<see cref="SheetNames.Problem"/>).
     /// </summary>
     public static byte[] RenameSheet(byte[] xlsx, int sheet, string name) =>
@@ -117,6 +117,7 @@ static partial class WorkbookEditor
             }
 
             var name = target.Name?.Value ?? string.Empty;
+            var order = CellSheets(_);
             var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var part = target.Id?.Value is { } id && workbookPart.TryGetPartById(id, out var found) ? found : null;
             if (part is WorksheetPart worksheetPart)
@@ -159,7 +160,7 @@ static partial class WorkbookEditor
 
                 return place;
             });
-            EachFormula(_, (formula, _) => SheetNames.Deleted(formula, name, tables));
+            EachFormula(_, (formula, _) => SheetNames.Deleted(formula, name, tables, order));
 
             // The sheet shown is the one that took its place, or the last, as Excel shows it.
             var remaining = SheetList(_);
@@ -174,15 +175,17 @@ static partial class WorkbookEditor
         });
 
     /// <summary>
-    /// Moves a sheet to another place in the list. Formulas name sheets by name and need nothing; what
-    /// names a sheet by its place — a name scoped to it, the active tab — follows it.
+    /// Moves a sheet to another place in the list. Formulas name sheets by name and need nothing, but where
+    /// one reads a range of sheets (<see cref="SheetNames.Moved"/>), which takes in others now; what names a
+    /// sheet by its place — a name scoped to it, the active tab — follows it.
     /// </summary>
-    public static byte[] MoveSheet(byte[] xlsx, int from, int to) =>
+    public static byte[] MoveSheet(byte[] xlsx, int from, int to, DateTime now) =>
         Edit(xlsx, null, _ =>
         {
             var sheets = SheetList(_);
             RefuseIfProtected(_);
             var moving = At(sheets, from);
+            var before = CellSheets(_);
             to = Math.Clamp(to, 0, sheets.Count - 1);
             if (to == from)
             {
@@ -221,10 +224,32 @@ static partial class WorkbookEditor
                 return place;
             });
             Activate(_, to);
+
+            var name = moving.Name?.Value ?? string.Empty;
+            var after = CellSheets(_);
+            var ranged = false;
+            EachFormula(_, (formula, _) =>
+            {
+                if (!SheetNames.Ranged(formula))
+                {
+                    return formula;
+                }
+
+                ranged = true;
+                return SheetNames.Moved(formula, name, before, after);
+            });
+            if (ranged)
+            {
+                WriteValues(_, now);
+            }
         });
 
     static List<S.Sheet> SheetList(SpreadsheetDocument document) =>
         document.WorkbookPart?.Workbook?.Sheets?.Elements<S.Sheet>().ToList() ?? [];
+
+    // The sheets that have cells, in order, which are the ones a range of sheets can end at.
+    static List<string> CellSheets(SpreadsheetDocument document) =>
+        Sheets(document).Select(_ => _.Name).ToList();
 
     static S.Sheet At(List<S.Sheet> sheets, int sheet)
     {
