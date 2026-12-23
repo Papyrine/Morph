@@ -23,8 +23,11 @@ sealed record PlacedTableRow(
     /// <see cref="PlacedCell.ClipSpillRight"/>) is drawn over THEIR shading, as Excel draws
     /// overflowing text over the fill of the cells it crosses: back-to-school-planner's titles run
     /// over cells filled white by the workbook's Normal style, and painted cell by cell the next
-    /// cell's white covered "Budget breakdown" from column C on. Elsewhere a row keeps the cell-by-
-    /// cell order (shading, content, borders), which is Word's.
+    /// cell's white covered "Budget breakdown" from column C on. A slide's table does so too, whose
+    /// edges stand half over the cell beside them and would lose that half to its shading. Elsewhere a
+    /// row keeps the cell-by-cell order (shading, content, borders), which is Word's.
     /// </summary>
-    public bool ShadesFirst => Cells.Any(_ => _.ClipSpillLeft > 0 || _.ClipSpillRight > 0);
+    public bool ShadesFirst =>
+        Table.Properties.IsSlideTable ||
+        Cells.Any(_ => _.ClipSpillLeft > 0 || _.ClipSpillRight > 0);
 }

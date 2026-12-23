@@ -1136,7 +1136,7 @@ static class SvgPainter
         // Word's cell geometry, a wave's zigzags along its band (ImageSharpPainter.PaintCellEdges).
         void CellEdges(PlacedTableRow row, PlacedCell cell, CellBorders borders)
         {
-            foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(stretch) ? row.X : null))
+            foreach (var line in BorderStroke.CellEdgeLines(row, cell, borders, PageStretch.Stretches(stretch)))
             {
                 if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
                 {

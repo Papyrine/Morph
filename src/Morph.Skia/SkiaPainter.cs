@@ -1126,7 +1126,7 @@ static class SkiaPainter
     // draws its zigzags along its band.
     static void PaintCellEdges(SkiaRenderContext context, SKCanvas canvas, PlacedTableRow row, PlacedCell cell, CellBorders borders)
     {
-        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(context.Stretch) ? row.X : null))
+        foreach (var line in BorderStroke.CellEdgeLines(row, cell, borders, PageStretch.Stretches(context.Stretch)))
         {
             var at = P(context, line.At);
             var from = P(context, line.From);

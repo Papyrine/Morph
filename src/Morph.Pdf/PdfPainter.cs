@@ -1020,7 +1020,7 @@ static class PdfPainter
     // along its band.
     static void PaintCellBorders(PdfRenderContext context, Surface surface, PlacedTableRow row, PlacedCell cell, CellBorders borders)
     {
-        foreach (var line in BorderStroke.CellEdgeLines(cell.X, cell.Y, cell.Width, cell.Height, borders, cell.BottomEdgeInset, PageStretch.Stretches(context.Stretch) ? row.X : null))
+        foreach (var line in BorderStroke.CellEdgeLines(row, cell, borders, PageStretch.Stretches(context.Stretch)))
         {
             if (BorderStroke.Waves(line.Edge.Style) is {Length: > 0} waves)
             {

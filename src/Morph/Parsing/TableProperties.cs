@@ -53,6 +53,14 @@ sealed record TableProperties
     public bool IsSheetGrid { get; init; }
 
     /// <summary>
+    /// Whether this table is a slide's (<c>SlideTableParser</c>) rather than a Word table. PowerPoint sets
+    /// one by rules of its own, probed in PowerPoint 16 (2026-12-24): a border is centred on its cell's
+    /// edge at the width it declares and takes no room, so rows of 40pt stand 40pt apart under lines of
+    /// 12pt and of none; and a cell keeps to its own margins whatever the others in its row declare.
+    /// </summary>
+    public bool IsSlideTable { get; init; }
+
+    /// <summary>
     /// Vertical offset in points from the floating-table anchor (w:tblpPr/@w:tblpY).
     /// Only meaningful when <see cref="IsFloating"/> is true. Morph treats floating tables
     /// inline today, so this is added as a y-offset before the table's first row to

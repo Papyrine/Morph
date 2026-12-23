@@ -5,7 +5,7 @@
 /// <para><b>Bands.</b> A PARAGRAPH border is built on Word's 120-dpi layout grid, one 0.6pt pixel
 /// at a time, with the declared <c>w:sz</c> floored to that grid — see <see cref="ParagraphBands"/>
 /// for the per-family rules, all XPS-read. A CELL border is the same stack on the same grid, placed
-/// by Word's cell geometry instead of outward from a box — see <see cref="CellEdgeLines"/>. A PAGE
+/// by Word's cell geometry instead of outward from a box — see <see cref="CellEdgeLines(PlacedTableRow, PlacedCell, CellBorders, bool)"/>. A PAGE
 /// border is the paragraph stack again, grown outward from the inner face
 /// <see cref="PageBorders.EdgeRect"/> returns (XPS-read on <c>_probe_pgbdr</c>, 2026-09-05). Offsets
 /// come back relative to the edge's box line, innermost band first, so a plain <c>single</c> draws
@@ -54,7 +54,7 @@ static class BorderStroke
     /// <summary>
     /// One zigzag within a <c>wave</c>/<c>doubleWave</c> edge. <paramref name="Offset"/> is how far
     /// its centre line sits from the centre line of the band it is drawn in (<see cref="Bands"/>,
-    /// <see cref="CellEdgeLines"/>), in points across the edge.
+    /// <see cref="CellEdgeLines(PlacedTableRow, PlacedCell, CellBorders, bool)"/>), in points across the edge.
     /// </summary>
     internal readonly record struct WaveBand(double Offset, double Amplitude, double Period, double Thickness);
 
@@ -138,7 +138,7 @@ static class BorderStroke
     /// <paramref name="trailingEdge"/> is true for the right and bottom edges: the asymmetric
     /// paragraph families are laid out in PAGE direction, not inside-out, so those two edges get
     /// the mirror image of the top and left ones (see <see cref="ParagraphBands"/>). A cell edge is
-    /// not stacked outward from a box at all — its painters take <see cref="CellEdgeLines"/>.
+    /// not stacked outward from a box at all — its painters take <see cref="CellEdgeLines(PlacedTableRow, PlacedCell, CellBorders, bool)"/>.
     /// </summary>
     internal static Band[] Bands(BorderLineStyle style, double totalWidth, Scope scope = Scope.Paragraph, bool trailingEdge = false)
     {
@@ -383,6 +383,21 @@ static class BorderStroke
     }
 
     /// <summary>
+    /// The lines that stroke a placed cell's edges, on the grid of a stretched page
+    /// (<paramref name="onGrid"/>) or off it.
+    /// </summary>
+    internal static List<EdgeLine> CellEdgeLines(PlacedTableRow row, PlacedCell cell, CellBorders borders, bool onGrid) =>
+        CellEdgeLines(
+            cell.X,
+            cell.Y,
+            cell.Width,
+            cell.Height,
+            borders,
+            cell.BottomEdgeInset,
+            onGrid ? row.X : null,
+            row.Table.Properties.IsSlideTable);
+
+    /// <summary>
     /// The lines that stroke a cell's four edges around its box, in Word's cell geometry — XPS-read
     /// on <c>_probe_cellw</c> (a `single` at nine widths from 0.75pt to 12pt), <c>_probe_cellfam</c>
     /// (fifteen families at two widths) and <c>_probe_cellmix</c> (margins, one-sided and
@@ -403,20 +418,23 @@ static class BorderStroke
     /// only between the horizontal bands, as Word's tiles do (<c>_probe_bdrcell</c>), so two zigzags
     /// do not cross in the corner.</item>
     /// </list>
+    /// A slide's table (<paramref name="slide"/>) has every edge centred on its line instead, at the
+    /// width it declares rather than in whole pixels of Word's.
     /// </summary>
-    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset, double? gridOrigin = null)
+    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset, double? gridOrigin = null, bool slide = false)
     {
-        var top = CellStack(borders.Top);
-        var bottom = CellStack(borders.Bottom);
-        var left = CellStack(borders.Left);
-        var right = CellStack(borders.Right);
+        var top = Stack(borders.Top);
+        var bottom = Stack(borders.Bottom);
+        var left = Stack(borders.Left);
+        var right = Stack(borders.Right);
         var leftExtent = Sum(left);
         var rightExtent = Sum(right);
         var bottomExtent = Sum(bottom);
 
         var leftAnchor = VerticalAnchor(x, leftExtent, gridOrigin);
         var rightAnchor = VerticalAnchor(x + width, rightExtent, gridOrigin);
-        var bottomAnchor = y + height - bottomInset;
+        var topAnchor = slide ? y - Sum(top) / 2 : y;
+        var bottomAnchor = y + height - (slide ? bottomExtent / 2 : bottomInset);
 
         var horizontalFrom = leftExtent > 0 ? leftAnchor : x;
         var horizontalTo = rightExtent > 0 ? rightAnchor + rightExtent : x + width;
@@ -425,24 +443,34 @@ static class BorderStroke
         // Where a dashed edge's pattern runs: between the perpendicular edges' inner faces.
         var horizontalInnerFrom = leftExtent > 0 ? leftAnchor + leftExtent : x;
         var horizontalInnerTo = rightExtent > 0 ? rightAnchor : x + width;
-        var verticalInnerFrom = y + Sum(top);
+        var verticalInnerFrom = topAnchor + Sum(top);
         var verticalInnerTo = bottomExtent > 0 ? bottomAnchor : y + height;
 
         var lines = new List<EdgeLine>();
-        Add(lines, borders.Top, top, horizontal: true, y, horizontalFrom, horizontalTo, horizontalInnerFrom, horizontalInnerTo);
+        Add(lines, borders.Top, top, horizontal: true, topAnchor, horizontalFrom, horizontalTo, horizontalInnerFrom, horizontalInnerTo);
         Add(lines, borders.Bottom, bottom, horizontal: true, bottomAnchor, horizontalFrom, horizontalTo, horizontalInnerFrom, horizontalInnerTo);
         Add(lines, borders.Left, left, horizontal: false, leftAnchor, VerticalFrom(borders.Left), VerticalTo(borders.Left), verticalInnerFrom, verticalInnerTo);
         Add(lines, borders.Right, right, horizontal: false, rightAnchor, VerticalFrom(borders.Right), VerticalTo(borders.Right), verticalInnerFrom, verticalInnerTo);
         return lines;
 
+        (double Thickness, double? Shade)[] Stack(BorderEdge edge)
+        {
+            if (slide && Draws(edge))
+            {
+                return [.. ParagraphLayout(edge.Style, edge.WidthPoints).Select(_ => (_.Points, _.Shade))];
+            }
+
+            return CellStack(edge);
+        }
+
         double VerticalFrom(BorderEdge edge)
         {
             if (Waves(edge.Style).Length > 0)
             {
-                return y + Sum(top);
+                return topAnchor + Sum(top);
             }
 
-            return y;
+            return topAnchor;
         }
 
         double VerticalTo(BorderEdge edge)

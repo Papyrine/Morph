@@ -252,6 +252,7 @@
       "HasTotalRow": false,
       "IsFloating": false,
       "IsSheetGrid": false,
+      "IsSlideTable": false,
       "FloatingDistance": {},
       "DefaultBorders": {
         "Top": {

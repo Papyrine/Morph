@@ -45,7 +45,8 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
                 GridColumnWidths = columnWidths.Length > 0 ? columnWidths : null,
                 // The grid is authoritative and every cell declares its own borders, so the table
                 // contributes no default border of its own.
-                IsAutoFit = false
+                IsAutoFit = false,
+                IsSlideTable = true
             }
         };
     }
@@ -87,12 +88,16 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
                 span));
         }
 
+        // a:tr/@h is the whole row, where the model's height leaves the margins out: PowerPoint stands
+        // rows of 26pt 26pt apart (probed 2026-12-24)
+        var margins = parsed.Max(_ => _.Properties.Padding!.Top) + parsed.Max(_ => _.Properties.Padding!.Bottom);
+
         return new()
         {
             Cells = parsed,
-            // a:tr/@h is a MINIMUM in PowerPoint — a row grows to fit its text — so it is never
-            // pinned exact, which would clip.
-            HeightPoints = (row.Height?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
+            // It is a MINIMUM too — a row grows to fit its text — so it is never pinned exact, which
+            // would clip.
+            HeightPoints = Math.Max(0, (row.Height?.Value ?? 0) / OoxmlUnits.EmusPerPoint - margins),
             IsExactHeight = false
         };
     }

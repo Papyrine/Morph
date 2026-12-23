@@ -305,7 +305,9 @@ static class TableHeightCalculator
         // A sheet's edges lie along its gridlines and reserve nothing: Excel sets a cell's text where
         // it would stand unruled and grows an auto-height row to its lines alone
         // (business-plan-checklist's two-line rows are 51px under a rule as without one).
-        if (table.Properties.IsSheetGrid)
+        // A slide table's lie over its cells' edges (TableProperties.IsSlideTable).
+        if (table.Properties.IsSheetGrid ||
+            table.Properties.IsSlideTable)
         {
             return 0;
         }

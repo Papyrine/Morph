@@ -49,7 +49,8 @@ static class TableLayout
     internal static CellSpacing GetEffectivePadding(TableCellProperties cellProps, TableProperties tableProps, TableRow? row = null)
     {
         var own = OwnPadding(cellProps, tableProps, row);
-        if (row is null)
+        if (row is null ||
+            tableProps.IsSlideTable)
         {
             return own;
         }
