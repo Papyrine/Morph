@@ -184,22 +184,50 @@ sealed partial class ChartComposer(
             return;
         }
 
-        var percent = Percent(chart);
-        var (dataMin, dataMax) = DataRange(plots.Where(_ => !_.Secondary), categoryCount);
         var valueAxis = chart.ValueAxis;
-        var (minimum, maximum, unit) = Scale(dataMin, dataMax, valueAxis);
+        var primaryPlots = plots.Where(_ => !_.Secondary).ToList();
+        var percent = primaryPlots.All(Percent);
+        var (dataMin, dataMax) = DataRange(primaryPlots, categoryCount);
+        var valueStyle = valueAxis?.Text ?? chart.Text;
         var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
-        var ticks = Ticks(minimum, maximum, unit);
+        double minimum;
+        double maximum;
+        List<double> ticks;
+        List<string> valueLabels;
+
+        // The axis's bounds and ticks, a 100% one's once it is known how long it is
+        void ScaleValues(double length, double room)
+        {
+            (minimum, maximum, var unit) = percent
+                ? PercentScale(dataMin, dataMax, valueAxis, length, room)
+                : Scale(dataMin, dataMax, valueAxis);
+            ticks = Ticks(minimum, maximum, unit);
+            valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
+        }
+
+        ScaleValues(1, 0);
 
         var secondaryPlots = plots.Where(_ => _.Secondary).ToList();
         var secondaryAxis = secondaryPlots.FirstOrDefault()?.ValueAxis;
+        var secondaryPercent = secondaryPlots.Count > 0 && secondaryPlots.All(Percent);
         var (secondaryMin, secondaryMax) = DataRange(secondaryPlots, categoryCount);
-        var (secondaryMinimum, secondaryMaximum, secondaryUnit) = Scale(secondaryMin, secondaryMax, secondaryAxis);
-        var secondaryTicks = secondaryPlots.Count > 0 ? Ticks(secondaryMinimum, secondaryMaximum, secondaryUnit) : [];
         var secondaryStyle = secondaryAxis?.Text ?? chart.Text;
-        var secondaryLabels = secondaryTicks
-            .Select(_ => NumberFormat.Format(_, AxisFormat(secondaryAxis, secondaryPlots.FirstOrDefault()?.Series[0].FormatCode), chart.DateSystem).Text)
-            .ToList();
+        double secondaryMinimum;
+        double secondaryMaximum;
+        List<double> secondaryTicks;
+        List<string> secondaryLabels;
+
+        void ScaleSecondary(double length, double room)
+        {
+            (secondaryMinimum, secondaryMaximum, var unit) = secondaryPercent
+                ? PercentScale(secondaryMin, secondaryMax, secondaryAxis, length, room)
+                : Scale(secondaryMin, secondaryMax, secondaryAxis);
+            secondaryTicks = secondaryPlots.Count > 0 ? Ticks(secondaryMinimum, secondaryMaximum, unit) : [];
+            var format = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
+            secondaryLabels = [.. secondaryTicks.Select(_ => NumberFormat.Format(_, format, chart.DateSystem).Text)];
+        }
+
+        ScaleSecondary(1, 0);
         var showSecondaryLabels = secondaryAxis is {Deleted: false, ShowLabels: true} &&
                                   secondaryLabels.Count > 0;
 
@@ -207,9 +235,7 @@ sealed partial class ChartComposer(
         var showValueLabels = valueAxis is {Deleted: false, ShowLabels: true};
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false;
-        var valueStyle = valueAxis?.Text ?? chart.Text;
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
-        var valueLabels = ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text).ToList();
         var horizontal = chart is
         {
             Horizontal: true,
@@ -268,6 +294,16 @@ sealed partial class ChartComposer(
         if (plot.Width <= 0 || plot.Height <= 0)
         {
             return;
+        }
+
+        if (percent)
+        {
+            ScaleValues(horizontal ? plot.Width : plot.Height, horizontal ? TextWidth(valueLabels[^1], valueStyle) : LineHeight("0", valueStyle));
+        }
+
+        if (secondaryPercent)
+        {
+            ScaleSecondary(plot.Height, LineHeight("0", secondaryStyle));
         }
 
         if (chart.Plot.FillHex != null || chart.Plot.Line != null)
@@ -1669,6 +1705,40 @@ sealed partial class ChartComposer(
         return (minimum, maximum, unit);
     }
 
+    /// <summary>
+    /// A 100% stacked chart's axis: the one PowerPoint 16 leaves no room past the data on, so that it ends at
+    /// 100% (and no lower than -100%). It steps by 10% where that sets its labels far enough apart, 1.16 of
+    /// the room each takes, and by 20, 50 or 100 where it does not: read off a column chart whose plot was
+    /// 130 and 58pt tall with its labels at 6, 9, 12 and 18pt, and off a bar chart 111, 191 and 430pt wide.
+    /// </summary>
+    static (double Minimum, double Maximum, double Unit) PercentScale(double dataMinimum, double dataMaximum, ChartAxis? axis, double length, double room)
+    {
+        var bounded = (axis ?? new() {Text = new("", 0, "", false, false)}) with
+        {
+            Maximum = axis?.Maximum ?? (dataMinimum < 0 && dataMaximum <= 0 ? 0 : 1)
+        };
+        (double Minimum, double Maximum, double Unit) scale = default;
+        foreach (var unit in new[]
+                 {
+                     0.1,
+                     0.2,
+                     0.5,
+                     1
+                 })
+        {
+            scale = Scale(dataMinimum, dataMaximum, bounded with {MajorUnit = axis?.MajorUnit ?? unit});
+            scale.Minimum = axis?.Minimum ?? Math.Max(-1, scale.Minimum);
+            var range = scale.Maximum - scale.Minimum;
+            if (axis?.MajorUnit != null ||
+                (range <= 1 + 1e-9 || unit > 0.1) && unit / range * length >= 1.16 * room)
+            {
+                break;
+            }
+        }
+
+        return scale;
+    }
+
     const int mostTicks = 1000;
 
     static double NiceUnit(double range, bool inclusive = false)
@@ -1697,20 +1767,16 @@ sealed partial class ChartComposer(
     // The least and greatest value a plot reaches, 0 among them.
     static (double Minimum, double Maximum) DataRange(ChartModel chart, int categoryCount)
     {
-        if (Percent(chart))
-        {
-            return (0, 1);
-        }
-
         double minimum = 0;
         double maximum = 0;
         if (Stacked(chart) && chart.Kind == ChartKind.Bar)
         {
             // Bars pile up apart above the axis and below it
+            var totals = Totals(chart, categoryCount);
             for (var category = 0; category < categoryCount; category++)
             {
-                maximum = Math.Max(maximum, chart.Series.Sum(_ => Math.Max(0, At(_, category))));
-                minimum = Math.Min(minimum, chart.Series.Sum(_ => Math.Min(0, At(_, category))));
+                maximum = Math.Max(maximum, chart.Series.Sum(_ => Math.Max(0, At(_, category))) / totals[category]);
+                minimum = Math.Min(minimum, chart.Series.Sum(_ => Math.Min(0, At(_, category))) / totals[category]);
             }
 
             return (minimum, maximum);

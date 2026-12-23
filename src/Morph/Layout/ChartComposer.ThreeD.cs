@@ -63,11 +63,24 @@ sealed partial class ChartComposer
         var percent = Percent(chart);
         var (dataMin, dataMax) = DataRange(chart, categoryCount);
         var valueAxis = chart.ValueAxis;
-        var (minimum, maximum, unit) = Scale(dataMin, dataMax, valueAxis, false, true);
-        var ticks = Ticks(minimum, maximum, unit);
-        var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
-        var valueLabels = ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text).ToList();
         var valueStyle = valueAxis?.Text ?? chart.Text;
+        var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
+        double minimum;
+        double maximum;
+        double unit;
+        List<double> ticks;
+        List<string> valueLabels;
+
+        void ScaleValues(double length, double room)
+        {
+            (minimum, maximum, unit) = percent
+                ? PercentScale(dataMin, dataMax, valueAxis, length, room)
+                : Scale(dataMin, dataMax, valueAxis, false, true);
+            ticks = Ticks(minimum, maximum, unit);
+            valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
+        }
+
+        ScaleValues(1, 0);
         var categoryAxis = chart.CategoryAxis;
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
         var seriesAxis = chart.SeriesAxis;
@@ -155,6 +168,11 @@ sealed partial class ChartComposer
         if (frame.Length <= 0 || frame.Band <= 0)
         {
             return;
+        }
+
+        if (percent)
+        {
+            ScaleValues(frame.Length, horizontal ? TextWidth(valueLabels[^1], valueStyle) : LineHeight("0", valueStyle));
         }
 
         double Up(double value)
