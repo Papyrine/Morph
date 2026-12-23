@@ -66,12 +66,22 @@ sealed partial class DocumentParser
         }
 
         var pointProperties = new Dictionary<int, OpenXmlElement>();
+        var pointExplosions = new Dictionary<int, double>();
         foreach (var dataPoint in series.Elements().Where(_ => _.LocalName == "dPt"))
         {
-            if (Value(Child(dataPoint, "idx")) is { } dataPointIndex &&
-                Child(dataPoint, "spPr") is { } properties)
+            if (Value(Child(dataPoint, "idx")) is not { } dataPointIndex)
+            {
+                continue;
+            }
+
+            if (Child(dataPoint, "spPr") is { } properties)
             {
                 pointProperties[(int) dataPointIndex] = properties;
+            }
+
+            if (Value(Child(dataPoint, "explosion")) is { } explosion)
+            {
+                pointExplosions[(int) dataPointIndex] = PieExplosion.Percent(explosion);
             }
         }
 
@@ -87,6 +97,8 @@ sealed partial class DocumentParser
             return null;
         }
 
+        var seriesExplosion = PieExplosion.Percent(Value(Child(series, "explosion")));
+        diameter = PieExplosion.Shrink(diameter, seriesExplosion);
         var circleX = plotX + (plotWidth - diameter) / 2;
         var circleY = plotY + (plotHeight - diameter) / 2;
         var hole = chart.LocalName == "doughnutChart" ? Math.Clamp((Value(Child(chart, "holeSize")) ?? 10) / 100, 0, 0.9) : 0;
@@ -108,15 +120,22 @@ sealed partial class DocumentParser
             var outline = Child(properties, "ln");
             var stroked = outline != null &&
                           Child(outline, "noFill") == null;
+            var contour = SliceContour(angle, sweep, hole);
+            var pulled = PieExplosion.Offset(
+                pointExplosions.GetValueOrDefault(pointIndex, seriesExplosion),
+                angle + sweep / 2,
+                contour,
+                (circleX, circleY, diameter),
+                (0, 0, extentWidth, extentHeight));
             shapes.Add(
                 new()
                 {
-                    X = circleX,
-                    Y = circleY,
+                    X = circleX + pulled.X,
+                    Y = circleY + pulled.Y,
                     Width = diameter,
                     Height = diameter,
                     Geometry = GroupShapeGeometry.Rectangle,
-                    Subpaths = [SliceContour(angle, sweep, hole)],
+                    Subpaths = [contour],
                     FillColorHex = fill,
                     ColorHex = stroked ? ExtractFirstFillColor(Child(outline, "solidFill")) ?? "FFFFFF" : "FFFFFF",
                     LineWidthEmu = stroked &&

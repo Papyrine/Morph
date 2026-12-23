@@ -237,6 +237,19 @@ sealed record ChartSeries
     /// <summary>Per-point outlines (<c>c:dPt/c:spPr/a:ln</c>), over the series' own <see cref="Line"/>.</summary>
     public IReadOnlyDictionary<int, ChartStroke> PointLines { get; init; } = new Dictionary<int, ChartStroke>();
 
+    /// <summary>
+    /// How far a pie's or doughnut's slices are pulled out of it, as a percent of its radius
+    /// (<c>c:explosion</c>, <see cref="PieExplosion"/>).
+    /// </summary>
+    public double ExplosionPercent { get; init; }
+
+    /// <summary>The points pulled out by a percent of their own (<c>c:dPt/c:explosion</c>).</summary>
+    public IReadOnlyDictionary<int, double> PointExplosions { get; init; } = new Dictionary<int, double>();
+
+    /// <summary>How far a point's slice is pulled out: by its own percent, else the series'.</summary>
+    public double Explosion(int point) =>
+        PointExplosions.GetValueOrDefault(point, ExplosionPercent);
+
     public ChartDataLabels? Labels { get; init; }
 }
 

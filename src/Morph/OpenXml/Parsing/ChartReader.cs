@@ -355,11 +355,17 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var pointFills = new Dictionary<int, string>();
         var clearPoints = new HashSet<int>();
         var pointLines = new Dictionary<int, ChartStroke>();
+        var pointExplosions = new Dictionary<int, double>();
         foreach (var point in ser.Elements().Where(_ => _.LocalName == "dPt"))
         {
             if (Value(Child(point, "idx")) is not { } index)
             {
                 continue;
+            }
+
+            if (Value(Child(point, "explosion")) is { } explosion)
+            {
+                pointExplosions[(int) index] = PieExplosion.Percent(explosion);
             }
 
             if (SolidColor(Child(point, "spPr")) is { } fill)
@@ -394,6 +400,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             PointFills = pointFills,
             ClearPoints = clearPoints,
             PointLines = pointLines,
+            ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
+            PointExplosions = pointExplosions,
             Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText) : null
         };
     }

@@ -670,6 +670,9 @@ sealed partial class ChartComposer
     // 422px tall on a 900px width), standing on a rim as deep as an eighth of its width foreshortened by
     // cos rotX (100px under that pie). The rim shows only on the near half, each slice's part of it shaded
     // as a box's side.
+    //
+    // Slices pulled out of it move across its tilted top. It shrinks for the one pulled out furthest, where a
+    // flat pie shrinks only for the series' own percent, and the sides of a cut that turn to the viewer show.
     void Pie3D(ChartModel chart, (float X, float Y, float Width, float Height) box, List<PlacedItem> items)
     {
         var view = chart.View3D!;
@@ -687,20 +690,16 @@ sealed partial class ChartComposer
             return;
         }
 
+        var furthest = Enumerable.Range(0, values.Count).Where(_ => values[_] > 0).Max(series.Explosion);
+        width = (float) PieExplosion.Shrink(width, furthest);
         var height = width * squash;
         var depth = width * rim;
-        var left = box.X + (box.Width - width) / 2;
-        var top = box.Y + (box.Height - height - depth) / 2;
-
-        (float X, float Y) Rim(double degrees, float drop)
-        {
-            var radians = degrees * Math.PI / 180;
-            return (left + width * (float) (0.5 + 0.5 * Math.Sin(radians)), top + drop + height * (float) (0.5 - 0.5 * Math.Cos(radians)));
-        }
-
+        var pieLeft = box.X + (box.Width - width) / 2;
+        var pieTop = box.Y + (box.Height - height - depth) / 2;
         var angle = chart.FirstSliceDegrees;
         var sides = new List<PlacedItem>();
         var tops = new List<PlacedItem>();
+        var apart = new List<(double Near, List<PlacedItem> Items)>();
         var labels = new List<PlacedItem>();
         for (var point = 0; point < values.Count; point++)
         {
@@ -711,6 +710,37 @@ sealed partial class ChartComposer
 
             var sweep = values[point] / total * 360;
             var fill = PointColor(chart, series, 0, point);
+            var halfway = (angle + sweep / 2) * Math.PI / 180;
+            var pulled = series.Explosion(point) / 100 / 2;
+            var left = pieLeft + width * (float) (pulled * Math.Sin(halfway));
+            var top = pieTop - height * (float) (pulled * Math.Cos(halfway));
+
+            (float X, float Y) Rim(double degrees, float drop)
+            {
+                var radians = degrees * Math.PI / 180;
+                return (left + width * (float) (0.5 + 0.5 * Math.Sin(radians)), top + drop + height * (float) (0.5 - 0.5 * Math.Cos(radians)));
+            }
+
+            // Pulled apart, the slices are drawn whole from the back, each with the cut sides that face the
+            // viewer: the one it starts at on the left half of the pie, the one it ends at on the right
+            if (furthest > 0)
+            {
+                sides = [];
+                tops = [];
+                apart.Add((-Math.Cos(halfway), sides));
+                foreach (var (cut, faces) in new[]
+                         {
+                             (angle, Math.Sin(angle * Math.PI / 180) < -1e-6),
+                             (angle + sweep, Math.Sin((angle + sweep) * Math.PI / 180) > 1e-6)
+                         })
+                {
+                    if (faces && fill != null)
+                    {
+                        var centre = (X: left + width / 2, Y: top + height / 2);
+                        AddShape(sides, Polygon([centre, Rim(cut, 0), Rim(cut, depth), (centre.X, centre.Y + depth)], Shade(fill, sideShade), null));
+                    }
+                }
+            }
 
             // The near half of the rim runs from three o'clock round through six to nine, on the slice's
             // first turn of the circle or, for a slice that started past twelve, its second.
@@ -742,7 +772,7 @@ sealed partial class ChartComposer
             }
 
             var outlineStroke = series.PointLines.GetValueOrDefault(point) ?? series.Line;
-            AddShape(tops, Slice(left, top, width, height, fill, outlineStroke, SliceContour(angle, sweep, 0)));
+            AddShape(furthest > 0 ? sides : tops, Slice(left, top, width, height, fill, outlineStroke, SliceContour(angle, sweep, 0)));
 
             // A label stands mid-slice on the top, nine tenths of the way out (chart-3d-labels-pie,
             // PowerPoint-referenced: 8.2 on the right rim, 3.2 on the left, 1.2 at the back).
@@ -750,15 +780,19 @@ sealed partial class ChartComposer
                 !dataLabels.Deleted.Contains(point))
             {
                 var text = DataLabelText(dataLabels, series.FormatCode, values[point], total, chart, point);
-                var middle = (angle + sweep / 2) * Math.PI / 180;
-                var centreX = left + width * (float) (0.5 + 0.45 * Math.Sin(middle));
-                var centreY = top + height * (float) (0.5 - 0.45 * Math.Cos(middle));
+                var centreX = left + width * (float) (0.5 + 0.45 * Math.Sin(halfway));
+                var centreY = top + height * (float) (0.5 - 0.45 * Math.Cos(halfway));
                 var labelWidth = TextWidth(text, dataLabels.Text) + 2;
                 var labelHeight = LineHeight(text, dataLabels.Text);
                 labels.AddRange(Label(text, dataLabels.Text, centreX - labelWidth / 2, centreY - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
             }
 
             angle += sweep;
+        }
+
+        if (furthest > 0)
+        {
+            sides = [.. apart.OrderBy(_ => _.Near).SelectMany(_ => _.Items)];
         }
 
         items.AddRange(sides);

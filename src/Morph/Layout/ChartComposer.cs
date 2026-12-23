@@ -1421,8 +1421,9 @@ sealed partial class ChartComposer(
             return;
         }
 
-        var circleX = box.X + (box.Width - diameter) / 2;
-        var circleY = box.Y + (box.Height - diameter) / 2;
+        diameter = (float) PieExplosion.Shrink(diameter, series.ExplosionPercent);
+        var pieX = box.X + (box.Width - diameter) / 2;
+        var pieY = box.Y + (box.Height - diameter) / 2;
         var hole = Math.Clamp(chart.HolePercent / 100, 0, 0.9);
         var angle = chart.FirstSliceDegrees;
         var labels = new List<PlacedItem>();
@@ -1436,7 +1437,9 @@ sealed partial class ChartComposer(
             var sweep = values[point] / total * 360;
             var fill = PointColor(chart, series, 0, point);
             var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
-            AddShape(items, Slice(circleX, circleY, diameter, diameter, fill, outline, SliceContour(angle, sweep, hole)));
+            var contour = SliceContour(angle, sweep, hole);
+            var (circleX, circleY) = Pulled(series.Explosion(point), angle + sweep / 2, contour, pieX, pieY, diameter);
+            AddShape(items, Slice(circleX, circleY, diameter, diameter, fill, outline, contour));
 
             // A label sits mid-slice, halfway across the ring (a third of the way in from a pie's rim),
             // then moves by its manual offset, which is a fraction of the chart.
@@ -1477,6 +1480,13 @@ sealed partial class ChartComposer(
         }
 
         items.AddRange(labels);
+    }
+
+    // Where a slice's circle stands once the slice is pulled out of the pie at the given place.
+    (float X, float Y) Pulled(double percent, double middle, IReadOnlyList<(double X, double Y)> contour, float x, float y, float diameter)
+    {
+        var (across, down) = PieExplosion.Offset(percent, middle, contour, (x, y, diameter), bounds);
+        return (x + (float) across, y + (float) down);
     }
 
     /// <summary>
@@ -1523,17 +1533,24 @@ sealed partial class ChartComposer(
         var centreY = box.Y + box.Height / 2;
         var circleY = centreY - diameter / 2;
 
-        void Place(float x, float y, float across, float start, float sweep, int point) =>
+        // Each pie shrinks about its own centre as its slices are pulled out, the combined one with them
+        void Place(float x, float y, float across, float start, float sweep, int point)
+        {
+            var contour = SliceContour(start, sweep, 0);
+            var shrunk = (float) PieExplosion.Shrink(across, series.ExplosionPercent);
+            var pie = (across - shrunk) / 2;
+            var (circleX, sliceY) = Pulled(series.Explosion(point), start + sweep / 2, contour, x + pie, y + pie, shrunk);
             AddShape(
                 items,
                 Slice(
-                    x,
-                    y,
-                    across,
-                    across,
+                    circleX,
+                    sliceY,
+                    shrunk,
+                    shrunk,
                     PointColor(chart, series, 0, point),
                     series.PointLines.GetValueOrDefault(point) ?? series.Line,
-                    SliceContour(start, sweep, 0)));
+                    contour));
+        }
 
         var otherSweep = (float) (otherValue / total * 360);
         var otherStart = 90 - otherSweep / 2;
