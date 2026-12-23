@@ -3225,21 +3225,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var boxHeight = (float) textBox.HeightPoints;
             var absoluteY = IsAbsoluteY(textBox.VerticalAnchor);
 
-            if (textBox.BackgroundColorHex != null || textBox.LineColorHex != null)
+            if (textBox.Chrome() is { } chrome)
             {
-                var boxShape = new FloatingShapeElement
-                {
-                    WidthPoints = textBox.WidthPoints,
-                    HeightPoints = textBox.HeightPoints,
-                    FillColorHex = textBox.BackgroundColorHex,
-                    FillAlpha = textBox.BackgroundAlpha,
-                    LineColorHex = textBox.LineColorHex,
-                    LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
-                    LineAlpha = textBox.LineAlpha,
-                    Subpaths = textBox.Subpaths,
-                    RotationDegrees = textBox.RotationDegrees
-                };
-                AddBodyFloat(new PlacedShape(boxX, boxY, boxWidth, boxHeight, boxShape), textBox.BehindText, absoluteY);
+                AddBodyFloat(new PlacedShape(boxX, boxY, boxWidth, boxHeight, chrome), textBox.BehindText, absoluteY);
             }
 
             var content = LayoutTextBoxContent(textBox, boxX, boxY);
@@ -7770,21 +7758,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var items = new List<PlacedItem>();
             var boxWidth = (float) textBox.WidthPoints;
             var boxHeight = (float) textBox.HeightPoints;
-            if (textBox.BackgroundColorHex != null || textBox.LineColorHex != null)
+            if (textBox.Chrome() is { } chrome)
             {
-                var boxShape = new FloatingShapeElement
-                {
-                    WidthPoints = textBox.WidthPoints,
-                    HeightPoints = textBox.HeightPoints,
-                    FillColorHex = textBox.BackgroundColorHex,
-                    FillAlpha = textBox.BackgroundAlpha,
-                    LineColorHex = textBox.LineColorHex,
-                    LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
-                    LineAlpha = textBox.LineAlpha,
-                    Subpaths = textBox.Subpaths,
-                    RotationDegrees = textBox.RotationDegrees
-                };
-                items.Add(new PlacedShape(boxX, boxY, boxWidth, boxHeight, boxShape));
+                items.Add(new PlacedShape(boxX, boxY, boxWidth, boxHeight, chrome));
             }
 
             var content = LayoutTextBoxContent(textBox, boxX, boxY);

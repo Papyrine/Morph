@@ -27,11 +27,13 @@ sealed class SlideShapeParser(
     double slideWidthPoints,
     double slideHeightPoints,
     TableStylesPart? tableStylesPart,
+    ThemePart? themePart = null,
     CultureInfo? culture = null)
 {
     readonly DrawingTextParser textParser = new(themeColors, themeFonts, defaultFont);
     readonly SlideTableParser tableParser = new(themeColors, new(themeColors, themeFonts, defaultFont));
     readonly ChartReader chartReader = new(themeColors, themeFonts, culture);
+    readonly ThemeFillStyles fillStyles = new(themePart);
 
     // The slide being parsed's background colour, which a slide table's translucent style fills
     // blend over. Set per slide by ParseSlide.
@@ -406,7 +408,11 @@ sealed class SlideShapeParser(
         var fill = shape.UseBackgroundFill?.Value == true
             ? (ColorHex: slideBackground?.FillColorHex, Alpha: slideBackground?.FillAlpha ?? 1, Gradient: slideBackground?.Gradient)
             : ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle);
-        var outline = ResolveOutline(placeholders.ResolveOutlineSource(shape), shape.ShapeStyle);
+        var outlineSource = placeholders.ResolveOutlineSource(shape);
+        var outline = ResolveOutline(outlineSource, shape.ShapeStyle);
+        var declaredOutline = outlineSource?.GetFirstChild<A.Outline>();
+        var dashes = DocumentParser.MapPresetDashPattern(declaredOutline?.GetFirstChild<A.PresetDash>()?.Val);
+        var roundCap = declaredOutline?.CapType?.Value == A.LineCapValues.Round;
 
         // A shape filled with a picture is that picture cut to the shape: sketchlines' agenda layout
         // fills three blobs with photos (two duotoned), which drew in the style's accent red
@@ -434,8 +440,11 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 BackgroundColorHex = fill.ColorHex,
                 BackgroundAlpha = fill.Alpha,
+                Gradient = fill.Gradient,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
+                LineDashPattern = dashes,
+                RoundCap = roundCap,
                 Subpaths = ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height),
                 RotationDegrees = box.RotationDegrees,
                 RelativeHeight = ordinal,
@@ -472,8 +481,8 @@ sealed class SlideShapeParser(
             Gradient = fill.Gradient,
             LineColorHex = outline.ColorHex,
             LineWidthPoints = outline.WidthPoints,
-            LineDashPattern = DocumentParser.MapPresetDashPattern(placeholders.ResolveOutlineSource(shape)?.GetFirstChild<A.Outline>()?.GetFirstChild<A.PresetDash>()?.Val),
-            RoundCap = placeholders.ResolveOutlineSource(shape)?.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
+            LineDashPattern = dashes,
+            RoundCap = roundCap,
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             OpenOutline = OpenCustomGeometry(shapeProperties),
@@ -1154,6 +1163,7 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 BackgroundColorHex = fill.ColorHex,
                 BackgroundAlpha = fill.Alpha,
+                Gradient = fill.Gradient,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
                 Subpaths = ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height),
@@ -1346,11 +1356,34 @@ sealed class SlideShapeParser(
 
         if (style?.GetFirstChild<A.FillReference>() is { } fillReference)
         {
-            return (ShapeParser.ExtractSolidFillColor(fillReference, themeColors), 1, null);
+            return ResolveFillReference(fillReference, fillReference.Index?.Value);
         }
 
         return (null, 1, null);
     }
+
+    // The theme fill a style reference points at, in the reference's colour. A gradient whose stops
+    // cannot be read, and a picture, leave the reference's colour as a plain fill.
+    (string? ColorHex, double Alpha, GradientFill? Gradient) ResolveFillReference(OpenXmlElement reference, uint? index)
+    {
+        if (ThemeFillStyles.IsNone(index) ||
+            ShapeParser.ExtractSolidFillColor(reference, themeColors) is not { } color)
+        {
+            return (null, 1, null);
+        }
+
+        return fillStyles.Fill(index, color) switch
+        {
+            A.SolidFill solid when ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } shaded =>
+                (shaded, ShapeParser.ExtractSolidFillAlpha(solid), null),
+            A.GradientFill gradient when ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend =>
+                (null, 1, SlideGradient.AsDrawn(blend)),
+            _ => (color, 1, null)
+        };
+    }
+
+    // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).
+    const double defaultLineWidthPoints = 0.75;
 
     (string? ColorHex, double? WidthPoints) ResolveOutline(OpenXmlElement? properties, OpenXmlElement? style)
     {
@@ -1360,17 +1393,27 @@ sealed class SlideShapeParser(
             return (null, null);
         }
 
-        var width = outline?.Width?.Value is { } emu ? emu / OoxmlUnits.EmusPerPoint : (double?) null;
+        // Index 0 is "no line", as a fill reference's is "no fill", and the rest are the theme's
+        // line styles, whose width stands in for one the shape does not state itself.
+        var reference = style?.GetFirstChild<A.LineReference>();
+        var index = (int) (reference?.Index?.Value ?? 0);
+        var widths = (themeColors ?? new()).LineStyleWidthsEmu;
+        var width = outline?.Width?.Value is { } emu
+            ? emu / OoxmlUnits.EmusPerPoint
+            : index > 0 && index < widths.Count
+                ? widths[index] / OoxmlUnits.EmusPerPoint
+                : defaultLineWidthPoints;
 
         if (outline?.GetFirstChild<A.SolidFill>() is { } solid)
         {
-            return (ShapeParser.ExtractSolidFillColor(solid, themeColors), width ?? 1);
+            return (ShapeParser.ExtractSolidFillColor(solid, themeColors), width);
         }
 
-        if (style?.GetFirstChild<A.LineReference>() is { } lineReference &&
-            ShapeParser.ExtractSolidFillColor(lineReference, themeColors) is { } referenced)
+        if (reference != null &&
+            index > 0 &&
+            ShapeParser.ExtractSolidFillColor(reference, themeColors) is { } referenced)
         {
-            return (referenced, width ?? 1);
+            return (referenced, width);
         }
 
         return (null, null);

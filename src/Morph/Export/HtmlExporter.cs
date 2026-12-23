@@ -2848,7 +2848,7 @@ static class HtmlExporter
         void WriteAbsoluteTextBox(FloatingTextBoxElement textBox, int depth)
         {
             var box = TextBoxShape(textBox);
-            if (box.FillColorHex != null || box.LineColorHex != null)
+            if (box.FillColorHex != null || box.Gradient != null || box.LineColorHex != null)
             {
                 WriteShape(box, depth);
             }
@@ -2907,9 +2907,11 @@ static class HtmlExporter
                 BehindText = textBox.BehindText,
                 FillColorHex = textBox.BackgroundColorHex,
                 FillAlpha = textBox.BackgroundAlpha,
+                Gradient = textBox.Gradient,
                 LineColorHex = textBox.LineWidthPoints > 0 ? textBox.LineColorHex : null,
                 LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
                 LineAlpha = textBox.LineAlpha,
+                LineDashPattern = textBox.LineDashPattern,
                 Subpaths = textBox.Subpaths,
                 RotationDegrees = textBox.RotationDegrees
             };

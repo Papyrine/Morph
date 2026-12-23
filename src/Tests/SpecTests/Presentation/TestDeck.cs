@@ -103,7 +103,7 @@ static class TestDeck
 
     static string Theme(TestSlide slide)
     {
-        var line = $"""<a:ln w="12700">{placeholderFill}</a:ln>""";
+        var lines = string.Concat(slide.LineWidths.Select(_ => $"""<a:ln w="{_ * 12700}">{placeholderFill}</a:ln>"""));
         const string effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
         return $"""
                 <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Test"><a:themeElements>
@@ -112,7 +112,7 @@ static class TestDeck
                 <a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6>
                 <a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme>
                 <a:fontScheme name="Test"><a:majorFont><a:latin typeface="Calibri Light"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="{slide.BodyFont}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
-                <a:fmtScheme name="Test"><a:fillStyleLst>{PlaceholderFills}</a:fillStyleLst><a:lnStyleLst>{line}{line}{line}</a:lnStyleLst><a:effectStyleLst>{effect}{effect}{effect}</a:effectStyleLst><a:bgFillStyleLst>{slide.BackgroundFills}</a:bgFillStyleLst></a:fmtScheme>
+                <a:fmtScheme name="Test"><a:fillStyleLst>{slide.Fills}</a:fillStyleLst><a:lnStyleLst>{lines}</a:lnStyleLst><a:effectStyleLst>{effect}{effect}{effect}</a:effectStyleLst><a:bgFillStyleLst>{slide.BackgroundFills}</a:bgFillStyleLst></a:fmtScheme>
                 </a:themeElements></a:theme>
                 """;
     }

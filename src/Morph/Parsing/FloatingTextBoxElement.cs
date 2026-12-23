@@ -103,6 +103,12 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public double BackgroundAlpha { get; init; } = 1;
 
+    /// <summary>
+    /// The background's gradient (<c>a:gradFill</c>), over <see cref="BackgroundColorHex"/>. Read for a
+    /// slide's shapes.
+    /// </summary>
+    public GradientFill? Gradient { get; init; }
+
     /// <summary>Outline color as 6-digit hex (a:ln solid fill). Null = no outline.</summary>
     public string? LineColorHex { get; init; }
 
@@ -111,6 +117,12 @@ sealed class FloatingTextBoxElement : DocumentElement
 
     /// <summary>Outline opacity from the line's solid fill (a:alpha), 0..1. Defaults to opaque.</summary>
     public double LineAlpha { get; init; } = 1;
+
+    /// <summary>The outline's dashes, as <see cref="FloatingShapeElement.LineDashPattern"/>.</summary>
+    public IReadOnlyList<double>? LineDashPattern { get; init; }
+
+    /// <summary>The outline's dashes end round, as <see cref="FloatingShapeElement.RoundCap"/>.</summary>
+    public bool RoundCap { get; init; }
 
     /// <summary>
     /// Outline contours when the shape is richer than a rectangle — an <c>a:custGeom</c> or a
@@ -159,6 +171,42 @@ sealed class FloatingTextBoxElement : DocumentElement
     public MarginStrip? VerticalStrip { get; init; }
 
     /// <summary>
+    /// The box behind the text as a shape of its own, or null when it has neither fill nor outline.
+    /// </summary>
+    public FloatingShapeElement? Chrome()
+    {
+        if (BackgroundColorHex == null &&
+            Gradient == null &&
+            LineColorHex == null)
+        {
+            return null;
+        }
+
+        return new()
+        {
+            WidthPoints = WidthPoints,
+            HeightPoints = HeightPoints,
+            HorizontalPositionPoints = HorizontalPositionPoints,
+            VerticalPositionPoints = VerticalPositionPoints,
+            HorizontalAnchor = HorizontalAnchor,
+            VerticalAnchor = VerticalAnchor,
+            HorizontalPositionPercent = HorizontalPositionPercent,
+            VerticalPositionPercent = VerticalPositionPercent,
+            BehindText = BehindText,
+            FillColorHex = BackgroundColorHex,
+            FillAlpha = BackgroundAlpha,
+            Gradient = Gradient,
+            LineColorHex = LineColorHex,
+            LineWidthPoints = LineWidthPoints > 0 ? LineWidthPoints : null,
+            LineAlpha = LineAlpha,
+            LineDashPattern = LineDashPattern,
+            RoundCap = RoundCap,
+            Subpaths = Subpaths,
+            RotationDegrees = RotationDegrees
+        };
+    }
+
+    /// <summary>
     /// Copy re-anchored at an absolute page position — used by the table renderer to place
     /// a cell-attached float against its cell's resolved rectangle (layoutInCell semantics).
     /// Percent positioning is cleared (the absolute coordinates already resolved it); every
@@ -189,9 +237,12 @@ sealed class FloatingTextBoxElement : DocumentElement
             LayoutInCell = LayoutInCell,
             BackgroundColorHex = BackgroundColorHex,
             BackgroundAlpha = BackgroundAlpha,
+            Gradient = Gradient,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints,
             LineAlpha = LineAlpha,
+            LineDashPattern = LineDashPattern,
+            RoundCap = RoundCap,
             Subpaths = Subpaths,
             RotationDegrees = RotationDegrees,
             Insets = Insets,
@@ -238,9 +289,12 @@ sealed class FloatingTextBoxElement : DocumentElement
             VerticalAlignment = VerticalAlignment,
             BackgroundColorHex = BackgroundColorHex,
             BackgroundAlpha = BackgroundAlpha,
+            Gradient = Gradient,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints,
             LineAlpha = LineAlpha,
+            LineDashPattern = LineDashPattern,
+            RoundCap = RoundCap,
             Subpaths = Subpaths,
             RotationDegrees = RotationDegrees,
             Insets = Insets,

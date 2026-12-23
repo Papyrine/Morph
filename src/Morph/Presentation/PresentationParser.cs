@@ -124,6 +124,7 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
                     pageSettings.WidthPoints,
                     pageSettings.HeightPoints,
                     presentationPart.TableStylesPart,
+                    themePart,
                     culture);
                 shapeParsers[key] = parser;
             }
