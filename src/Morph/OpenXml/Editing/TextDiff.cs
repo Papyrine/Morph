@@ -6,11 +6,13 @@
 /// </summary>
 static class TextDiff
 {
-    // Past this many cells the search for the fewest changes costs more than it is worth, and what
-    // lies between the text's common start and its common end is taken as replaced whole.
-    const long searchLimit = 4_000_000;
-
+    // How many characters can have changed before the search for them gives up, which is what bounds it: a
+    // search costs the changes squared (some 1.1M steps and 9 MB here, about 10ms), and next to nothing for
+    // the text's length. Changes past that are looked for word by word (ByWords).
     const int maximumRounds = 1500;
+
+    // The same within what a search by words found replaced.
+    const int maximumWordRounds = 100;
 
     // Characters left standing between two changes are part of the change unless there are more of
     // them than this: "quick" rewritten as "quiet" is one word replaced, not "ck" swapped for "et".
@@ -57,17 +59,97 @@ static class TextDiff
         var lengthBefore = endBefore - start;
         var lengthAfter = endAfter - start;
         if (lengthBefore == 0 ||
-            lengthAfter == 0 ||
-            (long) lengthBefore * lengthAfter > searchLimit)
+            lengthAfter == 0)
         {
             hunks.Add(new(start, lengthBefore, start, lengthAfter));
         }
+        else if (Search(was.AsSpan(start, lengthBefore), now.AsSpan(start, lengthAfter), maximumRounds) is { } found)
+        {
+            hunks.AddRange(found.Select(_ => Moved(_, start, start)));
+        }
         else
         {
-            Search(was.AsSpan(start, lengthBefore), now.AsSpan(start, lengthAfter), start, hunks);
+            hunks.AddRange(ByWords(was.AsSpan(start, lengthBefore), now.AsSpan(start, lengthAfter)).Select(_ => Moved(_, start, start)));
         }
 
         return Tidy(Slid(hunks, was, now, before, after), before, after);
+    }
+
+    static TextHunk Moved(TextHunk hunk, int before, int after) =>
+        hunk with
+        {
+            OldStart = hunk.OldStart + before,
+            NewStart = hunk.NewStart + after
+        };
+
+    // The changes in texts with too many of them to look for by character, a name replaced throughout a
+    // long paragraph say: first the words that changed, a letter's worth of difference each however long
+    // they are, and then what changed within each stretch of them. Texts too far apart for that as well
+    // are one replaced by the other.
+    static List<TextHunk> ByWords(ReadOnlySpan<long> before, ReadOnlySpan<long> after)
+    {
+        var ids = new Dictionary<string, long>(StringComparer.Ordinal);
+        var (was, wasStarts) = Words(before, ids);
+        var (now, nowStarts) = Words(after, ids);
+        if (Search(was, now, maximumRounds) is not { } found)
+        {
+            return [new(0, before.Length, 0, after.Length)];
+        }
+
+        var hunks = new List<TextHunk>();
+        foreach (var hunk in found)
+        {
+            var oldStart = wasStarts[hunk.OldStart];
+            var oldLength = wasStarts[hunk.OldStart + hunk.OldLength] - oldStart;
+            var newStart = nowStarts[hunk.NewStart];
+            var newLength = nowStarts[hunk.NewStart + hunk.NewLength] - newStart;
+            if (oldLength > 0 &&
+                newLength > 0 &&
+                Search(before.Slice(oldStart, oldLength), after.Slice(newStart, newLength), maximumWordRounds) is { } within)
+            {
+                hunks.AddRange(within.Select(_ => Moved(_, oldStart, newStart)));
+            }
+            else
+            {
+                hunks.Add(new(oldStart, oldLength, newStart, newLength));
+            }
+        }
+
+        return hunks;
+    }
+
+    // A text as its words, each a number that is the same for the same word, and any other character one by
+    // itself; and where each starts, with the text's end after the last.
+    static (long[] Ids, List<int> Starts) Words(ReadOnlySpan<long> symbols, Dictionary<string, long> ids)
+    {
+        var words = new List<long>();
+        var starts = new List<int>();
+        var word = new StringBuilder();
+        for (var index = 0; index < symbols.Length;)
+        {
+            starts.Add(index);
+            word.Clear();
+            var kind = symbols[index] >> 16;
+            do
+            {
+                word.Append((char) symbols[index]);
+                index++;
+            } while (index < symbols.Length &&
+                     symbols[index] >> 16 == kind &&
+                     IsWord((char) symbols[index]) &&
+                     IsWord(word[^1]));
+
+            var key = $"{kind} {word}";
+            if (!ids.TryGetValue(key, out var id))
+            {
+                ids[key] = id = ids.Count;
+            }
+
+            words.Add(id);
+        }
+
+        starts.Add(symbols.Length);
+        return ([.. words], starts);
     }
 
     // A stretch only typed, or only deleted, can stand in more than one place where the text beside it
@@ -205,12 +287,17 @@ static class TextDiff
     }
 
     // Myers' O(ND) search, keeping each round's furthest-reaching paths to walk back along. A round is
-    // one more character changed; texts further apart than maximumRounds are not worth the search.
-    static void Search(ReadOnlySpan<long> before, ReadOnlySpan<long> after, int offset, List<TextHunk> hunks)
+    // one more character changed, and null what texts further apart than the rounds allowed come to.
+    static List<TextHunk>? Search(ReadOnlySpan<long> before, ReadOnlySpan<long> after, int limit)
     {
         var lengthBefore = before.Length;
         var lengthAfter = after.Length;
-        var maximum = Math.Min(lengthBefore + lengthAfter, maximumRounds);
+        if (Math.Abs(lengthBefore - lengthAfter) > limit)
+        {
+            return null;
+        }
+
+        var maximum = Math.Min(lengthBefore + lengthAfter, limit);
         var reach = new int[2 * maximum + 2];
         var rounds = new List<int[]>();
         var found = -1;
@@ -255,8 +342,7 @@ static class TextDiff
 
         if (found < 0)
         {
-            hunks.Add(new(offset, lengthBefore, offset, lengthAfter));
-            return;
+            return null;
         }
 
         // Back from the end, a round at a time: each round took one step off its diagonal — a
@@ -288,9 +374,10 @@ static class TextDiff
         }
 
         steps.Reverse();
+        var hunks = new List<TextHunk>();
         foreach (var (x, y, deleted) in steps)
         {
-            var hunk = deleted ? new TextHunk(offset + x, 1, offset + y, 0) : new TextHunk(offset + x, 0, offset + y, 1);
+            var hunk = deleted ? new TextHunk(x, 1, y, 0) : new TextHunk(x, 0, y, 1);
             if (hunks.Count > 0 &&
                 hunks[^1] is var last &&
                 last.OldStart + last.OldLength == hunk.OldStart &&
@@ -307,6 +394,8 @@ static class TextDiff
                 hunks.Add(hunk);
             }
         }
+
+        return hunks;
     }
 
     static List<TextHunk> Tidy(List<TextHunk> hunks, string before, string after)

@@ -683,6 +683,21 @@ public class DocumentEditorTests
         await Assert.That(settings).IsEqualTo("<w:zoom w:percent=\"100\" /><w:trackRevisions /><w:defaultTabStop w:val=\"720\" />");
     }
 
+    // A long paragraph with a word changed at each end was struck out whole and written again, and a comment
+    // on what stands between the two came to nothing at its end.
+    [Test]
+    public async Task TwoEditsFarApartInAParagraph_LeaveWhatIsBetweenThem()
+    {
+        var middle = string.Concat(Enumerable.Range(0, 600).Select(_ => $" word{_}"));
+        var docx = Build(
+            P(R($"First{middle}"), "<w:commentRangeStart w:id=\"0\"/>", R(" remarked"), "<w:commentRangeEnd w:id=\"0\"/>", R(" last")),
+            "<w:comment w:id=\"0\" w:author=\"Bob\"><w:p/></w:comment>");
+        var edit = Reads(T(0, $"Second{middle}"), T(1, " remarked"), T(2, " end"));
+
+        await Assert.That(Shape(Rewrite(docx, 0, Tracked, edit))).IsEqualTo($"{{-[First]-}}{{+[Second]+}}[{middle}][ remarked][ ]{{-[last]-}}{{+[end]+}} ¶");
+        await Assert.That(Xml(Rewrite(docx, 0, Plain, edit))).Contains("<w:commentRangeStart w:id=\"0\" /><w:r><w:t xml:space=\"preserve\"> remarked</w:t></w:r><w:commentRangeEnd w:id=\"0\" />");
+    }
+
     // The same edit to the same file writes the same bytes.
     [Test]
     public async Task Edits_AreReproducible()

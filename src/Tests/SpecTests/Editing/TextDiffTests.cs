@@ -80,6 +80,52 @@ public class TextDiffTests
     public async Task AChange_NeverPartsTheHalvesOfOneCharacter() =>
         await Assert.That(Changes("a \U0001F600 b", "a \U0001F601 b")).IsEqualTo("2: '\U0001F600' → '\U0001F601'");
 
+    static string Long(int words) =>
+        string.Join(' ', Enumerable.Range(0, words).Select(_ => $"word{_}"));
+
+    // How far apart two changes are is nothing to do with how much changed: past 2,000 characters between
+    // the first and the last, everything between them was taken for replaced.
+    [Test]
+    [Arguments(200)]
+    [Arguments(400)]
+    [Arguments(2_000)]
+    [Arguments(10_000)]
+    public async Task ChangesInALongText_AreChangesOfTheirOwn(int words)
+    {
+        var before = $"First {Long(words)} last.";
+        var after = $"Second {Long(words)} end.";
+
+        await Assert.That(Changes(before, after)).IsEqualTo($"0: 'First' → 'Second'; {before.Length - 5}: 'last' → 'end'");
+    }
+
+    // More characters changed than are looked for one by one: a name replaced throughout a paragraph. What
+    // is looked for then is the words, and what changed in each is still what a person changed.
+    [Test]
+    public async Task ManyChanges_AreEachTheirOwn()
+    {
+        var before = string.Concat(Enumerable.Range(0, 300).Select(_ => $"Name{_}, colour and the rest. "));
+        var after = before.Replace("Name", "Anthony").Replace("colour", "color");
+
+        var hunks = TextDiff.Compare(before, after);
+
+        await Assert.That(hunks.Count).IsEqualTo(600);
+        await Assert.That(before.Substring(hunks[2].OldStart, hunks[2].OldLength)).IsEqualTo("Name1");
+        await Assert.That(after.Substring(hunks[2].NewStart, hunks[2].NewLength)).IsEqualTo("Anthony1");
+        await Assert.That(before.Substring(hunks[3].OldStart, hunks[3].OldLength)).IsEqualTo("u");
+        await Assert.That(hunks[3].NewLength).IsEqualTo(0);
+    }
+
+    // Something long pasted into a paragraph another word of which changed.
+    [Test]
+    public async Task ALongInsertion_IsNotTheTextRoundIt()
+    {
+        var before = "The first of it, and the last of it.";
+        var pasted = string.Concat(Enumerable.Repeat("Something else. ", 200));
+        var after = $"A first of it, {pasted}and the end of it.";
+
+        await Assert.That(Changes(before, after)).IsEqualTo($"0: 'The' → 'A'; 17: '' → '{pasted}'; 25: 'last' → 'end'");
+    }
+
     [Test]
     public async Task TextsTooFarApartToSearch_AreOneChange()
     {
