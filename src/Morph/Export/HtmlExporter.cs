@@ -6408,7 +6408,8 @@ static class HtmlExporter
                             builder.Append("; font-family: ").Append(EncodeAttribute(CssFontFamily(family)));
                         }
 
-                        builder.Append("; font-size: ").Append(Number(properties.FontSizePoints)).Append("pt");
+                        // The chart's unit is the point, and in it a browser takes a px for one unit and a pt for 4/3
+                        builder.Append("; font-size: ").Append(Number(properties.FontSizePoints)).Append("px");
                         if (DocumentExportHelpers.NormalizeColor(properties.ColorHex) is { } color)
                         {
                             builder.Append("; color: ").Append(color);
