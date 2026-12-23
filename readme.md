@@ -815,9 +815,9 @@ can hold is an `InvalidOperationException` rather than a sheet broken in two.
 A formula cell prints the value Excel last saved with it, not a value worked out afresh, so a
 workbook renders as Excel last showed it. Excel always saves those values. A file written by a
 library that saves formulas without their results (openpyxl, for one) prints such cells empty:
-open and save it in Excel first, or have the library write the values too. The one exception is a
-conditional format whose rule is a formula, which Morph works out itself to decide which cells it
-applies to.
+open and save it in Excel first, or have the library write the values too. The one exception is
+conditional formatting: Morph works its rules out itself, from the values saved, to decide which
+cells they apply to. A rule that depends on the day (`TODAY()`, or "a date occurring") is left out.
 
 Font-related options (`FontDirectory`, `FontFallback`, `DefaultFont`, `FontWidthScale`, `DeterministicRendering`) are documented in [docs/fonts.md](docs/fonts.md).
 
