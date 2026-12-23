@@ -6340,6 +6340,12 @@ static class HtmlExporter
             });
             var items = composer.Compose(chart, 0, 0, (float) width, (float) height, scale);
 
+            // A turned label is given the box it stands in before it is turned
+            var turned = items
+                .OfType<PlacedRotatedGroup>()
+                .DistinctBy(_ => (_.X, _.Y, _.Width, _.Height))
+                .ToDictionary(_ => (_.X, _.Y, _.Width, _.Height), _ => _.RotationDegrees);
+
             AppendItems(items);
 
             void AppendItems(IEnumerable<PlacedItem> drawn)
@@ -6384,10 +6390,16 @@ static class HtmlExporter
                         _ => "flex-start"
                     };
 
-                    // A label of two lines has its break kept, and each line set as the label is
-                    var wrap = text.Contains('\n')
-                        ? $"pre; text-align: {paragraph.Properties.Alignment.ToString().ToLowerInvariant()}"
-                        : "nowrap";
+                    // A label of two lines has its break kept, and each line set as the label is. One given
+                    // the height of the lines it wraps to wraps.
+                    var lines = text.Contains('\n') ? "pre" : Wraps(paragraph, boxWidth, boxHeight) ? "normal" : null;
+                    var wrap = lines == null ? "nowrap" : $"{lines}; text-align: {paragraph.Properties.Alignment.ToString().ToLowerInvariant()}";
+                    var isTurned = turned.TryGetValue((x, y, boxWidth, boxHeight), out var degrees);
+                    if (isTurned)
+                    {
+                        builder.Append($"""<g transform="rotate({Number(degrees)} {Number(x + boxWidth / 2)} {Number(y + boxHeight / 2)})">""");
+                    }
+
                     builder.Append($"""<foreignObject x="{Number(x)}" y="{Number(y)}" width="{Number(boxWidth)}" height="{Number(boxHeight)}" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 100%; height: 100%; justify-content: {justify}; align-items: {align}; white-space: {wrap}; line-height: 1.2""");
                     if (properties != null)
                     {
@@ -6414,7 +6426,18 @@ static class HtmlExporter
                     }
 
                     builder.Append("\">").Append(EncodeText(text)).Append("</div></foreignObject>");
+                    if (isTurned)
+                    {
+                        builder.Append("</g>");
+                    }
                 }
+            }
+
+            bool Wraps(ParagraphElement paragraph, float boxWidth, float boxHeight)
+            {
+                var lines = measurer.LayoutLines(paragraph, boxWidth);
+                return lines.Count > 1 &&
+                       lines.Sum(_ => _.Height) < boxHeight + 0.5f;
             }
         }
 

@@ -125,22 +125,31 @@ sealed partial class ChartComposer
         var depthY = Math.Sin(view.RotateX * Math.PI / 180);
 
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
+        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.Categories : [], categoryAxis, categoryStyle);
+
+        // The plot's width in categories: its front face's, and what its depth moves across
+        var across = span + depth * depthX;
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var valueWidth = showValueLabels ? valueLabels.Max(_ => TextWidth(_, valueStyle)) + labelGap : 0;
             var valueHeight = showValueLabels ? LineHeight("0", valueStyle) : 0;
-            var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) + labelGap : 0;
-            var categoryHeight = showCategoryLabels ? LineHeight("0", categoryStyle) + labelGap : 0;
             var seriesWidth = showSeriesLabels ? seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap * 2 : 0;
             if (horizontal)
             {
+                var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) + labelGap : 0;
                 plot = (plot.X + categoryWidth, plot.Y, plot.Width - categoryWidth - seriesWidth, plot.Height - valueHeight - labelGap);
             }
             else
             {
-                plot = (plot.X + valueWidth, plot.Y + valueHeight / 2, plot.Width - valueWidth - seriesWidth, plot.Height - categoryHeight - valueHeight / 2);
+                var (left, right) = Settle(categoryLabels, plot.Width, valueWidth, seriesWidth, HalfUnder(plot.Y + plot.Height, labelGap), across, _ => Across(_) / across);
+                var categoryHeight = showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + labelGap : 0;
+                plot = (plot.X + left, plot.Y + valueHeight / 2, plot.Width - left - right, plot.Height - categoryHeight - valueHeight / 2);
             }
+        }
+        else
+        {
+            plot.Height -= FitUnder(categoryLabels, (float) (plot.Width / across), plot, labelGap);
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -158,7 +167,7 @@ sealed partial class ChartComposer
         }
         else
         {
-            var band = (float) (plot.Width / (span + depth * depthX));
+            var band = (float) (plot.Width / across);
             var length = (float) (plot.Height - depth * band * depthY);
             frame = new(plot.X, plot.Y + plot.Height, band, length, depthX, depthY, false);
         }
@@ -263,19 +272,20 @@ sealed partial class ChartComposer
             }
         }
 
-        if (showCategoryLabels)
+        if (showCategoryLabels && horizontal)
         {
             var labelHeight = LineHeight("0", categoryStyle);
-            for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category++)
+            var step = LabelStep(categoryAxis, labelHeight, frame.Band, categoryCount);
+            for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category += step)
             {
                 var text = chart.Categories[category];
                 var at = frame.At(Across(category), 0, 0);
                 var labelWidth = TextWidth(text, categoryStyle) + 2;
-                items.AddRange(horizontal
-                    ? Label(text, categoryStyle, at.X - labelGap - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right)
-                    : Label(text, categoryStyle, at.X - labelWidth / 2, at.Y + labelGap, labelWidth, labelHeight, TextAlignment.Center));
+                items.AddRange(Label(text, categoryStyle, at.X - labelGap - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
             }
         }
+
+        items.AddRange(LabelItems(categoryLabels, categoryStyle, _ => frame.At(Across(_), 0, 0).X, frame.Bottom + labelGap));
 
         if (showSeriesLabels)
         {
@@ -510,14 +520,19 @@ sealed partial class ChartComposer
         var categoryStyle = chart.CategoryAxis?.Text ?? chart.Text;
         var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
+        var categoryLabels = Labels(chart.CategoryAxis is {Deleted: true} ? [] : chart.Categories, chart.CategoryAxis, categoryStyle);
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
-            var categoryHeight = LineHeight("0", categoryStyle);
             var seriesWidth = seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap;
-            var firstWidth = chart.Categories.Count > 0 ? TextWidth(chart.Categories[0], categoryStyle) / 2 : 0;
             var seriesHeight = LineHeight("0", seriesStyle);
-            plot = (plot.X + firstWidth, plot.Y + seriesHeight / 2, plot.Width - firstWidth - seriesWidth, plot.Height - categoryHeight - labelGap - seriesHeight / 2);
+            var (left, right) = Settle(categoryLabels, plot.Width, 0, seriesWidth, HalfUnder(plot.Y + plot.Height, labelGap), categoryCount - 1, _ => (double) _ / (categoryCount - 1));
+            var categoryHeight = Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth);
+            plot = (plot.X + left, plot.Y + seriesHeight / 2, plot.Width - left - right, plot.Height - categoryHeight - labelGap - seriesHeight / 2);
+        }
+        else
+        {
+            plot.Height -= FitUnder(categoryLabels, plot.Width / (categoryCount - 1), plot, labelGap);
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -563,18 +578,7 @@ sealed partial class ChartComposer
             }
         }
 
-        if (chart.CategoryAxis is not {Deleted: true})
-        {
-            var labelHeight = LineHeight("0", categoryStyle);
-            for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category++)
-            {
-                var text = chart.Categories[category];
-                var (x, _) = At(category, 0);
-                var labelWidth = TextWidth(text, categoryStyle) + 2;
-                items.AddRange(Label(text, categoryStyle, x - labelWidth / 2, plot.Y + plot.Height + labelGap, labelWidth, labelHeight, TextAlignment.Center));
-            }
-        }
-
+        items.AddRange(LabelItems(categoryLabels, categoryStyle, _ => At(_, 0).X, plot.Y + plot.Height + labelGap));
         if (chart.SeriesAxis is not {Deleted: true})
         {
             var labelHeight = LineHeight("0", seriesStyle);

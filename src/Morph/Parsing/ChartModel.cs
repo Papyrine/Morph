@@ -354,6 +354,18 @@ sealed record ChartAxis
     /// <summary>Whether tick labels are drawn (<c>c:tickLblPos</c> other than none).</summary>
     public bool ShowLabels { get; init; } = true;
 
+    /// <summary>
+    /// <c>c:tickLblSkip</c>: every how many categories one is labelled, from the first. Null leaves it to the
+    /// room there is.
+    /// </summary>
+    public int? LabelSkip { get; init; }
+
+    /// <summary>
+    /// How far the labels are turned (<c>c:txPr/a:bodyPr/@rot</c>), in degrees clockwise from upright. Null
+    /// leaves it to the room there is, which is what Office's <c>-60000000</c> says.
+    /// </summary>
+    public double? LabelRotation { get; init; }
+
     public string? FormatCode { get; init; }
 
     public required ChartTextStyle Text { get; init; }

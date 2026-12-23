@@ -591,6 +591,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             MajorUnit = Value(Child(axis, "majorUnit")),
             LogBase = Value(Child(scaling, "logBase")) is >= 2 and <= 1000 and var logBase ? logBase : null,
             ShowLabels = Attribute(Child(axis, "tickLblPos"), "val") != "none",
+            LabelSkip = Value(Child(axis, "tickLblSkip")) is >= 1 and var skip ? (int) Math.Min(skip, int.MaxValue) : null,
+            LabelRotation = Number(Attribute(Child(Child(axis, "txPr"), "bodyPr"), "rot")) / 60000 is >= -90 and <= 90 and var rotation ? rotation : null,
             FormatCode = Localize(Attribute(Child(axis, "numFmt"), "formatCode")),
             Text = TextStyle(Child(axis, "txPr"), labelText),
             Line = Stroke(Child(Child(axis, "spPr"), "ln")),
