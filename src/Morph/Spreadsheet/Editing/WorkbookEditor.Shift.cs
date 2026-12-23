@@ -1331,7 +1331,7 @@ static partial class WorkbookEditor
             var made = new S.TableColumn
             {
                 Id = ++id,
-                Name = name
+                Name = Tables.Encode(name)
             };
             if (before == null)
             {

@@ -44,7 +44,7 @@ static partial class WorkbookEditor
                 if (item.GetFirstChild<S.Text>() is { } plain &&
                     !item.Elements<S.Run>().Any())
                 {
-                    index.TryAdd(plain.Text, count);
+                    index.TryAdd(ExcelEscapes.Decode(plain.Text), count);
                 }
 
                 count++;
@@ -68,7 +68,7 @@ static partial class WorkbookEditor
     // Spaces at either end are kept only if the text says so.
     static S.Text Text(string text)
     {
-        var element = new S.Text(text);
+        var element = new S.Text(ExcelEscapes.Encode(text));
         if (text.Length > 0 &&
             (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[^1]) || text.Contains('\n')))
         {

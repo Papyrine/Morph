@@ -619,8 +619,10 @@ a grid rather than on pages. Three layers, as for Word documents:
   file whose header cell and `tableColumn` disagree. Shared formulas are written out per cell before their
   first cell is overwritten. Cells are found through one `CellIndex` for the edit, and shared formulas
   through one `SharedFormulas`: finding each by walking the sheet made a long column cost the square of its
-  length (`LongColumnEditTests`). `FormulaText` adds `_xlfn.` to the functions newer than 2007 (without it Excel
-  shows `#NAME?`) and takes it off for display. It also stores a table's row typed with `@` (`[@Price]`) as
+  length (`LongColumnEditTests`). Text the file cannot hold as it is — a control character, half a surrogate
+  pair, an underscore that would read as an escape — goes through `ExcelEscapes.Encode` wherever it is
+  written, and `Decode` wherever it is read (`EscapedTextEditTests`). `FormulaText` adds `_xlfn.` to the
+  functions newer than 2007 (without it Excel shows `#NAME?`) and takes it off for display. It also stores a table's row typed with `@` (`[@Price]`) as
   `[[#This Row],[Price]]` and shows it with `@` again, because **Excel reads no `@` in a file**: one holding
   `[@Price]` opens with `#REF!` there, and one holding `[@[Price]]` does not open at all (probed over COM).
   The two spell names differently: typed, `@` in a column's name takes a `'` as `[ ] # '` do, and stored, it
@@ -658,7 +660,8 @@ a grid rather than on pages. Three layers, as for Word documents:
   reference to the sheet `#REF!` whole (`Data!A1*2` → `#REF!*2`) and takes the names scoped to it. A range
   of sheets (`Jan:Mar!A1`, one token whose `Sheet` is `Jan:Mar`) has a renamed end renamed, and an end
   deleted, or moved past the other, becomes the sheet that was next to it (`SheetRangeTests`); the engine
-  does not work one out, so its cell keeps Excel's value. What names a sheet by its place — `localSheetId`, the active and first tabs — is renumbered by every one.
+  does not work one out, so its cell keeps Excel's value. What names a sheet by its place —
+  `localSheetId`, the active and first tabs — is renumbered by every one.
   The grid's tabs (`SheetEditor.Tabs.cs`) add with + or Shift+F11, rename on a double-click, and have a
   right-click menu. `SheetTabTests` replays the probes and undoes each step over every corpus workbook.
 - **The grid** (`Morph.Blazor`): `SheetEditor` owns the model, the selection (an active cell and a far

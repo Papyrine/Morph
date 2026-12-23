@@ -559,7 +559,7 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
                 scope = (int) local;
             }
 
-            book.AddName(scope, key, name.Text);
+            book.AddName(scope, key, ExcelEscapes.Decode(name.Text));
         }
 
         return book;
@@ -606,7 +606,7 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
                 }
 
                 var type = formula.FormulaType?.Value;
-                var text = formula.Text;
+                var text = ExcelEscapes.Decode(formula.Text);
                 if (type == S.CellFormulaValues.DataTable)
                 {
                     cell.Formula = text;
@@ -694,7 +694,7 @@ sealed class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 
         if (type == S.CellValues.String)
         {
-            return FormulaValue.FromText(raw);
+            return FormulaValue.FromText(ExcelEscapes.Decode(raw));
         }
 
         if (type == S.CellValues.Boolean)

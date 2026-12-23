@@ -960,7 +960,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
 
         if (type == S.CellValues.String || type == S.CellValues.Error)
         {
-            return (raw ?? string.Empty, null);
+            return (Shown(ExcelEscapes.Decode(raw ?? string.Empty)), null);
         }
 
         if (string.IsNullOrEmpty(raw))

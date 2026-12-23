@@ -529,7 +529,7 @@ sealed class SheetShift(string sheet, bool rows, int at, int count, bool delete)
         StructuredSpecifier specifier;
         try
         {
-            specifier = StructuredSpecifier.Parse(token.Text[(token.Sheet?.Length ?? 0)..]);
+            specifier = StructuredSpecifier.Parse(ExcelEscapes.Decode(token.Text[(token.Sheet?.Length ?? 0)..]));
         }
         catch (FormulaSyntaxException)
         {

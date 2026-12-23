@@ -220,7 +220,7 @@ static partial class WorkbookEditor
             StructuredSpecifier specifier;
             try
             {
-                specifier = StructuredSpecifier.Parse(brackets);
+                specifier = StructuredSpecifier.Parse(ExcelEscapes.Decode(brackets));
             }
             catch (FormulaSyntaxException)
             {
@@ -233,7 +233,7 @@ static partial class WorkbookEditor
                 return null;
             }
 
-            return FormulaText.ThisRow(Swap(specifier.FirstColumn), Swap(specifier.LastColumn));
+            return ExcelEscapes.Encode(FormulaText.ThisRow(Swap(specifier.FirstColumn), Swap(specifier.LastColumn)));
 
             string? Swap(string? column)
             {
@@ -246,13 +246,14 @@ static partial class WorkbookEditor
             }
         }
 
+        // A column's name as a formula in the file spells it.
         static string Escape(string name) =>
-            FormulaText.StoredName(name);
+            ExcelEscapes.Encode(FormulaText.StoredName(name));
 
         // A line break in a column's name is written _x000a_, which an attribute keeps where a raw one
         // would be read back as a space.
-        static string Encode(string name) =>
-            name.Replace("\r", "_x000d_", StringComparison.Ordinal)
+        public static string Encode(string name) =>
+            ExcelEscapes.Encode(name)
                 .Replace("\n", "_x000a_", StringComparison.Ordinal);
     }
 }

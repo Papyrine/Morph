@@ -308,7 +308,7 @@ static partial class WorkbookEditor
         {
             case FormulaValueKind.Text:
                 element.DataType = S.CellValues.String;
-                element.CellValue = new(value.Text);
+                element.CellValue = new(ExcelEscapes.Encode(value.Text));
                 break;
             case FormulaValueKind.Boolean:
                 element.DataType = S.CellValues.Boolean;
@@ -358,7 +358,7 @@ static partial class WorkbookEditor
                 cell.CellValue = new(FormulaErrors.Text(entry.Error));
                 break;
             case CellEntryKind.Formula:
-                cell.CellFormula = new(FormulaText.ForFile(entry.Text));
+                cell.CellFormula = new(ExcelEscapes.Encode(FormulaText.ForFile(entry.Text)));
                 break;
         }
     }
