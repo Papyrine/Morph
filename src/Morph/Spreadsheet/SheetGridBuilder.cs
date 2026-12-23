@@ -131,7 +131,11 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         }
     }
 
-    public TableElement? Build(S.Worksheet worksheet, SheetRange range, double scale, bool printed, (int First, int Last)? titleRows, ConditionalFormats conditional, TableStyles tableStyles, bool horizontallyCentered)
+    /// <summary>
+    /// The grid of a range as a table: as its page setup prints it, or, with no <paramref name="printing"/>,
+    /// as the screen shows it at its own size.
+    /// </summary>
+    public TableElement? Build(S.Worksheet worksheet, SheetRange range, ConditionalFormats conditional, TableStyles tableStyles, SheetPrinting? printing)
     {
         var sheetData = worksheet.GetFirstChild<S.SheetData>();
         if (sheetData == null || range.IsEmpty)
@@ -139,28 +143,44 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             return null;
         }
 
+        var scale = printing?.Scale ?? 1;
         building = worksheet;
-        buildingZoom = printed ? (int) Math.Round(scale * 100, MidpointRounding.AwayFromZero) : null;
+        buildingZoom = printing == null ? null : (int) Math.Round(scale * 100, MidpointRounding.AwayFromZero);
+        var above = printing?.RowsAbove ?? [];
         var merges = MergeMap.For(worksheet, range);
+        var mergesAbove = above.Count == 0
+            ? merges
+            : MergeMap.For(worksheet, range with
+            {
+                FirstRow = above[0],
+                LastRow = above[^1]
+            });
         var widths = ColumnWidths(worksheet, range, scale);
         var rowsByIndex = sheetData.Elements<S.Row>()
             .Where(_ => _.RowIndex?.Value is { } index &&
-                        range.ContainsRow((int) index))
+                        (range.ContainsRow((int) index) || above.Contains((int) index)))
             .ToDictionary(_ => (int) _.RowIndex!.Value);
 
-        var heights = RowHeights(worksheet, scale, printed);
+        var heights = RowHeights(worksheet, scale, printing != null);
         var columnStyles = ColumnStyles(worksheet, range);
 
         // Building the rows is most of a large sheet's parse, so the parse's cancellation is checked
         // at each
-        var rows = new List<TableRow>(range.RowCount);
-        for (var rowIndex = range.FirstRow; rowIndex <= range.LastRow; rowIndex++)
+        var rows = new List<TableRow>(above.Count + range.RowCount);
+
+        // Whether a break has a row to come after: one after hidden rows alone would leave a page empty
+        var printsSomething = false;
+        foreach (var rowIndex in above.Concat(Enumerable.Range(range.FirstRow, range.RowCount)))
         {
             cancel.ThrowIfCancellationRequested();
             rowsByIndex.TryGetValue(rowIndex, out var row);
-            var isHeader = titleRows is { } titles &&
+            var isHeader = printing?.TitleRows is { } titles &&
                            rowIndex >= titles.First && rowIndex <= titles.Last;
-            rows.Add(BuildRow(row, rowIndex, range, merges, widths, heights.Height(rowIndex), scale, isHeader, conditional, tableStyles, columnStyles));
+            var inRange = range.ContainsRow(rowIndex);
+            var height = heights.Height(rowIndex);
+            var startsPage = printsSomething && printing?.PageStarts.Contains(rowIndex) == true;
+            printsSomething = inRange && height > 0 || printsSomething && !startsPage;
+            rows.Add(BuildRow(row, rowIndex, range, inRange ? merges : mergesAbove, widths, height, scale, isHeader, startsPage, conditional, tableStyles, columnStyles));
         }
 
         HandEdgesDown(rows);
@@ -178,7 +198,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
                 // slack. 38 of the 40 corpus workbooks ask for it — it is Excel's template default,
                 // not an exotic setting — so ignoring it put every one of their grids hard against
                 // the left margin. The caller offsets the sheet's drawings by the same slack.
-                Alignment = horizontallyCentered ? TextAlignment.Center : TextAlignment.Left
+                Alignment = printing?.Centered == true ? TextAlignment.Center : TextAlignment.Left
             }
         };
     }
@@ -192,6 +212,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         double height,
         double scale,
         bool isHeader,
+        bool startsPage,
         ConditionalFormats conditional,
         TableStyles tableStyles,
         Dictionary<int, uint> columnStyles)
@@ -274,6 +295,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         {
             Cells = cells,
             IsHeader = isHeader,
+            StartsPage = startsPage,
             // Excel's own height for the row (RowHeights); an auto-height row still grows past it
             // to wrapped text
             HeightPoints = height,
@@ -402,6 +424,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             {
                 Cells = cells,
                 IsHeader = row.IsHeader,
+                StartsPage = row.StartsPage,
                 HeightPoints = row.HeightPoints,
                 IsExactHeight = row.IsExactHeight
             };

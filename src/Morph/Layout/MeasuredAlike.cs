@@ -59,6 +59,7 @@ static class MeasuredAlike
         "TableRow.HeightPoints",
         "TableRow.IsExactHeight",
         "TableRow.IsHeader",
+        "TableRow.StartsPage",
         "TableRow.CannotSplit",
         "TableRow.OverrideBorders",
         "TableRow.OverrideInsideHBorder",
@@ -155,6 +156,7 @@ static class MeasuredAlike
             before.HeightPoints != now.HeightPoints ||
             before.IsExactHeight != now.IsExactHeight ||
             before.IsHeader != now.IsHeader ||
+            before.StartsPage != now.StartsPage ||
             before.CannotSplit != now.CannotSplit ||
             !Equals(before.OverrideBorders, now.OverrideBorders) ||
             !Equals(before.OverrideInsideHBorder, now.OverrideInsideHBorder) ||

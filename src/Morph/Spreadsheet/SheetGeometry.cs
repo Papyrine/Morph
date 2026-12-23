@@ -13,18 +13,21 @@ sealed class SheetGeometry
     readonly SheetRange range;
     readonly double[] columnWidths;
     readonly SheetRows rows;
+    readonly IReadOnlyList<int> above;
 
     /// <remarks>
     /// <paramref name="columnUnit"/> must be the SAME unit the grid was built with — this class exists
     /// so a drawing's cell anchor resolves to the rectangle the cells actually occupy, and it hardcoded
     /// 7 while the builder measured the real face, so the two disagreed on every workbook whose body
     /// font was not Calibri-like. <paramref name="rows"/> is the builder's
-    /// <see cref="SheetGridBuilder.RowHeights"/> for the same reason.
+    /// <see cref="SheetGridBuilder.RowHeights"/> for the same reason, and <paramref name="above"/> the
+    /// rows it puts over the range (<see cref="SheetPrinting.RowsAbove"/>).
     /// </remarks>
-    public SheetGeometry(S.Worksheet worksheet, SheetRange range, double scale, ColumnUnit columnUnit, SheetRows rows)
+    public SheetGeometry(S.Worksheet worksheet, SheetRange range, double scale, ColumnUnit columnUnit, SheetRows rows, IReadOnlyList<int>? above = null)
     {
         this.range = range;
         this.rows = rows;
+        this.above = above ?? [];
 
         columnWidths = columnUnit.Widths(worksheet, range, scale);
     }
@@ -57,6 +60,16 @@ sealed class SheetGeometry
     public double RowTop(int row)
     {
         var offset = 0d;
+        foreach (var title in above)
+        {
+            if (title >= row)
+            {
+                return offset;
+            }
+
+            offset += RowHeight(title);
+        }
+
         for (var r = range.FirstRow; r < row && r <= range.LastRow; r++)
         {
             offset += RowHeight(r);
@@ -64,6 +77,14 @@ sealed class SheetGeometry
 
         return offset;
     }
+
+    /// <summary>Whether any of the cells between two, 1-based and both included, is on the grid.</summary>
+    public bool Holds(int firstRow, int firstColumn, int lastRow, int lastColumn) =>
+        lastColumn >= range.FirstColumn &&
+        firstColumn <= range.LastColumn &&
+        (lastRow >= range.FirstRow &&
+         firstRow <= range.LastRow ||
+         above.Any(_ => _ >= firstRow && _ <= lastRow));
 
     public double TotalWidth => columnWidths.Sum();
 }

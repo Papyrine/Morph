@@ -77,7 +77,6 @@ static class CellReference
         return 0;
     }
 
-    /// <summary>Parses an <c>A1:F19</c> range, or a single <c>A1</c>, into inclusive bounds.</summary>
     /// <summary>
     /// A print area, which besides a cell range may name whole columns (<c>$A:$K</c>) or whole rows
     /// (<c>$1:$40</c>) — the full grid along the axis it leaves out. Excel writes whole columns when a
@@ -130,6 +129,43 @@ static class CellReference
         return null;
     }
 
+    /// <summary>
+    /// Every range a print area names, in the order it names them: <c>Sheet1!$A$1:$B$2,Sheet1!$A$8:$B$9</c>
+    /// is two. A comma in a quoted sheet name parts nothing, and a part that names no range
+    /// (<c>#REF!</c>) is left out.
+    /// </summary>
+    public static IReadOnlyList<SheetRange> ParseAreas(string? reference)
+    {
+        var areas = new List<SheetRange>();
+        var quoted = false;
+        var start = 0;
+        for (var i = 0; i <= reference?.Length; i++)
+        {
+            // A quote inside a name is written twice, so it leaves the name and enters it again
+            if (i < reference.Length &&
+                reference[i] == '\'')
+            {
+                quoted = !quoted;
+            }
+
+            if (i < reference.Length &&
+                (quoted || reference[i] != ','))
+            {
+                continue;
+            }
+
+            if (ParseArea(reference[start..i]) is { } area)
+            {
+                areas.Add(area);
+            }
+
+            start = i + 1;
+        }
+
+        return areas;
+    }
+
+    /// <summary>Parses an <c>A1:F19</c> range, or a single <c>A1</c>, into inclusive bounds.</summary>
     public static SheetRange? ParseRange(string? reference)
     {
         if (string.IsNullOrWhiteSpace(reference))

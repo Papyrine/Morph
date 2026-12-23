@@ -278,6 +278,7 @@ static class HtmlPageCut
             HeightPoints = row.HeightPoints,
             IsExactHeight = row.IsExactHeight,
             IsHeader = row.IsHeader,
+            StartsPage = row.StartsPage,
             CannotSplit = row.CannotSplit,
             OverrideBorders = row.OverrideBorders,
             OverrideInsideHBorder = row.OverrideInsideHBorder,

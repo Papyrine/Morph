@@ -33,11 +33,17 @@ sealed class TableRow
     public bool IsExactHeight { get; init; }
 
     /// <summary>
-    /// Whether this row is marked as a header row (w:trPr/w:tblHeader).
-    /// Header rows are intended to repeat at the top of each page when a table spans pages.
-    /// Captured in the model; the renderer does not yet repeat them.
+    /// Whether this row is marked as a header row (w:trPr/w:tblHeader), or is one of a sheet's print
+    /// title rows. Those at the top of a table repeat at the head of each page it runs on to; a sheet's
+    /// repeat wherever they stand in the grid, on the pages after their own.
     /// </summary>
     public bool IsHeader { get; init; }
+
+    /// <summary>
+    /// Whether the row starts a page wherever it falls, for a page break put into a sheet by hand
+    /// (<see cref="ManualBreaks"/>). The table's first row starts none.
+    /// </summary>
+    public bool StartsPage { get; init; }
 
     /// <summary>
     /// Whether the row forbids being split across a page (<c>w:trPr/w:cantSplit</c>). Word-probed
@@ -79,6 +85,7 @@ sealed class TableRow
             HeightPoints = HeightPoints,
             IsExactHeight = IsExactHeight,
             IsHeader = IsHeader,
+            StartsPage = StartsPage,
             CannotSplit = CannotSplit,
             OverrideBorders = OverrideBorders,
             OverrideInsideHBorder = OverrideInsideHBorder,

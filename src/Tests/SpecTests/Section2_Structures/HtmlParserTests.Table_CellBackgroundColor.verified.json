@@ -79,6 +79,7 @@
         ],
         "IsExactHeight": false,
         "IsHeader": false,
+        "StartsPage": false,
         "CannotSplit": false
       }
     ],

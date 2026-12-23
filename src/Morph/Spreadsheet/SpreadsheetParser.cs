@@ -163,48 +163,75 @@ sealed class SpreadsheetParser(
 
             PageSettings settings;
             double scale;
-            List<(SheetRange Art, double ArtShift, TableElement Table)> pieces = [];
+            List<(SheetRange Art, double ArtShift, IReadOnlyList<int> RowsAbove, TableElement Table)> pieces = [];
+
+            // Where a print area is named, a drawing outside it is not printed
+            var ofArea = false;
             if (onePagePerSheet)
             {
                 // Drawn rather than printed: the whole of the sheet at its own size, whatever its
                 // page setup says of paper, print area, titles and scale
                 var bounds = WholeSheetRange(builder, worksheetPart, worksheet);
                 scale = 1;
-                if (builder.Build(worksheet, bounds, scale, printed: false, null, conditional, tableStyles, false) is not { } table)
+                if (builder.Build(worksheet, bounds, conditional, tableStyles, printing: null) is not { } table)
                 {
                     continue;
                 }
 
                 settings = WholeSheetPage(table);
-                pieces.Add((bounds, 0, table));
+                pieces.Add((bounds, 0, [], table));
             }
             else
             {
                 settings = PageSettingsFor(worksheet, useLetterPageSize);
 
-                var range = ResolveRange(builder, worksheetPart, worksheet, definedNames.PrintArea(name), styles, fromFirstCell: true);
-                if (range is not { } printed || printed.IsEmpty)
+                // Each range a print area names is printed on pages of its own, in the order named
+                var areas = definedNames.PrintAreas(name);
+                ofArea = areas.Count > 0;
+                var ranges = new List<SheetRange>();
+                foreach (var area in ofArea ? areas.Select(_ => (SheetRange?) _) : [null])
+                {
+                    if (ResolveRange(builder, worksheetPart, worksheet, area, styles, fromFirstCell: true) is {IsEmpty: false} printed)
+                    {
+                        ranges.Add(printed);
+                    }
+                }
+
+                if (ranges.Count == 0)
                 {
                     continue;
                 }
 
-                scale = ResolveScale(builder, worksheet, printed, settings, definedNames.PrintTitleColumns(name));
+                // A sheet has one zoom, so a fit is to the range that needs the smallest. That is how
+                // the page setup reads, and is unprobed: Excel tells no zoom of a fit without a printer
+                var titleRows = definedNames.PrintTitleRows(name);
+                scale = ranges.Min(_ => ResolveScale(builder, worksheet, _, settings, definedNames.PrintTitleColumns(name), titleRows));
                 settings = SheetHeaderFooter.Apply(settings, worksheet, name, headerFont, scale, culture ?? CultureInfo.InvariantCulture, printTime ?? DateTime.Now);
-                var centered = worksheet.GetFirstChild<S.PrintOptions>()?.HorizontalCentered?.Value == true;
-                // A strip's drawings are placed against the whole print area and moved left by the
-                // columns before the strip, so one reaching in from an earlier strip shows its part
-                // there; the fragmenter clips each to its grid's columns
-                var printedGeometry = new SheetGeometry(worksheet, printed, scale, columnUnit, builder.RowHeights(worksheet, scale, printed: true));
-                foreach (var strip in Strips(builder, worksheet, worksheetPart, printed, scale, settings.ContentWidth, columnUnit))
+                foreach (var printed in ranges)
                 {
-                    if (builder.Build(worksheet, strip, scale, printed: true, definedNames.PrintTitleRows(name), conditional, tableStyles, centered) is { } table)
+                    var printing = new SheetPrinting(scale)
                     {
-                        pieces.Add((printed, printedGeometry.ColumnLeft(strip.FirstColumn), table));
+                        TitleRows = titleRows,
+                        RowsAbove = RowsAbove(builder, worksheet, titleRows, printed, scale, settings),
+                        PageStarts = ManualBreaks.Rows(worksheet, printed),
+                        Centered = worksheet.GetFirstChild<S.PrintOptions>()?.HorizontalCentered?.Value == true
+                    };
+
+                    // A strip's drawings are placed against the whole print area and moved left by the
+                    // columns before the strip, so one reaching in from an earlier strip shows its part
+                    // there; the fragmenter clips each to its grid's columns
+                    var printedGeometry = new SheetGeometry(worksheet, printed, scale, columnUnit, builder.RowHeights(worksheet, scale, printed: true));
+                    foreach (var strip in Strips(builder, worksheet, worksheetPart, printed, scale, settings.ContentWidth, columnUnit))
+                    {
+                        if (builder.Build(worksheet, strip, conditional, tableStyles, printing) is { } table)
+                        {
+                            pieces.Add((printed, printedGeometry.ColumnLeft(strip.FirstColumn), printing.RowsAbove, table));
+                        }
                     }
                 }
             }
 
-            foreach (var (artRange, artShift, table) in pieces)
+            foreach (var (artRange, artShift, rowsAbove, table) in pieces)
             {
                 // Drawings are emitted BEFORE the table: they anchor vertically to the flow cursor, which
                 // still sits at the content top until the table is placed. Their coordinates are relative
@@ -215,7 +242,14 @@ sealed class SpreadsheetParser(
                 List<DocumentElement> art = [];
                 if (worksheetPart != null)
                 {
-                    art = drawings.Parse(worksheetPart, new(worksheet, artRange, scale, columnUnit, builder.RowHeights(worksheet, scale, !onePagePerSheet)), scale, 0, GridLeft(table, settings) - artShift, printed: !onePagePerSheet);
+                    art = drawings.Parse(
+                        worksheetPart,
+                        new(worksheet, artRange, scale, columnUnit, builder.RowHeights(worksheet, scale, !onePagePerSheet), rowsAbove),
+                        scale,
+                        0,
+                        GridLeft(table, settings) - artShift,
+                        printed: !onePagePerSheet,
+                        ofGrid: ofArea);
                 }
 
                 if (first == null)
@@ -225,8 +259,8 @@ sealed class SpreadsheetParser(
                 else
                 {
                     // Every sheet after the first starts a page and adopts its own geometry — a workbook
-                    // routinely mixes portrait and landscape between sheets — and so does each strip of
-                    // columns after a sheet's first.
+                    // routinely mixes portrait and landscape between sheets — and so does each range of
+                    // its print area and each strip of columns after a sheet's first.
                     elements.Add(new SectionBreakElement
                     {
                         BreakType = SectionBreakType.NextPage,
@@ -288,10 +322,10 @@ sealed class SpreadsheetParser(
             .Where(_ => _.Id?.Value != null) ?? [];
 
     /// <summary>
-    /// The range to render: the sheet's declared print area when it has one, clipped to the cells
+    /// The range to render: one the sheet's print area names when it has one, clipped to the cells
     /// that actually exist, else the used range from <c>dimension</c>.
     /// </summary>
-    static SheetRange? ResolveRange(SheetGridBuilder builder, WorksheetPart? worksheetPart, S.Worksheet worksheet, string? printArea, CellStyles? styles, bool fromFirstCell)
+    static SheetRange? ResolveRange(SheetGridBuilder builder, WorksheetPart? worksheetPart, S.Worksheet worksheet, SheetRange? printArea, CellStyles? styles, bool fromFirstCell)
     {
         // dimension is a HINT, not a measurement: Excel writes the range it last tracked, keeping
         // columns and rows whose content has since gone, and it prints neither. Intersecting it with
@@ -329,7 +363,7 @@ sealed class SpreadsheetParser(
         // off there.
         bounds = ExtendForDrawings(builder, worksheet, worksheetPart, bounds);
 
-        if (CellReference.ParseArea(printArea) is { } area)
+        if (printArea is { } area)
         {
             // A print area of whole columns leaves its rows to Excel, and Excel prints them down to the
             // last cell that SHOWS something — a value, a formula, a fill or a border — not to the last
@@ -767,14 +801,42 @@ sealed class SpreadsheetParser(
     }
 
     /// <summary>
-    /// The factor the sheet is drawn at. An explicit <c>scale</c> is honoured as written; otherwise
-    /// the grid is shrunk until it fits the page width. Never enlarges — Excel's fit-to-page only
-    /// shrinks.
+    /// The print title rows above a range, which head every page of it, its first included: hidden ones
+    /// print nothing. None where they would leave the page no room for a row of the range, as a table's
+    /// header rows are not repeated then.
     /// </summary>
+    static List<int> RowsAbove(SheetGridBuilder builder, S.Worksheet worksheet, (int First, int Last)? titleRows, SheetRange range, double scale, PageSettings settings)
+    {
+        var rows = new List<int>();
+        if (titleRows is not { } titles)
+        {
+            return rows;
+        }
+
+        var heights = builder.RowHeights(worksheet, scale, printed: true);
+        var room = settings.HeightPoints - settings.MarginTop - settings.MarginBottom - settings.FillAllowancePoints - heights.Height(range.FirstRow);
+        for (var row = titles.First; row <= Math.Min(titles.Last, range.FirstRow - 1); row++)
+        {
+            var height = heights.Height(row);
+            room -= height;
+            if (room < 0)
+            {
+                return [];
+            }
+
+            if (height > 0)
+            {
+                rows.Add(row);
+            }
+        }
+
+        return rows;
+    }
+
     /// <summary>
     /// The print area cut into strips of whole columns, each as wide as the page holds at the sheet's
-    /// scale, in Excel's default order down then over: each strip runs down its pages before the next
-    /// begins. A strip holding no value and under no drawing is not printed — Excel prints no page
+    /// scale or as far as a column break put in by hand (<see cref="ManualBreaks"/>), in Excel's default
+    /// order down then over: each strip runs down its pages before the next begins. A strip holding no value and under no drawing is not printed — Excel prints no page
     /// for columns of nothing but fill. to-do-list's $A:$M is 831.7pt wide at 100% against 770pt
     /// of landscape A4: Excel prints A to L down two pages and nothing of M, whose cells only carry
     /// the sheet's green, where every column had been centred onto one page past both margins.
@@ -782,7 +844,9 @@ sealed class SpreadsheetParser(
     static IEnumerable<SheetRange> Strips(SheetGridBuilder builder, S.Worksheet worksheet, WorksheetPart? worksheetPart, SheetRange range, double scale, double contentWidth, ColumnUnit columnUnit)
     {
         var widths = builder.ColumnWidths(worksheet, range, scale);
-        if (widths.Sum() <= contentWidth + 0.5)
+        var breaks = ManualBreaks.Columns(worksheet, range);
+        if (breaks.Count == 0 &&
+            widths.Sum() <= contentWidth + 0.5)
         {
             yield return range;
             yield break;
@@ -798,6 +862,7 @@ sealed class SpreadsheetParser(
             var last = first;
             var width = widths[first];
             while (last + 1 < widths.Length &&
+                   !breaks.Contains(range.FirstColumn + last + 1) &&
                    width + widths[last + 1] <= contentWidth + 0.5)
             {
                 last++;
@@ -853,7 +918,12 @@ sealed class SpreadsheetParser(
     /// <summary>What Excel's fit-to-width leaves unused of the width between the margins: a point (measured 0.92 to 1.04).</summary>
     const double fitAllowancePoints = 1;
 
-    static double ResolveScale(SheetGridBuilder builder, S.Worksheet worksheet, SheetRange range, PageSettings settings, (int First, int Last)? titleColumns)
+    /// <summary>
+    /// The factor the sheet is drawn at. An explicit <c>scale</c> is honoured as written; otherwise
+    /// the grid is shrunk until it fits the page width. Never enlarges — Excel's fit-to-page only
+    /// shrinks.
+    /// </summary>
+    static double ResolveScale(SheetGridBuilder builder, S.Worksheet worksheet, SheetRange range, PageSettings settings, (int First, int Last)? titleColumns, (int First, int Last)? titleRows)
     {
         var setup = worksheet.GetFirstChild<S.PageSetup>();
 
@@ -909,6 +979,18 @@ sealed class SpreadsheetParser(
         if (pagesTall > 0)
         {
             var natural = builder.NaturalHeightPoints(worksheet, range);
+
+            // The title rows above the range take their height off each of the pages
+            if (titleRows is { } titles &&
+                titles.First < range.FirstRow)
+            {
+                natural += pagesTall * builder.NaturalHeightPoints(worksheet, range with
+                {
+                    FirstRow = titles.First,
+                    LastRow = Math.Min(titles.Last, range.FirstRow - 1)
+                });
+            }
+
             var available = (settings.HeightPoints - settings.MarginTop - settings.MarginBottom - settings.FillAllowancePoints) * pagesTall;
             if (natural > available &&
                 natural > 0)

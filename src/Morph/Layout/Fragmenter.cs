@@ -4506,10 +4506,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // taller than 110% of a column's content height, or one overrunning from a region top, where
             // every move below is a no-op (Excel's basic-business-invoice: a 774pt sheet on 734pt of A4
             // content, two pages). Fit is TableFitsHere's. A table that merely misses the space LEFT goes
-            // to the routing below instead.
+            // to the routing below instead. So does a sheet broken by hand, whether it fits or not.
             if (totalHeight > contentHeight * 1.10f ||
                 (atRegionTop &&
-                 !TableFitsHere(totalHeight)))
+                 !TableFitsHere(totalHeight)) ||
+                table.Properties.IsSheetGrid && table.Rows.Any(_ => _.StartsPage))
             {
                 foreach (var row in PlaceTableRowByRowSteps(table, colWidths, rowHeights, colCount, tableX, tableWidth, keepAfter))
                 {
@@ -4648,11 +4649,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 rowHeights = [.. rowHeights];
             }
 
-            var headerCount = 0;
-            while (headerCount < table.Rows.Count &&
-                   table.Rows[headerCount].IsHeader)
+            // A document's header rows are the ones a table opens with. A sheet's print titles may stand
+            // below other rows, as nearly every template's column headings do under its banner, and head
+            // the pages after their own.
+            var firstHeader = 0;
+            if (table.Properties.IsSheetGrid)
             {
-                headerCount++;
+                while (firstHeader < table.Rows.Count &&
+                       !table.Rows[firstHeader].IsHeader)
+                {
+                    firstHeader++;
+                }
+            }
+
+            var headerEnd = firstHeader;
+            while (headerEnd < table.Rows.Count &&
+                   table.Rows[headerEnd].IsHeader)
+            {
+                headerEnd++;
             }
 
             // From compatibility mode 15 a merge that starts in the repeated rows takes the rows it runs
@@ -4661,23 +4675,23 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // text over the rows after it).
             while (merges != null &&
                    compatibility.RepeatsRowsMergedWithHeader &&
-                   headerCount > 0 &&
-                   headerCount < table.Rows.Count &&
-                   IsMergeContinuation(table.Rows[headerCount]))
+                   headerEnd > 0 &&
+                   headerEnd < table.Rows.Count &&
+                   IsMergeContinuation(table.Rows[headerEnd]))
             {
-                headerCount++;
+                headerEnd++;
             }
 
             // Header rows that leave a page no room for the row after them, or for a first line of it where
             // it can split, are not repeated at all: Word sets ten header rows that fill the page once, and
             // the rows after them from the top of the next, and repeats nine with one row under them
             // (_probe_merge5, merged or not). Repeated, they would send every row after them off the paper.
-            if (headerCount > 0 &&
-                headerCount < table.Rows.Count &&
-                !table.Properties.IsSheetGrid)
+            // A sheet's are left out the same way, which is unprobed.
+            if (headerEnd > firstHeader &&
+                headerEnd < table.Rows.Count)
             {
                 // A row of nothing but merged cells has no height of its own.
-                var following = headerCount;
+                var following = headerEnd;
                 while (following < table.Rows.Count - 1 &&
                        rowHeights[following] <= 0)
                 {
@@ -4690,11 +4704,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     room = Math.Min(room, minFragmentHeight);
                 }
 
-                if (rowHeights.Take(headerCount).Sum() + room > contentHeight)
+                if (rowHeights[firstHeader..headerEnd].Sum() + room > contentHeight)
                 {
-                    headerCount = 0;
+                    headerEnd = firstHeader;
                 }
             }
+
+            var headers = firstHeader..headerEnd;
 
             for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
             {
@@ -4704,13 +4720,22 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var rowHeight = rowHeights[rowIndex];
                 var row = table.Rows[rowIndex];
 
+                // A page break put into a sheet by hand, unless the page has just broken there anyway.
+                var broke = false;
+                if (!atRegionTop &&
+                    rowIndex > 0 &&
+                    row.StartsPage)
+                {
+                    BreakTable(table, merges, colWidths, rowHeights, colCount, rowIndex);
+                    broke = true;
+                }
+
                 // Keep with next: where a row starts a kept run — it keeps with the row below, and the row
                 // above does not keep with it — the run has to fit, past the last row taking what the table
                 // keeps with. If it does not, the break lands here, before the run, rather than inside it:
                 // the nearest legal break before the one Word would otherwise take.
                 // The first row's break is the table's own boundary, legal unless what precedes keeps
                 // with the table.
-                var broke = false;
                 if (!atRegionTop &&
                     RowKeeps(row) &&
                     (rowIndex == 0 ? !keptBefore : !RowKeeps(table.Rows[rowIndex - 1])) &&
@@ -4749,7 +4774,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // oversize row has no such escape: moving it cannot rescue it, so its split always stands.
                 if ((oversize || doesNotFitHere) &&
                     CanSplitRow(table, row) &&
-                    PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headerCount, allowReject: !oversize, merges))
+                    PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headers, allowReject: !oversize, merges))
                 {
                     continue;
                 }
@@ -4765,7 +4790,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 if (broke)
                 {
-                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headerCount, rowIndex);
+                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headers, rowIndex);
                 }
 
                 if (merges != null)
@@ -4785,12 +4810,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         (CanSplitRow(table, row) ||
                          rowHeight > OwnRowHeight(table, rowIndex, colWidths, colCount) + 0.01f))
                     {
-                        PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headerCount, allowReject: false, merges);
+                        PlaceSplitRow(table, rowIndex, colWidths, rowHeights, tableHeights, colCount, tableX, tableWidth, headers, allowReject: false, merges);
                         continue;
                     }
                 }
 
-                items.Add(BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false, resumeMerges: broke && table.Properties.IsSheetGrid, merges));
+                var placed = BuildRow(y, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth, false, resumeMerges: broke && table.Properties.IsSheetGrid, merges);
+                if (broke &&
+                    table.Properties.IsSheetGrid &&
+                    items is [.., PlacedTableRow {IsRepeatedHeader: true}])
+                {
+                    placed = UnderHeaders(placed, BuildRow(y, table, headerEnd, colWidths, rowHeights, colCount, tableX, tableWidth, false));
+                }
+
+                items.Add(placed);
                 ResolvePendingFloats();
                 CommitRowNotes(row, y + rowHeight);
                 y += rowHeight;
@@ -4801,27 +4834,71 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // The w:tblHeader rows again, above row `nextRow` at the top of the page it has moved to, at the
         // heights they have in the table whole: a header row may itself have been split.
-        void RepeatHeaders(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] tableHeights, int colCount, float tableX, float tableWidth, int headerCount, int nextRow)
+        void RepeatHeaders(TableElement table, List<OpenMerge>? merges, float[] colWidths, float[] tableHeights, int colCount, float tableX, float tableWidth, Range headers, int nextRow)
         {
             // Not while a merge that starts in them still has text to bring over, which stands where theirs
             // would: Word leaves them out there and repeats them once the text is all placed
             // (_probe_merge4, mode 12: nine lines merged down eleven rows from a header row, five of them on
             // the first page, against three lines down nine). From mode 15 the rows repeated take in the
             // whole of the merge.
-            if (nextRow < headerCount ||
+            var (first, end) = (headers.Start.Value, headers.End.Value);
+            if (nextRow < end ||
                 merges != null &&
-                merges.Exists(_ => _.Head < headerCount &&
+                merges.Exists(_ => _.Head < end &&
                                    _.Start != null))
             {
                 return;
             }
 
-            for (var headerIndex = 0; headerIndex < headerCount; headerIndex++)
+            var foot = y + tableHeights[first..end].Sum();
+            for (var headerIndex = first; headerIndex < end; headerIndex++)
             {
-                items.Add(BuildRow(y, table, headerIndex, colWidths, tableHeights, colCount, tableX, tableWidth, true));
+                var header = BuildRow(y, table, headerIndex, colWidths, tableHeights, colCount, tableX, tableWidth, true, resumeMerges: table.Properties.IsSheetGrid && headerIndex == first);
+
+                // A sheet's title rows may be part of a merge that runs on into rows not repeated
+                if (table.Properties.IsSheetGrid &&
+                    header.Cells.Any(_ => _.Y + _.Height > foot + 0.01f))
+                {
+                    header = header with
+                    {
+                        Cells = [.. header.Cells.Select(_ => _.Y + _.Height > foot + 0.01f ? CutCell(_, _.Y, foot) : _)]
+                    };
+                }
+
+                items.Add(header);
                 y += tableHeights[headerIndex];
                 atRegionTop = false;
             }
+        }
+
+        // A sheet's row under its repeated title rows, with the rule the titles have under them. The grid
+        // hands a row's bottom edge down to the row beneath, whose fill would cover it
+        // (SheetGridBuilder.HandEdgesDown), so the titles' is the top edge of the row they stand over in
+        // the sheet, and is drawn again as the top of the row they stand over here.
+        static PlacedTableRow UnderHeaders(PlacedTableRow row, PlacedTableRow headed)
+        {
+            var cells = row.Cells.ToList();
+            for (var index = 0; index < cells.Count; index++)
+            {
+                var cell = cells[index];
+                if (cell.Borders?.Top is not {IsVisible: true} &&
+                    headed.Cells.FirstOrDefault(_ => _.X <= cell.X + 0.01f &&
+                                                     _.X + _.Width >= cell.X + cell.Width - 0.01f)?.Borders?.Top is {IsVisible: true} edge)
+                {
+                    cells[index] = cell with
+                    {
+                        Borders = (cell.Borders ?? new()) with
+                        {
+                            Top = edge
+                        }
+                    };
+                }
+            }
+
+            return row with
+            {
+                Cells = cells
+            };
         }
 
         // A row's height without what a merge ending in it adds.
@@ -4887,7 +4964,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         //
         // A merge the row is part of is cut with it: its part on the page ends at the fragment's foot. Only
         // the merge's last row owes its text any room (BuildRowFragment).
-        bool PlaceSplitRow(TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, float[] tableHeights, int colCount, float tableX, float tableWidth, int headerCount, bool allowReject, List<OpenMerge>? merges)
+        bool PlaceSplitRow(TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, float[] tableHeights, int colCount, float tableX, float tableWidth, Range headers, bool allowReject, List<OpenMerge>? merges)
         {
             var row = table.Rows[rowIndex];
             var starts = new CellSplitPoint?[row.Cells.Count];
@@ -4938,7 +5015,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var carriedToRegionTop = atRegionTop;
                 if (!isFirstFragment || advanced)
                 {
-                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headerCount, rowIndex);
+                    RepeatHeaders(table, merges, colWidths, tableHeights, colCount, tableX, tableWidth, headers, rowIndex);
                 }
 
                 if (advanced &&

@@ -41,9 +41,10 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
     /// <c>fPrintsWithSheet="0"</c>, which is how a template marks its on-screen navigation buttons
     /// (invoice-accessibility-guide's "Let's go >" is on the sheet and on none of Excel's pages).
     /// The paged layout leaves those out and the text exports keep them. A sheet drawn whole rather
-    /// than printed marks none.
+    /// than printed marks none. With <paramref name="ofGrid"/> a drawing over none of the grid's cells is
+    /// left out: it is another print range's, or none's.
     /// </remarks>
-    public List<DocumentElement> Parse(WorksheetPart worksheetPart, SheetGeometry geometry, double scale, uint firstOrdinal, double gridLeftPoints = 0, bool printed = false)
+    public List<DocumentElement> Parse(WorksheetPart worksheetPart, SheetGeometry geometry, double scale, uint firstOrdinal, double gridLeftPoints = 0, bool printed = false, bool ofGrid = false)
     {
         sheetScale = scale;
         var elements = new List<DocumentElement>();
@@ -57,7 +58,8 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var ordinal = firstOrdinal;
         foreach (var anchor in root.ChildElements)
         {
-            if (Rectangle(anchor, geometry, scale) is not { } box)
+            if (Rectangle(anchor, geometry, scale) is not { } box ||
+                ofGrid && !StandsOver(anchor, geometry))
             {
                 continue;
             }
@@ -475,6 +477,20 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         return false;
     }
 
+    // Whether an anchor's cells are any of the grid's. One that gives a size for its end may reach on
+    // from its first cell, and one placed on the sheet names no cell, so both are taken to.
+    static bool StandsOver(OpenXmlElement anchor, SheetGeometry geometry)
+    {
+        if (anchor.GetFirstChild<XDR.FromMarker>() is not { } from)
+        {
+            return true;
+        }
+
+        var (row, column) = Cell(from);
+        var (lastRow, lastColumn) = anchor.GetFirstChild<XDR.ToMarker>() is { } to ? Cell(to) : (CellReference.MaxRow, CellReference.MaxColumn);
+        return geometry.Holds(row, column, lastRow, lastColumn);
+    }
+
     static DrawingBox? Rectangle(OpenXmlElement anchor, SheetGeometry geometry, double scale)
     {
         var from = anchor.GetFirstChild<XDR.FromMarker>();
@@ -524,17 +540,21 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
     /// </summary>
     static (double X, double Y) Marker(OpenXmlElement marker, SheetGeometry geometry, double scale)
     {
-        var column = int.TryParse(marker.GetFirstChild<XDR.ColumnId>()?.Text, out var c) ? c : 0;
-        var row = int.TryParse(marker.GetFirstChild<XDR.RowId>()?.Text, out var r) ? r : 0;
+        var (row, column) = Cell(marker);
         var columnOffset = long.TryParse(marker.GetFirstChild<XDR.ColumnOffset>()?.Text, out var co) ? co : 0;
         var rowOffset = long.TryParse(marker.GetFirstChild<XDR.RowOffset>()?.Text, out var ro) ? ro : 0;
 
-        var left = geometry.ColumnLeft(column + 1);
-        var top = geometry.RowTop(row + 1);
+        var left = geometry.ColumnLeft(column);
+        var top = geometry.RowTop(row);
         return (
-            left + Math.Min(columnOffset / OoxmlUnits.EmusPerPoint * scale, geometry.ColumnLeft(column + 2) - left),
-            top + Math.Min(rowOffset / OoxmlUnits.EmusPerPoint * scale * geometry.PrintRatio, geometry.RowTop(row + 2) - top));
+            left + Math.Min(columnOffset / OoxmlUnits.EmusPerPoint * scale, geometry.ColumnLeft(column + 1) - left),
+            top + Math.Min(rowOffset / OoxmlUnits.EmusPerPoint * scale * geometry.PrintRatio, geometry.RowTop(row + 1) - top));
     }
+
+    // The cell a marker names, counted from one where the marker counts from zero
+    static (int Row, int Column) Cell(OpenXmlElement marker) =>
+        (int.TryParse(marker.GetFirstChild<XDR.RowId>()?.Text, out var row) ? row + 1 : 1,
+            int.TryParse(marker.GetFirstChild<XDR.ColumnId>()?.Text, out var column) ? column + 1 : 1);
 }
 
 /// <summary>A drawing's rectangle in points, relative to the grid's top-left.</summary>

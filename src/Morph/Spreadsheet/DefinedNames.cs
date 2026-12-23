@@ -58,13 +58,15 @@ sealed class DefinedNames
         return result;
     }
 
-    public string? PrintArea(string sheetName) => printAreas.GetValueOrDefault(sheetName);
+    /// <summary>The ranges the sheet's print area names, in the order Excel prints them; none where it has no print area.</summary>
+    public IReadOnlyList<SheetRange> PrintAreas(string sheetName) =>
+        CellReference.ParseAreas(printAreas.GetValueOrDefault(sheetName));
 
     /// <summary>
     /// The inclusive row band repeated on every page, or null when the sheet repeats none.
     ///
     /// The value is a range reference such as <c>Sheet1!$1:$4</c>, and may name columns as well as
-    /// rows (<c>Sheet1!$A:$B,Sheet1!$1:$4</c>). Only the row part is honoured — the fragmenter can
+    /// rows (<c>Sheet1!$A:$B,Sheet1!$1:$4</c>). Only the row part is repeated — the fragmenter can
     /// repeat header ROWS, having no notion of a repeated column.
     /// </summary>
     public (int First, int Last)? PrintTitleRows(string sheetName) =>
