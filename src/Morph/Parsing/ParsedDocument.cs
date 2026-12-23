@@ -112,7 +112,8 @@ sealed class ParsedDocument
     /// <c>"continuationSeparator"</c>), runs stripped: Word draws each as its paragraph style's mark
     /// line carrying a rule — the font's strikethrough stroke, 2in long for a separator and the column
     /// width for a continuation — and draws one even when the entry is empty, so the parser
-    /// synthesises a single-spaced default paragraph for a part that declares none.
+    /// synthesises a single-spaced default paragraph for a part that declares none. A continuation is
+    /// drawn on the separator's paragraph, whatever its own says (Fragmenter.SeparatorRow).
     /// </summary>
     public ParagraphElement? FootnoteSeparator { get; init; }
 

@@ -500,19 +500,30 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             Tile: shape.ImageTile);
 
     // What a footnote area stacks, top down: the separator (its paragraph's mark line carrying the 2in
-    // rule) or the continuation separator (the full-width rule), a note's text line, or a note
-    // paragraph's spacing. Heights stack from the area's top; the area's bottom is the page's content
-    // bottom.
+    // rule) or the continuation separator (the full-width rule), a note's text line, or a note's table.
+    // Heights stack from the area's top; the area's bottom is the page's content bottom.
     enum NoteRowKind
     {
         Separator,
         ContinuationSeparator,
         Line,
-        Spacing,
         Table
     }
 
-    sealed record NoteRow(NoteRowKind Kind, float Height, ParagraphElement? Paragraph = null, LaidOutLine Line = default, int LineIndex = 0, TableElement? Table = null);
+    // Before and After: the paragraph's spacing kept above its first line and under its last (SpaceAbove),
+    // part of the row since Word never parts the two from their line where a note runs over a page.
+    // Word-probed 2026-12-24 (notes of one-line paragraphs, spaced 3 to 24pt before, after or both, run
+    // over two to four pages): a page's last paragraph fits only with its space after, which stays on the
+    // page under it, and the next page opens with the excess of its first one's space before over that —
+    // 13pt for 13 before and none after, 11 for 19 and 8, none for 8 and 19.
+    sealed record NoteRow(NoteRowKind Kind, float ContentHeight, ParagraphElement? Paragraph = null, LaidOutLine Line = default, int LineIndex = 0, TableElement? Table = null)
+    {
+        public float Before { get; init; }
+
+        public float After { get; init; }
+
+        public float Height => Before + ContentHeight + After;
+    }
 
     // One column's footnote area on the in-progress page.
     sealed class NoteArea
@@ -852,9 +863,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
         }
 
-        // The rows a footnote's body stacks into: each paragraph's spacing-before, its lines wrapped to
-        // the column, and its spacing-after (the last note's after-spacing counts too — document_capture/01's
-        // note ends 8pt above the margin).
+        // The rows a footnote's body stacks into: each paragraph's lines wrapped to the column, with its
+        // spacing (the last note's after-spacing counts too — document_capture/01's note ends 8pt above the
+        // margin).
         IReadOnlyList<NoteRow> NoteRows(string id)
         {
             if (noteRowsCache.TryGetValue((id, columnWidth), out var cached))
@@ -873,7 +884,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     {
                         if (NestedTableHeight(table, columnWidth) is var tableHeight and > 0)
                         {
-                            rows.Add(new(NoteRowKind.Table, tableHeight, Table: table));
+                            AppendNoteRows(rows, [new(NoteRowKind.Table, tableHeight, Table: table)]);
                         }
 
                         continue;
@@ -885,21 +896,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     var properties = paragraph.Properties;
-                    if (properties.SpacingBeforePoints > 0)
-                    {
-                        rows.Add(new(NoteRowKind.Spacing, (float) properties.SpacingBeforePoints));
-                    }
-
                     var lines = measurer.LayoutLineContents(paragraph, columnWidth);
-                    for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
-                    {
-                        rows.Add(new(NoteRowKind.Line, lines[lineIndex].Height, paragraph, lines[lineIndex], lineIndex));
-                    }
-
-                    if (properties.SpacingAfterPoints > 0)
-                    {
-                        rows.Add(new(NoteRowKind.Spacing, (float) properties.SpacingAfterPoints));
-                    }
+                    AppendNoteRows(
+                        rows,
+                        [
+                            .. lines.Select((line, lineIndex) => new NoteRow(NoteRowKind.Line, line.Height, paragraph, line, lineIndex)
+                            {
+                                Before = lineIndex == 0 ? (float) properties.SpacingBeforePoints : 0,
+                                After = lineIndex == lines.Count - 1 ? (float) properties.SpacingAfterPoints : 0
+                            })
+                        ]);
                 }
             }
 
@@ -907,16 +913,79 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return rows;
         }
 
+        // Stacks rows under others, the paragraphs either side of the join sharing their spacing as two of
+        // the body do (ParagraphGap), whether they are of one note or of two. Word-probed 2026-12-24 (three
+        // paragraphs of a note, then a note each: 10pt after then 30 before leaves 30, 20 then 5 leaves 20,
+        // two contextual of one style nothing; before and after a table in a note both count whole). A
+        // separator shares nothing: its space after and the first note's before add up (20 and 30 leave 50).
+        static void AppendNoteRows(List<NoteRow> rows, IReadOnlyList<NoteRow> added)
+        {
+            if (added.Count == 0)
+            {
+                return;
+            }
+
+            var join = rows.Count;
+            rows.AddRange(added);
+            if (join == 0 ||
+                rows[join - 1].Kind is NoteRowKind.Separator or NoteRowKind.ContinuationSeparator)
+            {
+                return;
+            }
+
+            var above = rows[join - 1];
+            var below = rows[join];
+            var space = above.Paragraph is { } paragraph ? SpaceAbove.Paragraph(paragraph.Properties) : default;
+            if (below.Table is { } table)
+            {
+                rows[join - 1] = above with {After = space.BeforeTable(table)};
+                return;
+            }
+
+            var (after, before) = space.Between(below.Paragraph!.Properties);
+            rows[join - 1] = above with {After = after};
+            rows[join] = below with {Before = before};
+        }
+
         // A separator's row: its paragraph's mark line — the paragraph STYLE's line, since Word ignores
         // any run formatting on the entry (DocumentParser.ParseSeparatorParagraph) — plus the
         // paragraph's own spacing. The rule itself is drawn when the area is emitted.
-        NoteRow SeparatorRow(ParagraphElement paragraph, bool continuation)
+        //
+        // The continuation is set as the SEPARATOR's paragraph is, whatever its own says. Word-probed
+        // 2026-12-24 (a note run over a page, both separators with 0, 20 or 45pt before or after): the second
+        // page's rule and body followed the first separator's spacing in all sixteen pairs.
+        NoteRow SeparatorRow(bool continuation)
         {
+            var paragraph = notes!.FootnoteSeparator;
             var lines = measurer.LayoutLineContents(paragraph, columnWidth);
             var line = lines.Count > 0 ? lines[0] : default;
-            var height = (float) (paragraph.Properties.SpacingBeforePoints + paragraph.Properties.SpacingAfterPoints) + line.Height;
-            return new(continuation ? NoteRowKind.ContinuationSeparator : NoteRowKind.Separator, height, paragraph, line);
+            return new(continuation ? NoteRowKind.ContinuationSeparator : NoteRowKind.Separator, line.Height, paragraph, line)
+            {
+                Before = (float) paragraph.Properties.SpacingBeforePoints,
+                After = (float) paragraph.Properties.SpacingAfterPoints
+            };
         }
+
+        // New notes' rows under the row their area ends with, or under the separator that opens the area
+        // when `above` is null. The first is that row or separator as the notes leave it: the last note's
+        // space after is shared with theirs (AppendNoteRows).
+        List<NoteRow> NewNoteRows(List<string> ids, NoteRow? above)
+        {
+            List<NoteRow> rows = [above ?? SeparatorRow(continuation: false)];
+            foreach (var id in ids)
+            {
+                AppendNoteRows(rows, NoteRows(id));
+            }
+
+            return rows;
+        }
+
+        // The row the current column's area ends with, null while it holds none.
+        NoteRow? LastNoteRow() =>
+            currentColumn < noteAreas.Length &&
+            noteAreas[currentColumn] is {Rows: [.., var last]}
+                ? last
+                : null;
 
         // The footnotes a line cites that have no area yet, in citation order; null when none. Nothing
         // is placed while earlier notes are still spilling to the next page — a later note queues
@@ -949,11 +1018,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // A note paragraph under widow control keeps two of its lines together there too, so the citing
         // line needs its second line as well, when it has one (_probe_fn_widow50: room under the reference
         // for one line of a six-line note paragraph, and Word carries the citing line to the next page).
-        float NoteMinimum(List<string> ids, bool areaOpen)
+        // A one-line paragraph needs its space after as well: 50pt after moved the citing line to the next
+        // page 50pt sooner, as 50pt before did (probed 2026-12-24, the line lowered 6pt at a time).
+        float NoteMinimum(List<string> ids, NoteRow? above)
         {
-            var total = areaOpen ? 0 : SeparatorRow(notes!.FootnoteSeparator, false).Height;
-            var rows = NoteRows(ids[0]);
-            for (var index = 0; index < rows.Count; index++)
+            var rows = NewNoteRows(ids, above);
+            var total = rows[0].Height - (above?.Height ?? 0);
+            for (var index = 1; index < rows.Count; index++)
             {
                 var row = rows[index];
                 total += row.Height;
@@ -979,18 +1050,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return total;
         }
 
-        // Everything the line's new notes would take, were the page to hold it all.
-        float NoteTotal(List<string> ids, bool areaOpen)
+        // Everything the line's new notes would take, were the page to hold it all, `above` becoming the
+        // row they end with.
+        float NoteTotal(List<string> ids, ref NoteRow? above)
         {
-            var total = areaOpen ? 0 : SeparatorRow(notes!.FootnoteSeparator, false).Height;
-            foreach (var id in ids)
+            var rows = NewNoteRows(ids, above);
+            var total = rows[0].Height - (above?.Height ?? 0);
+            for (var index = 1; index < rows.Count; index++)
             {
-                foreach (var row in NoteRows(id))
-                {
-                    total += row.Height;
-                }
+                total += rows[index].Height;
             }
 
+            above = rows[^1];
             return total;
         }
 
@@ -999,24 +1070,32 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // carried to the next page under the continuation separator. Word splits a note at a line
         // boundary and lets the note displace the body that follows its reference (_probe_fn_f: a
         // 70-paragraph note cited on line 3 fills page 1 from line 3 down, lines 4-10 open page 2 and
-        // the note's remainder sits at that page's bottom).
-        void CommitFootnotes(List<string> ids, float bodyBottom)
+        // the note's remainder sits at that page's bottom). Nothing of the body follows on a page its note
+        // runs on from, though the row carried over was taller than a line of it: with 40pt before each
+        // paragraph of a note, the 40pt left under the reference stayed empty (probed 2026-12-24).
+        void CommitFootnotes(List<string> ids, float bodyBottom, float spaceAfter = 0)
         {
             var area = noteAreas[currentColumn] ??= new();
-            var rows = new List<NoteRow>();
-            if (area.Rows.Count == 0)
+            var above = LastNoteRow();
+            var rows = NewNoteRows(ids, above);
+            if (above != null)
             {
-                rows.Add(SeparatorRow(notes!.FootnoteSeparator, false));
+                area.Rows[^1] = rows[0];
+                area.Height += rows[0].Height - above.Height;
+                rows.RemoveAt(0);
             }
 
             foreach (var id in ids)
             {
                 placedFootnotes.Add(id);
-                rows.AddRange(NoteRows(id));
             }
 
-            AcceptNoteRows(area, rows, pageContentBottom - bodyBottom - area.Height);
+            AcceptNoteRows(area, rows, pageContentBottom - bodyBottom - spaceAfter - area.Height);
             RefreshContentBottom();
+            if (pendingNoteRows.Count > 0)
+            {
+                contentBottom = Math.Min(contentBottom, bodyBottom);
+            }
         }
 
         // Takes rows into an area while they fit the room given, never stopping before the first text
@@ -1108,8 +1187,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // A placed line's notes: its footnotes open the column's area (or queue behind notes already
-        // spilling), its endnotes join the document-end list.
-        void CommitLineNotes(LaidOutLine line, float bodyBottom)
+        // spilling), its endnotes join the document-end list. spaceAfter is what a paragraph's last line
+        // keeps clear under it (PlaceParagraph).
+        void CommitLineNotes(LaidOutLine line, float bodyBottom, float spaceAfter)
         {
             if (line.EndnoteReferenceIds is {Count: > 0} endnoteIds)
             {
@@ -1128,7 +1208,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (placedFootnotes.Add(id) &&
                         notes.Footnotes.ContainsKey(id))
                     {
-                        pendingNoteRows.AddRange(NoteRows(id));
+                        AppendNoteRows(pendingNoteRows, NoteRows(id));
                     }
                 }
 
@@ -1137,7 +1217,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             if (NewFootnotes(line) is { } ids)
             {
-                CommitFootnotes(ids, bodyBottom);
+                CommitFootnotes(ids, bodyBottom, spaceAfter);
             }
         }
 
@@ -1182,7 +1262,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (placedFootnotes.Add(id) &&
                         notes.Footnotes.ContainsKey(id))
                     {
-                        pendingNoteRows.AddRange(NoteRows(id));
+                        AppendNoteRows(pendingNoteRows, NoteRows(id));
                     }
                 }
 
@@ -1241,7 +1321,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // A page opens with the rows carried from the previous page, under the continuation separator,
         // taking as much of the page as they need; the body flows above them (_probe_fn_f page 2: seven
-        // body lines at the top, the note's last thirty at the bottom under a full-width rule).
+        // body lines at the top, the note's last thirty at the bottom under a full-width rule). While there
+        // is still more to carry the page is the note's alone, and the body goes on at the next: a citing
+        // paragraph's neighbour came on page 5 after a note that ended there, pages 2 to 4 holding nothing
+        // else (probed 2026-12-24, with 40pt to spare on each).
         void PullPendingNotes()
         {
             if (pendingNoteRows.Count == 0)
@@ -1250,10 +1333,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             var area = noteAreas[0] ??= new();
-            List<NoteRow> rows = [SeparatorRow(notes!.FootnoteContinuationSeparator, true), .. pendingNoteRows];
+            List<NoteRow> rows = [SeparatorRow(continuation: true), .. pendingNoteRows];
             pendingNoteRows.Clear();
             AcceptNoteRows(area, rows, pageContentBottom - contentTop);
             RefreshContentBottom();
+            if (pendingNoteRows.Count > 0)
+            {
+                var carriedAfter = pageCarriedAfter;
+                AdvanceColumnOrPage();
+                pageCarriedAfter = carriedAfter;
+            }
         }
 
         // Lays each column's footnote area out upward from the page's content bottom, the rows stacking
@@ -1288,10 +1377,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         case NoteRowKind.Separator:
                         case NoteRowKind.ContinuationSeparator:
                             var width = row.Kind == NoteRowKind.Separator ? Math.Min(separatorWidthPoints, columnWidth) : columnWidth;
-                            items.Add(SeparatorRule(row.Paragraph!, row.Line, left, top + (float) row.Paragraph!.Properties.SpacingBeforePoints, width));
+                            items.Add(SeparatorRule(row.Paragraph!, row.Line, left, top + row.Before, width));
                             break;
                         case NoteRowKind.Line:
-                            items.Add(NoteLine(row, left, top));
+                            items.Add(NoteLine(row, left, top + row.Before));
                             break;
                         case NoteRowKind.Table:
                             items.AddRange(LayoutNestedTable(row.Table!, left, top, columnWidth).Items);
@@ -1340,11 +1429,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var separator = notes.EndnoteSeparator;
             var separatorLines = measurer.LayoutLineContents(separator, columnWidth);
             var separatorLine = separatorLines.Count > 0 ? separatorLines[0] : default;
+            // Word ignores the separator paragraph's space before here, and adds its space after to the first
+            // note's space before rather than keeping the larger. Word-probed 2026-12-24: 20pt before left the
+            // rule where none did, and 20 after with 30 before, or 30 with 20, stood the note 50pt lower.
+            var separatorAfter = (float) separator.Properties.SpacingAfterPoints;
             // Strict against the bottom, not HasSpaceFor's 2% slack: _probe_fn_h's 43 lines leave 18pt,
             // the block needs 29.3, and the slack would have kept it where Word moves it.
-            var gap = atRegionTop ? 0 : Math.Max(lastAfter, (float) separator.Properties.SpacingBeforePoints);
+            var gap = atRegionTop ? 0 : lastAfter;
             if (!atRegionTop &&
-                y + gap + separatorLine.Height + FirstEndnoteLineHeight() > contentBottom)
+                y + gap + separatorLine.Height + separatorAfter + FirstEndnoteLineHeight() > contentBottom)
             {
                 AdvanceColumnOrPage();
                 gap = 0;
@@ -1352,9 +1445,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             y += gap;
             items.Add(SeparatorRule(separator, separatorLine, ColumnLeft, y, Math.Min(separatorWidthPoints, columnWidth)));
-            y += separatorLine.Height;
+            y += separatorLine.Height + separatorAfter;
             atRegionTop = false;
-            lastAfter = (float) separator.Properties.SpacingAfterPoints;
+            lastAfter = 0;
             lastContextual = false;
             lastStyleId = null;
             lastIsParagraph = false;
@@ -1421,7 +1514,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return marginTop;
             }
 
-            return Math.Max(marginTop, (float) settings.HeaderDistance + BandHeight(settings, content));
+            return Math.Max(marginTop, (float) settings.HeaderDistance + BandHeight(content.Elements, BandWidth(settings)));
         }
 
         // Where the body stops: the bottom margin, or the footer's top where the footer, laid up from the
@@ -1441,11 +1534,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return marginBottom;
             }
 
-            return Math.Min(marginBottom, (float) (settings.HeightPoints - settings.FooterDistance) - BandHeight(settings, content));
+            return Math.Min(marginBottom, (float) (settings.HeightPoints - settings.FooterDistance) - BandHeight(content.Elements, BandWidth(settings)));
         }
 
-        // How tall a header or footer stands: every paragraph with its space before and after, and every
-        // table. Every paragraph's space after counts, an empty one's too, though the body drops an empty
+        static float BandWidth(PageSettings settings) =>
+            (float) (settings.WidthPoints - settings.MarginLeft - settings.MarginRight);
+
+        // How tall a header or footer stands: every paragraph and table, with the space between them as
+        // LayoutBand keeps it, the first one's space before and the last one's space after. An empty
+        // paragraph's space after counts too, though a table cell drops an empty
         // paragraph's (MeasureParagraphHeightWithWidth). Word-probed on wedding/01's header, a lone empty
         // paragraph (_probe_hdrafter_*): its space after at 24pt and at 48pt put the body's first baseline
         // at 54.12pt and 78.14pt, 24pt apart, and a paragraph holding "X" at 48pt put it at 78.14pt too —
@@ -1454,26 +1551,26 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // its first paragraph's space before and a header table all pushed the body down by exactly
         // their height. A header TABLE counts toward the height exactly as a paragraph does, as LayoutBand
         // stacks the two (a banner header's shaded table).
-        float BandHeight(PageSettings settings, HeaderFooterContent content)
+        float BandHeight(IReadOnlyList<DocumentElement> elements, float width)
         {
-            var bandWidth = (float) (settings.WidthPoints - settings.MarginLeft - settings.MarginRight);
             var height = 0f;
-            foreach (var element in content.Elements)
+            var above = default(SpaceAbove);
+            foreach (var element in elements)
             {
                 if (element is ParagraphElement paragraph)
                 {
-                    var properties = paragraph.Properties;
-                    height += (float) properties.SpacingBeforePoints +
-                              measurer.LayoutParagraphForMeasurement(paragraph, bandWidth).Sum() +
-                              (float) properties.SpacingAfterPoints;
+                    var (after, before) = above.Between(paragraph.Properties);
+                    height += after + before + measurer.LayoutParagraphForMeasurement(paragraph, width).Sum();
+                    above = SpaceAbove.Paragraph(paragraph.Properties);
                 }
                 else if (element is TableElement table)
                 {
-                    height += NestedTableHeight(table, bandWidth);
+                    height += above.BeforeTable(table) + NestedTableHeight(table, width);
+                    above = default;
                 }
             }
 
-            return height;
+            return height + above.After;
         }
 
         // A section break. A continuous break keeps the same page; when it switches column count the new
@@ -1801,7 +1898,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                             citedEndnotes.Clear();
                         }
 
-                        PlaceSectionMark(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index));
+                        PlaceSectionMark(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index), SpaceAboveNotes(elements, index));
                         break;
 
                     case ParagraphElement paragraph when HoldsDropCap(elements, index, paragraph):
@@ -1809,13 +1906,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         break;
 
                     case ParagraphElement paragraph:
-                        PlaceParagraph(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index));
+                        PlaceParagraph(paragraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index), SpaceAboveNotes(elements, index));
                         break;
 
                     // A block-level content control renders as its synthetic paragraph (the parser resolved
                     // its value — checkbox glyph, dropdown selection, formatted date, plain text — into runs).
                     case ContentControlElement {CellParagraph: { } controlParagraph}:
-                        PlaceParagraph(controlParagraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index));
+                        PlaceParagraph(controlParagraph, KeepAfter(elements, index), ClosingBorderReserve(elements, index), SpaceAboveNotes(elements, index));
                         break;
 
                     case TableElement {Properties.IsFloating: true} table:
@@ -2390,10 +2487,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // when the mark alone overflows onto a fresh page it is taken back off it, and the section break
         // then finds the page untouched and opens the next section there rather than a page later.
         // 28 pages across 19 corpus documents are this shape.
-        void PlaceSectionMark(ParagraphElement paragraph, float keepAfter, float closingReserve)
+        void PlaceSectionMark(ParagraphElement paragraph, float keepAfter, float closingReserve, float afterAboveNotes)
         {
             var pagesBefore = bodies.Count;
-            PlaceParagraph(paragraph, keepAfter, closingReserve);
+            PlaceParagraph(paragraph, keepAfter, closingReserve, afterAboveNotes);
             if (bodies.Count == pagesBefore || HasVisibleContent(items))
             {
                 return;
@@ -3769,7 +3866,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // what follows (w:keepNext) — see KeepAfter. Zero when it does not keep with next.
         // closingReserve is the bottom border's space and rule when this paragraph closes its border box
         // — see ClosingBorderReserve — which its last line has to fit above the bottom margin with.
-        void PlaceParagraph(ParagraphElement paragraph, float keepAfter = 0, float closingReserve = 0)
+        // afterAboveNotes is the space after that the last line has to fit above footnotes with (SpaceAboveNotes).
+        void PlaceParagraph(ParagraphElement paragraph, float keepAfter = 0, float closingReserve = 0, float afterAboveNotes = 0)
         {
             var properties = paragraph.Properties;
             var dropCap = pendingDropCap;
@@ -3933,26 +4031,38 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // (_probe_lastline_atleast_a/b/c: strict at 15.5pt and 21pt, and also at a declared 10pt that
                 // loses to Calibri's natural 13.4277pt pitch, so the leniency belongs to the auto rule).
                 //
-                // The first line at a region top is always taken (nothing better to do than overflow it).
+                // Over footnotes there is no hanging past the margin: a line has to fit its whole box above
+                // them, and a paragraph's last line the space after that its paragraph keeps against the
+                // next. Word-probed 2026-12-24 (one-line paragraphs down a page with a one-line note, lowered
+                // 5pt at a time, against the same page without): after 0, 12 and 30, a contextual 30 that
+                // drops, and a double-spaced line each moved over where line, leading and kept space after
+                // reached the note's separator; with no note on the page none of the three counted.
+                //
+                // The first line at a region top is always taken (nothing better to do than overflow it),
+                // unless it is a note carried over that leaves it no room: the next page has it all.
                 var reserveWholeBox = properties.LineSpacingRule != LineSpacingRule.Auto;
                 var fit = 0;
                 var probeY = y;
 
-                // A line citing a footnote needs its whole box plus the note's separator and first line
-                // under it, and once it is in the note takes what it can of the rest (CommitFootnotes),
+                // A line citing a footnote needs the note's separator and first line under it as well, and once it is in the note takes what it can of the rest (CommitFootnotes),
                 // so the bottom the NEXT candidates see rises by the note — down to the citing line's
                 // own bottom when the note overflows, which is what carries the lines after a long
                 // note's reference to the next page (_probe_fn_f/_g).
                 var probeBottom = contentBottom;
-                var probeAreaOpen = NoteAreaHeight(currentColumn) > 0;
+                var probeNotesEnd = LastNoteRow();
                 while (lineIndex + fit < paragraphLines.Count)
                 {
                     var candidate = paragraphLines[lineIndex + fit];
                     var reserved = reserveWholeBox ? candidate.Height : candidate.Height - candidate.Overhang;
+                    var spaceAfter = lineIndex + fit == paragraphLines.Count - 1 ? afterAboveNotes : 0;
                     var newNotes = NewFootnotes(candidate);
                     if (newNotes != null)
                     {
-                        reserved = candidate.Height + NoteMinimum(newNotes, probeAreaOpen);
+                        reserved = candidate.Height + spaceAfter + NoteMinimum(newNotes, probeNotesEnd);
+                    }
+                    else if (probeNotesEnd != null)
+                    {
+                        reserved = candidate.Height + spaceAfter;
                     }
 
                     // The line that closes a border box carries the box's bottom space and rule, and Word
@@ -3967,7 +4077,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     if (!(atRegionTop &&
-                          fit == 0) &&
+                          fit == 0 &&
+                          LastNoteRow() == null) &&
                         probeY + reserved > probeBottom)
                     {
                         break;
@@ -3976,8 +4087,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     probeY += candidate.Height;
                     if (newNotes != null)
                     {
-                        probeBottom = Math.Max(probeY, probeBottom - NoteTotal(newNotes, probeAreaOpen));
-                        probeAreaOpen = true;
+                        var total = NoteTotal(newNotes, ref probeNotesEnd);
+                        probeBottom = probeY + spaceAfter + total > probeBottom + 0.01f ? probeY : probeBottom - total;
                     }
 
                     fit++;
@@ -4163,7 +4274,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     // join the document-end list.
                     if (line.FootnoteReferenceIds != null || line.EndnoteReferenceIds != null)
                     {
-                        CommitLineNotes(line, y + line.Height);
+                        CommitLineNotes(line, y + line.Height, placedIndex == paragraphLines.Count - 1 ? afterAboveNotes : 0);
                     }
 
                     // A deferred float anchored above this paragraph belongs to the page this line landed on —
@@ -6847,8 +6958,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             };
 
         // Lays out a header or footer's content as a self-contained band from (left, top), wrapping each
-        // paragraph to the band width and stacking it with its own spacing — no page breaks (a band fits
-        // its margin area). Reuses the body's line mapping, alignment and shading; a band table lays out
+        // paragraph to the band width — no page breaks (a band fits its margin area). Neighbouring
+        // paragraphs share their spacing as the body's do (ParagraphGap). Word-probed 2026-12-24 (three
+        // paragraphs spaced 0/10, 30/20 and 5/0pt, three at 25/25, contextual ones of one style, and
+        // paragraphs either side of a table, each in a header and in a footer). Reuses the body's line mapping, alignment and shading; a band table lays out
         // inline via the nested-table layout, and page-number fields are substituted per page before the
         // band lays out (SubstitutePageFields). Band paragraph borders are a later slice; an empty
         // paragraph adds only its invisible mark line.
@@ -6858,6 +6971,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             var result = new List<PlacedItem>();
             var bandY = top;
+            var above = default(SpaceAbove);
             foreach (var element in elements)
             {
                 // A header/footer table (a page-number bar, an agenda's footer grid) lays out inline in the
@@ -6869,6 +6983,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // and runs the full width of the sheet.
                 if (element is TableElement bandTable)
                 {
+                    bandY += above.BeforeTable(bandTable);
+                    above = default;
                     var (tableItems, tableHeight) = LayoutNestedTable(bandTable, left + (float) bandTable.Properties.IndentPoints, bandY, width);
                     result.AddRange(tableItems);
                     bandY += tableHeight;
@@ -6881,9 +6997,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 var properties = paragraph.Properties;
-                var spaceTop = bandY;
+                var (keptAfter, keptBefore) = above.Between(properties);
+                above = SpaceAbove.Paragraph(properties);
+                var spaceTop = bandY + keptAfter;
                 paragraphTops?[paragraph.Parsed] = spaceTop;
-                bandY += (float) properties.SpacingBeforePoints;
+                bandY = spaceTop + keptBefore;
                 var paragraphLines = measurer.LayoutLineContents(paragraph, width);
                 var availableWidth = width - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
                 var drawShift = 0f;
@@ -6909,8 +7027,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     result.AddRange(RevisionRules(line, bandLine));
                     bandY += line.Height;
                 }
-
-                bandY += (float) properties.SpacingAfterPoints;
             }
 
             return result;
@@ -7025,13 +7141,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             var content = SelectVariant(settings, sectionFirst, pageNumber, isHeader: true);
             var bandLeft = (float) settings.MarginLeft;
-            var bandWidth = (float) (settings.WidthPoints - settings.MarginLeft - settings.MarginRight);
             if (content == null)
             {
                 return [];
             }
 
-            return LayoutBand(SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat), bandLeft, (float) settings.HeaderDistance, bandWidth, paragraphTops);
+            return LayoutBand(SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat), bandLeft, (float) settings.HeaderDistance, BandWidth(settings), paragraphTops);
         }
 
         // Picks the header or footer for a page from its section's set: the section's first page takes
@@ -7089,22 +7204,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             var bandLeft = (float) settings.MarginLeft;
-            var bandWidth = (float) (settings.WidthPoints - settings.MarginLeft - settings.MarginRight);
+            var bandWidth = BandWidth(settings);
             var elements = SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat);
-            var height = 0f;
-            foreach (var element in elements)
-            {
-                if (element is ParagraphElement paragraph)
-                {
-                    height += measurer.MeasureParagraphHeightWithWidth(paragraph, bandWidth);
-                }
-                else if (element is TableElement table)
-                {
-                    height += NestedTableHeight(table, bandWidth);
-                }
-            }
-
-            footerTop = (float) settings.HeightPoints - (float) settings.FooterDistance - height;
+            footerTop = (float) settings.HeightPoints - (float) settings.FooterDistance - BandHeight(elements, bandWidth);
             return LayoutBand(elements, bandLeft, footerTop, bandWidth, paragraphTops);
         }
 
@@ -7807,6 +7909,36 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             return reserve;
+        }
+
+        // The space a paragraph keeps after it against what follows, which its last line has to fit above a
+        // page's footnotes with (PlaceParagraph). Zero in a document without footnotes, where nothing asks.
+        float SpaceAboveNotes(IReadOnlyList<DocumentElement> elements, int index)
+        {
+            if (notes is not {Footnotes.Count: > 0} ||
+                FlowParagraph(elements[index])?.Properties is not {SpacingAfterPoints: > 0} properties)
+            {
+                return 0;
+            }
+
+            var space = SpaceAbove.Paragraph(properties);
+            for (var next = index + 1; next < elements.Count; next++)
+            {
+                var element = elements[next];
+                if (!TakesFlowSpace(element))
+                {
+                    continue;
+                }
+
+                if (FlowParagraph(element) is { } following)
+                {
+                    return space.Between(following.Properties).After;
+                }
+
+                return element is TableElement table ? space.BeforeTable(table) : space.After;
+            }
+
+            return space.After;
         }
 
         // The paragraph a body element places as flow: a paragraph, or a content control's synthetic one.
