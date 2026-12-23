@@ -486,6 +486,19 @@ public class MetafilePlaybackTests
         await Assert.That(Texts(data)).IsEquivalentTo(["\u009F"], CollectionOrdering.Matching);
     }
 
+    [Test]
+    public async Task A_character_no_xml_can_hold_is_left_out_of_the_svg()
+    {
+        // ExtTextOutW of "A", U+0001, "<", NUL, U+FFFF and "B", which starts 76 bytes in.
+        var data = new EmfBuilder()
+            .Record(84, 0, 0, 10, 10, 1, 0, 0, 100, 100, 6, 76, 0, 0, 0, 0, 0, 0, 'A' | 1 << 16, '<', 0xFFFF | 'B' << 16)
+            .Build();
+
+        var svg = XDocument.Parse(MetafileSvg.Write(data, 100, 100)!);
+
+        await Assert.That(svg.Root!.Value).IsEqualTo("A<B");
+    }
+
     static List<string> Texts(byte[] data) =>
         [.. MetafileReader.Read(data)!.Items.Cast<MetafileText>().Select(_ => _.Text)];
 }

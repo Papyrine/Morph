@@ -80,7 +80,7 @@ static class MetafileSvg
         var x = text.X * width;
         var y = text.Y * height;
         builder.Append("<text x=\"").Append(Number(x)).Append("\" y=\"").Append(Number(y))
-            .Append("\" font-family=\"").Append(WebUtility.HtmlEncode(text.FontFamily))
+            .Append("\" font-family=\"").Append(Encode(text.FontFamily))
             .Append("\" font-size=\"").Append(Number(text.Size * height))
             .Append("\" fill=\"#").Append(text.ColorHex).Append('"');
         if (text.Bold)
@@ -118,8 +118,13 @@ static class MetafileSvg
                 .Append(Number(x)).Append(' ').Append(Number(y)).Append(")\"");
         }
 
-        builder.Append('>').Append(WebUtility.HtmlEncode(text.Text)).Append("</text>");
+        builder.Append('>').Append(Encode(text.Text)).Append("</text>");
     }
+
+    // A metafile may draw any character, a NUL among them, and a document with one that XML has no place for
+    // does not open at all: those are left out.
+    static string Encode(string text) =>
+        WebUtility.HtmlEncode(string.Concat(text.Where(_ => XmlConvert.IsXmlChar(_) || char.IsSurrogate(_))));
 
     static string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
 }
