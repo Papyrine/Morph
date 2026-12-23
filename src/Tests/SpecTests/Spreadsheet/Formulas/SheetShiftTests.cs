@@ -525,6 +525,44 @@ public class SheetShiftTests
         await Assert.That(links).IsEqualTo(0);
     }
 
+    // Links to one address may share a relationship; Excel, too, keeps the one whose row stays.
+    [Test]
+    public async Task ALinkThatGoes_LeavesItsAddressToTheOthersThatUseIt()
+    {
+        var xlsx = Change(Book("Data"), _ =>
+        {
+            var worksheet = Sheet(_, 0);
+            var id = worksheet.WorksheetPart!.AddHyperlinkRelationship(new("https://example.com/"), true).Id;
+            worksheet.AppendChild(new S.Hyperlinks(
+                new S.Hyperlink
+                {
+                    Reference = "A1",
+                    Id = id
+                },
+                new S.Hyperlink
+                {
+                    Reference = "A3",
+                    Id = id
+                }));
+        });
+
+        xlsx = WorkbookEditor.DeleteRows(xlsx, 0, 1, 1, now);
+        await Assert.That(Links(xlsx)).IsEqualTo("A2 https://example.com/");
+        await Assert.That(Errors(xlsx)).IsEqualTo(0);
+
+        xlsx = WorkbookEditor.DeleteRows(xlsx, 0, 2, 1, now);
+        await Assert.That(Links(xlsx)).IsEmpty();
+        await Assert.That(Look(xlsx, _ => Sheet(_, 0).WorksheetPart!.HyperlinkRelationships.Count())).IsEqualTo(0);
+
+        static string Links(byte[] xlsx) =>
+            Look(xlsx, _ =>
+            {
+                var worksheet = Sheet(_, 0);
+                var addresses = worksheet.WorksheetPart!.HyperlinkRelationships.ToDictionary(address => address.Id, address => address.Uri);
+                return string.Join('\n', worksheet.Descendants<S.Hyperlink>().Select(link => $"{link.Reference?.Value} {addresses.GetValueOrDefault(link.Id!.Value!)}"));
+            });
+    }
+
     // A shape over rows from to to (zero-based, as the file has them), column B.
     static XDR.TwoCellAnchor Anchor(XDR.EditAsValues? mode, int from, int to)
     {

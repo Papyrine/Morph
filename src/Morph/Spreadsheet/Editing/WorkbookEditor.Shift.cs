@@ -839,13 +839,14 @@ static partial class WorkbookEditor
                 continue;
             }
 
+            link.Remove();
+            // Links to one address may share its relationship, which goes with the last of them.
             if (link.Id?.Value is { } id &&
+                links.Elements<S.Hyperlink>().All(_ => _.Id?.Value != id) &&
                 part?.HyperlinkRelationships.FirstOrDefault(_ => _.Id == id) is { } relationship)
             {
                 part.DeleteReferenceRelationship(relationship);
             }
-
-            link.Remove();
         }
 
         if (!links.HasChildren)
