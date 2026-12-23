@@ -52,18 +52,28 @@ public class RangeMemoryTests
             sheet.Add(row, 2).Formula = $"SUM(A$1:A{row})";
             sheet.Add(row, 3).Formula = $"RANK(A{row},A$1:A${rows})";
             sheet.Add(row, 4).Formula = $"SUM(B$1:B{row})-B{row}";
+            sheet.Add(row, 5).Formula = $"MATCH({row},A$1:A${rows},0)";
+            sheet.Add(row, 6).Value = FormulaValue.FromText("all");
+            sheet.Add(row, 7).Formula = $"SUMIF(F$1:F${rows},F{row},A$1:A${rows})";
+            sheet.Add(row, 8).Formula = $"SUMPRODUCT((A$1:A${rows}>{row})*A$1:A${rows})";
         }
 
         book.Recalculate();
         await Assert.That(sheet.Find(rows, 2)!.Value.Number).IsEqualTo(45150);
         await Assert.That(sheet.Find(1, 3)!.Value.Number).IsEqualTo(300);
         await Assert.That(sheet.Find(3, 4)!.Value.Number).IsEqualTo(4);
+        await Assert.That(sheet.Find(rows, 5)!.Value.Number).IsEqualTo(300);
+        await Assert.That(sheet.Find(rows, 7)!.Value.Number).IsEqualTo(45150);
+        await Assert.That(sheet.Find(rows, 8)!.Value.Number).IsEqualTo(0);
 
         sheet.Find(1, 1)!.Value = FormulaValue.FromNumber(1001);
         book.Recalculate();
         await Assert.That(sheet.Find(rows, 2)!.Value.Number).IsEqualTo(46150);
         await Assert.That(sheet.Find(1, 3)!.Value.Number).IsEqualTo(1);
         await Assert.That(sheet.Find(3, 4)!.Value.Number).IsEqualTo(2004);
+        await Assert.That(sheet.Find(1, 5)!.Value.Error).IsEqualTo(FormulaError.NotAvailable);
+        await Assert.That(sheet.Find(rows, 7)!.Value.Number).IsEqualTo(46150);
+        await Assert.That(sheet.Find(rows, 8)!.Value.Number).IsEqualTo(1001);
     }
 
     // OFFSET reaches a block no order could put first: it is read as it was, and the array formula that
@@ -72,6 +82,7 @@ public class RangeMemoryTests
     public async Task AnArrayFormula_ChangesWhatHasBeenRead()
     {
         const int rows = 200;
+        var block = $"OFFSET(A$1,1,1,{rows - 1},1)";
         var book = new FormulaWorkbook(new(2026, 12, 23));
         var sheet = book.AddSheet("Sheet1");
 
@@ -79,7 +90,10 @@ public class RangeMemoryTests
         // as not to ask for it.
         for (var row = 1; row <= 4; row++)
         {
-            sheet.Add(row, 4).Formula = $"SUM(OFFSET(A$1,1,1,{rows - 1},1))";
+            sheet.Add(row, 4).Formula = $"SUM({block})";
+            sheet.Add(row, 6).Formula = $"MATCH(100,{block},0)";
+            sheet.Add(row, 7).Formula = $"SUMIF({block},\">50\")";
+            sheet.Add(row, 8).Formula = $"SUMPRODUCT({block}*1)";
         }
 
         for (var row = 1; row <= rows; row++)
@@ -92,11 +106,20 @@ public class RangeMemoryTests
         master.Formula = $"A1:A{rows}*3";
         master.ArrayRange = new SheetRange(1, 2, rows, 2);
         sheet.Add(5, 5).Formula = $"SUM(B2:B{rows})";
-        sheet.Add(6, 5).Formula = $"SUM(OFFSET(A$1,1,1,{rows - 1},1))";
+        sheet.Add(6, 5).Formula = $"SUM({block})";
+        sheet.Add(6, 6).Formula = $"MATCH(100,{block},0)";
+        sheet.Add(6, 7).Formula = $"SUMIF({block},\">50\")";
+        sheet.Add(6, 8).Formula = $"SUMPRODUCT({block}*1)";
         book.Recalculate();
         await Assert.That(sheet.Find(4, 4)!.Value.Number).IsEqualTo(19900);
+        await Assert.That(sheet.Find(4, 6)!.Value.Number).IsEqualTo(1);
+        await Assert.That(sheet.Find(4, 7)!.Value.Number).IsEqualTo(19900);
+        await Assert.That(sheet.Find(4, 8)!.Value.Number).IsEqualTo(19900);
         await Assert.That(sheet.Find(5, 5)!.Value.Number).IsEqualTo(597);
         await Assert.That(sheet.Find(6, 5)!.Value.Number).IsEqualTo(597);
+        await Assert.That(sheet.Find(6, 6)!.Value.Error).IsEqualTo(FormulaError.NotAvailable);
+        await Assert.That(sheet.Find(6, 7)!.Value.Number).IsEqualTo(0);
+        await Assert.That(sheet.Find(6, 8)!.Value.Number).IsEqualTo(597);
     }
 
     // Four times the rows, so four times as much if a formula costs the same however many there are, and
