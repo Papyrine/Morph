@@ -31,37 +31,12 @@ public class DamagedChartTests
     public static IEnumerable<(string File, string Damage)> Cases() =>
         files.SelectMany(file => damages.Keys.Select(_ => (file, _)));
 
-    static byte[] Damaged(string file, Func<string, string> damage)
-    {
-        using var source = new ZipArchive(File.OpenRead(ProjectFiles.ProjectDirectory + "Inputs" + file), ZipArchiveMode.Read);
-        var buffer = new MemoryStream();
-        using (var target = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach (var entry in source.Entries)
-            {
-                using var from = entry.Open();
-                using var to = target.CreateEntry(entry.FullName).Open();
-                if (Regex.IsMatch(entry.FullName, "charts/chart\\d+\\.xml$"))
-                {
-                    using var reader = new StreamReader(from);
-                    using var writer = new StreamWriter(to);
-                    writer.Write(damage(reader.ReadToEnd()));
-                }
-                else
-                {
-                    from.CopyTo(to);
-                }
-            }
-        }
-
-        return buffer.ToArray();
-    }
 
     [Test]
     [MethodDataSource(nameof(Cases))]
     public async Task ADamagedChart_LeavesItsDocument(string file, string damage)
     {
-        var bytes = Damaged(file, damages[damage]);
+        var bytes = ChartPackage.Change(file, damages[damage]);
         var options = new ImageExportOptions
         {
             Dpi = 24,

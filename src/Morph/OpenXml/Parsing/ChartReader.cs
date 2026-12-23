@@ -342,6 +342,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     {
         var properties = Child(ser, "spPr");
         var pointFills = new Dictionary<int, string>();
+        var clearPoints = new HashSet<int>();
         var pointLines = new Dictionary<int, ChartStroke>();
         foreach (var point in ser.Elements().Where(_ => _.LocalName == "dPt"))
         {
@@ -353,6 +354,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             if (SolidColor(Child(point, "spPr")) is { } fill)
             {
                 pointFills[(int) index] = fill;
+            }
+            else if (Child(Child(point, "spPr"), "noFill") != null)
+            {
+                clearPoints.Add((int) index);
             }
 
             if (Stroke(Child(Child(point, "spPr"), "ln")) is { } line)
@@ -373,8 +378,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Marker = Marker(Child(ser, "marker"), automaticMarker),
             FormatCode = Localize((Child(ser, "val") ?? Child(ser, "yVal"))?.Descendants().FirstOrDefault(_ => _.LocalName == "formatCode")?.InnerText),
             FillHex = SolidColor(properties),
+            NoFill = Child(properties, "noFill") != null,
             Line = Stroke(Child(properties, "ln")),
             PointFills = pointFills,
+            ClearPoints = clearPoints,
             PointLines = pointLines,
             Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText) : null
         };

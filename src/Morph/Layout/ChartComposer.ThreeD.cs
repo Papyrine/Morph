@@ -337,7 +337,11 @@ sealed partial class ChartComposer
 
                     var slot = slots == 1 ? 0 : index;
                     var left = category + barWidth * gap / 2 + slot * barWidth * (1 - overlap);
-                    Box(frame, left, left + barWidth, up(Math.Min(from, to)), up(Math.Max(from, to)), front, back, PointColor(chart, series, index, category), items);
+                    if (PointColor(chart, series, index, category) is { } fill)
+                    {
+                        Box(frame, left, left + barWidth, up(Math.Min(from, to)), up(Math.Max(from, to)), front, back, fill, items);
+                    }
+
                     label?.Invoke(index, category, raw, frame.At(left + barWidth / 2, up(to), front), frame.At(left + barWidth / 2, up(to), back));
                 }
             }
@@ -417,6 +421,16 @@ sealed partial class ChartComposer
             }
 
             var bottom = stacked ? below : Enumerable.Repeat(baseline, categoryCount).ToArray();
+            if (stacked)
+            {
+                below = top;
+            }
+
+            if (series.NoFill)
+            {
+                continue;
+            }
+
             for (var category = 1; category < categoryCount; category++)
             {
                 AddShape(items, Polygon([frame.At(across(category - 1), up(top[category - 1]), front), frame.At(across(category), up(top[category]), front), frame.At(across(category), up(top[category]), back), frame.At(across(category - 1), up(top[category - 1]), back)], Shade(color, topShade), null));
@@ -437,10 +451,6 @@ sealed partial class ChartComposer
             }
 
             AddShape(items, Polygon(face, color, null));
-            if (stacked)
-            {
-                below = top;
-            }
         }
     }
 
@@ -715,24 +725,14 @@ sealed partial class ChartComposer
                     outline.Add(Rim(start + (end - start) * step / steps, depth));
                 }
 
-                AddShape(sides, Polygon(outline, Shade(fill, sideShade), null));
+                if (fill != null)
+                {
+                    AddShape(sides, Polygon(outline, Shade(fill, sideShade), null));
+                }
             }
 
             var outlineStroke = series.PointLines.GetValueOrDefault(point) ?? series.Line;
-            tops.Add(new PlacedShape(
-                left,
-                top,
-                width,
-                height,
-                new()
-                {
-                    WidthPoints = width,
-                    HeightPoints = height,
-                    FillColorHex = fill,
-                    LineColorHex = outlineStroke?.ColorHex,
-                    LineWidthPoints = outlineStroke?.WidthPoints,
-                    Subpaths = [SliceContour(angle, sweep, 0)]
-                }));
+            AddShape(tops, Slice(left, top, width, height, fill, outlineStroke, SliceContour(angle, sweep, 0)));
 
             // A label stands mid-slice on the top, nine tenths of the way out (chart-3d-labels-pie,
             // PowerPoint-referenced: 8.2 on the right rim, 3.2 on the left, 1.2 at the back).
@@ -756,7 +756,7 @@ sealed partial class ChartComposer
         items.AddRange(labels);
     }
 
-    // Adds a shape that may have come out empty (a polygon with no area).
+    // Adds a shape that may have come out empty (a polygon with no area, a series that paints nothing).
     static void AddShape(List<PlacedItem> items, PlacedShape? shape)
     {
         if (shape != null)

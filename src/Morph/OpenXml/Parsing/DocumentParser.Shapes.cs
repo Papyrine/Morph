@@ -99,10 +99,12 @@ sealed partial class DocumentParser
         {
             var sweep = pointValue / total * 360;
             var properties = pointProperties.GetValueOrDefault(pointIndex) ?? seriesProperties;
-            var fill = ExtractFirstFillColor(Child(properties, "solidFill"))
-                       ?? (varyColors ? currentThemeColors?.ResolveColor($"accent{pointIndex % 6 + 1}") : null)
-                       ?? currentThemeColors?.ResolveColor("accent1")
-                       ?? "4472C4";
+            var fill = Child(properties, "noFill") != null
+                ? null
+                : ExtractFirstFillColor(Child(properties, "solidFill"))
+                  ?? (varyColors ? currentThemeColors?.ResolveColor($"accent{pointIndex % 6 + 1}") : null)
+                  ?? currentThemeColors?.ResolveColor("accent1")
+                  ?? "4472C4";
             var outline = Child(properties, "ln");
             var stroked = outline != null &&
                           Child(outline, "noFill") == null;

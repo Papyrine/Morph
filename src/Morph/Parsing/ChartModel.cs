@@ -209,6 +209,12 @@ sealed record ChartSeries
 
     public string? FillHex { get; init; }
 
+    /// <summary>
+    /// The series is told to paint no fill (<c>c:spPr/a:noFill</c>), as the base of a waterfall chart is; one
+    /// that says nothing of its fill takes a theme accent. It holds its place in the stack all the same.
+    /// </summary>
+    public bool NoFill { get; init; }
+
     /// <summary>The fill's opacity (<c>a:alpha</c>): a bubble chart's bubbles are 75% opaque.</summary>
     public double FillAlpha { get; init; } = 1;
 
@@ -216,6 +222,9 @@ sealed record ChartSeries
 
     /// <summary>Per-point fills (<c>c:dPt</c>).</summary>
     public IReadOnlyDictionary<int, string> PointFills { get; init; } = new Dictionary<int, string>();
+
+    /// <summary>The points told to paint no fill (<c>c:dPt/c:spPr/a:noFill</c>).</summary>
+    public IReadOnlySet<int> ClearPoints { get; init; } = new HashSet<int>();
 
     /// <summary>Per-point outlines (<c>c:dPt/c:spPr/a:ln</c>), over the series' own <see cref="Line"/>.</summary>
     public IReadOnlyDictionary<int, ChartStroke> PointLines { get; init; } = new Dictionary<int, ChartStroke>();
