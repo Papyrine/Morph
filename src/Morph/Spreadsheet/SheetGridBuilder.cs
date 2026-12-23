@@ -509,7 +509,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         SheetRange range,
         TableStyles tableStyles)
     {
-        if (cell == null || merge.ColumnSpan > 1)
+        if (cell == null || merge.ColumnSpan > 1 || IsLogicalOrError(cell))
         {
             return merge.ColumnSpan;
         }
@@ -584,7 +584,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         // overflow the same text would produce one column over. Reaching out of a box with no width
         // is how check-register's hidden column B leaked its "√" into the empty column A beside it,
         // a glyph Word's reference does not have.
-        if (cell == null || widthPoints <= 0)
+        if (cell == null || widthPoints <= 0 || IsLogicalOrError(cell))
         {
             return (0, 0);
         }
@@ -711,16 +711,24 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             ColorHex = overlay?.ColorHex ?? colorOverride ?? tableColor ?? style.ColorHex
         };
 
-        // A number wider than the cell is shortened to fit, if General, or the cell filled with #
+        // A number wider than the cell is shortened to fit, if General, or the cell filled with #, as it
+        // is for a logical or an error
         if (!style.ShrinkToFit &&
             text.Length > 0 &&
-            text != NumberFormat.HashFill &&
-            ExcelSerials.TryRead(cell, dateSystem, out var number))
+            text != NumberFormat.HashFill)
         {
-            text = Fitted(number, text, style, properties, ownWidthPoints, scale);
+            if (ExcelSerials.TryRead(cell, dateSystem, out var number))
+            {
+                text = Fitted(number, text, style, properties, ownWidthPoints, scale);
+            }
+            else if (IsLogicalOrError(cell) &&
+                     !Fits(text, properties, ownWidthPoints, scale))
+            {
+                text = NumberFormat.HashFill;
+            }
         }
 
-        // A date Excel cannot show, or a number that cannot fit, fills the cell with as many # as its
+        // A date Excel cannot show, or a value that cannot fit, fills the cell with as many # as its
         // width holds
         if (text == NumberFormat.HashFill)
         {
@@ -794,7 +802,8 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             runs = Shrunk(runs, ownWidthPoints, scale);
         }
 
-        // Excel's default is right for numbers and left for text; an explicit alignment wins. A fill
+        // Excel's default is right for numbers, left for text and the middle for a logical or an error;
+        // an explicit alignment wins. A fill
         // spans the cell whatever the alignment says — Excel sets "$" at the left and "55.00" at the
         // right of back-to-school-planner's accounting cells, where they printed together at the
         // right. The tab runs the line to the cell's far side, and is set from the left: a right-aligned
@@ -1095,8 +1104,16 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             return TextAlignment.Left;
         }
 
-        return TextAlignment.Right;
+        return IsLogicalOrError(cell) ? TextAlignment.Center : TextAlignment.Right;
     }
+
+    // TRUE, FALSE and the likes of #N/A, which Excel sets as no other value: midway across the cell
+    // under General (ECMA-376 §18.18.40), and, like a number and unlike text, never past the cell's
+    // edges, whatever the alignment and wrapping: too narrow a cell is filled with # (probed over COM
+    // 2026-12-24, Range.Text of TRUE, FALSE, #N/A and #DIV/0! at widths of 1 to 9 characters)
+    static bool IsLogicalOrError(S.Cell? cell) =>
+        cell?.DataType?.Value is { } type &&
+        (type == S.CellValues.Boolean || type == S.CellValues.Error);
 
     /// <summary>
     /// Whether the cell prints something of its own: a formula, a number, or text that is not all
@@ -1300,10 +1317,8 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
     /// </summary>
     string Fitted(double number, string text, CellStyle style, RunProperties properties, double widthPoints, double scale)
     {
-        var (digits, digitPoints) = TextArea(widthPoints, scale);
-        var room = digits * digitPoints + 1e-6;
         var shown = text.Replace(NumberFormat.FillMark.ToString(), string.Empty, StringComparison.Ordinal);
-        if (TextPoints(shown, properties, scale) <= room)
+        if (Fits(shown, properties, widthPoints, scale))
         {
             return text;
         }
@@ -1318,7 +1333,7 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
             {
                 var significant = NumberFormat.SignificantDigits(shorter);
                 if (significant > bestDigits &&
-                    TextPoints(shorter, properties, scale) <= room)
+                    Fits(shorter, properties, widthPoints, scale))
                 {
                     best = shorter;
                     bestDigits = significant;
@@ -1332,6 +1347,13 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         }
 
         return NumberFormat.HashFill;
+    }
+
+    // Whether a value stands within the cell's text area
+    bool Fits(string text, RunProperties properties, double widthPoints, double scale)
+    {
+        var (digits, digitPoints) = TextArea(widthPoints, scale);
+        return TextPoints(text, properties, scale) <= digits * digitPoints + 1e-6;
     }
 
     /// <summary>

@@ -118,6 +118,52 @@ public class CellColorTests
         await Near(Cells(stream).Single().Properties.BackgroundColorHex, expected);
     }
 
+    // Under General, text stands at the left, a number at the right, and a logical or an error midway
+    // (ECMA-376 §18.18.40)
+    [Test]
+    [Arguments("""t="b"><v>1</v>""", nameof(TextAlignment.Center))]
+    [Arguments("""t="e"><v>#N/A</v>""", nameof(TextAlignment.Center))]
+    [Arguments("""><v>1</v>""", nameof(TextAlignment.Right))]
+    [Arguments("""t="str"><f>"a"</f><v>a</v>""", nameof(TextAlignment.Left))]
+    [Arguments("""t="inlineStr"><is><t>TRUE</t></is>""", nameof(TextAlignment.Left))]
+    public async Task GeneralAlignment_IsByWhatTheCellHolds(string cell, string expected)
+    {
+        using var stream = Workbook("", $"""<row r="1"><c r="A1" {cell}</c></row>""");
+
+        await Assert.That(Cells(stream).Single().Content.OfType<ParagraphElement>().Single().Properties.Alignment.ToString()).IsEqualTo(expected);
+    }
+
+    // A logical or an error too wide for its column is filled with # as a number is, however aligned, and
+    // never runs on over its neighbours: Excel's Range.Text in columns set to these widths, which a file
+    // states with five pixels of padding added
+    [Test]
+    [Arguments("""t="b"><v>1</v>""", 5, "", "TRUE")]
+    [Arguments("""t="b"><v>1</v>""", 4, "", "###")]
+    [Arguments("""t="b"><v>0</v>""", 3, "", "##")]
+    [Arguments("""t="e"><v>#DIV/0!</v>""", 7, "", "#DIV/0!")]
+    [Arguments("""t="e"><v>#DIV/0!</v>""", 6, "", "#####")]
+    [Arguments("""t="b"><v>1</v>""", 4, """wrapText="1" """, "###")]
+    [Arguments("""t="b"><v>1</v>""", 4, """horizontal="left" """, "###")]
+    [Arguments("""t="b"><v>1</v>""", 4, """shrinkToFit="1" """, "TRUE")]
+    public async Task ALogicalOrError_TooWideForItsColumn(string cell, int characters, string alignment, string expected)
+    {
+        using var stream = Workbook(
+            $"""
+             <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill/></fills><borders count="1"><border/></borders>
+             <cellXfs count="2"><xf/><xf applyAlignment="1"><alignment {alignment}/></xf></cellXfs>
+             """,
+            $"""<row r="1"><c r="B1" s="1" {cell}</c><c r="D1"><v>1</v></c></row>""",
+            before: $"""<cols><col min="1" max="3" width="{characters}.7109375" customWidth="1"/></cols>""");
+        var shown = Cells(stream).Single(_ => Text(_).Length > 0 && Text(_) != "1");
+
+        await Assert.That(Text(shown)).IsEqualTo(expected);
+        await Assert.That(shown.Properties.GridSpan).IsEqualTo(1);
+        await Assert.That(shown.Properties.ClipSpillLeftPoints + shown.Properties.ClipSpillRightPoints).IsEqualTo(0);
+    }
+
+    static string Text(TableCell cell) =>
+        string.Concat(cell.Content.OfType<ParagraphElement>().SelectMany(_ => _.Runs).Select(_ => _.Text));
+
     // Excel works a tint out in steps of its own, so a level or two either way is the same colour
     static async Task Near(string? actual, string expected)
     {
