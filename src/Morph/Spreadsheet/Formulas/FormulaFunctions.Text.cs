@@ -23,9 +23,9 @@ static partial class FormulaFunctions
         add(new("REPT", 2, 2, Repeat));
         add(new("EXACT", 2, 2, Exact));
         add(new("CHAR", 1, 1, Char));
-        add(new("UNICHAR", 1, 1, Char));
+        add(new("UNICHAR", 1, 1, UniChar));
         add(new("CODE", 1, 1, Code));
-        add(new("UNICODE", 1, 1, Code));
+        add(new("UNICODE", 1, 1, Unicode));
         add(new("FIXED", 1, 3, Fixed));
         add(new("DOLLAR", 1, 2, Dollar));
     }
@@ -482,6 +482,12 @@ static partial class FormulaFunctions
         return FormulaValue.FromBoolean(string.Equals(left.Text, right.Text, StringComparison.Ordinal));
     }
 
+    // Codes 128 to 159 of Windows-1252, the code page CHAR and CODE count in; the rest of it is Unicode's.
+    // The five it leaves out (129, 141, 143, 144 and 157) Windows, and so Excel, maps to themselves.
+    const string windows1252 =
+        "\u20AC\u0081\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u008D\u017D\u008F" +
+        "\u0090\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u009D\u017E\u0178";
+
     static FormulaValue Char(FunctionArguments args)
     {
         var code = args.Number(0);
@@ -490,13 +496,19 @@ static partial class FormulaFunctions
             return code;
         }
 
-        var value = (int) Math.Truncate(code.Number);
-        if (value is < 1 or > 0x10FFFF)
+        var value = Math.Truncate(code.Number);
+        if (value is < 1 or > 255)
         {
             return Error(FormulaError.Value);
         }
 
-        return FormulaValue.FromText(char.ConvertFromUtf32(value));
+        var ch = (char) value;
+        if (ch is >= '\u0080' and <= '\u009F')
+        {
+            ch = windows1252[ch - 0x80];
+        }
+
+        return FormulaValue.FromText(ch.ToString());
     }
 
     static FormulaValue Code(FunctionArguments args)
@@ -512,7 +524,63 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        return Number(char.ConvertToUtf32(text.Text, 0));
+        var ch = text.Text[0];
+        if (ch <= '\u00FF')
+        {
+            return Number(ch);
+        }
+
+        var index = windows1252.IndexOf(ch);
+        if (index >= 0)
+        {
+            return Number(0x80 + index);
+        }
+
+        return Number('?');
+    }
+
+    static FormulaValue UniChar(FunctionArguments args)
+    {
+        var code = args.Number(0);
+        if (code.IsError)
+        {
+            return code;
+        }
+
+        var value = Math.Truncate(code.Number);
+        if (value is < 1 or > 0x10FFFF)
+        {
+            return Error(FormulaError.Value);
+        }
+
+        // A surrogate on its own, U+FFFE and U+FFFF are no characters, which Excel tells apart.
+        if (value is >= 0xD800 and <= 0xDFFF or 0xFFFE or 0xFFFF)
+        {
+            return Error(FormulaError.NotAvailable);
+        }
+
+        return FormulaValue.FromText(char.ConvertFromUtf32((int) value));
+    }
+
+    static FormulaValue Unicode(FunctionArguments args)
+    {
+        var text = args.Text(0);
+        if (text.IsError)
+        {
+            return text;
+        }
+
+        if (text.Text.Length == 0)
+        {
+            return Error(FormulaError.Value);
+        }
+
+        if (!Rune.TryGetRuneAt(text.Text, 0, out var rune))
+        {
+            return Error(FormulaError.Value);
+        }
+
+        return Number(rune.Value);
     }
 
     static FormulaValue Fixed(FunctionArguments args)

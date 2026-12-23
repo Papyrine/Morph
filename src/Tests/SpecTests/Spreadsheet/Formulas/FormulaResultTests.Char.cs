@@ -1,0 +1,42 @@
+public partial class FormulaResultTests
+{
+    // CHAR and CODE count in Windows-1252, whose 128 is the euro sign, and a character it has not got is
+    // the question mark it would print; UNICHAR and UNICODE count in Unicode.
+    [Test]
+    [Arguments("CHAR(65.9)", "\"A\"")]
+    [Arguments("CHAR(128)", "\"\u20AC\"")]
+    [Arguments("CHAR(129)", "\"\u0081\"")]
+    [Arguments("CHAR(130)", "\"\u201A\"")]
+    [Arguments("CHAR(140)", "\"\u0152\"")]
+    [Arguments("CHAR(149)", "\"\u2022\"")]
+    [Arguments("CHAR(159)", "\"\u0178\"")]
+    [Arguments("CHAR(160)", "\"\u00A0\"")]
+    [Arguments("CHAR(255)", "\"\u00FF\"")]
+    [Arguments("CHAR(256)", "#VALUE!")]
+    [Arguments("CHAR(0)", "#VALUE!")]
+    [Arguments("CHAR(-1)", "#VALUE!")]
+    [Arguments("CODE(\"ABC\")", "65")]
+    [Arguments("CODE(\"\u20AC\")", "128")]
+    [Arguments("CODE(\"\u0081\")", "129")]
+    [Arguments("CODE(\"\u0080\")", "128")]
+    [Arguments("CODE(\"\u201C\")", "147")]
+    [Arguments("CODE(\"\u2022\")", "149")]
+    [Arguments("CODE(\"\u0153\")", "156")]
+    [Arguments("CODE(\"\u00A0\")", "160")]
+    [Arguments("CODE(\"\u00E9\")", "233")]
+    [Arguments("CODE(\"\u0100\")", "63")]
+    [Arguments("CODE(\"\u4E2D\")", "63")]
+    [Arguments("CODE(\"\u2212\")", "63")]
+    [Arguments("CODE(\"\uD83D\uDE00\")", "63")]
+    [Arguments("CODE(\"\")", "#VALUE!")]
+    [Arguments("UNICHAR(128)", "\"\u0080\"")]
+    [Arguments("UNICHAR(8364)", "\"\u20AC\"")]
+    [Arguments("UNICHAR(128512)", "\"\uD83D\uDE00\"")]
+    [Arguments("UNICHAR(0)", "#VALUE!")]
+    [Arguments("UNICHAR(55296)", "#N/A")]
+    [Arguments("UNICHAR(65534)", "#N/A")]
+    [Arguments("UNICODE(\"\u20AC\")", "8364")]
+    [Arguments("UNICODE(\"\uD83D\uDE00\")", "128512")]
+    public async Task Characters(string formula, string expected) =>
+        await Assert.That(Result(formula, [])).IsEqualTo(expected);
+}
