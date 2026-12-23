@@ -83,23 +83,44 @@ static partial class FormulaFunctions
             return Error(FormulaError.Number);
         }
 
-        try
-        {
-            var date = new DateTime((int) y, 1, 1)
-                .AddMonths((int) month.Number - 1)
-                .AddDays(day.Number - 1);
-            var serial = FormulaCoercion.ToSerial(date, args.DateSystem);
-            if (serial < 0)
-            {
-                return Error(FormulaError.Number);
-            }
-
-            return Number(serial);
-        }
-        catch (ArgumentOutOfRangeException)
+        // The days are counted on from the month's first as serials, which run through the 29 February 1900
+        // Excel counts: DATE(1900, 2, 29) is 60, and DATE(1900, 1, 61) 61. A count past a short is the
+        // largest one, whichever way it is past.
+        var days = day.Number is < short.MinValue or > short.MaxValue ? short.MaxValue : day.Number;
+        if (MonthStart((int) y, month.Number, args.DateSystem) is not { } start ||
+            start < ExcelSerials.MinSerial(args.DateSystem))
         {
             return Error(FormulaError.Number);
         }
+
+        var serial = start + days - 1;
+        if (serial < 0 ||
+            serial > ExcelSerials.MaxSerial(args.DateSystem))
+        {
+            return Error(FormulaError.Number);
+        }
+
+        return Number(serial);
+    }
+
+    // The serial of the first of a month, counted on or back from January of a year; null before 1900 or
+    // after 9999. In the 1904 system it can be negative, 1900 being a leap year there too: its January
+    // starts at -1461.
+    static double? MonthStart(int year, double month, DateSystem dateSystem)
+    {
+        var months = year * 12 + month - 1;
+        if (months is < 1900 * 12 or >= 10_000 * 12)
+        {
+            return null;
+        }
+
+        var start = ExcelSerials.ToSerial(new((int) months / 12, (int) months % 12 + 1, 1), DateSystem.From1900);
+        if (dateSystem == DateSystem.From1904)
+        {
+            return start - 1_462;
+        }
+
+        return start;
     }
 
     static FormulaValue Time(FunctionArguments args)
@@ -252,7 +273,7 @@ static partial class FormulaFunctions
 
     static FormulaValue MonthsOn(FunctionArguments args, bool endOfMonth)
     {
-        var serial = Serial(args, 0, out var date);
+        var serial = Serial(args, 0, out _);
         if (serial.IsError)
         {
             return serial;
@@ -264,20 +285,22 @@ static partial class FormulaFunctions
             return months;
         }
 
-        try
-        {
-            var moved = date.Date.AddMonths((int) months.Number);
-            if (endOfMonth)
-            {
-                moved = new(moved.Year, moved.Month, DateTime.DaysInMonth(moved.Year, moved.Month));
-            }
-
-            return Number(FormulaCoercion.ToSerial(moved, args.DateSystem));
-        }
-        catch (ArgumentOutOfRangeException)
+        // From the day Excel shows, which in the 1900 system can be the 0th of January or the 29th of
+        // February, but to a day the calendar has: EDATE(31, 1) is 28 February 1900.
+        var day = ExcelSerials.Day((long) Math.Floor(serial.Number), args.DateSystem);
+        if (MonthStart(day.Year, day.Month + months.Number, args.DateSystem) is not { } start)
         {
             return Error(FormulaError.Number);
         }
+
+        var moved = (int) (day.Year * 12 + day.Month - 1 + months.Number);
+        var last = DateTime.DaysInMonth(moved / 12, moved % 12 + 1);
+        if (endOfMonth)
+        {
+            return Number(start + last - 1);
+        }
+
+        return Number(start + Math.Min(day.Day, last) - 1);
     }
 
     static FormulaValue Days(FunctionArguments args)
