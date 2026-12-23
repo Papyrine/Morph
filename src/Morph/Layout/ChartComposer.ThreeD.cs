@@ -340,7 +340,7 @@ sealed partial class ChartComposer
                     }
 
                     var series = chart.Series[index];
-                    if (category >= series.Values.Count || series.Values[category] is not { } raw)
+                    if (Drawn(chart, series, category) is not { } raw)
                     {
                         continue;
                     }
@@ -387,23 +387,26 @@ sealed partial class ChartComposer
             var front = row * rowDepth + (rowDepth - thickness) / 2;
             var back = front + thickness;
             var color = SeriesColor(chart, series, index);
-            for (var category = 1; category < categoryCount; category++)
+            var stretch = Enumerable.Range(0, categoryCount)
+                .Where(_ => level[_] != null || !Passed(chart, series, _))
+                .ToList();
+            foreach (var (previous, category) in stretch.Zip(stretch.Skip(1)))
             {
-                if (level[category - 1] is not { } from ||
+                if (level[previous] is not { } from ||
                     level[category] is not { } to)
                 {
                     continue;
                 }
 
-                var x0 = across(category - 1);
+                var x0 = across(previous);
                 var x1 = across(category);
                 var fill = to > from ? Shade(color, topShade) : color;
                 AddShape(items, Polygon([frame.At(x0, up(from), front), frame.At(x1, up(to), front), frame.At(x1, up(to), back), frame.At(x0, up(from), back)], fill, null));
             }
 
-            for (var category = 0; category < categoryCount && category < series.Values.Count; category++)
+            for (var category = 0; category < categoryCount; category++)
             {
-                if (series.Values[category] is { } value &&
+                if (Drawn(chart, series, category) is { } value &&
                     level[category] is { } at)
                 {
                     label?.Invoke(index, category, value, frame.At(across(category), up(at), front), frame.At(across(category), up(at), back));

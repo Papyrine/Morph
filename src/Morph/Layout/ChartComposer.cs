@@ -509,6 +509,22 @@ sealed partial class ChartComposer(
         var barWidth = (float) (band / (slots - (slots - 1) * overlap + gap));
         var baseline = Math.Max(0, minimum);
 
+        // Past a bar's end, or over the axis for one whose cell held an error
+        void Label(ChartSeries series, int category, string text, float start, float end, float across)
+        {
+            if (series.Labels is not { } labels ||
+                labels.Deleted.Contains(category))
+            {
+                return;
+            }
+
+            var labelWidth = TextWidth(text, labels.Text) + 2;
+            var labelHeight = LineHeight(text, labels.Text);
+            items.AddRange(horizontal
+                ? this.Label(text, labels.Text, Math.Max(start, end) + labelGap, across + barWidth / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
+                : this.Label(text, labels.Text, across + barWidth / 2 - labelWidth / 2, Math.Min(start, end) - labelGap - labelHeight, labelWidth, labelHeight, TextAlignment.Center));
+        }
+
         for (var category = 0; category < categoryCount; category++)
         {
             var groupStart = bandStart(category) + (float) (barWidth * gap / 2);
@@ -518,8 +534,25 @@ sealed partial class ChartComposer(
             for (var index = 0; index < chart.Series.Count; index++)
             {
                 var series = chart.Series[index];
-                if (category >= series.Values.Count || series.Values[category] is not { } raw)
+                var slot = stacked ? 0 : index;
+                var across = groupStart + (float) (slot * barWidth * (1 - overlap));
+
+                // In a horizontal chart the bars of one category stack downward in series order when
+                // categories run up the axis, so the first series sits nearest the axis origin.
+                if (horizontal &&
+                    !stacked)
                 {
+                    across = groupStart + (float) ((slots - 1 - slot) * barWidth * (1 - overlap));
+                }
+
+                if (Drawn(chart, series, category) is not { } raw)
+                {
+                    if (series.Unavailable.Contains(category) && series.Labels is {ShowValue: true})
+                    {
+                        var at = valueAt(stacked ? positive : baseline);
+                        Label(series, category, "#N/A", at, at, across);
+                    }
+
                     continue;
                 }
 
@@ -550,17 +583,6 @@ sealed partial class ChartComposer(
                     to = value;
                 }
 
-                var slot = stacked ? 0 : index;
-                var across = groupStart + (float) (slot * barWidth * (1 - overlap));
-
-                // In a horizontal chart the bars of one category stack downward in series order when
-                // categories run up the axis, so the first series sits nearest the axis origin.
-                if (horizontal &&
-                    !stacked)
-                {
-                    across = groupStart + (float) ((slots - 1 - slot) * barWidth * (1 - overlap));
-                }
-
                 var start = valueAt(from);
                 var end = valueAt(to);
                 var fill = PointColor(chart, series, index, category);
@@ -571,15 +593,9 @@ sealed partial class ChartComposer(
                         : Rectangle(across, Math.Min(start, end), barWidth, Math.Abs(end - start), fill, series.Line));
                 }
 
-                if (series.Labels is { } labels &&
-                    !labels.Deleted.Contains(category))
+                if (series.Labels is { } labels)
                 {
-                    var text = DataLabelText(labels, series.FormatCode, raw, total, chart, category);
-                    var labelWidth = TextWidth(text, labels.Text) + 2;
-                    var labelHeight = LineHeight(text, labels.Text);
-                    items.AddRange(horizontal
-                        ? Label(text, labels.Text, Math.Max(start, end) + labelGap, across + barWidth / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
-                        : Label(text, labels.Text, across + barWidth / 2 - labelWidth / 2, Math.Min(start, end) - labelGap - labelHeight, labelWidth, labelHeight, TextAlignment.Center));
+                    Label(series, category, DataLabelText(labels, series.FormatCode, raw, total, chart, category), start, end, across);
                 }
             }
         }
@@ -621,8 +637,7 @@ sealed partial class ChartComposer(
         {
             if (points[point] is not { } at ||
                 dataLabels.Deleted.Contains(point) ||
-                point >= series.Values.Count ||
-                series.Values[point] is not { } value)
+                Drawn(chart, series, point) is not { } value)
             {
                 continue;
             }
@@ -689,6 +704,30 @@ sealed partial class ChartComposer(
         Lines(chart, categoryCount, along, valueAt, false, items, labels);
     }
 
+    // The value a point is drawn at: its own, or nothing for a blank in a chart that shows blanks so. Null
+    // where nothing is drawn.
+    static double? Drawn(ChartModel chart, ChartSeries series, int point)
+    {
+        if (point >= series.Values.Count)
+        {
+            return null;
+        }
+
+        if (chart.Blanks == ChartBlanks.Zero &&
+            !series.Unavailable.Contains(point))
+        {
+            return series.Values[point] ?? 0;
+        }
+
+        return series.Values[point];
+    }
+
+    // Whether a line runs on past a point it does not draw, from the one before to the one after, rather
+    // than stopping there: past an error always, past a blank where the chart spans them.
+    static bool Passed(ChartModel chart, ChartSeries series, int point) =>
+        chart.Blanks == ChartBlanks.Span ||
+        series.Unavailable.Contains(point);
+
     // A line, scatter or radar series: its line through the points in turn (a gap breaks it; a radar's
     // closes on its first point), then a marker on each point, over the line.
     static void SeriesLine(ChartModel chart, ChartSeries series, int index, List<(float X, float Y)?> points, bool closed, List<PlacedItem> items)
@@ -697,11 +736,14 @@ sealed partial class ChartComposer(
         if (!series.NoLine)
         {
             var stroke = series.Line ?? new ChartStroke(color, 2.25, 1);
-            var path = new List<(float X, float Y)?>(points);
+            var path = points
+                .Where((_, point) => _ != null || !Passed(chart, series, point))
+                .ToList();
             if (closed &&
+                path.Count > 0 &&
                 points.Count > 2)
             {
-                path.Add(points[0]);
+                path.Add(path[0]);
             }
 
             for (var point = 1; point < path.Count; point++)
@@ -754,18 +796,40 @@ sealed partial class ChartComposer(
                 top[category] = stacked ? below[category] + value : value;
             }
 
-            var outline = new List<(float X, float Y)>();
-            for (var category = 0; category < categoryCount; category++)
-            {
-                outline.Add((along(category), valueAt(top[category])));
-            }
+            // A gap parts the area, each piece falling straight down from its end points. Stacked, a blank
+            // is always nothing, and so is a blank the chart would have a line join over
+            bool Gap(int category) =>
+                !stacked &&
+                chart.Blanks == ChartBlanks.Gap &&
+                (category >= series.Values.Count || series.Values[category] == null);
 
-            for (var category = categoryCount - 1; category >= 0; category--)
+            for (var first = 0; first < categoryCount; first++)
             {
-                outline.Add((along(category), valueAt(stacked ? below[category] : baseline)));
-            }
+                if (Gap(first))
+                {
+                    continue;
+                }
 
-            AddShape(items, Polygon(outline, PointColor(chart, series, index, 0), series.Line));
+                var last = first;
+                while (last + 1 < categoryCount && !Gap(last + 1))
+                {
+                    last++;
+                }
+
+                var outline = new List<(float X, float Y)>();
+                for (var category = first; category <= last; category++)
+                {
+                    outline.Add((along(category), valueAt(top[category])));
+                }
+
+                for (var category = last; category >= first; category--)
+                {
+                    outline.Add((along(category), valueAt(stacked ? below[category] : baseline)));
+                }
+
+                AddShape(items, Polygon(outline, PointColor(chart, series, index, 0), series.Line));
+                first = last;
+            }
 
             var middles = Enumerable.Range(0, categoryCount)
                 .Select(category => ((float X, float Y)?) (along(category), valueAt(((stacked ? below[category] : baseline) + top[category]) / 2)))
@@ -794,7 +858,8 @@ sealed partial class ChartComposer(
             .Select(_ =>
             {
                 var xs = _.XValues.Count > 0 ? _.XValues : [.. Enumerable.Range(1, _.Values.Count).Select(number => (double?) number)];
-                return xs.Zip(_.Values)
+                var ys = bubbles ? _.Values : Enumerable.Range(0, _.Values.Count).Select(point => Drawn(chart, _, point));
+                return xs.Zip(ys)
                     .Select(pair => pair is ({ } x, { } y) ? (X: x, Y: y) : ((double X, double Y)?) null)
                     .ToList();
             })
@@ -1150,7 +1215,7 @@ sealed partial class ChartComposer(
         {
             var series = chart.Series[index];
             var placed = Enumerable.Range(0, categoryCount)
-                .Select(category => category < series.Values.Count && series.Values[category] is { } value ? At(category, Distance(value)) : ((float X, float Y)?) null)
+                .Select(category => Drawn(chart, series, category) is { } value ? At(category, Distance(value)) : ((float X, float Y)?) null)
                 .ToList();
             if (chart.RadarFilled)
             {
@@ -1164,7 +1229,7 @@ sealed partial class ChartComposer(
             // A label stands out along its spoke past its point, by a fifth of the radius: PowerPoint
             // sets chart-labels-area-radar's 50px past each point on a 251px radius, whatever the value.
             var labelled = Enumerable.Range(0, categoryCount)
-                .Select(category => category < series.Values.Count && series.Values[category] is { } value ? At(category, Distance(value) + radius / 5) : ((float X, float Y)?) null)
+                .Select(category => Drawn(chart, series, category) is { } value ? At(category, Distance(value) + radius / 5) : ((float X, float Y)?) null)
                 .ToList();
             PointLabels(chart, series, labelled, "ctr", dataLabels);
         }
@@ -1801,7 +1866,7 @@ sealed partial class ChartComposer(
             return
             [
                 .. chart.Series.Select(series => Enumerable.Range(0, categoryCount)
-                    .Select(_ => _ < series.Values.Count ? series.Values[_] : null)
+                    .Select(_ => Drawn(chart, series, _))
                     .ToArray())
             ];
         }

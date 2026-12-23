@@ -158,6 +158,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             _ => ChartGrouping.Clustered
         };
 
+        // Office 2017's setting to show #N/A as an empty cell (c16r3:dispNaAsBlank)
+        var errorsAreBlank = Child(chart, "extLst")?.Descendants().Any(_ => _.LocalName == "dispNaAsBlank" && On(_)) == true;
         var series = new List<ChartSeries>();
         IReadOnlyList<string> categories = [];
         foreach (var ser in plot.Elements().Where(_ => _.LocalName == "ser"))
@@ -167,7 +169,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 categories = Categories(Child(ser, "cat"));
             }
 
-            series.Add(Series(ser, labelText, AutoMarker(kind, plot), Child(plot, "dLbls")));
+            series.Add(Series(ser, labelText, AutoMarker(kind, plot), Child(plot, "dLbls")) with
+            {
+                Unavailable = errorsAreBlank ? new HashSet<int>() : Errors(Child(ser, "val") ?? Child(ser, "yVal"))
+            });
         }
 
         if (series.Count == 0)
@@ -208,6 +213,12 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             DateSystem = dateSystem,
             Horizontal = Attribute(Child(plot, "barDir"), "val") == "bar",
             Grouping = grouping,
+            Blanks = Attribute(Child(chart, "dispBlanksAs"), "val") switch
+            {
+                "gap" => ChartBlanks.Gap,
+                "span" => ChartBlanks.Span,
+                _ => ChartBlanks.Zero
+            },
             GapWidthPercent = Value(Child(plot, "gapWidth")) ?? 150,
             OverlapPercent = Value(Child(plot, "overlap")) ?? (grouping == ChartGrouping.Clustered ? 0 : 100),
             HolePercent = kind == ChartKind.Doughnut ? Value(Child(plot, "holeSize")) ?? 10 : 0,
@@ -615,6 +626,15 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
         return Places(cache, points, null);
     }
+
+    // The points of a cache that hold an error, as Excel writes one it could not work out: #N/A
+    static HashSet<int> Errors(OpenXmlElement? values) =>
+    [
+        .. (values?.Descendants() ?? [])
+            .Where(_ => _.LocalName == "pt" && Child(_, "v")?.InnerText.StartsWith('#') == true)
+            .Select(Index)
+            .OfType<int>()
+    ];
 
     // A cache's points in their places, the places between and after them empty, as far as its ptCount says
     // or its last point stands. The empty ones past a few to each point come out of the chart's allowance,

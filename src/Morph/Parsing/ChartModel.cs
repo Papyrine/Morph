@@ -24,6 +24,8 @@ sealed record ChartModel
 
     public ChartGrouping Grouping { get; init; }
 
+    public ChartBlanks Blanks { get; init; }
+
     /// <summary><c>c:gapWidth</c>: the gap between category groups, as a percent of one bar.</summary>
     public double GapWidthPercent { get; init; } = 150;
 
@@ -184,6 +186,12 @@ sealed record ChartSeries
 
     /// <summary>The cached values by point index; null where the cache has no point.</summary>
     public required IReadOnlyList<double?> Values { get; init; }
+
+    /// <summary>
+    /// The points whose cell held an error (<c>#N/A</c>), null among the <see cref="Values"/>: a line runs
+    /// straight past them, whatever the chart draws for a blank cell.
+    /// </summary>
+    public IReadOnlySet<int> Unavailable { get; init; } = new HashSet<int>();
 
     /// <summary>A scatter series' x values (<c>c:xVal</c>); empty where they are not numbers, which plots the points at 1, 2, 3…</summary>
     public IReadOnlyList<double?> XValues { get; init; } = [];
