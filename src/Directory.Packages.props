@@ -22,7 +22,7 @@
     <PackageVersion Include="BlazorBoot" Version="1.1.1" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="StringSyntaxAttributeAnalyzer" Version="1.7.2" />
-    <PackageVersion Include="Verify.AngleSharp" Version="5.1.2" />
+    <PackageVersion Include="Verify.AngleSharp" Version="6.0.0" />
     <PackageVersion Include="Verify.Bunit" Version="14.1.0" />
     <PackageVersion Include="Verify.Playwright" Version="3.4.1" />
     <PackageVersion Include="DocumentFormat.OpenXml" Version="3.5.1" />
