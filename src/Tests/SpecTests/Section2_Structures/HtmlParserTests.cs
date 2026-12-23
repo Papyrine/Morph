@@ -251,8 +251,8 @@ public class HtmlParserTests
         Verify(HtmlParser.Parse("<ol start=\"5\"><li>five</li><li>six</li></ol>"));
 
     [Test]
-    public Task List_SkipsNonLiChildren() =>
-        Verify(HtmlParser.Parse("<ul><div>skip</div><li>item</li></ul>"));
+    public Task List_KeepsNonLiChildren() =>
+        Verify(HtmlParser.Parse("<ul><div>kept</div><li>item</li></ul>"));
 
     [Test]
     public Task Table_Basic() =>

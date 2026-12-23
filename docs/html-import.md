@@ -40,7 +40,7 @@ The runs of an `<a href>` carry its address in `Run.HyperlinkUrl`, as a Word lin
 
 `ParseAltChunk` passes both looks in an `HtmlTextDefaults`: `Text`, the serif that body paragraphs and headings keep, and `Normal`, `NormalParagraph`, `Cell` and `CellParagraph`, which are the host document's Normal. Standalone HTML input has no host document, so `HtmlTextDefaults.Of` gives it one face throughout. Landing the font measured −0.0136 AE / +0.0082 SSIM over 28 pairs, the tables gaining most (`html_table_styled` −0.0074 AE / +0.009 SSIM per backend); the list scenarios tick up a hair on AE from the new-ink offset as their glyphs move to the correct narrower font, which the crops confirm is closer to Word.
 
-**It is the whole of Normal, not its font alone** (2026-12-24, a host with a 20pt red Calibri Normal on a double line): loose text, list items and cell text take its size and colour too, and all but a list item its line and its space after. A `<p>` in a cell stays in the serif, at 12pt and black, as one outside a table does. All that body paragraphs take of the host's is the weight and colour of a table style: a chunk in the first row of a table whose style sets that row in bold red comes out bold and red, at its own 12pt where the style says 16. A table of the chunk's own stands outside that style.
+**It is the whole of Normal, not its font alone** (2026-12-24, a host with a 20pt red Calibri Normal on a double line): loose text, list items and cell text take its size and colour too, and its line and its space after, but for the text beside a list item's marker. A `<p>` in a cell stays in the serif, at 12pt and black, as one outside a table does. All that body paragraphs take of the host's is the weight and colour of a table style: a chunk in the first row of a table whose style sets that row in bold red comes out bold and red, at its own 12pt where the style says 16. A table of the chunk's own stands outside that style.
 
 ## Loose text
 
@@ -212,7 +212,32 @@ Morph's x144-155 for a margin at 150). Half the border width of offset per side 
 corpus's usual 0.5-1pt, so invisible everywhere except amplified fixtures. Changing it means
 re-judging every DOCX `w:pBdr` baseline; tracked in `src/todo.md`.
 
-## Lists: bare line boxes, one block gap
+## Lists
+
+An item's content is read as a page's is, and the first paragraph in it has the marker (`HtmlParser.Lists.cs`): inline
+formatting, links, line breaks and pictures stay in its line, `<p>`s, headings, tables and any number of nested lists
+are their own. An item had been one run of its text, and of the lists in it only the last was read.
+
+Word-probed 2026-12-24, in the same host as loose text:
+
+| what | rule |
+|---|---|
+| Text beside a marker | the host's Normal, on a **single** line whatever Normal's is |
+| `<li><p>`, `<li><h3>` | the marker stands before the `<p>` or the heading, in its own look and line |
+| What follows the first paragraph in an item | set in where the item's text is, without a marker: a `<p>` as one elsewhere, loose text on Normal's own line |
+| Between two paragraphs with a marker, of one list and those in it | nothing, `<li><p>`s too |
+| Between any other two, and at the list's ends | 14pt. An item's own vertical `margin` replaces it, a list's does nothing. |
+| The marker's look | the item's, not that of the text after it: the bullet of `<li><b>a</b> b</li>` is not bold. The painters draw a marker as the first run is, so an empty run holds the item's look where the two part (`WithMarkerLook`). |
+| An item with nothing in it, or that opens with a list or a table | has its marker by itself, and counts |
+| What is in a list and in no item | set in as the items are, without a marker, the list in one a level down |
+
+Where Morph parts from Word:
+
+- The text after a table in an item goes on without a marker, where Word gives it a second bullet or number.
+- The items of `<menu>` and `<dir>`, and those in no list, have the same bullets as a `<ul>`'s. Word types a bullet character before their text.
+- `<ol type>`, `<li value>` and `list-style-type` are not read: a list counts in figures from `start` or 1, and a bullet's shape is its level's.
+
+### Bare line boxes, one block gap
 
 Word's imported list rows measure the bare line box — 30.5px/row at 150 DPI against the line's own
 ~30px, so items carry NO after-spacing (a 4pt item spacing overshot to 38.5px/row) — and the pitch

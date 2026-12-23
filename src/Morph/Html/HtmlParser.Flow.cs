@@ -26,9 +26,9 @@ sealed partial class HtmlParser
     // How many tables are around what is being read.
     int tableDepth;
 
-    // Whether the paragraph above was a list's last or a line that ended in two line breaks. Word sets the loose
-    // text after either with no space under it, whatever stands between them but another paragraph: the cell a
-    // table opens with too.
+    // Whether the paragraph above was text in a list's item or a line that ended in two line breaks. Word sets the
+    // loose text after either with no space under it, whatever stands between them but another paragraph: the cell
+    // a table opens with too.
     bool followsClosedLine;
 
     // Text in no paragraph, heading, list or table.
@@ -98,18 +98,23 @@ sealed partial class HtmlParser
                 ReadBlock(element, CaptionFlow(element, flow), flow, blocks);
                 break;
 
-            case "ul" or "ol":
-                EndLine(flow, blocks);
+            case "ul" or "ol" or "menu" or "dir":
                 ReadList(element, flow, blocks);
+                break;
+
+            case "li":
+                ReadItem(element, flow, blocks);
                 break;
 
             case "table":
                 EndLine(flow, blocks);
+                MarkItem(flow, blocks);
                 ReadTable(element, flow, blocks);
                 break;
 
             case "hr":
                 EndLine(flow, blocks);
+                MarkItem(flow, blocks);
                 blocks.Read.Add(
                     new()
                     {
@@ -555,13 +560,16 @@ sealed partial class HtmlParser
 
     void AddParagraph(List<Run> runs, HtmlFlow flow, HtmlBlocks blocks, bool endsInBreak)
     {
-        var properties = flow.Line with
+        // Loose text beside an item's marker stands on a single line, and below that on Normal's.
+        var isMarked = flow.Item is {IsMarked: false};
+        var line = isMarked && flow.IsLoose ? BlockProperties : flow.Line;
+        var properties = line with
         {
             Alignment = flow.Alignment ?? flow.Line.Alignment,
-            LeftIndentPoints = flow.Line.LeftIndentPoints + flow.Indent,
-            RightIndentPoints = flow.Line.RightIndentPoints + flow.RightIndent,
-            BackgroundColorHex = flow.Shading ?? flow.Line.BackgroundColorHex,
-            StyleId = flow.StyleId ?? flow.Line.StyleId
+            LeftIndentPoints = line.LeftIndentPoints + flow.Indent,
+            RightIndentPoints = line.RightIndentPoints + flow.RightIndent,
+            BackgroundColorHex = flow.Shading ?? line.BackgroundColorHex,
+            StyleId = flow.StyleId ?? line.StyleId
         };
         if (flow.Box is { } box)
         {
@@ -575,25 +583,39 @@ sealed partial class HtmlParser
             };
         }
 
+        var top = flow.Top;
         var bottom = flow.Bottom;
+        IElement? list = null;
+        if (isMarked)
+        {
+            var item = flow.Item!;
+            item.IsMarked = true;
+            list = item.List.Outermost;
+            properties = Marked(properties, item);
+            runs = WithMarkerLook(runs, flow);
+            top ??= item.Top;
+            bottom ??= item.Bottom;
+        }
+
         if (endsInBreak)
         {
             bottom = endingBreakPoints;
         }
-        else if (flow.IsLoose &&
-                 followsClosedLine)
+        else if (followsClosedLine &&
+                 flow is {IsLoose: true, Item: null})
         {
             bottom = 0;
         }
 
-        followsClosedLine = endsInBreak;
+        followsClosedLine = endsInBreak || flow is {IsLoose: true, Item: not null};
         blocks.Read.Add(
             new()
             {
                 Runs = runs,
                 Properties = properties,
-                Top = flow.Top,
-                Bottom = bottom
+                Top = top,
+                Bottom = bottom,
+                List = list
             });
     }
 

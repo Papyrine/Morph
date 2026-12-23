@@ -3999,7 +3999,7 @@ An HTML or text file embedded in the document, printed as if its content stood i
 - **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them. `w:altChunkPr` is not read.
 - **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in and reads it with `HtmlParser`
 - **Model**: ordinary paragraphs and tables. `HtmlTextDefaults` is what the document gives them: its Normal style for text in no paragraph, list items and table cells
-- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`
+- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`
 
 > **Contributors**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
 >

@@ -49,6 +49,12 @@ sealed record HtmlFlow
     /// <summary>The nearest element around with borders, whose paragraphs share the one box.</summary>
     public InlineStyle? Box { get; init; }
 
+    /// <summary>The nearest list around, null in none.</summary>
+    public HtmlList? List { get; init; }
+
+    /// <summary>The nearest list item around, null in none.</summary>
+    public HtmlListItem? Item { get; init; }
+
     /// <summary>Where the link around goes, null in none.</summary>
     public string? Link { get; init; }
 
