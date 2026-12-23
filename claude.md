@@ -391,7 +391,10 @@ buttons do: a step's `HistoryStep.Label` comes from the command's `EditorCommand
 `editLabel` while it runs), the edit's own (a drop's Move or Copy), or a hand-in's name from the script
 (`Typing "abc"`), and only names a probe recorded (WordProbe U-01, U-02) are given. `DocumentEditor.Fields.cs` puts in PAGE, NUMPAGES and
 DATE fields and Word's Automatic Table 1 table of contents — whose page numbers only the layout knows,
-so the editor lays the edited file out and writes them in (`SetContentsPages`) within the same edit;
+so the editor lays the edited file out and writes them in (`SetContentsPages`) within the same edit; Update
+Table lists what each table's own instruction asks for (`ContentsInstruction`: headings, styles, outline
+levels, a table of figures' captions, a bookmark's part), and leaves a table alone whose instruction has a
+switch not done there rather than fill it with something else;
 `DocumentEditor.Lists.cs` is the Bullets and Numbering libraries (`ListTemplates.Bullets`/`Numbers`,
 each differing from the default list in its first level only) and Restart at 1 / Continue numbering;
 `DocumentEditor.ParagraphBorders.cs` paragraph borders and shading; `DocumentEditor.FormatPainter.cs`

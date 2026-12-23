@@ -30,9 +30,9 @@ static partial class DocumentEditor
     const string contentsGallery = "Table of Contents";
     const string contentsInstruction = " TOC \\o \"1-3\" \\h \\z \\u ";
 
-    // Word's own text where there is no heading to list. Not probed: the wording is Word's, the
-    // formatting the bold run that ends the field.
+    // Word's own text where there is nothing to list, a bold run (probed 2026-12-24).
     const string noEntries = "No table of contents entries found.";
+    const string noFigures = "No table of figures entries found.";
 
     /// <summary>
     /// Puts the number of the page — or, <paramref name="total"/>, the number of pages — at a place, as
@@ -100,8 +100,10 @@ static partial class DocumentEditor
         Edit(docx, options, _ => _.Contents(paragraph, offset));
 
     /// <summary>
-    /// Lists the headings anew in every table of contents in the body, as Word's Update Table (Update
-    /// entire table) does: what was typed into a table is lost with the rest. Its pages are 1 until
+    /// Lists anew what every table of contents in the body lists, as Word's Update Table (Update entire
+    /// table) does: headings, styles and outline levels, or a table of figures' captions, as the field's
+    /// instruction asks (<see cref="ContentsInstruction"/>). A table that asks for what is not done here
+    /// is left as it is. What was typed into a table is lost with the rest, and its pages are 1 until
     /// <see cref="SetContentsPages"/> says otherwise.
     /// </summary>
     public static byte[] UpdateContents(byte[] docx, EditOptions options) =>
@@ -272,9 +274,17 @@ static partial class DocumentEditor
             paragraph.InsertBeforeSelf(block);
 
             var content = block.SdtContentBlock!;
-            foreach (var entry in Entries(contentsInstruction, TabStop(paragraph)))
+            var instruction = ContentsInstruction.Read(contentsInstruction)!;
+            var entries = Entries(instruction, TabStop(paragraph));
+            if (entries.Count == 0)
             {
-                content.AppendChild(entry);
+                content.AppendChild(new Paragraph([.. FieldStart(contentsInstruction), Nothing(instruction), FieldEnd()]));
+            }
+            else
+            {
+                content.Append(entries);
+                AtStart(entries[0], FieldStart(contentsInstruction));
+                content.AppendChild(new Paragraph(FieldEnd()));
             }
 
             Track(content);
@@ -283,30 +293,165 @@ static partial class DocumentEditor
 
         public void UpdateContents()
         {
-            foreach (var code in main.Document!.Body!.Descendants<OoxmlFieldCode>().Where(IsContents).ToList())
+            foreach (var code in ContentsCodes())
             {
-                if (code.Ancestors<Paragraph>().FirstOrDefault() is not { } first ||
-                    FieldParagraphs(code) is not {Count: > 0} old)
+                // What the instruction asks for and there is no answering is left as Word last wrote it, and
+                // so is a table of a bookmark the document has not got, which Word replaces with an error. A
+                // table in the old entries of another went with them.
+                if (!code.Ancestors<Body>().Any() ||
+                    SpanOf(code) is not { } field ||
+                    Instruction(field) is not { } text ||
+                    ContentsInstruction.Read(text) is not { } instruction ||
+                    (instruction.Bookmark is { } bookmark &&
+                     Marked(bookmark) == null))
                 {
                     continue;
                 }
 
-                var entries = Entries(code.Text, TabStop(first), old);
-                foreach (var entry in entries)
-                {
-                    first.InsertBeforeSelf(entry);
-                }
+                Fill(field, instruction, Entries(instruction, TabStop(field.Paragraphs[0])));
+            }
+        }
 
-                foreach (var gone in old)
-                {
-                    gone.Remove();
-                }
+        // The codes that begin the body's tables of contents.
+        List<OoxmlFieldCode> ContentsCodes() =>
+            main.Document!.Body!.Descendants<OoxmlFieldCode>().Where(IsContents).ToList();
 
+        // Gives a table's field its entries for a result. Only the result is the field's: what stands ahead
+        // of the field in its first paragraph and after it in its last stays, and so do the marks and the
+        // code. As Word writes it (probed 2026-12-24, "before " and " after" round a table's field), the
+        // first entry's paragraph is the one the field begins in unless there is text ahead of it, and the
+        // field's end stands in the paragraph it was in, which keeps its own properties. A heading right
+        // behind the end is there in documents of Word's own.
+        //
+        // Tracked, the old entries are struck and the new ones inserted, the field itself left out of it
+        // (probed the same day), so rejecting puts the old table back.
+        void Fill(FieldSpan field, ContentsInstruction instruction, List<Paragraph> entries)
+        {
+            if (field.Separate is not { } separate)
+            {
+                separate = new()
+                {
+                    FieldCharType = FieldCharValues.Separate
+                };
+                AtMark(field.End, behind: false).Insert(new OoxmlRun(separate));
+            }
+
+            var first = field.Paragraphs[0];
+            var last = field.Paragraphs[^1];
+            var result = AtMark(separate, behind: true);
+            if (entries.Count == 0)
+            {
+                var none = Nothing(instruction);
+                if (options.Track)
+                {
+                    result.Insert(Stamp(new InsertedRun(none)));
+                }
+                else
+                {
+                    result.Insert(none);
+                }
+            }
+            else
+            {
                 foreach (var entry in entries)
                 {
                     Track(entry);
                 }
+
+                var ahead = AtMark(field.Begin, behind: false);
+                if (Inside(first)
+                    .TakeWhile(_ => !ReferenceEquals(_, ahead.Before))
+                    .SelectMany(_ => _.Descendants<OoxmlRun>().Prepend(_ as OoxmlRun))
+                    .Any(_ => _?.ChildElements.Any(child => child is not (OoxmlRunProperties or LastRenderedPageBreak)) == true))
+                {
+                    Split(result);
+                }
+                else
+                {
+                    AtStart(entries[0], Inside(first).TakeWhile(_ => !ReferenceEquals(_, result.Before)).ToList());
+                }
+
+                foreach (var entry in entries)
+                {
+                    first.InsertBeforeSelf(entry);
+                }
             }
+
+            // The old result is what is left of it, from the first paragraph's place for it to the end.
+            var end = AtMark(field.End, behind: false).Before;
+            var old = Inside(first).SkipWhile(_ => !ReferenceEquals(_, result.Before)).ToList();
+            foreach (var paragraph in field.Paragraphs.Skip(1))
+            {
+                old.AddRange(Inside(paragraph));
+            }
+
+            old = old.TakeWhile(_ => !ReferenceEquals(_, end)).ToList();
+            if (options.Track)
+            {
+                foreach (var run in old.SelectMany(_ => _ is OoxmlRun single ? [single] : _.Descendants<OoxmlRun>()).ToList())
+                {
+                    Strike(run);
+                }
+
+                foreach (var paragraph in field.Paragraphs.SkipLast(1).Reverse())
+                {
+                    Join(paragraph);
+                }
+
+                return;
+            }
+
+            // A bookmark or a comment that only begins or only ends in the old result is not the result's.
+            var paired = old
+                .Where(IsRangeMark)
+                .GroupBy(_ => (_.LocalName.Replace("Start", "").Replace("End", ""), RevisionElements.Id(_)))
+                .Where(_ => _.Count() > 1)
+                .SelectMany(_ => _)
+                .ToHashSet();
+            foreach (var gone in old.Where(_ => _ is ProofError || !IsRangeMark(_) || paired.Contains(_)))
+            {
+                gone.Remove();
+            }
+
+            if (!ReferenceEquals(first, last))
+            {
+                AtStart(last, field.Paragraphs.SkipLast(1).SelectMany(Inside).ToList());
+                foreach (var paragraph in field.Paragraphs.SkipLast(1))
+                {
+                    paragraph.Remove();
+                }
+            }
+        }
+
+        static List<OpenXmlElement> Inside(Paragraph paragraph) =>
+            paragraph.ChildElements.Where(_ => _ is not OoxmlParagraphProperties).ToList();
+
+        // Puts nodes at the start of a paragraph, taken from wherever they were.
+        static void AtStart(Paragraph paragraph, IEnumerable<OpenXmlElement> nodes)
+        {
+            var point = new Point(paragraph, Inside(paragraph).FirstOrDefault());
+            foreach (var node in nodes)
+            {
+                if (node.Parent != null)
+                {
+                    node.Remove();
+                }
+
+                point.Insert(node);
+            }
+        }
+
+        // The place right ahead of a field's mark, or right behind it, between the paragraph's own children:
+        // the run is divided there, and so is what wraps it.
+        Point AtMark(FieldChar mark, bool behind)
+        {
+            var point = Ahead((OoxmlRun) mark.Parent!, mark, behind ? int.MaxValue : 0);
+            while (point.Parent is not Paragraph)
+            {
+                point = Divide(point);
+            }
+
+            return point;
         }
 
         public void ContentsPages(Func<int, int?> pageOf)
@@ -323,7 +468,7 @@ static partial class DocumentEditor
                             name.StartsWith("_Toc", StringComparison.Ordinal))
                 .GroupBy(_ => _.Name!.Value!, StringComparer.Ordinal)
                 .ToDictionary(_ => _.Key, _ => _.First(), StringComparer.Ordinal);
-            var contents = main.Document.Body.Descendants<OoxmlFieldCode>().Where(IsContents).SelectMany(FieldParagraphs).ToHashSet(ReferenceEqualityComparer.Instance);
+            var contents = main.Document.Body.Descendants<OoxmlFieldCode>().Where(IsContents).SelectMany(_ => SpanOf(_)?.Paragraphs ?? []).ToHashSet(ReferenceEqualityComparer.Instance);
             foreach (var code in main.Document.Body.Descendants<OoxmlFieldCode>().ToList())
             {
                 if (PageReference(code.Text) is not { } name ||
@@ -416,125 +561,159 @@ static partial class DocumentEditor
             }
         }
 
-        // The paragraphs a field spans, from the one it begins in to the one it ends in, all in one
-        // container; empty when its end is not found there.
-        static List<Paragraph> FieldParagraphs(OoxmlFieldCode code)
+        // A field and what it spans: the paragraphs from the one it begins in to the one it ends in, all in
+        // one container, and its marks. One never worked out has nothing to separate its code from.
+        readonly record struct FieldSpan(List<Paragraph> Paragraphs, FieldChar Begin, FieldChar? Separate, FieldChar End);
+
+        // Where the field a code begins is, or null when its end is not found in the same container.
+        static FieldSpan? SpanOf(OoxmlFieldCode code)
         {
             if (code.Ancestors<Paragraph>().FirstOrDefault() is not { } first)
             {
-                return [];
+                return null;
+            }
+
+            // The field's own begin is the last ahead of its code still open.
+            var open = new Stack<FieldChar>();
+            foreach (var mark in first.Descendants().TakeWhile(_ => !ReferenceEquals(_, code)).OfType<FieldChar>())
+            {
+                if (mark.FieldCharType?.Value == FieldCharValues.Begin)
+                {
+                    open.Push(mark);
+                }
+                else if (mark.FieldCharType?.Value == FieldCharValues.End)
+                {
+                    open.TryPop(out _);
+                }
+            }
+
+            if (!open.TryPop(out var begin))
+            {
+                return null;
             }
 
             var paragraphs = new List<Paragraph>();
-            var depth = 0;
-            var begun = false;
-            for (OpenXmlElement? block = first; block != null; block = NextBlock(block))
+            FieldChar? separate = null;
+            var depth = 1;
+            for (OpenXmlElement? block = first; block is Paragraph paragraph; block = NextBlock(block))
             {
-                if (block is not Paragraph paragraph)
+                paragraphs.Add(paragraph);
+                var elements = paragraph.Descendants();
+                if (ReferenceEquals(paragraph, first))
                 {
-                    return [];
+                    elements = elements.SkipWhile(_ => !ReferenceEquals(_, code));
                 }
 
-                paragraphs.Add(paragraph);
-                foreach (var mark in paragraph.Descendants<FieldChar>())
+                foreach (var mark in elements.OfType<FieldChar>())
                 {
-                    if (!begun)
-                    {
-                        // Counting from this field's own begin, the one ahead of its code.
-                        if (mark.Parent is { } holder &&
-                            code.Parent is { } coded &&
-                            holder.IsBefore(coded) &&
-                            mark.FieldCharType?.Value == FieldCharValues.Begin &&
-                            NextRunOf(holder) == coded)
-                        {
-                            begun = true;
-                            depth = 1;
-                        }
-
-                        continue;
-                    }
-
-                    if (mark.FieldCharType?.Value == FieldCharValues.Begin)
+                    var type = mark.FieldCharType?.Value;
+                    if (type == FieldCharValues.Begin)
                     {
                         depth++;
                     }
-                    else if (mark.FieldCharType?.Value == FieldCharValues.End &&
+                    else if (type == FieldCharValues.Separate &&
+                             depth == 1)
+                    {
+                        separate = mark;
+                    }
+                    else if (type == FieldCharValues.End &&
                              --depth == 0)
                     {
-                        return paragraphs;
+                        return new(paragraphs, begin, separate, mark);
                     }
                 }
             }
 
-            return [];
+            return null;
         }
 
-        static OpenXmlElement? NextRunOf(OpenXmlElement run)
+        // The whole of a field's instruction, which Word writes in as many runs as it was typed in; null
+        // where another field is part of it, or it runs into another paragraph.
+        static string? Instruction(FieldSpan field)
         {
-            var next = run.NextSibling();
-            while (next != null &&
-                   next is not OoxmlRun)
+            var builder = new StringBuilder();
+            foreach (var element in field.Paragraphs[0].Descendants().SkipWhile(_ => !ReferenceEquals(_, field.Begin)).Skip(1))
             {
-                next = next.NextSibling();
+                switch (element)
+                {
+                    case OoxmlFieldCode code:
+                        builder.Append(code.Text);
+                        break;
+                    case FieldChar mark when mark.FieldCharType?.Value == FieldCharValues.Begin:
+                        return null;
+                    case FieldChar:
+                        return builder.ToString();
+                }
             }
 
-            return next;
+            return null;
         }
 
         // Where an entry's page number stands: the text's right edge, less Word's 10 twips.
         int TabStop(Paragraph paragraph) =>
             TextWidth(paragraph) - 10;
 
-        // A table's paragraphs, from the one its field begins in to the one it ends in. The headings
-        // listed are the body's at levels the instruction's \o names (1 to 3 unless it says), by their
-        // style's outline level or their own; those in the paragraphs a table replaces are not.
-        List<Paragraph> Entries(string instruction, int tab, IReadOnlyCollection<Paragraph>? replacing = null)
+        // A table's entries, a paragraph each, with nothing of the field that is to hold them; none where
+        // there is nothing to list. Each points at a bookmark round what it lists, which is made here.
+        List<Paragraph> Entries(ContentsInstruction instruction, int tab)
         {
-            var (from, to) = Levels(instruction);
-            var linked = instruction.Contains("\\h", StringComparison.Ordinal);
-            var skip = new HashSet<Paragraph>(replacing ?? [], ReferenceEqualityComparer.Instance);
-            foreach (var code in main.Document!.Body!.Descendants<OoxmlFieldCode>().Where(IsContents))
+            var entries = new List<Paragraph>();
+            var styles = new Dictionary<int, string>();
+            foreach (var (listed, after, level, text) in Listed(instruction))
             {
-                skip.UnionWith(FieldParagraphs(code));
-            }
-
-            var headings = new List<(Paragraph Heading, int Level, string Text)>();
-            foreach (var paragraph in main.Document.Body.Descendants<Paragraph>())
-            {
-                if (skip.Contains(paragraph) ||
-                    OutlineLevel(paragraph) is not { } level ||
-                    level + 1 < from ||
-                    level + 1 > to ||
-                    HeadingText(paragraph) is not {Length: > 0} text)
+                if (!styles.TryGetValue(level, out var style))
                 {
-                    continue;
+                    // A table of figures has one style for all its entries, headings among them.
+                    styles[level] = style = instruction.Caption == null
+                        ? EntryStyle($"toc {level}", $"TOC{level}")
+                        : EntryStyle("table of figures", "TableofFigures");
                 }
 
-                headings.Add((paragraph, level + 1, text));
-            }
-
-            var entries = new List<Paragraph>();
-            if (headings.Count == 0)
-            {
-                var none = new Paragraph();
-                none.Append(FieldStart(instruction));
-                none.AppendChild(new OoxmlRun(new OoxmlRunProperties(new Bold(), new BoldComplexScript(), new NoProof()), new Text(noEntries)));
-                none.AppendChild(new OoxmlRun(new OoxmlRunProperties(new Bold(), new BoldComplexScript(), new NoProof()), new FieldChar
-                {
-                    FieldCharType = FieldCharValues.End
-                }));
-                entries.Add(none);
-                return entries;
-            }
-
-            foreach (var (heading, level, text) in headings)
-            {
-                var name = Bookmarked(heading);
-                var style = $"TOC{level}";
-                Define(style);
-                if (linked)
+                if (instruction.Linked)
                 {
                     Define("Hyperlink");
+                }
+
+                var name = Bookmarked(listed, after);
+                List<OpenXmlElement> runs =
+                [
+                    new OoxmlRun(
+                    [
+                        instruction.Linked
+                            ? new(new RunStyle
+                            {
+                                Val = "Hyperlink"
+                            }, new NoProof())
+                            : new OoxmlRunProperties(new NoProof()),
+                        .. Content(text)
+                    ])
+                ];
+                if (instruction.Unnumbered is not { } unnumbered ||
+                    level < unnumbered.From ||
+                    level > unnumbered.To)
+                {
+                    runs.AddRange(
+                    [
+                        Number(new TabChar()),
+                        Number(new FieldChar
+                        {
+                            FieldCharType = FieldCharValues.Begin
+                        }),
+                        Number(new OoxmlFieldCode($" PAGEREF {name} \\h ")
+                        {
+                            Space = SpaceProcessingModeValues.Preserve
+                        }),
+                        Number(),
+                        Number(new FieldChar
+                        {
+                            FieldCharType = FieldCharValues.Separate
+                        }),
+                        Number(new Text("1")),
+                        Number(new FieldChar
+                        {
+                            FieldCharType = FieldCharValues.End
+                        })
+                    ]);
                 }
 
                 var entry = new Paragraph(new OoxmlParagraphProperties(
@@ -549,43 +728,7 @@ static partial class DocumentEditor
                         Position = tab
                     }),
                     new ParagraphMarkRunProperties(new NoProof())));
-                if (entries.Count == 0)
-                {
-                    entry.Append(FieldStart(instruction));
-                }
-
-                List<OpenXmlElement> runs =
-                [
-                    new OoxmlRun(linked
-                        ? new OoxmlRunProperties(new RunStyle
-                        {
-                            Val = "Hyperlink"
-                        }, new NoProof())
-                        : new OoxmlRunProperties(new NoProof()), new Text(text)
-                    {
-                        Space = SpaceProcessingModeValues.Preserve
-                    }),
-                    Hidden(new TabChar()),
-                    Hidden(new FieldChar
-                    {
-                        FieldCharType = FieldCharValues.Begin
-                    }),
-                    Hidden(new OoxmlFieldCode($" PAGEREF {name} \\h ")
-                    {
-                        Space = SpaceProcessingModeValues.Preserve
-                    }),
-                    Hidden(),
-                    Hidden(new FieldChar
-                    {
-                        FieldCharType = FieldCharValues.Separate
-                    }),
-                    Hidden(new Text("1")),
-                    Hidden(new FieldChar
-                    {
-                        FieldCharType = FieldCharValues.End
-                    })
-                ];
-                if (linked)
+                if (instruction.Linked)
                 {
                     entry.AppendChild(new Hyperlink(runs)
                     {
@@ -601,22 +744,255 @@ static partial class DocumentEditor
                 entries.Add(entry);
             }
 
-            entries.Add(
-                new(
-                    new OoxmlRun(
-                        new OoxmlRunProperties(
-                            new Bold(),
-                            new BoldComplexScript(),
-                            new NoProof()),
-                        new FieldChar
-                        {
-                            FieldCharType = FieldCharValues.End
-                        })));
             return entries;
 
-            static OoxmlRun Hidden(params OpenXmlElement[] content) =>
-                [with([new OoxmlRunProperties(new NoProof(), new WebHidden()), .. content])];
+            // A run of what follows an entry's text: its tab, and its page's number.
+            OoxmlRun Number(params OpenXmlElement[] content) =>
+                [with([instruction.WebHidden ? new(new NoProof(), new WebHidden()) : new OoxmlRunProperties(new NoProof()), .. content])];
         }
+
+        // The style of Word's own an entry is in, found by its name, since its id is in the language of the
+        // Word that wrote it, and added to a document without it.
+        string EntryStyle(string name, string styleId)
+        {
+            var named = main.StyleDefinitionsPart?.Styles?.Elements<Style>()
+                .FirstOrDefault(_ => _.Type?.Value == StyleValues.Paragraph &&
+                                     string.Equals(_.StyleName?.Val?.Value, name, StringComparison.OrdinalIgnoreCase));
+            if (named is {StyleId.Value: { } id})
+            {
+                return id;
+            }
+
+            Define(styleId);
+            return styleId;
+        }
+
+        // What a table lists, in document order: the body's paragraphs, those in its cells and text boxes
+        // among them, that the instruction names by style, by outline level or by the caption they number,
+        // each with the text its entry is to show. A paragraph of a table of contents is in none, but for
+        // what stands behind the field that ends in it.
+        IEnumerable<(Paragraph Paragraph, FieldChar? After, int Level, string Text)> Listed(ContentsInstruction instruction)
+        {
+            var tables = new Dictionary<Paragraph, FieldChar?>(ReferenceEqualityComparer.Instance);
+            foreach (var code in ContentsCodes())
+            {
+                if (SpanOf(code) is not { } field)
+                {
+                    continue;
+                }
+
+                foreach (var paragraph in field.Paragraphs)
+                {
+                    tables[paragraph] = null;
+                }
+
+                tables[field.Paragraphs[^1]] = field.End;
+            }
+
+            var marked = instruction.Bookmark is { } bookmark ? Marked(bookmark) : null;
+            foreach (var paragraph in main.Document!.Body!.Descendants<Paragraph>().ToList())
+            {
+                if ((tables.TryGetValue(paragraph, out var after) &&
+                     after == null) ||
+                    marked?.Contains(paragraph) == false ||
+                    paragraph.Ancestors<AlternateContentFallback>().Any())
+                {
+                    continue;
+                }
+
+                var level = LevelIn(instruction, paragraph);
+                var number = instruction.Caption == null ? null : CaptionNumber(instruction, paragraph, after);
+                if (level == null &&
+                    number == null)
+                {
+                    continue;
+                }
+
+                var from = instruction.Unlabelled && number != null ? number : after;
+                if (Shown(paragraph, from, instruction.Broken) is {Length: > 0} text)
+                {
+                    yield return (paragraph, after, level ?? 1, text);
+                }
+            }
+        }
+
+        // The paragraphs that have something of theirs in a bookmark, or null when the body has none of
+        // that name.
+        HashSet<Paragraph>? Marked(string name)
+        {
+            HashSet<Paragraph>? marked = null;
+            string? id = null;
+            foreach (var element in main.Document!.Body!.Descendants())
+            {
+                if (marked == null)
+                {
+                    if (element is BookmarkStart start &&
+                        string.Equals(start.Name?.Value, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        marked = new(ReferenceEqualityComparer.Instance);
+                        id = start.Id?.Value;
+                    }
+                }
+                else if (element is BookmarkEnd end &&
+                         end.Id?.Value == id)
+                {
+                    break;
+                }
+                else if (element is OoxmlRun &&
+                         element.Ancestors<Paragraph>().FirstOrDefault() is { } holder)
+                {
+                    marked.Add(holder);
+                }
+            }
+
+            return marked;
+        }
+
+        // The level a paragraph is listed at for its style or its outline level, or null when it is not.
+        // \o lists Word's own heading styles, which are known by name, and \u the paragraphs with an
+        // outline level besides.
+        int? LevelIn(ContentsInstruction instruction, Paragraph paragraph)
+        {
+            var name = Chain(paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value).FirstOrDefault()?.StyleName?.Val?.Value;
+            if (name != null &&
+                instruction.Styles.TryGetValue(name, out var styled))
+            {
+                return styled;
+            }
+
+            if (!instruction.Headings)
+            {
+                return null;
+            }
+
+            int? level = null;
+            if (instruction.Outlined)
+            {
+                level = OutlineLevel(paragraph) + 1;
+            }
+
+            if (level == null &&
+                name is {Length: 9} &&
+                name.StartsWith("heading ", StringComparison.OrdinalIgnoreCase) &&
+                name[^1] is >= '1' and <= '9' and var digit)
+            {
+                level = digit - '0';
+            }
+
+            if (level < instruction.Levels.From ||
+                level > instruction.Levels.To)
+            {
+                return null;
+            }
+
+            return level;
+        }
+
+        // The end of the field that numbers a paragraph as a caption the instruction lists, or null when it
+        // has none.
+        static OpenXmlElement? CaptionNumber(ContentsInstruction instruction, Paragraph paragraph, OpenXmlElement? after)
+        {
+            var codes = new Stack<StringBuilder>();
+            foreach (var (child, deletion, field) in Behind(paragraph, after))
+            {
+                if (deletion != null)
+                {
+                    continue;
+                }
+
+                if (field?.Instruction?.Value is { } simple &&
+                    instruction.Numbers(simple))
+                {
+                    return field.Descendants<OoxmlRun>().Last().LastChild;
+                }
+
+                switch (child)
+                {
+                    case FieldChar mark when mark.FieldCharType?.Value == FieldCharValues.Begin:
+                        codes.Push(new());
+                        break;
+                    case OoxmlFieldCode code when codes.TryPeek(out var written):
+                        written.Append(code.Text);
+                        break;
+                    case FieldChar mark when mark.FieldCharType?.Value == FieldCharValues.End &&
+                                             codes.TryPop(out var ended) &&
+                                             instruction.Numbers(ended.ToString()):
+                        return mark;
+                }
+            }
+
+            return null;
+        }
+
+        // A paragraph's text as an entry shows it: its fields' results and not their codes, nothing that is
+        // deleted or hidden, and a space for a tab — which Word keeps, with a stop of its own set for it —
+        // and for a line break.
+        static string Shown(Paragraph paragraph, OpenXmlElement? after, bool breaks)
+        {
+            var builder = new StringBuilder();
+            foreach (var (child, deletion, _) in Behind(paragraph, after))
+            {
+                if (deletion != null ||
+                    child.Parent is OoxmlRun {RunProperties.Vanish: { } vanish} &&
+                    vanish.Val?.Value != false)
+                {
+                    continue;
+                }
+
+                switch (child)
+                {
+                    case Text text:
+                        builder.Append(text.Text);
+                        break;
+                    case NoBreakHyphen:
+                        builder.Append('‑');
+                        break;
+                    case TabChar:
+                        builder.Append(' ');
+                        break;
+                    case CarriageReturn:
+                    case Break lineBreak when SourceRuns.IsLineBreak(lineBreak):
+                        builder.Append(breaks ? '\n' : ' ');
+                        break;
+                }
+            }
+
+            return builder.TrimmedToString();
+        }
+
+        // What a paragraph's own runs hold, from a node of one of them on, or from the first.
+        static IEnumerable<(OpenXmlElement Child, OpenXmlElement? Deletion, SimpleField? Field)> Behind(Paragraph paragraph, OpenXmlElement? after)
+        {
+            var behind = after == null;
+            foreach (var (run, deletion, field) in ParagraphContent.Runs(paragraph))
+            {
+                foreach (var child in run.ChildElements)
+                {
+                    if (behind)
+                    {
+                        yield return (child, deletion, field);
+                    }
+                    else
+                    {
+                        behind = ReferenceEquals(child, after);
+                    }
+                }
+            }
+        }
+
+        // What stands in a table there is nothing to put in, in Word's words.
+        static OoxmlRun Nothing(ContentsInstruction instruction) =>
+            new(
+                new OoxmlRunProperties(new Bold(), new BoldComplexScript(), new NoProof()),
+                new Text(instruction.Caption == null ? noEntries : noFigures));
+
+        static OoxmlRun FieldEnd() =>
+            new(
+                new OoxmlRunProperties(new Bold(), new BoldComplexScript(), new NoProof()),
+                new FieldChar
+                {
+                    FieldCharType = FieldCharValues.End
+                });
 
         // ReSharper disable UseCollectionExpression
         static IEnumerable<OoxmlRun> FieldStart(string instruction) =>
@@ -638,18 +1014,6 @@ static partial class DocumentEditor
                 })
         ];
         // ReSharper restore UseCollectionExpression
-
-        // The levels \o "1-3" names; Word's 1 to 9 without it, 1 to 3 being what Automatic Table writes.
-        static (int From, int To) Levels(string instruction)
-        {
-            var match = OutlineLevels.Match(instruction);
-            if (match.Success)
-            {
-                return (int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
-            }
-
-            return (1, 9);
-        }
 
         // A paragraph's outline level, 0 for a level-1 heading: its own, or its style's, or what
         // that is based on. Null for body text (level 9 is body text too).
@@ -676,35 +1040,9 @@ static partial class DocumentEditor
             return level;
         }
 
-        // A heading's text as it reads: what is deleted and what is a field's code left out.
-        static string HeadingText(Paragraph paragraph)
-        {
-            var builder = new StringBuilder();
-            foreach (var run in paragraph.Descendants<OoxmlRun>())
-            {
-                if (run.Ancestors<DeletedRun>().Any())
-                {
-                    continue;
-                }
-
-                foreach (var child in run.ChildElements)
-                {
-                    if (child is Text text)
-                    {
-                        builder.Append(text.Text);
-                    }
-                    else if (child is TabChar)
-                    {
-                        builder.Append(' ');
-                    }
-                }
-            }
-
-            return builder.TrimmedToString();
-        }
-
-        // The _Toc bookmark round a heading: the one it has, or a new one round its runs.
-        string Bookmarked(Paragraph heading)
+        // The _Toc bookmark round a heading: the one it has, or a new one round its runs — those behind the
+        // end of a table of contents, where one ends in it.
+        string Bookmarked(Paragraph heading, FieldChar? after)
         {
             if (heading.Elements<BookmarkStart>().FirstOrDefault(_ => _.Name?.Value?.StartsWith("_Toc", StringComparison.Ordinal) == true) is {Name.Value: { } existing})
             {
@@ -726,7 +1064,13 @@ static partial class DocumentEditor
                 .DefaultIfEmpty(-1)
                 .Max() + 1;
             var key = id.ToString(CultureInfo.InvariantCulture);
-            var content = heading.ChildElements.Where(_ => _ is not OoxmlParagraphProperties).ToList();
+            var content = Inside(heading);
+            if (after != null)
+            {
+                var behind = AtMark(after, behind: true).Before;
+                content = Inside(heading).SkipWhile(_ => !ReferenceEquals(_, behind)).ToList();
+            }
+
             var start = new BookmarkStart
             {
                 Id = key,
@@ -760,6 +1104,9 @@ static partial class DocumentEditor
             var paragraphs = written as Paragraph is { } single ? [single] : written.Descendants<Paragraph>().ToList();
             foreach (var paragraph in paragraphs)
             {
+                // Runs side by side are one insertion, as Word writes them; a field's page number is found
+                // beside its code only there (SetResult).
+                InsertedRun? insertion = null;
                 foreach (var run in paragraph.Descendants<OoxmlRun>().ToList())
                 {
                     if (run.Ancestors<InsertedRun>().Any())
@@ -767,8 +1114,13 @@ static partial class DocumentEditor
                         continue;
                     }
 
-                    var insertion = Stamp(new InsertedRun());
-                    run.InsertBeforeSelf(insertion);
+                    if (insertion == null ||
+                        !ReferenceEquals(run.PreviousSibling(), insertion))
+                    {
+                        insertion = Stamp(new InsertedRun());
+                        run.InsertBeforeSelf(insertion);
+                    }
+
                     run.Remove();
                     insertion.AppendChild(run);
                 }
@@ -777,9 +1129,4 @@ static partial class DocumentEditor
             }
         }
     }
-
-    [GeneratedRegex("""
-                    \\o\s+"(\d)-(\d)"
-                    """)]
-    private static partial Regex OutlineLevels { get; }
 }
