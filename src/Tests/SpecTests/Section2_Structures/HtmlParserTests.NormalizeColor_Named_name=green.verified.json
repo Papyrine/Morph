@@ -17,6 +17,7 @@
           "SmallCaps": false,
           "ColorHex": "008000",
           "CharacterScalePercent": 100.0,
+          "HasTypographicFeatures": false,
           "IsRightToLeft": false,
           "LinePitchShareAbove": 1.0,
           "HasReflection": false,

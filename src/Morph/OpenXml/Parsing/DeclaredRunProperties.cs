@@ -20,6 +20,9 @@ sealed record DeclaredRunProperties
     // The rung's w:kern as a size threshold in points; zero is an explicit "kerning off".
     public double? KerningMinFontSizePoints { get; init; }
 
+    // The rung's typographic features, which say for themselves what it left unsaid.
+    public DeclaredTypography Typography { get; init; }
+
     public bool HasAny =>
         FontFamily != null ||
         FontSizePoints != null ||
@@ -30,7 +33,8 @@ sealed record DeclaredRunProperties
         Strikethrough != null ||
         AllCaps != null ||
         SmallCaps != null ||
-        KerningMinFontSizePoints != null;
+        KerningMinFontSizePoints != null ||
+        Typography.Named != TypographicFeatures.None;
 
     /// <summary>
     /// Layers <paramref name="over"/> on top of this rung — anything it declares wins, anything it
@@ -55,7 +59,8 @@ sealed record DeclaredRunProperties
             Strikethrough = over.Strikethrough ?? Strikethrough,
             AllCaps = over.AllCaps ?? AllCaps,
             SmallCaps = over.SmallCaps ?? SmallCaps,
-            KerningMinFontSizePoints = over.KerningMinFontSizePoints ?? KerningMinFontSizePoints
+            KerningMinFontSizePoints = over.KerningMinFontSizePoints ?? KerningMinFontSizePoints,
+            Typography = Typography.Layer(over.Typography)
         };
     }
 
@@ -126,7 +131,8 @@ sealed record DeclaredRunProperties
             Underline = rPr.GetFirstChild<Underline>() is {Val.HasValue: true} u
                 ? u.Val!.Value != UnderlineValues.None
                 : null,
-            KerningMinFontSizePoints = KerningMinPoints(rPr)
+            KerningMinFontSizePoints = KerningMinPoints(rPr),
+            Typography = DeclaredTypography.Read(rPr)
         };
 
         if (declared.HasAny)

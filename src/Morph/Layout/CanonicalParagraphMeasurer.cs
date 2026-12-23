@@ -674,7 +674,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return fontPieces.Sum(_ => Width(_.Text, _.Metrics));
 
         float Width(string piece, FontMetrics font) =>
-            (float) CanonicalTextMeasurer.MeasureWidthPoints(font, piece, properties.FontSizePoints, WidthScale(properties), KerningEnabled(properties), LigaturesEnabled(properties));
+            (float) CanonicalTextMeasurer.MeasureWidthPoints(font, piece, properties.FontSizePoints, WidthScale(properties), Kerning(font, properties), LigaturesEnabled(properties));
     }
 
     /// <summary>
@@ -879,7 +879,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             return 0;
         }
 
-        var pixels = CanonicalTextMeasurer.LinearPixels(metrics, text, VerticalRunPosition.RenderSizePoints(properties), WidthScale(properties), KerningEnabled(properties), LigaturesEnabled(properties));
+        var pixels = CanonicalTextMeasurer.LinearPixels(metrics, text, VerticalRunPosition.RenderSizePoints(properties), WidthScale(properties), Kerning(metrics, properties), LigaturesEnabled(properties));
         if (properties.CharacterSpacingPoints != 0)
         {
             pixels += CanonicalTextMeasurer.PixelsFromPoints((float) (properties.CharacterSpacingPoints * text.Length));
@@ -890,11 +890,28 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
     // Word applies pair kerning to a run whose size reaches the resolved w:kern threshold; zero (the
     // spec default when docDefaults declare no kern) disables it. The parser resolves the threshold,
-    // including the built-in-Normal default (_probe_kern_*, _probe_kerncascade). The painters ask the
-    // same question to kern what they draw (CanonicalTextMeasurer.KernShiftsPoints).
+    // including the built-in-Normal default (_probe_kern_*, _probe_kerncascade).
     internal static bool KerningEnabled(RunProperties properties) =>
         properties.KerningMinFontSizePoints > 0 &&
         properties.FontSizePoints >= properties.KerningMinFontSizePoints;
+
+    // The pairs a run set in the font takes: none where it does not kern, and GPOS's alone where it asks
+    // for a typographic feature (RunProperties.HasTypographicFeatures). The painters ask the same question
+    // to kern what they draw (CanonicalTextMeasurer.KernShiftsPoints).
+    internal static PairKerning? Kerning(FontMetrics metrics, RunProperties properties)
+    {
+        if (!KerningEnabled(properties))
+        {
+            return null;
+        }
+
+        if (properties.HasTypographicFeatures)
+        {
+            return metrics.KernPairs?.OpenTypeOnly;
+        }
+
+        return metrics.KernPairs;
+    }
 
     // Standard ligatures, which the DOCX parser leaves on only in compatibility mode 15
     // (RunProperties.Ligatures).
@@ -2421,7 +2438,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             }
 
             var prefix = piece.Text[..point];
-            sum += CanonicalTextMeasurer.LinearPixels(metrics, prefix, VerticalRunPosition.RenderSizePoints(properties), WidthScale(properties), KerningEnabled(properties), LigaturesEnabled(properties)) +
+            sum += CanonicalTextMeasurer.LinearPixels(metrics, prefix, VerticalRunPosition.RenderSizePoints(properties), WidthScale(properties), Kerning(metrics, properties), LigaturesEnabled(properties)) +
                    CanonicalTextMeasurer.PixelsFromPoints((float) (properties.CharacterSpacingPoints * prefix.Length));
             return CanonicalTextMeasurer.PixelsToPoints(sum);
         }
@@ -2618,13 +2635,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     pieces.Add(new(false, 0, pitch, "", drawn, null, true, false));
                 }
 
-                var kerning = KerningEnabled(run.Properties);
                 var previousToken = -1;
                 FontMetrics? previousMetrics = null;
 
                 // One piece of the line: a token of the run's text, or as much of one as is in one font.
                 void AddPiece(string text, RunProperties pieceProperties, FontMetrics pieceMetrics, float piecePitch, bool isSpace, bool breaksBefore, bool continues)
                 {
+                    var kerning = Kerning(pieceMetrics, run.Properties);
                     var advance = CanonicalTextMeasurer.LinearPixels(pieceMetrics, text, size, WidthScale(run.Properties), kerning, LigaturesEnabled(run.Properties));
                     if (trackingPerChar != 0)
                     {
@@ -2634,11 +2651,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     // The pair that straddles two tokens goes to the earlier one, whose last glyph it
                     // adjusts. Measuring token by token would otherwise drop every pair against a space,
                     // and Word's layout counts those (CanonicalTextMeasurer.KernPixelsBetween).
-                    if (kerning &&
+                    if (kerning != null &&
                         previousToken >= 0 &&
                         ReferenceEquals(previousMetrics, pieceMetrics))
                     {
-                        var between = CanonicalTextMeasurer.KernPixelsBetween(pieceMetrics, pieces[previousToken].Text, text, size, WidthScale(run.Properties));
+                        var between = CanonicalTextMeasurer.KernPixelsBetween(pieceMetrics, kerning, pieces[previousToken].Text, text, size, WidthScale(run.Properties));
                         if (between != 0)
                         {
                             pieces[previousToken] = pieces[previousToken] with
@@ -2904,7 +2921,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 pieces.Add((string) elements.Current);
             }
 
-            var kerns = KerningEnabled(properties);
+            var kerning = Kerning(metrics, properties);
             // Where each character is drawn, for the painters to put it there. Not for a run stretched by
             // w:w: its painters scale the canvas about the run's start, so it keeps its glyphs spread.
             var positions = scale == 1 ? new float[segment.Text.Length] : null;
@@ -2924,7 +2941,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 }
 
                 characters += piece.Length;
-                var kern = kerns && position + 1 < pieces.Count ? KernUnitsBetween(metrics, piece, pieces[position + 1]) : 0;
+                var kern = kerning != null && position + 1 < pieces.Count ? KernUnitsBetween(metrics, kerning, piece, pieces[position + 1]) : 0;
                 var runes = piece.EnumerateRunes().ToList();
                 // An emoji of several characters is one glyph (FontMetrics.Compositions).
                 var composed = metrics.Compose(piece);
@@ -3056,10 +3073,9 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
     // The pair kerning between the last glyph of one piece of text and the first of the next, in design
     // units: what Word adds to the first glyph's drawn advance in a run that kerns (DrawAtWordPixels).
-    static int KernUnitsBetween(FontMetrics metrics, string before, string after)
+    static int KernUnitsBetween(FontMetrics metrics, PairKerning kerning, string before, string after)
     {
-        if (metrics.KernPairs is not { } kernTable ||
-            before.Length == 0 ||
+        if (before.Length == 0 ||
             after.Length == 0)
         {
             return 0;
@@ -3067,7 +3083,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
         var last = before.EnumerateRunes().Last();
         var first = after.EnumerateRunes().First();
-        return kernTable.KernUnits(metrics.GlyphId(last.Value), metrics.GlyphId(first.Value));
+        return kerning.KernUnits(metrics.GlyphId(last.Value), metrics.GlyphId(first.Value));
     }
 
     // A runless paragraph that exists only to carry a section break's sectPr contributes its spacing but

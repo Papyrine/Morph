@@ -82,6 +82,24 @@ sealed partial class DocumentParser
         return DeclaredRunProperties.KerningMinPoints(docDefaults.RunPropertiesDefault?.RunPropertiesBaseStyle) ?? 0;
     }
 
+    // What a style says about the typographic features, with the styles it is based on under it.
+    DeclaredTypography DeclaredTypographyOf(string? styleId)
+    {
+        if (styleId != null &&
+            styleDeclaredRunProperties?.TryGetValue(styleId, out var declared) == true)
+        {
+            return declared.Typography;
+        }
+
+        return default;
+    }
+
+    // Whether what the rungs above the document defaults say leaves a run asking for a typographic
+    // feature. Word minds it in compatibility mode 15 alone (RunProperties.HasTypographicFeatures).
+    bool HasTypographicFeatures(DeclaredTypography declared) =>
+        compatibilityMode >= 15 &&
+        defaultTypography.Layer(declared).Asked != TypographicFeatures.None;
+
     Dictionary<string, RunProperties> ExtractStyleRunProperties(MainDocumentPart mainPart)
     {
         var styleProps = new Dictionary<string, RunProperties>(StringComparer.OrdinalIgnoreCase);
@@ -235,6 +253,7 @@ sealed partial class DocumentParser
                 var glow = baseProps?.Glow;
 
                 RecordDeclared(styleId, basedOnId, runProps);
+                var hasTypographicFeatures = HasTypographicFeatures(DeclaredTypographyOf(styleId));
 
                 // If no run properties, still save inherited properties
                 if (runProps == null)
@@ -259,6 +278,7 @@ sealed partial class DocumentParser
                         CharacterScalePercent = characterScale,
                         VerticalAlignment = verticalAlignment,
                         KerningMinFontSizePoints = kerningMinFontSize,
+                        HasTypographicFeatures = hasTypographicFeatures,
                         Outline = outline,
                         Shadow = shadow,
                         Glow = glow
@@ -432,6 +452,7 @@ sealed partial class DocumentParser
                     CharacterScalePercent = characterScale,
                     VerticalAlignment = verticalAlignment,
                     KerningMinFontSizePoints = kerningMinFontSize,
+                    HasTypographicFeatures = hasTypographicFeatures,
                     Outline = outline,
                     Shadow = shadow,
                     Glow = glow

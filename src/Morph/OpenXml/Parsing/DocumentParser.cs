@@ -362,6 +362,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // ResolveDocDefaultKerningMinPoints). Runs without an inline w:kern inherit this.
     double effectiveDefaultKerningMinPoints;
 
+    // The typographic features the document defaults name (RunProperties.HasTypographicFeatures).
+    DeclaredTypography defaultTypography;
+
     // The document's automatic hyphenation, read before the body (ParagraphProperties.AutoHyphenation).
     HyphenationSettings documentHyphenation = new();
 
@@ -494,6 +497,8 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         effectiveDefaultComplexScriptFont = ComplexScriptFontFamily(
             mainPart.StyleDefinitionsPart?.Styles?.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle?.GetFirstChild<RunFonts>()) ?? builtInComplexScriptFontFamily;
         effectiveDefaultKerningMinPoints = ResolveDocDefaultKerningMinPoints(mainPart);
+        defaultTypography = DeclaredTypography.Read(
+            mainPart.StyleDefinitionsPart?.Styles?.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle);
 
         // Before any paragraph is read: each one carries the rule unless it suppresses it.
         documentHyphenation = ExtractHyphenationSettings(mainPart);
@@ -554,6 +559,11 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         anchorAlignmentPage = pageSettings;
         var firstSectionPage = pageSettings;
 
+        // Before the styles are read: some of what they say is minded in one mode and not in another.
+        var compatibility = ExtractCompatibilitySettings(mainPart);
+        compatibilityMode = compatibility.CompatibilityMode;
+        usesFixedAutoSpacing = compatibility.UsesFixedAutoSpacing;
+
         styleRunProperties = ExtractStyleRunProperties(mainPart);
 
         styleParagraphProperties = ExtractStyleParagraphProperties(mainPart);
@@ -565,10 +575,6 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         styleOwnIndents = ExtractStyleOwnIndents(mainPart);
 
         tableStyleBorders = ExtractTableStyleBorders(mainPart);
-
-        var compatibility = ExtractCompatibilitySettings(mainPart);
-        compatibilityMode = compatibility.CompatibilityMode;
-        usesFixedAutoSpacing = compatibility.UsesFixedAutoSpacing;
 
         // Every document setting the plain formatting is made from has been read by here, and nothing
         // has been parsed yet; a parser given a second document makes its own (plainRun).

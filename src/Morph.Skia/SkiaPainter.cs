@@ -496,12 +496,13 @@ static class SkiaPainter
         }
 
         var metrics = context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic);
-        if (metrics == null)
+        if (metrics == null ||
+            CanonicalParagraphMeasurer.Kerning(metrics, properties) is not { } kerning)
         {
             return null;
         }
 
-        return CanonicalTextMeasurer.KernShiftsPoints(metrics, text, VerticalRunPosition.RenderSizePoints(properties), context.FontWidthScale);
+        return CanonicalTextMeasurer.KernShiftsPoints(metrics, kerning, text, VerticalRunPosition.RenderSizePoints(properties), context.FontWidthScale);
     }
 
     // Fills a tab-leader gap: the leader glyph on Word's grid of the page (LeaderTiling), or for an

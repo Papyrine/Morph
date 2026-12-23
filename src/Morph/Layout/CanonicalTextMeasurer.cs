@@ -193,7 +193,7 @@ sealed class CanonicalTextMeasurer
     /// per-conversion widening (<c>PdfExportOptions</c>/<c>ImageExportOptions.FontWidthScale</c>), applied
     /// linearly before quantization — the same knob <c>RenderContextBase</c> carries.
     ///
-    /// <para>With <paramref name="kerning"/> the GPOS pair adjustments are added in the same design
+    /// <para>With <paramref name="kerning"/> the font's pair adjustments are added in the same design
     /// units and scaled with the advances, which is how Word's layout takes them. Probed 2026-10-02:
     /// the wrap threshold of a kerned sentence sits at <c>ceil</c> of exactly this width (Calibri and
     /// Aptos at three sizes each), and ten <c>To</c> set solid make autofit columns of 185.2, 169.2 and
@@ -207,7 +207,7 @@ sealed class CanonicalTextMeasurer
     /// twenty 24pt Calibri <c>f</c>s set as ten <c>ff</c> ligatures move the measure at which a
     /// following word fits from 169pt to 165pt (<c>_probe_liga</c>, 2026-10-30).</para>
     /// </summary>
-    public static double LinearPixels(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, bool kerning = false, bool ligatures = false)
+    public static double LinearPixels(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, bool ligatures = false)
     {
         long units;
         if (ligatures &&
@@ -220,17 +220,17 @@ sealed class CanonicalTextMeasurer
                 units += metrics.GlyphAdvanceUnits(glyph);
             }
 
-            if (kerning)
+            if (kerning != null)
             {
-                units += KernUnits(metrics, glyphs);
+                units += KernUnits(kerning, glyphs);
             }
         }
         else
         {
             units = AdvanceUnits(metrics, text);
-            if (kerning)
+            if (kerning != null)
             {
-                units += KernUnits(metrics, text);
+                units += KernUnits(metrics, kerning, text);
             }
         }
 
@@ -252,30 +252,20 @@ sealed class CanonicalTextMeasurer
         return glyphs;
     }
 
-    static long KernUnits(FontMetrics metrics, IReadOnlyList<ushort> glyphs)
+    static long KernUnits(PairKerning kerning, IReadOnlyList<ushort> glyphs)
     {
-        if (metrics.KernPairs is not { } kernTable)
-        {
-            return 0;
-        }
-
         long units = 0;
         for (var index = 1; index < glyphs.Count; index++)
         {
-            units += kernTable.KernUnits(glyphs[index - 1], glyphs[index]);
+            units += kerning.KernUnits(glyphs[index - 1], glyphs[index]);
         }
 
         return units;
     }
 
     // The pair adjustments between each glyph of the text and the next, in design units.
-    static long KernUnits(FontMetrics metrics, string text)
+    static long KernUnits(FontMetrics metrics, PairKerning kerning, string text)
     {
-        if (metrics.KernPairs is not { } kernTable)
-        {
-            return 0;
-        }
-
         long units = 0;
         var previousGlyph = (ushort) 0;
         var havePrevious = false;
@@ -284,7 +274,7 @@ sealed class CanonicalTextMeasurer
             var glyph = metrics.GlyphId(rune.Value);
             if (havePrevious)
             {
-                units += kernTable.KernUnits(previousGlyph, glyph);
+                units += kerning.KernUnits(previousGlyph, glyph);
             }
 
             previousGlyph = glyph;
@@ -303,9 +293,10 @@ sealed class CanonicalTextMeasurer
     /// space+<c>A</c> pairs are −113 units each, against 372.4px with kerning off; Times New Roman and
     /// Avenir Next LT Pro agree. Zero when the font carries no pair for them.
     /// </summary>
-    public static double KernPixelsBetween(FontMetrics metrics, string before, string after, double sizePoints, double fontWidthScale = 1.0)
+    public static double KernPixelsBetween(FontMetrics metrics, PairKerning kerning, string before, string after, double sizePoints, double fontWidthScale = 1.0)
     {
-        if (metrics.KernPairs is not { } kernTable || before.Length == 0 || after.Length == 0)
+        if (before.Length == 0 ||
+            after.Length == 0)
         {
             return 0;
         }
@@ -323,7 +314,7 @@ sealed class CanonicalTextMeasurer
             break;
         }
 
-        var units = kernTable.KernUnits(metrics.GlyphId(last.Value), metrics.GlyphId(first.Value));
+        var units = kerning.KernUnits(metrics.GlyphId(last.Value), metrics.GlyphId(first.Value));
         return (double) units / metrics.UnitsPerEm * EmPixels(sizePoints) * fontWidthScale;
     }
 
@@ -335,9 +326,9 @@ sealed class CanonicalTextMeasurer
     /// advances draws it wider than it was measured, and the run after it on the line starts inside
     /// the ink — wedding/03's 30pt title lost 5px that way. Null when no pair of the text adjusts.
     /// </summary>
-    public static double[]? KernShiftsPoints(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0)
+    public static double[]? KernShiftsPoints(FontMetrics metrics, PairKerning kerning, string text, double sizePoints, double fontWidthScale = 1.0)
     {
-        if (metrics.KernPairs is not { } kernTable || text.Length < 2)
+        if (text.Length < 2)
         {
             return null;
         }
@@ -353,7 +344,7 @@ sealed class CanonicalTextMeasurer
             var glyph = metrics.GlyphId(rune.Value);
             if (havePrevious)
             {
-                var pair = kernTable.KernUnits(previousGlyph, glyph);
+                var pair = kerning.KernUnits(previousGlyph, glyph);
                 units += pair;
                 any |= pair != 0;
             }
@@ -429,7 +420,7 @@ sealed class CanonicalTextMeasurer
     /// spaces only, a regression applied whole-advance (<c>src/page_counts.md</c>) — so it stays
     /// unmodelled by choice.
     /// </summary>
-    public static double MeasureWidthPoints(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, bool kerning = false, bool ligatures = false) =>
+    public static double MeasureWidthPoints(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, bool ligatures = false) =>
         PixelsToPoints(LinearPixels(metrics, text, sizePoints, fontWidthScale, kerning, ligatures));
 
     /// <summary>

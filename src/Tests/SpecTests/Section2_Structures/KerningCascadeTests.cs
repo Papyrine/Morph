@@ -90,8 +90,8 @@ public class KerningCascadeTests
     static async Task AssertKerned(RunProperties properties, bool kerned)
     {
         var metrics = LayoutTestFonts.Resolve(properties.FontFamily, properties.Bold, properties.Italic)!;
-        var expected = CanonicalTextMeasurer.MeasureWidthPoints(metrics, text, properties.FontSizePoints, kerning: kerned);
-        var other = CanonicalTextMeasurer.MeasureWidthPoints(metrics, text, properties.FontSizePoints, kerning: !kerned);
+        var expected = CanonicalTextMeasurer.MeasureWidthPoints(metrics, text, properties.FontSizePoints, kerning: kerned ? metrics.KernPairs : null);
+        var other = CanonicalTextMeasurer.MeasureWidthPoints(metrics, text, properties.FontSizePoints, kerning: kerned ? null : metrics.KernPairs);
 
         await Assert.That(Math.Abs(expected - other)).IsGreaterThan(10);
         await Assert.That((double) LayoutTestFonts.Measurer.MeasureRunWidth(text, properties)).IsEqualTo(expected).Within(0.01);

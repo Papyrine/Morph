@@ -170,7 +170,7 @@ public class CanonicalMetricsTests
     {
         var calibri = Read("Calibri_400.ttf");
         const string text = "ToToToToToToToToToTo";
-        var kerned = CanonicalTextMeasurer.LinearPixels(calibri, text, size, kerning: true);
+        var kerned = CanonicalTextMeasurer.LinearPixels(calibri, text, size, kerning: calibri.KernPairs);
         var unkerned = CanonicalTextMeasurer.LinearPixels(calibri, text, size);
 
         await Assert.That(kerned).IsEqualTo(wordColumnPixels).Within(0.75);
@@ -185,7 +185,7 @@ public class CanonicalMetricsTests
     {
         var calibri = Read("Calibri_400.ttf");
         const string text = "To the happy couple";
-        var shifts = CanonicalTextMeasurer.KernShiftsPoints(calibri, text, 30)!;
+        var shifts = CanonicalTextMeasurer.KernShiftsPoints(calibri, calibri.KernPairs!, text, 30)!;
 
         await Assert.That(shifts.Length).IsEqualTo(text.Length);
         await Assert.That(shifts[0]).IsEqualTo(0);
@@ -197,11 +197,11 @@ public class CanonicalMetricsTests
         }
 
         // The last glyph's shift is the whole kerned-minus-unkerned difference of the text.
-        var kernPixels = CanonicalTextMeasurer.LinearPixels(calibri, text, 30, kerning: true) - CanonicalTextMeasurer.LinearPixels(calibri, text, 30);
+        var kernPixels = CanonicalTextMeasurer.LinearPixels(calibri, text, 30, kerning: calibri.KernPairs) - CanonicalTextMeasurer.LinearPixels(calibri, text, 30);
         await Assert.That(shifts[^1]).IsEqualTo(kernPixels * 72 / 120).Within(0.001);
 
         // A text with no adjusting pair reports nothing to shift.
-        await Assert.That(CanonicalTextMeasurer.KernShiftsPoints(calibri, "mmmm", 30)).IsNull();
+        await Assert.That(CanonicalTextMeasurer.KernShiftsPoints(calibri, calibri.KernPairs!, "mmmm", 30)).IsNull();
     }
 
     // A painter splits a kerned run only where a pair adjusts, and never inside a surrogate pair.

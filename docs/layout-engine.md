@@ -241,7 +241,7 @@ regressed) and carries Word's actual advances per (face, half-point size, codepo
 `src/Fonts/*.wordadvances` sidecars, measured from Word's XPS by `scripts/generate-word-advances.py` and
 consumed by `CanonicalTextMeasurer.LinearPixels` via `FontMetrics.WordAdvances`. GPOS pair kerning
 followed on 2026-08-19 — Word's measured quantization (1/16 px kern snap, whole-pixel pair rounding) and
-probed gating, applied at measure time (`FontMetrics.KernPairs`, `GposKernTable`). Sidecars for the five
+probed gating, applied at measure time (`FontMetrics.KernPairs`, `PairKerning`). Sidecars for the five
 bundled Calibri faces are generated but still ship PARKED (`.wordadvances.pending`): with kerning landed
 the remaining blocker is the table/autofit interplay under changed advances, not the advances themselves.
 Ledger: `src/todo.md` #43.*

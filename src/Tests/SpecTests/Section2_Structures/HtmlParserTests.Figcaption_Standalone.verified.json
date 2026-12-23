@@ -16,6 +16,7 @@
           "AllCaps": false,
           "SmallCaps": false,
           "CharacterScalePercent": 100.0,
+          "HasTypographicFeatures": false,
           "IsRightToLeft": false,
           "LinePitchShareAbove": 1.0,
           "HasReflection": false,

@@ -1216,6 +1216,7 @@ sealed partial class DocumentParser
                     FontFamily = effectiveDefaultFont,
                     FontSizePoints = effectiveDefaultFontSizePoints,
                     KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
+                    HasTypographicFeatures = HasTypographicFeatures(default),
                     ColorHex = defaultRunColorHex ?? automaticRunColorHex
                 });
         }
@@ -1499,6 +1500,12 @@ sealed partial class DocumentParser
         // w14:ligatures in mode 15, below 169pt with none or contextual-only, and below 169pt for
         // every value in modes 12 and 14 (2026-10-30).
         var ligatures = compatibilityMode >= 15 ? ParseLigatureMode(ligaturesElement) : LigatureMode.None;
+
+        var hasTypographicFeatures = HasTypographicFeatures(
+            (tableStyleRunDefaults?.Typography ?? default)
+            .Layer(DeclaredTypographyOf(paragraphStyleId ?? "Normal"))
+            .Layer(DeclaredTypographyOf(runStyleElement?.Val?.Value))
+            .Layer(DeclaredTypography.Read(props)));
 
         var runRtl = false;
         if (rtlElement != null)
@@ -1830,6 +1837,7 @@ sealed partial class DocumentParser
             VerticalAlignment = verticalAlignment,
             KerningMinFontSizePoints = kerningMinFontSize,
             Ligatures = ligatures,
+            HasTypographicFeatures = hasTypographicFeatures,
             IsRightToLeft = runRtl,
             Outline = outline,
             Shadow = shadow,

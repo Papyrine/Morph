@@ -539,12 +539,12 @@ static class PdfPainter
     // superscript's reduced size included), or null for a run that does not kern.
     static double[]? KernShifts(PdfFace face, string text, RunProperties properties, double fontWidthScale)
     {
-        if (!CanonicalParagraphMeasurer.KerningEnabled(properties))
+        if (CanonicalParagraphMeasurer.Kerning(face.Metrics, properties) is not { } kerning)
         {
             return null;
         }
 
-        return CanonicalTextMeasurer.KernShiftsPoints(face.Metrics, text, VerticalRunPosition.RenderSizePoints(properties), fontWidthScale);
+        return CanonicalTextMeasurer.KernShiftsPoints(face.Metrics, kerning, text, VerticalRunPosition.RenderSizePoints(properties), fontWidthScale);
     }
 
     // Fills a tab-leader gap: the leader glyph on Word's grid of the page (LeaderTiling), or for an

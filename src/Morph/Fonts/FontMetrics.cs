@@ -280,12 +280,12 @@ sealed record FontMetrics
         (codepoint <= 0xFF && GlyphForCodepoint.ContainsKey(0xF000 + codepoint));
 
     /// <summary>
-    /// GPOS <c>kern</c>-feature pair kerning, or null for a font without usable pair data. Word
+    /// Pair kerning (<see cref="PairKerning"/>), or null for a font without usable pair data. Word
     /// applies these adjustments when kerning is enabled for a run (<c>w:kern</c>; the built-in
     /// Normal of a document with no docDefaults kerns by default — <c>_probe_kern_*</c>), and its
     /// layout takes them linearly, as <see cref="CanonicalTextMeasurer.LinearPixels"/> does.
     /// </summary>
-    public GposKernTable? KernPairs { get; init; }
+    public PairKerning? KernPairs { get; init; }
 
     /// <summary>
     /// GSUB <c>liga</c>-feature ligatures, or null for a font without any. Word's layout measures a

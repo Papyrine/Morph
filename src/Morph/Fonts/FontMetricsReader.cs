@@ -39,6 +39,9 @@ static class FontMetricsReader
 
     const uint gsubTag = 0x47535542;
 
+    // 'kern'
+    const uint kernTag = 0x6B65726E;
+
     // 'fvar'
     const uint fvarTag = 0x66766172;
 
@@ -100,7 +103,7 @@ static class FontMetricsReader
         var numberOfHMetrics = BinaryPrimitives.ReadUInt16BigEndian(hheaBytes.AsSpan(34, 2));
         var os2 = ReadOs2(stream, tables);
         var glyphs = ReadCmap(stream, tables);
-        var gsub = ReadGsub(stream, tables);
+        var gsub = ReadTable(stream, tables, gsubTag);
 
         return new()
         {
@@ -127,7 +130,7 @@ static class FontMetricsReader
             AdvanceWidths = ReadAdvanceWidths(stream, tables, numberOfHMetrics),
             GlyphForCodepoint = glyphs,
             HasAscii = Enumerable.Range(0x20, 0x7F - 0x20).All(glyphs.ContainsKey),
-            KernPairs = ReadKernPairs(stream, tables),
+            KernPairs = ReadKernPairs(stream, tables, glyphs),
             Ligatures = ReadLigatures(gsub, "liga"u8),
             // A font with the skin tones and the joiner is one that draws emoji.
             Compositions = glyphs.ContainsKey(0x1F3FB) && glyphs.ContainsKey(0x200D) ? ReadLigatures(gsub, "ccmp"u8) : null
@@ -246,31 +249,16 @@ static class FontMetricsReader
         return tables;
     }
 
-    /// <summary>
-    /// Reads the GPOS <c>kern</c>-feature pair kerning (<see cref="GposKernTable"/>). Null when the
-    /// font has no GPOS table or no usable pair data — kerning is then simply unavailable, which is
-    /// also the correct rendering for a font Word cannot kern.
-    /// </summary>
-    static GposKernTable? ReadKernPairs(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
+    // The font's pair kerning (PairKerning), null where it has none or what it has is malformed, which loses
+    // the kerning and not the font.
+    static PairKerning? ReadKernPairs(Stream stream, Dictionary<uint, (long Offset, int Length)> tables, Dictionary<int, ushort> glyphs)
     {
-        if (!tables.TryGetValue(gposTag, out var gpos) || gpos.Length < 10)
-        {
-            return null;
-        }
-
-        var bytes = new byte[gpos.Length];
-        if (!TryReadExactAt(stream, gpos.Offset, bytes))
-        {
-            return null;
-        }
-
         try
         {
-            return GposKernTable.Read(bytes);
+            return PairKerning.Read(ReadTable(stream, tables, gposTag), ReadTable(stream, tables, kernTag), glyphs);
         }
         catch (ArgumentOutOfRangeException)
         {
-            // a malformed GPOS loses kerning, not the font
             return null;
         }
         catch (IndexOutOfRangeException)
@@ -279,15 +267,16 @@ static class FontMetricsReader
         }
     }
 
-    static byte[]? ReadGsub(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
+    // A whole table, or null where the font has none that can be read.
+    static byte[]? ReadTable(Stream stream, Dictionary<uint, (long Offset, int Length)> tables, uint tag)
     {
-        if (!tables.TryGetValue(gsubTag, out var gsub) || gsub.Length < 10)
+        if (!tables.TryGetValue(tag, out var table) || table.Length < 10)
         {
             return null;
         }
 
-        var bytes = new byte[gsub.Length];
-        if (!TryReadExactAt(stream, gsub.Offset, bytes))
+        var bytes = new byte[table.Length];
+        if (!TryReadExactAt(stream, table.Offset, bytes))
         {
             return null;
         }

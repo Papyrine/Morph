@@ -158,6 +158,17 @@ sealed record RunProperties
     public LigatureMode Ligatures { get; init; } = LigatureMode.None;
 
     /// <summary>
+    /// Whether the run asks for one of Word 2010's typographic features in compatibility mode 15: ligatures
+    /// of any kind, a form or a spacing for its figures, a stylistic set or contextual alternates, declared
+    /// on it or on its styles. Word then shapes it with the font's OpenType tables and gives it no pair of
+    /// an old <c>kern</c> table, where the same run without one has them: eight <c>AV</c> in 24pt Garamond
+    /// are 259.8pt wide with any of these and 221.4pt with none or in mode 14, while Calibri, whose
+    /// <c>GPOS</c> kerns, stays at 204.0pt (Word 16, 2026-12-24). <c>w14:ligatures</c> of <c>none</c> asks
+    /// for nothing, and neither does a run that names no feature, though it has standard ligatures.
+    /// </summary>
+    public bool HasTypographicFeatures { get; init; }
+
+    /// <summary>
     /// Whether this run reads right-to-left (w:rtl). Renderer does not yet reverse text order.
     /// </summary>
     public bool IsRightToLeft { get; init; }
