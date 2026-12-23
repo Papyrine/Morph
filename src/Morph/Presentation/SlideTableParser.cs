@@ -16,12 +16,15 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
 
     const double defaultEndMarginEmu = 45720;
 
+    OpenXmlPart? hostPart;
+
     /// <summary>
     /// <paramref name="backdropHex"/> is the slide's background colour, the one a translucent style
-    /// fill shows through to.
+    /// fill shows through to, and <paramref name="host"/> the part the table is in, for its links.
     /// </summary>
-    public TableElement? Parse(A.Table table, TableStylesPart? stylesPart, string? backdropHex = null)
+    public TableElement? Parse(A.Table table, TableStylesPart? stylesPart, string? backdropHex = null, OpenXmlPart? host = null)
     {
+        hostPart = host;
         var rows = table.Elements<A.TableRow>().ToArray();
         if (rows.Length == 0)
         {
@@ -116,7 +119,7 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
                 : styled.BackgroundColorHex;
 
         var content = cell.TextBody is { } body
-            ? textParser.Parse(body, new([]))
+            ? textParser.Parse(body, new([]), host: hostPart)
             : [];
 
         return new()

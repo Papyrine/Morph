@@ -143,6 +143,13 @@ sealed record RunProperties
     public VerticalRunAlignment VerticalAlignment { get; init; } = VerticalRunAlignment.Baseline;
 
     /// <summary>
+    /// How far a superscript (positive) or subscript (negative) stands off the baseline as a share of its
+    /// size, where the file says (DrawingML's <c>a:rPr/@baseline</c>). Null for one set by Word's own
+    /// measures (<see cref="VerticalRunPosition"/>).
+    /// </summary>
+    public double? BaselineOffset { get; init; }
+
+    /// <summary>
     /// Minimum font size in points at which Word applies pair kerning (w:kern).
     /// Zero means "no explicit threshold". The renderer relies on the platform shaper for
     /// the actual kerning values; this field is captured for downstream inspection.

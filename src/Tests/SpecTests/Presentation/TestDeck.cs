@@ -66,6 +66,11 @@ static class TestDeck
         master.SlideMaster = new($"<p:sldMaster {namespaces}><p:cSld>{slide.MasterBackground}<p:spTree>{group}</p:spTree></p:cSld></p:sldMaster>");
         layout.SlideLayout = new($"<p:sldLayout {namespaces}><p:cSld><p:spTree>{group}{slide.LayoutShapes}</p:spTree></p:cSld></p:sldLayout>");
         part.Slide = new($"<p:sld {namespaces}><p:cSld>{slide.Background}<p:spTree>{group}{slide.Shapes}</p:spTree></p:cSld></p:sld>");
+        if (slide.Link is { } link)
+        {
+            part.AddHyperlinkRelationship(new(link), true, "rIdLink");
+        }
+
         if (slide.Picture is { } picture)
         {
             var image = part.AddNewPart<ImagePart>("image/png", "rIdPicture");

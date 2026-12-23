@@ -18,22 +18,34 @@
 /// carries the shift on the placed run (<see cref="PlacedRun.BaselineShift"/>), which every painter
 /// subtracts from the line baseline. Before this the runs were measured full-size, drawn at 58%, and
 /// sat ON the baseline.
+/// <para>
+/// DrawingML text says how far instead (<c>a:rPr/@baseline</c>, <see cref="RunProperties.BaselineOffset"/>).
+/// PowerPoint 16 raises the run by that share of its size and draws it at two thirds, whatever the share:
+/// a 72pt H, 46.1pt tall, came out 30.75 tall and 21.7, 43.1 and 72pt up for 30, 60 and 100%, and 17.6
+/// down for -25%; a 48pt one to match (2026-12-24).
+/// </para>
 /// </summary>
 static class VerticalRunPosition
 {
     /// <summary>The reduced size as a fraction of the run size.</summary>
     internal const double ReducedScale = 0.65;
 
-    /// <summary>The size a run draws and measures at.</summary>
-    internal static double RenderSizePoints(RunProperties properties)
+    const double slideReducedScale = 2 / 3.0;
+
+    /// <summary>What a run's size is drawn at: all of it, but for a superscript or subscript.</summary>
+    internal static double Scale(RunProperties properties)
     {
         if (properties.VerticalAlignment == VerticalRunAlignment.Baseline)
         {
-            return properties.FontSizePoints;
+            return 1;
         }
 
-        return properties.FontSizePoints * ReducedScale;
+        return properties.BaselineOffset == null ? ReducedScale : slideReducedScale;
     }
+
+    /// <summary>The size a run draws and measures at.</summary>
+    internal static double RenderSizePoints(RunProperties properties) =>
+        properties.FontSizePoints * Scale(properties);
 
     /// <summary>
     /// How far above the line baseline the run's own baseline sits, in points — positive for a
@@ -43,6 +55,7 @@ static class VerticalRunPosition
     internal static float BaselineShiftPoints(RunProperties properties, double descentPoints) =>
         properties.VerticalAlignment switch
         {
+            not VerticalRunAlignment.Baseline when properties.BaselineOffset is { } offset => (float) (properties.FontSizePoints * offset),
             VerticalRunAlignment.Superscript => (float) (properties.FontSizePoints / 3),
             VerticalRunAlignment.Subscript => (float) (-(1 - ReducedScale) * descentPoints),
             _ => 0f

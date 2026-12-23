@@ -216,11 +216,8 @@ sealed class ImageSharpRenderContext : RenderContextBase,
     {
         var fontSize = (float) props.FontSizePoints;
 
-        // Subscript and superscript draw at Word's reduced size (VerticalRunPosition: 65%, XPS-read).
-        if (props.VerticalAlignment != VerticalRunAlignment.Baseline)
-        {
-            fontSize *= (float) VerticalRunPosition.ReducedScale;
-        }
+        // Subscript and superscript draw smaller (VerticalRunPosition).
+        fontSize *= (float) VerticalRunPosition.Scale(props);
 
         return GetFontForFamily(props.FontFamily, fontSize, props.Bold, props.Italic);
     }

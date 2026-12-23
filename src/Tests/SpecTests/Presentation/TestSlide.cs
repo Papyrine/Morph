@@ -15,6 +15,9 @@ sealed record TestSlide(string Shapes)
     /// <summary>The deck's picture part, embedded on the slide as <c>rIdPicture</c>.</summary>
     public byte[]? Picture { get; init; }
 
+    /// <summary>An address the slide's shapes can link to, as <c>rIdLink</c>.</summary>
+    public string? Link { get; init; }
+
     public string Accent1 { get; init; } = "4472C4";
 
     public string Accent2 { get; init; } = "ED7D31";

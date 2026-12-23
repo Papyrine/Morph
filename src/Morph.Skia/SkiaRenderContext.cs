@@ -112,26 +112,20 @@ sealed class SkiaRenderContext(
     // dictionary hit — the typeface resolve and the synthetic-embolden weight check
     // (suffix scans over the family name) only run when a new combination appears.
     // Values are the same instances the typeface-keyed cache owns and disposes.
-    readonly Dictionary<(string Family, bool Bold, bool Italic, double Size, bool Reduced, bool Stroked), SKFont> requestFontCache = [];
+    readonly Dictionary<(string Family, bool Bold, bool Italic, double Size, double Reduction, bool Stroked), SKFont> requestFontCache = [];
 
     public SKFont CreateFont(RunProperties props)
     {
-        var reduced = props.VerticalAlignment != VerticalRunAlignment.Baseline;
-        var requestKey = (props.FontFamily, props.Bold, props.Italic, props.FontSizePoints, reduced, props.SyntheticBold != SyntheticBold.None);
+        // Subscript and superscript draw smaller (VerticalRunPosition).
+        var reduction = VerticalRunPosition.Scale(props);
+        var requestKey = (props.FontFamily, props.Bold, props.Italic, props.FontSizePoints, reduction, props.SyntheticBold != SyntheticBold.None);
         if (requestFontCache.TryGetValue(requestKey, out var cached))
         {
             return cached;
         }
 
         var typeface = GetTypeface(props.FontFamily, props.Bold, props.Italic);
-        var fontSize = (float) props.FontSizePoints;
-
-        // Subscript and superscript draw at Word's reduced size (VerticalRunPosition: 65%, XPS-read).
-        if (reduced)
-        {
-            fontSize *= (float) VerticalRunPosition.ReducedScale;
-        }
-
+        var fontSize = (float) props.FontSizePoints * (float) reduction;
         var scaledSize = fontSize * Scale;
         var embolden = props.SyntheticBold == SyntheticBold.None &&
                        ShouldSyntheticallyEmbolden(typeface, props);

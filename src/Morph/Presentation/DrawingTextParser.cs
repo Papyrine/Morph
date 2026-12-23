@@ -16,8 +16,14 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
     /// <summary>DrawingML percentages (line spacing, autofit scale) are thousandths of a percent.</summary>
     const double thousandthsPerPercent = 100000.0;
 
+    /// <summary>PowerPoint's single line, in ems of the text's size.</summary>
+    const double lineEm = 1.2;
+
     // The colour of the body being parsed when its runs name none: its shape style's fontRef
     string? fallbackColor;
+
+    // The part the body being parsed is in, whose relationships its links name
+    OpenXmlPart? hostPart;
 
     /// <summary>
     /// Parses every <c>a:p</c> in the body. <paramref name="fontScale"/> is the
@@ -27,11 +33,12 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
     /// paragraphs are a heading (<see cref="DocumentExportHelpers.TryGetHeadingLevel"/>). Layout
     /// reads nothing from it. <paramref name="fontReferenceColor"/> is the colour the shape's style
     /// names for its text (<c>xdr:style/a:fontRef</c>), which a run takes when nothing in the chain
-    /// colours it.
+    /// colours it. <paramref name="host"/> is the part the body is in, for the addresses of its links.
     /// </summary>
-    public List<DocumentElement> Parse(OpenXmlElement body, TextStyleChain chain, double fontScale = 1, string? styleId = null, string? fontReferenceColor = null)
+    public List<DocumentElement> Parse(OpenXmlElement body, TextStyleChain chain, double fontScale = 1, string? styleId = null, string? fontReferenceColor = null, OpenXmlPart? host = null)
     {
         fallbackColor = fontReferenceColor;
+        hostPart = host;
         var elements = new List<DocumentElement>();
         var counters = new AutoNumberCounters();
 
@@ -60,6 +67,21 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             }
 
             elements.Add(parsed);
+        }
+
+        // Nor does the last paragraph keep the space after it: text standing at a box's foot, or in its
+        // middle, stands there without. Probed in PowerPoint 16 for a percentage and for points
+        // (2026-12-24); a SmartArt drawing's text gives every paragraph 35%.
+        if (elements.LastOrDefault() is ParagraphElement {Properties.SpacingAfterPoints: > 0} last)
+        {
+            elements[^1] = new ParagraphElement
+            {
+                Runs = last.Runs,
+                Properties = last.Properties with
+                {
+                    SpacingAfterPoints = 0
+                }
+            };
         }
 
         return elements;
@@ -136,7 +158,7 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         return new()
         {
             Runs = runs,
-            Properties = ParseParagraphProperties(paragraph, chain, level, numbering, fontScale, lineReduction, styleId, first)
+            Properties = ParseParagraphProperties(paragraph, chain, level, numbering, fontScale, lineReduction, styleId, first, runs)
         };
     }
 
@@ -210,8 +232,22 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         {
             Text = run.Text?.Text ?? string.Empty,
             Properties = ResolveRunProperties(run.RunProperties, chain, level, fontScale),
-            HyperlinkUrl = null
+            HyperlinkUrl = LinkAddress(run.RunProperties)
         };
+
+    // Where a run's a:hlinkClick goes, when it is an address outside the deck: a jump to another slide
+    // names its part or only an action, and the exports have nowhere to take it.
+    string? LinkAddress(A.TextCharacterPropertiesType? properties)
+    {
+        if (hostPart == null ||
+            properties?.GetFirstChild<A.HyperlinkOnClick>()?.Id?.Value is not {Length: > 0} id ||
+            hostPart.HyperlinkRelationships.FirstOrDefault(_ => _.Id == id) is not { } relationship)
+        {
+            return null;
+        }
+
+        return relationship.Uri.IsAbsoluteUri ? relationship.Uri.AbsoluteUri : relationship.Uri.OriginalString;
+    }
 
     // A field is on the one slide it was computed for, so what it was saved reading is what it reads: a
     // slide number (a:fld/@type "slidenum") is no page field for the layout to work out. The layout would
@@ -220,7 +256,8 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         new()
         {
             Text = field.Text?.Text ?? string.Empty,
-            Properties = ResolveRunProperties(field.RunProperties, chain, level, fontScale)
+            Properties = ResolveRunProperties(field.RunProperties, chain, level, fontScale),
+            HyperlinkUrl = LinkAddress(field.RunProperties)
         };
 
     /// <summary>
@@ -244,19 +281,41 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             ? hundredths / hundredthsPerPoint * fontScale
             : 18 * fontScale;
 
+        // A linked run is drawn in the theme's link colour over its own, and underlined whatever its own
+        // u says, whether the link is an address or an action, on a click or on the pointer passing over
+        // it. An extension keeps the run's own colour (ahyp:hlinkClr val="tx"), never the lack of a line.
+        var link = own == null
+            ? null
+            : own.GetFirstChild<A.HyperlinkOnClick>() ?? (OpenXmlElement?) own.GetFirstChild<A.HyperlinkOnMouseOver>();
+        var linkColor = link == null || link.Descendants().Any(_ => _.LocalName == "hlinkClr" && _.AttributeValue("val") == "tx")
+            ? null
+            : themeColors?.ResolveColor("hlink");
+
+        var baseline = (First(sources, _ => _.Baseline?.Value) ?? 0) / thousandthsPerPercent;
+        var highlight = sources.Select(_ => _.GetFirstChild<A.Highlight>()).FirstOrDefault(_ => _ != null);
+
         return new()
         {
             FontFamily = ResolveFontFamily(sources),
             FontSizePoints = fontSize,
             Bold = First(sources, _ => _.Bold?.Value) ?? false,
             Italic = First(sources, _ => _.Italic?.Value) ?? false,
-            Underline = First(sources, _ => _.Underline?.Value) is { } underline &&
-                        underline != A.TextUnderlineValues.None,
+            Underline = link != null ||
+                        (First(sources, _ => _.Underline?.Value) is { } underline &&
+                         underline != A.TextUnderlineValues.None),
             Strikethrough = First(sources, _ => _.Strike?.Value) is { } strike &&
                             strike != A.TextStrikeValues.NoStrike,
             AllCaps = First(sources, _ => _.Capital?.Value) == A.TextCapsValues.All,
             SmallCaps = First(sources, _ => _.Capital?.Value) == A.TextCapsValues.Small,
-            ColorHex = ResolveColor(sources) ?? fallbackColor,
+            VerticalAlignment = baseline switch
+            {
+                > 0 => VerticalRunAlignment.Superscript,
+                < 0 => VerticalRunAlignment.Subscript,
+                _ => VerticalRunAlignment.Baseline
+            },
+            BaselineOffset = baseline == 0 ? null : baseline,
+            BackgroundColorHex = highlight == null ? null : ShapeParser.ExtractSolidFillColor(highlight, themeColors),
+            ColorHex = linkColor ?? ResolveColor(sources) ?? fallbackColor,
             // a:rPr/@spc is hundredths of a point, like the size.
             CharacterSpacingPoints = First(sources, _ => _.Spacing?.Value) / hundredthsPerPoint ?? 0
         };
@@ -332,7 +391,8 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         double fontScale,
         double lineReduction,
         string? styleId,
-        bool first)
+        bool first,
+        List<Run> runs)
     {
         var properties = paragraph.ParagraphProperties;
         var alignment = properties?.Alignment?.Value
@@ -347,6 +407,7 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         var lineSpacing = ResolveSpacing(properties?.LineSpacing, chain, level, _ => _.LineSpacing);
         var before = ResolveSpacing(properties?.SpaceBefore, chain, level, _ => _.SpaceBefore);
         var after = ResolveSpacing(properties?.SpaceAfter, chain, level, _ => _.SpaceAfter);
+        var markSize = ResolveMarkSize(paragraph, chain, level, fontScale);
 
         // A hanging indent in DrawingML is a NEGATIVE a:indent against a positive marL — the marker
         // sits at marL+indent and the text at marL. Morph models the outdent as HangingIndentPoints.
@@ -363,8 +424,8 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             // paragraph asks for: Basic.pptx's delivery slide, whose layout gives every paragraph 10pt
             // before, has both body boxes start 14px (10pt at 96 dpi) higher in PowerPoint's own
             // export than with the space laid in.
-            SpacingBeforePoints = first ? 0 : before.Points ?? 0,
-            SpacingAfterPoints = after.Points ?? 0,
+            SpacingBeforePoints = first ? 0 : before.Points ?? before.Percent * LineOf(runs.TakeWhile(_ => _.Text != "\n")) ?? 0,
+            SpacingAfterPoints = after.Points ?? after.Percent * LineOf(runs.AsEnumerable().Reverse().TakeWhile(_ => _.Text != "\n")) ?? 0,
             LineSpacingMultiplier = Math.Max(0.1, (lineSpacing.Percent ?? 1.0) - lineReduction),
             LineSpacingPoints = lineSpacing.Points ?? 0,
             LineSpacingRule = lineSpacing.Points is > 0 ? LineSpacingRule.Exactly : LineSpacingRule.Auto,
@@ -372,8 +433,16 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             StyleId = styleId,
             // Slides never reflow, so paragraph-level pagination controls are meaningless here.
             WidowControl = false,
-            ParagraphMarkFontSizePoints = ResolveMarkSize(paragraph, chain, level, fontScale)
+            ParagraphMarkFontSizePoints = markSize
         };
+
+        // What a percentage of spacing is of: a single line of the largest text on the paragraph's first
+        // line (before it) or last (after it), or of its mark when that has none. Measured in PowerPoint
+        // 16 (2026-12-24): 100% before a 20pt paragraph is 24pt and a 40pt one 48, on a face whose own
+        // line is 1.22 em, with double line spacing or without, and a first line of 20pt over a second of
+        // 40 counts as 20. Lines the text wraps into are not known here, so its hard breaks tell them.
+        double LineOf(IEnumerable<Run> line) =>
+            line.Select(_ => _.Properties.FontSizePoints).DefaultIfEmpty(markSize ?? 18 * fontScale).Max() * lineEm;
     }
 
     // An empty a:p still occupies a line, and its height comes from a:endParaRPr — the only place a

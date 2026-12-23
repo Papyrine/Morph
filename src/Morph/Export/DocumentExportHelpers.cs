@@ -633,6 +633,7 @@ static class DocumentExportHelpers
         left.AllCaps == right.AllCaps &&
         left.SmallCaps == right.SmallCaps &&
         left.VerticalAlignment == right.VerticalAlignment &&
+        left.BaselineOffset == right.BaselineOffset &&
         left.ColorHex == right.ColorHex &&
         left.BackgroundColorHex == right.BackgroundColorHex &&
         left.FontFamily == right.FontFamily &&

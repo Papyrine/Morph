@@ -250,7 +250,7 @@ sealed class SlideShapeParser(
                 case P.Shape shape:
                 {
                     var picture = ShapePicture(shape, transform, placeholders, hostPart, ordinal);
-                    var parsed = ParseShape(shape, transform, placeholders, defaultTextStyle, master, ordinal, picture != null);
+                    var parsed = ParseShape(shape, transform, placeholders, defaultTextStyle, master, ordinal, hostPart, picture != null);
                     if (parsed != null &&
                         HardShadow(placeholders.ResolveEffectSource(shape), parsed) is { } shadow)
                     {
@@ -403,6 +403,7 @@ sealed class SlideShapeParser(
         OpenXmlElement? defaultTextStyle,
         P.SlideMaster? master,
         uint ordinal,
+        OpenXmlPart? hostPart,
         bool pictureFilled)
     {
         var geometry = ResolveGeometry(placeholders.ResolveTransform(shape), transform);
@@ -441,7 +442,7 @@ sealed class SlideShapeParser(
             var scale = FontScale(shape.TextBody);
             return new FloatingTextBoxElement
             {
-                Content = textParser.Parse(shape.TextBody!, chain, scale, TitleStyle(SlidePlaceholders.Placeholder(shape))),
+                Content = textParser.Parse(shape.TextBody!, chain, scale, TitleStyle(SlidePlaceholders.Placeholder(shape)), host: hostPart),
                 WidthPoints = box.Width,
                 HeightPoints = box.Height,
                 HorizontalPositionPoints = box.X,
@@ -964,7 +965,7 @@ sealed class SlideShapeParser(
 
         if (uri == "http://schemas.openxmlformats.org/drawingml/2006/table")
         {
-            if (ParseTable(frame, graphicData!, transform, ordinal) is { } table)
+            if (ParseTable(frame, graphicData!, transform, hostPart, ordinal) is { } table)
             {
                 yield return table;
             }
@@ -1179,7 +1180,7 @@ sealed class SlideShapeParser(
         }
     }
 
-    DocumentElement? ParseTable(P.GraphicFrame frame, A.GraphicData graphicData, SlideTransform transform, uint ordinal)
+    DocumentElement? ParseTable(P.GraphicFrame frame, A.GraphicData graphicData, SlideTransform transform, OpenXmlPart? hostPart, uint ordinal)
     {
         var table = graphicData.GetFirstChild<A.Table>();
         if (table == null)
@@ -1193,7 +1194,7 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var parsed = tableParser.Parse(table, tableStylesPart, slideBackgroundHex);
+        var parsed = tableParser.Parse(table, tableStylesPart, slideBackgroundHex, hostPart);
         if (parsed == null)
         {
             return null;
