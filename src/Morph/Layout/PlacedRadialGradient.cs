@@ -2,11 +2,9 @@ using System.Numerics;
 
 /// <summary>
 /// A gradient from a focus out to a circle: the first stop at <paramref name="Focus"/>, which is inside the
-/// circle, and the last where a ray from there meets it.
+/// circle, and the last where a ray from there meets it. <paramref name="Shape"/> takes the circle to where
+/// it is drawn: the identity, or what makes it an ellipse.
 /// </summary>
-/// <param name="Shape">
-/// What takes the circle to where it is drawn: the identity, or what makes it an ellipse.
-/// </param>
 sealed record PlacedRadialGradient(
     (double X, double Y) Centre,
     double Radius,
