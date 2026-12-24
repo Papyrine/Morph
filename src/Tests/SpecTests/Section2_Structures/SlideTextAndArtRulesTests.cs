@@ -107,10 +107,56 @@ public class SlideTextAndArtRulesTests
     {
         var markers = Markers(
             Numbered("alphaUcParenR", "a", startAt: 3),
-            Numbered("alphaUcParenR", "b"),
+            Numbered("alphaUcParenR", "b", startAt: 3),
             Numbered("romanLcParenBoth", "c"));
 
         await Assert.That(markers).IsEqualTo("C)|D)|(i)");
+    }
+
+    // Each paragraph is a scheme, where it starts and its level, "-" one with no bullet and "*" one with a
+    // bullet; "~" is an empty one. The numbers are PowerPoint 16's own (Bullet.Number, 2026-12-24), but that it
+    // gives an empty paragraph the number it would have. One run counted on into the next whatever its start.
+    [Test]
+    [Arguments("P P P:5 P:5 P P", "1 2 5 6 1 2")]
+    [Arguments("P:3 P:3 P:1 P P", "3 4 1 2 3")]
+    [Arguments("P:5 P:6 P:7 P:7", "5 6 7 8")]
+    [Arguments("P P R R P P", "1 2 1 2 1 2")]
+    [Arguments("P:4 P:4 R:4 P:4", "4 5 4 4")]
+    [Arguments("P P:1 P", "1 2 3")]
+    [Arguments("P:3 P:3 - P:3 P:3", "3 4 - 3 4")]
+    [Arguments("P:3 P:3 * P:3", "3 4 - 3")]
+    [Arguments("P P::1 P::1 P P::1", "1 1 2 2 1")]
+    [Arguments("P:5 P:3:1 P:3:1 P:5 P:3:1 P:5", "5 3 4 6 3 7")]
+    [Arguments("P P:5:1 P P:7 P::1 P:7", "1 5 2 7 1 8")]
+    [Arguments("P *::1 P -::1 P", "1 - 2 - 3")]
+    [Arguments("P:4 ~P:4 P:4", "4 - 5")]
+    [Arguments("P:4 ~P:9 P:4", "4 - 4")]
+    [Arguments("P ~- P", "1 - 1")]
+    [Arguments("P:5 P::1 P:5 P:6 P::1 P:6", "5 1 6 6 1 7")]
+    [Arguments("P:2 P:2:1 P:2:2 P:2:1 P:2", "2 2 2 3 3")]
+    [Arguments("P::1 P P::1 P", "1 1 1 2")]
+    public async Task AutoNumber_GoesOnWhileItsSchemeAndStartDo(string paragraphs, string expected)
+    {
+        var numbers = Parse([.. paragraphs.Split(' ').Select(Described)])
+            .Select(_ => _.Properties.Numbering?.Number?.ToString() ?? "-");
+
+        await Assert.That(string.Join(" ", numbers)).IsEqualTo(expected);
+    }
+
+    static string Described(string paragraph)
+    {
+        var text = paragraph.StartsWith('~') ? "" : "text";
+        string[] parts = [.. paragraph.TrimStart('~').Split(':'), "", ""];
+        var start = parts[1].Length == 0 ? "" : $" startAt=\"{parts[1]}\"";
+        var bullet = parts[0] switch
+        {
+            "-" => "<a:buNone/>",
+            "*" => "<a:buChar char=\"•\"/>",
+            "R" => $"<a:buAutoNum type=\"arabicParenR\"{start}/>",
+            _ => $"<a:buAutoNum type=\"arabicPeriod\"{start}/>"
+        };
+        var level = parts[2].Length == 0 ? "0" : parts[2];
+        return $"""<a:p><a:pPr lvl="{level}">{bullet}</a:pPr><a:r><a:t>{text}</a:t></a:r></a:p>""";
     }
 
     // PowerPoint repeats the letter once the alphabet has run out, and has an M for every thousand.
@@ -119,7 +165,7 @@ public class SlideTextAndArtRulesTests
     {
         var markers = Markers(
             Numbered("alphaLcPeriod", "a", startAt: 27),
-            Numbered("alphaLcPeriod", "b"),
+            Numbered("alphaLcPeriod", "b", startAt: 27),
             Numbered("romanUcPeriod", "c", startAt: 4000));
 
         await Assert.That(markers).IsEqualTo("aa.|bb.|MMMM.");

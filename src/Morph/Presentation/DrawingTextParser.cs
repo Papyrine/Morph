@@ -111,6 +111,7 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         {
             // PowerPoint draws no marker on an empty paragraph, and the number passes it by.
             numbering = null;
+            counters.Pass(level, autoNumber);
         }
         else
         {
@@ -628,28 +629,38 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
 
     /// <summary>
     /// PowerPoint's autonumber counters through one text body, one per level. A numbered paragraph
-    /// takes the next number of its level, or the scheme's <c>startAt</c> when the level's run is new
-    /// or changed scheme; any paragraph ends the runs of the levels below it, and one that is not
-    /// numbered ends its own level's run too, so a list broken by a plain paragraph starts again.
+    /// takes the next number of its level, or its own <c>startAt</c> when the level's run is new or was
+    /// of another scheme or another start; any paragraph ends the runs of the levels below it, and one
+    /// that is not numbered ends its own level's run too, so a list broken by a plain paragraph starts
+    /// again. (PowerPoint over COM, 2026-12-24, <c>Bullet.Number</c>.)
     /// </summary>
     sealed class AutoNumberCounters
     {
-        readonly Dictionary<int, (string Scheme, int Number)> levels = [];
+        readonly Dictionary<int, (string Scheme, int Start, int Number)> levels = [];
 
         public int Next(int level, A.AutoNumberedBullet autoNumber)
         {
-            var scheme = Scheme(autoNumber);
             Clear(level + 1);
-            var number = autoNumber.StartAt?.Value ?? 1;
-            if (levels.TryGetValue(level, out var running) &&
-                running.Scheme == scheme)
-            {
-                number = running.Number + 1;
-            }
-
-            levels[level] = (scheme, number);
+            Pass(level, autoNumber);
+            var start = Start(autoNumber);
+            var number = levels.TryGetValue(level, out var running) ? running.Number + 1 : start;
+            levels[level] = (Scheme(autoNumber), start, number);
             return number;
         }
+
+        /// <summary>A paragraph that is not counted ends its level's run all the same where it is of another.</summary>
+        public void Pass(int level, A.AutoNumberedBullet autoNumber)
+        {
+            if (levels.TryGetValue(level, out var running) &&
+                (running.Scheme != Scheme(autoNumber) ||
+                 running.Start != Start(autoNumber)))
+            {
+                levels.Remove(level);
+            }
+        }
+
+        static int Start(A.AutoNumberedBullet autoNumber) =>
+            autoNumber.StartAt?.Value ?? 1;
 
         public void Break(int level) => Clear(level);
 
