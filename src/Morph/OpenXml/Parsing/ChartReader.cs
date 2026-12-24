@@ -1279,7 +1279,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     /// position that names no count takes the last two, as PowerPoint's chart-pie-of-pie fixture
     /// does. Probed against PowerPoint for position only.
     /// </summary>
-    static OfPieSplit OfPie(OpenXmlElement plot, List<ChartSeries> series)
+    OfPieSplit OfPie(OpenXmlElement plot, List<ChartSeries> series)
     {
         var values = series.Count > 0 ? series[0].Values : [];
         var splitType = Attribute(Child(plot, "splitType"), "val") ?? "auto";
@@ -1303,7 +1303,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Attribute(Child(plot, "ofPieType"), "val") == "bar",
             second.Distinct().ToList(),
             Within(Child(plot, "secondPieSize"), 5, 200) ?? 75,
-            Within(Child(plot, "gapWidth"), 0, 500) ?? 150);
+            Within(Child(plot, "gapWidth"), 0, 500) ?? 150,
+            Child(plot, "serLines") is { } join
+                ? Stroke(Child(Child(join, "spPr"), "ln")) ?? new ChartStroke("000000", 0.75, 1)
+                : null);
     }
 
     static string? Attribute(OpenXmlElement? element, string localName)

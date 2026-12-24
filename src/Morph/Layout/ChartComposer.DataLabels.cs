@@ -202,7 +202,10 @@ sealed partial class ChartComposer
                 return across is { } x ? Shown(x, null, chart.CategoryAxis) : null;
             }
 
-            return chart.Categories.ElementAtOrDefault(point);
+            // The slice that stands for the second plot of a pie of pie or a bar of pie
+            return chart.OfPie != null && point == series.Values.Count
+                ? "Other"
+                : chart.Categories.ElementAtOrDefault(point);
         }
 
         string text;

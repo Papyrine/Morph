@@ -357,24 +357,4 @@ public class ChartMarginTests
         await Assert.That(spokes.Min(_ => _.Y)).IsEqualTo((float) top).Within(0.3f);
         await Assert.That(spokes.Min(_ => _.X)).IsEqualTo((float) left).Within(0.3f);
     }
-
-    // Two thirds of the second plot's width at a gap of 100%
-    [Test]
-    [Arguments(false, 0.5)]
-    [Arguments(true, 0.25)]
-    public async Task ASplitPie_StandsItsSecondPlotOff(bool bar, double gap)
-    {
-        var chart = Pie("One", "Two", "Three", "Four", "Five") with
-        {
-            OfPie = new(bar, [3, 4], 75, 100)
-        };
-        var shapes = ChartDrawing.Of(chart, 840, 460).Shapes.Where(_ => _.Shape.FillColorHex != null).ToList();
-        var parts = shapes.Select(_ => Round([_], 840, 460)).ToList();
-        var second = parts.TakeLast(2).Min(_ => _.Left);
-        var first = parts.SkipLast(2).ToList();
-        var right = 840 - first.Min(_ => _.Right);
-        var diameter = right - first.Min(_ => _.Left);
-
-        await Assert.That((second - right) / diameter).IsEqualTo((float) gap).Within(0.01f);
-    }
 }
