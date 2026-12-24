@@ -12,7 +12,8 @@ static class ChartTextCut
         CanonicalParagraphMeasurer measurer,
         IReadOnlyList<ChartTextRun> runs,
         float width,
-        Func<IReadOnlyList<ChartTextRun>, bool> fits)
+        Func<IReadOnlyList<ChartTextRun>, bool> fits,
+        Func<IReadOnlyList<ChartTextRun>, bool>? endedFits = null)
     {
         var text = string.Concat(runs.Select(_ => _.Text));
 
@@ -48,7 +49,7 @@ static class ChartTextCut
             }
 
             var cut = Cut(runs, text.AsSpan(0, end).TrimEnd().Length, ending: "…");
-            if (end <= 1 || fits(cut))
+            if (end <= 1 || (endedFits ?? fits)(cut))
             {
                 return cut;
             }

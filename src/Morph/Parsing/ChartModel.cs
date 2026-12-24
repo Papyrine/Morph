@@ -395,6 +395,15 @@ sealed record ChartAxis
 
     public required ChartTextStyle Text { get; init; }
 
+    /// <summary><c>c:title</c>, at the axis's side of the plot and turned up the side of an upright one.</summary>
+    public ChartText? Title { get; init; }
+
+    /// <summary><c>c:dispUnits</c>: what the axis's values are divided by where they are written.</summary>
+    public double Unit { get; init; } = 1;
+
+    /// <summary>What <c>c:dispUnitsLbl</c> names that unit; null where the file does not have it shown.</summary>
+    public ChartText? UnitName { get; init; }
+
     public ChartStroke? Line { get; init; }
 
     public ChartStroke? MajorGridlines { get; init; }

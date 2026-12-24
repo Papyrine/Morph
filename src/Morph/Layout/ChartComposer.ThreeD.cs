@@ -75,7 +75,7 @@ sealed partial class ChartComposer
         {
             values = surface ? SurfaceScale(chart, categoryCount) : AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
             ticks = values.Ticks();
-            valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
+            valueLabels = [.. ticks.Select(_ => TickText(chart, valueAxis, _, valueFormat))];
         }
 
         ScaleValues(ChartScale.MostSteps);

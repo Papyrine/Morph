@@ -90,8 +90,8 @@ public class ChartTitleTests
         await Assert.That(Looks(Chart(linked))).IsEqualTo("Linked: Calibri 10 000000 bold");
     }
 
-    // It wraps in eight tenths of the chart's width, a line's last space among it, and is cut to what goes in
-    // half of its height, a word only where it is longer than a line
+    // It wraps in eight tenths of the chart's width, and is cut to what goes in half of its height, a word only
+    // where it is longer than a line
     [Test]
     [Arguments(12, 300, 200, 60, "quebec…", 6)]
     [Arguments(24, 420, 300, 12, "lima", 3)]
@@ -117,8 +117,7 @@ public class ChartTitleTests
         var chart = Chart(Rich(Paragraph(Words("Antidisestablishmentarianism-counterrevolutionaries"), "<a:defRPr sz=\"3600\"/>")));
         var label = ChartDrawing.Of(chart, 420, 300).Labels[^1];
 
-        // PowerPoint's goes one letter further
-        await Assert.That(label.Text).IsEqualTo("Antidisestablishmentarianism-counterrevolutiona…");
+        await Assert.That(label.Text).IsEqualTo("Antidisestablishmentarianism-counterrevolutionar…");
         await Assert.That(label.Width).IsLessThan(336);
     }
 

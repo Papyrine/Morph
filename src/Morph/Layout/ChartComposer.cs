@@ -245,23 +245,28 @@ sealed partial class ChartComposer(
             Kind: ChartKind.Bar
         };
 
+        var categoryAxis = chart.CategoryAxis;
+        var valueNames = Names(valueAxis, categoryAxis, !horizontal);
+        var secondaryNames = Names(secondaryAxis, categoryAxis, !horizontal);
+        var categoryNames = Names(categoryAxis, valueAxis, horizontal);
+        var categoryBand = Taken(categoryNames);
+
         // The axes' box: a manual inner layout is it; otherwise the labels come off the box.
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
-        var values = AxisScale(primaryPlots, categoryCount, valueAxis, horizontal ? StepsAcross(plot.Width, valueStyle) : StepsDown(inner.Height, valueStyle));
+        var values = AxisScale(primaryPlots, categoryCount, valueAxis, horizontal ? StepsAcross(plot.Width - (chart.PlotLayout == null ? categoryBand : 0), valueStyle) : StepsDown(inner.Height - categoryBand, valueStyle));
         var ticks = values.Ticks();
-        var valueLabels = ticks.ConvertAll(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text);
+        var valueLabels = ticks.ConvertAll(_ => TickText(chart, valueAxis, _, valueFormat));
 
         var secondaryPlots = plots.Where(_ => _.Secondary).ToList();
         var secondaryPercent = secondaryPlots.Count > 0 && secondaryPlots.All(Percent);
         var secondaryStyle = secondaryAxis?.Text ?? chart.Text;
         var secondaryFormat = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
-        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, horizontal ? StepsAcross(plot.Width, secondaryStyle) : StepsDown(inner.Height, secondaryStyle));
+        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, horizontal ? StepsAcross(plot.Width - (chart.PlotLayout == null ? categoryBand : 0), secondaryStyle) : StepsDown(inner.Height - categoryBand, secondaryStyle));
         var secondaryTicks = secondaryPlots.Count > 0 ? secondary.Ticks() : [];
-        var secondaryLabels = secondaryTicks.ConvertAll(_ => NumberFormat.Format(_, secondaryFormat, chart.DateSystem).Text);
+        var secondaryLabels = secondaryTicks.ConvertAll(_ => TickText(chart, secondaryAxis, _, secondaryFormat));
         var showSecondaryLabels = secondaryAxis is {Deleted: false, ShowLabels: true} &&
                                   secondaryLabels.Count > 0;
 
-        var categoryAxis = chart.CategoryAxis;
         var showValueLabels = valueAxis is {Deleted: false, ShowLabels: true};
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false;
@@ -303,6 +308,11 @@ sealed partial class ChartComposer(
         var stacked = valueAcross > 0 &&
                       (valuePlace.Before && secondaryPlace.Before || valuePlace.After && secondaryPlace.After);
         var outside = stacked ? valueAcross + 1.5f * shrunk : 0;
+
+        // The names of two axes at one end stand past each other, the primary one's inmost
+        var valueBand = Taken(valueNames);
+        var secondaryBand = Taken(secondaryNames);
+        var further = valueNames.Beyond == secondaryNames.Beyond ? secondaryBand : 0;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var margins = LabelMargins(chart);
@@ -311,15 +321,29 @@ sealed partial class ChartComposer(
             var valueRoom = horizontal ? plot.Height : plot.Width;
             var valueEnds = Yield(default, secondaryPlace, secondaryAcross > 0 ? outside + secondaryAcross : 0, valueMargin, valueRoom, boxed);
             valueEnds = Yield(valueEnds, valuePlace, valueAcross, valueMargin, valueRoom, boxed);
+            if (!boxed)
+            {
+                valueEnds = Yield(valueEnds, valueNames, valueBand + further, valuePlace, valueAcross, valueMargin);
+                valueEnds = Yield(valueEnds, secondaryNames, secondaryBand + (further > 0 ? valueBand : 0), secondaryPlace, secondaryAcross > 0 ? outside + secondaryAcross : 0, valueMargin);
+            }
 
-            // Half a label overhangs each end of the axis that carries them along its length
-            var halves = Overhang(showValueLabels, !horizontal, valueLabels, valueStyle, valueAxis, margins.Over);
-            var secondaryHalves = Overhang(showSecondaryLabels, !horizontal, secondaryLabels, secondaryStyle, secondaryAxis, margins.Over);
+            // Half a label overhangs each end of the axis that carries them along its length, and as long a one
+            // as it would be in no units
+            List<string> Whole(ChartAxis? axis, List<double> marks, string format) =>
+                marks.ConvertAll(_ => TickText(chart, axis == null ? null : axis with { Unit = 1 }, _, format));
+
+            var halves = Overhang(showValueLabels, !horizontal, Whole(valueAxis, ticks, valueFormat), valueStyle, valueAxis, margins.Over);
+            var secondaryHalves = Overhang(showSecondaryLabels, !horizontal, Whole(secondaryAxis, secondaryTicks, secondaryFormat), secondaryStyle, secondaryAxis, margins.Over);
             var overhang = (Math.Max(halves.Before, secondaryHalves.Before), Math.Max(halves.After, secondaryHalves.After));
             if (horizontal)
             {
                 var categoryAcross = Across(showCategoryLabels, true, chart.Categories, categoryStyle);
                 var (left, right) = Yield(overhang, categoryPlace, categoryAcross, margins.Beside, plot.Width, boxed);
+                if (!boxed)
+                {
+                    (left, right) = Yield((left, right), categoryNames, categoryBand, categoryPlace, categoryAcross, margins.Beside);
+                }
+
                 plot = (plot.X + left, plot.Y + valueEnds.After, plot.Width - left - right, plot.Height - valueEnds.Before - valueEnds.After);
             }
             else
@@ -336,15 +360,21 @@ sealed partial class ChartComposer(
                     plot.Width,
                     valueEnds.Before,
                     valueEnds.After,
-                    categoryPlace.Beyond
+                    (categoryPlace.Beyond
                         ? bounds.Y + bounds.Height / 2 - plot.Y + margins.Under - Over(categoryStyle)
-                        : HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle)),
+                        : HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle))) -
+                    (boxed ? 0 : categoryBand),
                     onTicks ? categoryCount - 1 : categoryCount,
                     Place);
                 var categoryAcross = showCategoryLabels
                     ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle)
                     : 0;
                 var (bottom, top) = Yield(overhang, categoryPlace, categoryAcross, margins.Under, plot.Height, boxed);
+                if (!boxed)
+                {
+                    (bottom, top) = Yield((bottom, top), categoryNames, categoryBand, categoryPlace, categoryAcross, margins.Under);
+                }
+
                 plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
             }
         }
@@ -484,6 +514,22 @@ sealed partial class ChartComposer(
             var start = onTicks ? Along(category) - pitch / 2 : BandStart(category);
             return (start - (categoryLabels.Step - 1) * pitch / 2, categoryLabels.Step * pitch);
         }
+
+        var margin = plotMargin * shrunk;
+        var room = (inner.X - margin, inner.Y - margin, inner.Width + 2 * margin, inner.Height + 2 * margin);
+        AxisNameItems(valueNames, valuePlace, valueAcross, further, plot, room, chart.PlotLayout != null, items);
+        AxisNameItems(secondaryNames, secondaryPlace, secondaryAcross > 0 ? outside + secondaryAcross : 0, 0, plot, room, chart.PlotLayout != null, items);
+        AxisNameItems(
+            categoryNames,
+            categoryPlace,
+            horizontal
+                ? Across(showCategoryLabels, true, chart.Categories, categoryStyle)
+                : showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle) : 0,
+            0,
+            plot,
+            room,
+            chart.PlotLayout != null,
+            items);
 
         var from = plot.Y + (float) (1 - categoryPlace.Labels) * plot.Height;
         items.AddRange(LabelItems(categoryLabels, categoryStyle, Along, categoryPlace.Beyond ? from - Over(categoryStyle) : from + Under(categoryStyle), Own));
@@ -1225,22 +1271,32 @@ sealed partial class ChartComposer(
         var xStyle = xAxis?.Text ?? chart.Text;
         var yStyle = yAxis?.Text ?? chart.Text;
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
-        var across = Along(xAxis, present.ConvertAll(_ => _.X), StepsAcross(plot.Width, xStyle));
-        var up = Along(yAxis, present.ConvertAll(_ => _.Y), StepsDown(inner.Height, yStyle));
+        var xNames = Names(xAxis, yAxis, false);
+        var yNames = Names(yAxis, xAxis, true);
+        var (xBand, yBand) = (Taken(xNames), Taken(yNames));
+        var across = Along(xAxis, present.ConvertAll(_ => _.X), StepsAcross(plot.Width - yBand, xStyle));
+        var up = Along(yAxis, present.ConvertAll(_ => _.Y), StepsDown(inner.Height - xBand, yStyle));
         var xTicks = across.Ticks();
         var yTicks = up.Ticks();
-        var xLabels = xTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(xAxis, null), chart.DateSystem).Text);
-        var yLabels = yTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(yAxis, chart.Series[0].FormatCode), chart.DateSystem).Text);
+        var xLabels = xTicks.ConvertAll(_ => TickText(chart, xAxis, _, AxisFormat(xAxis, null)));
+        var yLabels = yTicks.ConvertAll(_ => TickText(chart, yAxis, _, AxisFormat(yAxis, chart.Series[0].FormatCode)));
         var showX = xAxis is {Deleted: false, ShowLabels: true};
         var showY = yAxis is {Deleted: false, ShowLabels: true};
         var xPlace = Placed(xAxis, yAxis, up.Fraction(up.Crossing(xAxis)));
         var yPlace = Placed(yAxis, xAxis, across.Fraction(across.Crossing(yAxis)));
+        var (xAcross, yAcross) = (Across(showX, false, xLabels, xStyle), Across(showY, true, yLabels, yStyle));
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var margins = LabelMargins(chart);
             var boxed = chart.PlotLayout != null;
-            var (left, right) = Yield(Overhang(showX, false, xLabels, xStyle, xAxis, 0), yPlace, Across(showY, true, yLabels, yStyle), margins.Beside, plot.Width, boxed);
-            var (bottom, top) = Yield(Overhang(showY, true, yLabels, yStyle, yAxis, margins.Over), xPlace, Across(showX, false, xLabels, xStyle), margins.Under, plot.Height, boxed);
+            var (left, right) = Yield(Overhang(showX, false, xTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(xAxis, null), chart.DateSystem).Text), xStyle, xAxis, 0), yPlace, yAcross, margins.Beside, plot.Width, boxed);
+            var (bottom, top) = Yield(Overhang(showY, true, yLabels, yStyle, yAxis, margins.Over), xPlace, xAcross, margins.Under, plot.Height, boxed);
+            if (!boxed)
+            {
+                (left, right) = Yield((left, right), yNames, yBand, yPlace, yAcross, margins.Beside);
+                (bottom, top) = Yield((bottom, top), xNames, xBand, xPlace, xAcross, margins.Under);
+            }
+
             plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
         }
 
@@ -1360,6 +1416,11 @@ sealed partial class ChartComposer(
         {
             TickLabels(plot, false, xPlace, across, xTicks, xLabels, xStyle, items);
         }
+
+        var margin = plotMargin * shrunk;
+        var room = (inner.X - margin, inner.Y - margin, inner.Width + 2 * margin, inner.Height + 2 * margin);
+        AxisNameItems(xNames, xPlace, xAcross, 0, plot, room, chart.PlotLayout != null, items);
+        AxisNameItems(yNames, yPlace, yAcross, 0, plot, room, chart.PlotLayout != null, items);
 
         items.AddRange(dataLabels);
     }
@@ -1535,7 +1596,7 @@ sealed partial class ChartComposer(
             var labelHeight = LineHeight("0", valueStyle);
             foreach (var tick in ticks)
             {
-                var text = NumberFormat.Format(tick, format, chart.DateSystem).Text;
+                var text = TickText(chart, valueAxis, tick, format);
                 var labelWidth = TextWidth(text, valueStyle) + 2;
                 var at = At(0, Distance(tick));
                 items.AddRange(Label(text, valueStyle, at.X - (float) valueStyle.SizePoints - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
@@ -1863,7 +1924,7 @@ sealed partial class ChartComposer(
             entries =
             [
                 .. Bands(chart, SurfaceScale(chart, categoryCount))
-                    .Select(_ => (Text: $"{NumberFormat.Format(_.Low, format, chart.DateSystem).Text}-{NumberFormat.Format(_.High, format, chart.DateSystem).Text}", (ChartPaint?) new ChartPaint(_.Color), (ChartStroke?) null, (ChartSeries?) null, chart))
+                    .Select(_ => (Text: $"{TickText(chart, chart.ValueAxis, _.Low, format)}-{TickText(chart, chart.ValueAxis, _.High, format)}", (ChartPaint?) new ChartPaint(_.Color), (ChartStroke?) null, (ChartSeries?) null, chart))
                     .Reverse()
             ];
         }
@@ -2264,7 +2325,7 @@ sealed partial class ChartComposer(
             NumberFormat.Format(number, format, chart.DateSystem).Text;
 
         string? Value() =>
-            Shown(value, labels.FormatCode is { } own && own != "General" ? own : series.FormatCode);
+            TickText(chart, chart.ValueAxis, value, labels.FormatCode is { } own && own != "General" ? own : series.FormatCode);
 
         string? Percent() =>
             total > 0 ? Shown(value / total, "0%") : null;
@@ -2278,7 +2339,7 @@ sealed partial class ChartComposer(
             if (chart.Kind is ChartKind.Scatter or ChartKind.Bubble)
             {
                 var across = series.XValues.Count == 0 ? point + 1 : series.XValues.ElementAtOrDefault(point);
-                return across is { } x ? Shown(x, null) : null;
+                return across is { } x ? TickText(chart, chart.CategoryAxis, x, null) : null;
             }
 
             return chart.Categories.ElementAtOrDefault(point);
@@ -2396,6 +2457,25 @@ sealed partial class ChartComposer(
             };
         }
 
+        ChartText? Titled(ChartText? title)
+        {
+            if (title == null)
+            {
+                return null;
+            }
+
+            return title with
+            {
+                Runs =
+                [
+                    .. title.Runs.Select(_ => _ with
+                    {
+                        Style = Text(_.Style)
+                    })
+                ]
+            };
+        }
+
         ChartAxis? Axis(ChartAxis? axis)
         {
             if (axis == null)
@@ -2406,6 +2486,8 @@ sealed partial class ChartComposer(
             return axis with
             {
                 Text = Text(axis.Text),
+                Title = Titled(axis.Title),
+                UnitName = Titled(axis.UnitName),
                 Line = Stroke(axis.Line),
                 MajorGridlines = Stroke(axis.MajorGridlines)
             };
@@ -2414,18 +2496,7 @@ sealed partial class ChartComposer(
         return chart with
         {
             Text = Text(chart.Text),
-            Title = chart.Title is { } title
-                ? title with
-                {
-                    Runs =
-                    [
-                        .. title.Runs.Select(_ => _ with
-                        {
-                            Style = Text(_.Style)
-                        })
-                    ]
-                }
-                : null,
+            Title = Titled(chart.Title),
             Legend = chart.Legend is { } legend
                 ? legend with
                 {

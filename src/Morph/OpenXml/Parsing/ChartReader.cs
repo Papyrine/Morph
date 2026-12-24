@@ -30,6 +30,24 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     string? Localize(string? code) =>
         NumberFormat.Localize(code, culture ?? CultureInfo.InvariantCulture);
 
+    // The units an axis can be in, and what PowerPoint calls each on it: it names no power of ten that has no
+    // word of its own
+    static readonly Dictionary<string, (double Unit, string Name)> units = new()
+    {
+        ["hundreds"] = (1e2, "Hundreds"),
+        ["thousands"] = (1e3, "Thousands"),
+        ["tenThousands"] = (1e4, "x 10000"),
+        ["hundredThousands"] = (1e5, "x 100000"),
+        ["millions"] = (1e6, "Millions"),
+        ["tenMillions"] = (1e7, "x 10000000"),
+        ["hundredMillions"] = (1e8, "x 100000000"),
+        ["billions"] = (1e9, "Billions"),
+        ["trillions"] = (1e12, "Trillions")
+    };
+
+    // What the axes' titles and units of the chart being read are written in
+    ChartTextStyle axisTitleText = plainText;
+
     // c:date1904 of the chart being read, which its category labels and every plot's model take.
     DateSystem dateSystem;
 
@@ -106,6 +124,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var chartText = Child(chartSpace, "txPr");
         var text = TextStyle(chartText, new(themeFonts?.MinorFont ?? "Calibri", 10, defaultTextColor, false, false));
 
+        axisTitleText = Titled(chartText, text);
         var axes = plotArea.Elements().Where(_ => _.LocalName is "catAx" or "valAx" or "dateAx" or "serAx").ToList();
         var palette = Enumerable.Range(1, 6).Select(_ => themeColors?.ResolveColor($"accent{_}") ?? defaultPalette[_ - 1]).ToList();
         var plots = new List<ChartModel>();
@@ -153,7 +172,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                     !autoTitleDeleted
                 ? Title(
                     title,
-                    Titled(chartText, text) with
+                    axisTitleText with
                     {
                         SizePoints = text.SizePoints * (Attribute(FirstDefaults(chartText), "sz") == null ? 1 : titleSize)
                     },
@@ -605,6 +624,18 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     ChartAxis Axis(OpenXmlElement axis, ChartTextStyle text)
     {
         var scaling = Child(axis, "scaling");
+        var shown = Child(axis, "dispUnits");
+        var (unit, unitName) = (1d, "");
+        if (Attribute(Child(shown, "builtInUnit"), "val") is { } known &&
+            units.TryGetValue(known, out var named))
+        {
+            (unit, unitName) = named;
+        }
+        else if (Value(Child(shown, "custUnit")) is > 0 and < double.PositiveInfinity and var custom)
+        {
+            (unit, unitName) = (custom, "x " + NumberFormat.Format(custom, "General", dateSystem).Text);
+        }
+
         return new()
         {
             Deleted = On(Child(axis, "delete")),
@@ -631,6 +662,9 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             LabelRotation = Number(Attribute(Child(Child(axis, "txPr"), "bodyPr"), "rot")) / 60000 is >= -90 and <= 90 and var rotation ? rotation : null,
             FormatCode = Localize(Attribute(Child(axis, "numFmt"), "formatCode")),
             Text = TextStyle(Child(axis, "txPr"), text),
+            Title = Child(axis, "title") is { } title ? Title(title, axisTitleText, "Axis Title") : null,
+            Unit = unit,
+            UnitName = unit != 1 && Child(shown, "dispUnitsLbl") is { } label ? Title(label, axisTitleText, unitName) : null,
             Line = Stroke(Child(Child(axis, "spPr"), "ln")),
             MajorGridlines = Child(axis, "majorGridlines") is { } gridlines
                 ? Stroke(Child(Child(gridlines, "spPr"), "ln")) ?? new ChartStroke("D9D9D9", 0.75, 1)

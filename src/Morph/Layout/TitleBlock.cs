@@ -24,18 +24,22 @@ readonly record struct TitleBlock(IReadOnlyList<ChartTextRun> Runs, TextAlignmen
 
     public static TitleBlock Of(CanonicalParagraphMeasurer measurer, ChartText title, double rotation, float along, float most, float shrunk)
     {
+        // Its lines leave its box's insets free, all but the ellipsis of one cut short
+        var box = Math.Max(along, 1);
+        along = Math.Max(along - 2 * insetAlong * shrunk, 1);
         most -= 2 * insetAcross * shrunk;
         var runs = title.Runs;
-
-        // A line keeps the space after its last word
-        along = Math.Max(along - Width([runs[0] with { Text = "a a" }]) + Width([runs[0] with { Text = "aa" }]), 1);
-        if (!Fits(runs))
+        if (!Fits(runs, along))
         {
-            runs = ChartTextCut.Shortened(measurer, runs, along, Fits);
+            runs = ChartTextCut.Shortened(measurer, runs, along, _ => Fits(_, along), _ => Fits(_, along) || Fits(_, box));
+            if (!Fits(runs, along))
+            {
+                along = box;
+            }
         }
 
         var width = Width(runs);
-        var height = Lines(runs).Sum(_ => _.Height);
+        var height = Lines(runs, along).Sum(_ => _.Height);
         var held = ReferenceEquals(runs, title.Runs) ? width : Math.Min(width, Width(ChartTextCut.Unended(runs)));
         var (sine, cosine) = ((float, float)) Math.SinCos(rotation * Math.PI / 180);
         var (boxAlong, boxAcross) = (held + 2 * insetAlong * shrunk, height + 2 * insetAcross * shrunk);
@@ -55,12 +59,12 @@ readonly record struct TitleBlock(IReadOnlyList<ChartTextRun> Runs, TextAlignmen
         float Width(IReadOnlyList<ChartTextRun> part) =>
             measurer.MeasureParagraphNaturalWidth(ChartComposer.Paragraph(part, title.Alignment), along);
 
-        IReadOnlyList<MeasuredLine> Lines(IReadOnlyList<ChartTextRun> part) =>
-            measurer.LayoutLines(ChartComposer.Paragraph(part, title.Alignment), along);
+        IReadOnlyList<MeasuredLine> Lines(IReadOnlyList<ChartTextRun> part, float room) =>
+            measurer.LayoutLines(ChartComposer.Paragraph(part, title.Alignment), room);
 
-        bool Fits(IReadOnlyList<ChartTextRun> part)
+        bool Fits(IReadOnlyList<ChartTextRun> part, float room)
         {
-            var lines = Lines(part);
+            var lines = Lines(part, room);
             return lines.Count <= 1 || lines.Sum(_ => _.Height) <= most;
         }
     }
