@@ -909,10 +909,12 @@ sealed partial class DocumentParser
 
         var hidesOverflow = HidesOverflow(shape);
         var noWrap = body?.Wrap?.Value == A.TextWrappingValues.None;
+        var written = ReadTextInsets(body);
         return new()
         {
             Content = content,
             HidesOverflow = hidesOverflow,
+            SideRoom = (written.Left, written.Right),
             FitsText = !hidesOverflow,
             Geometry = hidesOverflow && !noWrap ? null : TextBoxGeometry.Of(properties),
             InGroup = inGroup,
@@ -1768,7 +1770,7 @@ sealed partial class DocumentParser
     }
 
     // A text box that resizes to its text (wps:bodyPr/a:spAutoFit) never overflows; any other hides
-    // what does not fit.
+    // what does not fit, whatever its vertOverflow says.
     static bool HidesOverflow(WPS.WordprocessingShape wsp) =>
         wsp.GetFirstChild<WPS.TextBodyProperties>()?.GetFirstChild<A.ShapeAutoFit>() == null;
 

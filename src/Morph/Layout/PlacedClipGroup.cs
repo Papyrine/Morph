@@ -5,7 +5,9 @@
 ///
 /// <para>This is how a spreadsheet's drawings follow its grid across pages: a picture standing over
 /// rows that a page break parts is printed by Excel in two pieces, the top on one page and the rest on
-/// the next, each cut at the rows its page holds (see <c>Fragmenter.SpreadFloatsOverTable</c>).</para>
+/// the next, each cut at the rows its page holds (see <c>Fragmenter.HangSheetFloats</c>). It is
+/// also how a Word text box of fixed size cuts off the text that it has no room for
+/// (<c>Fragmenter.CutTo</c>).</para>
 /// </summary>
 sealed record PlacedClipGroup(
     float X,

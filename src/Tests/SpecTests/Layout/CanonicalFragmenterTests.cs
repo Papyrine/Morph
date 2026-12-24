@@ -1839,7 +1839,7 @@ public class CanonicalFragmenterTests
     [Test]
     public async Task A_fixed_size_text_box_hides_the_lines_below_it()
     {
-        // cards/02's code box: a line that starts inside the box stays, even cut by its edge; a line
+        // cards/02's code box: a line that starts inside the box stays, cut by its edge; a line
         // that starts past its bottom is not shown. A box that grows to its text shows everything.
         // Single-spaced 11pt lines about 13.4pt apart: "second" starts inside the 20pt box, "third" below it.
         var single = new ParagraphProperties
@@ -1860,6 +1860,7 @@ public class CanonicalFragmenterTests
 
         string[] Shown(bool hidesOverflow) =>
             fragmenter.Layout([Box(hidesOverflow), P("body")], Page(400)).Pages[0].Items
+                .SelectMany(_ => _ is PlacedClipGroup clip ? clip.Items : [_])
                 .OfType<PlacedLine>()
                 .SelectMany(_ => _.Runs)
                 .Select(_ => _.Text)

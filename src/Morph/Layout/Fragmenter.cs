@@ -3382,17 +3382,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var left = boxX + (boxWidth - boxHeight) / 2;
             var top = boxY + (boxHeight - boxWidth) / 2;
             var text = LayoutTextBoxContent(textBox, insets, left, top, boxHeight, boxWidth);
-            if (textBox.Direction == TextBoxDirection.TopToBottomRightward)
-            {
-                // The same lines from the other side.
-                var sides = top + (float) insets.Top + top + boxWidth - (float) insets.Bottom;
-                text = [.. text.Select(_ => ShiftItem(_, 0, sides - _.Y - _.Height - _.Y))];
-            }
-
             return [new PlacedRotatedGroup(left, top, boxHeight, boxWidth, text, turned + (up ? -90 : 90))];
         }
 
-        // A text box's content, laid out in its text rect: the box less its insets.
+        // A text box's content, laid out in its text rect, the box less its insets, and cut to it.
         IReadOnlyList<PlacedItem> LayoutTextBoxContent(FloatingTextBoxElement textBox, WordArtInsets insets, float boxX, float boxY, float boxWidth, float boxHeight)
         {
             var textX = boxX + (float) insets.Left;
@@ -3419,16 +3412,86 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 textHeight,
                 textBox.VerticalAlignment);
 
-            // A fixed-size Word text box hides what falls below it: cards/02's code box holds an empty
-            // 18pt paragraph and then the code, which lands wholly under the box and Word does not show.
-            // Only lines starting past the bottom go; one cut by the edge is kept, as a measurement a
-            // point taller than Word's must not lose a line Word draws.
-            if (textBox.HidesOverflow)
+            if (textBox.Direction == TextBoxDirection.TopToBottomRightward)
             {
-                return [.. content.Where(_ => _.Y < boxY + boxHeight)];
+                // The same lines from the other side.
+                var sides = textY + textY + textHeight;
+                content = [.. content.Select(_ => ShiftItem(_, 0, sides - _.Y - _.Height - _.Y))];
             }
 
-            return content;
+            if (!textBox.HidesOverflow)
+            {
+                return content;
+            }
+
+            var start = (float) textBox.SideRoom.Start;
+            return CutTo(textX - start, textY, textWidth + start + (float) textBox.SideRoom.End, textHeight, content);
+        }
+
+        // What Word shows of the text in a box of fixed size: what is inside the text rect, a line that crosses
+        // its top or its foot cut through, and past its sides as much as the body's side insets. Word-probed
+        // (Word 16's XPS, 2026-12-24): six lines in a 36pt box under a 0.75pt line, anchored anywhere, are drawn
+        // under a clip from 187.3 to 216.2 where the box is 183.5 to 219.5; with 20pt and 12pt insets that is
+        // 203.6 to 231.8 of a 60pt box; an ellipse's is in its own text rect; insets that leave no room draw
+        // nothing. A box whose text all fits is left as it is.
+        static IReadOnlyList<PlacedItem> CutTo(float left, float top, float width, float height, IReadOnlyList<PlacedItem> content)
+        {
+            if (height <= 0)
+            {
+                return [];
+            }
+
+            // A line drawn to the last hundredth of a point of the room it was given fits it
+            const float slack = 0.05f;
+            var shown = new List<PlacedItem>(content.Count);
+            var cut = false;
+            foreach (var item in content)
+            {
+                var reach = Reach(item);
+                if (reach.Top < top + height && reach.Bottom > top - slack)
+                {
+                    shown.Add(item);
+                    cut |= reach.Left < left - slack ||
+                           reach.Top < top - slack ||
+                           reach.Right > left + width + slack ||
+                           reach.Bottom > top + height + slack;
+                }
+            }
+
+            return cut ? [new PlacedClipGroup(left, top, width, height, shown)] : shown;
+        }
+
+        // How far an item draws: its box, and for a line what stands in it. Its text may be larger than an exact
+        // line is tall, and stands on a baseline four fifths of the way down one.
+        static (float Left, float Top, float Right, float Bottom) Reach(PlacedItem item)
+        {
+            var reach = (Left: item.X, item.Y, Right: item.X + item.Width, Bottom: item.Y + item.Height);
+            if (item is not PlacedLine line)
+            {
+                return reach;
+            }
+
+            foreach (var run in line.Runs)
+            {
+                var size = (float) run.Properties.FontSizePoints;
+                var baseline = line.Baseline - run.BaselineShift;
+                reach = (
+                    Math.Min(reach.Left, run.X),
+                    Math.Min(reach.Y, baseline - size * 0.8f),
+                    Math.Max(reach.Right, run.X + run.Width),
+                    Math.Max(reach.Bottom, baseline + size * 0.2f));
+            }
+
+            foreach (var image in line.Images)
+            {
+                reach = (
+                    Math.Min(reach.Left, image.X),
+                    Math.Min(reach.Y, image.Y),
+                    Math.Max(reach.Right, image.X + image.Width),
+                    Math.Max(reach.Bottom, image.Y + image.Height));
+            }
+
+            return reach;
         }
 
         // A positioned text frame (w:framePr) — Word's legacy floating text block, which FrameGrouper lifts to

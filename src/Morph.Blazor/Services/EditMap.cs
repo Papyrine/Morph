@@ -236,6 +236,10 @@ sealed class EditMap
                         }
 
                         break;
+                    case PlacedClipGroup clip:
+                        // A text box that cuts its text off: what it shows stands where its items say.
+                        Items(clip.Items, cell);
+                        break;
                     default:
                         // A rotated group's lines are turned with it, and an editor laid over them
                         // would not be: they are read, but not edited in place.

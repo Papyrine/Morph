@@ -79,6 +79,35 @@ public class EditMapTests
         await Assert.That((double) beside.Right).IsEqualTo(above.Right).Within(0.01);
     }
 
+    // Text typed into a box until the box cuts it off is still where it was.
+    [Test]
+    public async Task ATextBoxThatCutsItsTextOff_KeepsItsBlocks()
+    {
+        // Lines of 12pt in 22.8pt of room: the second is cut, and the third is not shown
+        const string lines = "<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"exact\"/>";
+        var (document, _, map) = Open(
+            Build(
+                P(
+                    "",
+                    "<w:r><w:drawing xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\">" +
+                    "<wp:anchor distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\" simplePos=\"0\" relativeHeight=\"5\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">" +
+                    "<wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"column\"><wp:posOffset>0</wp:posOffset></wp:positionH>" +
+                    "<wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>457200</wp:posOffset></wp:positionV>" +
+                    "<wp:extent cx=\"2540000\" cy=\"381000\"/><wp:wrapNone/><wp:docPr id=\"1\" name=\"box\"/>" +
+                    "<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp><wps:cNvSpPr/>" +
+                    "<wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"381000\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></wps:spPr>" +
+                    "<wps:txbx><w:txbxContent>" +
+                    P(lines, R("First in the box")) +
+                    P(lines, R("Second in the box")) +
+                    P(lines, R("Third in the box")) +
+                    "</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>")));
+        using var disposing = document;
+
+        await Assert.That(map.Blocks(1).Single().Lines.Count).IsEqualTo(1);
+        await Assert.That(map.Blocks(2).Single().Top).IsGreaterThan(map.Blocks(1).Single().Top);
+        await Assert.That(map.Blocks(3)).IsEmpty();
+    }
+
     [Test]
     public async Task AnEmptyParagraph_HasABlockToo()
     {

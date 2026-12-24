@@ -226,6 +226,7 @@ static class TextBoxProbe
                 .Concat(Drawn(Within(line))),
             PlacedTableRow row => row.Cells.SelectMany(_ => Drawn(_.Floats).Concat(Drawn(_.Content))),
             PlacedRotatedGroup group => Drawn(group.Items).Select(_ => Turned(_, group)),
+            PlacedClipGroup clip => Drawn(clip.Items),
             _ => Enumerable.Empty<(string, float, float, float)>()
         });
 

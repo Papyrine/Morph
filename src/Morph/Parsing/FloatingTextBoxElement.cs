@@ -50,11 +50,18 @@ sealed class FloatingTextBoxElement : DocumentElement
     public double WrapDistanceBottomPoints { get; init; }
 
     /// <summary>
-    /// True for a Word text box of fixed size (no <c>wps:bodyPr/a:spAutoFit</c>), which hides the lines
-    /// that fall below it — cards/02's code box holds an 18pt empty paragraph and then the code, which
-    /// lands wholly below the 26pt box and is not shown. A slide's text box shows its overflow.
+    /// True for a Word text box of fixed size (no <c>wps:bodyPr/a:spAutoFit</c>), whose text is drawn only
+    /// inside its text rectangle, cut through a line that crosses it: cards/02's code box holds an 18pt empty
+    /// paragraph and then the code, which lands wholly below the 26pt box and is not shown. A slide's text
+    /// box shows its overflow.
     /// </summary>
     public bool HidesOverflow { get; init; }
+
+    /// <summary>
+    /// How far past the start and the end of its text rectangle's lines a box that hides its overflow still
+    /// shows them, in points: its body's side insets (<c>lIns</c>, <c>rIns</c>), whichever way the text runs.
+    /// </summary>
+    public (double Start, double End) SideRoom { get; init; }
 
     /// <summary>
     /// True for a Word text box that resizes to its text (<c>wps:bodyPr/a:spAutoFit</c>): it is as deep as its
@@ -258,6 +265,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         WrapDistanceRightPoints = other.WrapDistanceRightPoints;
         WrapDistanceBottomPoints = other.WrapDistanceBottomPoints;
         HidesOverflow = other.HidesOverflow;
+        SideRoom = other.SideRoom;
         FitsText = other.FitsText;
         NoWrap = other.NoWrap;
         Geometry = other.Geometry;
