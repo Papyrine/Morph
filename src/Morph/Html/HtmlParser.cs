@@ -53,13 +53,24 @@ sealed partial class HtmlParser
         }
 
         HtmlHiddenElements.Remove(body);
-        var instance = new HtmlParser(defaults);
-        var flow = instance.InlineFlow(body, instance.LooseFlow());
-        flow = flow with
-        {
-            LineHeight = HtmlLineHeight.Read(instance.StyleOf(body), flow.Text.FontSizePoints, null)
-        };
-        return instance.ReadContent(body, flow, underBlock, endsCell);
+        return new HtmlParser(defaults).ReadBody(body, underBlock, endsCell);
+    }
+
+    // The page's own element is read as a <div> is, but that Word paints nothing behind it and draws nothing round it.
+    List<DocumentElement> ReadBody(IElement body, bool underBlock, bool endsCell)
+    {
+        var loose = LooseFlow();
+        var blocks = new HtmlBlocks();
+        ReadContainer(
+            body,
+            ContainerFlow(body, StyleOf(body), loose) with
+            {
+                Shading = null,
+                Box = null
+            },
+            loose,
+            blocks);
+        return Ended(blocks, underBlock, endsCell);
     }
 
     // The styles read so far, by how they are written: a page says the same ones over and over.
@@ -255,6 +266,7 @@ sealed partial class HtmlParser
         var rows = new List<TableRow>();
 
         var tableStyle = StyleOf(tableElement);
+        var tableFontSize = tableStyle.FontSize(defaults.Cell.FontSizePoints) ?? defaults.Cell.FontSizePoints;
 
         // A table's width, by attribute or CSS alike, is its whole box, whatever its cells are padded by and
         // however far they stand apart: Word draws one of 400 pixels 300pt wide. A share is of the text column
@@ -296,10 +308,10 @@ sealed partial class HtmlParser
         var verticalPadding = cellPaddingPixels * tableAttributePixelsToPoints ?? pixelsToPoints;
         var sidePadding = widthFraction is 1 ? cellPaddingPixels ?? pixelsToPoints : verticalPadding;
         var defaultCellPadding = new CellSpacing(
-            tableStyle.Padding(HtmlSide.Top) ?? verticalPadding,
-            tableStyle.Padding(HtmlSide.Right) ?? sidePadding,
-            tableStyle.Padding(HtmlSide.Bottom) ?? verticalPadding,
-            tableStyle.Padding(HtmlSide.Left) ?? sidePadding);
+            tableStyle.Padding(HtmlSide.Top, tableFontSize) ?? verticalPadding,
+            tableStyle.Padding(HtmlSide.Right, tableFontSize) ?? sidePadding,
+            tableStyle.Padding(HtmlSide.Bottom, tableFontSize) ?? verticalPadding,
+            tableStyle.Padding(HtmlSide.Left, tableFontSize) ?? sidePadding);
 
         // No border attribute means NO rules — an HTML table is borderless unless it asks for
         // borders, and Word honours that. Probed with a filled table carrying no `border`: the cell
@@ -359,7 +371,7 @@ sealed partial class HtmlParser
         }
 
         // A side its style says nothing of keeps the attribute's.
-        if (tableStyle.Borders() is { } styledBorders)
+        if (tableStyle.Borders(tableFontSize) is { } styledBorders)
         {
             defaultBorders = styledBorders.Over(defaultBorders);
             borderWidthPoints = defaultBorders.Left.IsVisible ? defaultBorders.Left.WidthPoints : 0;
@@ -482,6 +494,7 @@ sealed partial class HtmlParser
                 var isHeader = cell.TagName.Equals("th", StringComparison.OrdinalIgnoreCase);
 
                 var cellStyle = StyleOf(cell);
+                var cellFontSize = cellStyle.FontSize(defaults.Cell.FontSizePoints) ?? defaults.Cell.FontSizePoints;
                 var cellBgColor = FillOf(cell, cellStyle) ?? rowBackgroundColor;
                 // A cell's text stands where its own style or align says, else where its row's or its row
                 // group's does. A header cell that is told nothing centres it, as a browser's does:
@@ -493,7 +506,7 @@ sealed partial class HtmlParser
                 // CSS cell padding becomes the cell's margins at 0.75pt a pixel (_probe_pad: 40px of
                 // top padding dropped the text 30pt, 80px 60pt), unlike the table's cellpadding, which
                 // the sides it says nothing of keep.
-                var cellPadding = cellStyle.CellPadding(defaultCellPadding);
+                var cellPadding = cellStyle.CellPadding(defaultCellPadding, cellFontSize);
                 if (firstRow &&
                     cells.Count == 0)
                 {
@@ -508,7 +521,7 @@ sealed partial class HtmlParser
                 // dpi, its `margin-left: 20px` cell 35px, and both cells of its `margin-top: 15px`
                 // row their text 40px under the row's top. Read as a gap outside the border, in
                 // pixels as points, the boxes stood apart and the text 1px in.
-                if (cellStyle.CellMargin() is { } margin)
+                if (cellStyle.CellMargin(cellFontSize) is { } margin)
                 {
                     var below = cellPadding ?? defaultCellPadding;
                     cellPadding = below with
@@ -571,7 +584,7 @@ sealed partial class HtmlParser
                             // at a time — Word's import maps it with the same width law as paragraph borders
                             // (probed 2026-08-24: 8px → w:sz 48, 2px gray → w:sz 12 color 808080), and writes
                             // the sides it says nothing of not at all (2026-12-24).
-                            Borders = cellStyle.Borders()?.Over(cellChrome) ?? cellChrome,
+                            Borders = cellStyle.Borders(cellFontSize)?.Over(cellChrome) ?? cellChrome,
                             VerticalAlignment = cellVerticalAlignment ?? rowVerticalAlignment ?? CellVerticalAlignment.Center
                         }
                     });
@@ -691,7 +704,7 @@ sealed partial class HtmlParser
                 DefaultBorders = defaultBorders,
                 DefaultCellPadding = defaultCellPadding,
                 Alignment = TableAlignment(tableElement, flow),
-                IndentPoints = flow.Indent + (tableStyle.Margin(HtmlSide.Left) ?? 0) - leftInset,
+                IndentPoints = flow.Indent + (tableStyle.Margin(HtmlSide.Left, tableFontSize) ?? 0) - leftInset,
                 WidthOverhangPoints = widthFraction == null ? 0 : 2 * leftInset,
                 PreferredWidthPoints = preferredWidthPoints,
                 FillContainer = widthFraction != null,

@@ -25,8 +25,9 @@ static class HtmlLength
     }
 
     /// <summary>
-    /// A CSS length, one in <c>em</c>s being of the element's own text. Word takes those of a <c>line-height</c> and
-    /// a <c>text-indent</c> of 12pt text whatever the element's is, which no browser does.
+    /// A CSS length, one in <c>em</c>s being of the element's own text and one in <c>rem</c>s of the page's. Word takes
+    /// the <c>em</c>s of anything but a <c>font-size</c> of 12pt text whatever the element's is, and no notice of a
+    /// <c>rem</c>, as no browser does.
     /// </summary>
     public static bool TryParse(CharSpan value, double fontSizePoints, out double points)
     {
@@ -39,6 +40,12 @@ static class HtmlLength
         if (EmsPerUnit(unit) is { } ems)
         {
             points = number * ems * fontSizePoints;
+            return true;
+        }
+
+        if (unit.Equals("rem", StringComparison.OrdinalIgnoreCase))
+        {
+            points = number * HtmlTextDefaults.FontSizePoints;
             return true;
         }
 
@@ -72,10 +79,6 @@ static class HtmlLength
         if (unit is "%")
         {
             points = number / 100 * around;
-        }
-        else if (unit.Equals("rem", StringComparison.OrdinalIgnoreCase))
-        {
-            points = number * HtmlTextDefaults.FontSizePoints;
         }
         else if (!TryParse(value, around, out points))
         {

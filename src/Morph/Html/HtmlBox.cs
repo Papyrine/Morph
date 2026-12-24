@@ -18,10 +18,13 @@ sealed record HtmlBox
 
     public double LeftSpacePoints { get; init; }
 
-    /// <summary>The box a style draws, null when it draws no line.</summary>
-    public static HtmlBox? Of(HtmlStyle style)
+    /// <summary>
+    /// The box a style draws, null when it draws no line. <paramref name="fontSizePoints"/> is the size of the
+    /// element's own text, which an <c>em</c> is of.
+    /// </summary>
+    public static HtmlBox? Of(HtmlStyle style, double fontSizePoints)
     {
-        if (style.Borders() is not {HasAnyBorder: true} borders)
+        if (style.Borders(fontSizePoints) is not {HasAnyBorder: true} borders)
         {
             return null;
         }
@@ -39,7 +42,7 @@ sealed record HtmlBox
         };
 
         double Space(BorderEdge edge, HtmlSide side) =>
-            edge.IsVisible ? Math.Clamp(Math.Round(style.Padding(side) ?? 0), 0, maxSpacePoints) : 0;
+            edge.IsVisible ? Math.Clamp(Math.Round(style.Padding(side, fontSizePoints) ?? 0), 0, maxSpacePoints) : 0;
     }
 
     /// <summary>A paragraph in this box.</summary>

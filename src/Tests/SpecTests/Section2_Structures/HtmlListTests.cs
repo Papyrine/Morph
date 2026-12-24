@@ -71,7 +71,7 @@ public class HtmlListTests
     [Test]
     [Arguments("<blockquote><ul><li>a</li></ul></blockquote>", 72, 0)]
     [Arguments("<ul><li>a</li></ul>", 36, 0)]
-    [Arguments("<ul style=\"margin-left:80px\"><li>a</li></ul>", 36, 0)]
+    [Arguments("<ul style=\"margin-left:80px\"><li>a</li></ul>", 96, 0)]
     [Arguments("<ul><li>x<ol><li>a</li></ol></li></ul>", 72, 1)]
     public async Task AMarker_HangsBeforeItsText(string html, double indent, int level)
     {

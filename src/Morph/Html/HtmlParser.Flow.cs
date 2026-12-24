@@ -20,6 +20,9 @@ sealed partial class HtmlParser
     // before it leaves this under it in place of an empty line.
     const double endingBreakPoints = 12;
 
+    // How far a <blockquote> is set in on both sides.
+    const double quotationIndentPoints = 36;
+
     // How deep tables may stand in each other's cells, as DocumentParser caps a document's: laying a table out
     // recurses into its cells' tables, and markup can nest them without end.
     const int maxTableDepth = 64;
@@ -51,6 +54,11 @@ sealed partial class HtmlParser
         var blocks = new HtmlBlocks();
         ReadNodes(element.ChildNodes, flow, blocks);
         EndLine(flow, blocks);
+        return Ended(blocks, underBlock, endsCell);
+    }
+
+    static List<DocumentElement> Ended(HtmlBlocks blocks, bool underBlock, bool endsCell)
+    {
         if (endsCell)
         {
             DropLineEndAfterTable(blocks.Read);
@@ -148,7 +156,7 @@ sealed partial class HtmlParser
                 "details" or "summary" or "dialog" or "figure" or
                 // A table's parts stand in none only past the depth tables are read to.
                 "caption" or "tr" or "td" or "th":
-                ReadContainer(element, flow, blocks);
+                ReadContainer(element, ContainerFlow(element, StyleOf(element), flow), flow, blocks);
                 break;
 
             default:
@@ -173,19 +181,20 @@ sealed partial class HtmlParser
     /// carries both; identical border records then group into a single box through SharesBorderGroupWith. Its
     /// vertical margins are space outside the box, over its first block and under its last.
     /// </summary>
-    void ReadContainer(IElement element, HtmlFlow flow, HtmlBlocks blocks)
+    void ReadContainer(IElement element, HtmlFlow inner, HtmlFlow outer, HtmlBlocks blocks)
     {
-        EndLine(flow, blocks);
+        EndLine(outer, blocks);
         var first = blocks.Read.Count;
-        var style = StyleOf(element);
-        ReadBlock(element, ContainerFlow(element, style, flow), flow, blocks);
+        ReadBlock(element, inner, outer, blocks);
         if (blocks.Read.Count <= first)
         {
             return;
         }
 
-        blocks.Read[first].Top = Margin(style.Margin(HtmlSide.Top), blocks.Read[first].Top);
-        blocks.Read[^1].Bottom = Margin(style.Margin(HtmlSide.Bottom), blocks.Read[^1].Bottom);
+        var style = StyleOf(element);
+        var fontSize = inner.Text.FontSizePoints;
+        blocks.Read[first].Top = Margin(style.Margin(HtmlSide.Top, fontSize), blocks.Read[first].Top);
+        blocks.Read[^1].Bottom = Margin(style.Margin(HtmlSide.Bottom, fontSize), blocks.Read[^1].Bottom);
 
         // It collapses with the spacing of the block it is outside of: the larger of them stands, a div with no
         // margin leaving a paragraph's automatic 14pt as it is.
@@ -202,24 +211,23 @@ sealed partial class HtmlParser
 
     HtmlFlow ContainerFlow(IElement element, HtmlStyle style, HtmlFlow flow)
     {
-        flow = InlineFlow(element, flow, isBlock: true) with
-        {
-            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
-            Indent = flow.Indent + (style.Margin(HtmlSide.Left) ?? 0),
-            RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right) ?? 0),
-            Shading = style.Fill ?? flow.Shading,
-            Box = HtmlBox.Of(style) ?? flow.Box
-        };
+        flow = InlineFlow(element, flow, isBlock: true);
+        var fontSize = flow.Text.FontSizePoints;
         flow = flow with
         {
-            LineHeight = HtmlLineHeight.Read(style, flow.Text.FontSizePoints, flow.LineHeight),
+            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
+            Indent = flow.Indent + SetIn(HtmlSide.Left),
+            RightIndent = flow.RightIndent + SetIn(HtmlSide.Right),
+            Shading = style.Fill ?? flow.Shading,
+            Box = HtmlBox.Of(style, fontSize) ?? flow.Box,
+            LineHeight = HtmlLineHeight.Read(style, fontSize, flow.LineHeight),
             Bullet = BulletBelow(StyleMarker(style), flow.Bullet)
         };
 
-        // A quotation is set in on both sides, and a definition's description on its left. That and its term keep
-        // their role as a style id (DocumentExportHelpers.DefinitionRole), so the HTML export writes the list
-        // again; the term is plain text in Word, as in a browser. An address is Word's HTML Address: the
-        // browser's serif in italic on a single line, with no space around it.
+        // A definition's term and its description keep their role as a style id
+        // (DocumentExportHelpers.DefinitionRole), so the HTML export writes the list again; the term is plain text in
+        // Word, as in a browser. An address is Word's HTML Address: the browser's serif in italic on a single line,
+        // with no space around it.
         return element.LocalName switch
         {
             "address" => flow with
@@ -237,22 +245,31 @@ sealed partial class HtmlParser
                 Bottom = 0,
                 IsLoose = false
             },
-            "blockquote" => flow with
-            {
-                Indent = flow.Indent + 36,
-                RightIndent = flow.RightIndent + 36
-            },
             "dt" => flow with
             {
                 StyleId = DocumentExportHelpers.DefinitionTermStyle
             },
             "dd" => flow with
             {
-                Indent = flow.Indent + 36,
                 StyleId = DocumentExportHelpers.DefinitionDescriptionStyle
             },
             _ => flow
         };
+
+        // How far a side of the element is set in. A quotation's own margin is in place of the one it has, a
+        // description's changes nothing, and a list's is more than its place in other lists sets it in by.
+        double SetIn(HtmlSide side)
+        {
+            var isParagraph = element.LocalName is "ul" or "ol" or "menu" or "dir" or "li" or "center" or "address";
+            var margin = style.Margin(side, fontSize, isParagraph);
+            return element.LocalName switch
+            {
+                "blockquote" => margin ?? quotationIndentPoints,
+                "dd" => side == HtmlSide.Left ? listIndentPoints : 0,
+                "ul" or "ol" or "menu" or "dir" when side == HtmlSide.Left => listIndentPoints + (margin ?? 0),
+                _ => margin ?? 0
+            };
+        }
     }
 
     // A paragraph or a heading: its own size and weight, then the element's OWN inline character styles
@@ -263,25 +280,26 @@ sealed partial class HtmlParser
         var style = StyleOf(element);
         // An em of its font-size is of the text around it, whatever size a heading starts from.
         look = Sized(style.Over(look), style.FontSize(flow.Block.FontSizePoints));
+        var fontSize = look.FontSizePoints;
         return flow with
         {
             Text = look,
             Block = look,
             Line = BlockProperties with
             {
-                FirstLineIndentPoints = HtmlLength.TryParse(style[HtmlProperty.TextIndent], look.FontSizePoints, out var indent) ? indent : 0
+                FirstLineIndentPoints = style.TextIndent(fontSize) ?? 0
             },
-            LineHeight = HtmlLineHeight.Read(style, look.FontSizePoints, flow.LineHeight),
+            LineHeight = HtmlLineHeight.Read(style, fontSize, flow.LineHeight),
             // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
             // tight, exactly as Word's import zeroes their w:spacing).
-            Top = style.Margin(HtmlSide.Top),
-            Bottom = style.Margin(HtmlSide.Bottom),
+            Top = style.Margin(HtmlSide.Top, fontSize),
+            Bottom = style.Margin(HtmlSide.Bottom, fontSize),
             IsLoose = false,
             Alignment = AlignmentOf(element, style) ?? flow.Alignment,
-            Indent = flow.Indent + (style.Margin(HtmlSide.Left) ?? 0),
-            RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right) ?? 0),
+            Indent = flow.Indent + (style.Margin(HtmlSide.Left, fontSize, isParagraph: true) ?? 0),
+            RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right, fontSize, isParagraph: true) ?? 0),
             Shading = style.Fill ?? flow.Shading,
-            Box = HtmlBox.Of(style) ?? flow.Box,
+            Box = HtmlBox.Of(style, fontSize) ?? flow.Box,
             KeepsWhitespace = style.KeepsWhitespace ?? flow.KeepsWhitespace
         };
     }

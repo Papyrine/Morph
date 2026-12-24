@@ -23,9 +23,6 @@ sealed partial class HtmlParser
             element,
             ContainerFlow(element, style, flow) with
             {
-                // Its own margins are none of Word's: only its place in other lists sets it in.
-                Indent = flow.Indent + listIndentPoints,
-                RightIndent = flow.RightIndent,
                 Bullet = BulletBelow(own, flow.Bullet),
                 List = new()
                 {
@@ -131,7 +128,8 @@ sealed partial class HtmlParser
         list.Number = AttributeInteger(element, "value") ?? list.Number;
         list.Marker = TypeMarker(element) ?? list.Marker;
         var style = StyleOf(element);
-        var inner = ContainerFlow(element, style, flow) with
+        var inner = ContainerFlow(element, style, flow);
+        inner = inner with
         {
             // Text in an item is loose text spaced as an HTML paragraph is.
             Top = null,
@@ -142,8 +140,8 @@ sealed partial class HtmlParser
                 List = list,
                 Number = list.Number,
                 Marker = StyleMarker(style) ?? list.Marker,
-                Top = style.Margin(HtmlSide.Top),
-                Bottom = style.Margin(HtmlSide.Bottom)
+                Top = style.Margin(HtmlSide.Top, inner.Text.FontSizePoints),
+                Bottom = style.Margin(HtmlSide.Bottom, inner.Text.FontSizePoints)
             }
         };
         list.Number++;

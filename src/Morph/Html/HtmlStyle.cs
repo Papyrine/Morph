@@ -108,20 +108,56 @@ sealed class HtmlStyle
             { } lines => around || lines.Contains(line, StringComparison.Ordinal)
         };
 
+    // What Word takes a percentage of, whatever page, cell or element it stands in: of a paragraph's side margins the
+    // width of an A4 page (10% is 59.5pt on pages 400, 595 and 1000pt wide, 20% 119.05), and of a text-indent and of
+    // padding that of a Letter one (10% is 61.2pt). Any other margin in percent comes to next to nothing: half a point
+    // for 10%, over and under a paragraph and on every side of a <div>, a <blockquote>, a <table> and the <body>.
+    const double marginShareOfPoints = 595.3;
+
+    const double shareOfPoints = 612;
+
+    const double otherMarginShareOfPoints = 5;
+
     /// <summary>
-    /// The margin on a side of the element in points, null when this says none or leaves it to Word (<c>auto</c>).
+    /// The margin on a side of the element in points, null when this says none or leaves the space over or under it
+    /// to Word (<c>auto</c>). Nothing is drawn up over what is above it.
     /// </summary>
-    public double? Margin(HtmlSide side) =>
-        Length(HtmlProperty.MarginTop, side);
+    /// <param name="side">Which side.</param>
+    /// <param name="fontSizePoints">The size of the element's own text, which an <c>em</c> is of.</param>
+    /// <param name="isParagraph">Whether the element is a paragraph, a heading, or a list or an item of one.</param>
+    public double? Margin(HtmlSide side, double fontSizePoints, bool isParagraph = false)
+    {
+        var isLevel = side is HtmlSide.Left or HtmlSide.Right;
+        if (this[HtmlProperty.MarginTop + (int) side] == "auto")
+        {
+            return isLevel ? 0 : null;
+        }
+
+        var margin = Length(HtmlProperty.MarginTop + (int) side, fontSizePoints, isParagraph && isLevel ? marginShareOfPoints : otherMarginShareOfPoints);
+        return margin < 0 && !isLevel ? 0 : margin;
+    }
 
     /// <summary>The padding on a side of the element in points, null when this says none.</summary>
-    public double? Padding(HtmlSide side) =>
-        Length(HtmlProperty.PaddingTop, side);
+    public double? Padding(HtmlSide side, double fontSizePoints) =>
+        Length(HtmlProperty.PaddingTop + (int) side, fontSizePoints, shareOfPoints);
 
-    double? Length(HtmlProperty first, HtmlSide side)
+    /// <summary>How far the first line of a paragraph is set in, null when this does not say.</summary>
+    public double? TextIndent(double fontSizePoints) =>
+        Length(HtmlProperty.TextIndent, fontSizePoints, shareOfPoints);
+
+    double? Length(HtmlProperty property, double fontSizePoints, double wholePoints)
     {
-        if (this[first + (int) side] is { } value &&
-            HtmlLength.TryParse(value, out var points))
+        if (this[property] is not { } value)
+        {
+            return null;
+        }
+
+        if (HtmlLength.Fraction(value) is { } fraction)
+        {
+            return fraction * wholePoints;
+        }
+
+        if (HtmlLength.TryParse(value, fontSizePoints, out var points))
         {
             return points;
         }
@@ -133,19 +169,12 @@ sealed class HtmlStyle
     /// A table's cell's padding, a side this says nothing of being <paramref name="around"/>'s, the table's; null when
     /// it says nothing of any.
     /// </summary>
-    public CellSpacing? CellPadding(CellSpacing around) =>
-        Spacing(HtmlProperty.PaddingTop, around);
-
-    /// <summary>A table's cell's margin, which is more padding in Word; null when this says nothing of one.</summary>
-    public CellSpacing? CellMargin() =>
-        Spacing(HtmlProperty.MarginTop, new());
-
-    CellSpacing? Spacing(HtmlProperty first, CellSpacing around)
+    public CellSpacing? CellPadding(CellSpacing around, double fontSizePoints)
     {
-        var top = Length(first, HtmlSide.Top);
-        var right = Length(first, HtmlSide.Right);
-        var bottom = Length(first, HtmlSide.Bottom);
-        var left = Length(first, HtmlSide.Left);
+        var top = Padding(HtmlSide.Top, fontSizePoints);
+        var right = Padding(HtmlSide.Right, fontSizePoints);
+        var bottom = Padding(HtmlSide.Bottom, fontSizePoints);
+        var left = Padding(HtmlSide.Left, fontSizePoints);
         if (top == null &&
             right == null &&
             bottom == null &&
@@ -157,11 +186,29 @@ sealed class HtmlStyle
         return new(top ?? around.Top, right ?? around.Right, bottom ?? around.Bottom, left ?? around.Left);
     }
 
+    /// <summary>A table's cell's margin, which is more padding in Word; null when this says nothing of one.</summary>
+    public CellSpacing? CellMargin(double fontSizePoints)
+    {
+        var top = Margin(HtmlSide.Top, fontSizePoints);
+        var right = Margin(HtmlSide.Right, fontSizePoints);
+        var bottom = Margin(HtmlSide.Bottom, fontSizePoints);
+        var left = Margin(HtmlSide.Left, fontSizePoints);
+        if (top == null &&
+            right == null &&
+            bottom == null &&
+            left == null)
+        {
+            return null;
+        }
+
+        return new(top ?? 0, right ?? 0, bottom ?? 0, left ?? 0);
+    }
+
     /// <summary>
     /// The lines round the element, its <see cref="CellBorders.Declared"/> sides those this says anything of a line
     /// for; null when that is none.
     /// </summary>
-    public CellBorders? Borders()
+    public CellBorders? Borders(double fontSizePoints)
     {
         var sides = BorderSides.None;
         var top = Edge(HtmlSide.Top);
@@ -190,7 +237,7 @@ sealed class HtmlStyle
             }
 
             sides |= (BorderSides) (1 << (int) side);
-            return Line(side, line);
+            return Line(side, line, fontSizePoints);
         }
     }
 
@@ -200,14 +247,14 @@ sealed class HtmlStyle
     // across its three bands (12px → w:sz 24, 3pt per line) and the 3-D pairs across their two (8px groove → w:sz
     // 24); and the style tokens land on dashed/dotted/double/threeDEngrave/threeDEmboss/inset/outset. One that says
     // no width is `medium`, which is 3pt (2026-12-24).
-    BorderEdge Line(HtmlSide side, string line)
+    BorderEdge Line(HtmlSide side, string line, double fontSizePoints)
     {
         var width = this[HtmlProperty.BorderTopWidth + (int) side] switch
         {
             "thin" => 0.75,
             null or "medium" => 3,
             "thick" => 4.5,
-            { } length => HtmlLength.TryParse(length, out var points) ? points : 0
+            { } length => HtmlLength.TryParse(length, fontSizePoints, out var points) ? points : 0
         };
         var color = this[HtmlProperty.BorderTopColor + (int) side];
         if (line is "none" or "hidden" ||
