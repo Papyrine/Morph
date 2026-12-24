@@ -28,6 +28,12 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     /// </summary>
     public bool Over { get; init; }
 
+    /// <summary>
+    /// They can be half turned to make room. Those with tiers of outer levels under them never are, and go straight
+    /// to a quarter (PowerPoint 16, 2026-12-25).
+    /// </summary>
+    public bool Slants { get; init; } = true;
+
     /// <summary>How many categories there are to a label drawn.</summary>
     public int Step { get; private set; } = 1;
 
@@ -137,7 +143,7 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
 
         if (!Stands(step * pitch))
         {
-            Rotation = step * pitch >= line * Math.Sqrt(2) ? -45 : -90;
+            Rotation = Slants && step * pitch >= line * Math.Sqrt(2) ? -45 : -90;
         }
 
         return step;

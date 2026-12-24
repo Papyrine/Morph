@@ -151,20 +151,7 @@ sealed partial class ChartComposer
         var from = axis + way * Beside(style);
         foreach (var label in labels.Upright)
         {
-            var centre = from + way * label.Width / 2;
-            var top = BesideMiddle(middle(label.Category), line, style) - (label.Height - line) / 2;
-            if (label.Text.Length > 0)
-            {
-                // A box a little wider than the longest line breaks them no differently
-                var width = Math.Min(label.Width + 2, label.Room);
-                items.AddRange(Label(label.Text, style, centre - width / 2, top, width, label.Height - (label.Ending == null ? 0 : line), TextAlignment.Center));
-            }
-
-            if (label.Ending is { } ending)
-            {
-                var width = label.EndingWidth + 2;
-                items.AddRange(Label(ending, style, centre + label.Hang - width / 2, top + label.Height - line, width, line, TextAlignment.Center));
-            }
+            Block(label, style, from + way * label.Width / 2, BesideMiddle(middle(label.Category), line, style) - (label.Height - line) / 2, items);
         }
 
         foreach (var label in labels.Turned?.Drawn ?? [])
@@ -176,6 +163,112 @@ sealed partial class ChartComposer
             var left = from - across - label.Width / 2;
             var top = along - label.Height / 2;
             items.Add(new PlacedRotatedGroup(left, top, label.Width, label.Height, Label(label.Text, style, left, top, label.Width, label.Height, TextAlignment.Center), labels.Rotation));
+        }
+    }
+
+    // The lines of a label in the middle of its block
+    void Block(SideLabel label, ChartTextStyle style, float centre, float top, List<PlacedItem> items)
+    {
+        var line = LineHeight("0", style);
+        if (label.Text.Length > 0)
+        {
+            // A box a little wider than the longest line breaks them no differently
+            var width = Math.Min(label.Width + 2, label.Room);
+            items.AddRange(Label(label.Text, style, centre - width / 2, top, width, label.Height - (label.Ending == null ? 0 : line), TextAlignment.Center));
+        }
+
+        if (label.Ending is { } ending)
+        {
+            var width = label.EndingWidth + 2;
+            items.AddRange(Label(ending, style, centre + label.Hang - width / 2, top + label.Height - line, width, line, TextAlignment.Center));
+        }
+    }
+
+    // The outer levels of categories, past the innermost names, which reach so far across from their axis. The names
+    // beside an upright axis read up it, their first line outmost. The lines between groups are the axis's own,
+    // and the innermost names are parted where the level after them is. A name whose first category's label is
+    // skipped is left out with it (PowerPoint 16, 2026-12-25).
+    void TierItems(CategoryTiers tiers, AxisPlace place, ChartTextStyle style, float across, int step, int categoryCount, ChartAxis? axis, bool upright, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items)
+    {
+        if (tiers.Drawn.Count == 0)
+        {
+            return;
+        }
+
+        // A place along the axis counted in categories from its start
+        float Along(double categories)
+        {
+            var part = (float) (categories / categoryCount);
+            if (upright)
+            {
+                return axis?.Reversed == true ? plot.Y + part * plot.Height : plot.Y + (1 - part) * plot.Height;
+            }
+
+            return axis?.Reversed == true ? plot.X + (1 - part) * plot.Width : plot.X + part * plot.Width;
+        }
+
+        // Away from the axis: to the right of an upright one or down from a level one
+        var way = place.Beyond == upright ? 1 : -1;
+        var near = upright
+            ? plot.X + (float) place.Labels * plot.Width
+            : plot.Y + (float) (1 - place.Labels) * plot.Height;
+
+        void Part(IReadOnlyList<int> bounds, float from, float to)
+        {
+            if (axis is not {Deleted: false, Line: { } line})
+            {
+                return;
+            }
+
+            foreach (var bound in bounds)
+            {
+                var at = Along(bound);
+                items.Add(upright ? Rule(from, at, to, at, line) : Rule(at, from, at, to, line));
+            }
+        }
+
+        Part(tiers.Drawn[0].Bounds, near, near + way * across);
+        near += way * across;
+        foreach (var (depth, labels, bounds) in tiers.Drawn)
+        {
+            Part(bounds, near, near + way * depth);
+            foreach (var (label, middle) in labels.Where(_ => _.Label.Category % step == 0))
+            {
+                var centre = Along(middle);
+                if (!upright)
+                {
+                    Block(label, style, centre, way > 0 ? near + Under(style) : near - Over(style) - label.Height, items);
+                    continue;
+                }
+
+                // Its last line has the gap at its right, on either side of the plot
+                Turned(label, style, Math.Max(near, near + way * depth) - Beside(style) - label.Height / 2, centre, items);
+            }
+
+            near += way * depth;
+        }
+    }
+
+    // A label's lines reading up the chart, each turned in a box of its own
+    void Turned(SideLabel label, ChartTextStyle style, float centreX, float centreY, List<PlacedItem> items)
+    {
+        var line = LineHeight("0", style);
+        void Add(string text, float width, float height, float from, float along)
+        {
+            var (x, y) = (centreX - label.Height / 2 + from + height / 2, centreY - along);
+            var (left, top) = (x - width / 2, y - height / 2);
+            items.Add(new PlacedRotatedGroup(left, top, width, height, Label(text, style, left, top, width, height, TextAlignment.Center), -90));
+        }
+
+        var head = label.Height - (label.Ending == null ? 0 : line);
+        if (label.Text.Length > 0)
+        {
+            Add(label.Text, Math.Min(label.Width + 2, label.Room), head, 0, 0);
+        }
+
+        if (label.Ending is { } ending)
+        {
+            Add(ending, label.EndingWidth + 2, line, head, label.Hang);
         }
     }
 

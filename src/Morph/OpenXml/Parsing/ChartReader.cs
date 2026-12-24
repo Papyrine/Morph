@@ -209,11 +209,14 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var errorsAreBlank = Child(chart, "extLst")?.Descendants().Any(_ => _.LocalName == "dispNaAsBlank" && On(_)) == true;
         var series = new List<ChartSeries>();
         IReadOnlyList<string> categories = [];
+        List<List<ChartCategoryGroup>> levels = [];
         foreach (var ser in plot.Elements().Where(_ => _.LocalName == "ser"))
         {
             if (categories.Count == 0)
             {
-                categories = Categories(Child(ser, "cat"));
+                var named = Child(ser, "cat");
+                categories = Categories(named);
+                levels = OuterLevels(named, categories.Count);
             }
 
             // A series that does not say is smoothed, in PowerPoint 16 (probed 2026-12-24). A radar's never is
@@ -253,6 +256,11 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                         valueAxisElement != primaryValueAxis;
         primaryValueAxis ??= valueAxisElement;
 
+        // An axis that does not say keeps every level in one label, in PowerPoint 16 (probed 2026-12-25)
+        var tiered = levels.Count > 0 &&
+                     Child(categoryAxisElement, "noMultiLvlLbl") is { } together &&
+                     !On(together);
+
         var is3D = plot.LocalName.Contains("3D", StringComparison.Ordinal);
         var bubble3D = series.Count > 0 &&
                        plot.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_));
@@ -275,10 +283,13 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             FirstSliceDegrees = Within(Child(plot, "firstSliceAng"), -360, 360) ?? 0,
             OfPie = plot.LocalName == "ofPieChart" ? OfPie(plot, series) : null,
             VaryColors = Child(plot, "varyColors") is not { } vary || On(vary),
-            Categories = categories,
+            Categories = Joined(categories, levels),
+            AxisCategories = tiered ? categories : Stacked(categories, levels),
+            CategoryLevels = tiered ? levels : [],
             Series = series,
             Secondary = secondary,
-            PointsOnTicks = kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock &&
+            PointsOnTicks = !tiered &&
+                            kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock &&
                             Attribute(Child(valueAxisElement, "crossBetween"), "val") == "midCat",
             RadarFilled = Attribute(Child(plot, "radarStyle"), "val") == "filled",
             CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, text) : null,
@@ -1064,6 +1075,90 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         ];
     }
 
+    // The names of the levels past the innermost, each over the categories from its own place to the next's. One
+    // that is empty starts nothing (PowerPoint 16, 2026-12-25).
+    static List<List<ChartCategoryGroup>> OuterLevels(OpenXmlElement? categories, int count)
+    {
+        var levels = new List<List<ChartCategoryGroup>>();
+        var cache = categories?.Descendants().FirstOrDefault(_ => _.LocalName == "multiLvlStrCache");
+        foreach (var level in (cache?.Elements() ?? []).Where(_ => _.LocalName == "lvl").Skip(1))
+        {
+            var names = new SortedDictionary<int, string>();
+            foreach (var point in level.Elements().Where(_ => _.LocalName == "pt"))
+            {
+                if (Index(point) is { } index &&
+                    index < count &&
+                    Child(point, "v")?.InnerText is {Length: > 0} text)
+                {
+                    names[index] = text;
+                }
+            }
+
+            if (names.Count > 0)
+            {
+                levels.Add([.. names.Select(_ => new ChartCategoryGroup(_.Key, _.Value))]);
+            }
+        }
+
+        return levels;
+    }
+
+    // Each category's names in every level, the outmost first: "2024 Q1". A long name over many categories is
+    // written for each, so past a million characters they keep their innermost alone.
+    static IReadOnlyList<string> Joined(IReadOnlyList<string> categories, List<List<ChartCategoryGroup>> levels)
+    {
+        if (levels.Count == 0)
+        {
+            return categories;
+        }
+
+        const int mostCharacters = 1_000_000;
+        var joined = new List<string>(categories.Count);
+        var at = new int[levels.Count];
+        var written = 0;
+        for (var category = 0; category < categories.Count && written < mostCharacters; category++)
+        {
+            var names = new List<string>();
+            for (var level = levels.Count - 1; level >= 0; level--)
+            {
+                var groups = levels[level];
+                while (at[level] < groups.Count &&
+                       groups[at[level]].Start <= category)
+                {
+                    at[level]++;
+                }
+
+                if (at[level] > 0)
+                {
+                    names.Add(groups[at[level] - 1].Text);
+                }
+            }
+
+            names.Add(categories[category]);
+            joined.Add(string.Join(' ', names.Where(_ => _.Length > 0)));
+            written += joined[^1].Length;
+        }
+
+        return [.. joined, .. categories.Skip(joined.Count)];
+    }
+
+    // Each category's innermost name, over those of the other levels that start at it
+    static IReadOnlyList<string> Stacked(IReadOnlyList<string> categories, List<List<ChartCategoryGroup>> levels)
+    {
+        if (levels.Count == 0)
+        {
+            return categories;
+        }
+
+        var stacked = categories.ToArray();
+        foreach (var (start, text) in levels.SelectMany(_ => _))
+        {
+            stacked[start] += $"\n{text}";
+        }
+
+        return stacked;
+    }
+
     List<string> CachedStrings(OpenXmlElement holder)
     {
         var cache = holder.Descendants().FirstOrDefault(_ => _.LocalName is "strCache" or "strLit" or "multiLvlStrCache");
@@ -1072,7 +1167,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return [];
         }
 
-        // A multi-level cache lists its innermost level first, which is the one the axis labels.
+        // A multi-level cache lists its innermost level first; the others are OuterLevels
         var level = cache.LocalName == "multiLvlStrCache" ? Child(cache, "lvl") ?? cache : cache;
         var points = new SortedDictionary<int, string>();
         foreach (var point in level.Elements().Where(_ => _.LocalName == "pt"))

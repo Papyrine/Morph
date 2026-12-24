@@ -95,7 +95,20 @@ sealed record ChartModel
     /// <summary>A stock chart's up-down bars (<c>c:upDownBars</c>), from its first series to its last.</summary>
     public ChartUpDownBars? UpDownBars { get; init; }
 
+    /// <summary>
+    /// The categories' names. One of several levels is all of them, the outmost first: "2024 Q1", as a pie's legend,
+    /// a radar's spokes and a data label have it.
+    /// </summary>
     public required IReadOnlyList<string> Categories { get; init; }
+
+    /// <summary>
+    /// What a category axis has for each: of several levels the innermost name, or with
+    /// <c>c:noMultiLvlLbl</c> that and under it those of the other levels that start there.
+    /// </summary>
+    public IReadOnlyList<string> AxisCategories { get => field ?? Categories; init; } = null!;
+
+    /// <summary>The outer levels of the categories that the axis has in tiers of their own, the nearest first.</summary>
+    public IReadOnlyList<IReadOnlyList<ChartCategoryGroup>> CategoryLevels { get; init; } = [];
 
     public required IReadOnlyList<ChartSeries> Series { get; init; }
 

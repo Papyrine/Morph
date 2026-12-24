@@ -298,8 +298,35 @@ sealed partial class ChartComposer(
         var valuePlace = Placed(valueAxis, categoryAxis, Crossed(valueAxis));
         var secondaryPlace = Placed(secondaryAxis, categoryAxis, Crossed(secondaryAxis));
         var categoryPlace = Placed(categoryAxis, valueAxis, values.Fraction(values.Crossing(categoryAxis)));
-        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.Categories : [], categoryAxis, categoryStyle, categoryPlace.Beyond);
-        var sideLabels = new SideLabels(measurer, showCategoryLabels && horizontal ? chart.Categories : [], categoryAxis, categoryStyle, LineHeight("0", categoryStyle), categoryPlace.Beyond);
+        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.AxisCategories : [], categoryAxis, categoryStyle, categoryPlace.Beyond, chart.CategoryLevels.Count == 0);
+        var sideLabels = new SideLabels(measurer, showCategoryLabels && horizontal ? chart.AxisCategories : [], categoryAxis, categoryStyle, LineHeight("0", categoryStyle), categoryPlace.Beyond);
+        var tiers = new CategoryTiers(
+            measurer,
+            showCategoryLabels ? chart.CategoryLevels : [],
+            categoryCount,
+            horizontal,
+            categoryStyle,
+            LineHeight("0", categoryStyle),
+            horizontal ? Beside(categoryStyle) : Under(categoryStyle),
+            shrunk);
+
+        // How far the innermost names reach from their axis, and how far every level's do
+        float NamesAcross() =>
+            tiers.Inner(
+                horizontal
+                    ? Across(sideLabels, categoryStyle)
+                    : showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle) : 0);
+
+        float CategoryAcross() => NamesAcross() + tiers.Depth;
+
+        // The tiers beside a plot so high, or under one so wide, that has no less than a tenth of the chart left
+        void FitTiers(float length)
+        {
+            var (chartLength, taken) = horizontal
+                ? (chartWidth, Across(sideLabels, categoryStyle))
+                : (chartHeight, LineHeight("0", categoryStyle) + Under(categoryStyle));
+            tiers.Fit(length / categoryCount, chartLength, 0.9f * chartLength - taken);
+        }
 
         // How far along the plot a category stands, of its whole length
         double Place(int category)
@@ -327,6 +354,11 @@ sealed partial class ChartComposer(
         {
             var margins = LabelMargins(chart);
             var boxed = chart.PlotLayout != null;
+
+            // Several levels of names come as near the chart's edge as an axis's title does
+            var categoryMargin = tiers.Any && !boxed
+                ? (plotMargin - CategoryTiers.Edge) * shrunk
+                : horizontal ? margins.Beside : margins.Under;
             var valueMargin = horizontal ? margins.Under : margins.Beside;
             var valueRoom = horizontal ? plot.Height : plot.Width;
             var valueEnds = Yield(default, secondaryPlace, secondaryAcross > 0 ? outside + secondaryAcross : 0, valueMargin, valueRoom, boxed);
@@ -351,11 +383,12 @@ sealed partial class ChartComposer(
                 // a point and a half inside a box of the layout's own
                 var half = (plot.Width - (boxed ? 3 * shrunk : categoryBand) - overhang.Item1 - overhang.Item2) / 2;
                 var (top, bottom) = SettleBeside(sideLabels, plot.Height, valueEnds.After, valueEnds.Before, margins.Over, half, categoryCount, Down);
-                var categoryAcross = Across(sideLabels, categoryStyle);
-                var (left, right) = Yield(overhang, categoryPlace, categoryAcross, margins.Beside, plot.Width, boxed);
+                FitTiers(plot.Height - top - bottom);
+                var categoryAcross = CategoryAcross();
+                var (left, right) = Yield(overhang, categoryPlace, categoryAcross, categoryMargin, plot.Width, boxed);
                 if (!boxed)
                 {
-                    (left, right) = Yield((left, right), categoryNames, categoryBand, categoryPlace, categoryAcross, margins.Beside);
+                    (left, right) = Yield((left, right), categoryNames, categoryBand, categoryPlace, categoryAcross, categoryMargin);
                 }
 
                 plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
@@ -369,6 +402,7 @@ sealed partial class ChartComposer(
                 // and the first's on its left edge, where the plot stands in by the larger of that half and
                 // the value labels' room: chart-area's "1/05/2002" (65px) centres on a plot edge 32px in from
                 // the value labels' left in PowerPoint's export, where those labels and their gap take 30
+                FitTiers(plot.Width - valueEnds.Before - valueEnds.After);
                 var (left, right) = Settle(
                     categoryLabels,
                     plot.Width,
@@ -377,16 +411,16 @@ sealed partial class ChartComposer(
                     (categoryPlace.Beyond
                         ? bounds.Y + bounds.Height / 2 - plot.Y + margins.Under - Over(categoryStyle)
                         : HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle))) -
-                    (boxed ? 0 : categoryBand),
+                    (boxed ? 0 : categoryBand) -
+                    tiers.Depth,
                     onTicks ? categoryCount - 1 : categoryCount,
                     Place);
-                var categoryAcross = showCategoryLabels
-                    ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle)
-                    : 0;
-                var (bottom, top) = Yield(overhang, categoryPlace, categoryAcross, margins.Under, plot.Height, boxed);
+                FitTiers(plot.Width - left - right);
+                var categoryAcross = CategoryAcross();
+                var (bottom, top) = Yield(overhang, categoryPlace, categoryAcross, categoryMargin, plot.Height, boxed);
                 if (!boxed)
                 {
-                    (bottom, top) = Yield((bottom, top), categoryNames, categoryBand, categoryPlace, categoryAcross, margins.Under);
+                    (bottom, top) = Yield((bottom, top), categoryNames, categoryBand, categoryPlace, categoryAcross, categoryMargin);
                 }
 
                 plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
@@ -397,10 +431,19 @@ sealed partial class ChartComposer(
             // In a box of the layout's own they have what is left of the chart
             var axis = plot.X + (float) categoryPlace.Labels * plot.Width;
             sideLabels.Fit(plot.Height / categoryCount, (categoryPlace.Beyond ? bounds.X + bounds.Width - axis : axis - bounds.X) - Beside(categoryStyle));
+            FitTiers(plot.Height);
+
+            // Several levels of names push the plot in until they are inside the chart (PowerPoint 16, 2026-12-25)
+            if (tiers.Any && categoryPlace.Before)
+            {
+                var past = Math.Clamp(bounds.X + CategoryAcross() - plot.X, 0, plot.Width / 2);
+                plot = plot with {X = plot.X + past, Width = plot.Width - past};
+            }
         }
         else
         {
             plot = FitBeyond(categoryLabels, categoryPlace, onTicks ? categoryCount - 1 : categoryCount, plot, Under(categoryStyle));
+            FitTiers(plot.Width);
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -543,9 +586,7 @@ sealed partial class ChartComposer(
         AxisNameItems(
             categoryNames,
             categoryPlace,
-            horizontal
-                ? Across(sideLabels, categoryStyle)
-                : showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle) : 0,
+            CategoryAcross(),
             0,
             plot,
             room,
@@ -554,13 +595,15 @@ sealed partial class ChartComposer(
 
         var from = plot.Y + (float) (1 - categoryPlace.Labels) * plot.Height;
         items.AddRange(LabelItems(categoryLabels, categoryStyle, Along, categoryPlace.Beyond ? from - Over(categoryStyle) : from + Under(categoryStyle), Own));
+        TierItems(tiers, categoryPlace, categoryStyle, NamesAcross(), horizontal ? sideLabels.Step : categoryLabels.Step, categoryCount, categoryAxis, horizontal, plot, items);
     }
 
     // The labels under a plot, to be settled into the room there is for them.
-    CategoryLabels Labels(IReadOnlyList<string> texts, ChartAxis? axis, ChartTextStyle style, bool over = false) =>
+    CategoryLabels Labels(IReadOnlyList<string> texts, ChartAxis? axis, ChartTextStyle style, bool over = false, bool slants = true) =>
         new(measurer, texts, axis, style, LineHeight("0", style))
         {
-            Over = over
+            Over = over,
+            Slants = slants
         };
 
     // The room labels have under a plot whose foot could be as low as this: PowerPoint 16 never gives more

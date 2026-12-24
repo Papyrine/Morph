@@ -86,7 +86,7 @@ sealed partial class ChartComposer
         var showValueLabels = valueAxis is {Deleted: false, ShowLabels: true};
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false &&
-                                 chart.Categories.Count > 0;
+                                 chart.AxisCategories.Count > 0;
         var showSeriesLabels = rows > 1 &&
                                seriesAxis is {Deleted: false, ShowLabels: true};
         var horizontal = chart is
@@ -125,7 +125,7 @@ sealed partial class ChartComposer
         var depthY = Math.Sin(view.RotateX * Math.PI / 180);
 
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
-        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.Categories : [], categoryAxis, categoryStyle);
+        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.AxisCategories : [], categoryAxis, categoryStyle);
 
         // The plot's width in categories: its front face's, and what its depth moves across
         var across = span + depth * depthX;
@@ -137,7 +137,7 @@ sealed partial class ChartComposer
             var seriesWidth = showSeriesLabels ? seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap * 2 : 0;
             if (horizontal)
             {
-                var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) + labelGap : 0;
+                var categoryWidth = showCategoryLabels ? chart.AxisCategories.Max(_ => TextWidth(_, categoryStyle)) + labelGap : 0;
                 plot = (plot.X + categoryWidth, plot.Y, plot.Width - categoryWidth - seriesWidth, plot.Height - valueHeight - labelGap);
             }
             else
@@ -275,12 +275,13 @@ sealed partial class ChartComposer
         {
             var labelHeight = LineHeight("0", categoryStyle);
             var step = LabelStep(categoryAxis, labelHeight, frame.Band, categoryCount);
-            for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category += step)
+            for (var category = 0; category < Math.Min(categoryCount, chart.AxisCategories.Count); category += step)
             {
-                var text = chart.Categories[category];
+                var text = chart.AxisCategories[category];
                 var at = frame.At(Across(category), 0, 0);
                 var labelWidth = TextWidth(text, categoryStyle) + 2;
-                items.AddRange(Label(text, categoryStyle, at.X - labelGap - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                var height = labelHeight * (text.Count(_ => _ == '\n') + 1);
+                items.AddRange(Label(text, categoryStyle, at.X - labelGap - labelWidth, at.Y - height / 2, labelWidth, height, TextAlignment.Right));
             }
         }
 
@@ -518,7 +519,7 @@ sealed partial class ChartComposer
         var categoryStyle = chart.CategoryAxis?.Text ?? chart.Text;
         var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
-        var categoryLabels = Labels(chart.CategoryAxis is {Deleted: true} ? [] : chart.Categories, chart.CategoryAxis, categoryStyle);
+        var categoryLabels = Labels(chart.CategoryAxis is {Deleted: true} ? [] : chart.AxisCategories, chart.CategoryAxis, categoryStyle);
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
