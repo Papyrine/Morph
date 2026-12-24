@@ -14,6 +14,11 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
     RowsByKey<double>? rounded;
     RowsByKey<double>? readings;
     RowsByKey<string>? words;
+    TextPieces? pieces;
+    (string Pattern, int FirstRow, int LastRow, int[] Rows) alike = ("", 0, 0, []);
+
+    /// <summary>How many texts have been held against a pattern so far.</summary>
+    public long Work { get; private set; }
 
     /// <summary>The rows a number stands in, to its last bit.</summary>
     public ReadOnlySpan<int> Numbers(double number, int firstRow, int lastRow) =>
@@ -34,6 +39,80 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
     /// <summary>The rows a text stands in as <c>=</c> has it, an é however it is written.</summary>
     public ReadOnlySpan<int> Words(string text, int firstRow, int lastRow) =>
         (words ??= Fill(new RowsByKey<string>(StringComparer.InvariantCultureIgnoreCase), AddText)).Rows(text, firstRow, lastRow);
+
+    /// <summary>The rows with a text that matches a pattern with wildcards, or null where all of them have to be looked at.</summary>
+    public int[]? Alike(string pattern, Regex regex, int firstRow, int lastRow)
+    {
+        if (alike.Pattern == pattern &&
+            alike.FirstRow == firstRow &&
+            alike.LastRow == lastRow)
+        {
+            return alike.Rows;
+        }
+
+        if (!Pieces.TryFind(pattern, firstRow, lastRow, out var might))
+        {
+            return null;
+        }
+
+        var rows = new List<int>();
+        foreach (var row in might)
+        {
+            if (IsAlike(regex, row))
+            {
+                rows.Add(row);
+            }
+        }
+
+        alike = (pattern, firstRow, lastRow, [.. rows]);
+        return alike.Rows;
+    }
+
+    /// <summary>The first of those rows, or the last; -1 when there is none, and null on the same terms.</summary>
+    public int? OneAlike(string pattern, Regex regex, int firstRow, int lastRow, bool last)
+    {
+        if (!Pieces.TryFind(pattern, firstRow, lastRow, out var might))
+        {
+            return null;
+        }
+
+        while (!might.IsEmpty)
+        {
+            var row = last ? might.TakeLast() : might.TakeFirst();
+            if (IsAlike(regex, row))
+            {
+                return row;
+            }
+        }
+
+        return -1;
+    }
+
+    TextPieces Pieces
+    {
+        get
+        {
+            if (pieces == null)
+            {
+                pieces = new();
+                foreach (var cell in column.Cells)
+                {
+                    if (cell is {State: CellState.Computed, Value.IsText: true})
+                    {
+                        pieces.Add(cell.Value.Text, cell.Row);
+                    }
+                }
+            }
+
+            return pieces;
+        }
+    }
+
+    bool IsAlike(Regex regex, int row)
+    {
+        Work++;
+        return regex.IsMatch(column.Find(row)!.Value.Text);
+    }
 
     RowsByKey<TKey> Fill<TKey>(RowsByKey<TKey> rows, Action<RowsByKey<TKey>, FormulaCell> add)
         where TKey : notnull
@@ -75,6 +154,12 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
         if (words != null)
         {
             AddText(words, cell);
+        }
+
+        if (cell.Value.IsText)
+        {
+            pieces?.Add(cell.Value.Text, cell.Row);
+            alike = ("", 0, 0, []);
         }
     }
 

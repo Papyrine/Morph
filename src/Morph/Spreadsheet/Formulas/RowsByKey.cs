@@ -20,6 +20,12 @@ sealed class RowsByKey<TKey>(IEqualityComparer<TKey>? comparer = null)
             return;
         }
 
+        // What a row holds more than one of, as the characters of a text, comes one after the other.
+        if (place == row)
+        {
+            return;
+        }
+
         if (place > 0)
         {
             lists.Add([place]);
@@ -34,7 +40,11 @@ sealed class RowsByKey<TKey>(IEqualityComparer<TKey>? comparer = null)
             return;
         }
 
-        rows.Insert(~rows.BinarySearch(row), row);
+        var before = rows.BinarySearch(row);
+        if (before < 0)
+        {
+            rows.Insert(~before, row);
+        }
     }
 
     /// <summary>The rows a value stands in between two, those included.</summary>

@@ -298,7 +298,10 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         }
 
         var rows = Rows(index, from, to);
-        return MatchingRows.TryFind(column, ranges[index].Criterion, rows.FirstRow, rows.LastRow, out matching);
+        var before = column.Work;
+        var isFound = MatchingRows.TryFind(column, ranges[index].Criterion, rows.FirstRow, rows.LastRow, out matching);
+        evaluator.WentThrough(column.Work - before);
+        return isFound;
     }
 
     // How many cells of the one range its criterion holds for, where that is known without looking at

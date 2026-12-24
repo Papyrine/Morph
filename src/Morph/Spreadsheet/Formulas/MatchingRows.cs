@@ -1,6 +1,6 @@
 /// <summary>
 /// The rows of a column where a criterion holds, from the top down: for a number the ones it stands in
-/// and the ones text that reads as it does.
+/// and the ones text that reads as it does, which are never the same.
 /// </summary>
 ref struct MatchingRows(ReadOnlySpan<int> first, ReadOnlySpan<int> second)
 {
@@ -13,27 +13,42 @@ ref struct MatchingRows(ReadOnlySpan<int> first, ReadOnlySpan<int> second)
 
     public readonly MatchingRows GetEnumerator() => this;
 
+    public readonly bool IsEmpty => first.IsEmpty && second.IsEmpty;
+
     public bool MoveNext()
     {
-        if (!second.IsEmpty &&
-            (first.IsEmpty || second[0] < first[0]))
-        {
-            Current = second[0];
-            second = second[1..];
-            return true;
-        }
-
-        if (first.IsEmpty)
+        if (IsEmpty)
         {
             return false;
         }
 
-        Current = first[0];
-        first = first[1..];
+        Current = TakeFirst();
         return true;
     }
 
-    /// <summary>The rows of a column a criterion holds in, where an index can tell: it asks for one number or text.</summary>
+    /// <summary>The uppermost row, which is then no longer among them. There has to be one.</summary>
+    public int TakeFirst() =>
+        second.IsEmpty || (!first.IsEmpty && first[0] < second[0])
+            ? Take(ref first, false)
+            : Take(ref second, false);
+
+    /// <summary>The same with the lowest.</summary>
+    public int TakeLast() =>
+        second.IsEmpty || (!first.IsEmpty && first[^1] > second[^1])
+            ? Take(ref first, true)
+            : Take(ref second, true);
+
+    static int Take(ref ReadOnlySpan<int> rows, bool last)
+    {
+        var row = last ? rows[^1] : rows[0];
+        rows = last ? rows[..^1] : rows[1..];
+        return row;
+    }
+
+    /// <summary>
+    /// The rows of a column a criterion holds in, where an index can tell: it asks for one number or text, or for
+    /// texts like one with wildcards.
+    /// </summary>
     public static bool TryFind(ColumnIndex index, FormulaCriterion criterion, int firstRow, int lastRow, out MatchingRows rows)
     {
         rows = default;
@@ -49,6 +64,9 @@ ref struct MatchingRows(ReadOnlySpan<int> first, ReadOnlySpan<int> second)
                 return true;
             case CriterionKind.Text:
                 rows = new(index.Words(criterion.Text, firstRow, lastRow), []);
+                return true;
+            case CriterionKind.Pattern when index.Alike(criterion.Text, criterion.Pattern!, firstRow, lastRow) is { } alike:
+                rows = new(alike, []);
                 return true;
             default:
                 return false;

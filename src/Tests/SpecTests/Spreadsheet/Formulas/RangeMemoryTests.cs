@@ -372,6 +372,11 @@ public class RangeMemoryTests
     [Arguments("COUNTIF(B$1:D$ROWS#,BROW#)")]
     [Arguments("COUNTIF(A$1:E$ROWS#,\">\"&AROW#)-COUNTIF(B$1:C$ROWS#,\"<>\"&BROW#)")]
     [Arguments("SUMIF(AROW#:A$ROWS#,\">\"&AROW#,EROW#:E$ROWS#)")]
+    [Arguments("COUNTIF(M$1:M$ROWS#,\"*\"&MROW#&\"*\")")]
+    [Arguments("COUNTIF(M$1:MROW#,MROW#&\"*\")")]
+    [Arguments("SUMIF(M$1:M$ROWS#,\"?\"&MROW#,F$1:F$ROWS#)-COUNTIFS(C$1:C$ROWS#,CROW#,M$1:M$ROWS#,\"*\"&MROW#)")]
+    [Arguments("IFERROR(VLOOKUP(\"x*\"&MROW#,M$1:M$ROWS#,1,FALSE),0)")]
+    [Arguments("MATCH(MROW#&\"*\",M$1:M$ROWS#,0)-XLOOKUP(\"*\"&MROW#,M$1:M$ROWS#,F$1:F$ROWS#,0,2,-1)")]
     public async Task AValueInEveryRow_IsNotLookedForThroughEveryRow(string formula)
     {
         await Assert.That(Read(formula, 8000) / (double) Read(formula, 2000)).IsLessThan(10);
@@ -396,6 +401,11 @@ public class RangeMemoryTests
     [Arguments("COUNTIF(H$1:L$ROWS#,JROW#)-COUNTIF(F$1:GROW#,GROW#)")]
     [Arguments("COUNTIF(H$1:K$ROWS#,\"<>\"&JROW#)-COUNTIF(J$1:N$ROWS#,\"<=\"&JROW#)-COUNTIF(J$1:T$ROWS#,JROW#&\"\")")]
     [Arguments("SUMIFS(JROW#:J$ROWS#,AROW#:A$ROWS#,\"<\"&AROW#)")]
+    [Arguments("COUNTIF(B$1:B$ROWS#,\"*\"&BROW#&\"*\")-COUNTIF(B$1:BROW#,BROW#&\"*\")")]
+    [Arguments("SUMIF(B$1:B$ROWS#,\"K?\"&AROW#&\"*\",G$1:G$ROWS#)")]
+    [Arguments("COUNTIF(J$1:J$ROWS#,\"*\"&JROW#&\"*\")-COUNTIF(J$1:J$ROWS#,\"k*\")-COUNTIF(J$1:J$ROWS#,\"*k3*\")")]
+    [Arguments("MATCH(\"*\"&AROW#&\"*\",B$1:B$ROWS#,0)-IFERROR(MATCH(\"ey\"&AROW#&\"*\",B$1:B$ROWS#,0),0)")]
+    [Arguments("XLOOKUP(\"*y\"&EROW#&\"*\",B$1:B$ROWS#,G$1:G$ROWS#,0,2)-XLOOKUP(\"*y\"&EROW#&\"*\",B$1:B$ROWS#,G$1:G$ROWS#,0,2,-1)")]
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 

@@ -55,7 +55,7 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
     {
         if (Pattern(wanted) is { } pattern)
         {
-            return First(pattern);
+            return Alike(wanted.Text, pattern, false) ?? First(_ => _.IsText && pattern.IsMatch(_.Text));
         }
 
         if (Cells is { } cells)
@@ -85,6 +85,22 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
         }
 
         return Remembered("exact", wanted, () => First(_ => _.Kind == wanted.Kind && _.Number == wanted.Number));
+    }
+
+    // The place of the first text that matches a pattern, or the last, -1 for none; null where all have to be
+    // looked at.
+    int? Alike(string text, Regex pattern, bool last)
+    {
+        if (Cells is not { } cells ||
+            evaluator.Index(cells) is not { } index)
+        {
+            return null;
+        }
+
+        var before = index.Work;
+        var row = index.OneAlike(text, pattern, cells.FirstRow, cells.LastRow, last);
+        evaluator.WentThrough(index.Work - before);
+        return row > 0 ? row - cells.FirstRow : row;
     }
 
     // The place found among some cells for a value that no index knows, a blank one or a logical, by looking
@@ -185,8 +201,12 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
     public int Nearest(FormulaValue wanted, int side, bool wildcards, bool backwards)
     {
         var pattern = wildcards ? Pattern(wanted) : null;
-        if (pattern == null &&
-            remembered != null &&
+        if (pattern != null)
+        {
+            return Alike(wanted.Text, pattern, backwards) ?? Search(wanted, side, pattern, backwards);
+        }
+
+        if (remembered != null &&
             wanted.IsNumber | wanted.IsText)
         {
             var same = wanted.IsNumber ? remembered.Number(wanted.Number, backwards) : remembered.Word(wanted.Text, backwards);
@@ -197,8 +217,7 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             }
         }
 
-        if (pattern == null &&
-            Cells is { } cells &&
+        if (Cells is { } cells &&
             wanted.IsNumber | wanted.IsText &&
             evaluator.Index(cells) is { } index)
         {
@@ -218,10 +237,9 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             }
         }
 
-        if (pattern != null ||
-            wanted.IsNumber | wanted.IsText)
+        if (wanted.IsNumber | wanted.IsText)
         {
-            return Search(wanted, side, pattern, backwards);
+            return Search(wanted, side, null, backwards);
         }
 
         return Remembered($"{(backwards ? "last" : "first")} {side}", wanted, () => Search(wanted, side, null, backwards));
@@ -245,9 +263,11 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             : -1;
     }
 
-    int Search(FormulaValue wanted, int side, Func<FormulaValue, bool>? pattern, bool backwards)
+    int Search(FormulaValue wanted, int side, Regex? pattern, bool backwards)
     {
-        var matches = pattern ?? (_ => _.Kind == wanted.Kind && Order(_, wanted) == 0);
+        Func<FormulaValue, bool> matches = pattern == null
+            ? _ => _.Kind == wanted.Kind && Order(_, wanted) == 0
+            : _ => _.IsText && pattern.IsMatch(_.Text);
         var found = -1;
         var best = FormulaValue.Blank;
         for (var step = 0; step < Count; step++)
@@ -274,17 +294,11 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
         return found;
     }
 
-    static Func<FormulaValue, bool>? Pattern(FormulaValue wanted)
-    {
-        if (wanted.IsText &&
-            wanted.Text.AsSpan().ContainsAny('*', '?', '~'))
-        {
-            var pattern = FormulaCriterion.Wildcard(wanted.Text);
-            return _ => _.IsText && pattern.IsMatch(_.Text);
-        }
-
-        return null;
-    }
+    static Regex? Pattern(FormulaValue wanted) =>
+        wanted.IsText &&
+        wanted.Text.AsSpan().ContainsAny('*', '?', '~')
+            ? FormulaCriterion.Wildcard(wanted.Text)
+            : null;
 
     // Which comes first of two values of a kind: numbers to the last bit, and text as < has it.
     static int Order(FormulaValue left, FormulaValue right)

@@ -18,7 +18,8 @@ sealed class RandomWorkbook
 
     static readonly string[] literals =
     [
-        "\"\"", "\"=\"", "\"<>\"", "\"k*\"", "\"<>k*\"", "\"?3\"", "5", "\"<>5\"", "\"TRUE\"", "\"<k3\"", "\"#N/A\"", "\">=0.3\"", "0.3"
+        "\"\"", "\"=\"", "\"<>\"", "\"k*\"", "\"<>k*\"", "\"?3\"", "5", "\"<>5\"", "\"TRUE\"", "\"<k3\"", "\"#N/A\"", "\">=0.3\"", "0.3",
+        "\"k3*\"", "\"*K3\"", "\"*abc*\"", "\"~~*\"", "\"*?/2024\""
     ];
 
     static readonly string[] oddments = ["5", " 5 ", "", "5%", "é", "É", "e\u0301", "k3", "K3", "abc", "1/2/2024", "~", "0.3"];
@@ -483,6 +484,11 @@ sealed class RandomWorkbook
         if (random.Next(4) == 0)
         {
             return _ => literal;
+        }
+
+        if (random.Next(8) == 0)
+        {
+            return random.Next(2) == 0 ? _ => $"{value(_)}&\"*\"" : _ => $"\"*\"&{value(_)}";
         }
 
         if (comparison.Length == 0)

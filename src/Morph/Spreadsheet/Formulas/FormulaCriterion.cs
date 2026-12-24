@@ -8,7 +8,6 @@
 sealed class FormulaCriterion
 {
     readonly DateSystem dateSystem;
-    readonly Regex? pattern;
 
     FormulaCriterion(CriterionKind kind, CriterionTest test, double number, string text, DateSystem dateSystem)
     {
@@ -19,9 +18,12 @@ sealed class FormulaCriterion
         this.dateSystem = dateSystem;
         if (kind == CriterionKind.Pattern)
         {
-            pattern = Wildcard(text);
+            Pattern = Wildcard(text);
         }
     }
+
+    /// <summary>What a text has to match, where one with wildcards is asked for.</summary>
+    public Regex? Pattern { get; }
 
     public CriterionKind Kind { get; }
 
@@ -172,7 +174,7 @@ sealed class FormulaCriterion
             case CriterionKind.Pattern:
                 if (value.IsText)
                 {
-                    return pattern!.IsMatch(value.Text) == (Test == CriterionTest.Equal);
+                    return Pattern!.IsMatch(value.Text) == (Test == CriterionTest.Equal);
                 }
 
                 break;
