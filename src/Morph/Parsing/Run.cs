@@ -295,8 +295,7 @@ sealed class Run
     /// <summary>
     /// An inline chart (<c>c:chart</c> in the run's drawing), read as the chart model a sheet's charts use.
     /// The line reserves its box (<see cref="InlineImageWidthPoints"/> by <see cref="InlineImageHeightPoints"/>)
-    /// and layout composes the chart into it (<c>ChartComposer</c>). A pie or doughnut also keeps its slices
-    /// as <see cref="InlineShapeGroup"/>, which the HTML exporter draws.
+    /// and layout composes the chart into it (<c>ChartComposer</c>).
     /// </summary>
     public ChartModel? InlineChart
     {

@@ -108,18 +108,4 @@ public class ChartExplosionTests
         await Assert.That(after.Width).IsEqualTo(top.Width / 1.25f).Within(0.01f);
         await Assert.That(slices.Count).IsGreaterThan(whole.Count);
     }
-
-    // The slices the HTML export draws an inline Word chart with
-    [Test]
-    public async Task InAWordDocument()
-    {
-        var whole = ChartPackage.Slices(_ => _);
-        var pulled = ChartPackage.Slices(_ => Regex.Replace(_, "(<c:ser>.*?<c:order val=\"0\"/>)", $"$1{Explosion("25")}", RegexOptions.Singleline));
-
-        foreach (var (before, after) in whole.Zip(pulled))
-        {
-            await Assert.That(after.Width).IsEqualTo(before.Width / 1.25).Within(1);
-            await Assert.That(Math.Abs(after.X + after.Width / 2 - before.X - before.Width / 2)).IsEqualTo(after.Width / 8 / Math.Sqrt(2)).Within(after.Width / 100);
-        }
-    }
 }

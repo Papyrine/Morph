@@ -2046,7 +2046,8 @@ static class HtmlExporter
                     segments.Add([]);
                 }
                 else if (run.InlineImageData != null ||
-                         run.InlineShapeGroup != null)
+                         run.InlineShapeGroup != null ||
+                         run.InlineChart != null)
                 {
                     // Images inside a flex row would become flex items and shift; leave those
                     // paragraphs on the plain path.
@@ -2233,7 +2234,8 @@ static class HtmlExporter
                     segments.Add([]);
                 }
                 else if (run.InlineImageData != null ||
-                         run.InlineShapeGroup != null)
+                         run.InlineShapeGroup != null ||
+                         run.InlineChart != null)
                 {
                     return null;
                 }
@@ -6621,8 +6623,7 @@ static class HtmlExporter
         }
 
         // A chart in a run (Run.InlineChart) sits on the line in the box the run reserves, as an
-        // inline picture does. A pie or doughnut also has its slices as the run's shape group,
-        // which AppendRun draws instead.
+        // inline picture does.
         void AppendInlineChart(ChartModel chart, double width, double height, double scale = 1)
         {
             if (width <= 0.01 || height <= 0.01)

@@ -119,35 +119,4 @@ public class PictureFillTests
             TableElement table => table.Rows.SelectMany(row => row.Cells).SelectMany(cell => Runs(cell.Content)),
             _ => []
         });
-
-    // business-plans/12's SWOT ring: an inline doughnut chart of four equal slices around a hole
-    // half its width, each slice the colour its c:dPt names, starting at twelve o'clock.
-    [Test]
-    public async Task An_inline_doughnut_chart_is_a_group_of_its_slices()
-    {
-        var chart = Runs(Parse("business-plans/12").Elements)
-            .Select(_ => _.InlineShapeGroup)
-            .OfType<InlineShapeGroup>()
-            .Single(_ => _.Shapes.Count == 4 &&
-                         _.Shapes.All(_ => _.Subpaths is [{Count: > 40}]));
-        await Assert.That(chart.Shapes.Select(_ => _.FillColorHex).Distinct().Count()).IsEqualTo(4);
-
-        // One plot circle, square, inside the chart's box.
-        var first = chart.Shapes[0];
-        await Assert.That(first.Width).IsEqualTo(first.Height).Within(1);
-        await Assert.That(chart.Shapes.All(_ => _.X == first.X &&
-                                                _.Y == first.Y &&
-                                                _.Width == first.Width)).IsTrue();
-        await Assert.That(first.Width).IsLessThanOrEqualTo(chart.ChildExtentX);
-
-        // The first slice is the top right quarter of the ring: from the hole's rim to the circle's.
-        var contour = first.Subpaths![0];
-        await Assert.That(contour.All(_ => _ is {X: >= 0.5 - 1e-9, Y: <= 0.5 + 1e-9})).IsTrue();
-        var radii = contour.Select(_ => Math.Sqrt(Math.Pow(_.X - 0.5, 2) + Math.Pow(_.Y - 0.5, 2))).ToList();
-        await Assert.That(radii.Max()).IsEqualTo(0.5).Within(1e-6);
-        await Assert.That(radii.Min()).IsEqualTo(0.25).Within(1e-6);
-
-        // Each is stroked in the white its c:dPt outline names.
-        await Assert.That(chart.Shapes.All(_ => _ is {LineWidthEmu: 19050, ColorHex: "FFFFFF"})).IsTrue();
-    }
 }

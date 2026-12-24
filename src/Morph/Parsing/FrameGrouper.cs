@@ -242,6 +242,7 @@ static class FrameGrouper
             if (run.InlineImageData != null ||
                 run.InlineImageRasterFallbackData != null ||
                 run.InlineShapeGroup != null ||
+                run.InlineChart != null ||
                 !string.IsNullOrWhiteSpace(run.Text))
             {
                 return false;
@@ -260,7 +261,8 @@ static class FrameGrouper
         {
             if (run.InlineImageData != null ||
                 run.InlineImageRasterFallbackData != null ||
-                run.InlineShapeGroup != null)
+                run.InlineShapeGroup != null ||
+                run.InlineChart != null)
             {
                 hasImage = true;
             }

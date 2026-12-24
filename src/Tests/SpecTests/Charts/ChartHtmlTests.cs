@@ -23,4 +23,21 @@ public class ChartHtmlTests
             await Assert.That(height / size).IsBetween(1.1, 1.4);
         }
     }
+
+    // business-plans/12's SWOT ring: four quarters round a hole half its width, each the colour and the white
+    // outline its c:dPt gives it, and the title in the middle
+    [Test]
+    public async Task AnInlineDoughnut_IsDrawnWithItsTitle()
+    {
+        var html = DocumentConverter.ConvertToHtml(new MemoryStream(ChartPackage.Change("word/business-plans/12/input.docx", _ => _)));
+        var title = html.IndexOf(">SWOT</div></foreignObject>", StringComparison.Ordinal);
+        var chart = html[html.LastIndexOf("<svg style=", title, StringComparison.Ordinal)..title];
+        var slices = Regex.Matches(chart, "<(?:path|polygon)[^>]* fill=\"(#\\w+)\"[^>]*>");
+
+        await Assert.That(slices.Select(_ => _.Groups[1].Value).Distinct().Count()).IsEqualTo(4);
+        foreach (Match slice in slices)
+        {
+            await Assert.That(slice.Value).Contains("stroke=\"#ffffff\"");
+        }
+    }
 }

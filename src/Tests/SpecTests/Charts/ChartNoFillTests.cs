@@ -134,16 +134,6 @@ public class ChartNoFillTests
         await Assert.That(drawing.Shapes.Single().Shape.LineColorHex).IsEqualTo("123456");
     }
 
-    // The slices the HTML exporter draws an inline doughnut with, on business-plans/12's: its second point
-    // told to paint nothing
-    [Test]
-    public async Task AWordChartsSlice_IsClear()
-    {
-        var slices = ChartPackage.Slices(_ => Regex.Replace(_, "(<c:idx val=\"1\"/><c:bubble3D val=\"0\"/><c:spPr>)<a:solidFill>.*?</a:solidFill>", "$1<a:noFill/>"));
-
-        await Assert.That(slices.Select(_ => _.FillColorHex == null)).IsEquivalentTo([false, true, false, false], CollectionOrdering.Matching);
-    }
-
     [Test]
     public async Task TheLegend_KeepsTheNameWithoutAKey()
     {

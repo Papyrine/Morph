@@ -565,9 +565,7 @@ sealed partial class DocumentParser
     /// <summary>
     /// An inline chart: its box on the line, and the chart read as the model a sheet's charts use
     /// (<see cref="ChartReader"/>), which layout composes into the box with its title, legend, axes and
-    /// data labels (<c>ChartComposer</c>) for every chart kind the reader knows. A pie or doughnut also
-    /// keeps its slices as an inline group (<see cref="PieSliceRun"/>), which is how the HTML exporter
-    /// draws it. A chart the reader cannot read keeps just those slices when it has any.
+    /// data labels (<c>ChartComposer</c>) for every chart kind the reader knows. Null for one it cannot read.
     /// </summary>
     Run? ParseInlineChartRun(Drawing drawing, OpenXmlElement chartReference, OpenXmlPart hostPart, RunProperties runProps)
     {
@@ -583,11 +581,9 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var chartSpace = ChartReader.Root(chartPart);
-        var slices = PieSliceRun(chartSpace, extent.Cx.Value, extent.Cy.Value, runProps);
-        if (new ChartReader(currentThemeColors, currentThemeFonts, culture).Read(chartSpace) is not { } model)
+        if (new ChartReader(currentThemeColors, currentThemeFonts, culture).Read(ChartReader.Root(chartPart)) is not { } model)
         {
-            return slices;
+            return null;
         }
 
         return new()
@@ -596,7 +592,6 @@ sealed partial class DocumentParser
             Properties = runProps,
             InlineImageWidthPoints = extent.Cx.Value / OoxmlUnits.EmusPerPoint,
             InlineImageHeightPoints = extent.Cy.Value / OoxmlUnits.EmusPerPoint,
-            InlineShapeGroup = slices?.InlineShapeGroup,
             InlineChart = model
         };
     }
