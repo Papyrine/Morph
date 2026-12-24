@@ -40,6 +40,9 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<RangeStart, long> kept = [];
     readonly Dictionary<RangeStart, (int Asked, Stretches? Known)> stretches = [];
     readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
+    readonly Dictionary<OrderedKey, ConditionalRun> products = [];
+    readonly Dictionary<OrderedKey, RangeTops> tops = [];
+    readonly Dictionary<OrderedKey, (int Asked, MatchedRows? Known)> matched = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedPairs? Known)> pairs = [];
     readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> terms = [];
@@ -52,6 +55,9 @@ sealed class RangeMemory(FormulaWorkbook book)
         kept.Clear();
         stretches.Clear();
         conditionals.Clear();
+        products.Clear();
+        tops.Clear();
+        matched.Clear();
         ordered.Clear();
         pairs.Clear();
         terms.Clear();
@@ -209,6 +215,36 @@ sealed class RangeMemory(FormulaWorkbook book)
         ref var run = ref CollectionsMarshal.GetValueRefOrAddDefault(conditionals, key, out _);
         return run ??= new();
     }
+
+    /// <summary>The same for a SUMPRODUCT, by all it asks but for how far down its ranges go.</summary>
+    public ConditionalRun Product(OrderedKey key)
+    {
+        ref var run = ref CollectionsMarshal.GetValueRefOrAddDefault(products, key, out _);
+        return run ??= new();
+    }
+
+    /// <summary>
+    /// How many rows above the one that some columns' ranges start in the others have begun to, so that all of
+    /// them can be taken from there; none where many start in the very same row, and need not be.
+    /// </summary>
+    public int Above(OrderedKey ranges, int firstRow)
+    {
+        if (!book.Remembers)
+        {
+            return 0;
+        }
+
+        if (!tops.TryGetValue(ranges, out var known))
+        {
+            tops[ranges] = known = new();
+        }
+
+        return known.Add(firstRow) > often ? 0 : firstRow - known.Highest;
+    }
+
+    /// <summary>The rows a set of conditions holds for, with nothing said of the values that are not to be there.</summary>
+    public MatchedRows? Matched(OrderedKey key, Func<MatchedRows?> match) =>
+        Learnt(matched, key, seldom, match, _ => _.Count);
 
     /// <summary>
     /// The rows a set of conditions holds for in the order of the range whose amounts are left out of it, or

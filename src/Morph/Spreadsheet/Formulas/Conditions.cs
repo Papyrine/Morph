@@ -8,7 +8,8 @@
 /// (<see cref="OrderedRows"/>); and one set of criteria asked for again goes on from what it came to
 /// (<see cref="ConditionalRun"/>).
 /// </summary>
-sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea Area, FormulaCriterion Criterion)> ranges, FormulaArea? values, int columns, ConditionalKind kind)
+sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea Area, FormulaCriterion Criterion)> ranges, FormulaArea? values, int columns, ConditionalKind kind) :
+    IConditionalRows
 {
     readonly ColumnIndex?[] indexes = new ColumnIndex?[ranges.Count];
 
@@ -100,11 +101,59 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             return null;
         }
 
-        if (Ordered(rows, null) is { } ordered)
+        // Where the ranges start somewhere else in every formula nothing is asked twice of them as they are.
+        var above = Above();
+        if (above == 0 &&
+            In(0, rows, null).Tally(kind) is { } ordered)
         {
             return ordered;
         }
 
+        var settled = Settled(above);
+        return above > 0 || settled > rows ? In(above, settled, rows).Tally(kind) : null;
+    }
+
+    /// <summary>
+    /// What so many rows come to where the formulas that ask the same are told apart by a value that is not to
+    /// be there, or by where their ranges start.
+    /// </summary>
+    public ConditionalTally? Known(int rows)
+    {
+        if (rows <= RangeRun.Short)
+        {
+            return null;
+        }
+
+        var above = Above();
+        if (above == 0 &&
+            !Enumerable.Range(0, ranges.Count).Any(IsLeftOut))
+        {
+            return null;
+        }
+
+        return In(above, Settled(above), rows).Matched();
+    }
+
+    // How many rows further up than they are written the ranges can be taken from, as other formulas' start there.
+    int Above()
+    {
+        var first = ranges[0].Area.FirstRow;
+        var areas = ranges.Select(_ => _.Area);
+        if (values is { } added)
+        {
+            areas = areas.Append(added);
+        }
+
+        var starts = areas.Select(_ => Within(_, 0, 1)).ToArray();
+        var above = evaluator.Book.Memory.Above(new([.. starts.Select(_ => new OrderedKey.Part("start", _ with {FirstRow = _.FirstRow - first, LastRow = 0}))]), first);
+        return above > 0 && Array.TrueForAll(starts, _ => _.FirstRow > above && evaluator.Book.IsSettled(_ with {FirstRow = _.FirstRow - above}))
+            ? above
+            : 0;
+    }
+
+    // How many rows of every range, from so many above it, have been worked out.
+    int Settled(int above)
+    {
         var settled = int.MaxValue;
         foreach (var (area, _) in ranges)
         {
@@ -116,55 +165,85 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             settled = Math.Min(settled, Settled(added));
         }
 
-        return settled > rows ? Ordered(settled, rows * columns) : null;
+        return above + settled;
     }
 
     // How many rows of an area and what is under it have been worked out.
     int Settled(FormulaArea area) =>
-        evaluator.Book.SettledTo(Within(area, 1)) - area.FirstRow + 1;
+        evaluator.Book.SettledTo(Within(area, 0, 1)) - area.FirstRow + 1;
 
-    ConditionalTally? Ordered(int rows, int? running)
+    // The conditions on so many rows of the ranges from some above them, of which the formula reads so many from
+    // its own first on, or all where that is null.
+    OrderedConditions In(int above, int rows, int? read)
     {
         var conditions = new List<OrderedCondition>(ranges.Count);
         for (var index = 0; index < ranges.Count; index++)
         {
             var criterion = ranges[index].Criterion;
-            var area = Within(ranges[index].Area, rows);
+            var area = Within(ranges[index].Area, above, rows);
             conditions.Add(new(
                 area,
                 criterion.Test,
                 criterion.Limit,
                 new(criterion.Test.ToString(), area, (int) criterion.Kind, criterion.Number, criterion.Text),
                 criterion.Matches,
-                (cell, limit) => cell.Kind == limit.Kind ? cell : null));
+                (cell, limit) => cell.Kind == limit.Kind ? cell : null,
+                IsLeftOut(index) ? LeftOut(index, area) : null));
         }
 
+        (int, int)? window = read is { } from ? (above * columns, (above + from) * columns) : null;
         if (values is not { } added)
         {
-            return new OrderedConditions(evaluator, conditions, [], () => Places(rows), null, running).Tally(kind);
+            return new(evaluator, conditions, [], () => Places(-above, rows - above), null, window);
         }
 
-        var beside = Within(added, rows);
-        return new OrderedConditions(
+        var beside = Within(added, above, rows);
+        return new(
             evaluator,
             conditions,
             [new("values", beside)],
-            () => Places(rows),
+            () => Places(-above, rows - above),
             _ => OrderedConditions.Value(evaluator.Book, beside, _),
-            running).Tally(kind);
+            window);
     }
 
-    FormulaArea Within(FormulaArea area, int rows) =>
+    // So many rows of an area as wide as they all are, from some above it.
+    FormulaArea Within(FormulaArea area, int above, int rows) =>
         area with
         {
-            LastRow = area.FirstRow + rows - 1,
+            FirstRow = area.FirstRow - above,
+            LastRow = area.FirstRow - above + rows - 1,
             LastColumn = area.FirstColumn + columns - 1
         };
 
-    // The rows some criterion says itself it holds in, counted from 0; null when none does.
-    int[]? Places(int rows)
+    // Whether a criterion asks for any other than one number or text, and an index knows where that stands.
+    bool IsLeftOut(int index) =>
+        indexes[index] != null &&
+        ranges[index].Criterion is {Test: CriterionTest.NotEqual, Kind: CriterionKind.Number or CriterionKind.Text};
+
+    // The places of an area with the number or the text that is not to be there. The text that reads as a number
+    // is not the number, and so it is other than it.
+    Func<int[]> LeftOut(int index, FormulaArea area) =>
+        () =>
+        {
+            var criterion = ranges[index].Criterion;
+            var rows = criterion.Kind == CriterionKind.Number
+                ? indexes[index]!.Rounded(criterion.Number, area.FirstRow, area.LastRow)
+                : indexes[index]!.Words(criterion.Text, area.FirstRow, area.LastRow);
+            var places = rows.ToArray();
+            foreach (ref var place in places.AsSpan())
+            {
+                place -= area.FirstRow;
+            }
+
+            return places;
+        };
+
+    // The rows some criterion says itself it holds in, from one until another, counted from the first of them;
+    // null when none does.
+    int[]? Places(int from, int to)
     {
-        var driver = Fewest(0, rows, out var matching);
+        var driver = Fewest(from, to, out var matching);
         if (driver < 0)
         {
             return null;
@@ -174,7 +253,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         var count = 0;
         foreach (var row in matching)
         {
-            places[count++] = row - ranges[driver].Area.FirstRow;
+            places[count++] = row - ranges[driver].Area.FirstRow - from;
         }
 
         return places;
@@ -291,7 +370,6 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
     static RangeStart Start(FormulaArea area) =>
         new(area.Sheet, area.FirstRow, area.FirstColumn, area.LastColumn, RangeFilter.None);
 
-    /// <summary>Goes on with a tally from one row of the ranges, counted from 0, until another.</summary>
     public void Add(int from, int to, ref ConditionalTally tally)
     {
         var driver = Fewest(from, to, out var rows);

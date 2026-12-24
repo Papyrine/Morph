@@ -8,13 +8,15 @@
 /// What a cell is put in order as beside such a limit, or null for one that comes neither before it nor after
 /// it: a criterion passes over what is not of its kind, where a comparison takes a blank beside a number for 0.
 /// </param>
+/// <param name="LeftOut">The only places it does not hold in, in order, where it is known which they are.</param>
 sealed record OrderedCondition(
     FormulaArea Area,
     CriterionTest Test,
     FormulaValue? Limit,
     OrderedKey.Part Part,
     Func<FormulaValue, bool> Holds,
-    Func<FormulaValue, FormulaValue, FormulaValue?> Ordered)
+    Func<FormulaValue, FormulaValue, FormulaValue?> Ordered,
+    Func<int[]>? LeftOut = null)
 {
     /// <summary>What stands for the places themselves where a condition is of those and not of any cells.</summary>
     public static FormulaArea Places { get; } = new(-1, 0, 0, 0, 0);
@@ -27,6 +29,16 @@ sealed record OrderedCondition(
             FormulaValue.FromNumber(places),
             new("places", Places, Number: places),
             _ => _.Number < places,
+            (place, _) => place);
+
+    /// <summary>Holds in all but the first so many places.</summary>
+    public static OrderedCondition From(int places) =>
+        new(
+            Places,
+            CriterionTest.GreaterOrEqual,
+            FormulaValue.FromNumber(places),
+            new("from", Places, Number: places),
+            _ => _.Number >= places,
             (place, _) => place);
 
     /// <summary>Whether another holds for more or less than some value in the same cells, one of the same kind.</summary>

@@ -8,10 +8,14 @@
 /// what is left with a 1 for each of them. What is left is the same in every formula and is worked out once
 /// (<see cref="RangeMemory.Terms"/>). A comparison anywhere else is a part of it like any other.
 ///
+/// Where no comparison asks for more or less, the formulas with the same values in them come to the same, or go
+/// on from one another where their ranges run to their own row (<see cref="ConditionalRun"/>).
+///
 /// It gives up, with null, where the formula is anything else, something in it is not a number, or not all of it
 /// is worked out: that is <see cref="ProductNumbers"/>'s to see to, in the end.
 /// </summary>
-sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, FunctionArguments args)
+sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, FunctionArguments args) :
+    IConditionalRows
 {
     readonly List<ProductCondition> conditions = [];
 
@@ -20,6 +24,13 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
     // How many ranges have been come to. An argument with none is one value and not a column.
     int ranges;
+
+    // The range that all are of the size of.
+    FormulaArea size;
+
+    // What is left of each row, of ranges so much further down than they are written.
+    double[] left = [];
+    int leftFurther;
 
     public double? Sum()
     {
@@ -45,6 +56,11 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             return null;
         }
 
+        if (!conditions.Exists(_ => IsOrder(_.Test)))
+        {
+            return Unordered();
+        }
+
         var terms = Terms(0);
         if (terms != null &&
             Sum(terms, 0) is { } sum)
@@ -65,12 +81,92 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         }
 
         if (terms != null &&
-            Fewest(0, out var rows) is var driver and >= 0)
+            Fewest(0, size.Rows, out var rows) is var driver and >= 0)
         {
             return Sum(driver, rows, terms);
         }
 
         return null;
+    }
+
+    // What it comes to with no comparison for more or less.
+    double? Unordered()
+    {
+        leftFurther = Further();
+        var terms = leftFurther > 0 ? Terms(leftFurther) : null;
+        if (terms == null)
+        {
+            leftFurther = 0;
+            terms = Terms(0);
+        }
+
+        if (terms == null)
+        {
+            return null;
+        }
+
+        left = terms;
+        if (Fewest(0, size.Rows, out var rows) is var driver and >= 0 &&
+            rows.Length <= RangeRun.Short)
+        {
+            return Sum(driver, rows, terms);
+        }
+
+        // All that the formula asks, but for how far down its ranges go; which counts where it is counted how
+        // often each value stands in one.
+        var parts = conditions.ConvertAll(_ => OrderedKey.Part.Of(_.Test.ToString(), _.Value, _.Area));
+        parts.AddRange(rest);
+        if (!rest.Exists(_ => _.Role == counted))
+        {
+            parts = parts.ConvertAll(_ => _ with {Area = _.Area with {LastRow = 0}});
+        }
+
+        return evaluator.Book.Memory.Product(new([.. parts])).Tally(this, size.Rows * size.Columns).Values.Sum;
+    }
+
+    /// <summary>What so many places come to where some comparison is with a value that is not to be there.</summary>
+    public ConditionalTally? Known(int rows)
+    {
+        if (!Enumerable.Range(0, conditions.Count).Any(IsLeftOut))
+        {
+            return null;
+        }
+
+        return Conditions(left, leftFurther, (0, rows)).Matched();
+    }
+
+    /// <summary>Goes on with a tally from one place, counted from 0, until another.</summary>
+    public void Add(int from, int to, ref ConditionalTally tally)
+    {
+        if (Fewest(from, to, out var rows) is var driver and >= 0)
+        {
+            evaluator.WentThrough(rows.Length);
+            foreach (var row in rows)
+            {
+                Add(row - conditions[driver].Area.FirstRow, ref tally);
+            }
+
+            return;
+        }
+
+        evaluator.WentThrough(to - from);
+        for (var place = from; place < to; place++)
+        {
+            Add(place, ref tally);
+        }
+    }
+
+    void Add(int place, ref ConditionalTally tally)
+    {
+        foreach (var condition in conditions)
+        {
+            if (!condition.Holds(OrderedConditions.Value(evaluator.Book, condition.Area, place)))
+            {
+                return;
+            }
+        }
+
+        tally.Values.Add(Term(left, place));
     }
 
     // Whether everything the formula reads has been worked out. To work something out here, before it would be
@@ -92,7 +188,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     }
 
     double[]? Terms(int further) =>
-        evaluator.Book.Memory.Terms(new([.. Rest(further)]), () => numbers.Terms(args, conditions, further));
+        evaluator.Book.Memory.Terms(new([.. Rest(further)]), () => numbers.Terms(args, conditions, size, further));
 
     // What is left with its ranges so many rows longer.
     IReadOnlyList<OrderedKey.Part> Rest(int further)
@@ -126,33 +222,40 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     // What the rows come to where a few of them are known to be all there can be, or they are in order.
     double? Sum(double[] terms, int further)
     {
-        var driver = Fewest(0, out var rows);
+        var driver = Fewest(0, size.Rows, out var rows);
         if (driver >= 0 &&
             rows.Length <= RangeRun.Short)
         {
             return Sum(driver, rows, terms);
         }
 
-        var ordered = new OrderedConditions(
+        return Conditions(terms, further, further == 0 ? null : (0, size.Rows * size.Columns)).Tally(ConditionalKind.Sum)?.Values.Sum;
+    }
+
+    // The conditions on ranges so much further down than they are written, of which the formula reads some places.
+    OrderedConditions Conditions(double[] terms, int further, (int From, int To)? window) =>
+        new(
             evaluator,
-            conditions.ConvertAll(_ =>
-            {
-                var area = ProductNumbers.Further(_.Area, further);
-                return new OrderedCondition(
-                    area,
-                    _.Test,
-                    Limit(_),
-                    OrderedKey.Part.Of(_.Test.ToString(), _.Value, area),
-                    _.Holds,
-                    // A blank cell is compared as the 0, the empty text or the FALSE that the value's kind makes it.
-                    (cell, limit) => FormulaCoercion.Fill(cell, limit));
-            }),
+            [
+                .. Enumerable.Range(0, conditions.Count).Select(_ =>
+                {
+                    var condition = conditions[_];
+                    var area = ProductNumbers.Further(condition.Area, further);
+                    return new OrderedCondition(
+                        area,
+                        condition.Test,
+                        Limit(condition),
+                        OrderedKey.Part.Of(condition.Test.ToString(), condition.Value, area),
+                        condition.Holds,
+                        // A blank cell is compared as the 0, the empty text or the FALSE that the value's kind makes it.
+                        (cell, limit) => FormulaCoercion.Fill(cell, limit),
+                        IsLeftOut(_) ? () => PlacesOf(Rows(_, 0, area.Rows), area) : null);
+                })
+            ],
             Rest(further),
             () => Places(further),
             _ => FormulaValue.FromNumber(Term(terms, _)),
-            further == 0 ? null : conditions[0].Area.Rows * conditions[0].Area.Columns);
-        return ordered.Tally(ConditionalKind.Sum)?.Values.Sum;
-    }
+            window);
 
     // Adds up the rows one comparison is known to hold in where the others do as well.
     double Sum(int driver, ReadOnlySpan<int> rows, double[] terms)
@@ -180,25 +283,20 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     static double Term(double[] terms, int place) =>
         terms[terms.Length == 1 ? 0 : place];
 
-    // Whether there is a comparison to put the rows in order by, and all of them are of as many cells, without
-    // an error among them. What rests on TODAY or RAND in what is read makes the result rest on it too.
+    // Whether all the comparisons are of as many cells, without an error among them. What rests on TODAY or RAND
+    // in what is read makes the result rest on it too.
     bool AreConditions()
     {
-        if (!conditions.Exists(_ => IsOrder(_.Test)))
-        {
-            return false;
-        }
-
-        var first = conditions[0].Area;
-        if (first.Rows < RangeRun.Short)
+        size = conditions.Count > 0 ? conditions[0].Area : rest.Find(_ => _.Role == cells).Area;
+        if (size.Rows < RangeRun.Short)
         {
             return false;
         }
 
         foreach (var condition in conditions)
         {
-            if (condition.Area.Rows != first.Rows ||
-                condition.Area.Columns != first.Columns ||
+            if (condition.Area.Rows != size.Rows ||
+                condition.Area.Columns != size.Columns ||
                 condition.Value.IsError ||
                 evaluator.Tally(condition.Area, RangePart.Counts).Error != null)
             {
@@ -245,42 +343,36 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
     int[]? Places(int further)
     {
-        var driver = Fewest(further, out var rows);
-        if (driver < 0)
-        {
-            return null;
-        }
+        var driver = Fewest(0, size.Rows + further, out var rows);
+        return driver < 0 ? null : PlacesOf(rows, conditions[driver].Area);
+    }
 
+    static int[] PlacesOf(ReadOnlySpan<int> rows, FormulaArea area)
+    {
         var places = rows.ToArray();
-        for (var index = 0; index < places.Length; index++)
+        foreach (ref var place in places.AsSpan())
         {
-            places[index] -= conditions[driver].Area.FirstRow;
+            place -= area.FirstRow;
         }
 
         return places;
     }
 
     // The comparison whose rows an index knows, being with one number or text, the fewest where several are; -1
-    // when none is. An index knows nothing of blank cells, which a 0 is the same as.
-    int Fewest(int further, out ReadOnlySpan<int> rows)
+    // when none is.
+    int Fewest(int from, int to, out ReadOnlySpan<int> rows)
     {
         var fewest = -1;
         rows = [];
         for (var index = 0; index < conditions.Count; index++)
         {
-            var (_, written, test, value) = conditions[index];
-            var area = ProductNumbers.Further(written, further);
-            if (test != CriterionTest.Equal ||
-                !(value.IsNumber || value.IsText) ||
-                conditions[index].Holds(FormulaValue.Blank) ||
-                evaluator.Index(area) is not { } known)
+            if (conditions[index].Test != CriterionTest.Equal ||
+                !IsIndexed(index))
             {
                 continue;
             }
 
-            var found = value.IsNumber
-                ? known.Rounded(value.Number, area.FirstRow, area.LastRow)
-                : known.Words(value.Text, area.FirstRow, area.LastRow);
+            var found = Rows(index, from, to);
             if (fewest < 0 ||
                 found.Length < rows.Length)
             {
@@ -290,6 +382,30 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         }
 
         return fewest;
+    }
+
+    // Whether a comparison is for any other than one number or text, and an index knows where that stands.
+    bool IsLeftOut(int index) =>
+        conditions[index].Test == CriterionTest.NotEqual &&
+        IsIndexed(index);
+
+    // Whether an index knows where the value of a comparison stands. It knows nothing of blank cells, which are
+    // the same as a 0 and as an empty text.
+    bool IsIndexed(int index)
+    {
+        var (_, area, _, value) = conditions[index];
+        return value.IsNumber | value.IsText &&
+               FormulaCoercion.Compare(FormulaValue.Blank, value) != 0 &&
+               evaluator.Index(area) != null;
+    }
+
+    // The rows the value of a comparison stands in, from one row of the range, counted from 0, until another.
+    ReadOnlySpan<int> Rows(int index, int from, int to)
+    {
+        var (_, area, _, value) = conditions[index];
+        var known = evaluator.Index(area)!;
+        var (first, last) = (area.FirstRow + from, area.FirstRow + to - 1);
+        return value.IsNumber ? known.Rounded(value.Number, first, last) : known.Words(value.Text, first, last);
     }
 
     // Reading the formula, down to the ranges and the values, from left to right as it would be worked out.

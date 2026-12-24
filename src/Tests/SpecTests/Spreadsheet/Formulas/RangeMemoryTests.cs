@@ -305,6 +305,51 @@ public class RangeMemoryTests
     public async Task ARangeThatStartsInEveryRow_ComesToWhatReadingItThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 
+    // A formula that looks for what is in its own row, which stands in a tenth or a third of the rows, or for all
+    // but it; and one that does so from its own row on.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(H$1:H$ROWS#=HROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT(--(C$1:CROW#=CROW#),F$1:FROW#)")]
+    [Arguments("SUMPRODUCT(F$1:F$ROWS#,G$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT(F$1:FROW#,G$1:GROW#)")]
+    [Arguments("SUMPRODUCT((B$1:B$ROWS#<>BROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(B$1:B$ROWS#<>BROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMIF(B$1:B$ROWS#,\"<>\"&BROW#,F$1:F$ROWS#)")]
+    [Arguments("COUNTIFS(C$1:C$ROWS#,CROW#,B$1:B$ROWS#,\"<>\"&BROW#)")]
+    [Arguments("SUMIFS(F$1:F$ROWS#,C$1:C$ROWS#,CROW#,B$1:B$ROWS#,\"<>\"&BROW#)")]
+    [Arguments("MAXIFS(F$1:F$ROWS#,C$1:C$ROWS#,CROW#,A$1:A$ROWS#,\"<>\"&AROW#)")]
+    [Arguments("COUNTIFS(C$1:CROW#,CROW#,B$1:BROW#,\"<>\"&BROW#)")]
+    [Arguments("SUMIFS(FROW#:F$ROWS#,CROW#:C$ROWS#,CROW#)")]
+    [Arguments("COUNTIFS(CROW#:C$ROWS#,CROW#,HROW#:H$ROWS#,HROW#)")]
+    [Arguments("COUNTIFS(CROW#:C$ROWS#,CROW#,AROW#:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("SUMIF(AROW#:A$ROWS#,\">\"&AROW#,EROW#:E$ROWS#)")]
+    public async Task AValueInEveryRow_IsNotLookedForThroughEveryRow(string formula)
+    {
+        await Assert.That(Read(formula, 8000) / (double) Read(formula, 2000)).IsLessThan(10);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
+    }
+
+    [Test]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((J$1:JROW#=JROW#)*G$1:GROW#)")]
+    [Arguments("SUMPRODUCT((J$1:J$ROWS#<>JROW#)*G$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(B$1:B$ROWS#<>BROW#)*(A$1:A$ROWS#<>DROW#)*J$1:J$ROWS#)")]
+    [Arguments("SUMIF(J$1:J$ROWS#,\"<>\"&JROW#,F$1:F$ROWS#)")]
+    [Arguments("SUMIF(B$1:B$ROWS#,\"<>\"&BROW#,J$1:J$ROWS#)")]
+    [Arguments("SUMIFS(K$1:K$ROWS#,C$1:C$ROWS#,CROW#,B$1:B$ROWS#,\"<>\"&BROW#)")]
+    [Arguments("MINIFS(J$1:J$ROWS#,H$1:H$ROWS#,HROW#,A$1:A$ROWS#,\"<>\"&AROW#)")]
+    [Arguments("AVERAGEIFS(J$1:JROW#,H$1:HROW#,HROW#,A$1:AROW#,\"<>\"&AROW#)")]
+    [Arguments("SUMIFS(JROW#:J$ROWS#,HROW#:H$ROWS#,HROW#)")]
+    [Arguments("MAXIFS(KROW#:K$ROWS#,HROW#:H$ROWS#,HROW#)")]
+    [Arguments("SUMIFS(FROW#:F$ROWS#,HROW#:H$ROWS#,HROW#,JROW#:J$ROWS#,\"<>\"&JROW#)")]
+    [Arguments("COUNTIFS(HROW#:H$ROWS#,HROW#,JROW#:J$ROWS#,\">\"&JROW#)")]
+    [Arguments("SUMIFS(JROW#:J$ROWS#,AROW#:A$ROWS#,\"<\"&AROW#)")]
+    public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
+        await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
+
     static string Described(string formula, int rows, bool remembers)
     {
         var book = FilledDown(formula, rows, remembers);

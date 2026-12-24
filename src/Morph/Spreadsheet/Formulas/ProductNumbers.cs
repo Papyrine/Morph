@@ -51,9 +51,9 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
     /// <summary>
     /// What the arguments multiplied come to for each cell where some comparisons in them hold, or one number
     /// where that is the same for all; null when they cannot be worked out in numbers, or are of another size.
-    /// Every range is taken so many rows further down than it is written.
+    /// Every range is taken so many rows further down than it is written, and the size is that of one of them.
     /// </summary>
-    public double[]? Terms(FunctionArguments args, IReadOnlyList<ProductCondition> conditions, int further)
+    public double[]? Terms(FunctionArguments args, IReadOnlyList<ProductCondition> conditions, FormulaArea size, int further)
     {
         var written = worked.ToList();
         foreach (var (node, operand) in written)
@@ -72,7 +72,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
         var isVolatile = evaluator.Volatile;
         try
         {
-            var area = Further(conditions[0].Area, further);
+            var area = Further(size, further);
             if (Product(args, true) is not { } product ||
                 (!product.IsSingle && (product.Rows != area.Rows || product.Columns != area.Columns)))
             {

@@ -8,7 +8,7 @@ sealed class ConditionalRun
     readonly (int Rows, ConditionalTally Tally)[] reached = new (int, ConditionalTally)[2];
     int last;
 
-    public ConditionalTally Tally(Conditions conditions, int rows)
+    public ConditionalTally Tally(IConditionalRows conditions, int rows)
     {
         var nearest = -1;
         for (var index = 0; index < reached.Length; index++)
@@ -28,6 +28,12 @@ sealed class ConditionalRun
 
         last = nearest;
         ref var from = ref reached[nearest];
+        if (from.Rows == 0 &&
+            conditions.Known(rows) is { } known)
+        {
+            from = (rows, known);
+        }
+
         if (from.Rows < rows)
         {
             conditions.Add(from.Rows, rows, ref from.Tally);
