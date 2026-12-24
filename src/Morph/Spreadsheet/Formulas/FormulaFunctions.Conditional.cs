@@ -6,12 +6,33 @@ static partial class FormulaFunctions
     static FormulaValue CountIf(FunctionArguments args)
     {
         var criteria = args.Evaluator.Operand(args.Raw(1));
-        if (criteria.IsArray)
+        if (!criteria.IsArray)
+        {
+            return CountMatching(args, args.Evaluator.Scalar(criteria));
+        }
+
+        if (!args.Evaluator.Book.Remembers)
         {
             return FormulaEvaluator.Map(criteria, _ => CountMatching(args, _));
         }
 
-        return CountMatching(args, args.Evaluator.Scalar(criteria));
+        // A value that stands in the range more than once is asked for as often.
+        var counts = new Dictionary<(FormulaValueKind, double, string), FormulaValue>();
+        return FormulaEvaluator.Map(
+            criteria,
+            _ =>
+            {
+                ref var count = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(
+                    counts,
+                    (_.Kind, _.IsError ? (int) _.Error : _.Number, _.Text),
+                    out var isKnown);
+                if (!isKnown)
+                {
+                    count = CountMatching(args, _);
+                }
+
+                return count;
+            });
     }
 
     static FormulaValue CountMatching(FunctionArguments args, FormulaValue criterion)

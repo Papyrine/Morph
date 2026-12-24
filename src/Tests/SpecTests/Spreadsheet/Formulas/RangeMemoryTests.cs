@@ -433,6 +433,20 @@ public class RangeMemoryTests
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 
+    // How many different values there are down to its own row, which asks for each of them as often as it stands
+    // there. It is gone through all the same: what is added up are thirds and sevenths.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT(1/COUNTIF(C$1:CROW#,C$1:CROW#))")]
+    [Arguments("SUMPRODUCT((H$1:HROW#<>\"\")/COUNTIF(H$1:HROW#,H$1:HROW#&\"\"))")]
+    public async Task AValueThatIsCountedMoreThanOnce_IsLookedForOnce(string formula)
+    {
+        Allocated(formula, 100);
+        const int rows = 1000;
+        await Assert.That(Allocated(formula, rows) / (rows * rows / 2)).IsLessThan(250);
+        await Assert.That(Described(formula, 200, true)).IsEqualTo(Described(formula, 200, false));
+    }
+
     // An array formula that picks its rows by what is in its own, which had an array made for every step of it.
     [Test]
     [NotInParallel]
