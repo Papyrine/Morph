@@ -403,6 +403,10 @@ sealed class ImageSharpRenderContext : RenderContextBase,
 
     readonly Dictionary<(byte[] Data, int Width, int Height, ImageCrop? Crop, ImageRecolor? Recolor, double Opacity, float Rotation, bool FlipHorizontal, bool FlipVertical), Image<Rgba32>?> processedImageCache = [];
 
+    /// <summary>The pictures with soft edges or a blur, which the pages' SVG draws from too (see
+    /// <c>SkiaRenderContext.SoftPictures</c>).</summary>
+    public SoftPictures SoftPictures => field ??= new(new ImageSharpImageEffects(), Math.Max(Dpi, 192));
+
     /// <summary>
     /// Decoded image with crop → resize → effects → rotate applied, cached for the context's
     /// lifetime. Callers must not mutate or dispose the result.

@@ -148,6 +148,7 @@ sealed partial class DocumentParser
             InlineImageRecolor = BlipReader.ReadRecolor(inlineBlip, currentThemeColors),
             InlineImageOpacity = BlipReader.ReadBlipOpacity(inlineBlip),
             InlineImageOutline = ReadPictureOutline(spPr),
+            InlineImageSoftening = BlipReader.ReadSoftening(spPr),
             InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, rotationDegrees),
             InlineImageClipToEllipse = clipToEllipse,
             InlineImageClipSubpaths = clipSubpaths,
@@ -914,6 +915,7 @@ sealed partial class DocumentParser
                     Crop = crop,
                     Recolor = recolor,
                     Opacity = opacity,
+                    Softening = BlipReader.ReadSoftening(spPr),
                     RasterFallbackData = rasterFallbackData,
                     RasterFallbackContentType = rasterFallbackContentType
                 };
@@ -922,7 +924,7 @@ sealed partial class DocumentParser
             }
             else
             {
-                var floatingImage = ParseAnchoredImageWithOffset(anchor, imageData, widthPoints, heightPoints, contentType, offsetXPoints, offsetYPoints, rotationDegrees, flipHorizontal, flipVertical, crop, rasterFallbackData, rasterFallbackContentType, description, recolor, clipToEllipse, clipSubpaths, opacity, ReadPictureOutline(spPr));
+                var floatingImage = ParseAnchoredImageWithOffset(anchor, imageData, widthPoints, heightPoints, contentType, offsetXPoints, offsetYPoints, rotationDegrees, flipHorizontal, flipVertical, crop, rasterFallbackData, rasterFallbackContentType, description, recolor, clipToEllipse, clipSubpaths, opacity, ReadPictureOutline(spPr), BlipReader.ReadSoftening(spPr));
                 result.Add(floatingImage);
                 childSources?[floatingImage] = pic;
             }
@@ -961,7 +963,7 @@ sealed partial class DocumentParser
     /// <summary>
     /// Parses an anchored image with additional X/Y offset within a group.
     /// </summary>
-    FloatingImageElement ParseAnchoredImageWithOffset(DW.Anchor anchor, byte[] imageData, double widthPoints, double heightPoints, string? contentType, double offsetXPoints, double offsetYPoints, double rotationDegrees = 0, bool flipHorizontal = false, bool flipVertical = false, ImageCrop? crop = null, byte[]? rasterFallbackData = null, string? rasterFallbackContentType = null, string? description = null, ImageRecolor? recolor = null, bool clipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths = null, double opacity = 1, ImageOutline? outline = null)
+    FloatingImageElement ParseAnchoredImageWithOffset(DW.Anchor anchor, byte[] imageData, double widthPoints, double heightPoints, string? contentType, double offsetXPoints, double offsetYPoints, double rotationDegrees = 0, bool flipHorizontal = false, bool flipVertical = false, ImageCrop? crop = null, byte[]? rasterFallbackData = null, string? rasterFallbackContentType = null, string? description = null, ImageRecolor? recolor = null, bool clipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths = null, double opacity = 1, ImageOutline? outline = null, ImageSoftening? softening = null)
     {
         var positioning = anchor.ParsePositioning(offsetXPoints, offsetYPoints, anchorAlignmentPage);
         var wrap = ParseWrap(anchor);
@@ -970,6 +972,7 @@ sealed partial class DocumentParser
         {
             Source = AnchorSource(anchor),
             Outline = outline,
+            Softening = softening,
             ImageData = imageData,
             WidthPoints = widthPoints,
             HeightPoints = heightPoints,

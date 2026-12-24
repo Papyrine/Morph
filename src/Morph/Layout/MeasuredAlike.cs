@@ -99,6 +99,7 @@ static class MeasuredAlike
         "Run.InlineImageRecolor",
         "Run.InlineImageOpacity",
         "Run.InlineImageOutline",
+        "Run.InlineImageSoftening",
         "Run.InlineImageClipToEllipse",
         "Run.InlineImageEffectExtent",
         "TableRow.IsCaption"

@@ -115,6 +115,31 @@ static class BlipReader
             ? ReadPercentage(alpha, "val") ?? 1
             : 1;
 
+    /// <summary>
+    /// The soft edges (<c>a:softEdge</c>) and blur (<c>a:blur</c>) of the effect list in a picture's shape
+    /// properties, or null when it has neither. A radius of nothing is none: dappled and savon write one.
+    /// </summary>
+    public static ImageSoftening? ReadSoftening(OpenXmlElement? shapeProperties)
+    {
+        var effects = shapeProperties?.ChildElements.FirstOrDefault(_ => _.LocalName == "effectLst");
+        if (effects == null)
+        {
+            return null;
+        }
+
+        var blur = effects.ChildElements.FirstOrDefault(_ => _.LocalName == "blur");
+        var softening = new ImageSoftening(
+            Radius(effects.ChildElements.FirstOrDefault(_ => _.LocalName == "softEdge")),
+            Radius(blur),
+            blur?.AttributeValue("grow") is not ("0" or "false"));
+        return softening is {EdgePoints: 0, BlurPoints: 0} ? null : softening;
+
+        static double Radius(OpenXmlElement? effect) =>
+            long.TryParse(effect?.AttributeValue("rad"), NumberStyles.None, CultureInfo.InvariantCulture, out var radius)
+                ? radius / OoxmlUnits.EmusPerPoint
+                : 0;
+    }
+
     // A ST_Percentage in 1000ths of a percent, as a fraction.
     static double? ReadPercentage(OpenXmlElement element, string attributeName) =>
         int.TryParse(element.AttributeValue(attributeName), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)

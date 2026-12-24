@@ -3888,7 +3888,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static PlacedImage PlaceImage(FloatingImageElement image, float x, float y)
         {
             var (data, vector) = Drawable(image);
-            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: vector);
+            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: vector, Softening: image.Softening);
         }
 
         // Word's paragraph-border box overhangs the nominal (text extent − w:space) on the SIDES only, by a
@@ -9085,7 +9085,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
-                var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector);
+                var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector, Softening: image.Softening);
                 var drawn = PlacePicture(picture);
                 var placed = drawn.Count == 1 ? picture : new(x, y, image.Width, image.Height, null, Composed: drawn);
                 images[imageIndex] = exact && image.ShapeGroup == null && image.RotationDegrees == 0

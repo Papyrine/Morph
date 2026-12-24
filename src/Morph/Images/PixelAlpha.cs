@@ -22,6 +22,26 @@ static class PixelAlpha
         }
     }
 
+    /// <summary>Takes each pixel's alpha out of its colours again, which is how a PNG holds them.</summary>
+    public static void Divide(Span<byte> pixels)
+    {
+        for (var index = 0; index + 3 < pixels.Length; index += 4)
+        {
+            var alpha = pixels[index + 3];
+            if (alpha is 0 or 255)
+            {
+                continue;
+            }
+
+            pixels[index] = Divided(pixels[index], alpha);
+            pixels[index + 1] = Divided(pixels[index + 1], alpha);
+            pixels[index + 2] = Divided(pixels[index + 2], alpha);
+        }
+
+        static byte Divided(byte value, byte alpha) =>
+            (byte) Math.Min(255, (value * 255 + alpha / 2) / alpha);
+    }
+
     /// <summary>
     /// A channel of a pixel as Office reads it back: it holds the colours multiplied by the alpha, in whole
     /// levels, so one that is not opaque has lost some of what its file said. 200 at an alpha of 128 is

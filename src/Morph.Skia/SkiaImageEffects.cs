@@ -139,6 +139,20 @@ sealed class SkiaImageEffects : IImageEffects
         return encoded?.ToArray();
     }
 
+    /// <inheritdoc/>
+    public byte[]? Draw(PlacedImage image, int width, int height, int dpi)
+    {
+        using var context = new SkiaRenderContext(new(), dpi);
+        using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            SkiaPainter.PaintImage(context, canvas, image);
+        }
+
+        return bitmap.GetPixelSpan().ToArray();
+    }
+
     // a:alphaModFix is a multiplier and may legally exceed 100%, which on an opaque source means
     // no change; clamping here keeps the byte conversion in range.
     static byte Alpha(double opacity) =>

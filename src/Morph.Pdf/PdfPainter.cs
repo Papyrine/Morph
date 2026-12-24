@@ -640,6 +640,8 @@ static class PdfPainter
             return;
         }
 
+        image = context.SoftPictures.Soften(image);
+
         // A picture stored as SVG is placed as a graphic of the paths the reader made of it
         // (PlacedImage.Vector), so it stays vector in the PDF and its raster fallback is not embedded
         // (see SkiaPainter.PaintImage). A translucent one keeps to its fallback when it has one: a

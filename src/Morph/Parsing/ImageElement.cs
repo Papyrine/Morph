@@ -39,4 +39,7 @@ sealed class ImageElement : DocumentElement
     /// alpha; 1 (the default) draws it opaque. Independent of <see cref="Recolor"/> — a blip
     /// may declare both.</summary>
     public double Opacity { get; init; } = 1;
+
+    /// <summary>The picture's soft edges and blur; see <see cref="FloatingImageElement.Softening"/>.</summary>
+    public ImageSoftening? Softening { get; init; }
 }

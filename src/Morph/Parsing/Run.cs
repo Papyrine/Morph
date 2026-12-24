@@ -38,6 +38,7 @@ sealed class Run
         public ImageRecolor? InlineImageRecolor;
         public double InlineImageOpacity = 1;
         public ImageOutline? InlineImageOutline;
+        public ImageSoftening? InlineImageSoftening;
         public bool InlineImageClipToEllipse;
         public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? InlineImageClipSubpaths;
         public ImageEffectExtent? InlineImageEffectExtent;
@@ -170,6 +171,13 @@ sealed class Run
     {
         get => rare?.InlineImageOutline;
         init => Set(value, null, static (_, given) => _.InlineImageOutline = given);
+    }
+
+    /// <summary>The inline image's soft edges and blur; see <see cref="FloatingImageElement.Softening"/>.</summary>
+    public ImageSoftening? InlineImageSoftening
+    {
+        get => rare?.InlineImageSoftening;
+        init => Set(value, null, static (_, given) => _.InlineImageSoftening = given);
     }
 
     /// <summary>The inline picture's ellipse crop; see <see cref="FloatingImageElement.ClipToEllipse"/>.</summary>

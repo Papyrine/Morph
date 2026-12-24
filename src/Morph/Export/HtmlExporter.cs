@@ -1857,7 +1857,8 @@ static class HtmlExporter
                     WriteImageParagraph(
                         image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description, depth,
                         image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                        image.Recolor, image.Opacity);
+                        image.Recolor, image.Opacity,
+                        Soft(image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor, image.Opacity, false, null, image.Softening));
                     break;
                 case FloatingImageElement floatingImage:
                     WriteFloatingImage(floatingImage, depth);
@@ -2736,8 +2737,18 @@ static class HtmlExporter
             bool flipHorizontal = false,
             bool flipVertical = false,
             ImageRecolor? recolor = null,
-            double opacity = 1)
+            double opacity = 1,
+            PlacedImage? soft = null)
         {
+            if (soft is {Data: { } softData} &&
+                ResolveImageSource(softData, "image/png", soft.Width, soft.Height) is { } softSource)
+            {
+                Indent(depth).Append("<p>");
+                AppendImageTag(softSource, soft.Width, soft.Height, description, SpreadMargin(soft), null, rotationDegrees, flipHorizontal, flipVertical);
+                builder.Append("</p>\n");
+                return;
+            }
+
             var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
             if (source == null)
             {
@@ -2800,6 +2811,8 @@ static class HtmlExporter
         // which is already HTML's closest match for them.
         void WriteFloatingImage(FloatingImageElement image, int depth)
         {
+            image = Softened(image);
+
             // Wrap NONE means the image floats over or under the text rather than displacing it, so
             // it is placed absolutely at its anchor coordinates exactly as a floating SHAPE is
             // (WriteShape) — same page-absolute arithmetic, same z-index rule. Emitting it as a
@@ -2844,10 +2857,10 @@ static class HtmlExporter
                 _ => image.HorizontalPositionPoints + image.WidthPoints / 2 <= pageSettings.ContentWidth / 2 ? "left" : "right"
             };
             var style = $"float: {side}; clear: {side}";
-            if (image.WrapDistanceTopPoints > 0.01 ||
-                image.WrapDistanceRightPoints > 0.01 ||
-                image.WrapDistanceBottomPoints > 0.01 ||
-                image.WrapDistanceLeftPoints > 0.01)
+            if (Math.Abs(image.WrapDistanceTopPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceRightPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceBottomPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceLeftPoints) > 0.01)
             {
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
@@ -4805,15 +4818,17 @@ static class HtmlExporter
                         AppendImage(
                             image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description,
                             image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                            image.Recolor, image.Opacity);
+                            image.Recolor, image.Opacity,
+                            soft: Soft(image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor, image.Opacity, false, null, image.Softening));
                         separatorPending = true;
                         break;
-                    case FloatingImageElement floatingImage:
+                    case FloatingImageElement anchoredImage:
                         if (separatorPending)
                         {
                             builder.Append("<br />");
                         }
 
+                        var floatingImage = Softened(anchoredImage);
                         AppendImage(
                             floatingImage.ImageData, floatingImage.ContentType, floatingImage.WidthPoints, floatingImage.HeightPoints, floatingImage.Description,
                             floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical,
@@ -4947,6 +4962,7 @@ static class HtmlExporter
         // margins, as one in the body does (WriteFloatingImage); a top-and-bottom one is a block.
         void AppendCellWrappedImage(FloatingImageElement image, TableCell cell)
         {
+            image = Softened(image);
             var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
             if (source == null)
             {
@@ -4972,10 +4988,10 @@ static class HtmlExporter
                 style = $"float: {side}; clear: {side}";
             }
 
-            if (image.WrapDistanceTopPoints > 0.01 ||
-                image.WrapDistanceRightPoints > 0.01 ||
-                image.WrapDistanceBottomPoints > 0.01 ||
-                image.WrapDistanceLeftPoints > 0.01)
+            if (Math.Abs(image.WrapDistanceTopPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceRightPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceBottomPoints) > 0.01 ||
+                Math.Abs(image.WrapDistanceLeftPoints) > 0.01)
             {
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
@@ -4991,8 +5007,9 @@ static class HtmlExporter
         {
             foreach (var element in cell.Floats)
             {
-                if (element is FloatingImageElement {WrapType: WrapType.None} image)
+                if (element is FloatingImageElement {WrapType: WrapType.None} anchored)
                 {
+                    var image = Softened(anchored);
                     var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
                     if (source == null)
                     {
@@ -5462,7 +5479,10 @@ static class HtmlExporter
                     imageData, run.InlineImageContentType, run.InlineImageWidthPoints, run.InlineImageHeightPoints, run.InlineImageDescription,
                     run.InlineImageCrop, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical,
                     run.InlineImageRecolor, run.InlineImageOpacity,
-                    PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageOutline));
+                    PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageOutline),
+                    Soft(
+                        imageData, run.InlineImageContentType, run.InlineImageRasterFallbackData, run.InlineImageWidthPoints, run.InlineImageHeightPoints,
+                        run.InlineImageCrop, run.InlineImageRecolor, run.InlineImageOpacity, run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageSoftening));
                 return;
             }
 
@@ -6259,6 +6279,62 @@ static class HtmlExporter
 
             return null;
         }
+
+        /// <summary>
+        /// A picture with soft edges or a blur, drawn (<see cref="SoftPictures"/>) as the pages draw it, or
+        /// null for one with neither, one no raster backend decodes, or with none deployed to draw it: it is
+        /// then written as it is stored. Its line is left out, as it is of every picture here.
+        /// </summary>
+        PlacedImage? Soft(
+            byte[] data,
+            string? contentType,
+            byte[]? rasterFallback,
+            double widthPoints,
+            double heightPoints,
+            ImageCrop? crop,
+            ImageRecolor? recolor,
+            double opacity,
+            bool clipToEllipse,
+            IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths,
+            ImageSoftening? softening)
+        {
+            if (softening == null ||
+                data.Length > options.MaxImageBytes)
+            {
+                return null;
+            }
+
+            var vector = SvgDrawing.For(data, contentType);
+            var sharp = new PlacedImage(
+                0,
+                0,
+                (float) widthPoints,
+                (float) heightPoints,
+                contentType == SvgDrawing.ContentType ? rasterFallback : data,
+                ClipToEllipse: clipToEllipse,
+                ClipSubpaths: clipSubpaths,
+                Crop: crop,
+                Recolor: recolor,
+                Opacity: opacity,
+                Vector: vector,
+                Softening: softening);
+            softPictures ??= new(ImageEffectsFactory.TryGet(), SoftPictures.EmbeddedDpi);
+            var soft = softPictures.Soften(sharp);
+            return ReferenceEquals(soft, sharp) ? null : soft;
+        }
+
+        SoftPictures? softPictures;
+
+        FloatingImageElement Softened(FloatingImageElement image) =>
+            Soft(
+                image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints,
+                image.Crop, image.Recolor, image.Opacity, image.ClipToEllipse, image.ClipSubpaths, image.Softening) is {Data: { } drawn} soft
+                ? image.Drawn(drawn, -soft.X)
+                : image;
+
+        // What a blur puts outside a picture takes no room in the line.
+        static string? SpreadMargin(PlacedImage soft) =>
+            soft.X < 0 ? $"margin: {Length(soft.X)}" : null;
 
         /// <summary>
         /// The picture with its recolour in its pixels, for one no filter states: one colour made
@@ -7549,8 +7625,16 @@ static class HtmlExporter
             bool flipVertical = false,
             ImageRecolor? recolor = null,
             double opacity = 1,
-            string clip = "")
+            string clip = "",
+            PlacedImage? soft = null)
         {
+            if (soft is {Data: { } softData} &&
+                ResolveImageSource(softData, "image/png", soft.Width, soft.Height) is { } softSource)
+            {
+                AppendImageTag(softSource, soft.Width, soft.Height, alt, SpreadMargin(soft), null, rotationDegrees, flipHorizontal, flipVertical);
+                return;
+            }
+
             var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
             if (source == null)
             {

@@ -593,13 +593,15 @@ static class ImageSharpPainter
         return new PatternPen(new(color, strokeWidth, lengths));
     }
 
-    static void PaintImage(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
+    public static void PaintImage(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
     {
         if (image.ShapeGroup is { } group)
         {
             PaintInlineGroup(context, canvas, image, group);
             return;
         }
+
+        image = context.SoftPictures.Soften(image);
 
         var width = (int) Math.Round(P(context, image.Width));
         var height = (int) Math.Round(P(context, image.Height));

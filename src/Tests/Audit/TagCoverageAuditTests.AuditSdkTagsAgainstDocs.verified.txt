@@ -2,14 +2,13 @@
 
 SDK element types catalogued: 1727
 SDK attribute names catalogued: 394
-Tags mentioned in docs: 816
+Tags mentioned in docs: 787
 SDK namespaces seen: a, a14, a15, c, cdr, cx, dgm, m, o, pic, v, w, w10, w14, w15, w16cur, wp, wp14, wpc, wpg, wps
 
-## SDK tags missing from both word-features.md and missingTags.md (1012)
+## SDK tags missing from both word-features.md and missingTags.md (1038)
 
 These elements are recognised by the OpenXml SDK but not documented anywhere — either coverage gaps to add to `missingTags.md`, or genuinely uninteresting plumbing tags. Triage and either document or explicitly accept.
 
-- `a14:artisticBlur`
 - `a14:artisticCement`
 - `a14:artisticChalkSketch`
 - `a14:artisticCrisscrossEtching`
@@ -17,22 +16,18 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a14:artisticFilmGrain`
 - `a14:artisticGlass`
 - `a14:artisticGlowDiffused`
-- `a14:artisticGlowEdges`
 - `a14:artisticLightScreen`
 - `a14:artisticLineDrawing`
 - `a14:artisticMarker`
 - `a14:artisticMosiaicBubbles`
 - `a14:artisticPaintBrush`
-- `a14:artisticPaintStrokes`
 - `a14:artisticPastelsSmooth`
 - `a14:artisticPencilGrayscale`
-- `a14:artisticPencilSketch`
 - `a14:artisticPhotocopy`
 - `a14:artisticPlasticWrap`
 - `a14:artisticTexturizer`
 - `a14:artisticWatercolorSponge`
 - `a14:backgroundMark`
-- `a14:backgroundRemoval`
 - `a14:cNvContentPartPr`
 - `a14:cNvPr`
 - `a14:cameraTool`
@@ -86,7 +81,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:blue`
 - `a:blueMod`
 - `a:blueOff`
-- `a:blur`
 - `a:bottom`
 - `a:br`
 - `a:buAutoNum`
@@ -202,7 +196,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:scrgbClr`
 - `a:seCell`
 - `a:snd`
-- `a:softEdge`
 - `a:sp`
 - `a:spPr`
 - `a:st`
@@ -259,13 +252,19 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:chartObject`
 - `c:clrMapOvr`
 - `c:crossAx`
+- `c:crosses`
+- `c:crossesAt`
 - `c:custSplit`
 - `c:custUnit`
 - `c:dTable`
 - `c:data`
 - `c:dateAx`
+- `c:delete`
+- `c:depthPercent`
 - `c:dispEq`
 - `c:dispRSqr`
+- `c:dispUnits`
+- `c:dispUnitsLbl`
 - `c:downBars`
 - `c:dropLines`
 - `c:errBarType`
@@ -280,7 +279,10 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:fmtId`
 - `c:formatting`
 - `c:forward`
+- `c:gapDepth`
+- `c:gapWidth`
 - `c:hMode`
+- `c:hPercent`
 - `c:headerFooter`
 - `c:intercept`
 - `c:invertIfNegative`
@@ -288,6 +290,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:lblOffset`
 - `c:leaderLines`
 - `c:legacyDrawingHF`
+- `c:legendEntry`
 - `c:legendPos`
 - `c:line3DChart`
 - `c:lineChart`
@@ -301,8 +304,11 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:minorUnit`
 - `c:minus`
 - `c:multiLvlStrCache`
+- `c:multiLvlStrRef`
 - `c:name`
 - `c:noEndCap`
+- `c:noMultiLvlLbl`
+- `c:numFmt`
 - `c:numLit`
 - `c:oddFooter`
 - `c:oddHeader`
@@ -313,7 +319,9 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:pageMargins`
 - `c:pageSetup`
 - `c:period`
+- `c:perspective`
 - `c:pictureFormat`
+- `c:pictureOptions`
 - `c:pictureStackUnit`
 - `c:pie3DChart`
 - `c:pieChart`
@@ -325,12 +333,17 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:protection`
 - `c:radarChart`
 - `c:radarStyle`
+- `c:rich`
+- `c:rotX`
+- `c:rotY`
 - `c:scaling`
 - `c:scatterChart`
 - `c:scatterStyle`
 - `c:secondPiePt`
+- `c:secondPieSize`
 - `c:selection`
 - `c:serAx`
+- `c:serLines`
 - `c:showHorzBorder`
 - `c:showKeys`
 - `c:showNegBubbles`
@@ -339,6 +352,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:sideWall`
 - `c:size`
 - `c:sizeRepresents`
+- `c:smooth`
 - `c:splitPos`
 - `c:splitType`
 - `c:stockChart`
@@ -347,6 +361,8 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `c:surfaceChart`
 - `c:symbol`
 - `c:thickness`
+- `c:tickLblPos`
+- `c:tickMarkSkip`
 - `c:trendline`
 - `c:trendlineLbl`
 - `c:trendlineType`
@@ -745,11 +761,14 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w15:color`
 - `w15:commentEx`
 - `w15:commentsEx`
+- `w15:dataBinding`
 - `w15:doNotAllowInsertDeleteSection`
 - `w15:footnoteColumns`
 - `w15:people`
 - `w15:person`
 - `w15:presenceInfo`
+- `w15:repeatingSection`
+- `w15:repeatingSectionItem`
 - `w15:sectionTitle`
 - `w15:webExtensionCreated`
 - `w15:webExtensionLinked`
@@ -810,6 +829,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:customXmlPr`
 - `w:dataSource`
 - `w:dataType`
+- `w:dateFormat`
 - `w:dayLong`
 - `w:dayShort`
 - `w:delInstrText`
@@ -883,6 +903,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:layoutRawTableWidth`
 - `w:layoutTableRowsApart`
 - `w:legacy`
+- `w:lid`
 - `w:lineWrapLikeWord6`
 - `w:linkStyles`
 - `w:linkToQuery`
@@ -930,6 +951,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:personalReply`
 - `w:pgNum`
 - `w:pixelsPerInch`
+- `w:placeholder`
 - `w:printBodyTextBeforeHeader`
 - `w:printColBlack`
 - `w:printFormsData`
@@ -954,6 +976,7 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:showBreaksInFrames`
 - `w:showEnvelope`
 - `w:showXMLTags`
+- `w:showingPlcHdr`
 - `w:size`
 - `w:sizeAuto`
 - `w:sourceFileName`
@@ -1010,6 +1033,9 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:writeProtection`
 - `w:yearLong`
 - `w:yearShort`
+- `wp:lineTo`
+- `wp:start`
+- `wp:wrapPolygon`
 - `wpc:bg`
 - `wpc:extLst`
 - `wpc:graphicFrame`

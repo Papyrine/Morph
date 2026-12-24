@@ -749,6 +749,8 @@ static class SvgPainter
                 return;
             }
 
+            image = context.SoftPictures.Soften(image);
+
             var vector = image.Vector;
             if (vector == null &&
                 (image.Tile != null ||

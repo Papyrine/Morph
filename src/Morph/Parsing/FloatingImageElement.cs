@@ -122,6 +122,9 @@ sealed class FloatingImageElement : DocumentElement
     /// <summary>The picture's <c>a:ln</c> outline, null when it has none (<see cref="ImageOutline"/>).</summary>
     public ImageOutline? Outline { get; init; }
 
+    /// <summary>The picture's soft edges and blur, null when it is as sharp as it is stored.</summary>
+    public ImageSoftening? Softening { get; init; }
+
     /// <summary>
     /// Width as a fraction (0..1) of <see cref="WidthRelativeFrom"/>, parsed from
     /// <c>wp14:sizeRelH/wp14:pctWidth</c>. Null when no percentage sizing is present.
@@ -164,6 +167,47 @@ sealed class FloatingImageElement : DocumentElement
 
 
     /// <summary>
+    /// Copy that shows a picture of itself, <paramref name="drawn"/>, which has the crop, the outline it is
+    /// cut to and the effects in its pixels, and stands <paramref name="spread"/> points out from it on every
+    /// side with as much less clearance around it. For an output that has no page to place it on.
+    /// </summary>
+    public FloatingImageElement Drawn(byte[] drawn, double spread) =>
+        new()
+        {
+            AnchorParagraph = AnchorParagraph,
+            Source = Source,
+            ImageData = drawn,
+            ContentType = "image/png",
+            Description = Description,
+            WidthPoints = WidthPoints + 2 * spread,
+            HeightPoints = HeightPoints + 2 * spread,
+            HorizontalPositionPoints = HorizontalPositionPoints - spread,
+            VerticalPositionPoints = VerticalPositionPoints - spread,
+            HorizontalAnchor = HorizontalAnchor,
+            VerticalAnchor = VerticalAnchor,
+            WrapType = WrapType,
+            WrapTextSide = WrapTextSide,
+            WrapDistanceLeftPoints = WrapDistanceLeftPoints - spread,
+            WrapDistanceTopPoints = WrapDistanceTopPoints - spread,
+            WrapDistanceRightPoints = WrapDistanceRightPoints - spread,
+            WrapDistanceBottomPoints = WrapDistanceBottomPoints - spread,
+            BehindText = BehindText,
+            RelativeHeight = RelativeHeight,
+            LayoutInCell = LayoutInCell,
+            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
+            RotationDegrees = RotationDegrees,
+            FlipHorizontal = FlipHorizontal,
+            FlipVertical = FlipVertical,
+            WidthPercent = WidthPercent,
+            WidthRelativeFrom = WidthRelativeFrom,
+            HeightPercent = HeightPercent,
+            HeightRelativeFrom = HeightRelativeFrom,
+            HorizontalPositionPercent = HorizontalPositionPercent,
+            VerticalPositionPercent = VerticalPositionPercent,
+            VerticalStrip = VerticalStrip
+        };
+
+    /// <summary>
     /// Copy re-anchored at an absolute page position — used by the table renderer to place
     /// a cell-attached float against its cell's resolved rectangle (layoutInCell semantics).
     /// Percent positioning is cleared (the absolute coordinates already resolved it); every
@@ -203,6 +247,7 @@ sealed class FloatingImageElement : DocumentElement
             ClipSubpaths = ClipSubpaths,
             Recolor = Recolor,
             Opacity = Opacity,
+            Softening = Softening,
             WidthPercent = WidthPercent,
             WidthRelativeFrom = WidthRelativeFrom,
             HeightPercent = HeightPercent,

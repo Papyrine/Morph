@@ -2832,14 +2832,37 @@ Color transformations applied to an embedded image at render time. Word template
 > Still unmodelled: shape fills carry their transparency but not their COLOUR transforms (`FloatingShapeElement` has no effect fields; no corpus scenario needs it yet). Note that a shape fill reaches the HTML export as an SVG `<image>` inside the shape's `<svg>` (`WriteShape`), not as an `<img>`, so its transparency is an `opacity` attribute there rather than the CSS `opacity` a picture gets.
 
 
-#### Image Adjustments (Brightness, Contrast, Saturation) `TODO`
+#### Soft Edges & Blur of Pictures `DONE`
 
-Word's "Picture Format → Adjustments" filters that re-tone an embedded image at render time without modifying the source.
+A picture that fades out towards its edges, or is blurred as a whole.
 
-- **OOXML**: `a14:brightnessContrast`, `a14:colorTemperature`, `a14:saturation`, `a14:sharpenSoften`, `a14:imgEffect`, `a14:imgLayer`, `a14:imgProps`, `a14:shadowObscured`
-- **Source**: identified via scan in `src/missingTags.md`
+- **OOXML**: `a:softEdge@rad` and `a:blur@rad`/`@grow` in the `a:effectLst` of the picture's `pic:spPr` or `p:spPr`, or of a slide shape's that a picture fills (radii in EMU)
+- **Model**: `ImageSoftening` (`FloatingImageElement.Softening`, `ImageElement.Softening`, `Run.InlineImageSoftening`), null for a picture with neither; `LaidOutImage`/`PlacedImage` carry it to the painters
+- **Parse**: `BlipReader.ReadSoftening`. A radius of 0 is none: dappled and savon write one
+- **Render**: `SoftPictures`, the one place all outputs draw it from. The raster backend draws the picture with its crop, outline, line and recolour into pixels of its own (`IImageEffects.Draw`), `PixelSoftening` cuts the edge back and blurs, and the painter draws the PNG of that as a plain picture, turned and mirrored about the same middle. One picture is drawn once however often it is used. Skia, ImageSharp and the pages' SVG draw it at 192 dpi or their own resolution if that is finer; the PDF, which finds a raster backend through `ImageEffectsFactory`, and the HTML export embed it at 150. A picture so large that this makes more than 9 million pixels is drawn at a lower resolution
+- **Test**: `PictureSofteningTests`
 
-> **AI**: Apply during raster decode. ImageSharp exposes `.Mutate(_ => _.Brightness(...).Contrast(...).Saturate(...))`. Skia composes a colour matrix via `SKColorFilter.CreateColorMatrix`. The existing `ImageRecolor` pipeline (Grayscale/Duotone/Brightness) is the natural extension point.
+> **What Office draws, measured 2026-12-24.** Word 16 prints a softened picture to its XPS and its PDF as one 120-dpi bitmap with its line and its turn in it; the numbers are read off those, and PowerPoint 16's slides agree.
+>
+> - **A soft edge** cuts the shape back by a disc of nine tenths of the radius and blurs what is left by a bell curve whose deviation is a third of it, so the picture is half clear 0.9 of the radius inside its edge and never leaves its box (18 radii of 1 to 75pt). Office cuts by a whole number of pixels, so its fade sits up to half a pixel from this one's; at 5, 10 and 12pt, where nothing is rounded, the two are within 5 levels in 255 everywhere.
+> - **The colours are not blurred, and the picture's own alpha is not either**: the fade multiplies it. A half clear picture fades as an opaque one does, and a step from 255 to 96 inside a picture stays sharp.
+> - **A hole in the picture is an edge too**, where its alpha falls under 2: it grows by the same fade. One made by `a:clrChange` counts.
+> - **The line belongs to the shape**, so the fade starts from the line's outer edge.
+> - **A blur** is the same bell curve, a third of the radius, over the colours multiplied by their alpha. It spreads out of the box, half clear at the picture's own edge; with `grow="0"` it is cut there. With both, the edge is softened and then blurred.
+>
+> One oddity is left out: across a sharp step down to an alpha of about 20 or less that is not 0, Office fades both sides as if each ended there.
+>
+> A shape with a plain or gradient fill is drawn without its soft edge (`src/todo.md` #8), as is a picture inside a group.
+
+
+#### Image Adjustments & Artistic Effects `DONE`
+
+Office 2010's "Corrections", "Color", "Artistic Effects" and "Remove Background" (`a14:imgProps`). There is nothing to draw: Office stores the picture as it looks with the effect as the blip, and the original as an HD Photo layer (`a14:imgLayer`) for the pane that edits it.
+
+- **OOXML**: `a14:imgProps`, `a14:imgLayer`, `a14:imgEffect` and what it holds: `a14:brightnessContrast`, `a14:colorTemperature`, `a14:saturation`, `a14:sharpenSoften`, `a14:backgroundRemoval` and the artistic filters (`a14:artisticBlur`, `a14:artisticPencilSketch`, `a14:artisticGlowEdges`, `a14:artisticPaintStrokes` and the rest)
+- **Render**: the blip as it is stored
+
+> **Measured 2026-12-24.** One picture, plain and under each of a blur, a pencil sketch, glow edges, paint strokes, full softening, brightness 60%, saturation 0, a colour temperature of 11200 and a removed background, none of them carried out in the stored blip: Word 16's XPS holds the blip byte for byte in every case, and PowerPoint 16 draws all ten slides alike to the pixel.
 
 
 #### Percentage-Sized & Percentage-Positioned Floating Drawings `DONE`
@@ -4388,21 +4411,21 @@ Read-only mode, form protection, and editing restrictions.
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
 | 5. Page Layout & Sections | 20 | 0 | 0 | 0 | 20 |
-| 6. Graphics & Media | 25 | 1 | 1 | 1 | 28 |
+| 6. Graphics & Media | 27 | 1 | 0 | 1 | 29 |
 | 7. Form Controls | 11 | 0 | 0 | 0 | 11 |
 | 8. Themes & Styles | 4 | 0 | 0 | 0 | 4 |
 | 9. Typography | 8 | 0 | 0 | 0 | 8 |
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **178** | **4** | **1** | **1** | **184** |
+| **Total** | **180** | **4** | **1** | **1** | **186** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 178
+    "Done" : 180
     "Partial" : 4
     "Todo" : 1
     "Wontfix" : 1

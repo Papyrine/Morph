@@ -854,6 +854,7 @@ sealed class SlideShapeParser(
             ClipSubpaths = clipSubpaths,
             Recolor = BlipReader.ReadRecolor(blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(blip),
+            Softening = BlipReader.ReadSoftening(picture.ShapeProperties),
             Description = picture.NonVisualPictureProperties?
                 .NonVisualDrawingProperties?.Description?.Value,
             RelativeHeight = ordinal
@@ -879,7 +880,7 @@ sealed class SlideShapeParser(
         var geometrySource = placeholders.ResolveGeometrySource(shape);
         if (fill != null)
         {
-            return PictureFilled(fill, geometrySource, hostPart, box, ordinal);
+            return PictureFilled(fill, geometrySource, hostPart, box, ordinal, BlipReader.ReadSoftening(shape.ShapeProperties));
         }
 
         // The background shows through in place, so a turned shape would need it turned back: left out.
@@ -925,7 +926,7 @@ sealed class SlideShapeParser(
     /// A picture fill over a box, clipped to the geometry it fills: stretched over it (<c>a:stretch</c>)
     /// or repeated at the picture's own size (<c>a:tile</c>).
     /// </summary>
-    DocumentElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart? hostPart, ResolvedBox box, uint ordinal)
+    DocumentElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart? hostPart, ResolvedBox box, uint ordinal, ImageSoftening? softening = null)
     {
         if (hostPart == null)
         {
@@ -984,6 +985,7 @@ sealed class SlideShapeParser(
             ClipSubpaths = clipSubpaths,
             Recolor = BlipReader.ReadRecolor(fill.Blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(fill.Blip),
+            Softening = softening,
             RelativeHeight = ordinal
         };
     }

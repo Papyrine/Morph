@@ -12,6 +12,9 @@
 /// picture fill that repeats: the painter lays the picture edge to edge at the tile's size from the
 /// tile's origin, cut to the box and to the clip, instead of stretching it over the box.
 ///
+/// One with soft edges or a blur says so in <see cref="Softening"/>, and a painter asks
+/// <see cref="SoftPictures"/> for the picture to draw in its place.
+///
 /// A picture stored as SVG carries its <see cref="Vector"/> as well, whenever the reader could take the
 /// whole document (<see cref="SvgDrawing.For"/>): the painter then draws that into the box with its own
 /// path calls, through the same crop, turn and clip, and leaves <see cref="Data"/> — the PNG Office
@@ -46,4 +49,5 @@ sealed record PlacedImage(
     ImageOutline? Outline = null,
     ImageTile? Tile = null,
     SvgDrawing? Vector = null,
-    IReadOnlyList<PlacedItem>? Composed = null) : PlacedItem(X, Y, Width, Height);
+    IReadOnlyList<PlacedItem>? Composed = null,
+    ImageSoftening? Softening = null) : PlacedItem(X, Y, Width, Height);

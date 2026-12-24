@@ -646,13 +646,15 @@ static class SkiaPainter
         return saved;
     }
 
-    static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)
+    public static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)
     {
         if (image.ShapeGroup != null)
         {
             PaintInlineGroup(context, canvas, image);
             return;
         }
+
+        image = context.SoftPictures.Soften(image);
 
         // A picture stored as SVG is drawn from the drawing the reader made of it (PlacedImage.Vector),
         // and its raster fallback is then never decoded: icons_multiple's red and green stars have

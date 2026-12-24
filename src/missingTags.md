@@ -101,12 +101,6 @@ Notes: The OpenXml SDK typically pre-processes these, but Morph's parser should 
 
 ## MEDIUM IMPACT — cosmetic / secondary visuals
 
-### Image effects (`a14:` and related)
-
-`a14:brightnessContrast`, `a14:colorTemperature`, `a14:saturation`, `a14:sharpenSoften`, `a14:imgEffect`, `a14:imgLayer`, `a14:imgProps`, `a14:shadowObscured`, `a14:hiddenFill`, `a14:hiddenLine`
-
-Notes: Image-adjustment filters. Apply during raster decode (ImageSharp has `.Mutate()` helpers; Skia requires a colour-matrix filter).
-
 ### Fills beyond solid colour
 
 `a:gradFill`, `a:gs`, `a:gsLst`, `a:lin`, `a:tile`, `a:tileRect`, `a:fillToRect`, `a:duotone`, `a:grayscl`, `a:alphaModFix`, `a:grpFill`
@@ -115,6 +109,12 @@ Notes:
 - `a:gradFill` contains `a:gsLst` (gradient stops) + `a:lin` (linear angle) or `a:path` (radial/rectangular).
 - `a:gs pos="0..100000"` — `pos` is in thousandths of a percent.
 - Skia: `SKShader.CreateLinearGradient` / `CreateRadialGradient`. ImageSharp.Drawing: `LinearGradientBrush` / `RadialGradientBrush`.
+
+### Left over from an edited picture (`a14:`)
+
+`a14:shadowObscured`, `a14:hiddenFill`, `a14:hiddenLine`
+
+Notes: not probed. The effects themselves (`a14:imgProps` and what it holds) need nothing drawn: see "Image Adjustments & Artistic Effects" in `docs/word-features.md`.
 
 ### 3D shape effects
 

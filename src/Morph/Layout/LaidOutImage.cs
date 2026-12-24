@@ -18,7 +18,7 @@
 /// A picture a tracked change inserted or deleted carries its run's properties as <see cref="Revision"/>,
 /// whose revision mark says which: the fragmenter draws Word's rules over it and bars its line.
 /// </summary>
-readonly record struct LaidOutImage(float X, float Width, float Height, byte[]? Data, double RotationDegrees = 0, bool FlipHorizontal = false, bool FlipVertical = false, ImageCrop? Crop = null, InlineShapeGroup? ShapeGroup = null, ImageRecolor? Recolor = null, double Opacity = 1, ImageOutline? Outline = null, ImageEffectExtent? EffectExtent = null, SvgDrawing? Vector = null, ChartModel? Chart = null, MetafileDrawing? Metafile = null, bool ClipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths = null, LaidOutFraction? Fraction = null, RunProperties? Revision = null, float Raised = 0)
+readonly record struct LaidOutImage(float X, float Width, float Height, byte[]? Data, double RotationDegrees = 0, bool FlipHorizontal = false, bool FlipVertical = false, ImageCrop? Crop = null, InlineShapeGroup? ShapeGroup = null, ImageRecolor? Recolor = null, double Opacity = 1, ImageOutline? Outline = null, ImageEffectExtent? EffectExtent = null, SvgDrawing? Vector = null, ChartModel? Chart = null, MetafileDrawing? Metafile = null, bool ClipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths = null, LaidOutFraction? Fraction = null, RunProperties? Revision = null, float Raised = 0, ImageSoftening? Softening = null)
 {
     public float BoxWidth => Width + (float) ((EffectExtent?.Left ?? 0) + (EffectExtent?.Right ?? 0));
 
