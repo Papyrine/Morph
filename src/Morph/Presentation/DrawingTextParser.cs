@@ -213,18 +213,15 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             HyperlinkUrl = null
         };
 
-    Run ParseField(A.Field field, TextStyleChain chain, int level, double fontScale)
-    {
-        var properties = ResolveRunProperties(field.RunProperties, chain, level, fontScale);
-        // a:fld/@type "slidenum" is PowerPoint's PAGE: the cached a:t is right for the slide it was
-        // computed on and wrong everywhere else, so it re-evaluates per page like the DOCX field.
-        return new()
+    // A field is on the one slide it was computed for, so what it was saved reading is what it reads: a
+    // slide number (a:fld/@type "slidenum") is no page field for the layout to work out. The layout would
+    // number the slides from 1, where a deck can start anywhere (p:presentation/@firstSlideNum).
+    Run ParseField(A.Field field, TextStyleChain chain, int level, double fontScale) =>
+        new()
         {
             Text = field.Text?.Text ?? string.Empty,
-            Properties = properties,
-            PageField = field.Type?.Value is "slidenum" ? PageFieldKind.Page : PageFieldKind.None
+            Properties = ResolveRunProperties(field.RunProperties, chain, level, fontScale)
         };
-    }
 
     /// <summary>
     /// Resolves a run's effective properties: its own <c>a:rPr</c> first, then each cascade source's

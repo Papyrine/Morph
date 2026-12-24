@@ -13,6 +13,135 @@
 static class PresetShapeGeometry
 {
     /// <summary>
+    /// How far in from each side of its box a preset sets its text (the preset's <c>a:rect</c>), before the
+    /// body's own insets: an ellipse's text stands in the rectangle inscribed at 45 degrees, a round
+    /// rectangle's clear of its corners and a triangle's in its lower half. Word-probed (2026-12-24, boxes
+    /// of 300x200pt): the first word of every preset here stood where its rectangle puts it. Zero for a
+    /// rectangle, for a preset whose contours are not built here, which draws as its box, and for a block
+    /// arc's.
+    /// </summary>
+    public static WordArtInsets TextInsets(A.PresetGeometry? geometry, double width, double height)
+    {
+        if (geometry?.Preset?.Value is not { } preset || width <= 0 || height <= 0)
+        {
+            return default;
+        }
+
+        // What 45 degrees of a quarter circle leaves of its radius: 1 - cos 45.
+        const double corner = 0.29289;
+        var adjustments = ReadAdjustments(geometry);
+        var side = Math.Min(width, height);
+
+        double Share(string name, double fallback, double max) =>
+            side * Pin(0, Adjustment(adjustments, name, fallback), max) / 100000;
+
+        static WordArtInsets Even(double across, double down) => new(across, down, across, down);
+
+        if (preset == A.ShapeTypeValues.Ellipse ||
+            preset == A.ShapeTypeValues.Donut)
+        {
+            return Even(width / 2 * corner, height / 2 * corner);
+        }
+
+        if (preset == A.ShapeTypeValues.RoundRectangle)
+        {
+            var inset = CornerRadius(width, height, adjustments) * corner;
+            return Even(inset, inset);
+        }
+
+        if (preset == A.ShapeTypeValues.Round2SameRectangle)
+        {
+            var top = Share("adj1", 16667, 50000) * corner;
+            var bottom = Share("adj2", 0, 50000) * corner;
+            var across = Math.Max(top, bottom);
+            return new(across, top, across, bottom);
+        }
+
+        if (preset == A.ShapeTypeValues.Plaque)
+        {
+            var inset = Share("adj", 16667, 50000) * (1 - corner);
+            return Even(inset, inset);
+        }
+
+        if (preset == A.ShapeTypeValues.Octagon)
+        {
+            var inset = Share("adj", 29289, 50000) / 2;
+            return Even(inset, inset);
+        }
+
+        if (preset == A.ShapeTypeValues.Frame)
+        {
+            var inset = Share("adj1", 12500, 50000);
+            return Even(inset, inset);
+        }
+
+        if (preset == A.ShapeTypeValues.Hexagon)
+        {
+            // The steeper the hexagon's sides, the further its text reaches into them.
+            var half = 25000 * width / side;
+            var adjusted = Pin(0, Adjustment(adjustments, "adj", 25000), 2 * half);
+            var twelfths = adjusted > half
+                ? 4 + 3 * (adjusted - half) / -half
+                : 2 + 2 * adjusted / half;
+            return Even(width * twelfths / 24, height * twelfths / 24);
+        }
+
+        if (preset == A.ShapeTypeValues.Triangle)
+        {
+            var left = width * Pin(0, Adjustment(adjustments, "adj", 50000), 100000) / 200000;
+            return new(left, height / 2, width / 2 - left, 0);
+        }
+
+        if (preset == A.ShapeTypeValues.RightTriangle)
+        {
+            return new(width / 12, height * 7 / 12, width * 5 / 12, height / 12);
+        }
+
+        if (preset == A.ShapeTypeValues.HomePlate)
+        {
+            return new(0, 0, Share("adj", 50000, 100000 * width / side) / 2, 0);
+        }
+
+        if (preset == A.ShapeTypeValues.Chevron)
+        {
+            var point = Share("adj", 50000, 100000 * width / side);
+            if (point >= width / 2)
+            {
+                return default;
+            }
+
+            return new(point, 0, point, 0);
+        }
+
+        if (preset == A.ShapeTypeValues.Corner)
+        {
+            // The text takes the longer arm of the L.
+            if (width > height)
+            {
+                return new(0, height - Share("adj1", 50000, 100000 * height / side), 0, 0);
+            }
+
+            return new(0, 0, width - Share("adj2", 50000, 100000 * width / side), 0);
+        }
+
+        if (preset == A.ShapeTypeValues.Star5)
+        {
+            // The pentagon between the star's points: its shoulders, and the foot between its legs.
+            var inner = Pin(0, Adjustment(adjustments, "adj", 19098), 50000) / 50000;
+            var acrossRadius = width / 2 * Adjustment(adjustments, "hf", 105146) / 100000;
+            var downRadius = height / 2 * Adjustment(adjustments, "vf", 110557) / 100000;
+            var across = width / 2 - acrossRadius * inner * Math.Cos(Math.PI / 10);
+            return new(
+                across,
+                downRadius - downRadius * inner * Math.Sin(3 * Math.PI / 10),
+                across,
+                height - downRadius - downRadius * inner);
+        }
+
+        return default;
+    }
+
+    /// <summary>
     /// Contours for a supported preset, or null when the preset is unknown (callers keep their
     /// rect fallback) or the box is degenerate. <paramref name="width"/>/<paramref name="height"/>
     /// only need a consistent unit (points and EMU both work) — the result is normalized.
@@ -143,10 +272,14 @@ static class PresetShapeGeometry
         ]);
     }
 
-    // Rounded rectangle: convex quarter-circle corners of radius adj (of min-side, max 50%).
+    // The radius of a round rectangle's corners: adj of its shorter side, at most half of it.
+    static double CornerRadius(double width, double height, Dictionary<string, double> adjustments) =>
+        Math.Min(width, height) * Pin(0, Adjustment(adjustments, "adj", 16667), 50000) / 100000;
+
+    // Rounded rectangle: convex quarter-circle corners.
     static List<IReadOnlyList<(double X, double Y)>> RoundRect(double width, double height, Dictionary<string, double> adjustments)
     {
-        var radius = Math.Min(width, height) * Pin(0, Adjustment(adjustments, "adj", 16667), 50000) / 100000;
+        var radius = CornerRadius(width, height, adjustments);
         var contour = new List<(double X, double Y)>();
         // top-left
         AddArc(contour, radius, radius, radius, 180, 90);

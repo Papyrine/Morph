@@ -2862,7 +2862,7 @@ static class HtmlExporter
             var (pageLeft, pageTop, _, _) = ShapeBox(box, pageSettings);
             var (left, top) = FloatOrigin(pageLeft, pageTop, box.VerticalAnchor);
             var style = new StringBuilder();
-            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(textBox.WidthPoints)}; ");
+            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; {TextBoxWidth(textBox)}; ");
             style.Append(textBox.HidesOverflow
                 ? $"height: {Length(textBox.HeightPoints)}; overflow: hidden; "
                 : $"min-height: {Length(textBox.HeightPoints)}; ");
@@ -2883,6 +2883,13 @@ static class HtmlExporter
             Indent(depth + 1).Append("</div>\n");
             Indent(depth).Append("</div>\n");
         }
+
+        // The width a positioned text box sets its lines in. One that does not wrap is as wide as its
+        // longest line, however wide it was drawn (Fragmenter.Unwrapped).
+        static string TextBoxWidth(FloatingTextBoxElement textBox) =>
+            textBox.NoWrap
+                ? "width: max-content; white-space: nowrap"
+                : $"width: {Length(textBox.WidthPoints)}";
 
         // A text box's own box as a shape: where it stands, its size, and the fill and frame
         // drawn behind its text.
@@ -4704,7 +4711,7 @@ static class HtmlExporter
                     // this dispatch with no output at all — brochures/06's quote text and
                     // attribution simply vanished from the export. Placed absolutely against
                     // the cell like the images and shapes above.
-                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; width: {Length(textBox.WidthPoints)}; z-index: {(textBox.BehindText ? "-1" : "1")}";
+                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; {TextBoxWidth(textBox)}; z-index: {(textBox.BehindText ? "-1" : "1")}";
                     builder.Append(TextBoxOpenTag(textBox, textBoxStyle)).Append('\n');
                     WriteElements(textBox.Content, 0);
                     builder.Append("</div>\n");
@@ -5915,6 +5922,11 @@ static class HtmlExporter
             {
                 // Word's default text-box inset: 0.05in top/bottom, 0.1in left/right.
                 style.Append("padding: 3.6pt 7.2pt; ");
+            }
+
+            if (textBox.NoWrap && positionStyle == null)
+            {
+                style.Append("white-space: nowrap; ");
             }
 
             if (style.Length == 0)

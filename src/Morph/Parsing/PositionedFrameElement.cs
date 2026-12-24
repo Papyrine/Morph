@@ -34,4 +34,19 @@ sealed class PositionedFrameElement : DocumentElement
 
     /// <summary>Explicit frame height in points. Null = size to the content's measured height.</summary>
     public double? HeightPoints { get; init; }
+
+    /// <summary>This frame holding other content.</summary>
+    public PositionedFrameElement WithContent(IReadOnlyList<DocumentElement> content) =>
+        new()
+        {
+            Content = content,
+            HorizontalAnchor = HorizontalAnchor,
+            VerticalAnchor = VerticalAnchor,
+            HorizontalAlignment = HorizontalAlignment,
+            VerticalAlignment = VerticalAlignment,
+            XPoints = XPoints,
+            YPoints = YPoints,
+            WidthPoints = WidthPoints,
+            HeightPoints = HeightPoints
+        };
 }

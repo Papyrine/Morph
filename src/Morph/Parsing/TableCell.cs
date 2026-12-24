@@ -29,4 +29,14 @@ sealed class TableCell
         get => LazyInitializer.EnsureInitialized(ref properties, static () => new());
         init => properties = value;
     }
+
+    /// <summary>This cell holding other content and floats, as many of each as it has.</summary>
+    public TableCell WithContent(IReadOnlyList<DocumentElement> content, IReadOnlyList<DocumentElement> floats) =>
+        new()
+        {
+            Content = content,
+            Floats = floats,
+            FloatAnchorParagraphOrdinals = FloatAnchorParagraphOrdinals,
+            Properties = Properties
+        };
 }

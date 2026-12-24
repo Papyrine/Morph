@@ -74,11 +74,13 @@ public class BandMarginStripTests
     [Test]
     public async Task A_box_that_fits_its_text_is_centred_by_the_height_its_text_gives_it()
     {
-        // Declared 20pt, two 20pt lines and 3.6pt insets make it 47.2pt, centred on 78pt in the six-line
-        // header's 156pt strip: Word's box stood at 54.4pt. Its outline is still drawn at the declared extent.
+        // Declared 20pt, two 20pt lines, 3.6pt insets and the halves of its 1pt outline make it 48.2pt, centred
+        // on 78pt in the six-line header's 156pt strip: Word's text stood where a box at 53.9pt puts it (and
+        // boxes outlined 1, 6 and 12pt grew by as much, probed 2026-12-24). Its outline is still drawn at the
+        // declared extent.
         var page = Layout(Band(6, (0, TextBox(Vertical("topMargin", align: "center")))), Band(1));
 
-        await Assert.That(Shapes(page).Single().Y).IsEqualTo(54.4f).Within(0.01f);
+        await Assert.That(Shapes(page).Single().Y).IsEqualTo(53.9f).Within(0.01f);
     }
 
     static string Vertical(string relativeFrom, string? align = null, double offset = 0)

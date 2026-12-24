@@ -8,6 +8,12 @@ sealed class FloatingWordArtElement : DocumentElement,
     /// <summary>The text content of the WordArt.</summary>
     public required string Text { get; init; }
 
+    /// <summary>
+    /// The text as the paragraph of runs it was read from, where a page field is among them and its number is
+    /// the layout's to give (<c>Fragmenter.Flow.MapPageFields</c>); null for any other text.
+    /// </summary>
+    public ParagraphElement? FieldParagraph { get; init; }
+
     /// <summary>Width in points.</summary>
     public required double WidthPoints { get; init; }
 
@@ -155,5 +161,42 @@ sealed class FloatingWordArtElement : DocumentElement,
             TextAlignment = TextAlignment,
             RotationDegrees = RotationDegrees,
             IsWatermark = IsWatermark,
+        };
+
+    /// <summary>This WordArt with its page fields read: their paragraph's runs, and the text they make.</summary>
+    public FloatingWordArtElement WithFields(ParagraphElement paragraph) =>
+        new()
+        {
+            Text = string.Concat(paragraph.Runs.Select(_ => _.Text)).Trim(),
+            FieldParagraph = paragraph,
+            WidthPoints = WidthPoints,
+            HeightPoints = HeightPoints,
+            HorizontalPositionPoints = HorizontalPositionPoints,
+            VerticalPositionPoints = VerticalPositionPoints,
+            HorizontalAnchor = HorizontalAnchor,
+            VerticalAnchor = VerticalAnchor,
+            BehindText = BehindText,
+            RelativeHeight = RelativeHeight,
+            LayoutInCell = LayoutInCell,
+            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
+            FontFamily = FontFamily,
+            FontSizePoints = FontSizePoints,
+            Bold = Bold,
+            Italic = Italic,
+            FillColorHex = FillColorHex,
+            OutlineColorHex = OutlineColorHex,
+            OutlineWidthPoints = OutlineWidthPoints,
+            HasShadow = HasShadow,
+            HasReflection = HasReflection,
+            HasGlow = HasGlow,
+            Transform = Transform,
+            WarpAdjust = WarpAdjust,
+            Insets = Insets,
+            TextAlignment = TextAlignment,
+            HorizontalPositionPercent = HorizontalPositionPercent,
+            VerticalPositionPercent = VerticalPositionPercent,
+            VerticalStrip = VerticalStrip,
+            RotationDegrees = RotationDegrees,
+            IsWatermark = IsWatermark
         };
 }

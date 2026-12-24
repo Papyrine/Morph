@@ -1568,6 +1568,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     height += above.BeforeTable(table) + NestedTableHeight(table, width);
                     above = default;
                 }
+                else if (element is WordArtElement wordArt)
+                {
+                    var host = WordArtParagraph(wordArt);
+                    var (after, before) = above.Between(host);
+                    height += after + before + WordArtLine(wordArt).Height;
+                    above = SpaceAbove.Paragraph(host);
+                }
             }
 
             return height + above.After;
@@ -2641,8 +2648,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 HeaderReservedTop(started, headerContent),
                 Math.Min((float) (started.HeightPoints - started.MarginBottom), footerTop),
                 footerTop);
-            var backgroundImages = ResolveBandImages(headerContent, started, isFooter: false, frame);
-            var footerImages = ResolveBandImages(SelectVariant(started, sectionFirst, pageNumber, isHeader: false), started, isFooter: true, frame);
+            var backgroundImages = ResolveBandImages(headerContent, numbering, started, isFooter: false, frame);
+            var footerImages = ResolveBandImages(SelectVariant(started, sectionFirst, pageNumber, isHeader: false), numbering, started, isFooter: true, frame);
 
             // Body floats: behind-text ones paint under the body (over the header background), in-front
             // ones over it. Anchored on the page they were reached on.
@@ -2684,7 +2691,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // paragraph's bottom edge (_probe_anchor_ref), and one under a paragraph with 48pt after sits
         // 48pt below that edge, at its own line's top, in DrawingML and VML alike, and stays there when
         // the anchor paragraph asks 24pt before as well (_probe_anchorafter, 2026-10-30). A float whose
-        // anchor paragraph laid out before the float resolves from here.
+        // anchor paragraph laid out before the float resolves from here. Keyed, as the two maps below are,
+        // by the paragraph as parsed, which is the one a float names: the flow may be setting a copy of it
+        // with its page fields read (MapPageFields) or its indents mirrored (MirrorForPage).
         readonly Dictionary<ParagraphElement, float> paragraphPreSpacingTops = [];
 
         // The column each flow paragraph's first line is set in, recorded with its pre-spacing top: a
@@ -2698,9 +2707,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // stays with it and CLIPS at the page edge rather than pushing the paragraph over).
         readonly Dictionary<ParagraphElement, List<DocumentElement>> anchorDeferredFloats = [];
 
-        // w:mirrorIndents substitutions made this run, keyed by the parse instance. Anchor-keyed
-        // float lookups translate through this map so a float that names the original paragraph
-        // still finds its mirrored stand-in.
+        // w:mirrorIndents substitutions made this run, by the paragraph each stands in for.
         readonly Dictionary<ParagraphElement, ParagraphElement> mirrorSubstitutes = [];
 
         /// <summary>
@@ -2734,24 +2741,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return existing;
             }
 
-            var mirrored = new ParagraphElement
-            {
-                Runs = paragraph.Runs,
-                Properties = properties with
+            var mirrored = paragraph.Rebuilt(
+                paragraph.Runs,
+                properties with
                 {
                     LeftIndentPoints = properties.RightIndentPoints + properties.HangingIndentPoints,
                     RightIndentPoints = properties.LeftIndentPoints + properties.FirstLineIndentPoints - properties.HangingIndentPoints,
-                },
-                IsAnchorOnlyMark = paragraph.IsAnchorOnlyMark,
-                IsSectionBreakMark = paragraph.IsSectionBreakMark,
-                IsCollapsedCellMark = paragraph.IsCollapsedCellMark,
-            };
+                });
             mirrorSubstitutes[paragraph] = mirrored;
-            if (anchorDeferredFloats.Remove(paragraph, out var deferred))
-            {
-                anchorDeferredFloats[mirrored] = deferred;
-            }
-
             return mirrored;
         }
 
@@ -2768,12 +2765,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // anchor serves both.
         void EmitBodyFloat(DocumentElement element, VerticalAnchor verticalAnchor, ParagraphElement? anchor)
         {
-            if (anchor != null &&
-                mirrorSubstitutes.TryGetValue(anchor, out var substituted))
-            {
-                anchor = substituted;
-            }
-
             if (!IsAbsoluteY(verticalAnchor) &&
                 anchor != null &&
                 paragraphPreSpacingTops.TryGetValue(anchor, out var placedTop))
@@ -2880,8 +2871,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     AddBodyFloat(new PlacedShape(FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent), (float) shape.WidthPoints, (float) shape.HeightPoints, shape), shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
                     break;
 
-                case FloatingTextBoxElement textBox:
+                case FloatingTextBoxElement declaredBox:
                 {
+                    var textBox = Unwrapped(declaredBox);
                     var boxY = AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent);
                     PlaceTextBox(textBox, boxY, anchorColumn);
                     if (RegistersExclusion(textBox))
@@ -3308,6 +3300,33 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return poured;
         }
 
+        // A box whose text does not wrap (wps:bodyPr/@wrap="none") is as wide as its longest line and its
+        // insets, whether the file declares it wider or narrower, and its left side stays where it is.
+        // Word-probed (2026-12-24, a 200pt box and lines of 302pt and 25pt, fitted to its text or not):
+        // the box was drawn 316pt and 39pt wide, a centred, right-aligned or indented line standing in
+        // that width.
+        FloatingTextBoxElement Unwrapped(FloatingTextBoxElement textBox)
+        {
+            if (!textBox.NoWrap ||
+                textBox.Content.Any(_ => _ is not ParagraphElement))
+            {
+                return textBox;
+            }
+
+            // Wider than any line, and what keeps a line set in its own width from wrapping at a rounding.
+            const float boundless = 100_000;
+            const float spare = 0.1f;
+            var width = 0f;
+            foreach (var paragraph in textBox.Content.OfType<ParagraphElement>())
+            {
+                var properties = paragraph.Properties;
+                var indents = properties.LeftIndentPoints + properties.RightIndentPoints + Math.Max(0, properties.FirstLineIndentPoints);
+                width = Math.Max(width, measurer.MeasureParagraphNaturalWidth(paragraph, boundless) + (float) indents);
+            }
+
+            return textBox.WithWidth(width + spare + textBox.Insets.Left + textBox.Insets.Right);
+        }
+
         // A text box's content, laid out in its text rect: the box less its insets.
         IReadOnlyList<PlacedItem> LayoutTextBoxContent(FloatingTextBoxElement textBox, float boxX, float boxY)
         {
@@ -3506,7 +3525,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // set in its box by its first paragraph's w:jc (reusing the cell-content layout with a synthetic
         // paragraph), between its left and right insets. Word-probed (_probe_wordart_jc: a 400pt box at
         // 0 and 36pt insets): unset and left start at the inset, center centres, right ends at the inset.
-        IReadOnlyList<PlacedItem> LayoutWordArtText(string text, string fontFamily, double fontSizePoints, bool bold, bool italic, string? fillColorHex, TextAlignment alignment, WordArtInsets insets, float boxX, float boxY, float boxWidth, float boxHeight)
+        // The line stands for the paragraph the text was read from where that holds a page field, so the
+        // page it lands on is found (BodyPageFieldTexts).
+        IReadOnlyList<PlacedItem> LayoutWordArtText(string text, ParagraphElement? fields, string fontFamily, double fontSizePoints, bool bold, bool italic, string? fillColorHex, TextAlignment alignment, WordArtInsets insets, float boxX, float boxY, float boxWidth, float boxHeight)
         {
             boxX += (float) insets.Left;
             boxWidth = Math.Max(0, boxWidth - (float) (insets.Left + insets.Right));
@@ -3538,7 +3559,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 Properties = new()
                 {
                     Alignment = alignment
-                }
+                },
+                RebuiltFrom = fields?.Parsed
             };
             return LayoutCellContent(new()
             {
@@ -3584,24 +3606,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 y += Math.Max(lastAfter, (float) wordArt.SpacingBeforePoints);
             }
 
-            var height = (float) wordArt.HeightPoints;
-
-            // Alone in its paragraph the box takes that paragraph's line, as a picture alone on its line
-            // does (CanonicalParagraphMeasurer.BoxLine), with its effect extent reserved around it.
-            var lineHeight = height;
-            var boxTop = 0f;
-            if (wordArt.HostParagraph is { } host)
-            {
-                var effectTop = (float) (wordArt.EffectExtent?.Top ?? 0);
-                var reserved = height + effectTop + (float) (wordArt.EffectExtent?.Bottom ?? 0);
-                (lineHeight, var markRoom) = measurer.BoxLine(new()
-                {
-                    Runs = [],
-                    Properties = host
-                }, reserved);
-                boxTop = markRoom + effectTop;
-            }
-
+            var (lineHeight, boxTop) = WordArtLine(wordArt);
             EnsureSpaceFor(lineHeight);
 
             // Its own after-spacing is noted once the box has its page: a box carried to a fresh page
@@ -3610,23 +3615,61 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             lastAfter = (float) wordArt.SpacingAfterPoints;
             lastIsParagraph = false;
             var boxWidth = (float) wordArt.WidthPoints;
-            var boxX = ColumnLeft + AlignmentOffset(wordArt.Alignment, columnWidth, boxWidth);
-            if (wordArt.Transform != WordArtTransform.None)
-            {
-                items.Add(new PlacedWordArt(boxX, y + boxTop, boxWidth, height, wordArt));
-            }
-            else
-            {
-                if (WordArtBoxShape(wordArt, boxX, y + boxTop) is { } boxItem)
-                {
-                    items.Add(boxItem);
-                }
-
-                items.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, y + boxTop, boxWidth, height));
-            }
-
+            items.AddRange(WordArtItems(wordArt, ColumnLeft + AlignmentOffset(wordArt.Alignment, columnWidth, boxWidth), y + boxTop, boxWidth));
             y += lineHeight;
             atRegionTop = false;
+        }
+
+        // The line an inline WordArt stands on, and how far down it the box does. Alone in its paragraph the
+        // box takes that paragraph's line, as a picture alone on its line does
+        // (CanonicalParagraphMeasurer.BoxLine), with its effect extent reserved around it.
+        (float Height, float BoxTop) WordArtLine(WordArtElement wordArt)
+        {
+            var height = (float) wordArt.HeightPoints;
+            if (wordArt.HostParagraph is not { } host)
+            {
+                return (height, 0);
+            }
+
+            var effectTop = (float) (wordArt.EffectExtent?.Top ?? 0);
+            var reserved = height + effectTop + (float) (wordArt.EffectExtent?.Bottom ?? 0);
+            var (lineHeight, markRoom) = measurer.BoxLine(
+                new()
+                {
+                    Runs = [],
+                    Properties = host
+                },
+                reserved);
+            return (lineHeight, markRoom + effectTop);
+        }
+
+        // The paragraph an inline WordArt stands in, for the space it keeps from its neighbours in a header
+        // or footer.
+        static ParagraphProperties WordArtParagraph(WordArtElement wordArt) =>
+            wordArt.HostParagraph ??
+            new()
+            {
+                SpacingBeforePoints = wordArt.SpacingBeforePoints,
+                SpacingAfterPoints = wordArt.SpacingAfterPoints
+            };
+
+        // An inline WordArt's box and its text. A warp stays one figure for the painter to draw.
+        List<PlacedItem> WordArtItems(WordArtElement wordArt, float boxX, float boxY, float boxWidth)
+        {
+            var height = (float) wordArt.HeightPoints;
+            if (wordArt.Transform != WordArtTransform.None)
+            {
+                return [new PlacedWordArt(boxX, boxY, boxWidth, height, wordArt)];
+            }
+
+            var result = new List<PlacedItem>();
+            if (WordArtBoxShape(wordArt, boxX, boxY) is { } boxItem)
+            {
+                result.Add(boxItem);
+            }
+
+            result.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FieldParagraph, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, boxWidth, height));
+            return result;
         }
 
         // Floating WordArt: absolutely positioned at its anchor, taking no flow space. A warp stays one
@@ -3651,7 +3694,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var height = (float) wordArt.HeightPoints;
             var items = wordArt.Transform != WordArtTransform.None
                 ? [new PlacedWordArt(boxX, boxY, width, height, wordArt)]
-                : LayoutWordArtText(wordArt.Text, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, width, height);
+                : LayoutWordArtText(wordArt.Text, wordArt.FieldParagraph, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, width, height);
             if (wordArt.RotationDegrees == 0 ||
                 items.Count == 0)
             {
@@ -3909,8 +3952,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // document's first page (wordart-envelope's title sits its 20pt w:before down).
             // Word's paragraph-anchor reference is this pre-spacing position, moved below the previous
             // paragraph's kept space-after once the gap is known (see paragraphPreSpacingTops).
-            paragraphPreSpacingTops[paragraph] = y;
-            paragraphColumns[paragraph] = currentColumn;
+            paragraphPreSpacingTops[paragraph.Parsed] = y;
+            paragraphColumns[paragraph.Parsed] = currentColumn;
             paragraphOpen = true;
 
             var atDocumentStart = bodies.Count == 0 &&
@@ -3926,7 +3969,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             if (!atRegionTop || atDocumentStart)
             {
                 var (keptAfter, keptBefore) = ParagraphGap.Between(lastAfter, lastContextual, lastStyleId, lastIsParagraph, properties);
-                paragraphPreSpacingTops[paragraph] = y + keptAfter;
+                paragraphPreSpacingTops[paragraph.Parsed] = y + keptAfter;
                 y += keptAfter + keptBefore;
             }
             else if (atSectionStart || atOwnPageBreak)
@@ -4159,8 +4202,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         // The first line moved to a new region, so the paragraph's pre-spacing top —
                         // Word's paragraph-anchor reference — is the new region top, not where the
                         // cursor first sat (spacing-before is dropped at a region top).
-                        paragraphPreSpacingTops[paragraph] = y;
-                        paragraphColumns[paragraph] = currentColumn;
+                        paragraphPreSpacingTops[paragraph.Parsed] = y;
+                        paragraphColumns[paragraph.Parsed] = currentColumn;
 
                         // A box the paragraph opens moves with it, and keeps its place in the flow: the
                         // top rule starts at the region's top and the text sits its width and w:space
@@ -4180,11 +4223,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // The first line's region is now final: floats deferred to this anchor emit here, tagged
                 // with the page the paragraph actually starts on.
                 if (lineIndex == 0 &&
-                    anchorDeferredFloats.Remove(paragraph, out var deferredFloats))
+                    anchorDeferredFloats.Remove(paragraph.Parsed, out var deferredFloats))
                 {
                     foreach (var deferred in deferredFloats)
                     {
-                        EmitBodyFloatAt(deferred, paragraphPreSpacingTops[paragraph]);
+                        EmitBodyFloatAt(deferred, paragraphPreSpacingTops[paragraph.Parsed]);
                     }
                 }
 
@@ -4265,7 +4308,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, y, baseline, ref drawShift);
                     var placedLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, placedIndex, lineRuns, MapImages(line, lineLeft, drawnBaseline))
                     {
-                        ChangeBar = ChangeBar(paragraph, placedIndex, paragraphLines.Count, lineRuns, line.Images, drawnY, drawnHeight, paragraphPreSpacingTops[paragraph], properties.SpacingAfterPoints)
+                        ChangeBar = ChangeBar(paragraph, placedIndex, paragraphLines.Count, lineRuns, line.Images, drawnY, drawnHeight, paragraphPreSpacingTops[paragraph.Parsed], properties.SpacingAfterPoints)
                     };
                     items.Add(placedLine);
                     items.AddRange(RevisionRules(line, placedLine));
@@ -4347,7 +4390,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             if (ReferenceEquals(paragraphItems, items))
             {
-                ClipRotatedPictures(paragraphItemsStart, paragraphPreSpacingTops[paragraph], y + (float) properties.SpacingAfterPoints);
+                ClipRotatedPictures(paragraphItemsStart, paragraphPreSpacingTops[paragraph.Parsed], y + (float) properties.SpacingAfterPoints);
             }
 
             // An empty paragraph is a full-height spacer line AND carries its after-spacing into the
@@ -6523,20 +6566,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     // The box stands in the cell where its paragraph's w:jc puts it, as it does in the
                     // page flow (PlaceWordArt): wedding/08's centred ampersand badge.
                     var wordArtLeft = contentLeft + AlignmentOffset(cellWordArt.Alignment, contentWidth, wordArtWidth);
-                    if (cellWordArt.Transform != WordArtTransform.None)
-                    {
-                        lines.Add(new PlacedWordArt(wordArtLeft, cellY, wordArtWidth, (float) cellWordArt.HeightPoints, cellWordArt));
-                    }
-                    else
-                    {
-                        if (WordArtBoxShape(cellWordArt, wordArtLeft, cellY) is { } boxItem)
-                        {
-                            lines.Add(boxItem);
-                        }
-
-                        lines.AddRange(LayoutWordArtText(cellWordArt.Text, cellWordArt.FontFamily, cellWordArt.FontSizePoints, cellWordArt.Bold, cellWordArt.Italic, cellWordArt.FillColorHex, cellWordArt.TextAlignment, cellWordArt.Insets, wordArtLeft, cellY, wordArtWidth, (float) cellWordArt.HeightPoints));
-                    }
-
+                    lines.AddRange(WordArtItems(cellWordArt, wordArtLeft, cellY, wordArtWidth));
                     cellY += (float) cellWordArt.HeightPoints;
                     lastCellAfter = (float) cellWordArt.SpacingAfterPoints;
                     lastCellContextual = false;
@@ -6991,6 +7021,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
+                // An inline text box or WordArt, on the line its paragraph gives it. Word-probed (2026-12-24, a
+                // 200x40pt box alone in a header's paragraph): it pushed the body down as a line of its height does.
+                if (element is WordArtElement wordArt)
+                {
+                    var host = WordArtParagraph(wordArt);
+                    var (after, before) = above.Between(host);
+                    above = SpaceAbove.Paragraph(host);
+                    var (lineHeight, boxTop) = WordArtLine(wordArt);
+                    var boxWidth = (float) wordArt.WidthPoints;
+                    bandY += after + before;
+                    result.AddRange(WordArtItems(wordArt, left + AlignmentOffset(wordArt.Alignment, width, boxWidth), bandY + boxTop, boxWidth));
+                    bandY += lineHeight;
+                    continue;
+                }
+
                 if (element is not ParagraphElement paragraph)
                 {
                     continue;
@@ -7240,6 +7285,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // PAGE field there would: _probe_pageref's reference to a chapter heading on page 2 printed
         // "2-2" where Word had cached "99". A table of contents is made of them, so its numbers follow
         // the layout. A bookmark the layout did not place leaves the field as Word cached it.
+        //
+        // A field in a text box reads the page its box is on, the box's text being read after the page's
+        // own. Word-probed (2026-12-24): boxes on their own and grouped, in a table's cell, inline and
+        // warped, DrawingML's and VML's, each printed its page's number where Word had cached 9.
         public Dictionary<Run, string> BodyPageFieldTexts(IReadOnlyList<DocumentElement> elements, IReadOnlyList<Bookmark>? bookmarks)
         {
             var numbering = PageNumbers();
@@ -7248,13 +7297,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var firsts = new Dictionary<int, string?>();
             var landed = new Dictionary<ParagraphElement, (int Page, string? Chapter)>(ReferenceEqualityComparer.Instance);
             var references = new List<Run>();
+            var floats = bodyFloats.ToLookup(_ => _.Page, _ => _.Item);
             for (var index = 0; index < bodies.Count; index++)
             {
                 var (items, settings, _, _, _, _, _) = bodies[index];
-                foreach (var line in DocumentConverter.Lines(items))
+                foreach (var (paragraph, floating) in PlacedParagraphs(items, floats[index]))
                 {
-                    var paragraph = line.Paragraph;
-                    if (paragraph is {Properties: {ResolvedStyleId: { } id, Numbering.LevelNumber: { } number}} &&
+                    if (!floating &&
+                        paragraph is {Properties: {ResolvedStyleId: { } id, Numbering.LevelNumber: { } number}} &&
                         id.StartsWith("Heading", StringComparison.Ordinal) &&
                         int.TryParse(id.AsSpan("Heading".Length), out var headingLevel))
                     {
@@ -7328,95 +7378,135 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return texts;
         }
 
-        // Rebuilds the paragraphs and tables that carry a page field, each field run through `map`;
+        // The paragraphs a page's items hold, a line at a time, and then those of what floats on it: the
+        // body's floats, a cell's behind-text ones, and WordArt whose text holds a page field, which is
+        // drawn as one figure.
+        static IEnumerable<(ParagraphElement Paragraph, bool Floating)> PlacedParagraphs(IReadOnlyList<PlacedItem> items, IEnumerable<PlacedItem> floats)
+        {
+            foreach (var line in DocumentConverter.Lines(items))
+            {
+                yield return (line.Paragraph.Parsed, false);
+            }
+
+            foreach (var item in Beside(items).Concat(floats))
+            {
+                foreach (var line in DocumentConverter.Lines([item]))
+                {
+                    yield return (line.Paragraph.Parsed, true);
+                }
+
+                foreach (var figure in item is PlacedWordArt ? [item] : Beside([item]))
+                {
+                    if (figure is PlacedWordArt {Visual: var visual} &&
+                        FieldParagraph(visual) is { } paragraph)
+                    {
+                        yield return (paragraph.Parsed, true);
+                    }
+                }
+            }
+        }
+
+        // What DocumentConverter.Lines passes over: the figures among these items, and the floats behind
+        // the text of a cell.
+        static IEnumerable<PlacedItem> Beside(IEnumerable<PlacedItem> items)
+        {
+            foreach (var item in items)
+            {
+                var held = item switch
+                {
+                    PlacedWordArt => [item],
+                    PlacedTableRow row => row.Cells.SelectMany(_ => _.Floats.Concat(Beside(_.Content))),
+                    PlacedRotatedGroup group => Beside(group.Items),
+                    PlacedClipGroup clip => Beside(clip.Items),
+                    PlacedScaledGroup scaled => Beside(scaled.Items),
+                    _ => Enumerable.Empty<PlacedItem>()
+                };
+                foreach (var nested in held)
+                {
+                    yield return nested;
+                }
+            }
+        }
+
+        static ParagraphElement? FieldParagraph(object wordArt) =>
+            wordArt switch
+            {
+                WordArtElement inline => inline.FieldParagraph,
+                FloatingWordArtElement floating => floating.FieldParagraph,
+                _ => null
+            };
+
+        // Rebuilds what carries a page field, wherever HasPageField looks, each field run through `map`;
         // everything else keeps its identity.
         public static IReadOnlyList<DocumentElement> MapPageFields(IReadOnlyList<DocumentElement> elements, Func<Run, Run> map)
         {
+            if (!HasPageField(elements))
+            {
+                return elements;
+            }
+
             var result = new List<DocumentElement>(elements.Count);
             foreach (var element in elements)
             {
-                if (element is TableElement table &&
-                    HasPageField([table]))
-                {
-                    result.Add(
-                        new TableElement
-                        {
-                            Properties = table.Properties,
-                            Rows =
-                            [
-                                .. table.Rows
-                                    .Select(_ => new TableRow
-                                    {
-                                        Cells =
-                                        [
-                                            .. _.Cells
-                                                .Select(cell => new TableCell
-                                                {
-                                                    Content = MapPageFields(cell.Content, map),
-                                                    Floats = cell.Floats,
-                                                    FloatAnchorParagraphOrdinals = cell.FloatAnchorParagraphOrdinals,
-                                                    Properties = cell.Properties
-                                                })
-                                        ],
-                                        HeightPoints = _.HeightPoints,
-                                        IsExactHeight = _.IsExactHeight,
-                                        IsHeader = _.IsHeader,
-                                        CannotSplit = _.CannotSplit,
-                                        OverrideBorders = _.OverrideBorders,
-                                        OverrideInsideHBorder = _.OverrideInsideHBorder,
-                                        OverrideInsideVBorder = _.OverrideInsideVBorder,
-                                        OverrideCellPadding = _.OverrideCellPadding
-                                    })
-                            ]
-                        });
-                }
-                else if (element is ParagraphElement paragraph &&
-                         paragraph.Runs.Any(_ => _.PageField != PageFieldKind.None))
-                {
-                    var runs = paragraph.Runs
-                        .Select(_ => _.PageField == PageFieldKind.None ? _ : map(_))
-                        .ToList();
-                    result.Add(
-                        new ParagraphElement
-                        {
-                            Runs = runs,
-                            Properties = paragraph.Properties,
-                            Source = paragraph.Source,
-                            RebuiltFrom = paragraph.Parsed,
-                            IsAnchorOnlyMark = paragraph.IsAnchorOnlyMark,
-                            IsCollapsedCellMark = paragraph.IsCollapsedCellMark,
-                            IsSectionBreakMark = paragraph.IsSectionBreakMark
-                        });
-                }
-                else
+                if (!HasPageField([element]))
                 {
                     result.Add(element);
+                    continue;
                 }
+
+                result.Add(element switch
+                {
+                    ParagraphElement paragraph => MapPageFields(paragraph, map),
+                    TableElement table => MapPageFields(table, map),
+                    FloatingTextBoxElement textBox => textBox.WithContent(MapPageFields(textBox.Content, map)),
+                    PositionedFrameElement frame => frame.WithContent(MapPageFields(frame.Content, map)),
+                    WordArtElement {FieldParagraph: { } text} wordArt => wordArt.WithFields(MapPageFields(text, map)),
+                    FloatingWordArtElement {FieldParagraph: { } text} wordArt => wordArt.WithFields(MapPageFields(text, map)),
+                    _ => element
+                });
             }
 
             return result;
         }
 
-        // Whether any paragraph among these elements, or in any cell of a table among them, nested
-        // tables included, carries a page field.
+        static ParagraphElement MapPageFields(ParagraphElement paragraph, Func<Run, Run> map) =>
+            paragraph.Rebuilt([.. paragraph.Runs.Select(_ => _.PageField == PageFieldKind.None ? _ : map(_))], paragraph.Properties);
+
+        static TableElement MapPageFields(TableElement table, Func<Run, Run> map) =>
+            table.WithRows(
+            [
+                .. table.Rows.Select(_ => _.WithCells(
+                [
+                    .. _.Cells.Select(cell => cell.WithContent(MapPageFields(cell.Content, map), MapPageFields(cell.Floats, map)))
+                ]))
+            ]);
+
+        // Whether any paragraph among these elements, or in what they hold — a table's cells and what
+        // floats in them, a text box, a frame, WordArt — carries a page field.
         public static bool HasPageField(IReadOnlyList<DocumentElement> elements) =>
-            elements.Any(_ => _ switch
-            {
-                ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField != PageFieldKind.None),
-                TableElement table => table.Rows.Any(row => row.Cells.Any(cell => HasPageField(cell.Content))),
-                _ => false
-            });
+            HoldsPageField(elements, static _ => _ != PageFieldKind.None);
 
         // Whether any of these elements, where HasPageField looks, reads the page total or its
         // section's pages: what a header or footer can only show once the whole flow is laid out
         // (SubstitutePageFields).
         public static bool ReadsPageCount(IReadOnlyList<DocumentElement> elements) =>
-            elements.Any(_ => _ switch
+            HoldsPageField(elements, static _ => _ is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages);
+
+        static bool HoldsPageField(IReadOnlyList<DocumentElement> elements, Func<PageFieldKind, bool> wanted)
+        {
+            bool Reads(ParagraphElement? paragraph) =>
+                paragraph?.Runs.Any(_ => wanted(_.PageField)) == true;
+
+            return elements.Any(_ => _ switch
             {
-                ParagraphElement paragraph => paragraph.Runs.Any(_ => _.PageField is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages),
-                TableElement table => table.Rows.Any(row => row.Cells.Any(cell => ReadsPageCount(cell.Content))),
+                ParagraphElement paragraph => Reads(paragraph),
+                TableElement table => table.Rows.Any(row => row.Cells.Any(cell => HoldsPageField(cell.Content, wanted) || HoldsPageField(cell.Floats, wanted))),
+                FloatingTextBoxElement textBox => HoldsPageField(textBox.Content, wanted),
+                PositionedFrameElement frame => HoldsPageField(frame.Content, wanted),
+                WordArtElement or FloatingWordArtElement => Reads(FieldParagraph(_)),
                 _ => false
             });
+        }
 
         // Resolves a header's behind-text floating images and shapes to absolute page positions. The
         // full-page decorative frames of letter/label templates are anchored here — page/margin/column
@@ -7427,7 +7517,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // HeaderReservedTop — and where the bottom one starts, and the footer's top (MarginStrip).
         readonly record struct BandFrame(Dictionary<ParagraphElement, float> ParagraphTops, float TopStripBottom, float BottomStripTop, float FooterTop);
 
-        List<PlacedItem> ResolveBandImages(HeaderFooterContent? band, PageSettings settings, bool isFooter, BandFrame frame)
+        List<PlacedItem> ResolveBandImages(HeaderFooterContent? band, PageNumbering numbering, PageSettings settings, bool isFooter, BandFrame frame)
         {
             if (band == null)
             {
@@ -7478,7 +7568,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     VerticalAnchor.Page => 0f,
                     VerticalAnchor.Margin => (float) settings.MarginTop,
-                    _ => anchor != null && frame.ParagraphTops.TryGetValue(anchor, out var paragraphTop) ? paragraphTop : bandTop
+                    _ => anchor != null && frame.ParagraphTops.TryGetValue(anchor.Parsed, out var paragraphTop) ? paragraphTop : bandTop
                 };
                 y += verticalPercent is { } down
                     ? (float) (down * (verticalAnchor == VerticalAnchor.Page ? settings.HeightPoints : settings.HeightPoints - settings.MarginTop - settings.MarginBottom))
@@ -7486,15 +7576,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return (x, y);
             }
 
-            for (var index = 0; index < band.Elements.Count; index++)
+            // A text box in a band reads this page's number, as the band's own text does.
+            var elements = SubstitutePageFields(band.Elements, numbering, settings.PageNumberFormat);
+            for (var index = 0; index < elements.Count; index++)
             {
-                var element = band.Elements[index];
+                var element = elements[index];
 
                 // The parser puts a paragraph's floats just ahead of it, so a float's paragraph is the next one.
                 ParagraphElement? anchor = null;
-                for (var next = index + 1; next < band.Elements.Count && anchor == null; next++)
+                for (var next = index + 1; next < elements.Count && anchor == null; next++)
                 {
-                    anchor = band.Elements[next] as ParagraphElement;
+                    anchor = elements[next] as ParagraphElement;
                 }
 
                 // Front-of-text band images are admitted, as band shapes are below: a header logo is
@@ -7524,17 +7616,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         items.Add(new PlacedShape(shapeX, shapeY, (float) shape.WidthPoints, (float) shape.HeightPoints, shape));
                     }
                 }
-                // A band's anchored single-paragraph wps text box — a running-header title, a footer label —
-                // reaches here as floating WordArt (ParseWordArt claims it before ParseTextBox sees it) and is
-                // placed as PlaceFloatingWordArt places a body one, from the band's anchors.
+                // A band's floating WordArt — a warped title, a watermark — is placed as PlaceFloatingWordArt
+                // places a body one, from the band's anchors.
                 else if (element is FloatingWordArtElement wordArt)
                 {
                     var (boxX, boxY) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, wordArt.VerticalStrip, anchor);
                     items.AddRange(FloatingWordArtItems(wordArt, boxX, boxY));
                 }
                 // A band text box places its chrome and content as PlaceTextBox does a body one.
-                else if (element is FloatingTextBoxElement textBox)
+                else if (element is FloatingTextBoxElement declaredBox)
                 {
+                    var textBox = Unwrapped(declaredBox);
+
                     // A box that resizes to its text is aligned in a margin strip by the height its text gives
                     // it, not the extent the file declares, when it is the anchor's whole drawing: Word-probed
                     // (_probe_bandmargin, a box declared 20pt holding two 20pt lines and 3.6pt insets) centred
@@ -7568,6 +7661,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // turned with the box — for the places that position one themselves: a band, a table cell.
         List<PlacedItem> TextBoxItems(FloatingTextBoxElement textBox, float boxX, float boxY)
         {
+            textBox = Unwrapped(textBox);
             var items = new List<PlacedItem>();
             var boxWidth = (float) textBox.WidthPoints;
             var boxHeight = (float) textBox.HeightPoints;

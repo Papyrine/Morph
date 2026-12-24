@@ -63,6 +63,12 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public bool FitsText { get; init; }
 
+    /// <summary>
+    /// True for a Word text box whose text does not wrap (<c>wps:bodyPr/@wrap="none"</c>): the box is as wide
+    /// as its longest line, whatever width the file declares (<c>Fragmenter.Unwrapped</c>).
+    /// </summary>
+    public bool NoWrap { get; init; }
+
     /// <summary>Whether this text box is behind text (vs in front).</summary>
     public bool BehindText { get; init; }
 
@@ -119,8 +125,9 @@ sealed class FloatingTextBoxElement : DocumentElement
 
     /// <summary>
     /// The text rect's insets from the box (<c>wps:bodyPr</c>'s <c>lIns</c> / <c>tIns</c> / <c>rIns</c> /
-    /// <c>bIns</c>). Read only by <c>ParseTextBox</c>, the path a lone multi-paragraph Word text box takes;
-    /// every other text box still lays its content out on the box edge, so zero is the default.
+    /// <c>bIns</c>), and what its geometry and its line keep clear besides
+    /// (<c>PresetShapeGeometry.TextInsets</c>). Read only by <c>ParseTextBox</c>, the path a Word text box in
+    /// no group takes; every other text box still lays its content out on the box edge, so zero is the default.
     /// </summary>
     public WordArtInsets Insets { get; init; }
 
@@ -151,7 +158,6 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public MarginStrip? VerticalStrip { get; init; }
 
-
     /// <summary>
     /// Copy re-anchored at an absolute page position — used by the table renderer to place
     /// a cell-attached float against its cell's resolved rectangle (layoutInCell semantics).
@@ -169,6 +175,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             Content = Content,
             HidesOverflow = HidesOverflow,
             FitsText = FitsText,
+            NoWrap = NoWrap,
             WidthPoints = WidthPoints,
             HeightPoints = HeightPoints,
             WrapType = WrapType,
@@ -191,5 +198,53 @@ sealed class FloatingTextBoxElement : DocumentElement
             Columns = Columns,
             ColumnSpacingPoints = ColumnSpacingPoints,
             VerticalAlignment = VerticalAlignment,
+        };
+
+    /// <summary>This box holding other content: the same, its page fields read (<c>Fragmenter.Flow.MapPageFields</c>).</summary>
+    public FloatingTextBoxElement WithContent(IReadOnlyList<DocumentElement> content) =>
+        Copy(content, WidthPoints);
+
+    /// <summary>This box at another width.</summary>
+    public FloatingTextBoxElement WithWidth(double widthPoints) =>
+        Copy(Content, widthPoints);
+
+    FloatingTextBoxElement Copy(IReadOnlyList<DocumentElement> content, double widthPoints) =>
+        new()
+        {
+            AnchorParagraph = AnchorParagraph,
+            Content = content,
+            WidthPoints = widthPoints,
+            HeightPoints = HeightPoints,
+            HorizontalPositionPoints = HorizontalPositionPoints,
+            VerticalPositionPoints = VerticalPositionPoints,
+            HorizontalAnchor = HorizontalAnchor,
+            VerticalAnchor = VerticalAnchor,
+            HorizontalPositionPercent = HorizontalPositionPercent,
+            VerticalPositionPercent = VerticalPositionPercent,
+            VerticalStrip = VerticalStrip,
+            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
+            HidesOverflow = HidesOverflow,
+            FitsText = FitsText,
+            NoWrap = NoWrap,
+            WrapType = WrapType,
+            WrapTextSide = WrapTextSide,
+            WrapDistanceLeftPoints = WrapDistanceLeftPoints,
+            WrapDistanceTopPoints = WrapDistanceTopPoints,
+            WrapDistanceRightPoints = WrapDistanceRightPoints,
+            WrapDistanceBottomPoints = WrapDistanceBottomPoints,
+            BehindText = BehindText,
+            RelativeHeight = RelativeHeight,
+            LayoutInCell = LayoutInCell,
+            VerticalAlignment = VerticalAlignment,
+            BackgroundColorHex = BackgroundColorHex,
+            BackgroundAlpha = BackgroundAlpha,
+            LineColorHex = LineColorHex,
+            LineWidthPoints = LineWidthPoints,
+            LineAlpha = LineAlpha,
+            Subpaths = Subpaths,
+            RotationDegrees = RotationDegrees,
+            Insets = Insets,
+            Columns = Columns,
+            ColumnSpacingPoints = ColumnSpacingPoints
         };
 }

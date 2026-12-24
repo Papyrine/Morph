@@ -36,9 +36,9 @@ public class TicketGroupParseTests
     [Test]
     public async Task A_fixed_size_text_box_hides_its_overflow()
     {
-        var codeBoxes = (await Parse()).Elements.OfType<FloatingTextBoxElement>().ToList();
+        // The two code boxes, and the instructions beside the tickets, whose box fits its text.
+        var boxes = (await Parse()).Elements.OfType<FloatingTextBoxElement>().ToList();
 
-        await Assert.That(codeBoxes.Count).IsEqualTo(2);
-        await Assert.That(codeBoxes.All(_ => _.HidesOverflow)).IsTrue();
+        await Assert.That(boxes.Select(_ => _.HidesOverflow)).IsEquivalentTo([true, true, false]);
     }
 }

@@ -776,26 +776,17 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // Check if this is WordArt (has text transform) - if so, skip it for this parser
+        // Warped text is WordArt, which ParseWordArt reads
         var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-        if (bodyPr != null)
+        if (IsWarped(bodyPr))
         {
-            var prstTxWarp = bodyPr.GetFirstChild<A.PresetTextWarp>();
-            if (prstTxWarp?.Preset?.HasValue == true &&
-                prstTxWarp.Preset.Value != A.TextShapeValues.TextNoShape)
-            {
-                // This is WordArt, let ParseWordArt handle it
-                return null;
-            }
+            return null;
         }
 
-        // Parse the content as document elements
-        var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.UnwrappedChildren())
-        {
-            AddBlock(element, mainPart, content);
-        }
-
+        var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
+        var solidFill = spPr?.GetFirstChild<A.SolidFill>();
+        var bgColor = ExtractFirstFillColor(solidFill);
+        var content = ParseBoxContent(txbxContent, wsp, bgColor, mainPart);
         if (content.Count == 0)
         {
             return null;
@@ -804,7 +795,6 @@ sealed partial class DocumentParser
         // Get position and wrap info from anchor
         var positioning = anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default;
         var wrapType = WrapType.None;
-        string? bgColor = null;
 
         // The side and clearances, read as a picture's are; which wrap it is stays as below.
         var wrap = anchor != null ? ParseWrap(anchor) : default;
@@ -829,28 +819,24 @@ sealed partial class DocumentParser
             }
         }
 
-        // Parse background color from shape properties
-        var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
-        string? lineColor = null;
-        double? lineWidth = null;
-        var lineAlpha = 1d;
-        if (spPr != null)
-        {
-            var solidFill = spPr.GetFirstChild<A.SolidFill>();
-            if (solidFill != null)
-            {
-                var rgbColor = solidFill.GetFirstChild<A.RgbColorModelHex>();
-                if (rgbColor?.Val?.HasValue == true)
-                {
-                    bgColor = ShapeParser.ApplyLiteralColorTransforms(rgbColor.Val.Value!, rgbColor);
-                }
-            }
+        // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
+        // 2026-11-11 this path read none, and a text box Word inserted (a black 0.5pt frame) drew
+        // without one.
+        var (lineColor, lineWidth, lineAlpha) = spPr == null
+            ? (null, null, 1)
+            : ShapeParser.ExtractLineStyle(wsp, spPr, currentThemeColors);
 
-            // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
-            // 2026-11-11 this path read none, and a text box Word inserted (a black 0.5pt frame) drew
-            // without one.
-            (lineColor, lineWidth, lineAlpha) = ShapeParser.ExtractLineStyle(wsp, spPr, currentThemeColors);
-        }
+        // A shape's text stands in the rectangle its geometry sets aside for text, less the body's insets
+        // and the half of its line that is inside the box. Word-probed (2026-12-24): a 3pt line moved the
+        // text 1.6pt right and 1.8pt down, a 1pt one 0.6pt each way.
+        var insets = ReadTextInsets(bodyPr);
+        var geometry = PresetShapeGeometry.TextInsets(spPr?.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
+        var line = lineColor == null ? 0 : (lineWidth ?? 0) / 2;
+        insets = new(
+            insets.Left + geometry.Left + line,
+            insets.Top + geometry.Top + line,
+            insets.Right + geometry.Right + line,
+            insets.Bottom + geometry.Bottom + line);
 
         return new()
         {
@@ -876,11 +862,77 @@ sealed partial class DocumentParser
             WrapDistanceBottomPoints = wrap.DistBottom,
             BehindText = positioning.BehindText,
             BackgroundColorHex = bgColor,
+            BackgroundAlpha = solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
-            Insets = ReadTextInsets(bodyPr),
+            Subpaths = ShapeParser.TextBoxOutline(spPr, widthPoints, heightPoints),
+            Insets = insets,
+            NoWrap = bodyPr?.Wrap?.Value == A.TextWrappingValues.None,
             VerticalAlignment = ShapeParser.TextAnchor(bodyPr?.Anchor?.Value)
+        };
+    }
+
+    /// <summary>
+    /// A text box's blocks, their automatic text in the colour Word draws it in there. That is what the
+    /// shape's style names for its font (<c>wps:style/a:fontRef</c>, white in the shapes Word inserts), or
+    /// else what stands out on the box's own fill by the rule of shading (<see cref="IsDarkForAutomaticText"/>).
+    /// Word-probed (2026-12-24): text of no colour or <c>auto</c>, in a table in the box too, takes
+    /// it, while a colour of its run, its style or the document defaults wins; a style naming black
+    /// keeps text black on a black box; and a grey <c>3A3A3A</c> fill turns text white where
+    /// <c>3C3C3C</c> does not, however transparent the fill is.
+    /// </summary>
+    List<DocumentElement> ParseBoxContent(TextBoxContent box, WPS.WordprocessingShape shape, string? fillHex, MainDocumentPart mainPart)
+    {
+        var automatic = automaticRunColorHex;
+        if (ShapeParser.ExtractFontReferenceColor(shape, currentThemeColors) is { } styleColor)
+        {
+            // Black is what a run of no colour is drawn in.
+            automatic = styleColor == "000000" ? null : styleColor;
+        }
+        else if (fillHex != null)
+        {
+            automatic = IsDarkForAutomaticText(fillHex) ? "FFFFFF" : null;
+        }
+
+        var outer = (automaticRunColorHex, plainRun, recolouredStyleRuns);
+        if (automatic != automaticRunColorHex)
+        {
+            // What was resolved outside the box was resolved in the colour outside it.
+            (automaticRunColorHex, plainRun, recolouredStyleRuns) = (automatic, null, new(ReferenceEqualityComparer.Instance));
+        }
+
+        var content = new List<DocumentElement>();
+        foreach (var element in box.UnwrappedChildren())
+        {
+            AddBlock(element, mainPart, content);
+        }
+
+        (automaticRunColorHex, plainRun, recolouredStyleRuns) = outer;
+        return content;
+    }
+
+    // WordArt's text as one paragraph of its runs, when a page field is among them: the layout gives the
+    // field its page's number, where the text alone holds the one Word last saved.
+    ParagraphElement? ReadFieldParagraph(TextBoxContent box, WPS.WordprocessingShape shape, MainDocumentPart mainPart)
+    {
+        if (!box.Descendants().Any(_ => _ is FieldChar or SimpleField))
+        {
+            return null;
+        }
+
+        var runs = ParseBoxContent(box, shape, null, mainPart)
+            .OfType<ParagraphElement>()
+            .SelectMany(_ => _.Runs)
+            .ToList();
+        if (runs.All(_ => _.PageField == PageFieldKind.None))
+        {
+            return null;
+        }
+
+        return new()
+        {
+            Runs = runs
         };
     }
 
@@ -1728,14 +1780,9 @@ sealed partial class DocumentParser
 
         // Skip WordArt (has text transform)
         var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-        if (bodyPr != null)
+        if (IsWarped(bodyPr))
         {
-            var prstTxWarp = bodyPr.GetFirstChild<A.PresetTextWarp>();
-            if (prstTxWarp?.Preset?.HasValue == true &&
-                prstTxWarp.Preset.Value != A.TextShapeValues.TextNoShape)
-            {
-                return null;
-            }
+            return null;
         }
 
         var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
@@ -1783,12 +1830,9 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.UnwrappedChildren())
-        {
-            AddBlock(element, mainPart, content);
-        }
-
+        var solidFill = shapeProps?.GetFirstChild<A.SolidFill>();
+        var bgColor = solidFill == null ? null : ShapeParser.ExtractSolidFillColor(solidFill, currentThemeColors);
+        var content = ParseBoxContent(txbxContent, wsp, bgColor, mainPart);
         if (!HasRenderableContent(content))
         {
             // Word documents commonly use a wsp with an empty txbx as the carrier for a behind-text
@@ -1797,13 +1841,6 @@ sealed partial class DocumentParser
             // FloatingTextBoxElement here too would draw the bg again on top of any same-anchor
             // image overlay, masking it. Skip when there's no actual text.
             return null;
-        }
-
-        string? bgColor = null;
-        var solidFill = shapeProps?.GetFirstChild<A.SolidFill>();
-        if (solidFill != null)
-        {
-            bgColor = ShapeParser.ExtractSolidFillColor(solidFill, currentThemeColors);
         }
 
         // The shape's own chrome: a:ln outline plus any non-rect geometry (roundRect ticket
@@ -1898,7 +1935,8 @@ sealed partial class DocumentParser
 
     /// <summary>
     /// Parses a Drawing element to extract a WordArt shape.
-    /// Returns WordArtElement for inline WordArt, FloatingWordArtElement for anchored WordArt.
+    /// Returns WordArtElement for inline WordArt, FloatingWordArtElement for anchored WordArt, and null
+    /// for an anchored box whose text is not warped: that is a text box, which <see cref="ParseTextBox"/> reads.
     /// </summary>
     DocumentElement? ParseWordArt(Drawing drawing, MainDocumentPart mainPart, TextAlignment alignment = TextAlignment.Left, double spacingBefore = 0, double spacingAfter = 0, ParagraphProperties? hostParagraph = null)
     {
@@ -1963,6 +2001,16 @@ sealed partial class DocumentParser
             return null;
         }
 
+        // A floating box whose text is not warped is a text box, however little it holds: read as a line of
+        // WordArt it lost its fill, its frame, its insets, its wrapping and the look of every run but the
+        // first, and the text shrank to one line (issue #199 for a box of more than one paragraph).
+        var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
+        if (isAnchored &&
+            !IsWarped(bodyPr))
+        {
+            return null;
+        }
+
         // Extract text from paragraphs in text box
         var textBuilder = new StringBuilder();
         foreach (var para in txbxContent.Descendants<Paragraph>())
@@ -1977,7 +2025,9 @@ sealed partial class DocumentParser
         }
 
         var wordArtText = textBuilder.TrimmedToString();
-        if (wordArtText.Length == 0)
+        var fieldParagraph = ReadFieldParagraph(txbxContent, wsp, mainPart);
+        if (wordArtText.Length == 0 &&
+            fieldParagraph == null)
         {
             return null;
         }
@@ -2047,24 +2097,12 @@ sealed partial class DocumentParser
         var hasReflection = false;
         var hasGlow = false;
 
-        var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-
         // Parse preset text warp (prstTxWarp)
         var prstTxWarp = bodyPr?.GetFirstChild<A.PresetTextWarp>();
         if (prstTxWarp?.Preset?.HasValue == true)
         {
             transform = ParseTextWarpPreset(prstTxWarp.Preset.Value);
             warpAdjust = ParseTextWarpAdjust(prstTxWarp);
-        }
-
-        // An unwarped floating box holding more than one paragraph, or a table, is a text box rather than
-        // a line of WordArt: the dispatch below draws one line of all its text (issue #199). ParseTextBox
-        // lays it out paragraph by paragraph.
-        if (isAnchored &&
-            transform == WordArtTransform.None &&
-            txbxContent.UnwrappedChildren().Count(_ => _ is Paragraph or Table or {LocalName: "altChunk"}) > 1)
-        {
-            return null;
         }
 
         // An arched warp lays its path in the text rect, so the insets set the arch's width.
@@ -2209,6 +2247,7 @@ sealed partial class DocumentParser
             return new FloatingWordArtElement
             {
                 Text = wordArtText,
+                FieldParagraph = fieldParagraph,
                 WidthPoints = widthPoints,
                 HeightPoints = heightPoints,
                 RelativeHeight = positioning.RelativeHeight,
@@ -2242,6 +2281,7 @@ sealed partial class DocumentParser
         return new WordArtElement
         {
             Text = wordArtText,
+            FieldParagraph = fieldParagraph,
             WidthPoints = widthPoints,
             HeightPoints = heightPoints,
             FontFamily = fontFamily,
@@ -2345,6 +2385,11 @@ sealed partial class DocumentParser
 
     static WordArtTransform ParseTextWarpPreset(A.TextShapeValues preset) =>
         textWarpPresets.GetValueOrDefault(preset, WordArtTransform.None);
+
+    // Whether a box's text is drawn warped. One whose preset has no warp here is set as plain text.
+    static bool IsWarped(WPS.TextBodyProperties? bodyPr) =>
+        bodyPr?.GetFirstChild<A.PresetTextWarp>()?.Preset?.Value is { } preset &&
+        ParseTextWarpPreset(preset) != WordArtTransform.None;
 
     /// <summary>
     /// A warp's first adjust value as a fraction — <c>a:avLst/a:gd</c> named <c>adj</c> or <c>adj1</c>, whose

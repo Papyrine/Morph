@@ -7,6 +7,12 @@ sealed class WordArtElement : DocumentElement,
     /// <summary>The text content of the WordArt.</summary>
     public required string Text { get; init; }
 
+    /// <summary>
+    /// The text as the paragraph of runs it was read from, where a page field is among them and its number is
+    /// the layout's to give (<c>Fragmenter.Flow.MapPageFields</c>); null for any other text.
+    /// </summary>
+    public ParagraphElement? FieldParagraph { get; init; }
+
     /// <summary>Width in points.</summary>
     public required double WidthPoints { get; init; }
 
@@ -129,4 +135,39 @@ sealed class WordArtElement : DocumentElement,
     /// at the path's left end.
     /// </summary>
     public TextAlignment TextAlignment { get; init; } = TextAlignment.Left;
+
+    /// <summary>This WordArt with its page fields read: their paragraph's runs, and the text they make.</summary>
+    public WordArtElement WithFields(ParagraphElement paragraph) =>
+        new()
+        {
+            Text = string.Concat(paragraph.Runs.Select(_ => _.Text)).Trim(),
+            FieldParagraph = paragraph,
+            WidthPoints = WidthPoints,
+            HeightPoints = HeightPoints,
+            FontFamily = FontFamily,
+            FontSizePoints = FontSizePoints,
+            Bold = Bold,
+            Italic = Italic,
+            FillColorHex = FillColorHex,
+            OutlineColorHex = OutlineColorHex,
+            OutlineWidthPoints = OutlineWidthPoints,
+            BoxLineColorHex = BoxLineColorHex,
+            BoxLineWidthPoints = BoxLineWidthPoints,
+            BoxLineAlpha = BoxLineAlpha,
+            BoxFillColorHex = BoxFillColorHex,
+            BoxSubpaths = BoxSubpaths,
+            BoxIsEllipse = BoxIsEllipse,
+            Alignment = Alignment,
+            SpacingBeforePoints = SpacingBeforePoints,
+            SpacingAfterPoints = SpacingAfterPoints,
+            HostParagraph = HostParagraph,
+            EffectExtent = EffectExtent,
+            HasShadow = HasShadow,
+            HasReflection = HasReflection,
+            HasGlow = HasGlow,
+            Transform = Transform,
+            WarpAdjust = WarpAdjust,
+            Insets = Insets,
+            TextAlignment = TextAlignment
+        };
 }

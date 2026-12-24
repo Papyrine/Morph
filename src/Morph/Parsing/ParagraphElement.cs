@@ -83,4 +83,23 @@ sealed class ParagraphElement : DocumentElement
     /// Settable because the parser stamps it once the paragraph is built; layout never reads it.
     /// </summary>
     public int? Source { get; set; }
+
+    /// <summary>
+    /// This paragraph as the layout sets it, with other runs (its page fields read) or other properties (its
+    /// indents mirrored). It stands for the one parsed.
+    /// </summary>
+    public ParagraphElement Rebuilt(IReadOnlyList<Run> runs, ParagraphProperties properties) =>
+        new()
+        {
+            Runs = runs,
+            Properties = properties,
+            IsAnchorOnlyMark = IsAnchorOnlyMark,
+            IsSectionBreakMark = IsSectionBreakMark,
+            IsCollapsedCellMark = IsCollapsedCellMark,
+            RebuiltFrom = Parsed,
+            PropertiesRevised = PropertiesRevised,
+            MarkRevised = MarkRevised,
+            MarkRevision = MarkRevision,
+            Source = Source
+        };
 }

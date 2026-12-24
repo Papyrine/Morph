@@ -68,4 +68,21 @@ sealed class TableRow
     /// Per-row default cell padding override from <c>w:tblPrEx/w:tblCellMar</c>.
     /// </summary>
     public CellSpacing? OverrideCellPadding { get; init; }
+
+    /// <summary>This row holding other cells.</summary>
+    public TableRow WithCells(IReadOnlyList<TableCell> cells) =>
+        new()
+        {
+            Cells = cells,
+            GridBefore = GridBefore,
+            GridAfter = GridAfter,
+            HeightPoints = HeightPoints,
+            IsExactHeight = IsExactHeight,
+            IsHeader = IsHeader,
+            CannotSplit = CannotSplit,
+            OverrideBorders = OverrideBorders,
+            OverrideInsideHBorder = OverrideInsideHBorder,
+            OverrideInsideVBorder = OverrideInsideVBorder,
+            OverrideCellPadding = OverrideCellPadding
+        };
 }

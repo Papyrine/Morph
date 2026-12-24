@@ -341,7 +341,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // (plainParagraphs). Each is keyed by everything it reads besides the document's settings, and
     // emptied once a parse has read those, before its first paragraph.
     RunProperties? plainRun;
-    readonly Dictionary<RunProperties, RunProperties> recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
+    Dictionary<RunProperties, RunProperties> recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<(string? Style, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun), ParagraphProperties> plainParagraphs = [];
 
     // Document-default font family resolved from docDefaults; falls back to the constructor's
