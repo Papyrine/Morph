@@ -7,6 +7,8 @@ sealed class RandomRange(int column, int width, int most, RandomRangeShape shape
 {
     public int Width { get; } = width;
 
+    public bool IsWhole => shape == RandomRangeShape.Whole && !above;
+
     /// <summary>One of the same size elsewhere, in the same rows unless it is given another shape.</summary>
     public RandomRange Beside(int other, RandomRangeShape? otherShape) =>
         new(Math.Max(1, Math.Min(other, most - Width + 1)), Width, most, otherShape ?? shape, rows, step, above);
@@ -19,8 +21,7 @@ sealed class RandomRange(int column, int width, int most, RandomRangeShape shape
             return null;
         }
 
-        if (shape == RandomRangeShape.Whole &&
-            !above)
+        if (IsWhole)
         {
             return $"{Name(column)}:{Name(column + Width - 1)}";
         }

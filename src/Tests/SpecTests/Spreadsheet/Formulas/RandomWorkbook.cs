@@ -32,21 +32,25 @@ sealed class RandomWorkbook
     // way none can read itself, unless it may read anything at all.
     readonly bool downward;
     readonly bool cycles;
+    readonly bool ordered;
 
-    RandomWorkbook(FormulaWorkbook book, int seed, bool cycles)
+    RandomWorkbook(FormulaWorkbook book, int seed, RandomWorkbookKind kind)
     {
-        this.cycles = cycles;
+        cycles = kind == RandomWorkbookKind.Circular;
+        ordered = kind == RandomWorkbookKind.Ordered;
         random = new(seed);
         sheet = book.AddSheet("Sheet1");
-        rows = 10 + random.Next(random.Next(4) == 0 ? 400 : 120);
+        rows = ordered
+            ? 80 + random.Next(200)
+            : 10 + random.Next(random.Next(4) == 0 ? 400 : 120);
         columns = 5 + random.Next(6);
-        downward = random.Next(3) == 0;
+        downward = !ordered && random.Next(3) == 0;
         book.AddName(-1, "Rates", $"Sheet1!$A$1:$A${rows}");
     }
 
-    /// <summary>Fills a workbook that has no sheet yet; with <paramref name="cycles"/> its formulas may read themselves.</summary>
-    public static void Fill(FormulaWorkbook book, int seed, bool cycles) =>
-        new RandomWorkbook(book, seed, cycles).Fill();
+    /// <summary>Fills a workbook that has no sheet yet.</summary>
+    public static void Fill(FormulaWorkbook book, int seed, RandomWorkbookKind kind) =>
+        new RandomWorkbook(book, seed, kind).Fill();
 
     /// <summary>What every cell of a sheet holds, a line each.</summary>
     public static string Describe(FormulaSheet sheet)
@@ -94,7 +98,7 @@ sealed class RandomWorkbook
 
     void FillConstants(int column)
     {
-        var flavour = random.Next(7);
+        var flavour = random.Next(9);
         var errors = random.Next(5) == 0;
         var gaps = random.Next(3) == 0;
         for (var row = 1; row <= rows; row++)
@@ -131,10 +135,16 @@ sealed class RandomWorkbook
                 return FormulaValue.FromNumber(row / 3);
             case 4:
                 // Numbers that are the same to fifteen digits and not to the last bit, and that cancel.
-                double[] close = [0.3, 0.1 + 0.2, 1 / 3d, 1e15, 1e15 + 0.125, -1e15, 4.35 * 100, 435, 1e-12, 0, 1e200, -0.3];
+                double[] close = [0.3, 0.1 + 0.2, 1 / 3d, 1e15, 1e15 + 0.125, -1e15, 4.35 * 100, 435, 1e-12, 0, -0d, 1e200, -0.3];
                 return FormulaValue.FromNumber(close[random.Next(close.Length)]);
             case 5:
                 return FormulaValue.FromNumber(random.Next(1000));
+            case 6:
+                // Amounts of money, which come to something else added up in another order.
+                return FormulaValue.FromNumber(random.Next(-20_000, 100_000) / 100d);
+            case 7:
+                // Days, some with a time of day.
+                return FormulaValue.FromNumber(46_000 + random.Next(90) + (random.Next(4) == 0 ? random.Next(1440) / 1440d : 0));
             default:
                 return random.Next(4) switch
                 {
@@ -161,7 +171,9 @@ sealed class RandomWorkbook
 
     void FillFormulas(int column)
     {
-        var formula = Formula(column);
+        var formula = ordered || (random.Next(4) == 0 && (cycles || !downward))
+            ? Ordered(column)
+            : Formula(column);
         for (var row = 1; row <= rows; row++)
         {
             var chance = random.Next(30);
@@ -204,6 +216,7 @@ sealed class RandomWorkbook
         var exact = random.Next(3) == 0 ? "TRUE" : "FALSE";
         var mode = random.Next(-1, 3);
         var search = random.Next(2) == 0 ? 1 : -1;
+        var isCounted = IsCounted(range);
         string? Of(int row)
         {
             if (range.At(row) is not { } cells ||
@@ -224,8 +237,8 @@ sealed class RandomWorkbook
                 11 => $"{one}-{summary}({cells})",
                 12 => $"{summary}({cells})+{otherSummary}({beside})",
                 13 => $"SUBTOTAL({number + hidden},{cells})",
-                14 => $"COUNTIF({cells},{criterion(row)})",
-                15 => $"COUNTIF({cells},{criterion(row)})+{one}",
+                14 when isCounted => $"COUNTIF({cells},{criterion(row)})",
+                15 when isCounted => $"COUNTIF({cells},{criterion(row)})+{one}",
                 16 => $"SUMIF({cells},{criterion(row)},{beside})",
                 17 => $"AVERAGEIF({cells},{criterion(row)},{beside})",
                 18 => $"SUMIFS({further},{cells},{criterion(row)},{beside},{otherCriterion(row)})",
@@ -278,6 +291,81 @@ sealed class RandomWorkbook
 
         return Of;
     }
+
+    // A formula to be filled down a column that looks for the rows where a column is over or under what is in
+    // its own row, mostly in the same rows whichever row reads them, or in the rows down to its own, and mostly
+    // in that very column.
+    Func<int, string?> Ordered(int column)
+    {
+        var first = Read(column);
+        var width = random.Next(12) == 0 && first < column - 1 ? 2 : 1;
+        var most = cycles ? columns : column - 1;
+        var shape = random.Next(6) switch
+        {
+            0 => Shape(),
+            1 => RandomRangeShape.Running,
+            _ => RandomRangeShape.Fixed
+        };
+        var range = new RandomRange(first, width, most, shape, rows, 1 + random.Next(12), false);
+        var second = random.Next(5) == 0 ? range : range.Beside(Read(column), OtherShape());
+        var third = range.Beside(Read(column), null);
+        var beneath = random.Next(3) == 0 ? "+0.1" : "";
+        var value = random.Next(4) == 0 ? Value(column) : _ => $"{Name(first)}{_}{beneath}";
+        var other = Value(column);
+        var kind = random.Next(24);
+        var number = random.Next(1, 12);
+        var order = operators[random.Next(2, operators.Length)];
+        var otherOrder = operators[random.Next(2, operators.Length)];
+        var comparison = operators[random.Next(operators.Length)];
+        var isCounted = IsCounted(range);
+        string? Of(int row)
+        {
+            if (range.At(row) is not { } cells ||
+                second.At(row) is not { } beside ||
+                third.At(row) is not { } further)
+            {
+                return null;
+            }
+
+            var one = value(row);
+            var two = other(row);
+            return kind switch
+            {
+                0 => $"SUMPRODUCT(({cells}{order}{one})*1)",
+                1 => $"SUMPRODUCT(--({one}{order}{cells}))+1",
+                2 => $"SUMPRODUCT(({cells}{order}{one})*{beside})",
+                3 => $"SUMPRODUCT(--({cells}{order}{one}),{beside})",
+                4 => $"SUMPRODUCT(({cells}{order}{one})*({beside}{comparison}{two})*{further})",
+                5 => $"SUMPRODUCT(({beside}={two})*({cells}{order}{one}))+1",
+                6 => $"SUMPRODUCT(({cells}{order}{one})*({beside}{otherOrder}{two}))",
+                7 => $"SUMPRODUCT(({cells}{order}{one})*({cells}{otherOrder}{two})*{beside})",
+                // Slow over many rows, where nothing is remembered.
+                8 when rows < 150 => $"SUMPRODUCT(({cells}{order}{one})/COUNTIF({cells},{cells}{(number % 2 == 0 ? "&\"\"" : "")}))+1",
+                9 => $"SUMPRODUCT(-({cells}{order}{one}),{beside}*{number}%,{further})",
+                10 => $"SUMPRODUCT(({cells}{order}{one})+0,({beside}<>{number})*{further})",
+                11 => $"SUMPRODUCT(({cells}{order}{one})*({beside}-{two}))",
+                12 => $"SUMIF({cells},\"{order}\"&{one},{beside})",
+                13 => $"SUMIF({cells},\"{order}\"&{one})",
+                14 => $"AVERAGEIF({cells},\"{order}\"&{one},{beside})",
+                15 when isCounted => $"COUNTIF({cells},\"{order}\"&{one})",
+                16 => $"SUMIFS({further},{cells},\"{order}\"&{one},{beside},{two})",
+                17 => $"SUMIFS({further},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two})",
+                18 => $"SUMIFS({further},{cells},\"{order}\"&{one},{cells},\"{otherOrder}\"&{two})",
+                19 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{comparison}\"&{two})",
+                20 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<>\")",
+                21 => $"AVERAGEIFS({further},{cells},\"{order}\"&{one},{beside},{two})",
+                _ => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{comparison}\"&{number})"
+            };
+        }
+
+        return Of;
+    }
+
+    // Whether COUNTIF may be asked of a range: of a whole column that reads itself it looks at every row there
+    // could be, which is a million of them in each.
+    bool IsCounted(RandomRange range) =>
+        !cycles ||
+        !range.IsWhole;
 
     // The last row a formula in a row may read of any column it may read.
     int Reach(int row)

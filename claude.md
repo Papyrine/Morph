@@ -632,6 +632,20 @@ a grid rather than on pages. Three layers, as for Word documents:
   numbers are still added in row order. `RangeMemoryTests` compares random workbooks (`RandomWorkbook`) with
   the same worked out with `FormulaWorkbook.Remembers` off, and checks that four times the rows allocate
   about four times as much: a function that reads ranges belongs in both.
+  **A formula that asks for more or less than what is in its own row** (`SUMIF(A:A,">"&A2,B:B)`, and a
+  SUMPRODUCT that multiplies by `(A2:A9>A2)`, which `OrderedProduct` reads) is answered from the rows put in
+  that column's order once: `OrderedConditions` over `OrderedRows`, or over `OrderedPairs` where two columns
+  are asked so, or one is and the range runs to the formula's own row (`A$2:A9`, taken as far down as the
+  column is worked out, with a limit on the row). The sum still has to be the one adding down the sheet
+  gives, so the numbers are not added in that order: `RowOrderSum` keeps what a stretch of rows does to a
+  running sum between two powers of two (`SumStep`), and one sum is taken from another only where no
+  addition is ever rounded (`OrderedRows.IsWhole`). `OrderedProduct` must not have a formula worked out, as
+  `Settle` does, and asks `IsSettled` and `SettledTo` instead: where formulas read one another in a circle,
+  which comes first shows in what they come to. These shapes cost time and not memory, so
+  `FormulaSheet.RowsRead` counts the rows gone through and `RangeMemoryTests` holds that to the rows too.
+  Some are still gone through in every row: decimals with two amounts that both change or over a running
+  range (one pass over plain numbers), MINIFS and MAXIFS of the same, three such amounts, and a factor that
+  is another number in each row.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),

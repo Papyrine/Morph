@@ -8,33 +8,35 @@ public class RangeMemoryTests
     const int together = 50;
 
     // Workbooks made at random, with formulas that read what others have only just worked out, over ranges
-    // of every way of moving; in some they read themselves.
+    // of every way of moving; in some they read themselves, and in some they all look for more or less than
+    // what is in their own row.
     [Test]
     [MethodDataSource(nameof(Seeds))]
-    public async Task ARangeRemembered_ComesToWhatReadingItThroughDoes(int first, bool cycles)
+    public async Task ARangeRemembered_ComesToWhatReadingItThroughDoes(int first, RandomWorkbookKind kind)
     {
         for (var seed = first; seed < first + together; seed++)
         {
-            await Assert.That(Values(seed, cycles, true)).IsEqualTo(Values(seed, cycles, false)).Because($"of seed {seed}");
+            await Assert.That(Values(seed, kind, true)).IsEqualTo(Values(seed, kind, false)).Because($"of seed {seed}");
         }
     }
 
-    public static IEnumerable<(int First, bool Cycles)> Seeds()
+    public static IEnumerable<(int First, RandomWorkbookKind Kind)> Seeds()
     {
         for (var first = 0; first < 500; first += together)
         {
-            yield return (first, false);
-            yield return (first, true);
+            yield return (first, RandomWorkbookKind.Straight);
+            yield return (first, RandomWorkbookKind.Circular);
+            yield return (first, RandomWorkbookKind.Ordered);
         }
     }
 
-    static string Values(int seed, bool cycles, bool remembers)
+    static string Values(int seed, RandomWorkbookKind kind, bool remembers)
     {
         var book = new FormulaWorkbook(new(2026, 12, 23))
         {
             Remembers = remembers
         };
-        RandomWorkbook.Fill(book, seed, cycles);
+        RandomWorkbook.Fill(book, seed, kind);
         book.Recalculate();
         return RandomWorkbook.Describe(book.Sheets[0]);
     }
@@ -158,6 +160,61 @@ public class RangeMemoryTests
 
     static long Allocated(string formula, int rows)
     {
+        var book = FilledDown(formula, rows);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        book.Recalculate();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    // A formula that looks for more or less than what is in its own row. Going through the range again in each
+    // takes no more memory, only sixteen times as long, so it is the rows gone through that are counted.
+    //
+    // The numbers are whole in A, D and E, and in F and G are cents, which have to be added down the sheet.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*1)")]
+    [Arguments("SUMPRODUCT(--(AROW#<A$1:A$ROWS#))+1")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((F$1:F$ROWS#<=FROW#)*G$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT(--(A$1:A$ROWS#>AROW#),D$1:D$ROWS#,F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((B$1:B$ROWS#<BROW#)*1)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(A$1:A$ROWS#>AROW#))+1")]
+    [Arguments("SUMPRODUCT((H$1:H$ROWS#=HROW#)*(A$1:A$ROWS#>AROW#)*F$1:F$ROWS#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*(D$1:D$ROWS#<DROW#)*E$1:E$ROWS#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>=AROW#)*(A$1:A$ROWS#<AROW#+50)*E$1:E$ROWS#)")]
+    [Arguments("SUMPRODUCT((E$1:E$ROWS#>EROW#)/COUNTIF(E$1:E$ROWS#,E$1:E$ROWS#))+1")]
+    [Arguments("SUMIF(A$1:A$ROWS#,\">\"&AROW#,F$1:F$ROWS#)")]
+    [Arguments("SUMIF(F$1:F$ROWS#,\">\"&FROW#)")]
+    [Arguments("AVERAGEIF(A$1:A$ROWS#,\"<\"&AROW#,F$1:F$ROWS#)")]
+    [Arguments("COUNTIF(B$1:B$ROWS#,\">\"&BROW#)")]
+    [Arguments("COUNTIFS(C$1:C$ROWS#,CROW#,A$1:A$ROWS#,\">\"&AROW#)+1")]
+    [Arguments("COUNTIFS(A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("SUMIFS(F$1:F$ROWS#,H$1:H$ROWS#,HROW#,A$1:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("SUMIFS(E$1:E$ROWS#,A$1:A$ROWS#,\">\"&AROW#,A$1:A$ROWS#,\"<\"&AROW#+50)")]
+    [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\"<=\"&AROW#)")]
+    [Arguments("SUMPRODUCT((A$1:AROW#>AROW#)*1)")]
+    [Arguments("SUMPRODUCT((C$1:CROW#=CROW#)*(A$1:AROW#>AROW#)*E$1:EROW#)")]
+    [Arguments("SUMIF(A$1:AROW#,\">\"&AROW#,E$1:EROW#)")]
+    [Arguments("COUNTIFS(C$1:CROW#,CROW#,A$1:AROW#,\">\"&AROW#)")]
+    public async Task AnAmountInEveryRow_IsNotLookedForThroughEveryRow(string formula)
+    {
+        var few = Read(formula, 1000);
+        var many = Read(formula, 4000);
+        await Assert.That(many / (double) few).IsLessThan(8);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
+    }
+
+    static long Read(string formula, int rows)
+    {
+        var book = FilledDown(formula, rows);
+        book.Recalculate();
+        return book.Sheets[0].RowsRead;
+    }
+
+    static FormulaWorkbook FilledDown(string formula, int rows)
+    {
         var book = new FormulaWorkbook(new(2026, 12, 23));
         var sheet = book.AddSheet("Sheet1");
         for (var row = 1; row <= rows; row++)
@@ -165,11 +222,14 @@ public class RangeMemoryTests
             sheet.Add(row, 1).Value = FormulaValue.FromNumber(row * 7 % rows);
             sheet.Add(row, 2).Value = FormulaValue.FromText($"key{row * 7 % rows}");
             sheet.Add(row, 3).Value = FormulaValue.FromText($"group{row % 10}");
-            sheet.Add(row, 4).Formula = formula.Replace("ROWS#", $"{rows}").Replace("ROW#", $"{row}");
+            sheet.Add(row, 4).Value = FormulaValue.FromNumber(row * 13 % 1009);
+            sheet.Add(row, 5).Value = FormulaValue.FromNumber(row * 11 % 97);
+            sheet.Add(row, 6).Value = FormulaValue.FromNumber(row * 7919 % 99_991 / 100d);
+            sheet.Add(row, 7).Value = FormulaValue.FromNumber((row * 6151 % 99_989 - 40_000) / 100d);
+            sheet.Add(row, 8).Value = FormulaValue.FromText($"part{row % 3}");
+            sheet.Add(row, 9).Formula = formula.Replace("ROWS#", $"{rows}").Replace("ROW#", $"{row}");
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        book.Recalculate();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        return book;
     }
 }
