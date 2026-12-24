@@ -13,8 +13,8 @@ static class EmbeddedKinds
     static readonly Dictionary<string, EmbeddedKind> kinds = new(StringComparer.OrdinalIgnoreCase)
     {
         ["text/html"] = EmbeddedKind.Html,
-        ["text/plain"] = EmbeddedKind.Html,
         ["application/xhtml+xml"] = EmbeddedKind.Html,
+        ["text/plain"] = EmbeddedKind.Text,
         ["message/rfc822"] = EmbeddedKind.WebArchive,
         ["multipart/related"] = EmbeddedKind.WebArchive,
         ["application/x-mimearchive"] = EmbeddedKind.WebArchive,

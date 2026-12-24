@@ -56,8 +56,7 @@ public class EmbeddedHtmlTests
     [Arguments("text/html")]
     [Arguments("text/html; charset=utf-8")]
     [Arguments("application/xhtml+xml")]
-    [Arguments("text/plain")]
-    public async Task AFileOfText_IsRead(string contentType)
+    public async Task APageOfEitherKind_IsRead(string contentType)
     {
         var docx = Document(Chunk + P(R("after")), chunk: html, chunkType: contentType);
         await ReadsAlike(docx, _ => Describe(_.Elements), "[A] [B] [after]");

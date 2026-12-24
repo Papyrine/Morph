@@ -15,6 +15,9 @@ static class EmbeddedWordFile
         var package = EmbeddedKinds.Of(contentType) switch
         {
             EmbeddedKind.Rtf => budget.Take(file.Length) && RtfImport.ToWord(file) is { } made ? new(made) : null,
+            EmbeddedKind.Text => budget.Take(file.Length) && !file.IsZip()
+                ? new(PlainText.ToWord(EmbeddedCharset.ReadText(file, contentType.Parameters.GetValueOrDefault("charset"))))
+                : null,
             _ => file.IsZip() ? new(file) : FlatPackage.Read(file, budget.Left)
         };
         if (package == null ||
