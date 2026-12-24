@@ -1228,17 +1228,20 @@ sealed partial class DocumentParser
         {
             // Try background shapes first (solid fill behind text)
             // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
+            var anchor = AnchorOf(drawing);
             var drawingChildSources = new Dictionary<DocumentElement, OpenXmlElement>();
-            var shapeElements = ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, themePart, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, anchorAlignmentPage);
+            var shapeElements = anchor == null
+                ? []
+                : ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, themePart, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, anchorAlignmentPage);
 
             // Check if there's a group - groups may contain text boxes and images even without shapes
-            var hasGroup = drawing.Descendants<WPG.WordprocessingGroup>().Any();
+            var hasGroup = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().Any();
 
             // Inline shape groups (no behindDoc anchor, just <wp:inline> with a wpg:wgp inside)
             // need to flow with the surrounding text rather than render as floating block content.
             // Skip the group-as-block branch for inline drawings so the inline-image path catches them.
-            var isInlineGroup = hasGroup &&
-                                drawing.Descendants().Any(_ => _.LocalName == "inline");
+            var isInline = anchor == null;
+            var isInlineGroup = hasGroup && isInline;
 
             // A FRONT-of-text anchored drawing whose art is a blip-filled, painted or line
             // text-free wsp reaches neither ShapeParser (behindDoc-only) nor the
@@ -1249,8 +1252,8 @@ sealed partial class DocumentParser
             // position/size dedup below eats the walk's twin. Text-CARRYING solid shapes
             // stay on the ParseTextBox path further down, as an empty text box's frame does.
             var hasAnchoredFillShape =
-                drawing.GetFirstChild<DW.Anchor>() != null &&
-                drawing.Descendants<WPS.WordprocessingShape>().Any(shape =>
+                anchor != null &&
+                drawing.OutsideText().OfType<WPS.WordprocessingShape>().Any(shape =>
                     shape.GetFirstChild<WPS.ShapeProperties>() is { } shapeProperties &&
                     (shapeProperties.GetFirstChild<A.BlipFill>() != null ||
                      TextBoxHasNoText(shape) &&
@@ -1328,9 +1331,9 @@ sealed partial class DocumentParser
                 // labels/11's white base boxes floated over its purple brush art (each
                 // needs the opposite phase order, so no concatenation is ever right).
                 // Re-interleave by each element's source child position within the wgp.
-                // OrderBy is stable, and elements without a mapped source (txbx-nested
-                // pictures) keep their relative order at the end.
-                var groupForOrder = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
+                // OrderBy is stable, and elements without a mapped source keep their relative
+                // order at the end.
+                var groupForOrder = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
                 // The walk parses blip-filled (image-textured) shapes with the same
                 // composed transforms as everything else, so walk-owned groups
                 // suppress ShapeParser's output entirely — keeping its image shapes
@@ -1403,9 +1406,7 @@ sealed partial class DocumentParser
                     }
                     else
                     {
-                        // Check if this is an inline image (wp:inline) - should flow with text
-                        var isInline = drawing.Descendants().Any(_ => _.LocalName == "inline");
-
+                        // An inline image (wp:inline) flows with the text
                         if (isInline)
                         {
                             // The picture's run is set in the run's own font like any other:
@@ -1506,10 +1507,14 @@ sealed partial class DocumentParser
                     {
                         AddDrawing(drawing, run);
                     }
-
-                    foreach (var nested in runChild.Descendants<Drawing>())
+                    else
                     {
-                        AddDrawing(nested, run);
+                        // Within an mc:AlternateContent. A drawing in a text box's text is of the box's own
+                        // paragraphs.
+                        foreach (var nested in runChild.OutsideText().OfType<Drawing>())
+                        {
+                            AddDrawing(nested, run);
+                        }
                     }
                 }
 

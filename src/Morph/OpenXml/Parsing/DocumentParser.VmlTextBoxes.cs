@@ -55,12 +55,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var content = new List<DocumentElement>();
-        foreach (var element in txbxContent.UnwrappedChildren())
-        {
-            AddBlock(element, mainPart, content);
-        }
-
+        var content = ReadBoxText(txbxContent, mainPart);
         if (content.Count == 0)
         {
             return null;

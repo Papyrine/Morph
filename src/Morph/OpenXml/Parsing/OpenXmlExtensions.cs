@@ -43,6 +43,37 @@ static class OpenXmlExtensions
     }
 
     /// <summary>
+    /// What a drawing or a run holds, in document order, less what stands in the text of its shapes
+    /// (<c>w:txbxContent</c>): a picture there is of that text, which is read with the shape.
+    /// </summary>
+    public static IEnumerable<OpenXmlElement> OutsideText(this OpenXmlElement root)
+    {
+        var element = root.FirstChild;
+        while (element != null)
+        {
+            yield return element;
+
+            var next = element is TextBoxContent ? null : element.FirstChild;
+            while (next == null)
+            {
+                next = element.NextSibling();
+                if (next != null)
+                {
+                    break;
+                }
+
+                element = element.Parent;
+                if (element == null || ReferenceEquals(element, root))
+                {
+                    yield break;
+                }
+            }
+
+            element = next;
+        }
+    }
+
+    /// <summary>
     /// The children of a body, a cell, a row or a table (or of a header, a note or a text box), in document
     /// order, each element that only wraps others giving way to what it wraps (<see cref="Unwrapped"/>).
     /// </summary>

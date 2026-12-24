@@ -38,7 +38,7 @@ static class ShapeParser
         // walk passes for the same drawing — the dual-parse dedup compares folded positions.
         var positioning = anchor.ParsePositioning(page: alignmentPage);
 
-        var wgp = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
+        var wgp = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
         if (wgp != null)
         {
             var grpSpPr = wgp.GetFirstChild<WPG.GroupShapeProperties>();
@@ -85,7 +85,7 @@ static class ShapeParser
                     : null;
 
             // Process ALL non-decorative shapes in the group
-            foreach (var wsp in wgp.Descendants<WPS.WordprocessingShape>())
+            foreach (var wsp in wgp.OutsideText().OfType<WPS.WordprocessingShape>())
             {
                 var shapeElement = ParseGroupedShape(wsp, themeColors, themePart, positioning,
                     chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame);
@@ -99,7 +99,7 @@ static class ShapeParser
         else
         {
             // Standalone shape
-            var wsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
+            var wsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
             if (wsp != null)
             {
                 var shapeElement = ParseStandaloneShape(wsp, themeColors, themePart, positioning,

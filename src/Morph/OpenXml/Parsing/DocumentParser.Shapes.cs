@@ -437,7 +437,7 @@ sealed partial class DocumentParser
     /// </summary>
     static bool HasNonIdentityNestedGroup(Drawing drawing)
     {
-        foreach (var nested in drawing.Descendants())
+        foreach (var nested in drawing.OutsideText())
         {
             if (nested.LocalName != "grpSp")
             {
@@ -750,40 +750,13 @@ sealed partial class DocumentParser
     /// </summary>
     FloatingTextBoxElement? ParseTextBox(Drawing drawing, MainDocumentPart mainPart)
     {
-        long widthEmu = 0;
-        long heightEmu = 0;
-
-        var inline = drawing.GetFirstChild<DW.Inline>();
-        var anchor = drawing.GetFirstChild<DW.Anchor>();
-
-        if (inline != null)
-        {
-            var extent = inline.Extent;
-            if (extent != null)
-            {
-                widthEmu = extent.Cx ?? 0;
-                heightEmu = extent.Cy ?? 0;
-            }
-        }
-        else if (anchor != null)
-        {
-            var extent = anchor.Extent;
-            if (extent != null)
-            {
-                widthEmu = extent.Cx ?? 0;
-                heightEmu = extent.Cy ?? 0;
-            }
-        }
-
-        if (widthEmu == 0 || heightEmu == 0)
+        var anchor = AnchorOf(drawing);
+        if (drawing.GetDimensions() is not var (widthPoints, heightPoints))
         {
             return null;
         }
 
-        var widthPoints = widthEmu / OoxmlUnits.EmusPerPoint;
-        var heightPoints = heightEmu / OoxmlUnits.EmusPerPoint;
-
-        var wsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
+        var wsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
         if (wsp == null)
         {
             return null;
@@ -995,13 +968,23 @@ sealed partial class DocumentParser
             (automaticRunColorHex, plainRun, recolouredStyleRuns) = (automatic, null, new(ReferenceEqualityComparer.Instance));
         }
 
+        var content = ReadBoxText(box, mainPart);
+        (automaticRunColorHex, plainRun, recolouredStyleRuns) = outer;
+        return content;
+    }
+
+    // A text box's blocks, whichever markup the box is in.
+    List<DocumentElement> ReadBoxText(TextBoxContent box, MainDocumentPart mainPart)
+    {
+        var outer = inTextBox;
+        inTextBox = true;
         var content = new List<DocumentElement>();
         foreach (var element in box.UnwrappedChildren())
         {
             AddBlock(element, mainPart, content);
         }
 
-        (automaticRunColorHex, plainRun, recolouredStyleRuns) = outer;
+        inTextBox = outer;
         return content;
     }
 
@@ -1067,7 +1050,7 @@ sealed partial class DocumentParser
     {
         var result = new List<DocumentElement>();
 
-        var anchor = drawing.GetFirstChild<DW.Anchor>();
+        var anchor = AnchorOf(drawing);
         if (anchor == null)
         {
             return result;
@@ -1078,7 +1061,7 @@ sealed partial class DocumentParser
         var behindText = anchor.BehindDoc?.Value ?? false;
 
         // Check for a WordprocessingGroup
-        var wgp = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
+        var wgp = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
         if (wgp != null)
         {
             // Get root group transform info
@@ -1128,7 +1111,7 @@ sealed partial class DocumentParser
                     : null;
 
             // Process all shapes in the group (including nested grpSp groups)
-            foreach (var wsp in wgp.Descendants<WPS.WordprocessingShape>())
+            foreach (var wsp in wgp.OutsideText().OfType<WPS.WordprocessingShape>())
             {
                 // Get accumulated transform from all ancestor grpSp groups
                 var accumTransform = AccumulatedTransform.Of(wsp, chOffX, chOffY, rootScaleX, rootScaleY);
@@ -1160,7 +1143,7 @@ sealed partial class DocumentParser
         else
         {
             // Single shape
-            var wsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
+            var wsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
             if (wsp != null)
             {
                 var extent = anchor.Extent;
@@ -1894,44 +1877,15 @@ sealed partial class DocumentParser
     /// </summary>
     DocumentElement? ParseWordArt(Drawing drawing, MainDocumentPart mainPart, TextAlignment alignment = TextAlignment.Left, double spacingBefore = 0, double spacingAfter = 0, ParagraphProperties? hostParagraph = null)
     {
-        // Get dimensions from Inline or Anchor
-        long widthEmu = 0;
-        long heightEmu = 0;
-        var isAnchored = false;
-
-        var inline = drawing.GetFirstChild<DW.Inline>();
-        var anchor = drawing.GetFirstChild<DW.Anchor>();
-
-        if (inline != null)
-        {
-            var extent = inline.Extent;
-            if (extent != null)
-            {
-                widthEmu = extent.Cx ?? 0;
-                heightEmu = extent.Cy ?? 0;
-            }
-        }
-        else if (anchor != null)
-        {
-            isAnchored = true;
-            var extent = anchor.Extent;
-            if (extent != null)
-            {
-                widthEmu = extent.Cx ?? 0;
-                heightEmu = extent.Cy ?? 0;
-            }
-        }
-
-        if (widthEmu == 0 || heightEmu == 0)
+        var anchor = AnchorOf(drawing);
+        var isAnchored = anchor != null;
+        if (drawing.GetDimensions() is not var (widthPoints, heightPoints))
         {
             return null;
         }
 
-        var widthPoints = widthEmu / OoxmlUnits.EmusPerPoint;
-        var heightPoints = heightEmu / OoxmlUnits.EmusPerPoint;
-
         // Find WordprocessingShape element (wps:wsp)
-        var wsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
+        var wsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
         if (wsp == null)
         {
             return null;

@@ -10,27 +10,29 @@ using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
 /// </summary>
 sealed partial class DocumentParser
 {
+    // Whether what is being read is the text of a text box.
+    bool inTextBox;
+
     /// <summary>
-    /// Tries to parse an inline image from a drawing element and returns it as a Run.
-    /// Returns null if the drawing is not a simple inline image (e.g., if it's anchored or a group).
+    /// What says where a drawing floats; null for one in a line of text. Word keeps every picture in a text
+    /// box's text in its line, one with an anchor too. Word-probed (2026-12-24, a 40x30pt picture after "one" in
+    /// a box): anchored to the page, to its paragraph and with text wrapped square around it, it stood where the
+    /// same picture stands with no anchor, whatever offset the anchor gave.
+    /// </summary>
+    DW.Anchor? AnchorOf(Drawing drawing) =>
+        inTextBox ? null : drawing.GetFirstChild<DW.Anchor>();
+
+    /// <summary>
+    /// Parses a drawing that stands in a line of text (<see cref="AnchorOf"/>) and returns it as a Run.
+    /// Null when it holds nothing that can be drawn.
     /// </summary>
     Run? TryParseInlineImageRun(Drawing drawing, MainDocumentPart mainPart, RunProperties runProps)
     {
         var hostPart = ResolveHostPart(drawing, mainPart);
-        // Use XML-based approach for better namespace handling
-        var hasAnchor = drawing.Descendants().Any(_ => _.LocalName == "anchor");
-        var hasInline = drawing.Descendants().Any(_ => _.LocalName == "inline");
-
-        // Only handle simple inline images, not anchored images
-        if (hasAnchor || !hasInline)
-        {
-            return null;
-        }
-
         // Inline WordprocessingGroup — parse the contained shapes into an inline shape-group
         // run so the renderer can draw the icon inline (down-arrows on heading rows, accent
         // arrow accents on cover pages, etc.).
-        var wpgGroup = drawing.Descendants<WPG.WordprocessingGroup>().FirstOrDefault();
+        var wpgGroup = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
         if (wpgGroup != null)
         {
             return ParseInlineShapeGroupRun(drawing, wpgGroup, hostPart, runProps);
@@ -38,7 +40,7 @@ sealed partial class DocumentParser
 
         // An inline chart (a:graphicData holding a c:chart reference to a chart part).
         if (drawing
-                .Descendants()
+                .OutsideText()
                 .FirstOrDefault(_ => _ is
                 {
                     LocalName: "chart",
@@ -51,7 +53,7 @@ sealed partial class DocumentParser
         // Standalone inline connector — a single <wps:wsp> with prstGeom prst="line" sitting
         // directly under <a:graphicData> (no wpg:wgp wrapper, no <pic> child). Used by some
         // templates for section divider rules between sub-headings.
-        var standaloneWsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
+        var standaloneWsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
         if (standaloneWsp != null &&
             ShapeParser.IsLineShape(standaloneWsp.GetFirstChild<WPS.ShapeProperties>()))
         {
@@ -76,7 +78,7 @@ sealed partial class DocumentParser
         }
 
         // Find the pic element
-        var pic = drawing.Descendants().FirstOrDefault(_ => _.LocalName == "pic");
+        var pic = drawing.OutsideText().FirstOrDefault(_ => _.LocalName == "pic");
         if (pic == null)
         {
             return null;
@@ -596,7 +598,7 @@ sealed partial class DocumentParser
     FloatingChartElement? AnchoredChart(Drawing drawing, DW.Anchor anchor, OpenXmlPart hostPart)
     {
         if (drawing
-                .Descendants()
+                .OutsideText()
                 .FirstOrDefault(_ => _ is
                 {
                     LocalName: "chart",
@@ -689,7 +691,7 @@ sealed partial class DocumentParser
         var hostPart = ResolveHostPart(drawing, mainPart);
         var result = new List<DocumentElement>();
 
-        var anchor = drawing.GetFirstChild<DW.Anchor>();
+        var anchor = AnchorOf(drawing);
 
         // An anchored chart floats where its anchor puts it, composed at layout like a sheet's chart
         // (Fragmenter.PlaceChart); an inline one is a run on its line (ParseInlineChartRun).
@@ -754,7 +756,7 @@ sealed partial class DocumentParser
         }
 
         // Find ALL pic elements (including in groups)
-        var pics = drawing.Descendants().Where(_ => _.LocalName == "pic").ToList();
+        var pics = drawing.OutsideText().Where(_ => _.LocalName == "pic").ToList();
 
         foreach (var pic in pics)
         {

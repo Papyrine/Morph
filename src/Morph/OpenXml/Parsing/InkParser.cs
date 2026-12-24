@@ -18,7 +18,7 @@ static class InkParser
 
         // Look for contentPart element which references ink content
         // contentPart is in the a14 namespace (Office 2010 Drawing)
-        var contentPart = drawing.Descendants()
+        var contentPart = drawing.OutsideText()
             .FirstOrDefault(_ => _.LocalName == "contentPart" &&
                                  _.GetAttributes().Any(attribute => attribute.LocalName is "id" or "embed"));
 

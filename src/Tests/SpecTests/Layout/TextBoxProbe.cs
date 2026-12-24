@@ -5,7 +5,7 @@
 static class TextBoxProbe
 {
     const string namespaces =
-        """xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" """;
+        """xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" """;
 
     // Fills 1 to 3: the reference's colour, a gradient from white to it, and one from it to black; lines of
     // 0.5, 1 and 1.5pt.
@@ -90,6 +90,14 @@ static class TextBoxProbe
     public static string Inline(string content, double width = 200, double height = 40) =>
         $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/><wp:docPr id="8" name="inline"/><wp:cNvGraphicFramePr/>{Graphic(Shape(content, width, height))}</wp:inline></w:drawing></w:r>""";
 
+    /// <summary>A run holding the probe's picture in its line.</summary>
+    public static string InlinePicture(double width = 40, double height = 30) =>
+        $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/><wp:docPr id="9" name="picture"/><wp:cNvGraphicFramePr/>{Graphic(PictureOf(width, height))}</wp:inline></w:drawing></w:r>""";
+
+    /// <summary>The probe's picture as a drawing.</summary>
+    public static string PictureOf(double width, double height) =>
+        $"""<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="picture"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm>{Rectangle}</pic:spPr></pic:pic>""";
+
     /// <summary>A shape, holding text where it is given some, at a place in its group.</summary>
     public static string Shape(
         string? content,
@@ -108,8 +116,16 @@ static class TextBoxProbe
     public static string Group(string shapes, double width, double height) =>
         $"""<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/><a:chOff x="0" y="0"/><a:chExt cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm></wpg:grpSpPr>{shapes}</wpg:wgp>""";
 
-    static string Graphic(string drawing) =>
-        $"""<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/{(drawing.StartsWith("<wpg:") ? "wordprocessingGroup" : "wordprocessingShape")}">{drawing}</a:graphicData></a:graphic>""";
+    static string Graphic(string drawing)
+    {
+        var uri = drawing[1..4] switch
+        {
+            "pic" => "http://schemas.openxmlformats.org/drawingml/2006/picture",
+            "wpg" => "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+            _ => "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        };
+        return $"""<a:graphic><a:graphicData uri="{uri}">{drawing}</a:graphicData></a:graphic>""";
+    }
 
     static long Emu(double points) =>
         (long) Math.Round(points * 12700);
