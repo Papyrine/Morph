@@ -328,6 +328,14 @@ static class ShapeParser
     }
 
     /// <summary>
+    /// The width of line a shape states, its own or else its style's, whether it draws one or not; 0 for none.
+    /// </summary>
+    public static double StatedLineWidth(WPS.WordprocessingShape shape, WPS.ShapeProperties properties, ThemeColors? colors) =>
+        properties.GetFirstChild<A.Outline>()?.Width?.Value is { } emu
+            ? ((long) emu).EmuToPoints()
+            : ExtractLineReferenceStyle(shape, colors).widthPoints ?? 0;
+
+    /// <summary>
     /// The glyph colour a <c>wps:style/a:fontRef</c> declares. DrawingML's text-style reference is
     /// the fallback BELOW the w:rPr/style chain: Word colours a text box's glyphs from it only when
     /// neither the run nor its styles name a colour (wedding/08's circled ampersand is white purely

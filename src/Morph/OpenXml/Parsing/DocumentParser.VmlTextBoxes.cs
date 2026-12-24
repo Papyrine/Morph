@@ -125,6 +125,8 @@ sealed partial class DocumentParser
         var strokeWeightText = stroke?.AttributeValue("weight") ?? shape.AttributeValue("strokeweight") ?? shapeType?.AttributeValue("strokeweight") ?? "0.75pt";
         var strokeWeight = OlePreviewParser.Length(new(StringComparer.Ordinal) {["w"] = strokeWeightText}, "w") ?? 0.75;
 
+        var halfLine = stroked ? strokeWeight / 2 : 0;
+
         // Not absolutely positioned, the box stands in the line as an inline DrawingML box does: at its
         // paragraph, in the column, with the text after it below it.
         var floating = OlePreviewParser.Style(placed.AttributeValue("style")).GetValueOrDefault("position") == "absolute"
@@ -153,7 +155,9 @@ sealed partial class DocumentParser
             BackgroundColorHex = OlePreviewParser.Fill(shape),
             LineColorHex = stroked ? HtmlParser.NormalizeColor(strokeColor) : null,
             LineWidthPoints = stroked ? strokeWeight : 0,
-            Insets = VmlInsets(textBox.AttributeValue("inset")),
+            // The half of the line inside the box counts, as for a DrawingML one: a 12pt line moved the text
+            // 6pt, and one that is not stroked nothing (Word-probed 2026-12-24).
+            Insets = VmlInsets(textBox.AttributeValue("inset")) + new WordArtInsets(halfLine, halfLine, halfLine, halfLine),
             // v-text-anchor is the shape's, in its style attribute, not the v:textbox's.
             VerticalAlignment = shapeStyle.GetValueOrDefault("v-text-anchor") switch
             {

@@ -186,4 +186,8 @@ static class TextBoxProbe
         using var writer = new StreamWriter(part.GetStream(FileMode.Create));
         writer.Write(xml);
     }
+
+    /// <summary>Where the text that starts here is drawn: on a whole pixel of Word's (<see cref="WordPixel"/>).</summary>
+    public static float Pen(float points) =>
+        (float) WordPixel.Nearest(points);
 }

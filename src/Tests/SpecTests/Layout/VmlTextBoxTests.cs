@@ -41,6 +41,17 @@ public class VmlTextBoxTests
         string.Concat(box.Content.OfType<ParagraphElement>().SelectMany(_ => _.Runs).Select(_ => _.Text));
 
     [Test]
+    [Arguments(" strokeweight=\"12pt\"", 6)]
+    [Arguments(" strokeweight=\"0.75pt\"", 0.375)]
+    [Arguments(" stroked=\"f\" strokeweight=\"12pt\"", 0)]
+    public async Task Half_its_line_moves_its_text(string line, double expected)
+    {
+        var box = TextBoxes($"<w:p><w:r><w:pict>{Box("position:absolute;margin-left:50pt;margin-top:100pt;width:200pt;height:60pt", "Inside", line)}</w:pict></w:r></w:p>").Single();
+
+        await Assert.That(box.Insets).IsEqualTo(new(7.2 + expected, 3.6 + expected, 7.2 + expected, 3.6 + expected));
+    }
+
+    [Test]
     public async Task An_absolutely_positioned_box_floats_where_its_style_says()
     {
         var boxes = TextBoxes(
@@ -70,7 +81,7 @@ public class VmlTextBoxTests
         await Assert.That(boxes.Count).IsEqualTo(1);
         await Assert.That(boxes[0].WrapType).IsEqualTo(WrapType.TopAndBottom);
         await Assert.That(boxes[0].HorizontalPositionPoints).IsEqualTo(0);
-        await Assert.That(boxes[0].Insets.Left).IsEqualTo(0);
+        await Assert.That(boxes[0].Insets.Left).IsEqualTo(0.375).Because("half its line counts");
     }
 
     // A 2010+ document writes the box twice: DrawingML in mc:Choice, VML in mc:Fallback. The VML is not

@@ -807,79 +807,86 @@ sealed partial class DocumentParser
         }
 
         // Warped text is WordArt, which ParseWordArt reads
-        var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-        if (IsWarped(bodyPr))
+        if (IsWarped(wsp.GetFirstChild<WPS.TextBodyProperties>()))
         {
             return null;
         }
 
-        var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
         var content = ParseBoxContent(txbxContent, wsp, WordShapeFill.Ground(wsp, currentThemeColors), mainPart);
         if (content.Count == 0)
         {
             return null;
         }
 
-        // Get position and wrap info from anchor
-        var positioning = anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default;
+        return TextBoxOf(
+            wsp,
+            content,
+            (0, 0, widthPoints, heightPoints, 0),
+            anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default,
+            anchor?.BehindDoc?.Value ?? false,
+            mainPart,
+            anchor);
+    }
+
+    /// <summary>
+    /// A shape's text box: its text in the rectangle its geometry sets aside for text, less the body's insets
+    /// (<see cref="TextInsets"/>), over its fill and its frame.
+    /// </summary>
+    /// <param name="shape">The shape.</param>
+    /// <param name="content">Its text.</param>
+    /// <param name="box">Its box, from where its drawing is positioned, and how far it is turned.</param>
+    /// <param name="positioning">Where its drawing stands.</param>
+    /// <param name="behindText">Whether its drawing is behind the text.</param>
+    /// <param name="mainPart">The document.</param>
+    /// <param name="wrapped">The anchor that says how text goes round the box; null for one of a group's.</param>
+    FloatingTextBoxElement TextBoxOf(
+        WPS.WordprocessingShape shape,
+        IReadOnlyList<DocumentElement> content,
+        (double X, double Y, double Width, double Height, double RotationDegrees) box,
+        AnchorPositioning positioning,
+        bool behindText,
+        MainDocumentPart mainPart,
+        DW.Anchor? wrapped = null)
+    {
+        // The side and clearances, read as a picture's are; which wrap it is is read here.
+        var wrap = wrapped != null ? ParseWrap(wrapped) : default;
         var wrapType = WrapType.None;
-
-        // The side and clearances, read as a picture's are; which wrap it is stays as below.
-        var wrap = anchor != null ? ParseWrap(anchor) : default;
-
-        if (anchor != null)
+        if (wrapped?.GetFirstChild<DW.WrapSquare>() != null)
         {
-            if (anchor.GetFirstChild<DW.WrapNone>() != null)
-            {
-                wrapType = WrapType.None;
-            }
-            else if (anchor.GetFirstChild<DW.WrapSquare>() != null)
-            {
-                wrapType = WrapType.Square;
-            }
-            else if (anchor.GetFirstChild<DW.WrapTight>() != null)
-            {
-                wrapType = WrapType.Tight;
-            }
-            else if (anchor.GetFirstChild<DW.WrapTopBottom>() != null)
-            {
-                wrapType = WrapType.TopAndBottom;
-            }
+            wrapType = WrapType.Square;
+        }
+        else if (wrapped?.GetFirstChild<DW.WrapTight>() != null)
+        {
+            wrapType = WrapType.Tight;
+        }
+        else if (wrapped?.GetFirstChild<DW.WrapTopBottom>() != null)
+        {
+            wrapType = WrapType.TopAndBottom;
         }
 
-        var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
+        var properties = shape.GetFirstChild<WPS.ShapeProperties>();
+        var body = shape.GetFirstChild<WPS.TextBodyProperties>();
+        var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
 
         // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
-        // 2026-11-11 this path read none, and a text box Word inserted (a black 0.5pt frame) drew
-        // without one.
-        var (lineColor, lineWidth, lineAlpha) = spPr == null
+        // 2026-11-11 a box standing alone was read without one, and a text box Word inserted (a black
+        // 0.5pt frame) drew bare.
+        var (lineColor, lineWidth, lineAlpha) = properties == null
             ? (null, null, 1)
-            : ShapeParser.ExtractLineStyle(wsp, spPr, currentThemeColors);
-        var outline = ShapeParser.TextBoxOutline(spPr, widthPoints, heightPoints);
-
-        // A shape's text stands in the rectangle its geometry sets aside for text, less the body's insets
-        // and the half of its line that is inside the box. Word-probed (2026-12-24): a 3pt line moved the
-        // text 1.6pt right and 1.8pt down, a 1pt one 0.6pt each way.
-        var insets = ReadTextInsets(bodyPr);
-        var geometry = ShapeParser.TextInsets(spPr, widthPoints, heightPoints);
-        var line = lineColor == null ? 0 : (lineWidth ?? 0) / 2;
-        insets = new(
-            insets.Left + geometry.Left + line,
-            insets.Top + geometry.Top + line,
-            insets.Right + geometry.Right + line,
-            insets.Bottom + geometry.Bottom + line);
+            : ShapeParser.ExtractLineStyle(shape, properties, currentThemeColors);
+        var outline = ShapeParser.TextBoxOutline(properties, box.Width, box.Height);
 
         return new()
         {
             Content = content,
-            HidesOverflow = HidesOverflow(wsp),
-            FitsText = !HidesOverflow(wsp),
-            WidthPoints = widthPoints,
-            HeightPoints = heightPoints,
+            HidesOverflow = HidesOverflow(shape),
+            FitsText = !HidesOverflow(shape),
+            WidthPoints = box.Width,
+            HeightPoints = box.Height,
             RelativeHeight = positioning.RelativeHeight,
             LayoutInCell = positioning.LayoutInCell,
-            HorizontalPositionPoints = positioning.HorizontalPositionPoints,
-            VerticalPositionPoints = positioning.VerticalPositionPoints,
+            HorizontalPositionPoints = positioning.HorizontalPositionPoints + box.X,
+            VerticalPositionPoints = positioning.VerticalPositionPoints + box.Y,
             HorizontalAnchor = positioning.HorizontalAnchor,
             VerticalAnchor = positioning.VerticalAnchor,
             HorizontalPositionPercent = positioning.HorizontalPositionPercent,
@@ -891,21 +898,48 @@ sealed partial class DocumentParser
             WrapDistanceTopPoints = wrap.DistTop,
             WrapDistanceRightPoints = wrap.DistRight,
             WrapDistanceBottomPoints = wrap.DistBottom,
-            BehindText = positioning.BehindText,
+            BehindText = behindText,
             BackgroundColorHex = fill.PlainColor(),
             BackgroundAlpha = fill.Alpha,
             Gradient = fill.Gradient,
             Pattern = fill.Pattern,
-            Picture = ReadPictureFill(wsp, outline, widthPoints, heightPoints, mainPart),
+            Picture = ReadPictureFill(shape, outline, box.Width, box.Height, mainPart),
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
             Subpaths = outline,
-            Insets = insets,
-            Layers = ShapeParser.Layers(spPr, widthPoints, heightPoints),
-            NoWrap = bodyPr?.Wrap?.Value == A.TextWrappingValues.None,
-            VerticalAlignment = ShapeParser.TextAnchor(bodyPr?.Anchor?.Value)
+            Layers = ShapeParser.Layers(properties, box.Width, box.Height),
+            RotationDegrees = box.RotationDegrees,
+            Insets = TextInsets(shape, box.Width, box.Height),
+            NoWrap = body?.Wrap?.Value == A.TextWrappingValues.None,
+            VerticalAlignment = ShapeParser.TextAnchor(body?.Anchor?.Value)
         };
+    }
+
+    /// <summary>
+    /// What a shape keeps clear of text: its geometry's text rectangle, the body's insets within that and the
+    /// half of its line that is inside the box.
+    /// </summary>
+    /// <remarks>
+    /// Word-probed (2026-12-24), a box alone and one in a group alike: a 3pt line moved the text 1.6pt right
+    /// and 1.8pt down, a 1pt one 0.6pt each way. It is the width the line states that counts, whether or not
+    /// the line is drawn: 12pt of <c>a:noFill</c>, or of no fill at all, moved it 6pt. Where the shape states
+    /// none its style's does (0.5pt for a second <c>a:lnRef</c> under <c>a:noFill</c>), and the three quarters
+    /// of a point that a line of no width is drawn with moved nothing. In a group turned or scaled the insets
+    /// stay as they are written.
+    /// </remarks>
+    WordArtInsets TextInsets(WPS.WordprocessingShape shape, double widthPoints, double heightPoints)
+    {
+        var insets = ReadTextInsets(shape.GetFirstChild<WPS.TextBodyProperties>());
+        if (shape.GetFirstChild<WPS.ShapeProperties>() is not { } properties)
+        {
+            return insets;
+        }
+
+        var line = ShapeParser.StatedLineWidth(shape, properties, currentThemeColors) / 2;
+        return insets +
+               new WordArtInsets(line, line, line, line) +
+               ShapeParser.TextInsets(properties, widthPoints, heightPoints);
     }
 
     /// <summary>
@@ -1709,8 +1743,7 @@ sealed partial class DocumentParser
         }
 
         // Skip WordArt (has text transform)
-        var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-        if (IsWarped(bodyPr))
+        if (IsWarped(wsp.GetFirstChild<WPS.TextBodyProperties>()))
         {
             return null;
         }
@@ -1718,8 +1751,8 @@ sealed partial class DocumentParser
         var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
         var xfrm = shapeProps?.GetFirstChild<A.Transform2D>();
 
-        var xPt = positioning.HorizontalPositionPoints;
-        var yPt = positioning.VerticalPositionPoints;
+        double xPt = 0;
+        double yPt = 0;
         var widthPt = anchorWidth ?? 0;
         var heightPt = anchorHeight ?? 0;
         double rotationDegrees = 0;
@@ -1736,8 +1769,8 @@ sealed partial class DocumentParser
 
             if (off != null)
             {
-                xPt = positioning.HorizontalPositionPoints + mapped.X.EmuToPoints();
-                yPt = positioning.VerticalPositionPoints + mapped.Y.EmuToPoints();
+                xPt = mapped.X.EmuToPoints();
+                yPt = mapped.Y.EmuToPoints();
             }
 
             if (ext != null)
@@ -1771,48 +1804,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
-
-        // The shape's own chrome: a:ln outline plus any non-rect geometry (roundRect ticket
-        // outlines, plaque frames, custGeom) — drawn behind the text content.
-        var (lineColor, lineWidth, lineAlpha) = shapeProps == null
-            ? (null, null, 1)
-            : ShapeParser.ExtractLineStyle(wsp, shapeProps, currentThemeColors);
-        var subpaths = shapeProps == null
-            ? null
-            : ShapeParser.TextBoxOutline(shapeProps, widthPt, heightPt);
-
-        return new()
-        {
-            Content = content,
-            HidesOverflow = HidesOverflow(wsp),
-            FitsText = !HidesOverflow(wsp),
-            WidthPoints = widthPt,
-            HeightPoints = heightPt,
-            RelativeHeight = positioning.RelativeHeight,
-            LayoutInCell = positioning.LayoutInCell,
-            HorizontalPositionPoints = xPt,
-            VerticalPositionPoints = yPt,
-            HorizontalAnchor = positioning.HorizontalAnchor,
-            VerticalAnchor = positioning.VerticalAnchor,
-            HorizontalPositionPercent = positioning.HorizontalPositionPercent,
-            VerticalPositionPercent = positioning.VerticalPositionPercent,
-            VerticalStrip = positioning.VerticalStrip,
-            WrapType = WrapType.None,
-            BehindText = behindText,
-            BackgroundColorHex = fill.PlainColor(),
-            BackgroundAlpha = fill.Alpha,
-            Gradient = fill.Gradient,
-            Pattern = fill.Pattern,
-            Picture = ReadPictureFill(wsp, subpaths, widthPt, heightPt, mainPart),
-            LineColorHex = lineColor,
-            LineWidthPoints = lineWidth ?? 0,
-            LineAlpha = lineAlpha,
-            Subpaths = subpaths,
-            Layers = ShapeParser.Layers(shapeProps, widthPt, heightPt),
-            RotationDegrees = rotationDegrees,
-            VerticalAlignment = ShapeParser.TextAnchor(bodyPr?.Anchor?.Value)
-        };
+        return TextBoxOf(wsp, content, (xPt, yPt, widthPt, heightPt, rotationDegrees), positioning, behindText, mainPart);
     }
 
     /// <summary>

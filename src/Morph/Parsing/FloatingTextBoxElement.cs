@@ -88,10 +88,7 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public int CellAnchorParagraphIndex { get; init; } = -1;
 
-    /// <summary>
-    /// Where the text stands up and down the box (<c>a:bodyPr/@anchor</c>). Read for a sheet's shapes
-    /// only so far; a Word or slide text box keeps its text at the top.
-    /// </summary>
+    /// <summary>Where the text stands up and down the box (<c>a:bodyPr/@anchor</c>).</summary>
     public CellVerticalAlignment VerticalAlignment { get; init; } = CellVerticalAlignment.Top;
 
     /// <summary>
@@ -157,8 +154,7 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// <summary>
     /// The text rect's insets from the box (<c>wps:bodyPr</c>'s <c>lIns</c> / <c>tIns</c> / <c>rIns</c> /
     /// <c>bIns</c>), and what its geometry and its line keep clear besides
-    /// (<c>PresetShapeGeometry.TextInsets</c>). Zero, the default, sets the content on the box's edge, as a Word
-    /// text box in a group still is.
+    /// (<c>PresetShapeGeometry.TextInsets</c>). Zero, the default, sets the content on the box's edge.
     /// </summary>
     public WordArtInsets Insets { get; init; }
 

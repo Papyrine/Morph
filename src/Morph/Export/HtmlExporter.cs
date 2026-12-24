@@ -2871,6 +2871,7 @@ static class HtmlExporter
             style.Append(textBox.HidesOverflow
                 ? $"height: {Length(textBox.HeightPoints)}; overflow: hidden; "
                 : $"min-height: {Length(textBox.HeightPoints)}; ");
+            style.Append(TextBoxPadding(textBox, border: 0));
             if (textBox.VerticalAlignment != CellVerticalAlignment.Top)
             {
                 style.Append($"display: flex; flex-direction: column; justify-content: {(textBox.VerticalAlignment == CellVerticalAlignment.Center ? "center" : "flex-end")}; ");
@@ -2895,6 +2896,30 @@ static class HtmlExporter
             textBox.NoWrap
                 ? "width: max-content; white-space: nowrap"
                 : $"width: {Length(textBox.WidthPoints)}";
+
+        // The room a positioned text box keeps round its text, within its own size and past the border CSS
+        // draws inside it.
+        static string TextBoxPadding(FloatingTextBoxElement textBox, double border)
+        {
+            var insets = textBox.Insets;
+            if (insets == default)
+            {
+                return "";
+            }
+
+            return $"box-sizing: border-box; padding: {Padding(insets, border)}; ";
+        }
+
+        static string Padding(WordArtInsets insets, double border)
+        {
+            var (left, top, right, bottom) = (Side(insets.Left), Side(insets.Top), Side(insets.Right), Side(insets.Bottom));
+            return left == right && top == bottom
+                ? $"{top} {right}"
+                : $"{top} {right} {bottom} {left}";
+
+            string Side(double inset) =>
+                Length(Math.Max(0, inset - border));
+        }
 
         // A text box's own box as a shape: where it stands, its size, and the fill and frame
         // drawn behind its text.
@@ -6097,8 +6122,8 @@ static class HtmlExporter
             return $"data:{mime};base64,{Convert.ToBase64String(data)}";
         }
 
-        /// <summary>The opening div of a text box, carrying its chrome — fill, frame and Word's
-        /// default inner inset — plus an optional positioning prefix. The chrome is what makes a
+        /// <summary>The opening div of a text box, carrying its chrome — fill, frame and
+        /// insets — plus an optional positioning prefix. The chrome is what makes a
         /// quote box or panel read as one.</summary>
         static string TextBoxOpenTag(FloatingTextBoxElement textBox, string? positionStyle)
         {
@@ -6109,6 +6134,7 @@ static class HtmlExporter
             }
 
             var chrome = false;
+            var border = 0.0;
             if (DocumentExportHelpers.NormalizeColor(textBox.BackgroundColorHex) is { } fill)
             {
                 // A translucent background keeps its alpha as an eight-digit hex colour.
@@ -6123,13 +6149,19 @@ static class HtmlExporter
                 textBox.LineWidthPoints > 0)
             {
                 style.Append($"border: {Number(textBox.LineWidthPoints)}pt solid {line}; ");
+                border = textBox.LineWidthPoints;
                 chrome = true;
             }
 
-            if (chrome)
+            // The insets hold the half of the line inside the box, where CSS draws its border whole: within the
+            // box of a positioned one, and about the text of one in the flow, which takes the size of its text.
+            if (positionStyle != null)
             {
-                // Word's default text-box inset: 0.05in top/bottom, 0.1in left/right.
-                style.Append("padding: 3.6pt 7.2pt; ");
+                style.Append(TextBoxPadding(textBox, border));
+            }
+            else if (chrome)
+            {
+                style.Append($"padding: {Padding(textBox.Insets, border / 2)}; ");
             }
 
             if (textBox.NoWrap && positionStyle == null)
