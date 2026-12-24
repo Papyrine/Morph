@@ -1,6 +1,7 @@
 /// <summary>
 /// Soft edges and blur on a drawn picture's pixels, four bytes to each with the colours multiplied by the
-/// alpha, in time that depends on the pixels and not on the radius. Everything outside them is clear.
+/// alpha, in time that depends on the pixels and not on the radius. Everything outside them is clear. Each
+/// says how many values it went over, which is held to a few for each pixel however thin the picture is.
 /// </summary>
 static class PixelSoftening
 {
@@ -17,10 +18,10 @@ static class PixelSoftening
     /// <paramref name="inset"/> pixels goes round the inside of its outline, blurred by
     /// <paramref name="deviation"/>, is how much of each pixel's own alpha stays. The colours are not blurred.
     /// </summary>
-    public static void SoftenEdges(Span<byte> pixels, int width, int height, double inset, double deviation)
+    public static long SoftenEdges(Span<byte> pixels, int width, int height, double inset, double deviation)
     {
         var share = Inside(pixels, width, height, inset);
-        Blur(share, width, height, 1, deviation);
+        var steps = Blur(share, width, height, 1, deviation);
         for (var index = 0; index < share.Length; index++)
         {
             var pixel = pixels.Slice(index * 4, 4);
@@ -29,10 +30,12 @@ static class PixelSoftening
                 pixel[channel] = PixelAlpha.Scaled(pixel[channel], share[index]);
             }
         }
+
+        return steps;
     }
 
     /// <summary>Blurs the picture by a bell curve of <paramref name="deviation"/> pixels.</summary>
-    public static void Blur(Span<byte> pixels, int width, int height, double deviation) =>
+    public static long Blur(Span<byte> pixels, int width, int height, double deviation) =>
         Blur(pixels, width, height, 4, deviation);
 
     // 255 for a pixel further than the inset from the nearest that is clear, 0 for one nearer, and the
@@ -127,13 +130,13 @@ static class PixelSoftening
             value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
     }
 
-    static void Blur(Span<byte> pixels, int width, int height, int channels, double deviation)
+    static long Blur(Span<byte> pixels, int width, int height, int channels, double deviation)
     {
         // Past the picture's own size nothing is left to tell two deviations apart by.
         deviation = Math.Min(deviation, 4.0 * Math.Max(width, height));
         if (deviation < 0.1)
         {
-            return;
+            return 0;
         }
 
         // A box blur whose outermost pixels count for a part, so that its deviation is the one asked for
@@ -143,11 +146,13 @@ static class PixelSoftening
         var radius = (int) Math.Floor((Math.Sqrt(12 * variance + 1) - 1) / 2);
         var outer = (2 * radius + 1) * (radius * (radius + 1.0) - 3 * variance) / (6 * (variance - (radius + 1.0) * (radius + 1.0)));
 
-        // What the first passes put past the ends of a line, the last ones bring back part of.
+        // What the first passes put past the ends of a line, the last ones bring back part of: of what the first
+        // puts there, as far as the last one reaches. A box that covers the line wherever it stands is worked out
+        // without that (Wide), or a picture a few pixels across would cost its radius in every row.
         var longest = Math.Max(width, height);
-        var past = Math.Min(passes * (radius + 1), 2 * longest);
-        var line = new float[longest + 2 * past];
+        var line = new float[longest + 2 * Math.Min(radius + 1, longest)];
         var blurred = new float[line.Length];
+        long steps = 0;
         for (var channel = 0; channel < channels; channel++)
         {
             for (var row = 0; row < height; row++)
@@ -161,23 +166,39 @@ static class PixelSoftening
             }
         }
 
+        return steps;
+
         void BlurLine(Span<byte> values, int step, int length)
         {
-            var any = 0;
-            var padded = length + 2 * past;
-            line.AsSpan(0, padded).Clear();
-            for (var index = 0; index < length; index++)
+            steps += length;
+            var from = 0;
+            while (from < length &&
+                   values[from * step] == 0)
             {
-                var value = values[index * step];
-                any |= value;
-                line[past + index] = value;
+                from++;
             }
 
-            if (any == 0)
+            if (from == length)
             {
                 return;
             }
 
+            if (radius >= length - 1)
+            {
+                Wide(values, step, length, radius, outer);
+                steps += 2 * length;
+                return;
+            }
+
+            var past = radius + 1;
+            var padded = length + 2 * past;
+            line.AsSpan(0, padded).Clear();
+            for (var index = from; index < length; index++)
+            {
+                line[past + index] = values[index * step];
+            }
+
+            steps += passes * padded;
             for (var pass = 0; pass < passes; pass++)
             {
                 Box(line.AsSpan(0, padded), blurred, radius, outer);
@@ -188,6 +209,41 @@ static class PixelSoftening
             {
                 values[index * step] = (byte) Math.Clamp(line[past + index] + 0.5f, 0, 255);
             }
+        }
+    }
+
+    // The passes over a line no longer than a box reaches either way. As far from its middle as that, three
+    // boxes one after another weigh what they blur by a constant less the square of how far off it is, so what
+    // each value comes to is had from the sum of the line, that of its values each times its place, and that of
+    // each times its place squared.
+    static void Wide(Span<byte> values, int step, int length, int radius, double outer)
+    {
+        double sum = 0;
+        double first = 0;
+        double second = 0;
+        for (var index = 0; index < length; index++)
+        {
+            double value = values[index * step];
+            sum += value;
+            first += value * index;
+            second += value * index * index;
+        }
+
+        // Each box is one of radius whole pixels either side for all but outer of its weight, and of one more for
+        // that: what three of the first weigh their middle by, two and one of the second, and so on.
+        double whole = radius;
+        var inner = 1 - outer;
+        var square = 3 * whole * whole;
+        var middle = inner * inner * inner * (square + 3 * whole + 1) +
+                     3 * inner * inner * outer * (square + 5 * whole + 1) +
+                     3 * inner * outer * outer * (square + 7 * whole + 3) +
+                     outer * outer * outer * (square + 9 * whole + 7);
+        var weight = 1 / (2 * whole + 1 + 2 * outer);
+        weight *= weight * weight;
+        for (var index = 0; index < length; index++)
+        {
+            var value = weight * (middle * sum - ((sum * index - 2 * first) * index + second));
+            values[index * step] = (byte) Math.Clamp(value + 0.5, 0, 255);
         }
     }
 
