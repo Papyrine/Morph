@@ -26,7 +26,7 @@ sealed record ChartModel
     /// <summary><c>c:overlap</c>: how far the bars of one category overlap, as a percent of one bar.</summary>
     public double OverlapPercent { get; init; }
 
-    /// <summary><c>c:holeSize</c>: a doughnut's hole, as a percent of its diameter.</summary>
+    /// <summary><c>c:holeSize</c>: a doughnut's hole, as a percent of its diameter. One that names none has none.</summary>
     public double HolePercent { get; init; }
 
     /// <summary><c>c:firstSliceAng</c>: where a pie's first slice starts, clockwise from twelve.</summary>

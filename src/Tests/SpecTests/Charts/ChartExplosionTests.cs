@@ -50,7 +50,8 @@ public class ChartExplosionTests
         await Assert.That(Circles(slices)).IsEqualTo($"278,222/160 {circle} 222,278/160 222,222/160");
     }
 
-    // The slice at the lower right reaches 450 both ways, 50 short of the chart's edges
+    // The slice at the lower right reaches 450 both ways, 50 short of the chart's edges, which is 35 whole
+    // percents of the radius at an eighth of the way round
     [Test]
     [Arguments("100")]
     [Arguments("4000000000")]
@@ -58,7 +59,7 @@ public class ChartExplosionTests
     {
         var slices = Slices(Point(1, percent));
 
-        await Assert.That(Circles([slices[1]])).IsEqualTo("300,300/200");
+        await Assert.That(Circles([slices[1]])).IsEqualTo("299,299/200");
     }
 
     [Test]

@@ -17,7 +17,7 @@ static class PieExplosion
 
     /// <summary>
     /// How far a slice moves: its percent of the radius along <paramref name="middle"/>, in degrees past
-    /// twelve, or as much of that as keeps its outline inside the chart's box.
+    /// twelve, or the most whole percents that keep its outline inside the chart's box.
     /// </summary>
     public static (double X, double Y) Offset(
         double percent,
@@ -61,6 +61,11 @@ static class PieExplosion
                 circle.Y + contour.Max(_ => _.Y) * circle.Diameter,
                 chart.Y,
                 chart.Y + chart.Height));
+        if (share < 1)
+        {
+            share = Math.Floor(percent * share + 1e-6) / percent;
+        }
+
         return (across * share, down * share);
     }
 }

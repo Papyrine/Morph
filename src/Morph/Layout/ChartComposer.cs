@@ -139,6 +139,13 @@ sealed partial class ChartComposer(
             }
             else
             {
+                if (chart.PlotLayout == null &&
+                    KeepsRoomForLabels(chart))
+                {
+                    var (across, down) = (room.Width / 16, room.Height / 16);
+                    box = (box.X + across, box.Y + down, box.Width - 2 * across, box.Height - 2 * down);
+                }
+
                 Pie(chart, box, x, y, width, height, items);
             }
 
@@ -1641,42 +1648,84 @@ sealed partial class ChartComposer(
         }
     }
 
+    // Whether a pie or a doughnut stands a sixteenth of the room it has further in at every side: where any of
+    // its labels could go outside it, and round a doughnut where it has a label at all, though none of them
+    // ever does. PowerPoint 16 (2026-12-24), at any size of label.
+    static bool KeepsRoomForLabels(ChartModel chart) =>
+        Rings(chart).Any(series => Enumerable
+            .Range(0, series.Labels == null ? 0 : series.Values.Count)
+            .Select(_ => series.Labels!.For(_))
+            .Any(_ => _ != null && (chart.Kind == ChartKind.Doughnut || _.Position is not ("ctr" or "inEnd"))));
+
+    // A pie draws its first series alone, and a doughnut a ring of each, the first inmost
+    static IReadOnlyList<ChartSeries> Rings(ChartModel chart) =>
+        chart.Kind == ChartKind.Doughnut ? chart.Series : [chart.Series[0]];
+
+    // A pie or a doughnut, whose rings share what the hole leaves alike, one without a value keeping its
+    // place. Only the outermost is pulled apart, by its series' explosion and its points', and the rest shrink
+    // with it (PowerPoint 16, 2026-12-24, one ring to five round holes of 1 to 90%).
     void Pie(ChartModel chart, (float X, float Y, float Width, float Height) box, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
     {
-        var series = chart.Series[0];
-        var values = series.Values.Select(_ => _ is > 0 ? _.Value : 0).ToList();
-        var total = values.Sum();
-        var diameter = Math.Min(box.Width, box.Height);
-        if (total <= 0 || diameter <= 0)
+        var rings = Rings(chart);
+        var diameter = (float) PieExplosion.Shrink(Math.Min(box.Width, box.Height), rings[^1].ExplosionPercent);
+        if (diameter <= 0)
         {
             return;
         }
 
-        diameter = (float) PieExplosion.Shrink(diameter, series.ExplosionPercent);
         var pieX = box.X + (box.Width - diameter) / 2;
         var pieY = box.Y + (box.Height - diameter) / 2;
         var hole = Math.Clamp(chart.HolePercent / 100, 0, 0.9);
-        var angle = chart.FirstSliceDegrees;
         var labels = new List<PlacedItem>();
-        for (var point = 0; point < values.Count; point++)
+        for (var ring = 0; ring < rings.Count; ring++)
         {
-            if (values[point] <= 0)
+            Ring(
+                ring,
+                hole + (1 - hole) * ring / rings.Count,
+                hole + (1 - hole) * (ring + 1) / rings.Count);
+        }
+
+        items.AddRange(labels);
+
+        // One series' slices between two parts of the radius
+        void Ring(int index, double hole, double rim)
+        {
+            var series = rings[index];
+            var values = series.Values.Select(_ => Math.Abs(_ ?? 0)).ToList();
+            var total = values.Sum();
+            if (total <= 0)
             {
-                continue;
+                return;
             }
 
-            var sweep = values[point] / total * 360;
-            var fill = PointColor(chart, series, 0, point);
-            var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
-            var contour = SliceContour(angle, sweep, hole);
-            var (circleX, circleY) = Pulled(series.Explosion(point), angle + sweep / 2, contour, pieX, pieY, diameter);
-            AddShape(items, Slice(circleX, circleY, diameter, diameter, fill, outline, contour));
-
-            // A label sits mid-slice, halfway across the ring (a third of the way in from a pie's rim),
-            // then moves by its manual offset, which is a fraction of the chart.
-            if (PointText(chart, series, point, values[point], total) is var (look, text))
+            var angle = chart.FirstSliceDegrees;
+            for (var point = 0; point < values.Count; point++)
             {
-                var radius = hole > 0 ? (1 + hole) / 4 : 1 / 3.0;
+                if (values[point] <= 0)
+                {
+                    continue;
+                }
+
+                var sweep = values[point] / total * 360;
+                Slice(series, index, point, values[point], total, angle, sweep, hole, rim);
+                angle += sweep;
+            }
+        }
+
+        void Slice(ChartSeries series, int index, int point, double value, double total, double angle, double sweep, double hole, double rim)
+        {
+            var fill = PointColor(chart, series, index, point);
+            var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
+            var contour = SliceContour(angle, sweep, hole, rim);
+            var pulled = index == rings.Count - 1 ? series.Explosion(point) : 0;
+            var (circleX, circleY) = Pulled(pulled, angle + sweep / 2, contour, pieX, pieY, diameter);
+            AddShape(items, ChartComposer.Slice(circleX, circleY, diameter, diameter, fill, outline, contour));
+
+            // A label sits mid-slice, halfway across its ring (a third of the way in from a pie's rim),
+            // then moves by its manual offset, which is a fraction of the chart.
+            if (PointText(chart, series, point, value, total) is var (look, text))
+            {
+                var radius = chart.Kind == ChartKind.Doughnut ? (rim + hole) / 4 : 1 / 3.0;
                 var middle = (angle + sweep / 2) * Math.PI / 180;
                 var centreX = circleX + diameter * (float) (0.5 + radius * Math.Sin(middle));
                 var centreY = circleY + diameter * (float) (0.5 - radius * Math.Cos(middle));
@@ -1702,11 +1751,7 @@ sealed partial class ChartComposer(
                 var labelHeight = LineHeight(text, look.Text);
                 labels.AddRange(Label(text, look.Text, centreX - labelWidth / 2, centreY - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
             }
-
-            angle += sweep;
         }
-
-        items.AddRange(labels);
     }
 
     // Where a slice's circle stands once the slice is pulled out of the pie at the given place.
@@ -1847,10 +1892,13 @@ sealed partial class ChartComposer(
     }
 
     // Lays the legend out and returns what is left of the chart beside it. Bars and lines key each
-    // series; a pie, or a single series that varies its colours, keys each category.
+    // series; a pie, a doughnut that varies its colours, or a single series that does, keys each category in
+    // the first series' colours, and a doughnut that does not each ring in its first slice's (PowerPoint 16,
+    // 2026-12-24).
     (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
     {
-        var byCategory = chart.Kind is ChartKind.Pie or ChartKind.Doughnut ||
+        var byCategory = chart.Kind == ChartKind.Pie ||
+                         chart is {Kind: ChartKind.Doughnut, VaryColors: true} ||
                          chart is
                          {
                              VaryColors: true,
@@ -1891,7 +1939,7 @@ sealed partial class ChartComposer(
                     .SelectMany(plot => plot.Series.Select((_, index) => (
                         Text: _.Name ?? $"Series{(_.PaletteIndex ?? index) + 1}",
                         // A series told to paint no fill is named without a key, and the key's place kept
-                        Color: _.NoFill && !LineKey(plot) ? null : SeriesColor(plot, _, index),
+                        Color: KeyColor(plot, _, index),
                         (ChartSeries?) _,
                         plot)))
             ];
@@ -1932,6 +1980,16 @@ sealed partial class ChartComposer(
                  Kind: ChartKind.Radar,
                  RadarFilled: false
              });
+
+        static string? KeyColor(ChartModel plot, ChartSeries series, int index)
+        {
+            if (plot.Kind == ChartKind.Doughnut)
+            {
+                return PointColor(plot, series, index, 0);
+            }
+
+            return series.NoFill && !LineKey(plot) ? null : SeriesColor(plot, series, index);
+        }
 
         // Beside square keys the text is drawn 0.38pt before the place its entry keeps for it
         var strokeKeys = entries.Any(_ => _.Series is {NoLine: false} && LineKey(_.Plot));
@@ -2347,11 +2405,8 @@ sealed partial class ChartComposer(
             return null;
         }
 
-        if (chart is
-            {
-                VaryColors: true,
-                Series.Count: 1
-            })
+        if (chart.VaryColors &&
+            (chart.Kind == ChartKind.Doughnut || chart.Series.Count == 1))
         {
             return chart.Palette[point % chart.Palette.Count];
         }
@@ -2454,8 +2509,9 @@ sealed partial class ChartComposer(
     }
 
     // One slice's outline in the unit square of the plot circle: the outer arc clockwise from
-    // startDegrees past twelve o'clock, then back along the hole's arc (or to the centre for a pie).
-    static IReadOnlyList<(double X, double Y)> SliceContour(double startDegrees, double sweepDegrees, double hole)
+    // startDegrees past twelve o'clock, then back along the hole's arc (or to the centre for a pie). Where
+    // the arcs are is said in parts of the circle's radius.
+    static IReadOnlyList<(double X, double Y)> SliceContour(double startDegrees, double sweepDegrees, double hole, double rim = 1)
     {
         var steps = Math.Max(2, (int) Math.Ceiling(sweepDegrees / 2));
         var points = new List<(double X, double Y)>(steps * 2 + 2);
@@ -2468,7 +2524,7 @@ sealed partial class ChartComposer(
 
         for (var step = 0; step <= steps; step++)
         {
-            points.Add(At(startDegrees + sweepDegrees * step / steps, 0.5));
+            points.Add(At(startDegrees + sweepDegrees * step / steps, 0.5 * rim));
         }
 
         if (hole <= 0)

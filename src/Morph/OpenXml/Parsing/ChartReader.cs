@@ -224,7 +224,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             },
             GapWidthPercent = Within(Child(plot, "gapWidth"), 0, 500) ?? 150,
             OverlapPercent = Within(Child(plot, "overlap"), -100, 100) ?? (grouping == ChartGrouping.Clustered ? 0 : 100),
-            HolePercent = kind == ChartKind.Doughnut ? Within(Child(plot, "holeSize"), 0, 90) ?? 10 : 0,
+            HolePercent = Child(plot, "holeSize") is { } hole ? Within(hole, 0, 90) ?? 10 : 0,
             FirstSliceDegrees = Within(Child(plot, "firstSliceAng"), -360, 360) ?? 0,
             OfPie = plot.LocalName == "ofPieChart" ? OfPie(plot, series) : null,
             VaryColors = On(Child(plot, "varyColors")),
