@@ -1801,18 +1801,16 @@ sealed partial class ChartComposer(
             var (circleX, circleY) = Pulled(pulled, angle + sweep / 2, contour, pieX, pieY, diameter);
             AddShape(items, ChartComposer.Slice(circleX, circleY, diameter, diameter, fill, outline, contour));
 
-            // A label sits mid-slice, halfway across its ring (a third of the way in from a pie's rim),
-            // then moves by its manual offset, which is a fraction of the chart.
             if (PointText(chart, series, point, value, total) is var (look, text))
             {
-                var radius = chart.Kind == ChartKind.Doughnut ? (rim + hole) / 4 : 1 / 3.0;
-                var middle = (angle + sweep / 2) * Math.PI / 180;
-                var centreX = circleX + diameter * (float) (0.5 + radius * Math.Sin(middle));
-                var centreY = circleY + diameter * (float) (0.5 - radius * Math.Cos(middle));
-
-                // personal-budget's "62%" is given a box 99.5% of the chart's width and height, which the chart's
-                // edges hold, so that its text is in the doughnut's hole, where Excel draws it, whatever its slice
-                LabelAt(SetLabel(series, point, look, text), series, point, centreX, centreY, 0, "ctr", labels);
+                // A doughnut's label is in the middle of its ring, wherever it is told to be. personal-budget's "62%"
+                // is given a box 99.5% of the chart's width and height, which the chart's edges hold, so that its text
+                // is in the doughnut's hole, where Excel draws it, whatever its slice.
+                var (centreX, centreY) = (circleX + diameter / 2, circleY + diameter / 2);
+                var (block, x, y) = chart.Kind == ChartKind.Doughnut
+                    ? PieLabel(series, point, look with { Position = "ctr" }, text, centreX, centreY, diameter * (rim + hole) / 2, angle, sweep)
+                    : PieLabel(series, point, look, text, centreX, centreY, diameter / 2, angle, sweep);
+                LabelAt(block, series, point, x, y, 0, "ctr", labels);
             }
         }
     }

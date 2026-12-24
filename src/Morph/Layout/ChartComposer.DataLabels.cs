@@ -14,7 +14,7 @@ sealed partial class ChartComposer
     /// A point's label in its lines. They are broken in what its insets leave of its box, a word too long for that
     /// too, and there are as many as have room.
     /// </summary>
-    DataLabelBlock SetLabel(ChartSeries series, int point, ChartDataLabels look, string text)
+    DataLabelBlock SetLabel(ChartSeries series, int point, ChartDataLabels look, string text, float within = float.MaxValue)
     {
         var insets = look.Insets;
         var (beside, over) = ((insets.Left + insets.Right) * shrunk, (insets.Top + insets.Bottom) * shrunk);
@@ -26,7 +26,7 @@ sealed partial class ChartComposer
         }
 
         var (along, deep) = Inscribed(size.Width, size.Height, look.Rotation);
-        var room = look.Wraps ? Math.Max(along - beside, 1) : 10000;
+        var room = look.Wraps ? Math.Min(Math.Max(along - beside, 1), within) : 10000;
         var most = look.Wraps ? Math.Max(1, (int) ((deep - over) / LineHeight("0", look.Text) + 0.001f)) : int.MaxValue;
 
         IReadOnlyList<MeasuredLine> Lines(string part) =>
