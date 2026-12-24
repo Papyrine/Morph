@@ -211,6 +211,12 @@ sealed class FloatingShapeElement : DocumentElement
     /// </summary>
     public IReadOnlyList<ShapeLayer>? Layers { get; init; }
 
+    /// <summary>
+    /// The soft edges and the blur of the shape, of its fill and its line together, as those of a picture
+    /// (<see cref="FloatingImageElement.Softening"/>). Null when it has neither.
+    /// </summary>
+    public ImageSoftening? Softening { get; init; }
+
     public FloatingShapeElement()
     {
     }
@@ -261,6 +267,7 @@ sealed class FloatingShapeElement : DocumentElement
         LineDashPattern = other.LineDashPattern;
         RoundCap = other.RoundCap;
         Layers = other.Layers;
+        Softening = other.Softening;
         NotPrinted = other.NotPrinted;
     }
 
@@ -314,6 +321,15 @@ sealed class FloatingShapeElement : DocumentElement
             ImageData = null,
             ImageTile = null
         };
+
+    /// <summary>The shape with these soft edges and this blur.</summary>
+    public FloatingShapeElement Softened(ImageSoftening? softening) =>
+        softening == null
+            ? this
+            : new(this)
+            {
+                Softening = softening
+            };
 
     /// <summary>
     /// The shape over a box of this size, whose picture's tiles are laid from the point

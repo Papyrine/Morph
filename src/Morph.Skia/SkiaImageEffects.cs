@@ -140,14 +140,17 @@ sealed class SkiaImageEffects : IImageEffects
     }
 
     /// <inheritdoc/>
-    public byte[]? Draw(PlacedImage image, int width, int height, int dpi)
+    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi)
     {
         using var context = new SkiaRenderContext(new(), dpi);
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
-            SkiaPainter.PaintImage(context, canvas, image);
+            foreach (var item in items)
+            {
+                SkiaPainter.PaintItem(context, canvas, item);
+            }
         }
 
         return bitmap.GetPixelSpan().ToArray();

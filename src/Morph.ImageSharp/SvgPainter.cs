@@ -118,7 +118,7 @@ static class SvgPainter
                     TableRow(row);
                     break;
                 case PlacedImage image:
-                    Unstretched(() => Image(image));
+                    Picture(image);
                     break;
                 case PlacedShape shape:
                     Unstretched(() => Shape(shape));
@@ -272,18 +272,24 @@ static class SvgPainter
 
             foreach (var image in line.Images)
             {
-                if (image.Composed is { } composed)
-                {
-                    foreach (var item in composed)
-                    {
-                        Item(item);
-                    }
+                Picture(image);
+            }
+        }
 
-                    continue;
+        // A picture, or the items painted for one (see SkiaPainter.PaintPicture).
+        void Picture(PlacedImage image)
+        {
+            if ((image.Composed ?? context.SoftPictures.Drawn(image)) is { } items)
+            {
+                foreach (var item in items)
+                {
+                    Item(item);
                 }
 
-                Unstretched(() => Image(image));
+                return;
             }
+
+            Unstretched(() => Image(image));
         }
 
         // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
@@ -768,8 +774,6 @@ static class SvgPainter
                 InlineGroup(image, group);
                 return;
             }
-
-            image = context.SoftPictures.Soften(image);
 
             var vector = image.Vector;
             if (vector == null &&

@@ -1,4 +1,4 @@
-/// <summary>Builds Word documents and slides that hold pictures, out of the markup of what is done to them.</summary>
+/// <summary>Builds Word documents and slides that hold pictures and shapes, out of the markup of what is done to them.</summary>
 static class PictureFiles
 {
     const int emu = 12700;
@@ -42,9 +42,56 @@ static class PictureFiles
     public static ParsedDocument InInlineGroup(byte[] png, string blip = "", string properties = "") =>
         Parse(png, InLine(Graphic("Group", Group(WordPicture(blip, properties)))));
 
+    /// <summary>
+    /// A Word document of one 100 by 60pt shape, 50pt down and across, whose properties end in
+    /// <paramref name="properties"/>.
+    /// </summary>
+    public static ParsedDocument Shape(string properties, string text = "", bool behind = false) =>
+        Parse([], Anchor(Graphic("Shape", WordShape(properties, text)), behind));
+
+    /// <summary>The same in a group that floats there.</summary>
+    public static ParsedDocument ShapeInGroup(string properties, string text = "", bool behind = false) =>
+        Parse([], Anchor(Graphic("Group", Group(WordShape(properties, text))), behind));
+
+    /// <summary>A slide of one shape: where it stands and its outline, what else its properties hold, and its text.</summary>
+    public static List<DocumentElement> SlideShape(string frame, string properties, string text = "") =>
+        OneSlide(
+            [],
+            $"""
+             <p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>{frame}{properties}</p:spPr>
+             <p:txBody><a:bodyPr anchor="ctr"/>{SlideText(text)}</p:txBody></p:sp>
+             """);
+
+    /// <summary>A slide of one placeholder whose frame and properties its layout's shape has.</summary>
+    public static List<DocumentElement> SlidePlaceholder(string frame, string properties)
+    {
+        const string start = """<p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr>""";
+        return TestDeck.Parse(new TestSlide($"{start}<p:spPr/><p:txBody><a:bodyPr/>{SlideText("E")}</p:txBody></p:sp>")
+        {
+            LayoutShapes = $"{start}<p:spPr>{frame}{properties}</p:spPr></p:sp>"
+        })[0];
+    }
+
+    /// <summary>A slide of SmartArt of one shape.</summary>
+    public static List<DocumentElement> SlideDiagram(string frame, string properties, string text = "") =>
+        TestDeck.Parse(new TestSlide(
+            $"""
+             <p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Diagram"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>
+             <p:xfrm><a:off x="0" y="0"/><a:ext cx="{200 * emu}" cy="{200 * emu}"/></p:xfrm>
+             <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rIdDiagram"/></a:graphicData></a:graphic></p:graphicFrame>
+             """)
+        {
+            Diagram = $"""<dsp:sp modelId="1"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr>{frame}{properties}</dsp:spPr><dsp:txBody><a:bodyPr anchor="ctr"/>{SlideText(text)}</dsp:txBody></dsp:sp>"""
+        })[0];
+
+    static string SlideText(string text) =>
+        text.Length == 0
+            ? """<a:p><a:endParaRPr lang="en-US"/></a:p>"""
+            : $"""<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="1800"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:rPr><a:t>{text}</a:t></a:r></a:p>""";
+
     /// <summary>A slide of one 100 by 60pt picture, 50pt down and across.</summary>
     public static List<DocumentElement> Slide(byte[] png, string blip = "", string properties = "") =>
-        Slide(
+        OneSlide(
             png,
             $"""
              <p:pic><p:nvPicPr><p:cNvPr id="2" name="Picture"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
@@ -52,13 +99,14 @@ static class PictureFiles
              """);
 
     /// <summary>A slide of one 100 by 60pt shape filled with the picture, 50pt down and across.</summary>
-    public static List<DocumentElement> SlideFilled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>") =>
-        Slide(
+    public static List<DocumentElement> SlideFilled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", byte[]? svg = null) =>
+        OneSlide(
             png,
             $"""
              <p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
              <p:spPr>{Frame}<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>{properties}</p:spPr></p:sp>
-             """);
+             """,
+            svg);
 
     /// <summary>A slide of a table of one cell, 100 by 60pt in the corner, filled with the picture.</summary>
     public static List<DocumentElement> SlideCell(byte[] png, string blip = "") =>
@@ -88,14 +136,19 @@ static class PictureFiles
             PictureType = "image/x-emf"
         })[0];
 
-    static List<DocumentElement> Slide(byte[] png, string shape) =>
+    static List<DocumentElement> OneSlide(byte[] png, string shape, byte[]? svg = null) =>
         TestDeck.Parse(new TestSlide(shape)
         {
-            Picture = png
+            Picture = png,
+            Svg = svg
         })[0];
 
-    static string Frame { get; } =
-        $"""<a:xfrm><a:off x="{50 * emu}" y="{50 * emu}"/><a:ext cx="{100 * emu}" cy="{60 * emu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""";
+    /// <summary>A 100 by 60pt box, 50pt down and across.</summary>
+    public static string Frame { get; } = Box(50, 50, 100, 60);
+
+    /// <summary>A box in points, the outline it has and the degrees it is turned.</summary>
+    public static string Box(double x, double y, double width, double height, string geometry = "rect", int turn = 0) =>
+        string.Create(CultureInfo.InvariantCulture, $"""<a:xfrm rot="{turn * 60000}"><a:off x="{x * emu}" y="{y * emu}"/><a:ext cx="{width * emu}" cy="{height * emu}"/></a:xfrm><a:prstGeom prst="{geometry}"><a:avLst/></a:prstGeom>""");
 
     // A drawing's own frame stands in its corner; where that is, the anchor says
     static string OwnFrame { get; } =

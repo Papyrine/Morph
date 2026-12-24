@@ -72,13 +72,16 @@ sealed class ImageSharpImageEffects : IImageEffects
     }
 
     /// <inheritdoc/>
-    public byte[]? Draw(PlacedImage image, int width, int height, int dpi)
+    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi)
     {
         using var context = new ImageSharpRenderContext(new(), dpi);
         using var drawn = new Image<Rgba32>(width, height);
         using (var canvas = drawn.Frames.RootFrame.CreateCanvas(Configuration.Default, new()))
         {
-            ImageSharpPainter.PaintImage(context, canvas, image);
+            foreach (var item in items)
+            {
+                ImageSharpPainter.PaintItem(context, canvas, item);
+            }
         }
 
         var pixels = new byte[width * height * 4];

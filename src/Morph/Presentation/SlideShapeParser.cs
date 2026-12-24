@@ -442,11 +442,9 @@ sealed class SlideShapeParser(
             fill = ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle).In(shapeProperties);
         }
 
-        var outlineSource = placeholders.ResolveOutlineSource(shape);
-        var outline = ResolveOutline(outlineSource, shape.ShapeStyle);
-        var declaredOutline = outlineSource?.GetFirstChild<A.Outline>();
-        var dashes = DocumentParser.MapPresetDashPattern(declaredOutline?.GetFirstChild<A.PresetDash>()?.Val);
-        var roundCap = declaredOutline?.CapType?.Value == A.LineCapValues.Round;
+        // That of a picture is softened with it (ShapePicture)
+        var softening = BlipReader.ReadSoftening(placeholders.ResolveEffectSource(shape));
+        var line = pictureFilled && softening != null ? null : ResolveLine(shape, placeholders);
 
         if (HasVisibleText(shape.TextBody))
         {
@@ -470,10 +468,10 @@ sealed class SlideShapeParser(
                 Gradient = mirrored ? fill.Gradient?.Mirrored() : fill.Gradient,
                 Pattern = fill.Pattern,
                 FillOutline = textFillOutline,
-                LineColorHex = outline.ColorHex,
-                LineWidthPoints = outline.WidthPoints ?? 0,
-                LineDashPattern = dashes,
-                RoundCap = roundCap,
+                LineColorHex = line?.ColorHex,
+                LineWidthPoints = line?.WidthPoints ?? 0,
+                LineDashPattern = line?.Dashes,
+                RoundCap = line?.RoundCap ?? false,
                 Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
                 Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height)?
                     .Select(_ => _ with
@@ -481,6 +479,7 @@ sealed class SlideShapeParser(
                         Subpaths = Mirror(_.Subpaths, mirrored)
                     })
                     .ToList(),
+                Softening = softening,
                 RotationDegrees = rotation,
                 RelativeHeight = ordinal,
                 VerticalAlignment = ShapeParser.TextAnchor(placeholders.ResolveTextAnchor(shape)),
@@ -498,7 +497,7 @@ sealed class SlideShapeParser(
         // A shape with neither fill, outline nor text paints nothing — placeholders left empty by the
         // author are the bulk of these, and PowerPoint does not render their prompt text either.
         if (fill.IsNone &&
-            outline.ColorHex == null)
+            line == null)
         {
             return null;
         }
@@ -518,18 +517,35 @@ sealed class SlideShapeParser(
             FillOutline = isWindow
                 ? GradientPlacement.PageOutline(slideWidthPoints, slideHeightPoints, box.X, box.Y, box.Width, box.Height, box.RotationDegrees, box.FlipHorizontal, box.FlipVertical)
                 : null,
-            LineColorHex = outline.ColorHex,
-            LineWidthPoints = outline.WidthPoints,
-            LineDashPattern = dashes,
-            RoundCap = roundCap,
+            LineColorHex = line?.ColorHex,
+            LineWidthPoints = line?.WidthPoints,
+            LineDashPattern = line?.Dashes,
+            RoundCap = line?.RoundCap ?? false,
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
+            Softening = softening,
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
             RelativeHeight = ordinal
         };
+    }
+
+    SlideLine? ResolveLine(P.Shape shape, SlidePlaceholders placeholders)
+    {
+        var source = placeholders.ResolveOutlineSource(shape);
+        if (ResolveOutline(source, shape.ShapeStyle) is not {ColorHex: { } color, WidthPoints: var width})
+        {
+            return null;
+        }
+
+        var declared = source?.GetFirstChild<A.Outline>();
+        return new(
+            color,
+            width,
+            DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
+            declared?.CapType?.Value == A.LineCapValues.Round);
     }
 
     /// <summary>
@@ -880,7 +896,10 @@ sealed class SlideShapeParser(
         var geometrySource = placeholders.ResolveGeometrySource(shape);
         if (fill != null)
         {
-            return PictureFilled(fill, geometrySource, hostPart, box, ordinal, BlipReader.ReadSoftening(shape.ShapeProperties));
+            // Its line is ParseShape's, but for one softened with the picture
+            var softening = BlipReader.ReadSoftening(placeholders.ResolveEffectSource(shape));
+            var line = softening == null ? null : ResolveLine(shape, placeholders);
+            return PictureFilled(fill, geometrySource, hostPart, box, ordinal, softening, line);
         }
 
         // The background shows through in place, so a turned shape would need it turned back: left out.
@@ -924,9 +943,10 @@ sealed class SlideShapeParser(
 
     /// <summary>
     /// A picture fill over a box, clipped to the geometry it fills: stretched over it (<c>a:stretch</c>)
-    /// or repeated at the picture's own size (<c>a:tile</c>).
+    /// or repeated at the picture's own size (<c>a:tile</c>). A shape's soft edges are of its line as well, so
+    /// one with them hands its line in with them, and is a shape with both.
     /// </summary>
-    DocumentElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart? hostPart, ResolvedBox box, uint ordinal, ImageSoftening? softening = null)
+    DocumentElement? PictureFilled(A.BlipFill fill, OpenXmlElement? geometrySource, OpenXmlPart? hostPart, ResolvedBox box, uint ordinal, ImageSoftening? softening = null, SlideLine? line = null)
     {
         if (hostPart == null)
         {
@@ -939,14 +959,18 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        if (BlipReader.ReadTile(fill, data) is { } tile)
+        var tile = BlipReader.ReadTile(fill, data);
+        if (tile != null ||
+            line != null)
         {
             var subpaths = ResolveSubpaths(geometrySource, box.Width, box.Height);
             return new FloatingShapeElement
             {
-                ImageData = data,
-                ImageContentType = contentType,
-                ImageTile = BlipReader.OverOutline(tile, subpaths, box.Width, box.Height),
+                // A shape draws no SVG, only the picture saved beside it
+                ImageData = rasterFallback ?? data,
+                ImageContentType = rasterFallback == null ? contentType : rasterFallbackContentType,
+                ImageTile = tile == null ? null : BlipReader.OverOutline(tile, subpaths, box.Width, box.Height),
+                ImageCrop = tile == null ? BlipReader.OverOutline(BlipReader.ReadCrop(fill), subpaths) : null,
                 ImageOpacity = BlipReader.ReadBlipOpacity(fill.Blip),
                 ImageRecolor = BlipReader.ReadRecolor(fill.Blip, themeColors),
                 WidthPoints = box.Width,
@@ -957,6 +981,11 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 Preset = ResolvePreset(geometrySource),
                 Subpaths = subpaths,
+                LineColorHex = line?.ColorHex,
+                LineWidthPoints = line?.WidthPoints,
+                LineDashPattern = line?.Dashes,
+                RoundCap = line?.RoundCap ?? false,
+                Softening = softening,
                 RotationDegrees = box.RotationDegrees,
                 FlipHorizontal = box.FlipHorizontal,
                 FlipVertical = box.FlipVertical,
@@ -1381,6 +1410,7 @@ sealed class SlideShapeParser(
                         Subpaths = Mirror(_.Subpaths, mirrored)
                     })
                     .ToList(),
+                Softening = BlipReader.ReadSoftening(shapeProperties),
                 RotationDegrees = rotation,
                 RelativeHeight = ordinal,
                 VerticalAlignment = ShapeParser.TextAnchor(textBody?.GetFirstChild<A.BodyProperties>()?.Anchor?.Value),
@@ -1416,6 +1446,7 @@ sealed class SlideShapeParser(
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
+            Softening = BlipReader.ReadSoftening(shapeProperties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,

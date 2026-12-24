@@ -88,7 +88,8 @@ static class ShapeParser
             foreach (var wsp in wgp.OutsideText().OfType<WPS.WordprocessingShape>())
             {
                 var shapeElement = ParseGroupedShape(wsp, themeColors, themePart, positioning,
-                    chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame);
+                    chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame)?
+                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()));
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
@@ -103,7 +104,8 @@ static class ShapeParser
             if (wsp != null)
             {
                 var shapeElement = ParseStandaloneShape(wsp, themeColors, themePart, positioning,
-                    anchorWidthPt, anchorHeightPt, hostPart, partBytes);
+                    anchorWidthPt, anchorHeightPt, hostPart, partBytes)?
+                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()));
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);

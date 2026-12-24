@@ -175,6 +175,10 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// <summary>What the box is painted in when one outline cannot say it, as <see cref="FloatingShapeElement.Layers"/>.</summary>
     public IReadOnlyList<ShapeLayer>? Layers { get; init; }
 
+    /// <summary>The soft edges and the blur of the box, as <see cref="FloatingShapeElement.Softening"/>. Its
+    /// text has none (Word 16 and PowerPoint 16, 2026-12-24).</summary>
+    public ImageSoftening? Softening { get; init; }
+
     /// <summary>Rotation in degrees (clockwise). 0 = no rotation.</summary>
     public double RotationDegrees { get; init; }
 
@@ -291,6 +295,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         RoundCap = other.RoundCap;
         Subpaths = other.Subpaths;
         Layers = other.Layers;
+        Softening = other.Softening;
         RotationDegrees = other.RotationDegrees;
         FlipHorizontal = other.FlipHorizontal;
         FlipVertical = other.FlipVertical;
@@ -347,6 +352,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             RoundCap = RoundCap,
             Subpaths = Subpaths,
             Layers = Layers,
+            Softening = Softening,
             RotationDegrees = RotationDegrees,
             FlipHorizontal = FlipHorizontal,
             FlipVertical = FlipVertical

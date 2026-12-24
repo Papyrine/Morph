@@ -18,6 +18,12 @@ sealed record TestSlide(string Shapes)
     /// <summary>The type of <see cref="Picture"/>.</summary>
     public string PictureType { get; init; } = "image/png";
 
+    /// <summary>The drawing <see cref="Picture"/> is a picture of, embedded as <c>rIdSvg</c>.</summary>
+    public byte[]? Svg { get; init; }
+
+    /// <summary>The shapes of a SmartArt drawing, whose frame names its data as <c>rIdDiagram</c>.</summary>
+    public string? Diagram { get; init; }
+
     /// <summary>An address the slide's shapes can link to, as <c>rIdLink</c>.</summary>
     public string? Link { get; init; }
 

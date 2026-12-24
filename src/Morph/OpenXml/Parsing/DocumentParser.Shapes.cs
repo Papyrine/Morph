@@ -758,6 +758,7 @@ sealed partial class DocumentParser
             LineAlpha = lineAlpha,
             Subpaths = outline,
             Layers = ShapeParser.Layers(properties, box.Width, box.Height),
+            Softening = BlipReader.ReadSoftening(properties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,
@@ -1304,6 +1305,7 @@ sealed partial class DocumentParser
             Preset = ShapeParser.ExtractPresetShape(shapeProps),
             Subpaths = subpaths,
             Layers = layers,
+            Softening = BlipReader.ReadSoftening(shapeProps),
             RotationDegrees = rotationDegrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical

@@ -174,6 +174,7 @@ static class HtmlPageCut
                 PlacedLine line => line.Paragraph,
                 PlacedTableRow row => row.Table,
                 PlacedShape shape => shape.Shape,
+                PlacedImage {Shape: { } shape} => shape,
                 _ => null
             };
 

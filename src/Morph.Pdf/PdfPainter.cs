@@ -140,11 +140,8 @@ static class PdfPainter
                 PaintTableRow(context, surface, row);
                 break;
             case PlacedImage image:
-            {
-                using var unstretched = Unstretch(context, surface);
-                PaintImage(context, surface, image);
+                PaintPicture(context, surface, image);
                 break;
-            }
             case PlacedShape shape:
             {
                 using var unstretched = Unstretch(context, surface);
@@ -337,20 +334,25 @@ static class PdfPainter
 
         foreach (var image in line.Images)
         {
-            // An inline chart arrives drawn: its shapes and labels, placed (PlacedImage.Composed).
-            if (image.Composed is { } composed)
-            {
-                foreach (var item in composed)
-                {
-                    PaintItem(context, surface, item);
-                }
+            PaintPicture(context, surface, image);
+        }
+    }
 
-                continue;
+    // A picture, or the items painted for one (see SkiaPainter.PaintPicture).
+    static void PaintPicture(PdfRenderContext context, Surface surface, PlacedImage image)
+    {
+        if ((image.Composed ?? context.SoftPictures.Drawn(image)) is { } items)
+        {
+            foreach (var item in items)
+            {
+                PaintItem(context, surface, item);
             }
 
-            using var unstretched = Unstretch(context, surface);
-            PaintImage(context, surface, image);
+            return;
         }
+
+        using var unstretched = Unstretch(context, surface);
+        PaintImage(context, surface, image);
     }
 
     // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
@@ -641,8 +643,6 @@ static class PdfPainter
             PaintInlineGroup(context, surface, image, group);
             return;
         }
-
-        image = context.SoftPictures.Soften(image);
 
         // A picture stored as SVG is placed as a graphic of the paths the reader made of it
         // (PlacedImage.Vector), so it stays vector in the PDF and its raster fallback is not embedded

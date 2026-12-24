@@ -299,26 +299,4 @@ public class PictureSofteningTests
         await Assert.That((int) actual.B).IsEqualTo(expected.B).Within(within).Because($"{painter} drew {actual}");
         await Assert.That((int) actual.A).IsEqualTo(expected.A).Within(within).Because($"{painter} drew {actual}");
     }
-
-    // Counts what it is asked for, and hands back an opaque picture.
-    sealed class CountedEffects : IImageEffects
-    {
-        public int Drawn { get; private set; }
-
-        public int Width { get; private set; }
-
-        public int Height { get; private set; }
-
-        public byte[]? Bake(byte[] data, ImageRecolor? recolor, double opacity) => null;
-
-        public byte[]? Draw(PlacedImage image, int width, int height, int dpi)
-        {
-            Drawn++;
-            Width = width;
-            Height = height;
-            var pixels = new byte[width * height * 4];
-            pixels.AsSpan().Fill(255);
-            return pixels;
-        }
-    }
 }

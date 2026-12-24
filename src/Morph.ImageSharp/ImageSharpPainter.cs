@@ -86,7 +86,7 @@ static class ImageSharpPainter
 
     static float P(ImageSharpRenderContext context, double points) => context.PointsToPixels((float) points);
 
-    static void PaintItem(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedItem item)
+    public static void PaintItem(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedItem item)
     {
         switch (item)
         {
@@ -97,12 +97,8 @@ static class ImageSharpPainter
                 PaintTableRow(context, canvas, row);
                 break;
             case PlacedImage image:
-            {
-                var previous = Unstretch(context, canvas);
-                PaintImage(context, canvas, image);
-                Restore(context, canvas, previous);
+                PaintPicture(context, canvas, image);
                 break;
-            }
             case PlacedShape shape:
             {
                 var previous = Unstretch(context, canvas);
@@ -259,21 +255,26 @@ static class ImageSharpPainter
 
         foreach (var image in line.Images)
         {
-            // An inline chart arrives drawn: its shapes and labels, placed (PlacedImage.Composed).
-            if (image.Composed is { } composed)
-            {
-                foreach (var item in composed)
-                {
-                    PaintItem(context, canvas, item);
-                }
+            PaintPicture(context, canvas, image);
+        }
+    }
 
-                continue;
+    // A picture, or the items painted for one (see SkiaPainter.PaintPicture).
+    static void PaintPicture(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
+    {
+        if ((image.Composed ?? context.SoftPictures.Drawn(image)) is { } items)
+        {
+            foreach (var item in items)
+            {
+                PaintItem(context, canvas, item);
             }
 
-            var previous = Unstretch(context, canvas);
-            PaintImage(context, canvas, image);
-            Restore(context, canvas, previous);
+            return;
         }
+
+        var previous = Unstretch(context, canvas);
+        PaintImage(context, canvas, image);
+        Restore(context, canvas, previous);
     }
 
     // Word leaves pictures, shapes and WordArt out of the page's stretch (PageStretch,
@@ -599,15 +600,13 @@ static class ImageSharpPainter
         return new PatternPen(new(color, strokeWidth, lengths));
     }
 
-    public static void PaintImage(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
+    static void PaintImage(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
     {
         if (image.ShapeGroup is { } group)
         {
             PaintInlineGroup(context, canvas, image, group);
             return;
         }
-
-        image = context.SoftPictures.Soften(image);
 
         var width = (int) Math.Round(P(context, image.Width));
         var height = (int) Math.Round(P(context, image.Height));

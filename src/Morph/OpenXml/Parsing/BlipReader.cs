@@ -116,8 +116,8 @@ static class BlipReader
             : 1;
 
     /// <summary>
-    /// The soft edges (<c>a:softEdge</c>) and blur (<c>a:blur</c>) of the effect list in a picture's shape
-    /// properties, or null when it has neither. A radius of nothing is none: dappled and savon write one.
+    /// The soft edges (<c>a:softEdge</c>) and blur (<c>a:blur</c>) of the effect list in a picture's or a
+    /// shape's properties, or null when it has neither. A radius of nothing is none: dappled and savon write one.
     /// </summary>
     public static ImageSoftening? ReadSoftening(OpenXmlElement? shapeProperties)
     {

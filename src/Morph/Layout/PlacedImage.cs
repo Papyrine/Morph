@@ -13,7 +13,9 @@
 /// tile's origin, cut to the box and to the clip, instead of stretching it over the box.
 ///
 /// One with soft edges or a blur says so in <see cref="Softening"/>, and a painter asks
-/// <see cref="SoftPictures"/> for the picture to draw in its place.
+/// <see cref="SoftPictures"/> for what to draw in its place. So does a <see cref="Shape"/> with either, whose
+/// fill and line are softened together: the shape is then the whole of what is drawn, and says how it is
+/// turned.
 ///
 /// A picture stored as SVG carries its <see cref="Vector"/> as well, whenever the reader could take the
 /// whole document (<see cref="SvgDrawing.For"/>): the painter then draws that into the box with its own
@@ -50,4 +52,5 @@ sealed record PlacedImage(
     ImageTile? Tile = null,
     SvgDrawing? Vector = null,
     IReadOnlyList<PlacedItem>? Composed = null,
-    ImageSoftening? Softening = null) : PlacedItem(X, Y, Width, Height);
+    ImageSoftening? Softening = null,
+    FloatingShapeElement? Shape = null) : PlacedItem(X, Y, Width, Height);

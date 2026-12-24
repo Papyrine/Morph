@@ -78,6 +78,19 @@ static class TestDeck
             image.FeedData(data);
         }
 
+        if (slide.Svg is { } svg)
+        {
+            using var data = new MemoryStream(svg);
+            part.AddNewPart<ImagePart>("image/svg+xml", "rIdSvg").FeedData(data);
+        }
+
+        if (slide.Diagram is { } diagram)
+        {
+            const string drawing = "http://schemas.microsoft.com/office/drawing/2008/diagram";
+            part.AddNewPart<DiagramPersistLayoutPart>("rIdDrawing").Drawing = new($"""<dsp:drawing xmlns:dsp="{drawing}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>{diagram}</dsp:spTree></dsp:drawing>""");
+            part.AddNewPart<DiagramDataPart>("rIdDiagram").DataModelRoot = new($"""<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:ptLst/><dgm:extLst><a:ext uri="{drawing}"><dsp:dataModelExt xmlns:dsp="{drawing}" relId="rIdDrawing" minVer="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:ext></dgm:extLst></dgm:dataModel>""");
+        }
+
         return part;
     }
 

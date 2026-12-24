@@ -21,9 +21,9 @@ interface IImageEffects
     byte[]? Bake(byte[] data, ImageRecolor? recolor, double opacity);
 
     /// <summary>
-    /// Draws a picture where it stands, with its crop, outline and effects, on nothing else: RGBA pixels,
+    /// Draws what is placed on a page where it stands, on nothing else: RGBA pixels,
     /// four bytes to each with the colours multiplied by the alpha, <paramref name="width"/> of them to a
     /// row. Null when it could not be drawn.
     /// </summary>
-    byte[]? Draw(PlacedImage image, int width, int height, int dpi);
+    byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi);
 }

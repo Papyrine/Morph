@@ -479,10 +479,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     static IEnumerable<PlacedShape> PlaceShape(FloatingShapeElement shape, float x, float y) =>
         shape.Parts().Select(_ => new PlacedShape(x, y, (float) _.WidthPoints, (float) _.HeightPoints, _));
 
-    // A shape, or a text box's fill and frame. One filled with a picture is the picture, and over it the shape's
-    // own line, centred on the outline as any shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse
-    // and a freeform, 2026-12-24).
-    static IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y)
+    // A shape, or a text box's fill and frame. One with soft edges or a blur is placed whole, since they are its
+    // fill's and its line's together.
+    static IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y) =>
+        shape.Softening is { } softening
+            ? [new PlacedImage(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, null, Softening: softening, Shape: shape)]
+            : SharpItems(shape, x, y);
+
+    // One filled with a picture is the picture, and over it the shape's own line, centred on the outline as any
+    // shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse and a freeform, 2026-12-24).
+    static IEnumerable<PlacedItem> SharpItems(FloatingShapeElement shape, float x, float y)
     {
         if (shape.ImageData == null)
         {
@@ -494,6 +500,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             ? frame.Prepend(ShapeImage(shape, x, y, picture))
             : frame;
     }
+
+    /// <summary>
+    /// What a picture or a shape with soft edges or a blur is painted as without them, which
+    /// <see cref="SoftPictures"/> softens.
+    /// </summary>
+    public static IReadOnlyList<PlacedItem> Sharp(PlacedImage image) =>
+        image.Shape is { } shape
+            ? [.. SharpItems(shape.Over(image.Width, image.Height), image.X, image.Y)]
+            : PlacePicture(image with
+            {
+                Softening = null
+            });
 
     // A picture-filled shape paints as the picture cut to the shape: the part of it the fill shows
     // (a:srcRect and a:stretch/a:fillRect, folded by the parser) stretched over the box, and the
@@ -522,10 +540,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     // A picture, and the line round one that is cut to an outline: Office lays it from the cut outwards (PowerPoint
     // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
     // is a line twice as wide under the picture, which covers the inner half. A bevelled picture's is centred on
-    // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut.
+    // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut, and one
+    // with soft edges or a blur keeps its line, which is softened with it (Sharp).
     static IReadOnlyList<PlacedItem> PlacePicture(PlacedImage picture)
     {
         if (picture.Outline is not { } outline ||
+            picture.Softening != null ||
             picture is {ClipToEllipse: false, ClipSubpaths: null})
         {
             return [picture];

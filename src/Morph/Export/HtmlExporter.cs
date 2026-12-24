@@ -1283,6 +1283,7 @@ static class HtmlExporter
                         object? key = item switch
                         {
                             PlacedShape shape => shape.Shape,
+                            PlacedImage {Shape: { } shape} => shape,
                             PlacedImage {Data: { } data} => data,
                             _ => null
                         };
@@ -3110,6 +3111,7 @@ static class HtmlExporter
                 LineDashPattern = textBox.LineDashPattern,
                 Subpaths = textBox.Subpaths,
                 Layers = textBox.Layers,
+                Softening = textBox.Softening,
                 RotationDegrees = textBox.RotationDegrees,
                 FlipHorizontal = textBox.FlipHorizontal,
                 FlipVertical = textBox.FlipVertical
@@ -6316,7 +6318,7 @@ static class HtmlExporter
             }
 
             var vector = SvgDrawing.For(data, contentType);
-            var sharp = new PlacedImage(
+            return Soft(new(
                 0,
                 0,
                 (float) widthPoints,
@@ -6328,7 +6330,18 @@ static class HtmlExporter
                 Recolor: recolor,
                 Opacity: opacity,
                 Vector: vector,
-                Softening: softening);
+                Softening: softening));
+        }
+
+        /// <summary>A shape with soft edges or a blur drawn the same way, with its line, or null.</summary>
+        PlacedImage? Soft(FloatingShapeElement shape, double widthPoints, double heightPoints) =>
+            shape.Softening == null ||
+            shape.ImageData?.Length > options.MaxImageBytes
+                ? null
+                : Soft(new(0, 0, (float) widthPoints, (float) heightPoints, null, Softening: shape.Softening, Shape: shape));
+
+        PlacedImage? Soft(PlacedImage sharp)
+        {
             softPictures ??= new(ImageEffectsFactory.TryGet(), SoftPictures.EmbeddedDpi);
             var soft = softPictures.Soften(sharp);
             return ReferenceEquals(soft, sharp) ? null : soft;
@@ -6696,6 +6709,13 @@ static class HtmlExporter
         void AppendShapeFigure(FloatingShapeElement shape, double pageLeft, double pageTop, double width, double height, bool ofChart = false)
         {
             var shapeId = shapeIndex++;
+            if (Soft(shape, width, height) is {Data: { } softData} soft &&
+                ResolveImageSource(softData, "image/png", soft.Width, soft.Height) is { } softSource)
+            {
+                builder.Append($"""<image href="{EncodeAttribute(softSource)}" x="{Number(soft.X)}" y="{Number(soft.Y)}" width="{Number(soft.Width)}" height="{Number(soft.Height)}" preserveAspectRatio="none" />""");
+                return;
+            }
+
             if (shape.ImageData is {Length: > 0} imageData)
             {
                 // A picture fill wins over a fill colour the shape also resolved (a style's

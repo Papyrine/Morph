@@ -90,7 +90,7 @@ static class SkiaPainter
     // Points (the tree's unit) to device pixels (Skia's unit).
     static float P(SkiaRenderContext context, double points) => context.PointsToPixels((float) points);
 
-    static void PaintItem(SkiaRenderContext context, SKCanvas canvas, PlacedItem item)
+    public static void PaintItem(SkiaRenderContext context, SKCanvas canvas, PlacedItem item)
     {
         switch (item)
         {
@@ -101,12 +101,8 @@ static class SkiaPainter
                 PaintTableRow(context, canvas, row);
                 break;
             case PlacedImage image:
-            {
-                var saved = Unstretch(context, canvas);
-                PaintImage(context, canvas, image);
-                canvas.RestoreToCount(saved);
+                PaintPicture(context, canvas, image);
                 break;
-            }
             case PlacedShape shape:
             {
                 var saved = Unstretch(context, canvas);
@@ -269,21 +265,27 @@ static class SkiaPainter
 
         foreach (var image in line.Images)
         {
-            // An inline chart arrives drawn: its shapes and labels, placed (PlacedImage.Composed).
-            if (image.Composed is { } composed)
-            {
-                foreach (var item in composed)
-                {
-                    PaintItem(context, canvas, item);
-                }
+            PaintPicture(context, canvas, image);
+        }
+    }
 
-                continue;
+    // A picture, or the items painted for one: an inline chart arrives drawn, its shapes and labels placed
+    // (PlacedImage.Composed), and what has soft edges or a blur is drawn by SoftPictures.
+    static void PaintPicture(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)
+    {
+        if ((image.Composed ?? context.SoftPictures.Drawn(image)) is { } items)
+        {
+            foreach (var item in items)
+            {
+                PaintItem(context, canvas, item);
             }
 
-            var saved = Unstretch(context, canvas);
-            PaintImage(context, canvas, image);
-            canvas.RestoreToCount(saved);
+            return;
         }
+
+        var saved = Unstretch(context, canvas);
+        PaintImage(context, canvas, image);
+        canvas.RestoreToCount(saved);
     }
 
     // The run's underline and strike rules (TextDecorations). w:u/@w:color paints the underline in its
@@ -660,15 +662,13 @@ static class SkiaPainter
         return saved;
     }
 
-    public static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)
+    static void PaintImage(SkiaRenderContext context, SKCanvas canvas, PlacedImage image)
     {
         if (image.ShapeGroup != null)
         {
             PaintInlineGroup(context, canvas, image);
             return;
         }
-
-        image = context.SoftPictures.Soften(image);
 
         // A picture stored as SVG is drawn from the drawing the reader made of it (PlacedImage.Vector),
         // and its raster fallback is then never decoded: icons_multiple's red and green stars have

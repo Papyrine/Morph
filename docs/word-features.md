@@ -2832,17 +2832,17 @@ Color transformations applied to an embedded image at render time. Word template
 > **A shape's picture fill takes the colour effects too (2026-12-25).** Word 16 and PowerPoint 16 draw duotone, greyscale, washout, black and white, a colour made transparent, and that with a duotone, on a picture that fills a shape as they do on a picture, stretched or tiled (measured 2026-12-24 on the same probe pictures, no corpus document has one). So does Morph, with text in the shape or none, wherever it stands: alone or in a group, behind the text or over it, in the line, on a slide, and in a slide's table or its cells. A shape fill reaches the HTML export as an SVG `<image>` inside the shape's `<svg>` (`WriteShape`), not as an `<img>`, so its transparency is an `opacity` attribute there rather than the CSS `opacity` a picture gets, and its recolour a `filter` on the `<image>`.
 
 
-#### Soft Edges & Blur of Pictures `DONE`
+#### Soft Edges & Blur `DONE`
 
-A picture that fades out towards its edges, or is blurred as a whole.
+A picture or a shape that fades out towards its edges, or is blurred as a whole.
 
-- **OOXML**: `a:softEdge@rad` and `a:blur@rad`/`@grow` in the `a:effectLst` of the picture's `pic:spPr` or `p:spPr`, or of a slide shape's that a picture fills (radii in EMU)
-- **Model**: `ImageSoftening` (`FloatingImageElement.Softening`, `ImageElement.Softening`, `Run.InlineImageSoftening`), null for a picture with neither; `LaidOutImage`/`PlacedImage` carry it to the painters
+- **OOXML**: `a:softEdge@rad` and `a:blur@rad`/`@grow` in the `a:effectLst` of the `pic:spPr`, `wps:spPr` or `p:spPr`, a slide's placeholder taking its layout's (radii in EMU)
+- **Model**: `ImageSoftening` (`FloatingImageElement.Softening`, `ImageElement.Softening`, `Run.InlineImageSoftening`, `FloatingShapeElement.Softening`, `FloatingTextBoxElement.Softening`), null for one with neither; `LaidOutImage`/`PlacedImage` carry it to the painters, and a shape with one is placed whole, as a `PlacedImage` whose `Shape` it is
 - **Parse**: `BlipReader.ReadSoftening`. A radius of 0 is none: dappled and savon write one
-- **Render**: `SoftPictures`, the one place all outputs draw it from. The raster backend draws the picture with its crop, outline, line and recolour into pixels of its own (`IImageEffects.Draw`), `PixelSoftening` cuts the edge back and blurs, and the painter draws the PNG of that as a plain picture, turned and mirrored about the same middle. One picture is drawn once however often it is used. Skia, ImageSharp and the pages' SVG draw it at 192 dpi or their own resolution if that is finer; the PDF, which finds a raster backend through `ImageEffectsFactory`, and the HTML export embed it at 150. A picture so large that this makes more than 9 million pixels is drawn at a lower resolution
-- **Test**: `PictureSofteningTests`
+- **Render**: `SoftPictures`, the one place all outputs draw it from. The raster backend draws the picture with its crop, outline, line and recolour, or the shape with its fill and its line, into pixels of its own (`IImageEffects.Draw`), `PixelSoftening` cuts the edge back and blurs, and the painter draws the PNG of that as a plain picture, turned and mirrored about the same middle. One picture is drawn once however often it is used. Skia, ImageSharp and the pages' SVG draw it at 192 dpi or their own resolution if that is finer; the PDF, which finds a raster backend through `ImageEffectsFactory`, and the HTML export embed it at 150. A picture so large that this makes more than 9 million pixels is drawn at a lower resolution
+- **Test**: `PictureSofteningTests`, `ShapeSofteningTests`; powerpoint/luminous's first slide
 
-> **What Office draws, measured 2026-12-24.** Word 16 prints a softened picture to its XPS and its PDF as one 120-dpi bitmap with its line and its turn in it; the numbers are read off those, and PowerPoint 16's slides agree.
+> **What Office draws, measured 2026-12-24.** Word 16 prints a softened picture or shape to its XPS and its PDF as one 120-dpi bitmap with its line and its turn in it; the numbers are read off those, and PowerPoint 16's slides agree.
 >
 > - **A soft edge** cuts the shape back by a disc of nine tenths of the radius and blurs what is left by a bell curve whose deviation is a third of it, so the picture is half clear 0.9 of the radius inside its edge and never leaves its box (18 radii of 1 to 75pt). Office cuts by a whole number of pixels, so its fade sits up to half a pixel from this one's; at 5, 10 and 12pt, where nothing is rounded, the two are within 5 levels in 255 everywhere.
 > - **The colours are not blurred, and the picture's own alpha is not either**: the fade multiplies it. A half clear picture fades as an opaque one does, and a step from 255 to 96 inside a picture stays sharp.
@@ -2850,9 +2850,11 @@ A picture that fades out towards its edges, or is blurred as a whole.
 > - **The line belongs to the shape**, so the fade starts from the line's outer edge.
 > - **A blur** is the same bell curve, a third of the radius, over the colours multiplied by their alpha. It spreads out of the box, half clear at the picture's own edge; with `grow="0"` it is cut there. With both, the edge is softened and then blurred.
 >
-> One oddity is left out: across a sharp step down to an alpha of about 20 or less that is not 0, Office fades both sides as if each ended there.
+> - **A shape's fill and its line are softened together**, as one drawing, whatever fills it: 21 shapes of 240 by 180pt filled with a colour, half clear or not, a gradient that turns with the shape and one that does not, a picture, or nothing, in seven outlines, with lines of 6 to 24pt, upright and turned 30 degrees. A line alone fades from its outer edge and from its inner one. **Its text stays sharp**, and a shape of text alone has nothing to soften.
 >
-> A shape with a plain or gradient fill is drawn without its soft edge (`src/todo.md` #8), as is a picture inside a group.
+> Three things are left out. Across a sharp step down to an alpha of about 20 or less that is not 0, Office fades both sides as if each ended there. A blur with `grow="0"` on a turned shape is cut at the turned box, where this one is cut at the upright box around it. And a soft edge under a point wide is not seen at all on the turned strip of powerpoint/archive's twelfth slide (0.5pt), which fades over about a pixel here.
+>
+> A shape in the line of text, and a shape or a picture of a group in the line, are drawn without either (`src/todo.md` #8).
 
 
 #### Image Adjustments & Artistic Effects `DONE`
