@@ -26,6 +26,9 @@ sealed class WorkbookGrid
         try
         {
             using var document = SpreadsheetDocument.Open(normalized, false);
+
+            // A part that is missing is missed here, not in the SDK's own loop
+            _ = NamedParts.Find(document);
             return Read(document.WorkbookPart ?? throw new InvalidOperationException("The package has no workbook part."), fontDirectory, culture ?? CultureInfo.InvariantCulture);
         }
         finally

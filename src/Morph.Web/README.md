@@ -163,10 +163,10 @@ DocumentFormat.OpenXml.Framework and SixLabors.Fonts, which an edit spends its t
 made everything it draws 2.7x slower than the interpreted build, so the sample handed in an edit in
 440 ms rather than 265. That was its SVG illustration, rasterised through ImageSharp on every edit; pages
 drawn as SVG now write such a picture as paths the browser draws, and the sample hands in in 96 ms
-(2026-12-05). The business plan's edits match the all-compiled build. The workaround AOT needs
-(SixLabors.Fonts' calling-convention attributes trimmed for a Mono compiler bug) lives in the same targets.
-Like the interpreted list, it reaches any other app that AOT-compiles the package. Turning AOT off is
-deleting the property from the publish line.
+(2026-12-05). The business plan's edits match the all-compiled build. The two workarounds AOT needs, each for
+a Mono compiler bug, live in the same targets: SixLabors.Fonts' calling-convention attributes trimmed, and
+`MONO_INTERPRETER_OPTIONS=-precise`. Like the interpreted list, they reach any other app that AOT-compiles the
+package. Turning AOT off is deleting the property from the publish line.
 
 An AOT publish run locally leaves its assemblies, IL stripped, in `obj/Release`, and the next interpreted
 publish (`dotnet build src/Morph.Web.Tests -c Release`) reuses them: the app it serves then never starts.

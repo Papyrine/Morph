@@ -78,10 +78,27 @@ static class WordPackage
     static WordprocessingDocument OpenWhole(Stream stream, bool editable, OpenSettings settings, bool streamed = false)
     {
         var document = WordprocessingDocument.Open(stream, editable, settings);
+        List<OpenXmlPart> parts;
+        try
+        {
+            parts = NamedParts.Find(document);
+        }
+        catch
+        {
+            // One open for writing is left as it is: disposing of it goes through its parts to save them, and
+            // misses the same one. All it holds is the stream it was given.
+            if (!editable)
+            {
+                document.Dispose();
+            }
+
+            throw;
+        }
+
         try
         {
             _ = document.StrictRelationshipFound;
-            CheckNesting(document, streamed);
+            CheckNesting(parts, streamed);
             return document;
         }
         catch
@@ -93,9 +110,9 @@ static class WordPackage
 
     // Reads through the parts whose trees the SDK loads. The glossary is not one: the building blocks a
     // template offers are never looked at.
-    static void CheckNesting(WordprocessingDocument document, bool streamed)
+    static void CheckNesting(List<OpenXmlPart> parts, bool streamed)
     {
-        foreach (var part in document.GetAllParts())
+        foreach (var part in parts)
         {
             if (part.ContentType.StartsWith("application/vnd.", StringComparison.Ordinal) &&
                 part.ContentType.EndsWith("+xml", StringComparison.Ordinal) &&

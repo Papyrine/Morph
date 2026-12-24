@@ -68,6 +68,9 @@ sealed class SpreadsheetParser(
         try
         {
             using var document = SpreadsheetDocument.Open(normalized, false);
+
+            // A part that is missing is missed here, not in the SDK's own loop
+            _ = NamedParts.Find(document);
             return ParseWorkbook(document);
         }
         finally

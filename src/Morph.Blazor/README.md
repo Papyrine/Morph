@@ -659,12 +659,17 @@ AngleSharp and ImageSharp included, since all of them declare themselves trimmab
 ## AOT
 
 An app can publish with `RunAOTCompilation=true` (the `wasm-tools` workload installed, and trimming on, as
-a Blazor WebAssembly publish has by default). The same targets then supply the workaround it needs:
-SixLabors.Fonts' `UnmanagedCallConv` attributes are trimmed away
-(`Morph.Blazor.AotLinkAttributes.xml`), since Mono's WebAssembly AOT compiler (10.0.13, and 11.0 RC2)
-crashes decoding them ([dotnet/runtime#136351](https://github.com/dotnet/runtime/issues/136351)). It uses an
-internal SDK setting; if that stops working, the publish fails with a build error rather than the app at
-runtime.
+a Blazor WebAssembly publish has by default). The same targets then supply the two workarounds it needs:
+
+ * SixLabors.Fonts' `UnmanagedCallConv` attributes are trimmed away
+   (`Morph.Blazor.AotLinkAttributes.xml`), since Mono's WebAssembly AOT compiler (10.0.13, and 11.0 RC2)
+   crashes decoding them ([dotnet/runtime#136351](https://github.com/dotnet/runtime/issues/136351)). It uses
+   an internal SDK setting; if that stops working, the publish fails with a build error rather than the app
+   at runtime.
+ * The app starts with `MONO_INTERPRETER_OPTIONS=-precise` (a `WasmEnvironmentVariable`), since a garbage
+   collection could otherwise freeze the page for good while a file is opened
+   ([dotnet/runtime#134743](https://github.com/dotnet/runtime/issues/134743)). An app that sets
+   `MONO_INTERPRETER_OPTIONS` itself has to keep `-precise` in it.
 
 With `RunAOTCompilation` in the project file, every build needs the workload, not only a publish: the tests'
 too. It has to be in the SDK that builds. An SDK that a CI step installs into a folder of its own has

@@ -50,7 +50,7 @@
   </ItemGroup>
 
   <!--
-    A workaround an AOT publish (RunAOTCompilation) needs, and nothing else does. It leans on SDK surface
+    A workaround an AOT publish (RunAOTCompilation) needs, and nothing else does. This one leans on SDK surface
     that is internal (underscore-prefixed). If an SDK update stops honouring it, the AOT publish fails with
     a build error, never a runtime one: "Assertion at sgen-alloc.c:409, condition '*p == NULL' not met".
 
@@ -65,5 +65,21 @@
   <PropertyGroup Condition="'$(RunAOTCompilation)' == 'true'">
     <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --link-attributes "$(MSBuildThisFileDirectory)Morph.Blazor.AotLinkAttributes.xml"</_ExtraTrimmerArgs>
   </PropertyGroup>
+
+  <!--
+    The other workaround an AOT publish needs, against the app freezing for good in a garbage collection.
+    Mono's AOT compiler (10.0 and 11.0.0) leaves out the end of a method's entry in the runtime's list of
+    calls where a block it returns from is only reached by a jump back, as the "yield return" that opens a
+    while loop's body is. The next call takes the same place on the stack, its entry then names itself as
+    the one before it, and the collector follows that round for ever. Of the 4,600 methods here that have
+    such an entry one is compiled so, but every Office file goes through it on opening: the Open XML SDK's
+    OpenXmlPackageExtensions.GetAllParts. The collector reads the list only to scan the interpreter's stack
+    precisely, on by default since .NET 9, so that is turned off and the whole stack is scanned, as before.
+    Exceptions follow the list too: Morph.NamedParts sees that none is thrown in such a loop. Drop this
+    once https://github.com/dotnet/runtime/issues/134743 is fixed.
+  -->
+  <ItemGroup Condition="'$(RunAOTCompilation)' == 'true'">
+    <WasmEnvironmentVariable Include="MONO_INTERPRETER_OPTIONS" Value="-precise" />
+  </ItemGroup>
 
 </Project>

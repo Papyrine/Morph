@@ -46,6 +46,9 @@ sealed class PresentationParser(string defaultFont, CultureInfo? culture = null,
         try
         {
             using var document = PresentationDocument.Open(normalized, false);
+
+            // A part that is missing is missed here, not in the SDK's own loop
+            _ = NamedParts.Find(document);
             return ParsePresentation(document);
         }
         finally
