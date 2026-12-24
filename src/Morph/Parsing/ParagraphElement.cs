@@ -107,6 +107,7 @@ sealed class ParagraphElement : DocumentElement
             PropertiesRevised = PropertiesRevised,
             MarkRevised = MarkRevised,
             MarkRevision = MarkRevision,
+            Wraps = Wraps,
             Source = Source
         };
 }
