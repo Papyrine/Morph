@@ -5,8 +5,13 @@ sealed partial class HtmlParser
 {
     readonly HtmlTextDefaults defaults;
 
-    HtmlParser(HtmlTextDefaults defaults) =>
+    readonly HtmlStyles styles;
+
+    HtmlParser(HtmlTextDefaults defaults, HtmlStyles styles)
+    {
         this.defaults = defaults;
+        this.styles = styles;
+    }
 
     /// <summary>
     /// What a paragraph, a heading and a list item start from: single line spacing. The model's own default
@@ -46,20 +51,27 @@ sealed partial class HtmlParser
     // from. endsCell: whether a cell of the document it goes into ends in it.
     public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false, bool endsCell = false)
     {
-        var body = angleSharpParser.ParseDocument(html).Body;
-        if (body == null)
+        var document = angleSharpParser.ParseDocument(html);
+        if (document.Body is not { } body)
         {
             return [];
         }
 
-        HtmlHiddenElements.Remove(body);
-        return new HtmlParser(defaults).ReadBody(body, underBlock, endsCell);
+        // Before anything is taken out of the page, its <style>s among them.
+        var styles = new HtmlStyles(document);
+        HtmlHiddenElements.Remove(body, styles);
+        return new HtmlParser(defaults, styles).ReadBody(body, underBlock, endsCell);
     }
 
     // The page's own element is read as a <div> is, but that Word paints nothing behind it and draws nothing round it.
     List<DocumentElement> ReadBody(IElement body, bool underBlock, bool endsCell)
     {
         var loose = LooseFlow();
+        if (body.ParentElement is { } page)
+        {
+            loose = PartFlow(page, StyleOf(page), StyleOf(page).Alignment, loose);
+        }
+
         var blocks = new HtmlBlocks();
         ReadContainer(
             body,
@@ -73,26 +85,8 @@ sealed partial class HtmlParser
         return Ended(blocks, underBlock, endsCell);
     }
 
-    // The styles read so far, by how they are written: a page says the same ones over and over.
-    readonly Dictionary<string, HtmlStyle> styles = [];
-
     // What CSS says of an element.
-    HtmlStyle StyleOf(IElement element)
-    {
-        var text = element.GetAttribute("style");
-        if (string.IsNullOrEmpty(text))
-        {
-            return HtmlStyle.None;
-        }
-
-        if (!styles.TryGetValue(text, out var style))
-        {
-            style = HtmlDeclarations.Read(text);
-            styles.Add(text, style);
-        }
-
-        return style;
-    }
+    HtmlStyle StyleOf(IElement element) => styles.Of(element);
 
     /// <summary>
     /// Async version of Parse. Currently delegates to the sync implementation,
@@ -201,7 +195,8 @@ sealed partial class HtmlParser
     /// <summary>
     /// What a table's cells are read in, before the table, the group of rows, the row and the cell say what they do of
     /// their text (<see cref="PartFlow"/>). Nothing the elements around the table say of theirs reaches it, a table's
-    /// own cell around it no more than another (2026-12-24: a cell of a table in a centred, blue, 20pt div is plain).
+    /// own cell around it no more than another (2026-12-24: a cell of a table in a centred, blue, 20pt div is plain),
+    /// but for what a style sheet says of <c>body</c> (<see cref="HtmlStyles.Body"/>).
     ///
     /// A cell made of <c>&lt;p&gt;</c>s and <c>&lt;div&gt;</c>s is a paragraph to each (_probe_cellblocks,
     /// 2026-11-01, at 24pt): a <c>&lt;div&gt;</c> is a cell paragraph as the cell's own text is, and a
@@ -216,24 +211,28 @@ sealed partial class HtmlParser
     /// 1.414 of the size, which is Aptos's 1.2207 line at 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row
     /// whose bottom margin a cell's CSS margin deepens takes it out of that, in ParseTable.)
     /// </summary>
-    HtmlFlow TableFlow(HtmlFlow around) =>
-        new()
-        {
-            Text = defaults.Cell,
-            // What is said of the text of a cell a <p> takes too, over the look of its own.
-            Block = defaults.Cell with
+    HtmlFlow TableFlow(IElement tableElement, HtmlFlow around) =>
+        PartFlow(
+            tableElement,
+            styles.Body,
+            styles.Body.Alignment,
+            new()
             {
-                FontFamily = defaults.Text.FontFamily,
-                FontSizePoints = defaults.Text.FontSizePoints,
-                ColorHex = defaults.Text.ColorHex
-            },
-            Line = defaults.CellParagraph,
-            Top = defaults.CellParagraph.SpacingBeforePoints,
-            Bottom = defaults.CellParagraph.SpacingAfterPoints,
-            IsLoose = true,
-            Link = around.Link,
-            KeepsWhitespace = around.KeepsWhitespace
-        };
+                Text = defaults.Cell,
+                // What is said of the text of a cell a <p> takes too, over the look of its own.
+                Block = defaults.Cell with
+                {
+                    FontFamily = defaults.Text.FontFamily,
+                    FontSizePoints = defaults.Text.FontSizePoints,
+                    ColorHex = defaults.Text.ColorHex
+                },
+                Line = defaults.CellParagraph,
+                Top = defaults.CellParagraph.SpacingBeforePoints,
+                Bottom = defaults.CellParagraph.SpacingAfterPoints,
+                IsLoose = true,
+                Link = around.Link,
+                KeepsWhitespace = around.KeepsWhitespace
+            });
 
     // What a table or a part of one makes of the text around it in the table, as any other element would: a
     // <td style="font-size:36pt"> sets its text at 36pt in Word (_probe_cellsize), and 50% in a table of 200% at 12
@@ -247,7 +246,7 @@ sealed partial class HtmlParser
 
         var tableStyle = StyleOf(tableElement);
         // Where its style stands the text is its cells', and where its align does is the table's own place.
-        var tableFlow = PartFlow(tableElement, tableStyle, tableStyle.Alignment, TableFlow(flow));
+        var tableFlow = PartFlow(tableElement, tableStyle, tableStyle.Alignment, TableFlow(tableElement, flow));
         var tableFontSize = tableFlow.FontSize;
 
         // A table's width, by attribute or CSS alike, is its whole box, whatever its cells are padded by and

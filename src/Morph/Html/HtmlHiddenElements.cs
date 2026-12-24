@@ -9,7 +9,7 @@ static class HtmlHiddenElements
     // for it is shown.
     const string neverShown = "script, style, template, head, title, meta, link, base, param, datalist, noembed, noframes, iframe, [hidden]";
 
-    public static void Remove(IElement body)
+    public static void Remove(IElement body, HtmlStyles styles)
     {
         foreach (var element in body.QuerySelectorAll(neverShown))
         {
@@ -18,17 +18,15 @@ static class HtmlHiddenElements
 
         foreach (var element in body.QuerySelectorAll("[style]"))
         {
-            if (IsHidden(element.GetAttribute("style")!))
+            if (styles.Of(element).IsHidden)
             {
                 element.Remove();
             }
         }
-    }
 
-    // Word hides text by either of these (mso-hide is its own, which mail puts beside display:none on the
-    // preview line it opens with), and prints what is visibility:hidden.
-    static bool IsHidden(string style) =>
-        (style.Contains("none", StringComparison.OrdinalIgnoreCase) ||
-         style.Contains("mso-hide", StringComparison.OrdinalIgnoreCase)) &&
-        HtmlDeclarations.Read(style).IsHidden;
+        foreach (var element in styles.Hidden)
+        {
+            element.Remove();
+        }
+    }
 }

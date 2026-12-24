@@ -274,14 +274,30 @@ sealed partial class HtmlParser
     // A paragraph or a heading: its own size and weight, then the element's OWN inline character styles
     // (font-size, font-family, font-weight/style, text-decoration, color) over them, its background a full-width
     // paragraph shading rather than a glyph-tight highlight painted on top of the band.
+    //
+    // One that Word makes the document's Normal of (HtmlStyles.IsNormal) is set in that, on its line, a heading at its
+    // own size and in bold still, and keeps the automatic space of a paragraph. A margin of nothing leaves Normal's
+    // space where another is over it: in a document whose Normal has 5pt after it `.a p { margin: 0 }` sets paragraphs
+    // 5pt apart, and `.a p { margin: 3pt 0 }` 3 (2026-12-24). HTML that goes into no document has the one look, and
+    // no Normal to have it of.
     HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look, double? size = null)
     {
         var style = StyleOf(element);
+        var isNormal = styles.IsNormal(element) && !ReferenceEquals(defaults.Normal, defaults.Text);
+        if (isNormal)
+        {
+            look = flow.Text with
+            {
+                Bold = flow.Text.Bold || look.Bold
+            };
+        }
+
         // An em of its font-size is of the text around it, whatever size a heading starts from.
-        var fontSize = style.FontSize(flow.FontSize) ?? size ?? flow.FontSize;
+        var own = style.FontSize(flow.FontSize) ?? size;
+        var fontSize = own ?? flow.FontSize;
         look = style.Over(look) with
         {
-            FontSizePoints = fontSize * flow.Scale
+            FontSizePoints = own * flow.Scale ?? look.FontSizePoints
         };
         return ParagraphFlow(
             style,
@@ -293,11 +309,11 @@ sealed partial class HtmlParser
         {
             Text = look,
             Block = look,
-            Line = BlockProperties,
+            Line = isNormal ? flow.Line : BlockProperties,
             // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
             // tight, exactly as Word's import zeroes their w:spacing).
-            Top = style.Margin(HtmlSide.Top, fontSize),
-            Bottom = style.Margin(HtmlSide.Bottom, fontSize),
+            Top = Space(HtmlSide.Top, flow.Line.SpacingBeforePoints),
+            Bottom = Space(HtmlSide.Bottom, flow.Line.SpacingAfterPoints),
             IsLoose = false,
             Indent = flow.Indent + (style.Margin(HtmlSide.Left, fontSize, isParagraph: true) ?? 0),
             RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right, fontSize, isParagraph: true) ?? 0),
@@ -305,6 +321,12 @@ sealed partial class HtmlParser
             Box = HtmlBox.Of(style, fontSize) ?? flow.Box,
             KeepsWhitespace = style.KeepsWhitespace ?? flow.KeepsWhitespace
         };
+
+        double? Space(HtmlSide side, double normal)
+        {
+            var space = style.Margin(side, fontSize);
+            return isNormal && space == 0 ? normal : space;
+        }
     }
 
     HtmlFlow HeadingFlow(IElement element, HtmlFlow flow)
@@ -619,9 +641,9 @@ sealed partial class HtmlParser
 
     void AddParagraph(List<Run> runs, HtmlFlow flow, HtmlBlocks blocks, bool endsInBreak)
     {
-        // Loose text beside an item's marker stands on a single line, and below that on Normal's.
+        // What stands beside an item's marker is on a single line, and loose text below that on Normal's.
         var isMarked = flow.Item is {IsMarked: false};
-        var line = isMarked && flow.IsLoose ? BlockProperties : flow.Line;
+        var line = isMarked ? BlockProperties : flow.Line;
         line = flow.LineHeight?.Over(line) ?? line;
         var properties = line with
         {

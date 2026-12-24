@@ -45,7 +45,26 @@ static class HtmlDeclarations
     /// Takes the text up to <paramref name="end"/>, and that itself, off the front of <paramref name="text"/>. What
     /// stands in quotes or in parentheses is not looked at: a <c>data:</c> address has a semicolon of its own.
     /// </summary>
-    static CharSpan Take(ref CharSpan text, char end)
+    public static CharSpan Take(ref CharSpan text, char end)
+    {
+        var index = IndexOf(text, end, end);
+        if (index < 0)
+        {
+            var all = text;
+            text = default;
+            return all;
+        }
+
+        var taken = text[..index];
+        text = text[(index + 1)..];
+        return taken;
+    }
+
+    /// <summary>
+    /// Where the first of two characters stands in a style that is in no quotes, parentheses or braces, below zero
+    /// where neither does. A space stands for any white space.
+    /// </summary>
+    public static int IndexOf(CharSpan text, char end, char otherEnd)
     {
         var quote = '\0';
         var depth = 0;
@@ -54,32 +73,29 @@ static class HtmlDeclarations
             var character = text[i];
             if (quote != '\0')
             {
-                quote = character == quote ? '\0' : quote;
+                // Quotes that the line leaves open end with it, as in CSS, rather than hold all that is left.
+                quote = character == quote || character == '\n' ? '\0' : quote;
+            }
+            else if (depth == 0 &&
+                     (character == end || character == otherEnd || (end == ' ' && char.IsWhiteSpace(character))))
+            {
+                return i;
             }
             else if (character is '"' or '\'')
             {
                 quote = character;
             }
-            else if (character == '(')
+            else if (character is '(' or '{')
             {
                 depth++;
             }
-            else if (character == ')')
+            else if (character is ')' or '}')
             {
                 depth = Math.Max(0, depth - 1);
             }
-            else if (depth == 0 &&
-                     (character == end || (end == ' ' && char.IsWhiteSpace(character))))
-            {
-                var taken = text[..i];
-                text = text[(i + 1)..];
-                return taken;
-            }
         }
 
-        var all = text;
-        text = default;
-        return all;
+        return -1;
     }
 
     // The next of a value's words, empty once there is none.

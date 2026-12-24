@@ -1,3 +1,5 @@
+using System.Numerics;
+
 /// <summary>
 /// What CSS says of an element, a value to each <see cref="HtmlProperty"/> it says anything of. The values are those
 /// <see cref="HtmlDeclarations"/> found to be of their property, colours as six digits and the rest in lower case, so
@@ -17,7 +19,11 @@ sealed class HtmlStyle
 
     public string? this[HtmlProperty property] => values[(int) property];
 
-    /// <summary>Whether this is of an element that is not shown.</summary>
+    /// <summary>
+    /// Whether this is of an element that is not shown. Word hides text by either of these (<c>mso-hide</c> is its
+    /// own, which mail puts beside <c>display:none</c> on the preview line it opens with), and prints what is
+    /// <c>visibility:hidden</c>.
+    /// </summary>
     public bool IsHidden =>
         this[HtmlProperty.Display] == "none" ||
         this[HtmlProperty.Hide] == "all";
@@ -38,6 +44,26 @@ sealed class HtmlStyle
         {
             important |= bit;
         }
+    }
+
+    /// <summary>
+    /// This with what another says over it, but where this is <c>!important</c> and the other is not.
+    /// </summary>
+    public HtmlStyle With(HtmlStyle over)
+    {
+        var style = new HtmlStyle
+        {
+            important = important,
+            declared = declared
+        };
+        values.CopyTo(style.values);
+        for (var bits = over.declared; bits != 0; bits &= bits - 1)
+        {
+            var property = BitOperations.TrailingZeroCount(bits);
+            style.Set((HtmlProperty) property, over.values[property]!, (over.important & 1UL << property) != 0);
+        }
+
+        return style;
     }
 
     /// <summary>

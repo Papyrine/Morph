@@ -1,3 +1,5 @@
+using static HtmlLooks;
+
 /// <summary>
 /// What a table, a group of its rows, a row and a cell say of the text in them, which only a cell's own size and look
 /// reached. What each case expects is what Word 16 makes of the same markup (2026-12-24, docs/html-import.md), in a
@@ -5,67 +7,6 @@
 /// </summary>
 public class HtmlTableLookTests
 {
-    static HtmlTextDefaults Document { get; } = MakeDocument();
-
-    static HtmlTextDefaults MakeDocument()
-    {
-        var normal = new RunProperties
-        {
-            FontFamily = "Calibri",
-            FontSizePoints = 16,
-            ColorHex = "C00000"
-        };
-        return new()
-        {
-            Text = new()
-            {
-                FontFamily = "Times New Roman",
-                FontSizePoints = 12
-            },
-            Normal = normal,
-            Cell = normal
-        };
-    }
-
-    static IEnumerable<ParagraphElement> Paragraphs(IEnumerable<DocumentElement> elements)
-    {
-        foreach (var element in elements)
-        {
-            switch (element)
-            {
-                case ParagraphElement paragraph:
-                    yield return paragraph;
-                    break;
-
-                case TableElement table:
-                    foreach (var paragraph in Paragraphs(table.Rows.SelectMany(_ => _.Cells).SelectMany(_ => _.Content)))
-                    {
-                        yield return paragraph;
-                    }
-
-                    break;
-            }
-        }
-    }
-
-    // Each run of every cell as its text, face, size, colour and emphasis.
-    static string Looks(string html) =>
-        string.Join(' ', Paragraphs(HtmlParser.Parse(html, Document)).SelectMany(_ => _.Runs).Select(Look));
-
-    static string Look(Run run)
-    {
-        var properties = run.Properties;
-        var emphasis = string.Concat(
-            properties.Bold ? "b" : "",
-            properties.Italic ? "i" : "",
-            properties.Underline ? "u" : "",
-            properties.Strikethrough ? "s" : "");
-        var face = properties.FontFamily == "Times New Roman" ? "TNR" : properties.FontFamily;
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{run.Text}:{face}/{properties.FontSizePoints:0.##}/{properties.ColorHex ?? "auto"}/{emphasis}");
-    }
-
     const string everything = "font-size:30pt;color:blue;font-family:Arial;font-weight:bold;font-style:italic;text-decoration:underline";
     const string content = "c<p>p</p><h1>h</h1><ul><li>i</li></ul>";
 
@@ -113,7 +54,7 @@ public class HtmlTableLookTests
         await Assert.That(Looks(html)).IsEqualTo(expected);
 
     static string Alignments(string html) =>
-        string.Join(' ', Paragraphs(HtmlParser.Parse(html, Document)).Select(_ => $"{_.Runs.Text()}:{_.Properties.Alignment}"));
+        string.Join(' ', Paragraphs(html).Select(_ => $"{_.Runs.Text()}:{_.Properties.Alignment}"));
 
     [Test]
     [Arguments("<table style=\"text-align:right\"><tr><td>c<p>p</p></td><td align=\"center\">d</td></tr></table>", "c:Right p:Right d:Center")]
@@ -132,10 +73,10 @@ public class HtmlTableLookTests
     public async Task AHeaderCell_IsBoldUnlessItSaysNot(string html, string expected) =>
         await Assert.That(Looks(html)).IsEqualTo(expected);
 
-    static string Lines(string html) =>
+    static string FirstLines(string html) =>
         string.Join(
             ' ',
-            Paragraphs(HtmlParser.Parse(html, Document)).Select(_ =>
+            Paragraphs(html).Select(_ =>
                 string.Create(CultureInfo.InvariantCulture, $"{_.Runs.Text()}:{_.Properties.FirstLineIndentPoints:0.##}/{_.Properties.LineSpacingPoints:0.##}")));
 
     // A list's items stand where their markers put them.
@@ -145,7 +86,7 @@ public class HtmlTableLookTests
     [Arguments("<div style=\"text-indent:40pt\">d<p>p</p><p style=\"text-indent:10pt\">q</p></div>", "d:40/0 p:40/0 q:10/0")]
     [Arguments("<table style=\"line-height:40pt;font-size:30pt\"><tr><td>c</td></tr></table>", "c:0/40")]
     public async Task TheLinesOfTheText_AreTheNearestParts(string html, string expected) =>
-        await Assert.That(Lines(html)).IsEqualTo(expected);
+        await Assert.That(FirstLines(html)).IsEqualTo(expected);
 
     [Test]
     public async Task ATextIndent_IsNotAListItems()
