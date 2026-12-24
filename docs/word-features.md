@@ -2129,7 +2129,8 @@ Marks a cell as not-allowed-to-wrap. In an auto-fit table this would grow the co
 - **OOXML**: `w:noWrap` within `w:tcPr`
 - **Spec**: [NoWrap](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.nowrap)
 - **Model**: `TableCellProperties.NoWrap`
-- **Parse**: `DocumentParser` reads the element's presence on `w:tcPr`
+- **Parse**: `DocumentParser` reads the element on `w:tcPr`, off where its `w:val` says so
+- **Test**: `OnOffElementTests`
 
 
 #### Hide End-of-Cell Mark `DONE`
@@ -2139,9 +2140,9 @@ Suppresses the end-of-cell paragraph mark for height measurement so an empty cel
 - **OOXML**: `w:hideMark` within `w:tcPr`
 - **Spec**: [HideMark](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.hidemark)
 - **Model**: `TableCellProperties.HideMark`
-- **Parse**: `DocumentParser` reads the presence of the element (no value to parse)
+- **Parse**: `DocumentParser` reads the element, off where its `w:val` says so
 - **Render**: `TableHeightCalculator.MeasureCellHeight` short-circuits to padding-only when `HideMark` is set and the cell holds a single empty paragraph
-- **Test**: `TableHideMarkTests`
+- **Test**: `TableHideMarkTests`, `OnOffElementTests`
 
 > **Contributors**: Independently of `w:hideMark`, Word collapses the unavoidable empty end-of-cell paragraph mark that directly follows a nested table to zero height. `DocumentParser` marks it (`ParagraphElement.IsCollapsedCellMark`) and all three backends skip its line.
 
@@ -2416,7 +2417,7 @@ Content repeated at the top/bottom of every page.
 
 Different header/footer content for the first page of a section.
 
-- **OOXML**: `w:titlePg` flag, `w:headerReference` with `w:type="first"`
+- **OOXML**: `w:titlePg` flag (`w:val="0"` is off, as in every on/off element), `w:headerReference` with `w:type="first"`
 - **Model**: `SectionBands.FirstPageHeader` / `FirstPageFooter` (inherited like every other part), `PageSettings.DifferentFirstPage` per section
 - **Render**: the first page of each section whose settings set `w:titlePg` takes the first-page variant — null when no section up the chain declares one, and Word shows nothing there rather than the default (`section_header_inheritance` page 5 shows section 1's first-page pair three sections on)
 
@@ -3267,7 +3268,7 @@ Text input form fields with type variants (regular, number, date, current date/t
 
 Checkbox form fields with checked/unchecked state.
 
-- **OOXML**: `w:ffData` > `w:checkBox` with `w:checked` / `w:default`
+- **OOXML**: `w:ffData` > `w:checkBox` with `w:checked`, or `w:default` where the box has no `w:checked` (Word, over COM, 2026-12-24, `OnOffElementTests`)
 - **Model**: `CheckBoxFormFieldElement` with `Checked` state
 - **Render**: an INLINE run — ☐ U+2610 / ☒ U+2612 from the embedded `Morph Bullets` face (box ≈1.15em dipping below the baseline, matching Word's field rendering), sized by the ffData half-point size when present. Flows with the label text like Word ("☐ Option 1").
 - **Test**: `form_checkboxes/`

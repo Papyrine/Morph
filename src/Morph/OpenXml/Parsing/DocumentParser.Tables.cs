@@ -547,8 +547,8 @@ sealed partial class DocumentParser
                                 Margin = cellMargin,
                                 Borders = cellBorders,
                                 Diagonals = cellDiagonals,
-                                HideMark = cellProps?.GetFirstChild<HideMark>() != null,
-                                NoWrap = cellProps?.GetFirstChild<NoWrap>() != null,
+                                HideMark = cellProps?.GetFirstChild<HideMark>().IsOn() ?? false,
+                                NoWrap = cellProps?.GetFirstChild<NoWrap>().IsOn() ?? false,
                                 GridSpan = gridSpan,
                                 VerticalAlignment = verticalAlign,
                                 VerticalMerge = verticalMerge,
@@ -570,7 +570,7 @@ sealed partial class DocumentParser
                 var cantSplitElement = rowProps.GetFirstChild<CantSplit>();
                 if (cantSplitElement != null)
                 {
-                    cannotSplit = TableStyleParser.OnOffOnlyIsOn(cantSplitElement.Val);
+                    cannotSplit = cantSplitElement.IsOn();
                 }
 
                 var trHeight = rowProps.GetFirstChild<TableRowHeight>();
@@ -584,7 +584,7 @@ sealed partial class DocumentParser
                 var headerElement = rowProps.GetFirstChild<TableHeader>();
                 if (headerElement != null)
                 {
-                    isHeader = TableStyleParser.OnOffOnlyIsOn(headerElement.Val);
+                    isHeader = headerElement.IsOn();
                 }
             }
 

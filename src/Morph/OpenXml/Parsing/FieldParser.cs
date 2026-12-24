@@ -122,22 +122,11 @@ static class FieldParser
         var checkbox = ffData.GetFirstChild<CheckBox>();
         if (checkbox != null)
         {
+            // A box nobody has ticked or cleared since the form was made says only how it starts out. Word
+            // draws that, whatever else w:default says once there is a w:checked (asked over COM, 36 boxes).
+            var defaultChecked = checkbox.GetFirstChild<DefaultCheckBoxFormFieldState>().IsOn();
             var checkedElement = checkbox.GetFirstChild<Checked>();
-            // Default element may not have a strongly-typed class, search by local name
-            var defaultElement = checkbox.ChildElements.FirstOrDefault(_ => _.LocalName == "default");
             var sizeElement = checkbox.GetFirstChild<FormFieldSize>();
-
-            var isChecked = checkedElement != null &&
-                            (checkedElement.Val == null || checkedElement.Val.Value);
-            var defaultChecked = false;
-            if (defaultElement != null)
-            {
-                // Check if it has a val attribute with false value
-                var val = defaultElement.AttributeValue("val");
-                defaultChecked = val == null ||
-                                 (val != "0" &&
-                                  !val.Equals("false", StringComparison.CurrentCultureIgnoreCase));
-            }
 
             var size = sizeElement?.Val.HalfPointsToPoints() ?? 0;
 
@@ -145,7 +134,7 @@ static class FieldParser
             {
                 Name = name,
                 Enabled = enabled,
-                Checked = isChecked,
+                Checked = checkedElement == null ? defaultChecked : checkedElement.IsOn(),
                 DefaultChecked = defaultChecked,
                 SizePoints = size
             };

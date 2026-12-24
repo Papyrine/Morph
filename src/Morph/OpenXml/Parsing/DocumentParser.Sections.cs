@@ -661,7 +661,7 @@ sealed partial class DocumentParser
             columnSpacing = columns.Space.TwipsToPoints() ?? columnSpacing;
         }
 
-        var differentFirstPage = sectionProps.GetFirstChild<TitlePage>() != null;
+        var differentFirstPage = sectionProps.GetFirstChild<TitlePage>().IsOn();
 
         var lineNumbers = ParseLineNumberSettings(sectionProps);
 

@@ -115,6 +115,15 @@ static class OpenXmlExtensions
         element.Val?.Value != false;
 
     /// <summary>
+    /// The same of an element whose w:val is an ST_OnOffOnly (w:cantSplit, w:tblHeader, w:noWrap,
+    /// w:hideMark): off is "off" — or the "0" and "false" writers put there though the schema allows only
+    /// on and off. The SDK's typed value throws on those rather than parsing them.
+    /// </summary>
+    public static bool IsOn(this OnOffOnlyType? element) =>
+        element != null &&
+        element.Val?.InnerText?.ToLowerInvariant() is not ("off" or "0" or "false");
+
+    /// <summary>
     /// The border of the side a line starts at, among a table's or a cell's: <c>w:left</c>, or
     /// <c>w:start</c>, the name a Strict file gives it. LibreOffice writes a table's by that name in a
     /// Transitional one as well. (A paragraph's and a page's keep <c>w:left</c> in both.)

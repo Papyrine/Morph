@@ -514,7 +514,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         // The document grid, before anything resolves a spacing counted in lines.
         documentGridPitchPoints = outline.BodySection is { } bodySection ? GridLinePitchPoints(bodySection) : 0;
         adjustLineHeightInTable = mainPart.DocumentSettingsPart?.Settings?
-            .GetFirstChild<Compatibility>()?.GetFirstChild<AdjustLineHeightInTable>() != null;
+            .GetFirstChild<Compatibility>()?.GetFirstChild<AdjustLineHeightInTable>().IsOn() ?? false;
 
         ExtractDefaultParagraphProperties(mainPart);
 

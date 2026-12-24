@@ -70,7 +70,7 @@ static class TableStyleParser
         {
             if (current.GetFirstChild<TableStyleConditionalFormattingTableRowProperties>()?.GetFirstChild<CantSplit>() is { } cantSplit)
             {
-                return OnOffOnlyIsOn(cantSplit.Val);
+                return cantSplit.IsOn();
             }
         }
 
@@ -738,10 +738,4 @@ static class TableStyleParser
 
         return null;
     }
-
-    // An ST_OnOffOnly w:val (w:cantSplit, w:tblHeader): absent is on, and off is "off" — or the "0" and
-    // "false" writers put there though the schema allows only on/off. The SDK's typed value throws on
-    // those rather than parsing them.
-    public static bool OnOffOnlyIsOn(EnumValue<OnOffOnlyValues>? value) =>
-        value?.InnerText?.ToLowerInvariant() is not ("off" or "0" or "false");
 }
