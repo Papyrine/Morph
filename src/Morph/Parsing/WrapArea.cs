@@ -37,6 +37,22 @@ sealed record WrapArea
 
     public double RotationDegrees { get; init; }
 
+    /// <summary>
+    /// Whether its box is that of the drawing unturned at any angle, which is Word's way before mode 14
+    /// (Word-probed 2026-12-25, at 90 degrees in modes 12, 14 and 15).
+    /// </summary>
+    public bool BoxStaysUnturned { get; init; }
+
+    /// <summary>
+    /// The outline a tight or through wrap follows (<c>wp:wrapPolygon</c>): its corners as parts of the
+    /// drawing's width and height, before the drawing is flipped or turned, or null where it gives none.
+    /// </summary>
+    public IReadOnlyList<(double X, double Y)>? Polygon { get; init; }
+
+    public bool FlipHorizontal { get; init; }
+
+    public bool FlipVertical { get; init; }
+
     /// <summary>What the drawing's effects take beyond its size (<c>wp:effectExtent</c>).</summary>
     public ImageEffectExtent? EffectExtent { get; init; }
 
@@ -55,12 +71,54 @@ sealed record WrapArea
     {
         get
         {
-            var (left, top, width, height) = IsQuarterTurned(RotationDegrees)
+            var (left, top, width, height) = !BoxStaysUnturned && IsQuarterTurned(RotationDegrees)
                 ? ((WidthPoints - HeightPoints) / 2, (HeightPoints - WidthPoints) / 2, HeightPoints, WidthPoints)
                 : (0, 0, WidthPoints, HeightPoints);
             return EffectExtent is { } effect
                 ? (left - effect.Left, top - effect.Top, width + effect.Left + effect.Right, height + effect.Top + effect.Bottom)
                 : (left, top, width, height);
+        }
+    }
+
+    /// <summary>
+    /// The corners of what a tight or through wrap keeps text off, in points from the drawing's own corner;
+    /// null for one that goes by <see cref="Box"/>. The polygon is flipped and turned with the drawing, in every
+    /// mode, may reach past it or stay within it, and grows and shrinks with a text box that is fitted to its
+    /// text; effects are no part of it (Word-probed 2026-12-25). Its box's corners where the wrap gives no polygon.
+    /// </summary>
+    public IReadOnlyList<(double X, double Y)>? Outline
+    {
+        get
+        {
+            if (Wrap is not (WrapType.Tight or WrapType.Through))
+            {
+                return null;
+            }
+
+            if (Polygon is not { } polygon)
+            {
+                var box = Box;
+                return
+                [
+                    (box.Left, box.Top),
+                    (box.Left, box.Top + box.Height),
+                    (box.Left + box.Width, box.Top + box.Height),
+                    (box.Left + box.Width, box.Top)
+                ];
+            }
+
+            var (sine, cosine) = Math.SinCos(RotationDegrees * Math.PI / 180);
+            var corners = new (double X, double Y)[polygon.Count];
+            for (var i = 0; i < corners.Length; i++)
+            {
+                var across = (polygon[i].X - 0.5) * WidthPoints * (FlipHorizontal ? -1 : 1);
+                var down = (polygon[i].Y - 0.5) * HeightPoints * (FlipVertical ? -1 : 1);
+                corners[i] = (
+                    WidthPoints / 2 + across * cosine - down * sine,
+                    HeightPoints / 2 + across * sine + down * cosine);
+            }
+
+            return corners;
         }
     }
 

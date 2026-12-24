@@ -98,15 +98,19 @@ public class TurnedTextBoxTests
 
     [Test]
     // Word left a hole of the box's own height at 30 degrees, and at 90 and 270 of its width, about the same
-    // middle: here, for 100 by 60pt from 36pt below the line's top, down to 96pt and to 116pt.
-    [Arguments(0, 96)]
-    [Arguments(30, 96)]
-    [Arguments(90, 116)]
-    [Arguments(270, 116)]
-    public async Task Text_goes_round_the_box_that_is_seen(int degrees, float foot)
+    // middle: here, for 100 by 60pt from 36pt below the line's top, down to 96pt and to 116pt. In a document of
+    // mode 12, or one that names none, the hole was of its height at 90 and 270 too (2026-12-25).
+    [Arguments(0, 15, 96)]
+    [Arguments(30, 15, 96)]
+    [Arguments(90, 15, 116)]
+    [Arguments(270, 15, 116)]
+    [Arguments(90, 14, 116)]
+    [Arguments(90, 12, 96)]
+    [Arguments(270, null, 96)]
+    public async Task Text_goes_round_the_box_that_is_seen(int degrees, int? mode, float foot)
     {
         var box = Box(two, 100, 60, cream, turn: $"rot=\"{degrees * 60000}\"", wrap: Top);
-        var lines = Drawing(box, string.Concat(Enumerable.Repeat(Text("next"), 20)));
+        var lines = Drawing(box, string.Concat(Enumerable.Repeat(Text("next"), 20)), mode);
 
         var below = lines.Where(_ => _.Text == "next").First(_ => _.Y > 72 + 36);
         await Assert.That(below.Y - ascent).IsEqualTo(72 + foot).Within(0.4f);
@@ -141,6 +145,6 @@ public class TurnedTextBoxTests
     static string Html(string body) =>
         HtmlExporter.Export(Parse(body));
 
-    static List<(string Text, float X, float Y, float Turn)> Drawing(string box, string after = "") =>
-        [.. Drawn(Layout(Paragraph(Run("ANCHOR") + box) + after)[0]).Where(_ => _.Text != "ANCHOR")];
+    static List<(string Text, float X, float Y, float Turn)> Drawing(string box, string after = "", int? mode = null) =>
+        [.. Drawn(Layout(Paragraph(Run("ANCHOR") + box) + after, mode: mode)[0]).Where(_ => _.Text != "ANCHOR")];
 }

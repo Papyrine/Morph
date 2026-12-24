@@ -109,6 +109,7 @@ public class WrapShapeLayoutTests
     // Word 2007's documents never have it turn
     [Arguments("picture", 90, 12)]
     [Arguments("shape", 90, 12)]
+    [Arguments("box", 90, 12)]
     public Task One_turned_less_keeps_it_off_the_box_unturned(string kind, double rotation, int mode) =>
         Reads(
             Rows(Page(Drawing(kind, 100, 40, middle with {Y = 40, Rotation = rotation}) + Text(words), mode: mode)),

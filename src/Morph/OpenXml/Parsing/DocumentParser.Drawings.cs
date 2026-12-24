@@ -1034,16 +1034,11 @@ sealed partial class DocumentParser
 
         var positioning = anchor.ParsePositioning(page: anchorAlignmentPage);
 
-        // How far the picture, the shape or the whole group is turned. Before mode 14 Word goes round the
-        // drawing unturned at any angle (Word-probed 2026-12-25, at 90 degrees in modes 12, 14 and 15).
-        var rotation = 0d;
-        if (compatibilityMode >= 14 &&
-            anchor.GetFirstChild<A.Graphic>()?.GraphicData?.FirstChild is { } drawn &&
-            drawn.Elements().FirstOrDefault(_ => _.LocalName is "spPr" or "grpSpPr") is { } properties &&
-            properties.Elements().FirstOrDefault(_ => _.LocalName == "xfrm") is { } transform)
-        {
-            rotation = ReadRotationDegrees(transform);
-        }
+        // How the picture, the shape or the whole group is turned
+        var transform = anchor.GetFirstChild<A.Graphic>()?.GraphicData?.FirstChild?
+            .Elements().FirstOrDefault(_ => _.LocalName is "spPr" or "grpSpPr")?
+            .Elements().FirstOrDefault(_ => _.LocalName == "xfrm");
+        var (flipHorizontal, flipVertical) = transform == null ? default : ReadFlips(transform);
 
         return new()
         {
@@ -1062,11 +1057,56 @@ sealed partial class DocumentParser
             VerticalStrip = positioning.VerticalStrip,
             WidthPoints = (anchor.Extent?.Cx?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
             HeightPoints = (anchor.Extent?.Cy?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
-            RotationDegrees = rotation,
-
-            // A tight wrap follows the drawing's outline, which effects are no part of
-            EffectExtent = wrap.Type is WrapType.Square or WrapType.TopAndBottom ? ReadEffectExtent(anchor) : null
+            RotationDegrees = transform == null ? 0 : ReadRotationDegrees(transform),
+            BoxStaysUnturned = compatibilityMode < 14,
+            FlipHorizontal = flipHorizontal,
+            FlipVertical = flipVertical,
+            Polygon = ReadWrapPolygon(anchor),
+            EffectExtent = ReadEffectExtent(anchor)
         };
+    }
+
+    // Every line of text beside a float asks its outline where it stands, so one of more corners than Word's
+    // own tracing comes to is let go for the box
+    const int mostWrapCorners = 1000;
+
+    /// <summary>
+    /// The outline a tight or through wrap gives (<c>wp:wrapPolygon</c>), in parts of the drawing: its corners
+    /// are in 21600ths of the drawing's size. Null for one without an outline of two corners or more.
+    /// </summary>
+    static IReadOnlyList<(double X, double Y)>? ReadWrapPolygon(DW.Anchor anchor)
+    {
+        var polygon = anchor.GetFirstChild<DW.WrapTight>()?.WrapPolygon ??
+                      anchor.GetFirstChild<DW.WrapThrough>()?.WrapPolygon;
+        if (polygon == null)
+        {
+            return null;
+        }
+
+        var corners = new List<(double X, double Y)>();
+        foreach (var child in polygon.ChildElements)
+        {
+            var (x, y) = child switch
+            {
+                DW.StartPoint start => (start.X, start.Y),
+                DW.LineTo line => (line.X, line.Y),
+                _ => (null, null)
+            };
+            if (x is not {HasValue: true} ||
+                y is not {HasValue: true})
+            {
+                continue;
+            }
+
+            if (corners.Count == mostWrapCorners)
+            {
+                return null;
+            }
+
+            corners.Add((x.Value / 21600d, y.Value / 21600d));
+        }
+
+        return corners.Count < 2 ? null : corners;
     }
 
     /// <summary>
@@ -1097,9 +1137,9 @@ sealed partial class DocumentParser
             return (WrapType.Tight,
                 ParseWrapTextSide(tight.WrapText),
                 Points(tight.DistanceFromLeft, anchor.DistanceFromLeft),
-                0,
+                Points(null, anchor.DistanceFromTop),
                 Points(tight.DistanceFromRight, anchor.DistanceFromRight),
-                0);
+                Points(null, anchor.DistanceFromBottom));
         }
 
         if (anchor.GetFirstChild<DW.WrapThrough>() is { } through)
@@ -1107,9 +1147,9 @@ sealed partial class DocumentParser
             return (WrapType.Through,
                 ParseWrapTextSide(through.WrapText),
                 Points(through.DistanceFromLeft, anchor.DistanceFromLeft),
-                0,
+                Points(null, anchor.DistanceFromTop),
                 Points(through.DistanceFromRight, anchor.DistanceFromRight),
-                0);
+                Points(null, anchor.DistanceFromBottom));
         }
 
         if (anchor.GetFirstChild<DW.WrapTopBottom>() is { } topBottom)

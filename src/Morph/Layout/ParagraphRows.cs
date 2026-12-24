@@ -21,6 +21,11 @@ sealed class ParagraphRows
 {
     // Setting a row again for having grown into a float ends here at the latest
     const int mostTries = 8;
+
+    // How often a row steps down beside outlines that leave it no room, and by how much at the least: past any page
+    const int mostSteps = 2000;
+    const float leastStep = 1;
+
     const float tolerance = 0.01f;
 
     // Above is how far below the row before it the row stands, for the floats it was put off by. Number is its
@@ -214,6 +219,8 @@ sealed class ParagraphRows
         }
 
         var top = bottomOfLast - lead;
+        var step = 0f;
+        var steps = 0;
         while (true)
         {
             // Nothing says how tall the row is until something is set in it, and only then which floats it meets
@@ -246,7 +253,14 @@ sealed class ParagraphRows
 
             if (set is not { } found)
             {
-                if (obstacles!.Below(boundLeft, boundRight, top, top + reach) is { } below &&
+                if (step == 0)
+                {
+                    step = Math.Max(leastStep, lead + Beginning(index, from));
+                }
+
+                // The first line's space before is part of what it steps down by
+                if (steps++ < mostSteps &&
+                    obstacles!.Below(boundLeft, boundRight, top, top + reach, step) is { } below &&
                     below > top)
                 {
                     top = below;
@@ -288,6 +302,14 @@ sealed class ParagraphRows
             return one.SequenceEqual(other);
         }
     }
+
+    // How tall a row is with only its first word, a multiple's leading left out: a line of Arial 10 with a 20pt
+    // word further on stepped down by 11.5pt and one that starts with it by 23, at one and a half lines as at
+    // single ones (Word-probed 2026-12-25)
+    float Beginning(int index, CanonicalParagraphMeasurer.LinePlace from) =>
+        measurer.NextLine(paragraph, width, cut, from, new(index, new(0, 0, null), MayRefuse: false)).Line is { } line
+            ? line.Height - line.Overhang
+            : 0;
 
     // A row's text set in the stretches it has, null when none of them takes any
     (LaidOutLine Line, IReadOnlyList<RowStretch>? Stretches, CanonicalParagraphMeasurer.LinePlace Next)? Fill(int index, CanonicalParagraphMeasurer.LinePlace from, IReadOnlyList<(float Left, float Right)>? stretches)

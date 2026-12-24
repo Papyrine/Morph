@@ -175,7 +175,8 @@ turns:
   first line. A paragraph that moves to the next column or page before its first line takes them back
   (`WrapObstacles.ForgetFrom`) and adds them there, where its floats are drawn too.
 - `WrapObstacles` holds the floats of a page, or of a header or footer, as boxes with their clearances, and
-  answers which stretches a line's box leaves free (`Stretches`) and how far down the nearest foot is (`Below`).
+  answers which stretches a line's box leaves free (`Stretches`) and where to try again for a line with no room
+  (`Below`): the nearest foot, or a line further down beside the outline of a tight wrap, which `WrapOutline` reads.
 - `ParagraphRows` is a paragraph as rows, asked one at a time by the code that places it. While no obstacle is
   met it hands out the cached lines, so a page without floats costs nothing more and `MeasureMemory` and
   `Carry` work as before. From the first row that meets one it breaks lines itself.

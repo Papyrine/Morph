@@ -19,35 +19,68 @@ sealed class WrapObstacles
     // Less than the hundredth of a point that parts what Word takes from what it does not (LeastBesideFrame)
     const float widthTolerance = 0.002f;
 
-    // A box text keeps out of, its clearances taken in. FullWidth keeps text off its whole height.
-    // LeastWidth is the narrowest room beside it that text is set in.
-    readonly record struct Obstacle(float Left, float Top, float Right, float Bottom, bool FullWidth, WrapTextSide Side, float LeastWidth)
+    // A box text keeps out of, its clearances taken in, and the outline within it where text goes by that.
+    // FullWidth keeps text off its whole height. LeastWidth is the narrowest room beside it that text is set in.
+    readonly record struct Obstacle(float Left, float Top, float Right, float Bottom, bool FullWidth, WrapTextSide Side, float LeastWidth, WrapOutline? Outline = null)
     {
-        public bool Meets(float left, float right, float top, float bottom) =>
-            bottom > Top + tolerance &&
-            top < Bottom - tolerance &&
-            (FullWidth || (Right > left && Left < right));
+        // Whether a line from `top` to `bottom` between `left` and `right` meets it. A line that starts at a
+        // box's foot does not, and one that starts at an outline's does (Word-probed 2026-12-25, 20pt lines
+        // beside pictures 20 and 40pt tall: the third was narrowed by the outline of one 40pt tall, and had the
+        // whole measure beside the box of one).
+        public bool Meets(float left, float right, float top, float bottom)
+        {
+            if (bottom <= Top + tolerance)
+            {
+                return false;
+            }
 
-        // What it keeps from the text between `left` and `right`: its own width, and with it the side of it
-        // that is not to have text.
-        public (float Left, float Right) Blocks(float left, float right)
+            if (Outline == null)
+            {
+                return top < Bottom - tolerance &&
+                       (FullWidth || (Right > left && Left < right));
+            }
+
+            return top <= Bottom + tolerance &&
+                   Right > left &&
+                   Left < right &&
+                   Outline.Reach(top - tolerance, bottom - tolerance) is { } reach &&
+                   reach.Right > left &&
+                   reach.Left < right;
+        }
+
+        // What it keeps from the text of a line it meets: its own width, and with it the side of it that is not
+        // to have text. That is several parts of the line for the outline of a `wrapThrough` with text on both
+        // sides, whose gaps take text too. An outline is judged by how wide it is beside this line.
+        public IEnumerable<(float Left, float Right)> Blocks(float left, float right, float top, float bottom)
         {
             if (FullWidth)
             {
-                return (left, right);
+                return [(left, right)];
+            }
+
+            var (from, to) = (Left, Right);
+            if (Outline != null)
+            {
+                if (Side == WrapTextSide.BothSides &&
+                    Outline.HasGaps)
+                {
+                    return Outline.Parts(top - tolerance, bottom - tolerance);
+                }
+
+                (from, to) = Outline.Reach(top - tolerance, bottom - tolerance) ?? (Left, Right);
             }
 
             var side = Side;
             if (side == WrapTextSide.Largest)
             {
-                side = Left - left >= right - Right ? WrapTextSide.Left : WrapTextSide.Right;
+                side = from - left >= right - to ? WrapTextSide.Left : WrapTextSide.Right;
             }
 
             return side switch
             {
-                WrapTextSide.Left => (Left, right),
-                WrapTextSide.Right => (left, Right),
-                _ => (Left, Right)
+                WrapTextSide.Left => [(from, right)],
+                WrapTextSide.Right => [(left, to)],
+                _ => [(from, to)]
             };
         }
     }
@@ -68,14 +101,20 @@ sealed class WrapObstacles
     /// <summary>What text keeps clear of round a drawing that stands at (<paramref name="left"/>, <paramref name="top"/>).</summary>
     public void Add(WrapArea area, float left, float top)
     {
+        if (area.Outline is { } corners)
+        {
+            var outline = new WrapOutline(corners, area, left, top);
+            obstacles.Add(new(outline.Left, outline.Top, outline.Right, outline.Bottom, FullWidth: false, area.Side, LeastBesideDrawing, outline));
+            return;
+        }
+
         var box = area.Box;
         var boxTop = top + (float) (box.Top - area.DistanceTopPoints);
         var boxBottom = top + (float) (box.Top + box.Height + area.DistanceBottomPoints);
 
         // A line without height, or one without width beside the text, is in nothing's way until it has effects
         // or clearances (Word-probed 2026-12-25: a horizontal line wrapped square or top and bottom, 20pt down)
-        if (area.Wrap is WrapType.Square or WrapType.TopAndBottom &&
-            boxBottom - boxTop <= tolerance)
+        if (boxBottom - boxTop <= tolerance)
         {
             return;
         }
@@ -147,30 +186,9 @@ sealed class WrapObstacles
 
             free ??= [(left, right)];
             least = Math.Max(least, obstacle.LeastWidth);
-            var (blockLeft, blockRight) = obstacle.Blocks(left, right);
-            for (var index = free.Count - 1; index >= 0; index--)
+            foreach (var block in obstacle.Blocks(left, right, top, bottom))
             {
-                var (start, end) = free[index];
-                if (blockRight <= start ||
-                    blockLeft >= end)
-                {
-                    continue;
-                }
-
-                // What is too narrow already is let go of here, so that a page of floats without number leaves
-                // no more stretches than the line has room for
-                free.RemoveAt(index);
-                if (blockRight < end &&
-                    end - blockRight >= least - widthTolerance)
-                {
-                    free.Insert(index, (blockRight, end));
-                }
-
-                if (blockLeft > start &&
-                    blockLeft - start >= least - widthTolerance)
-                {
-                    free.Insert(index, (start, blockLeft));
-                }
+                Take(free, block, least);
             }
         }
 
@@ -183,18 +201,50 @@ sealed class WrapObstacles
         return free;
     }
 
+    // Takes a block out of what is free. What is too narrow already is let go of here, so that a page of floats
+    // without number leaves no more stretches than the line has room for.
+    static void Take(List<(float Left, float Right)> free, (float Left, float Right) block, float least)
+    {
+        for (var index = free.Count - 1; index >= 0; index--)
+        {
+            var (start, end) = free[index];
+            if (block.Right <= start ||
+                block.Left >= end)
+            {
+                continue;
+            }
+
+            free.RemoveAt(index);
+            if (block.Right < end &&
+                end - block.Right >= least - widthTolerance)
+            {
+                free.Insert(index, (block.Right, end));
+            }
+
+            if (block.Left > start &&
+                block.Left - start >= least - widthTolerance)
+            {
+                free.Insert(index, (start, block.Left));
+            }
+        }
+    }
+
     /// <summary>
-    /// Where to try again below a line no float it meets leaves room for: the foot of the one that ends first.
-    /// Null when it meets none.
+    /// Where to try again below a line no float it meets leaves room for: the foot of the one that ends first,
+    /// or <paramref name="step"/> further down where it meets an outline before that. Null when it meets none.
+    ///
+    /// <para>Word-probed 2026-12-25 with pictures as wide as the measure and 30, 40 and 60pt tall over 11.5pt
+    /// lines: wrapped square the text starts at the foot, and wrapped tight at 34.5, 46 and 69pt, the first
+    /// place below the foot that a whole number of lines comes to.</para>
     /// </summary>
-    public float? Below(float left, float right, float top, float bottom)
+    public float? Below(float left, float right, float top, float bottom, float step)
     {
         float? below = null;
         foreach (var obstacle in obstacles)
         {
             if (obstacle.Meets(left, right, top, bottom))
             {
-                below = Math.Min(below ?? float.MaxValue, obstacle.Bottom);
+                below = Math.Min(below ?? float.MaxValue, obstacle.Outline == null ? obstacle.Bottom : top + step);
             }
         }
 

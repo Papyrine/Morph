@@ -44,6 +44,13 @@ static class WrapDrawing
         public double Rotation { get; init; }
 
         public bool Behind { get; init; }
+
+        public bool FlipHorizontal { get; init; }
+
+        public bool FlipVertical { get; init; }
+
+        /// <summary>The corners of a tight or through wrap, in 21600ths of the drawing.</summary>
+        public (long X, long Y)[]? Polygon { get; init; }
     }
 
     public static string Picture(double width, double height, double x = 0, double y = 0, string wrap = "square", string side = "bothSides", (double Left, double Top, double Right, double Bottom) distances = default, string wrapAttributes = "", string horizontal = "margin", string vertical = "paragraph") =>
@@ -66,7 +73,7 @@ static class WrapDrawing
         Anchor(
             $"""
              <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="P"/><pic:cNvPicPr/></pic:nvPicPr>
-             <pic:blipFill><a:blip r:embed="{PictureId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{Frame(width, height, place.Rotation)}{box}</pic:spPr></pic:pic></a:graphicData>
+             <pic:blipFill><a:blip r:embed="{PictureId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{Frame(width, height, place)}{box}</pic:spPr></pic:pic></a:graphicData>
              """,
             width, height, place);
 
@@ -75,7 +82,7 @@ static class WrapDrawing
     {
         var held = text == null ? "" : $"<wps:txbx><w:txbxContent>{WrapProbe.Paragraph(text)}</w:txbxContent></wps:txbx>";
         return Anchor(
-            $"""<a:graphicData uri="{shapes}"><wps:wsp xmlns:wps="{shapes}"><wps:cNvSpPr/><wps:spPr>{Frame(width, height, place.Rotation)}{box}{fill}</wps:spPr>{held}<wps:bodyPr/></wps:wsp></a:graphicData>""",
+            $"""<a:graphicData uri="{shapes}"><wps:wsp xmlns:wps="{shapes}"><wps:cNvSpPr/><wps:spPr>{Frame(width, height, place)}{box}{fill}</wps:spPr>{held}<wps:bodyPr/></wps:wsp></a:graphicData>""",
             width, height, place);
     }
 
@@ -99,10 +106,23 @@ static class WrapDrawing
     const string box = """<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""";
     const string fill = """<a:solidFill><a:srgbClr val="99CCFF"/></a:solidFill><a:ln><a:noFill/></a:ln>""";
 
-    static string Frame(double width, double height, double rotation)
+    static string Frame(double width, double height, Place place)
     {
-        var turned = rotation == 0 ? "" : $""" rot="{Math.Round(rotation * 60000)}" """;
+        var turned = place.Rotation == 0 ? "" : $""" rot="{Math.Round(place.Rotation * 60000)}" """;
+        turned += place.FlipHorizontal ? " flipH=\"1\"" : "";
+        turned += place.FlipVertical ? " flipV=\"1\"" : "";
         return $"""<a:xfrm{turned}><a:off x="0" y="0"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm>""";
+    }
+
+    static string Polygon(Place place)
+    {
+        if (place is not {Wrap: "tight" or "through", Polygon: [var first, .. var others]})
+        {
+            return "";
+        }
+
+        var lines = string.Concat(others.Select(_ => $"""<wp:lineTo x="{_.X}" y="{_.Y}"/>"""));
+        return $"""<wp:wrapPolygon edited="0"><wp:start x="{first.X}" y="{first.Y}"/>{lines}</wp:wrapPolygon>""";
     }
 
     static string Anchor(string graphic, double width, double height, Place place)
@@ -118,7 +138,7 @@ static class WrapDrawing
             $"""
              <w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" distT="{Emu(top)}" distB="{Emu(bottom)}" distL="{Emu(left)}" distR="{Emu(right)}" simplePos="0" relativeHeight="{id}" behindDoc="{(place.Behind ? 1 : 0)}" locked="0" layoutInCell="1" allowOverlap="1">
              <wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{place.Horizontal}"><wp:posOffset>{Emu(place.X)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="{place.Vertical}"><wp:posOffset>{Emu(place.Y)}</wp:posOffset></wp:positionV>
-             <wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/>{effect}<wp:wrap{name} {sides}{place.WrapAttributes}/><wp:docPr id="{id}" name="D{id}"/><a:graphic>{graphic}</a:graphic></wp:anchor></w:drawing></w:r>
+             <wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/>{effect}<wp:wrap{name} {sides}{place.WrapAttributes}>{Polygon(place)}</wp:wrap{name}><wp:docPr id="{id}" name="D{id}"/><a:graphic>{graphic}</a:graphic></wp:anchor></w:drawing></w:r>
              """;
     }
 }
