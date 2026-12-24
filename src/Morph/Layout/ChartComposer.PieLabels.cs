@@ -34,7 +34,8 @@ sealed partial class ChartComposer
         {
             foreach (var broken in Broken(series, point, look, text, block))
             {
-                if (InSlice(broken.Across / 2.0, broken.Down / 2.0) is { } place)
+                var (across, down) = Fitted(broken);
+                if (InSlice(across, down) is { } place)
                 {
                     block = broken;
                     return place;
@@ -93,6 +94,25 @@ sealed partial class ChartComposer
         static int Towards(double side) => Math.Abs(side) < 1e-6 ? 0 : Math.Sign(side);
     }
 
+    // Half of what has to go into a slice: a label's box where that is seen, and where it is not the text alone, whatever
+    // insets the file gives (PowerPoint 16, 2026-12-25: labels with insets of 0, 3 and 10pt stand alike, and those with
+    // an outline 3pt further in)
+    (float Across, float Down) Fitted(DataLabelBlock block)
+    {
+        var look = block.Look;
+        if (look.Shape is not (null or {Fill: null, Line: null}))
+        {
+            return (block.Across / 2, block.Down / 2);
+        }
+
+        var bare = block with
+        {
+            Width = block.Width - (look.Insets.Left + look.Insets.Right) * shrunk,
+            Height = block.Height - (look.Insets.Top + look.Insets.Bottom) * shrunk
+        };
+        return (bare.Across / 2, bare.Down / 2);
+    }
+
     // Out along the slice's middle until its box ends short of the rim there
     static (double X, double Y) InsideEnd(DataLabelBlock block, double sine, double cosine, double radius)
     {
@@ -113,9 +133,12 @@ sealed partial class ChartComposer
             over * radius * cosine + Math.Sign(cosine) * above * block.Down / 2);
     }
 
-    // How far out on a 3-D pie's top the furthest corner of a label in its slice is, and how many times a place is
-    // bettered
+    // How far out on a 3-D pie's top the furthest corner of a label in its slice is, with so much round its text
     const float labelReach = 0.495f;
+    const float besideTilted = 3;
+    const float overTilted = 1.5f;
+
+    // How many times a place there is bettered
     const int labelSteps = 20;
 
     /// <summary>
@@ -165,7 +188,8 @@ sealed partial class ChartComposer
         {
             foreach (var broken in Broken(series, point, look, text, block))
             {
-                if (InSlice(broken.Across / 2, broken.Down / 2) is { } place)
+                var (across, down) = Fitted(broken);
+                if (InSlice(across + besideTilted * shrunk, down + overTilted * shrunk) is { } place)
                 {
                     block = broken;
                     return place;

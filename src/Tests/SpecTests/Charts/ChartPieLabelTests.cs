@@ -2,14 +2,18 @@ using static ChartXml;
 
 /// <summary>
 /// Where the labels of a pie's slices stand. Every expected place is the middle of a label's box as PowerPoint 16's
-/// PDF of the same chart outlines it (2026-12-25), Calibri, the slices from the top.
+/// PDF of the same chart outlines it (2026-12-25), Calibri, the slices from the top. The outline is a part of the
+/// chart: a label without one is fitted by its text alone.
 /// </summary>
 public class ChartPieLabelTests
 {
+    const string outlined = "<c:spPr><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"FF00FF\"/></a:solidFill></a:ln></c:spPr>";
+
     static string Labels(string place, int size, string shows, string own = "") =>
         $"""
          <c:dLbls>
            {own}
+           {outlined}
            <c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="{size * 100}"><a:latin typeface="Calibri"/></a:defRPr></a:pPr></a:p></c:txPr>
            {(place == "" ? "" : $"<c:dLblPos val=\"{place}\"/>")}
            <c:showLegendKey val="0"/><c:showVal val="{(shows == "value" ? 1 : 0)}"/><c:showCatName val="{(shows == "value" ? 0 : 1)}"/><c:showSerName val="0"/><c:showPercent val="{(shows == "both" ? 1 : 0)}"/><c:showBubbleSize val="0"/>
@@ -53,6 +57,18 @@ public class ChartPieLabelTests
     {
         await Stand(Drawn("bestFit", "40 30 20 10", width, height), places, 0.8f);
         await Stand(Drawn("", "40 30 20 10", width, height), places, 0.8f);
+    }
+
+    // One that shows no box is fitted by its text, whatever insets that has: here in the middles of their texts
+    [Test]
+    [Arguments(outlined, "", "587.6,281.0 252.9,284.0 287.4,115.1 374.5,58.8")]
+    [Arguments("", "", "590.6,281.0 249.9,285.5 285.2,112.8 373.7,56.5")]
+    [Arguments("", "lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"", "590.3,281.0 249.6,285.5 284.9,112.8 373.4,56.5")]
+    [Arguments("", "lIns=\"127000\" tIns=\"127000\" rIns=\"127000\" bIns=\"127000\"", "590.6,281.3 249.1,285.8 285.1,113.1 372.9,56.8")]
+    public async Task TheBestPlace_IsForWhatIsSeen(string shape, string insets, string places)
+    {
+        var labels = Labels("", 9, "value").Replace(outlined, shape).Replace("<a:bodyPr/>", $"<a:bodyPr {insets}/>");
+        await Stand([.. Draw(Space(Pie(Series(0, "8.2 3.2 1.4 1.2", labels)), "", automaticLayout: true), 840, 460).Labels], places, 0.9f);
     }
 
     // A slice of half the pie or more has a corner of the label on its middle, and one straight across a side's middle
