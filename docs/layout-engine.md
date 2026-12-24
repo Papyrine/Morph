@@ -1518,14 +1518,11 @@ Three slices, one per remaining hold-out, all landed 2026-08-02. Each was gated 
 moved something else showed up as an extra failing scenario rather than as a laundered baseline.
 
 - **Positioned frames** (`agendas-minutes/14`). A `w:framePr` block is Word's legacy floating text box, lifted
-  out of the flow by `FrameGrouper`. The production render was already backend-independent
-  (`PageRendererBase.RenderPositionedFrame` needs only an `IParagraphMeasurer` and a bounded paragraph draw),
-  so the Fragmenter reproduces its arithmetic — auto-size from content unless `w:w`/`w:h` override, resolve
-  the anchors, emit as an absolutely-positioned float taking no flow space. Both empirical constants carried
-  over with their rationale intact: the 0.122 right-inset fraction and the 36pt threshold below which a
-  page-anchored frame is the "footer info block" that floats above the bottom margin. Neither is derivable
-  from the markup and no unit test isolates them, so losing them in translation would have been silent. The
-  frame lands at the production renderer's exact bounding box.
+  out of the flow by `FrameGrouper`. The Fragmenter took over the production render's arithmetic with its two
+  constants, a right inset of 0.122 of the frame and a height of 36pt below which a page-anchored frame floated
+  above the bottom margin. Both turned out to be fitted to that one document, whose framed paragraphs are in a
+  table's cell and in Word stand in no frame at all. They went on 2026-12-25, when each of Word's own rules was
+  probed (`FrameArea`; docs/word-features.md, "Text Frames").
 - **Warped WordArt** (`wordart`, `wordart-envelope`). A warp is one opaque figure rather than text lines, so
   it gets its own `PlacedWordArt` item, and each painter draws it by rasterizing through its own backend's
   `IWordArtRasterizer` — the route `PdfPageRenderer.TryEmbedWordArt` already took. No warp geometry was

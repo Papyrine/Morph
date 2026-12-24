@@ -99,8 +99,10 @@ public class HtmlTableCellContentExportTests
         var cell = await CellOf(ExportCell(new PositionedFrameElement
         {
             Content = [Para(TextRun("framed text"))],
-            HorizontalAnchor = HorizontalAnchor.Column,
-            VerticalAnchor = VerticalAnchor.Paragraph
+            Frame = new()
+            {
+                VerticalAnchor = VerticalAnchor.Paragraph
+            }
         }));
 
         await Assert.That(cell).Contains("framed text");

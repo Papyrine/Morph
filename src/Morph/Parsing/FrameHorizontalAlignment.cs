@@ -8,5 +8,11 @@ enum FrameHorizontalAlignment
     None,
     Left,
     Center,
-    Right
+    Right,
+
+    /// <summary>The left on an odd page and the right on an even one.</summary>
+    Inside,
+
+    /// <summary>The right on an odd page and the left on an even one.</summary>
+    Outside
 }

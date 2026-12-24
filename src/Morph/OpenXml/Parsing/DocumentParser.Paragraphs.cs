@@ -2662,7 +2662,6 @@ sealed partial class DocumentParser
         var dropCap = DropCapPosition.None;
         var dropCapLines = 0;
         var dropCapSpace = 0.0;
-        var frame = styleDefaults?.Frame;
         if (framePr != null)
         {
             var attributes = framePr.GetAttributes();
@@ -2696,15 +2695,13 @@ sealed partial class DocumentParser
             {
                 dropCapSpace = hSpace;
             }
+        }
 
-            // Frame positioning. When the paragraph's style carries a frame, its positioning is
-            // authoritative: Word's editor re-emits a direct framePr full of neutral defaults
-            // (xAlign="left", yAlign="inline", vAnchor="margin") whenever the framed paragraph is
-            // touched, and those defaults must not clobber the style's real placement (observed
-            // across the agendas / letters / labels templates, where the styled frame's xAlign and
-            // anchors are what Word actually renders). So prefer the style frame; only parse the
-            // direct framePr as the frame when the style has none.
-            frame = styleDefaults?.Frame ?? ParseParagraphFrame(framePr);
+        var frame = ParseParagraphFrame(framePr, styleDefaults?.Frame);
+        if (dropCap != DropCapPosition.None ||
+            frame is not {IsFrame: true})
+        {
+            frame = null;
         }
 
         if (spacingBeforeAuto || spacingAfterAuto)
@@ -2794,74 +2791,131 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// Parses the positioning subset of a <c>w:framePr</c> (anchors, alignment, explicit offset,
-    /// and size) into a <see cref="ParagraphFrame"/>, layering present attributes over
-    /// <paramref name="baseFrame"/> (the style's frame). Returns null when neither the element nor
-    /// the base carries any positioning signal — i.e. a drop-cap-only frame — so drop-cap handling
-    /// is left untouched.
+    /// What a <c>w:framePr</c> says of a text frame, over what the style's says (<paramref name="under"/>),
+    /// attribute by attribute; an offset and an alignment along one axis are one attribute, and so are a
+    /// height and its rule. Word-probed 2026-12-25: a paragraph saying only <c>w:x</c> of a frame its style
+    /// gives a width, a wrap and an alignment to stood at that offset in that width.
     /// </summary>
-    static ParagraphFrame? ParseParagraphFrame(FrameProperties framePr, ParagraphFrame? baseFrame = null)
+    static ParagraphFrame? ParseParagraphFrame(FrameProperties? framePr, ParagraphFrame? under)
     {
-        var attributes = framePr.GetAttributes();
-
-        var hAnchorRaw = attributes.AttributeValue("hAnchor");
-        var vAnchorRaw = attributes.AttributeValue("vAnchor");
-        var xAlignRaw = attributes.AttributeValue("xAlign");
-        var yAlignRaw = attributes.AttributeValue("yAlign");
-        var xRaw = attributes.AttributeValue("x");
-        var yRaw = attributes.AttributeValue("y");
-        var widthRaw = attributes.AttributeValue("w");
-        var heightRaw = attributes.AttributeValue("h");
-
-        // Only treat this as a positioning frame when this element or the inherited style frame
-        // carries a positioning attribute. A bare drop-cap frame (just dropCap/lines) with no
-        // inherited frame must NOT become a ParagraphFrame.
-        var hasPositioning = hAnchorRaw != null || vAnchorRaw != null ||
-                             xAlignRaw != null || yAlignRaw != null ||
-                             xRaw != null || yRaw != null ||
-                             widthRaw != null || heightRaw != null;
-        if (!hasPositioning &&
-            baseFrame == null)
+        if (framePr == null)
         {
-            return null;
+            return under;
         }
 
-        return new()
+        var attributes = framePr.GetAttributes();
+        var frame = under ?? new();
+
+        // On one element an offset wins over an alignment, one of nothing too (w:x="0" w:xAlign="right"
+        // stands at the left).
+        if (Points("x") is { } x)
         {
-            HorizontalAnchor = hAnchorRaw switch
+            frame = frame with
+            {
+                XPoints = x,
+                HorizontalAlignment = x == 0 ? FrameHorizontalAlignment.Left : FrameHorizontalAlignment.None
+            };
+        }
+        else if (attributes.AttributeValue("xAlign") switch
+                 {
+                     "left" => FrameHorizontalAlignment.Left,
+                     "center" => FrameHorizontalAlignment.Center,
+                     "right" => FrameHorizontalAlignment.Right,
+                     "inside" => FrameHorizontalAlignment.Inside,
+                     "outside" => FrameHorizontalAlignment.Outside,
+                     _ => FrameHorizontalAlignment.None
+                 } is not FrameHorizontalAlignment.None and var across)
+        {
+            frame = frame with
+            {
+                XPoints = 0,
+                HorizontalAlignment = across
+            };
+        }
+
+        if (Points("y") is { } y)
+        {
+            frame = frame with
+            {
+                YPoints = y,
+                VerticalAlignment = y == 0 ? FrameVerticalAlignment.Inline : FrameVerticalAlignment.None
+            };
+        }
+        else if (attributes.AttributeValue("yAlign") switch
+                 {
+                     "top" => FrameVerticalAlignment.Top,
+                     "center" => FrameVerticalAlignment.Center,
+                     "bottom" => FrameVerticalAlignment.Bottom,
+                     "inline" => FrameVerticalAlignment.Inline,
+                     "inside" => FrameVerticalAlignment.Inside,
+                     "outside" => FrameVerticalAlignment.Outside,
+                     _ => FrameVerticalAlignment.None
+                 } is not FrameVerticalAlignment.None and var down)
+        {
+            frame = frame with
+            {
+                YPoints = 0,
+                VerticalAlignment = down
+            };
+        }
+
+        if (Points("w") is { } width)
+        {
+            frame = frame with
+            {
+                WidthPoints = width > 0 ? width : null
+            };
+        }
+
+        if (Points("h") is { } height)
+        {
+            frame = frame with
+            {
+                HeightPoints = height > 0 ? height : null,
+                HeightRule = FrameHeightRule.AtLeast
+            };
+        }
+
+        return frame with
+        {
+            HorizontalAnchor = attributes.AttributeValue("hAnchor") switch
             {
                 "page" => HorizontalAnchor.Page,
                 "margin" => HorizontalAnchor.Margin,
-                // "text" anchors to the text column's leading edge.
-                "text" or "column" => HorizontalAnchor.Column,
-                _ => baseFrame?.HorizontalAnchor ?? HorizontalAnchor.Column
+                "text" => HorizontalAnchor.Column,
+                _ => frame.HorizontalAnchor
             },
-            VerticalAnchor = vAnchorRaw switch
+            VerticalAnchor = attributes.AttributeValue("vAnchor") switch
             {
                 "page" => VerticalAnchor.Page,
                 "text" => VerticalAnchor.Paragraph,
                 "margin" => VerticalAnchor.Margin,
-                _ => baseFrame?.VerticalAnchor ?? VerticalAnchor.Margin
+                _ => frame.VerticalAnchor
             },
-            HorizontalAlignment = xAlignRaw switch
+            HeightRule = attributes.AttributeValue("hRule") switch
             {
-                "left" or "inside" => FrameHorizontalAlignment.Left,
-                "center" => FrameHorizontalAlignment.Center,
-                "right" or "outside" => FrameHorizontalAlignment.Right,
-                _ => baseFrame?.HorizontalAlignment ?? FrameHorizontalAlignment.None
+                "exact" => FrameHeightRule.Exact,
+                "atLeast" => FrameHeightRule.AtLeast,
+                "auto" => FrameHeightRule.Auto,
+                _ => frame.HeightRule
             },
-            VerticalAlignment = yAlignRaw switch
+            Wrap = attributes.AttributeValue("wrap") switch
             {
-                "top" or "inside" => FrameVerticalAlignment.Top,
-                "center" => FrameVerticalAlignment.Center,
-                "bottom" or "outside" => FrameVerticalAlignment.Bottom,
-                "inline" => FrameVerticalAlignment.Inline,
-                _ => baseFrame?.VerticalAlignment ?? FrameVerticalAlignment.None
+                "auto" => FrameWrap.Auto,
+                "around" => FrameWrap.Around,
+                "notBeside" => FrameWrap.NotBeside,
+                "none" => FrameWrap.None,
+                "tight" => FrameWrap.Tight,
+                "through" => FrameWrap.Through,
+                _ => frame.Wrap
             },
-            XPoints = OoxmlUnits.TwipsToPoints(xRaw) ?? baseFrame?.XPoints ?? 0,
-            YPoints = OoxmlUnits.TwipsToPoints(yRaw) ?? baseFrame?.YPoints ?? 0,
-            WidthPoints = OoxmlUnits.TwipsToPoints(widthRaw) is > 0 and var width ? width : baseFrame?.WidthPoints,
-            HeightPoints = OoxmlUnits.TwipsToPoints(heightRaw) is > 0 and var height ? height : baseFrame?.HeightPoints
+            HorizontalSpacePoints = Points("hSpace") is { } beside ? Math.Max(0, beside) : frame.HorizontalSpacePoints,
+            VerticalSpacePoints = Points("vSpace") is { } above ? Math.Max(0, above) : frame.VerticalSpacePoints
         };
+
+        double? Points(string name) =>
+            OoxmlUnits.TwipsToPoints(attributes.AttributeValue(name)) is { } points
+                ? Math.Clamp(points, -ParagraphFrame.FurthestPoints, ParagraphFrame.FurthestPoints)
+                : null;
     }
 }

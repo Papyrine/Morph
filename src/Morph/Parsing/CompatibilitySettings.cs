@@ -50,6 +50,13 @@ sealed class CompatibilitySettings
     public bool KeepsSpacingBeforeAfterPageBreakBefore => CompatibilityMode <= 14;
 
     /// <summary>
+    /// The room beside a text frame (<c>w:framePr</c>) that text is set in, in points: past 18pt from
+    /// Word 2013 on, and past an inch in mode 14 and older, where a picture's text takes 18pt in every
+    /// mode. The Word probe is on <c>Fragmenter.AddFrame</c>.
+    /// </summary>
+    public float LeastBesideFrame => CompatibilityMode >= 15 ? 18.01f : 72.01f;
+
+    /// <summary>
     /// Whether the rows a repeated header row's vertical merge runs down into are repeated with it
     /// (Word 2013+ behavior). In mode 14 and older Word repeats the flagged rows alone. The Word probe
     /// is on <c>Fragmenter.PlaceTableRowByRowSteps</c>.

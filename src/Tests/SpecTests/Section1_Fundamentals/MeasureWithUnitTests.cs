@@ -119,21 +119,20 @@ public class MeasureWithUnitTests
         await Assert.That(Pdf(Document("100"), "", null).SequenceEqual(plain)).IsFalse();
     }
 
-    // A frame's place is read off the model: one like this is set in the flow
     [Test]
     public async Task A_frame_may_carry_its_units()
     {
-        static ParagraphFrame? Frame(string width, string height, string x, string y) =>
+        static ParagraphFrame Frame(string width, string height, string x, string y) =>
             RawDocx.Parse(RawDocx.Build(Body($"<w:p><w:pPr><w:framePr w:w=\"{width}\" w:h=\"{height}\" w:x=\"{x}\" w:y=\"{y}\"/></w:pPr>{text}</w:p>")))
                 .Elements
-                .FirstParagraph()
-                .Properties
+                .OfType<PositionedFrameElement>()
+                .Single()
                 .Frame;
 
         var frame = Frame("150pt", "50pt", "-10pt", "100pt");
 
         await Assert.That(frame).IsEqualTo(Frame("3000", "1000", "-200", "2000"));
-        await Assert.That((frame!.WidthPoints, frame.HeightPoints, frame.XPoints, frame.YPoints)).IsEqualTo((150, 50, -10, 100));
+        await Assert.That((frame.WidthPoints, frame.HeightPoints, frame.XPoints, frame.YPoints)).IsEqualTo((150, 50, -10, 100));
     }
 
     // "start" and "end" are a Strict file's names for "left" and "right" (w:jc, w:lvlJc)

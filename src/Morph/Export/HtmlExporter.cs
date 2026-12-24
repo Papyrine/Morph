@@ -342,7 +342,9 @@ static class HtmlExporter
             return;
         }
 
-        writer.WriteRaw($"<{tag} class=\"{className}\">\n");
+        // What floats in a header ends with it, or the body's text would stand beside it.
+        var holdsFloats = content.Elements.Any(_ => _ is PositionedFrameElement) ? " style=\"display: flow-root\"" : "";
+        writer.WriteRaw($"<{tag} class=\"{className}\"{holdsFloats}>\n");
         if (tag == "footer")
         {
             writer.WriteFooter(content.Elements);
@@ -1880,7 +1882,7 @@ static class HtmlExporter
                     Indent(depth).Append("</div>\n");
                     break;
                 case PositionedFrameElement frame:
-                    Indent(depth).Append("<div>\n");
+                    Indent(depth).Append(FrameOpenTag(frame)).Append('\n');
                     WriteElements(frame.Content, depth + 1);
                     Indent(depth).Append("</div>\n");
                     break;
@@ -2744,6 +2746,51 @@ static class HtmlExporter
             Indent(depth).Append("<p>");
             AppendImageTag(source, widthPoints, heightPoints, description, null, crop, rotationDegrees, flipHorizontal, flipVertical, recolor, opacity);
             builder.Append("</p>\n");
+        }
+
+        // A text frame (w:framePr) that leaves room beside it becomes a CSS float at the side it stands at,
+        // its distance from the text as a margin, so a footer's page number stands at the end of the
+        // footer's line and not on one of its own. One with nothing beside it, or as wide as the column
+        // (more than one paragraph and no width), is a block, and so is one in the middle: CSS floats
+        // none there.
+        string FrameOpenTag(PositionedFrameElement element)
+        {
+            var frame = element.Frame;
+            var style = new List<string>();
+            var isFloat = frame.Wrap != FrameWrap.NotBeside &&
+                          (frame.WidthPoints != null || element.Content.Count == 1);
+            var reference = frame.HorizontalAnchor == HorizontalAnchor.Page ? pageSettings.WidthPoints : pageSettings.ContentWidth;
+            var side = frame.HorizontalAlignment switch
+            {
+                FrameHorizontalAlignment.Left or FrameHorizontalAlignment.Inside => "left",
+                FrameHorizontalAlignment.Right or FrameHorizontalAlignment.Outside => "right",
+                FrameHorizontalAlignment.Center => null,
+                _ => frame.XPoints + (frame.WidthPoints ?? 0) / 2 <= reference / 2 ? "left" : "right"
+            };
+            if (isFloat && side != null)
+            {
+                style.Add($"float: {side}; clear: {side}");
+            }
+
+            if (frame.WidthPoints is { } width)
+            {
+                style.Add($"width: {Length(width)}");
+            }
+            else if (isFloat && side == null)
+            {
+                style.Add("width: fit-content");
+            }
+
+            var beside = side == null ? "auto" : Length(isFloat ? frame.HorizontalSpacePoints : 0);
+            var above = Length(frame.VerticalSpacePoints);
+            if (side == null ||
+                frame.VerticalSpacePoints > 0 ||
+                isFloat && frame.HorizontalSpacePoints > 0)
+            {
+                style.Add($"margin: {above} {beside}");
+            }
+
+            return style.Count == 0 ? "<div>" : $"<div style=\"{string.Join("; ", style)}\">";
         }
 
         // A wrap-enabled float becomes a CSS float so the following text flows beside it — the

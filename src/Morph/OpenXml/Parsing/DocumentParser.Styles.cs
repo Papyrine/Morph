@@ -723,14 +723,9 @@ sealed partial class DocumentParser
                     continue;
                 }
 
-                // Text-frame positioning (w:framePr). A style's own framePr replaces any inherited
-                // one; otherwise the base style's frame carries through.
-                var frame = baseProps?.Frame;
-                var styleFramePr = paraProps.GetFirstChild<FrameProperties>();
-                if (styleFramePr != null)
-                {
-                    frame = ParseParagraphFrame(styleFramePr);
-                }
+                // What a style says of a text frame (w:framePr) goes over what its base says, attribute by
+                // attribute.
+                var frame = ParseParagraphFrame(paraProps.GetFirstChild<FrameProperties>(), baseProps?.Frame);
 
                 alignment = AlignmentOf(paraProps.GetFirstChild<Justification>()) ?? alignment;
 

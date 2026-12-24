@@ -1047,6 +1047,7 @@ sealed partial class DocumentParser
 
         var elements = new List<DocumentElement>();
         AppendHeaderFooterElements(rootElement, mainPart, elements);
+        elements = FrameGrouper.Group(elements);
 
         // Header/footer floats need the same relativeHeight z-sort the body gets — letters/02's
         // header stacks an opaque white JPEG (z 251658240) UNDER its frame PNG (251658241), and

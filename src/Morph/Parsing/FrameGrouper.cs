@@ -1,277 +1,73 @@
 /// <summary>
-/// Post-processes a parsed element tree, pulling <c>w:framePr</c>-positioned paragraphs out of
-/// normal flow into <see cref="PositionedFrameElement"/>s (Word's text-frame feature).
+/// Puts the framed paragraphs (<c>w:framePr</c>) of the body, or of a header or footer, into the frames
+/// they stand in (<see cref="PositionedFrameElement"/>), each where its first paragraph was: a frame
+/// anchored to the text stands by the paragraph after it.
 ///
-/// Framed paragraphs are collected from the body and grouped by frame value: every paragraph
-/// sharing the same <see cref="ParagraphFrame"/> forms one frame. Lifted frames are appended after
-/// the in-flow content so they paint on top.
+/// Paragraphs one after another with the same frame stand in one, and any difference, or a paragraph
+/// between them, makes two. Every paragraph is kept, an empty one with its line (Word-probed 2026-12-25).
 ///
-/// A framed paragraph in a table cell is no frame: Word makes none there, and lays the paragraph out
-/// in its cell like any other. Word-probed over COM (Word 16, 2026-12-15): agendas-minutes/14's
-/// Location / Date / Time block is a floating table nested in a cell, every one of its paragraphs
-/// framed (in its style and directly), and Word reports no frames in the document, with each icon and
-/// label in its own cell, 18pt rows apart. Lifted into one frame, the icons and labels were set on
-/// shared lines 19.6pt apart and the block stood 5.5pt low.
-///
-/// Within a group, Word collapses the authored paragraphs into the visual lines a frame shows:
-/// empty paragraphs are dropped, and an icon-only paragraph (runs are only inline images, no
-/// visible text) is merged onto the following text paragraph so the icon hangs beside its label.
+/// Only the body's and a band's own paragraphs are read. Word makes no frame in a table's cell, a text
+/// box or a note, and sets the paragraph there like any other: agendas-minutes/14's Location, Date and
+/// Time block is a floating table nested in a cell, every one of its paragraphs framed, and Word reports
+/// no frames in the document (over COM, 2026-12-15).
 /// </summary>
 static class FrameGrouper
 {
-    // A page/margin-anchored frame with a small explicit y (under half an inch) is Word's trailing
-    // "footer info block" (e.g. a right-aligned Location/Date/Time stack) that floats just above the
-    // bottom margin. Larger y values mean an intentional upper-page placement (a centred sub-title),
-    // which renders fine in normal flow — lifting those risks disturbing layout, so we leave them.
-    // Keep in sync with the Fragmenter's frame bottom-anchor threshold.
-    const double bottomAnchorYThresholdPoints = 36;
-
-    // Fallback icon→label gap when the style carries no hanging indent (0.3" ≈ Word's default).
-    const double defaultIconGapPoints = 21.6;
-
-    /// <summary>
-    /// Whether a framed paragraph should be pulled out of flow into a floating frame. We only lift
-    /// the bottom-anchored footer-block pattern: text-anchored frames (and upper-page placements)
-    /// flow acceptably inline and are left alone to avoid regressing established layouts.
-    /// </summary>
-    static bool ShouldLift(ParagraphFrame frame)
-    {
-        if (frame.VerticalAnchor is not (VerticalAnchor.Page or VerticalAnchor.Margin))
-        {
-            return false;
-        }
-
-        return frame.VerticalAlignment == FrameVerticalAlignment.Bottom ||
-               (frame.VerticalAlignment is FrameVerticalAlignment.None or FrameVerticalAlignment.Inline &&
-                frame.YPoints < bottomAnchorYThresholdPoints);
-    }
-
     public static List<DocumentElement> Group(List<DocumentElement> elements)
     {
-        // Collect every framed paragraph, in document order, keyed by its frame. Preserve first-seen
-        // frame order so the lifted frames stay deterministic.
-        var groups = new List<(ParagraphFrame Frame, List<ParagraphElement> Paragraphs)>();
-        var anyFramed = CollectFramed(elements, groups);
-        if (!anyFramed)
+        if (!elements.Any(_ => FrameOf(_) != null))
         {
             return elements;
         }
 
-        var stripped = Strip(elements);
-
-        foreach (var (frame, paragraphs) in groups)
-        {
-            var content = MergeFramedParagraphs(paragraphs);
-            if (content.Count > 0)
-            {
-                stripped.Add(BuildFrameElement(frame, content));
-            }
-        }
-
-        return stripped;
-    }
-
-    /// <summary>
-    /// Walks the body's elements, not table cells', appending each framed paragraph to the group
-    /// matching its frame value. Returns true when any framed paragraph was found.
-    /// </summary>
-    static bool CollectFramed(IReadOnlyList<DocumentElement> elements, List<(ParagraphFrame Frame, List<ParagraphElement> Paragraphs)> groups)
-    {
-        var found = false;
-        foreach (var element in elements)
-        {
-            if (element is ParagraphElement {Properties.Frame: { } frame} paragraph &&
-                ShouldLift(frame))
-            {
-                found = true;
-                GroupFor(groups, frame).Add(paragraph);
-            }
-        }
-
-        return found;
-    }
-
-    static List<ParagraphElement> GroupFor(List<(ParagraphFrame Frame, List<ParagraphElement> Paragraphs)> groups, ParagraphFrame frame)
-    {
-        foreach (var group in groups)
-        {
-            if (group.Frame == frame)
-            {
-                return group.Paragraphs;
-            }
-        }
-
-        var paragraphs = new List<ParagraphElement>();
-        groups.Add((frame, paragraphs));
-        return paragraphs;
-    }
-
-    /// <summary>Rebuilds the body with every framed paragraph removed (they become lifted frames).</summary>
-    static List<DocumentElement> Strip(IReadOnlyList<DocumentElement> elements)
-    {
         var result = new List<DocumentElement>(elements.Count);
-        foreach (var element in elements)
+        for (var index = 0; index < elements.Count;)
         {
-            switch (element)
+            if (FrameOf(elements[index]) is not { } frame)
             {
-                case ParagraphElement {Properties.Frame: { } frame} when ShouldLift(frame):
-                    // Dropped from flow; re-emitted as a lifted PositionedFrameElement.
-                    break;
-                default:
-                    result.Add(element);
-                    break;
+                result.Add(elements[index]);
+                index++;
+                continue;
             }
+
+            List<DocumentElement> content = [elements[index]];
+            index++;
+
+            // A drawing anchored in a framed paragraph stands beside it in the list, and parts it from
+            // neither neighbour. It goes ahead of the frame and is placed from its paragraph all the same.
+            for (var next = index; next < elements.Count && (FrameOf(elements[next]) == frame || IsFloat(elements[next])); next++)
+            {
+                if (FrameOf(elements[next]) == null)
+                {
+                    continue;
+                }
+
+                for (; index < next; index++)
+                {
+                    result.Add(elements[index]);
+                }
+
+                content.Add(elements[next]);
+                index++;
+            }
+
+            result.Add(new PositionedFrameElement
+            {
+                Content = content,
+                Frame = frame
+            });
         }
 
         return result;
     }
 
-    /// <summary>
-    /// Collapses a group of same-frame paragraphs into the paragraphs the frame actually renders:
-    /// empty paragraphs are dropped and each icon-only paragraph is folded onto the text paragraph
-    /// that follows it (its image runs prepended).
-    /// </summary>
-    static List<ParagraphElement> MergeFramedParagraphs(List<ParagraphElement> paragraphs)
-    {
-        var merged = new List<ParagraphElement>(paragraphs.Count);
-        var pendingIconRuns = new List<Run>();
+    static ParagraphFrame? FrameOf(DocumentElement element) =>
+        (element as ParagraphElement)?.Properties.Frame;
 
-        foreach (var paragraph in paragraphs)
-        {
-            if (IsEmpty(paragraph))
-            {
-                continue;
-            }
-
-            if (IsIconOnly(paragraph))
-            {
-                pendingIconRuns.AddRange(paragraph.Runs);
-                continue;
-            }
-
-            if (pendingIconRuns.Count > 0)
-            {
-                merged.Add(FoldIconOntoLabel(pendingIconRuns, paragraph));
-                pendingIconRuns.Clear();
-                continue;
-            }
-
-            merged.Add(paragraph);
-        }
-
-        // A trailing icon-only paragraph with no text to attach to still renders its icon.
-        if (pendingIconRuns.Count > 0)
-        {
-            merged.Add(new()
-            {
-                Runs = pendingIconRuns,
-                Properties = paragraphs[0].Properties
-            });
-        }
-
-        return merged;
-    }
-
-    /// <summary>
-    /// Builds the merged line for an icon paragraph folded onto its following label paragraph,
-    /// reproducing Word's ~0.3" icon→label gap (e.g. <c>🏠      Location:</c>). Word's gap comes
-    /// from the style's hanging indent (the icon hangs, a tab advances the label to the indent
-    /// stop). The frame is rendered out of flow at an arbitrary x where neither backend's indent /
-    /// tab-stop machinery lines up cleanly, so the gap is reproduced directly: a Left tab stop is
-    /// placed a fixed gap past the icon and a tab snaps the label there.
-    /// </summary>
-    static ParagraphElement FoldIconOntoLabel(List<Run> iconRuns, ParagraphElement label)
-    {
-        List<Run> runs =
-        [
-            .. iconRuns, new()
-            {
-                Text = "\t",
-                IsTab = true
-            },
-            .. label.Runs
-        ];
-
-        // The label sits at the hanging-indent width from the line start (Word's gap), measured from
-        // the paragraph's left edge (0 here — the direct ind override zeroed left). Add the matching
-        // Left tab stop; the renderers snap the tab to it relative to the line start.
-        var properties = label.Properties;
-        var gap = properties.HangingIndentPoints > 0 ? properties.HangingIndentPoints : defaultIconGapPoints;
-        List<TabStop> tabStops =
-        [
-            .. properties.TabStops, new()
-            {
-                PositionPoints = gap
-            }
-        ];
-        tabStops.Sort((leftStop, rightStop) => leftStop.PositionPoints.CompareTo(rightStop.PositionPoints));
-
-        return new()
-        {
-            Runs = runs,
-            Properties = properties with
-            {
-                LeftIndentPoints = 0,
-                HangingIndentPoints = 0,
-                FirstLineIndentPoints = 0,
-                TabStops = tabStops
-            },
-            IsAnchorOnlyMark = label.IsAnchorOnlyMark
-        };
-    }
-
-    static PositionedFrameElement BuildFrameElement(ParagraphFrame frame, IReadOnlyList<DocumentElement> content) =>
-        new()
-        {
-            Content = content,
-            HorizontalAnchor = frame.HorizontalAnchor,
-            VerticalAnchor = frame.VerticalAnchor,
-            HorizontalAlignment = frame.HorizontalAlignment,
-            VerticalAlignment = frame.VerticalAlignment,
-            XPoints = frame.XPoints,
-            YPoints = frame.YPoints,
-            WidthPoints = frame.WidthPoints,
-            HeightPoints = frame.HeightPoints
-        };
-
-    // A paragraph contributes nothing visual: no runs, or every run is whitespace text with no image.
-    static bool IsEmpty(ParagraphElement paragraph)
-    {
-        foreach (var run in paragraph.Runs)
-        {
-            if (run.InlineImageData != null ||
-                run.InlineImageRasterFallbackData != null ||
-                run.InlineShapeGroup != null ||
-                run.InlineChart != null ||
-                !string.IsNullOrWhiteSpace(run.Text))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    // A paragraph whose only visible content is inline image(s) — no text glyphs. Such a paragraph
-    // is Word's "icon" line that pairs onto the following label paragraph.
-    static bool IsIconOnly(ParagraphElement paragraph)
-    {
-        var hasImage = false;
-        foreach (var run in paragraph.Runs)
-        {
-            if (run.InlineImageData != null ||
-                run.InlineImageRasterFallbackData != null ||
-                run.InlineShapeGroup != null ||
-                run.InlineChart != null)
-            {
-                hasImage = true;
-            }
-            else if (!string.IsNullOrWhiteSpace(run.Text))
-            {
-                return false;
-            }
-        }
-
-        return hasImage;
-    }
+    static bool IsFloat(DocumentElement element) =>
+        element is FloatingImageElement or
+            FloatingShapeElement or
+            FloatingTextBoxElement or
+            FloatingWordArtElement or
+            FloatingChartElement;
 }

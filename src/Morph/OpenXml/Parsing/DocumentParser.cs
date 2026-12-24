@@ -680,8 +680,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             elements.RemoveAt(elements.Count - 1);
         }
 
-        // Pull consecutive w:framePr-positioned paragraphs out of normal flow into floating
-        // text-frame elements (Word's text-frame feature).
+        // Put framed paragraphs (w:framePr) into their text frames.
         elements = FrameGrouper.Group(elements);
 
         // Word draws every floating drawing in one z-space ordered by wp:anchor@relativeHeight —

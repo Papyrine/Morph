@@ -8,7 +8,7 @@
 ///
 /// <para>A line is placed while its baseline clears the bottom margin, so the last line's descent may
 /// encroach the margin as Word's does. Wrapping floats carve their exclusions out of the measure
-/// (<c>ResolveFlowBand</c>).</para>
+/// (<c>WrapObstacles</c>).</para>
 ///
 /// <para>Columns are equal-width within a section. A next-page or even/odd break starts the next section
 /// on a fresh page with its own geometry (even/odd adding a parity filler); a continuous break switching
@@ -757,7 +757,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // the text measure, in absolute page points. Page-scoped: cleared when a page starts, since a float
         // never carries its exclusion across a break. A wrapNone or behind-text float registers nothing —
         // overlap is its design.
-        readonly List<FloatExclusion> floatExclusions = [];
+        readonly WrapObstacles obstacles = new();
 
         // A drop cap's paragraph, held back until the paragraph it drops into is placed (HoldsDropCap):
         // it is drawn beside that paragraph's first lines rather than above them.
@@ -1302,7 +1302,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // A placed table row's notes, from the paragraphs in its cells: the row is already down, so its
         // footnotes open the area under it in document order (_probe_fn_k: two cell references and one
         // after the table stack 1, 2, 3 at the page bottom).
-        void CommitRowNotes(TableRow row, float rowBottom)
+        void CommitRowNotes(TableRow row, float rowBottom) =>
+            CommitNotes(row.Cells.SelectMany(_ => _.Content), rowBottom);
+
+        // The notes cited in content that is not placed line by line, at `bottom` of what holds it.
+        void CommitNotes(IEnumerable<DocumentElement> content, float bottom)
         {
             if (notes == null)
             {
@@ -1311,11 +1315,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             List<string> footnoteIds = [];
             List<string> endnoteIds = [];
-            foreach (var cell in row.Cells)
-            {
-                CollectNoteReferences(cell.Content, footnoteIds, endnoteIds);
-            }
-
+            CollectNoteReferences(content, footnoteIds, endnoteIds);
             CiteEndnotes(endnoteIds);
             if (footnoteIds.Count == 0)
             {
@@ -1340,11 +1340,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                                                notes.Footnotes.ContainsKey(_)).Distinct().ToList();
             if (fresh.Count > 0)
             {
-                CommitFootnotes(fresh, rowBottom);
+                CommitFootnotes(fresh, bottom);
             }
         }
 
-        static void CollectNoteReferences(IReadOnlyList<DocumentElement> elements, List<string> footnoteIds, List<string> endnoteIds)
+        static void CollectNoteReferences(IEnumerable<DocumentElement> elements, List<string> footnoteIds, List<string> endnoteIds)
         {
             foreach (var element in elements)
             {
@@ -1563,9 +1563,30 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // that keeps both, the default otherwise (SelectVariant, as the bands themselves are picked).
         void ReserveHeader(bool sectionFirst)
         {
-            contentTop = HeaderReservedTop(current, SelectVariant(current, sectionFirst, bodies.Count + 1, isHeader: true));
-            pageContentBottom = FooterReservedBottom(current, SelectVariant(current, sectionFirst, bodies.Count + 1, isHeader: false));
+            var header = SelectVariant(current, sectionFirst, bodies.Count + 1, isHeader: true);
+            var footer = SelectVariant(current, sectionFirst, bodies.Count + 1, isHeader: false);
+            contentTop = HeaderReservedTop(current, header);
+            pageContentBottom = FooterReservedBottom(current, footer);
             contentHeight = pageContentBottom - contentTop;
+
+            // A float's exclusion belongs to the page it was anchored on; the new page starts with those
+            // of its header and footer alone.
+            obstacles.Clear();
+            AddBandFrames(header, isFooter: false);
+            AddBandFrames(footer, isFooter: true);
+        }
+
+        // The body's text goes round a header's or a footer's text frame that reaches into it, as it goes
+        // round one of its own (Word-probed 2026-12-25, a five-line frame in a one-line header).
+        void AddBandFrames(HeaderFooterContent? band, bool isFooter)
+        {
+            if (band?.Elements.Any(_ => _ is PositionedFrameElement) != true)
+            {
+                return;
+            }
+
+            var top = isFooter ? (float) (current.HeightPoints - current.FooterDistance) - BandHeight(band.Elements, current, isFooter: true) : (float) current.HeaderDistance;
+            LayoutBand(band.Elements, top, current, bodies.Count % 2 == 0, frames: obstacles);
         }
 
         // Where the body starts. A positive w:top margin is a MINIMUM (ECMA-376 §17.6.11): a header whose
@@ -1581,7 +1602,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return marginTop;
             }
 
-            return Math.Max(marginTop, (float) settings.HeaderDistance + BandHeight(content.Elements, BandWidth(settings)));
+            return Math.Max(marginTop, (float) settings.HeaderDistance + BandHeight(content.Elements, settings, isFooter: false));
         }
 
         // Where the body stops: the bottom margin, or the footer's top where the footer, laid up from the
@@ -1601,7 +1622,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return marginBottom;
             }
 
-            return Math.Min(marginBottom, (float) (settings.HeightPoints - settings.FooterDistance) - BandHeight(content.Elements, BandWidth(settings)));
+            return Math.Min(marginBottom, (float) (settings.HeightPoints - settings.FooterDistance) - BandHeight(content.Elements, settings, isFooter: true));
         }
 
         static float BandWidth(PageSettings settings) =>
@@ -1618,8 +1639,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // its first paragraph's space before and a header table all pushed the body down by exactly
         // their height. A header TABLE counts toward the height exactly as a paragraph does, as LayoutBand
         // stacks the two (a banner header's shaded table).
-        float BandHeight(IReadOnlyList<DocumentElement> elements, float width)
+        //
+        // A text frame takes no room, but the band's text stands round it, so a band that has one is laid out
+        // to be measured, a footer at the place its height without the frame gives it.
+        float BandHeight(IReadOnlyList<DocumentElement> elements, PageSettings settings, bool isFooter)
         {
+            var width = BandWidth(settings);
             var height = 0f;
             var above = default(SpaceAbove);
             foreach (var element in elements)
@@ -1644,7 +1669,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
-            return height + above.After;
+            height += above.After;
+            if (!elements.Any(_ => _ is PositionedFrameElement))
+            {
+                return height;
+            }
+
+            var top = isFooter ? (float) (settings.HeightPoints - settings.FooterDistance) - height : (float) settings.HeaderDistance;
+            return LayoutBand(elements, top, settings, isOddPage: true).Height;
         }
 
         // A section break. A continuous break keeps the same page; when it switches column count the new
@@ -1876,10 +1908,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // from ApplyGeometry's, which adopts a later section's plain header. Read off `current` rather
             // than the primary-constructor `page` (the same settings at this point): taking the parameter
             // captures it into the type while a field initializer also uses it, which is CS9124.
-            contentTop = HeaderReservedTop(current, SelectVariant(current, sectionFirst: true, pageNumber: 1, isHeader: true));
-            pageContentBottom = FooterReservedBottom(current, SelectVariant(current, sectionFirst: true, pageNumber: 1, isHeader: false));
+            ReserveHeader(sectionFirst: true);
             contentBottom = pageContentBottom;
-            contentHeight = pageContentBottom - contentTop;
             columnTop = contentTop;
             y = contentTop;
 
@@ -2052,7 +2082,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         break;
 
                     case PositionedFrameElement frame:
-                        PlaceFrame(frame);
+                        PlaceFrame(frame, NextFlowParagraph(elements, index));
                         break;
 
                     // An HTML <hr>: a 0.75pt gray line at the middle of a 6pt slot across the content width.
@@ -2207,8 +2237,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             lastAfter = 0;
             currentPageExplicit = nextPageExplicit;
             currentPageSectionStart = false;
-            // A float's exclusion belongs to the page it was anchored on; the new page starts clear.
-            floatExclusions.Clear();
 
             // w:lnNumType restart="newPage" (the OOXML default) numbers each page from Start again.
             if (current.LineNumbers is {Restart: LineNumberRestart.NewPage})
@@ -3088,8 +3116,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // element is reached — a page-2 full-page background is declared before page-1's flow finishes.
         static bool IsAbsoluteY(VerticalAnchor anchor) => anchor is VerticalAnchor.Page or VerticalAnchor.Margin;
 
-        readonly record struct FloatExclusion(float Left, float Top, float Right, float Bottom, bool FullWidth, WrapTextSide Side);
-
         // Records the measure a wrapping float takes away, expanded by its wrap distances. Tight and Through
         // wrap the image outline in Word; the rectangular extent is the approximation for both. A TopAndBottom float takes the full column width, so no text sits beside it at all.
         void RegisterFloatExclusion(FloatingImageElement image, float left, float top, float width, float height)
@@ -3108,117 +3134,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             switch (wrap)
             {
                 case WrapType.Square or WrapType.Tight or WrapType.Through:
-                    floatExclusions.Add(new(
+                    obstacles.AddBeside(
                         left - (float) distanceLeft,
                         top - (float) distanceTop,
                         left + width + (float) distanceRight,
                         top + height + (float) distanceBottom,
-                        FullWidth: false,
-                        side));
+                        side,
+                        WrapObstacles.LeastBesideDrawing);
                     break;
                 case WrapType.TopAndBottom:
-                    floatExclusions.Add(new(
-                        ColumnLeft,
-                        top - (float) distanceTop,
-                        ColumnLeft + columnWidth,
-                        top + height + (float) distanceBottom,
-                        FullWidth: true,
-                        WrapTextSide.BothSides));
+                    obstacles.AddAcross(top - (float) distanceTop, top + height + (float) distanceBottom);
                     break;
             }
-        }
-
-        /// <summary>
-        /// Where a paragraph starting at <paramref name="top"/> can lay out given the active exclusions: the
-        /// widest free horizontal segment of the column beside the floats. When no usable segment exists there
-        /// (a TopAndBottom band, or floats covering the whole measure) the top advances below the blocking
-        /// floats. Constrained is false when the paragraph gets the full column width. The band is per
-        /// paragraph: Word reflows back to the full measure below a float mid-paragraph, which is not modelled.
-        /// </summary>
-        (float X, float Width, float Y, bool Constrained) ResolveFlowBand(float top)
-        {
-            var left = ColumnLeft;
-            var right = ColumnLeft + columnWidth;
-            if (floatExclusions.Count == 0)
-            {
-                return (left, right - left, top, false);
-            }
-
-            // The paragraph's own first-line height is not known yet, so probe with a nominal line: a
-            // paragraph starting just above a float still wraps beside it.
-            const float probeHeight = 12f;
-            // Below half an inch the band is unusable and the text skips below the float instead — about
-            // where Word stops squeezing words in.
-            const float minUsableWidth = 36f;
-
-            var currentTop = top;
-            for (var guard = 0; guard < 8; guard++)
-            {
-                float? clearTo = null;
-                List<(float Start, float End)> segments = [(left, right)];
-                foreach (var exclusion in floatExclusions)
-                {
-                    if (currentTop + probeHeight <= exclusion.Top || currentTop >= exclusion.Bottom)
-                    {
-                        continue;
-                    }
-
-                    clearTo = clearTo is { } clear ? Math.Max(clear, exclusion.Bottom) : exclusion.Bottom;
-                    var blockLeft = exclusion.FullWidth ? left : Math.Max(left, exclusion.Left);
-                    var blockRight = exclusion.FullWidth ? right : Math.Min(right, exclusion.Right);
-                    var remaining = new List<(float Start, float End)>();
-                    foreach (var (start, end) in segments)
-                    {
-                        if (blockRight <= start || blockLeft >= end)
-                        {
-                            remaining.Add((start, end));
-                            continue;
-                        }
-
-                        // An explicit @wrapText side restricts which side of THIS float text may use;
-                        // BothSides/Largest leave both segments available and the widest wins below, since a
-                        // single band cannot carry both sides at once.
-                        if (blockLeft > start &&
-                            exclusion.Side != WrapTextSide.Right)
-                        {
-                            remaining.Add((start, blockLeft));
-                        }
-
-                        if (blockRight < end &&
-                            exclusion.Side != WrapTextSide.Left)
-                        {
-                            remaining.Add((blockRight, end));
-                        }
-                    }
-
-                    segments = remaining;
-                }
-
-                if (clearTo == null)
-                {
-                    return (left, right - left, currentTop, false);
-                }
-
-                var bestStart = 0f;
-                var bestWidth = 0f;
-                foreach (var (start, end) in segments)
-                {
-                    if (end - start > bestWidth)
-                    {
-                        bestStart = start;
-                        bestWidth = end - start;
-                    }
-                }
-
-                if (bestWidth >= minUsableWidth)
-                {
-                    return (bestStart, bestWidth, currentTop, true);
-                }
-
-                currentTop = clearTo.Value;
-            }
-
-            return (left, right - left, currentTop, false);
         }
 
         // A spreadsheet's grid with the drawings that stand over it. The drawings are emitted ahead of the
@@ -3529,113 +3456,207 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return reach;
         }
 
-        // A positioned text frame (w:framePr) — Word's legacy floating text block, which FrameGrouper lifts to
-        // the top level. It auto-sizes to its content (an explicit w:w / w:h overrides), resolves an absolute
-        // position from its anchors and alignment, and paints there without taking flow space. The frame has no
-        // fill or border of its own, so this is content placement only.
-        void PlaceFrame(PositionedFrameElement frame)
+        // A text frame (w:framePr), which FrameGrouper took out of the flow. It takes no room of its own:
+        // the text after it goes on where it stood, round it.
+        //
+        // One anchored to the text goes to the next column or page when it is taller than what is left of
+        // this one, and the text after it goes with it. Word-probed 2026-12-25 on a page filled line by line:
+        // its own height counts, and how far under its anchor it stands does not, so one with an offset stays
+        // though it reaches past the margin. One anchored to the margin or the page stays on the page it is
+        // reached on, though that page is full and the text after it goes to the next.
+        void PlaceFrame(PositionedFrameElement element, ParagraphElement? next)
         {
-            float measuredWidth = 0;
-            float measuredHeight = 0;
-            foreach (var element in frame.Content)
+            var frame = element.Frame;
+            opensWithFrame |= frame.Wrap != FrameWrap.NotBeside && bodies.Count == 0 && items.Count == 0 && currentColumn == 0;
+
+            // The space the paragraph before keeps against the one after stands above the frame.
+            var gap = 0f;
+            if (!atRegionTop)
             {
-                if (element is ParagraphElement paragraph)
+                gap = next == null
+                    ? lastAfter
+                    : ParagraphGap.Between(lastAfter, lastContextual, lastStyleId, lastIsParagraph, next.Properties).After;
+            }
+
+            var (width, height) = FrameSize(element, columnWidth);
+            if (frame.VerticalAnchor == VerticalAnchor.Paragraph &&
+                !atRegionTop &&
+                y + gap + height > contentBottom)
+            {
+                AdvanceColumnOrPage();
+                gap = 0;
+                (width, height) = FrameSize(element, columnWidth);
+            }
+
+            var area = new FrameArea(current, ColumnLeft, columnWidth, contentTop, pageContentBottom, bodies.Count % 2 == 0);
+            var left = area.Left(frame, width);
+            var top = area.Top(frame, height, y + gap);
+            var tops = new List<float>();
+            foreach (var item in FrameItems(element, left, top, width, height, tops))
+            {
+                AddBodyFloat(item, behind: false, absoluteY: false);
+            }
+
+            AddFrame(obstacles, element, left, top, width, height);
+
+            var paragraphs = element.Content.OfType<ParagraphElement>().ToList();
+            for (var index = 0; index < paragraphs.Count; index++)
+            {
+                var paragraph = paragraphs[index].Parsed;
+                paragraphPreSpacingTops[paragraph] = tops[index];
+                paragraphColumns[paragraph] = currentColumn;
+                if (anchorDeferredFloats.Remove(paragraph, out var deferredFloats))
                 {
-                    measuredWidth = Math.Max(measuredWidth, measurer.MeasureParagraphNaturalWidth(paragraph, columnWidth));
-                    measuredHeight += measurer.MeasureParagraphHeightWithWidth(paragraph, columnWidth);
+                    foreach (var deferred in deferredFloats)
+                    {
+                        EmitBodyFloatAt(deferred, tops[index]);
+                    }
                 }
             }
 
-            // The measured natural width IS the exact line width and the wrap check is a strict ">", so laying
-            // out at exactly that width can spill the last word onto a second line. Two points is below the
-            // visual threshold and avoids the wrap.
-            const float autoWidthPaddingPoints = 2;
-            var frameWidth = Math.Min(
-                frame.WidthPoints is { } explicitWidth ? (float) explicitWidth : measuredWidth + autoWidthPaddingPoints,
-                columnWidth);
-            var frameHeight = frame.HeightPoints is { } explicitHeight ? (float) explicitHeight : measuredHeight;
+            CommitNotes(element.Content, y);
+        }
 
-            // Lifted frames paint over the flow (FrameGrouper appends them after the in-flow content), and
-            // their anchors are page/margin (the ShouldLift gate), so they defer like the other absolute floats.
-            foreach (var item in LayoutCellContent(new()
-                     {
-                         Content = frame.Content
-                     }, FrameX(frame, frameWidth), FrameY(frame, frameHeight), frameWidth, frameHeight, CellVerticalAlignment.Top))
+        // Whether a text frame came before any of the document's text. Word then drops the first paragraph's
+        // space before, which it otherwise keeps on the document's first page (probed 2026-12-25 with 40pt
+        // before, the frame anchored to the text, the margin and the page), but under a frame with nothing
+        // beside it.
+        bool opensWithFrame;
+
+        // The paragraph that comes next in the flow, or null where something else does.
+        static ParagraphElement? NextFlowParagraph(IReadOnlyList<DocumentElement> elements, int index)
+        {
+            for (var next = index + 1; next < elements.Count; next++)
             {
-                AddBodyFloat(item, behind: false, absoluteY: true);
+                if (TakesFlowSpace(elements[next]))
+                {
+                    return FlowParagraph(elements[next]);
+                }
             }
+
+            return null;
         }
 
-        float FrameX(PositionedFrameElement frame, float width)
+        // How large a frame is. Without a width it is as wide as its text when that is one line of one
+        // paragraph, indents included, and as wide as the column it stands in otherwise. A height is the
+        // least it has or, exact, all it has; without one it is as tall as its content, the space before
+        // its first paragraph and after its last one in it.
+        (float Width, float Height) FrameSize(PositionedFrameElement element, float columnWidth)
         {
-            var anchorLeft = frame.HorizontalAnchor switch
+            var frame = element.Frame;
+            var width = frame.WidthPoints is { } given
+                ? (float) given
+                : FrameTextWidth(element, columnWidth) ?? columnWidth;
+            var height = LayoutCellFragment(FrameCell(element), 0, 0, width, 0, CellVerticalAlignment.Top, default, budget: null).Height;
+            if (frame.HeightPoints is { } declared)
             {
-                HorizontalAnchor.Page => 0f,
-                HorizontalAnchor.Margin => (float) current.MarginLeft,
-                _ => ColumnLeft
-            };
-            var anchorWidth = frame.HorizontalAnchor switch
-            {
-                HorizontalAnchor.Page => (float) current.WidthPoints,
-                HorizontalAnchor.Margin => (float) (current.WidthPoints - current.MarginLeft - current.MarginRight),
-                _ => columnWidth
-            };
+                height = frame.HeightRule switch
+                {
+                    FrameHeightRule.Exact => (float) declared,
+                    FrameHeightRule.AtLeast => Math.Max(height, (float) declared),
+                    _ => height
+                };
+            }
 
-            // Word's legacy text-frame layout does not right-align these footer blocks flush to the text
-            // margin. Measured from Word's agendas-minutes/14 render (the block's right edge lands ~0.9" /
-            // ~12.2% of the content width inside the right margin); nothing in the frame markup says so.
-            const float frameRightInsetFraction = 0.122f;
-            var rightInset = anchorWidth * frameRightInsetFraction;
-
-            return frame.HorizontalAlignment switch
-            {
-                FrameHorizontalAlignment.Right => anchorLeft + Math.Max(0, anchorWidth - width - rightInset),
-                FrameHorizontalAlignment.Center => anchorLeft + Math.Max(0, (anchorWidth - width) / 2),
-                FrameHorizontalAlignment.Left => anchorLeft,
-                _ => anchorLeft + (float) frame.XPoints
-            };
+            return (width, height);
         }
 
-        // A page/margin-anchored frame with a small explicit y (under half an inch) sitting out of flow is
-        // Word's "footer info block" pattern (a right-aligned Location/Date/Time stack): Word floats it just
-        // above the bottom margin rather than at the literal y from the top. A larger y is an intentional
-        // upper-page placement and is honoured from the top.
-        float FrameY(PositionedFrameElement frame, float height)
+        float? FrameTextWidth(PositionedFrameElement element, float columnWidth)
         {
-            const float bottomAnchorYThresholdPoints = 36;
-            var anchorTop = frame.VerticalAnchor switch
+            if (element.Content is not [ParagraphElement paragraph] ||
+                measurer.LayoutLineContents(paragraph, columnWidth).Count > 1)
             {
-                VerticalAnchor.Page => 0f,
-                VerticalAnchor.Margin => contentTop,
-                _ => y
-            };
-            var anchorBottom = frame.VerticalAnchor switch
+                return null;
+            }
+
+            // The width is that of the text's advances, and the lines are broken by the same.
+            return Math.Min(columnWidth, measurer.MeasureUnwrappedWidth(paragraph));
+        }
+
+        static TableCell FrameCell(PositionedFrameElement element) =>
+            new()
             {
-                VerticalAnchor.Page => (float) (current.HeightPoints - current.MarginBottom),
-                _ => contentBottom
+                Content = element.Content
             };
 
-            switch (frame.VerticalAlignment)
+        // A frame's content where the frame stands. The shading and the border of its last paragraph reach
+        // down to the foot of a frame taller than its text, and stop at the foot of one that is shorter, whose
+        // text goes on past it (Word-probed 2026-12-25, a frame of exactly 60pt and of at least 60pt round two
+        // lines, and of exactly 15pt round three).
+        List<PlacedItem> FrameItems(PositionedFrameElement element, float left, float top, float width, float height, List<float>? tops = null)
+        {
+            var (content, _, contentHeight) = LayoutCellFragment(FrameCell(element), left, top, width, 0, CellVerticalAlignment.Top, default, budget: null, paragraphTops: tops);
+            List<PlacedItem> result = [.. content];
+            if (Math.Abs(height - contentHeight) < 0.01f ||
+                element.Content[^1] is not ParagraphElement {Properties: var last})
             {
-                case FrameVerticalAlignment.Top:
-                    return anchorTop + (float) frame.YPoints;
-                case FrameVerticalAlignment.Center:
-                    return anchorTop + Math.Max(0, (anchorBottom - anchorTop - height) / 2);
-                case FrameVerticalAlignment.Bottom:
-                    return anchorBottom - height;
-                default:
-                    if (frame.VerticalAnchor is VerticalAnchor.Page or VerticalAnchor.Margin)
-                    {
-                        if (frame.YPoints >= bottomAnchorYThresholdPoints)
+                return result;
+            }
+
+            var foot = top + height;
+            var borderFoot = foot;
+            if (last.Borders is {HasAnyBorder: true} borders &&
+                BorderStroke.Draws(borders.Bottom))
+            {
+                borderFoot -= (float) BorderStroke.ParagraphEdgeReserve(borders.Bottom);
+            }
+
+            var stretches = height > contentHeight &&
+                            (last.Borders is {HasAnyBorder: true} || !string.IsNullOrEmpty(last.BackgroundColorHex));
+            var shading = stretches ? result.FindLastIndex(_ => _ is PlacedShading) : -1;
+            var border = stretches ? result.FindLastIndex(_ => _ is PlacedBorder {Height: > 0}) : -1;
+            for (var index = result.Count - 1; index >= 0; index--)
+            {
+                switch (result[index])
+                {
+                    case PlacedShading box when index == shading || box.Y + box.Height > borderFoot:
+                        result[index] = box with
                         {
-                            return anchorTop + (float) frame.YPoints;
-                        }
-
-                        return anchorBottom - height;
-                    }
-
-                    return y + (float) frame.YPoints;
+                            Height = Math.Max(0, borderFoot - box.Y)
+                        };
+                        break;
+                    case PlacedBorder box when index == border || box.Y + box.Height > borderFoot:
+                        result[index] = box with
+                        {
+                            Height = Math.Max(0, borderFoot - box.Y)
+                        };
+                        break;
+                }
             }
+
+            return result;
+        }
+
+        // The room a frame takes from the text beside it: its box, its paragraphs' borders, which hang
+        // outside its width, and its own distances. Word sets text beside a frame in a stretch wider than
+        // 18pt, and in compatibility mode 14 and older only in one wider than 72pt (probed 2026-12-25 by the
+        // twip: 360 twips no and 361 yes, either side of the frame; 1440 no and 1450 yes).
+        void AddFrame(WrapObstacles around, PositionedFrameElement element, float left, float top, float width, float height)
+        {
+            var frame = element.Frame;
+            var above = (float) frame.VerticalSpacePoints;
+            switch (frame.Wrap)
+            {
+                case FrameWrap.None:
+                    return;
+                case FrameWrap.NotBeside:
+                    around.AddAcross(top - above, top + height + above);
+                    return;
+            }
+
+            var beside = (float) frame.HorizontalSpacePoints;
+            var before = 0f;
+            var after = 0f;
+            foreach (var content in element.Content)
+            {
+                if (content is ParagraphElement {Properties: {Borders: {HasAnyBorder: true} borders} properties})
+                {
+                    before = Math.Max(before, EdgeReserve(borders.Left, properties.BorderLeftSpacePoints));
+                    after = Math.Max(after, EdgeReserve(borders.Right, properties.BorderRightSpacePoints));
+                }
+            }
+
+            around.AddBeside(left - before - beside, top - above, left + width + after + beside, top + height + above, WrapTextSide.BothSides, compatibility.LeastBesideFrame);
         }
 
         // A floating table (w:tblpPr): positioned by its own offsets from a page/margin/text anchor, laid out
@@ -4118,7 +4139,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             var atDocumentStart = bodies.Count == 0 &&
                                   items.Count == 0 &&
-                                  currentColumn == 0;
+                                  currentColumn == 0 &&
+                                  !opensWithFrame;
             var atSectionStart = AtPageTop &&
                                  currentPageSectionStart &&
                                  items.Count == 0;
@@ -4169,9 +4191,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             // Where this paragraph may lay out beside any wrapping float, resolved once at its first line's
-            // position and held for the whole paragraph (see ResolveFlowBand). With no exclusions it returns
+            // position and held for the whole paragraph (WrapObstacles.Band). With no exclusions it returns
             // the full column unchanged.
-            var (bandLeft, bandWidth, bandTop, bandConstrained) = ResolveFlowBand(y);
+            var (bandLeft, bandWidth, bandTop, bandConstrained) = obstacles.Band(ColumnLeft, ColumnLeft + columnWidth, y);
             if (bandTop > y)
             {
                 // No usable band here: the text starts below the float that blocked it.
@@ -7301,13 +7323,50 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // paragraph adds only its invisible mark line.
         // Each paragraph's pre-spacing top goes into paragraphTops, under the paragraph as parsed, for the band
         // floats anchored to it (ResolveBandImages).
-        List<PlacedItem> LayoutBand(IReadOnlyList<DocumentElement> elements, float left, float top, float width, Dictionary<ParagraphElement, float>? paragraphTops = null)
+        //
+        // A text frame in a band stands as one in the body does (PlaceFrame), the margins it may be anchored to
+        // being the body's, and the band's text goes round it. It adds nothing to the band's height. Word-probed
+        // 2026-12-25: a page-number frame at the right margin of a footer (w:hAnchor="margin" w:xAlign="right"
+        // w:y="1") stood on the footer's own line, and a five-line one in a header left the body where a one-line
+        // header leaves it. `frames` collects them for the body's text, which goes round them too (AddBandFrames).
+        (List<PlacedItem> Items, float Height) LayoutBand(IReadOnlyList<DocumentElement> elements, float top, PageSettings settings, bool isOddPage, Dictionary<ParagraphElement, float>? paragraphTops = null, WrapObstacles? frames = null)
         {
+            var left = (float) settings.MarginLeft;
+            var width = BandWidth(settings);
             var result = new List<PlacedItem>();
             var bandY = top;
             var above = default(SpaceAbove);
-            foreach (var element in elements)
+            WrapObstacles? around = null;
+            for (var index = 0; index < elements.Count; index++)
             {
+                var element = elements[index];
+                if (element is PositionedFrameElement frame)
+                {
+                    var next = NextFlowParagraph(elements, index);
+                    var textTop = bandY + (next == null ? above.After : above.Between(next.Properties).After);
+                    var area = new FrameArea(settings, left, width, (float) settings.MarginTop, (float) (settings.HeightPoints - settings.MarginBottom), isOddPage);
+                    var (frameWidth, frameHeight) = FrameSize(frame, width);
+                    var frameLeft = area.Left(frame.Frame, frameWidth);
+                    var frameTop = area.Top(frame.Frame, frameHeight, textTop);
+                    var tops = new List<float>();
+                    result.AddRange(FrameItems(frame, frameLeft, frameTop, frameWidth, frameHeight, tops));
+                    if (paragraphTops != null)
+                    {
+                        foreach (var (framed, framedTop) in frame.Content.OfType<ParagraphElement>().Zip(tops))
+                        {
+                            paragraphTops[framed.Parsed] = framedTop;
+                        }
+                    }
+
+                    AddFrame(around ??= new(), frame, frameLeft, frameTop, frameWidth, frameHeight);
+                    if (frames != null)
+                    {
+                        AddFrame(frames, frame, frameLeft, frameTop, frameWidth, frameHeight);
+                    }
+
+                    continue;
+                }
+
                 // A header/footer table (a page-number bar, an agenda's footer grid) lays out inline in the
                 // band, reusing the nested-table layout.
                 //
@@ -7351,13 +7410,19 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var spaceTop = bandY + keptAfter;
                 paragraphTops?[paragraph.Parsed] = spaceTop;
                 bandY = spaceTop + keptBefore;
-                var paragraphLines = measurer.LayoutLineContents(paragraph, width);
-                var availableWidth = width - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
+                var (setLeft, setWidth) = (left, width);
+                if (around != null)
+                {
+                    (setLeft, setWidth, bandY, _) = around.Band(left, left + width, bandY);
+                }
+
+                var paragraphLines = measurer.LayoutLineContents(paragraph, setWidth);
+                var availableWidth = setWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
                 var drawShift = 0f;
                 for (var lineIndex = 0; lineIndex < paragraphLines.Count; lineIndex++)
                 {
                     var line = paragraphLines[lineIndex];
-                    var indentLeft = left + (float) properties.LeftIndentPoints;
+                    var indentLeft = setLeft + (float) properties.LeftIndentPoints;
                     var firstLineShift = FirstLineIndentOffset(properties, lineIndex);
                     var (lineLeft, textStart) = LineStart(properties, PlacedAlignment(properties, lineIndex, paragraphLines.Count), indentLeft, firstLineShift, availableWidth - firstLineShift, line.Width);
                     var baseline = bandY + line.Ascent;
@@ -7378,7 +7443,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
-            return result;
+            return (result, bandY + above.After - top);
         }
 
         // What a page's PAGE / NUMPAGES / SECTIONPAGES fields read: the displayed number (a section's
@@ -7489,13 +7554,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         IReadOnlyList<PlacedItem> HeaderBand(int pageNumber, bool sectionFirst, PageNumbering numbering, PageSettings settings, Dictionary<ParagraphElement, float> paragraphTops)
         {
             var content = SelectVariant(settings, sectionFirst, pageNumber, isHeader: true);
-            var bandLeft = (float) settings.MarginLeft;
             if (content == null)
             {
                 return [];
             }
 
-            return LayoutBand(SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat), bandLeft, (float) settings.HeaderDistance, BandWidth(settings), paragraphTops);
+            return LayoutBand(SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat), (float) settings.HeaderDistance, settings, pageNumber % 2 == 1, paragraphTops).Items;
         }
 
         // Picks the header or footer for a page from its section's set: the section's first page takes
@@ -7552,11 +7616,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return [];
             }
 
-            var bandLeft = (float) settings.MarginLeft;
-            var bandWidth = BandWidth(settings);
             var elements = SubstitutePageFields(content.Elements, numbering, settings.PageNumberFormat);
-            footerTop = (float) settings.HeightPoints - (float) settings.FooterDistance - BandHeight(elements, bandWidth);
-            return LayoutBand(elements, bandLeft, footerTop, bandWidth, paragraphTops);
+            footerTop = (float) settings.HeightPoints - (float) settings.FooterDistance - BandHeight(elements, settings, isFooter: true);
+            return LayoutBand(elements, footerTop, settings, pageNumber % 2 == 1, paragraphTops).Items;
         }
 
         // Replaces each page-field run's cached text with this page's displayed number (PAGE, in the
@@ -8051,7 +8113,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             row.Cells is [{Content: [ParagraphElement {Properties.KeepNext: true}, ..]}, ..];
 
         // The body elements Run places in the flow — the ones that can part two others, or be kept to
-        // them. The rest (floats, a floating table, a content control with no paragraph, the element
+        // them. The rest (floats, a floating table, a text frame, a content control with no paragraph, the element
         // kinds Run does not place) take no flow space and pass between elements without parting them.
         static bool TakesFlowSpace(DocumentElement element) =>
             element is ParagraphElement or
@@ -8061,8 +8123,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 ColumnBreakElement or
                 SectionBreakElement or
                 WordArtElement or
-                HorizontalRuleElement or
-                PositionedFrameElement;
+                HorizontalRuleElement;
 
         // How far past an element's end the page has to reach for it to keep with what follows: the
         // spacing between, then what follows up to its first legal break — a paragraph's opening lines
