@@ -489,12 +489,11 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return null;
         }
 
-        var block = LabelSettings(
-            labels,
-            new()
-            {
-                Text = text
-            });
+        var plain = new ChartDataLabels
+        {
+            Text = text
+        };
+        var block = LabelSettings(labels, plain);
         var points = new Dictionary<int, ChartDataLabels>();
         var deleted = new HashSet<int>();
         var offsets = new Dictionary<int, (double X, double Y)>();
@@ -512,8 +511,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 continue;
             }
 
-            // It takes the series' format, look and separator where it has none, but not its place
-            var own = LabelSettings(label, block);
+            // It takes the series' separator where it has none, but not its place, and its format, shape and look only
+            // where it has none of the three (PowerPoint 16, 2026-12-25)
+            var apart = label.Elements().Any(_ => _.LocalName is "numFmt" or "spPr" or "txPr");
+            var own = LabelSettings(label, apart ? plain with {Separator = block.Separator} : block, !apart);
             var cells = label
                 .Descendants()
                 .Any(_ => _ is
@@ -568,13 +569,17 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
     // What a c:dLbls, or one point's c:dLbl, says of its labels. A part it leaves unsaid is shown: PowerPoint
     // 16 reads an empty c:dLbls as series, category and value (probed 2026-12-24).
-    ChartDataLabels LabelSettings(OpenXmlElement labels, ChartDataLabels inherited)
+    // What a c:dLbls or a c:dLbl says of its labels. In one that shares its series' look, the text typed over it says
+    // only what its runs do: neither what its paragraph gives them nor how it is turned is read.
+    ChartDataLabels LabelSettings(OpenXmlElement labels, ChartDataLabels inherited, bool shares = false)
     {
         bool Shown(string flag) =>
             Child(labels, flag) is not { } element || On(element);
 
-        var look = Child(labels, "txPr") ?? Child(Child(labels, "tx"), "rich");
-        var body = Child(look, "bodyPr");
+        var typed = Child(Child(labels, "tx"), "rich");
+        var look = typed ?? Child(labels, "txPr");
+        var body = shares ? null : Child(look, "bodyPr");
+        var text = shares ? inherited.Text : Written(look, inherited.Text);
         var kept = inherited.Insets;
 
         // An inset out of all proportion leaves the text no room, which is all it can do
@@ -590,7 +595,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             FormatCode = Localize(Attribute(Child(labels, "numFmt"), "formatCode")) ?? inherited.FormatCode,
             Separator = Child(labels, "separator")?.InnerText ?? inherited.Separator,
             Position = Attribute(Child(labels, "dLblPos"), "val"),
-            Text = TextStyle(look, inherited.Text),
+            Text = (typed != null ? RichText(typed, text).FirstOrDefault()?.Style : null) ?? text,
+            Shape = Shape(labels) ?? inherited.Shape,
             Rotation = Turned(body) ?? inherited.Rotation,
             Wraps = Attribute(body, "wrap") is { } wrap ? wrap != "none" : inherited.Wraps,
             Insets = (Inset("lIns", kept.Left), Inset("tIns", kept.Top), Inset("rIns", kept.Right), Inset("bIns", kept.Bottom))
@@ -709,6 +715,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         {
             Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0,
             Overlay = Overlaid(legend),
+            Shape = Shape(legend),
             Deleted = legend
                 .ChildElements
                 .Where(_ => _.LocalName == "legendEntry" && Child(_, "delete") is { } delete && On(delete))
@@ -738,7 +745,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         IReadOnlyList<ChartTextRun> runs;
         if (body != null)
         {
-            runs = RichText(body, text);
+            runs = RichText(body, Written(body, text));
         }
         else
         {
@@ -746,7 +753,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             var content = Child(source, "strRef") is { } reference
                 ? Child(Child(reference, "strCache")?.Elements().FirstOrDefault(_ => _.LocalName == "pt"), "v")?.InnerText
                 : automatic;
-            runs = [new(content ?? "", TextStyle(body, text))];
+            runs = [new(content ?? "", Written(body, text))];
         }
 
         if (runs.All(_ => string.IsNullOrWhiteSpace(_.Text)))
@@ -757,6 +764,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(runs, Rect(Child(Child(title, "layout"), "manualLayout")))
         {
             Overlay = Overlaid(title),
+            Shape = Shape(title),
             Alignment = Attribute(Child(body?.Elements().FirstOrDefault(_ => _.LocalName == "p"), "pPr"), "algn") switch
             {
                 "l" or "just" => TextAlignment.Left,
@@ -788,12 +796,9 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return angle + (direction ?? 0) ?? direction;
     }
 
-    // Every run of a text body over what its first paragraph says of all of them, which later paragraphs do
-    // not say again: PowerPoint 16 and Word 16 pass over theirs (2026-12-24).
-    List<ChartTextRun> RichText(OpenXmlElement body, ChartTextStyle inherited)
+    // Every run of a text body over what they have in common
+    List<ChartTextRun> RichText(OpenXmlElement body, ChartTextStyle look)
     {
-        var defaults = FirstDefaults(body);
-        var look = defaults == null ? plainText : RunStyle(defaults, inherited);
         var runs = new List<ChartTextRun>();
         var written = new StringBuilder();
         var current = look;
@@ -842,6 +847,23 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     // The default run properties of a text body's first paragraph
     static OpenXmlElement? FirstDefaults(OpenXmlElement? body) =>
         Child(Child(body?.Elements().FirstOrDefault(_ => _.LocalName == "p"), "pPr"), "defRPr");
+
+    // What a title's or a label's text body says of all its runs in its first paragraph, over what it inherits. Later
+    // paragraphs do not say it again: PowerPoint 16 and Word 16 pass over theirs. One whose first says nothing of
+    // them inherits nothing either, and is in PowerPoint's plain text (2026-12-24).
+    ChartTextStyle Written(OpenXmlElement? body, ChartTextStyle inherited)
+    {
+        if (body == null)
+        {
+            return inherited;
+        }
+
+        return FirstDefaults(body) is { } defaults ? RunStyle(defaults, inherited) : plainText;
+    }
+
+    // What the box of a title, a legend or a label is painted with; null for nothing
+    ChartFill? Shape(OpenXmlElement element) =>
+        Child(element, "spPr") is { } properties ? Fill(properties, null, null) : null;
 
     // The default run properties of a text body (c:txPr) over what the label inherits.
     ChartTextStyle TextStyle(OpenXmlElement? body, ChartTextStyle inherited) =>
@@ -1192,16 +1214,22 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return Places(cache, points, "");
     }
 
+    // A place outside the chart is none: PowerPoint 16 then leaves the element where it would be (2026-12-25)
     static ChartRect? Rect(OpenXmlElement? manual)
     {
+        var moves = Attribute(Child(manual, "xMode"), "val") != "edge";
         if (manual == null ||
             Fraction(Child(manual, "x")) is not { } x ||
-            Fraction(Child(manual, "y")) is not { } y)
+            Fraction(Child(manual, "y")) is not { } y ||
+            !moves && (x is < 0 or > 1 || y is < 0 or > 1))
         {
             return null;
         }
 
-        return new(x, y, Fraction(Child(manual, "w")) ?? 1 - x, Fraction(Child(manual, "h")) ?? 1 - y);
+        return new(x, y, Fraction(Child(manual, "w")) ?? 1 - x, Fraction(Child(manual, "h")) ?? 1 - y)
+        {
+            Moves = moves
+        };
     }
 
     // A manual layout's fraction of the chart. One a hundred charts away puts nothing in sight, and further

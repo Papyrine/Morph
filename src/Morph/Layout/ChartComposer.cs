@@ -94,10 +94,10 @@ sealed partial class ChartComposer(
             var (left, top) = (x + (width - block.Across) / 2, y + TitleBlock.Edge * shrunk);
             if (title.Layout is { } at)
             {
-                (left, top) = (x + (float) at.X * width, y + (float) at.Y * height);
+                (left, top) = LegendLayout.Dragged(at, bounds, (left, top, block.Across, block.Down));
             }
 
-            titleItems.AddRange(Title(block, left, top));
+            titleItems.AddRange(Title(block, title.Shape, left, top));
             if (!title.Overlay)
             {
                 var band = block.Down + TitleBlock.Margins * shrunk;
@@ -115,7 +115,7 @@ sealed partial class ChartComposer(
 
         if (chart.Kind is ChartKind.Pie or ChartKind.Doughnut)
         {
-            var box = chart.PlotLayout is { } manual ? Absolute(manual, x, y, width, height) : inner;
+            var box = PlotBox(chart, inner);
             if (chart is {Kind: ChartKind.Pie, View3D: not null})
             {
                 Pie3D(chart, box, items);
@@ -156,7 +156,7 @@ sealed partial class ChartComposer(
 
         if (chart.Kind == ChartKind.Radar)
         {
-            var box = chart.PlotLayout is { } manual ? Absolute(manual, x, y, width, height) : inner;
+            var box = PlotBox(chart, inner);
             Radar(chart, box, items);
             items.AddRange(titleItems);
             return items;
@@ -178,7 +178,25 @@ sealed partial class ChartComposer(
     const float titleLine = 0.8f;
 
     // A title with its box's top-left at a place, turned about its middle
-    IReadOnlyList<PlacedItem> Title(TitleBlock block, float left, float top)
+    IEnumerable<PlacedItem> Title(TitleBlock block, ChartFill? shape, float left, float top) =>
+    [
+        .. Boxed(shape, left + block.Across / 2, top + block.Down / 2, block.Along, block.Deep, block.Rotation),
+        .. TitleText(block, left, top)
+    ];
+
+    // The box behind a title, a legend or a label, with its middle at a place and turned about that
+    static IEnumerable<PlacedItem> Boxed(ChartFill? shape, float x, float y, float width, float height, double rotation = 0)
+    {
+        if (shape is null or {Fill: null, Line: null})
+        {
+            yield break;
+        }
+
+        var box = Rectangle(x - width / 2, y - height / 2, width, height, shape.Fill, shape.Line);
+        yield return Math.Abs(rotation) < 0.01 ? box : new PlacedRotatedGroup(box.X, box.Y, width, height, [box], rotation);
+    }
+
+    IReadOnlyList<PlacedItem> TitleText(TitleBlock block, float left, float top)
     {
         var (sine, cosine) = ((float, float)) Math.SinCos(block.Rotation * Math.PI / 180);
         var x = left + (block.Across - block.Width) / 2 + block.Hang * cosine;
@@ -252,7 +270,7 @@ sealed partial class ChartComposer(
         var categoryBand = Taken(categoryNames);
 
         // The axes' box: a manual inner layout is it; otherwise the labels come off the box.
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var plot = PlotBox(chart, inner);
         var acrossRoom = plot.Width - (chart.PlotLayout == null ? categoryBand : 0);
         var values = horizontal
             ? ScaleAcross(acrossRoom, valueStyle, _ => AxisScale(primaryPlots, categoryCount, valueAxis, _))
@@ -1354,7 +1372,7 @@ sealed partial class ChartComposer(
 
         var xStyle = xAxis?.Text ?? chart.Text;
         var yStyle = yAxis?.Text ?? chart.Text;
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var plot = PlotBox(chart, inner);
         var xNames = Names(xAxis, yAxis, false);
         var yNames = Names(yAxis, xAxis, true);
         var (xBand, yBand) = (Taken(xNames), Taken(yNames));
@@ -2090,7 +2108,12 @@ sealed partial class ChartComposer(
         var key = layout.Key;
         var keyWidth = layout.KeyWidth;
         var keyGap = layout.KeyGap;
-        var (placed, remaining) = layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
+        var (placed, box, remaining) = layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
+        if (placed.Count > 0)
+        {
+            items.AddRange(Boxed(legend.Shape, box.X + box.Width / 2, box.Y + box.Height / 2, box.Width, box.Height));
+        }
+
         foreach (var entry in placed)
         {
             var (_, fill, line, series, plot) = entries[entry.Index];
@@ -2457,6 +2480,26 @@ sealed partial class ChartComposer(
             };
         }
 
+        ChartFill? Shape(ChartFill? shape)
+        {
+            if (shape == null)
+            {
+                return null;
+            }
+
+            return shape with
+            {
+                Line = Stroke(shape.Line)
+            };
+        }
+
+        ChartDataLabels Label(ChartDataLabels label) =>
+            label with
+            {
+                Text = Text(label.Text),
+                Shape = Shape(label.Shape)
+            };
+
         ChartText? Titled(ChartText? title)
         {
             if (title == null)
@@ -2466,6 +2509,7 @@ sealed partial class ChartComposer(
 
             return title with
             {
+                Shape = Shape(title.Shape),
                 Runs =
                 [
                     .. title.Runs.Select(_ => _ with
@@ -2500,7 +2544,8 @@ sealed partial class ChartComposer(
             Legend = chart.Legend is { } legend
                 ? legend with
                 {
-                    Text = Text(legend.Text)
+                    Text = Text(legend.Text),
+                    Shape = Shape(legend.Shape)
                 }
                 : null,
             CategoryAxis = Axis(chart.CategoryAxis),
@@ -2533,15 +2578,9 @@ sealed partial class ChartComposer(
                                 Line = Stroke(point.Value.Line)
                             }),
                         Labels = _.Labels is { } labels
-                            ? labels with
+                            ? Label(labels) with
                             {
-                                Text = Text(labels.Text),
-                                Points = labels.Points.ToDictionary(
-                                    point => point.Key,
-                                    point => point.Value with
-                                    {
-                                        Text = Text(point.Value.Text)
-                                    })
+                                Points = labels.Points.ToDictionary(point => point.Key, point => Label(point.Value))
                             }
                             : null
                     })
@@ -2549,8 +2588,21 @@ sealed partial class ChartComposer(
         };
     }
 
-    static (float X, float Y, float Width, float Height) Absolute(ChartRect rect, float x, float y, float width, float height) =>
-        (x + (float) rect.X * width, y + (float) rect.Y * height, (float) rect.Width * width, (float) rect.Height * height);
+    // The box a plot is laid out in: the one the file gives, or all that is left for it. One moved from its usual place
+    // has its middle that far from the middle of what is left (PowerPoint 16, 2026-12-25).
+    (float X, float Y, float Width, float Height) PlotBox(ChartModel chart, (float X, float Y, float Width, float Height) inner)
+    {
+        if (chart.PlotLayout is not { } place)
+        {
+            return inner;
+        }
+
+        var (width, height) = ((float) place.Width * bounds.Width, (float) place.Height * bounds.Height);
+        var (x, y) = place.Moves
+            ? (inner.X + (inner.Width - width) / 2, inner.Y + (inner.Height - height) / 2)
+            : (bounds.X, bounds.Y);
+        return (x + (float) place.X * bounds.Width, y + (float) place.Y * bounds.Height, width, height);
+    }
 
     static PlacedShape Rectangle(float x, float y, float width, float height, ChartPaint? fill, ChartStroke? line) =>
         Shape(x, y, width, height, fill, line, null);

@@ -13,6 +13,12 @@ readonly record struct TitleBlock(IReadOnlyList<ChartTextRun> Runs, TextAlignmen
     /// </summary>
     public float Hang { get; init; }
 
+    /// <summary>Its box along its lines, before it is turned.</summary>
+    public required float Along { get; init; }
+
+    /// <summary>Its box across its lines, before it is turned.</summary>
+    public required float Deep { get; init; }
+
     /// <summary>From the chart's edge to a title's box.</summary>
     public const float Edge = 5.95f;
 
@@ -53,7 +59,9 @@ readonly record struct TitleBlock(IReadOnlyList<ChartTextRun> Runs, TextAlignmen
             boxAlong * Math.Abs(cosine) + boxAcross * Math.Abs(sine),
             boxAlong * Math.Abs(sine) + boxAcross * Math.Abs(cosine))
         {
-            Hang = (width - held) / 2
+            Hang = (width - held) / 2,
+            Along = boxAlong,
+            Deep = boxAcross
         };
 
         float Width(IReadOnlyList<ChartTextRun> part) =>

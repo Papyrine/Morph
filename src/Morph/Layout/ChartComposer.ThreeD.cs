@@ -129,7 +129,7 @@ sealed partial class ChartComposer
 
         // The plot's width in categories: its front face's, and what its depth moves across
         var across = span + depth * depthX;
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var plot = PlotBox(chart, inner);
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var valueWidth = showValueLabels ? valueLabels.Max(_ => TextWidth(_, valueStyle)) + labelGap : 0;
@@ -518,7 +518,7 @@ sealed partial class ChartComposer
         var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
         var categoryLabels = Labels(chart.CategoryAxis is {Deleted: true} ? [] : chart.AxisCategories, chart.CategoryAxis, categoryStyle);
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var plot = PlotBox(chart, inner);
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var seriesWidth = seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap;

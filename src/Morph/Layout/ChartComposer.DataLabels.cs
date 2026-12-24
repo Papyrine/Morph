@@ -98,6 +98,8 @@ sealed partial class ChartComposer
         x = Inside(x + moved.X, block.Across, bounds.X, bounds.Width);
         y = Inside(y + moved.Y, block.Down, bounds.Y, bounds.Height);
 
+        items.AddRange(Boxed(look.Shape, x + block.Across / 2, y + block.Down / 2, block.Width, block.Height, look.Rotation));
+
         // Turned about its middle, which its text is in the middle of
         var insets = look.Insets;
         var left = x + (block.Across - block.Width) / 2 + insets.Left * shrunk;

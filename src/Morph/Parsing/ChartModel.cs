@@ -316,6 +316,9 @@ sealed record ChartDataLabels
 
     public required ChartTextStyle Text { get; init; }
 
+    /// <summary>What its box is filled and outlined with (<c>c:spPr</c>); null for neither.</summary>
+    public ChartFill? Shape { get; init; }
+
     /// <summary>How far a label is turned, in degrees clockwise (<c>a:bodyPr/@rot</c>, or <c>@vert</c>).</summary>
     public double Rotation { get; init; }
 
@@ -452,6 +455,9 @@ sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, Chart
     /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
     public bool Overlay { get; init; }
 
+    /// <summary>What its box is filled and outlined with (<c>c:spPr</c>); null for neither.</summary>
+    public ChartFill? Shape { get; init; }
+
     /// <summary>
     /// The entries taken out of it (<c>c:legendEntry</c> with <c>c:delete</c>), counted from 0 in the order it
     /// lists them.
@@ -484,6 +490,9 @@ sealed record ChartText(IReadOnlyList<ChartTextRun> Runs, ChartRect? Layout = nu
     /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
     public bool Overlay { get; init; }
 
+    /// <summary>What its box is filled and outlined with (<c>c:spPr</c>); null for neither.</summary>
+    public ChartFill? Shape { get; init; }
+
     /// <summary>How its lines are set beside each other.</summary>
     public TextAlignment Alignment { get; init; } = TextAlignment.Center;
 
@@ -510,4 +519,12 @@ sealed record ChartFill(ChartPaint? Fill, ChartStroke? Line)
     public string? FillHex => Fill?.ColorHex;
 }
 
-readonly record struct ChartRect(double X, double Y, double Width, double Height);
+/// <summary>A layout's place in the chart (<c>c:manualLayout</c>), as fractions of it.</summary>
+readonly record struct ChartRect(double X, double Y, double Width, double Height)
+{
+    /// <summary>
+    /// It says how far its element is moved from its usual place (<c>c:xMode</c> other than <c>edge</c>), and not
+    /// where that is.
+    /// </summary>
+    public bool Moves { get; init; }
+}

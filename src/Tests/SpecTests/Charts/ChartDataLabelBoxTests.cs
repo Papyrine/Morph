@@ -26,6 +26,7 @@ public class ChartDataLabelBoxTests
            <c:dLbl>
              <c:idx val="1"/>
              <c:tx><c:rich>{body}<a:p><a:pPr><a:defRPr sz="{size * 100}"><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:r><a:t>{text}</a:t></a:r></a:p></c:rich></c:tx>
+             <c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>
              {(place == "" ? "" : $"<c:dLblPos val=\"{place}\"/>")}
              <c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>
              {after}

@@ -6668,6 +6668,13 @@ static class HtmlExporter
                         AppendItems(clip.Items);
                         builder.Append("</svg>");
                     }
+                    else if (item is PlacedRotatedGroup {Items.Count: > 0} group)
+                    {
+                        // The box behind a turned title or label, whose text is set below
+                        builder.Append(Turning(group.RotationDegrees, group.X, group.Y, group.Width, group.Height));
+                        AppendItems(group.Items);
+                        builder.Append("</g>");
+                    }
                     else if (item is PlacedShape placed)
                     {
                         var shapeWidth = Math.Max(placed.Width, 0.01);
@@ -6719,7 +6726,7 @@ static class HtmlExporter
                     var isTurned = turned.TryGetValue((x, y, boxWidth, boxHeight), out var degrees);
                     if (isTurned)
                     {
-                        builder.Append($"""<g transform="rotate({Number(degrees)} {Number(x + boxWidth / 2)} {Number(y + boxHeight / 2)})">""");
+                        builder.Append(Turning(degrees, x, y, boxWidth, boxHeight));
                     }
 
                     builder.Append($"""<foreignObject x="{Number(x)}" y="{Number(y)}" width="{Number(boxWidth)}" height="{Number(boxHeight)}" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 100%; height: 100%; justify-content: {justify}; align-items: {align}; white-space: {wrap}; line-height: 1.2""");
@@ -6746,6 +6753,9 @@ static class HtmlExporter
                     }
                 }
             }
+
+            static string Turning(double degrees, float x, float y, float width, float height) =>
+                $"""<g transform="rotate({Number(degrees)} {Number(x + width / 2)} {Number(y + height / 2)})">""";
 
             static string Look(RunProperties properties)
             {

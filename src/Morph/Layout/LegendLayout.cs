@@ -48,9 +48,9 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
 
     /// <summary>
     /// The entries that are drawn of <paramref name="texts"/>, in the <paramref name="room"/> the title
-    /// leaves of a <paramref name="chart"/>, and what they leave of that.
+    /// leaves of a <paramref name="chart"/>, the box they are in, and what that leaves of the room.
     /// </summary>
-    public (IReadOnlyList<LegendEntry> Entries, (float X, float Y, float Width, float Height) Remaining) Place(
+    public (IReadOnlyList<LegendEntry> Entries, (float X, float Y, float Width, float Height) Box, (float X, float Y, float Width, float Height) Remaining) Place(
         IReadOnlyList<string> texts,
         ChartLegend legend,
         (float X, float Y, float Width, float Height) chart,
@@ -58,11 +58,11 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
     {
         if (texts.Count == 0)
         {
-            return ([], legend.Overlay ? room : Empty(legend.Position, room));
+            return ([], default, legend.Overlay ? room : Empty(legend.Position, room));
         }
 
         var across = !legend.Beside;
-        var (size, remaining) = across
+        var (box, remaining) = across
             ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
             : Down(texts, legend.Position, room);
 
@@ -72,20 +72,24 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
             remaining = room;
         }
 
-        if (legend is {Layout: { } box, Sized: true})
+        if (legend is {Layout: { } given, Sized: true})
         {
-            Boxed(
-                texts,
-                across,
-                (chart.X + (float) box.X * chart.Width, chart.Y + (float) box.Y * chart.Height, (float) box.Width * chart.Width, (float) box.Height * chart.Height));
-            return (entries, remaining);
+            var (width, height) = ((float) given.Width * chart.Width, (float) given.Height * chart.Height);
+            var (x, y) = Dragged(given, chart, (box.X + (box.Width - width) / 2, box.Y + (box.Height - height) / 2, width, height));
+
+            // The box is drawn this far on, where the chart has the room
+            var further = Math.Min(x + 0.75f * shrunk, Math.Max(chart.X + chart.Width - width, chart.X));
+            box = (further, y, width, height);
+            Boxed(texts, across, (further - 0.75f * shrunk, y, width, height));
+            return (entries, box, remaining);
         }
 
         // Dragged from its place it is set as it would be there
         if (legend.Layout is { } place)
         {
-            var right = chart.X + (float) place.X * chart.Width - size.X;
-            var down = chart.Y + (float) place.Y * chart.Height - size.Y;
+            var (x, y) = Dragged(place, chart, box);
+            var (right, down) = (x - box.X, y - box.Y);
+            box = (x, y, box.Width, box.Height);
             entries =
             [
                 .. entries.Select(_ => _ with
@@ -96,7 +100,19 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
             ];
         }
 
-        return (entries, remaining);
+        return (entries, box, remaining);
+    }
+
+    /// <summary>
+    /// Where a layout puts the box of a legend or a title that would be at <paramref name="box"/>. It is held inside the
+    /// chart (PowerPoint 16, 2026-12-25).
+    /// </summary>
+    public static (float X, float Y) Dragged(ChartRect place, (float X, float Y, float Width, float Height) chart, (float X, float Y, float Width, float Height) box)
+    {
+        var (x, y) = place.Moves ? (box.X, box.Y) : (chart.X, chart.Y);
+        x = Math.Min(x + (float) place.X * chart.Width, chart.X + chart.Width - box.Width);
+        y = Math.Min(y + (float) place.Y * chart.Height, chart.Y + chart.Height - box.Height);
+        return (Math.Max(x, chart.X), Math.Max(y, chart.Y));
     }
 
     // What a legend leaves that has every entry taken out: its margin at both sides of nothing (PowerPoint 16,
@@ -114,7 +130,7 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
     }
 
     // Over or under the plot. Returns the legend's box, and what it leaves
-    ((float X, float Y) Place, (float X, float Y, float Width, float Height) Remaining) Across(IReadOnlyList<string> texts, bool top, (float X, float Y, float Width, float Height) room)
+    ((float X, float Y, float Width, float Height) Box, (float X, float Y, float Width, float Height) Remaining) Across(IReadOnlyList<string> texts, bool top, (float X, float Y, float Width, float Height) room)
     {
         // Its text takes no more than 0.57 of the height, and no row starts under the middle of it. Both are
         // where PowerPoint lets one more row in, as a chart of ten entries grows from 60pt tall to 420
@@ -128,9 +144,9 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         {
             // The row is a fifth wider than its entries where it has the room
             var row = Math.Min(1.2f * all, width);
-            var (left, at, rest) = Box(row, tallest);
-            Row(left, row, 0.75f * shrunk, at);
-            return ((left, at), rest);
+            var single = Box(row, tallest);
+            Row(single.X, row, 0.75f * shrunk, single.Y);
+            return (single, Left(tallest));
         }
 
         var (rows, columns) = Grid(
@@ -147,21 +163,20 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         }
 
         var step = Widest;
-        var (x, y, remaining) = Box(columns * step, taken == 1 ? tallest : (taken - 1) * tallest + shortest - 1.5f * shrunk);
-        Table(rows, columns, x + Spare + 0.75f * shrunk, step, y, tallest);
-        return ((x, y), remaining);
+        var box = Box(columns * step, taken == 1 ? tallest : (taken - 1) * tallest + shortest - 1.5f * shrunk);
+        Table(rows, columns, box.X + Spare + 0.75f * shrunk, step, box.Y, tallest);
+        return (box, Left(box.Height));
 
-        // Where a box of a size stands, and what it leaves
-        (float X, float Y, (float X, float Y, float Width, float Height) Remaining) Box(float across, float depth) =>
-        (
-            room.X + (room.Width - across) / 2,
-            top ? room.Y + Margin : room.Y + room.Height - Margin - depth,
-            (room.X, top ? room.Y + Margin + depth : room.Y, room.Width, room.Height - depth - Margin)
-        );
+        // Where a box of a size stands, and what one so deep leaves
+        (float X, float Y, float Width, float Height) Box(float across, float depth) =>
+            (room.X + (room.Width - across) / 2, top ? room.Y + Margin : room.Y + room.Height - Margin - depth, across, depth);
+
+        (float X, float Y, float Width, float Height) Left(float depth) =>
+            (room.X, top ? room.Y + Margin + depth : room.Y, room.Width, room.Height - depth - Margin);
     }
 
     // Beside the plot
-    ((float X, float Y) Place, (float X, float Y, float Width, float Height) Remaining) Down(IReadOnlyList<string> texts, ChartLegendPosition position, (float X, float Y, float Width, float Height) room)
+    ((float X, float Y, float Width, float Height) Box, (float X, float Y, float Width, float Height) Remaining) Down(IReadOnlyList<string> texts, ChartLegendPosition position, (float X, float Y, float Width, float Height) room)
     {
         var height = 0.9f * room.Height;
         Fit(texts, room.Width / 3, Whole((height - 6.02f * shrunk) / (0.99f * cell)));
@@ -196,7 +211,7 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         }
 
         Table(shown, 1, x + (strokes ? 3.5f * shrunk : Key / 2 + 2.2f * shrunk), 0, y, tallest);
-        return ((x, y), remaining);
+        return ((x, y, width, depth), remaining);
     }
 
     // In a box of the file's own size, whose rows and columns share all of it

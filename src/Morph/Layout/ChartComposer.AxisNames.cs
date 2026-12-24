@@ -111,7 +111,7 @@ sealed partial class ChartComposer
             var (left, top) = names.Upright
                 ? (Beside(unit, place.Beyond, beside), plot.Y)
                 : (plot.X + plot.Width - unit.Across, Beside(unit, place.Beyond, beside));
-            Add(unit, names.Axis!.UnitName!.Layout, left, top);
+            Add(unit, names.Axis!.UnitName!, left, top);
             beside += Extent(unit, names.Upright) + TitleBlock.Margins * shrunk;
         }
 
@@ -137,7 +137,7 @@ sealed partial class ChartComposer
             var (left, top) = names.Upright
                 ? (outward, plot.Y + Math.Max(0, (plot.Height - title.Down) / 2))
                 : (plot.X + Math.Max(0, (plot.Width - title.Across) / 2), outward);
-            Add(title, names.Axis!.Title!.Layout, left, top);
+            Add(title, names.Axis!.Title!, left, top);
         }
 
         // The side of a box so far out from the axis, to the right of an upright one or over a level one, or
@@ -148,14 +148,14 @@ sealed partial class ChartComposer
             return beyond == names.Upright ? from + distance : from - distance - extent;
         }
 
-        void Add(TitleBlock block, ChartRect? layout, float left, float top)
+        void Add(TitleBlock block, ChartText text, float left, float top)
         {
-            if (layout is { } at)
+            if (text.Layout is { } at)
             {
-                (left, top) = (bounds.X + (float) at.X * bounds.Width, bounds.Y + (float) at.Y * bounds.Height);
+                (left, top) = LegendLayout.Dragged(at, bounds, (left, top, block.Across, block.Down));
             }
 
-            items.AddRange(Title(block, left, top));
+            items.AddRange(Title(block, text.Shape, left, top));
         }
     }
 
