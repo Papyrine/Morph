@@ -18,6 +18,12 @@ sealed record PlacedTableRow(
     PlacedItem(X, Y, Width, Height)
 {
     /// <summary>
+    /// What shows round the cells' boxes where they stand apart, a box over the whole place of each cell in the
+    /// row (<see cref="TableCellProperties.GapColorHex"/>): the painters lay them down before any cell.
+    /// </summary>
+    public IReadOnlyList<PlacedShading> Gaps { get; init; } = [];
+
+    /// <summary>
     /// Whether the painters lay down every cell's shading before any cell's content. A cell whose
     /// text spills over its neighbours (<see cref="PlacedCell.ClipSpillLeft"/> /
     /// <see cref="PlacedCell.ClipSpillRight"/>) is drawn over THEIR shading, as Excel draws

@@ -2437,9 +2437,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // Moves any placed item down the page, recursing into the two kinds that carry absolute coordinates
-        // of their own: a line's inline images and baseline (ShiftLine), and a table row's cells and the
-        // content inside them. Everything else is a plain box, so shifting Y on the record is the whole job —
-        // a run carries no Y at all, being drawn at its line's baseline.
+        // of their own: a line's inline images and baseline (ShiftLine), and a table row's cells, the
+        // content inside them and the gaps round them. Everything else is a plain box, so shifting Y on
+        // the record is the whole job — a run carries no Y at all, being drawn at its line's baseline.
         static PlacedItem ShiftItem(PlacedItem item, float dy) =>
             item switch
             {
@@ -2447,6 +2447,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 PlacedTableRow row => row with
                 {
                     Y = row.Y + dy,
+                    Gaps =
+                    [
+                        .. row.Gaps.Select(gap => gap with
+                        {
+                            Y = gap.Y + dy
+                        })
+                    ],
                     Cells =
                     [
                         .. row.Cells.Select(cell => cell with
@@ -5455,6 +5462,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var row = table.Rows[rowIndex];
             var rowHeight = rowHeights[rowIndex];
             var cells = new List<PlacedCell>();
+            var gaps = new List<PlacedShading>();
             List<(int Index, int GridColumn, float X)>? resumed = null;
             var cellX = tableX + LeadingGridWidth(colWidths, row.GridBefore);
             var gridColIndex = row.GridBefore;
@@ -5535,6 +5543,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     ? TableLayout.VerticalMergeEndRow(table, rowIndex, gridColIndex)
                     : rowIndex;
                 var cellBottomEdge = endRowIndex == lastRowIndex ? bottomEdge : 0f;
+                if (cell.Properties.GapColorHex is { } gapColor)
+                {
+                    gaps.Add(new(cellX, rowY, cellWidth, cellHeight, gapColor));
+                }
 
                 var boxX = cellX;
                 var boxY = rowY;
@@ -5640,7 +5652,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 ResumeMerges(cells, resumed, rowY, table, rowIndex, colWidths, rowHeights, colCount, tableX, tableWidth);
             }
 
-            var placed = new PlacedTableRow(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells);
+            var placed = new PlacedTableRow(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells)
+            {
+                Gaps = gaps
+            };
             if (hosted != null)
             {
                 foreach (var merge in hosted)
@@ -5832,7 +5847,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                                (rowIndex < table.Rows.Count - 1 || TableHeightCalculator.IsPinnedExact(row)
                                    ? 0f
                                    : TableHeightCalculator.HorizontalBorderWidth(table, colCount, rowIndex, top: false));
-                StandInHost(merges, merge, BuildMergePart(merge, table, colWidths, rowHeights, colCount, rowIndex, foot, footEdge, cut: false).Cells);
+                StandInHost(merges, merge, BuildMergePart(merge, table, colWidths, rowHeights, colCount, rowIndex, foot, footEdge, cut: false).Cells, foot);
                 merges.RemoveAt(index);
                 index--;
             }
@@ -5855,15 +5870,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 var (cells, continuation, _) = BuildMergePart(merge, table, colWidths, rowHeights, colCount, rowIndex, foot, footEdge, cut: true);
-                StandInHost(merges, merge, cells);
+                StandInHost(merges, merge, cells, foot);
                 merge.Start = continuation;
                 merge.Host = null;
                 merge.IsCarriedOn = true;
             }
         }
 
-        // Puts a merge's part among the cells of the row it opened in, where its own cell belongs.
-        void StandInHost(List<OpenMerge> merges, OpenMerge merge, List<PlacedCell> cells)
+        // Puts a merge's part among the cells of the row it opened in, where its own cell belongs, with what
+        // shows round it down to the part's foot.
+        void StandInHost(List<OpenMerge> merges, OpenMerge merge, List<PlacedCell> cells, float foot)
         {
             var host = merge.Host!;
             var index = items.Count - 1;
@@ -5876,6 +5892,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             {
                 Cells = [.. host.Cells.Take(merge.CellIndex), .. cells, .. host.Cells.Skip(merge.CellIndex)]
             };
+            if (merge.Cell.Properties.GapColorHex is { } gapColor)
+            {
+                filled = filled with
+                {
+                    Gaps = [.. filled.Gaps, new(merge.X, merge.Top, merge.Width, foot - merge.Top, gapColor)]
+                };
+            }
+
             items[index] = filled;
             foreach (var other in merges)
             {

@@ -153,6 +153,7 @@
         ],
         "IsExactHeight": false,
         "IsHeader": false,
+        "IsCaption": false,
         "StartsPage": false,
         "CannotSplit": false
       },
@@ -244,6 +245,7 @@
         ],
         "IsExactHeight": false,
         "IsHeader": false,
+        "IsCaption": false,
         "StartsPage": false,
         "CannotSplit": false
       }

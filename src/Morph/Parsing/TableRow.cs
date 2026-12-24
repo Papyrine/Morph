@@ -40,6 +40,12 @@ sealed class TableRow
     public bool IsHeader { get; init; }
 
     /// <summary>
+    /// Whether this row is the table's <c>&lt;caption&gt;</c> in HTML, which Word makes a row of. It is laid out as
+    /// any other; the exporters take it out of the rows and write it as a caption again.
+    /// </summary>
+    public bool IsCaption { get; init; }
+
+    /// <summary>
     /// Whether the row starts a page wherever it falls, for a page break put into a sheet by hand
     /// (<see cref="ManualBreaks"/>). The table's first row starts none.
     /// </summary>
@@ -85,6 +91,7 @@ sealed class TableRow
             HeightPoints = HeightPoints,
             IsExactHeight = IsExactHeight,
             IsHeader = IsHeader,
+            IsCaption = IsCaption,
             StartsPage = StartsPage,
             CannotSplit = CannotSplit,
             OverrideBorders = OverrideBorders,

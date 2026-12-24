@@ -398,6 +398,16 @@ static class MarkdownExporter
                 return;
             }
 
+            // Markdown has no caption: an HTML table's stands as text over the table or under it.
+            if (table.Rows.Any(_ => _.IsCaption))
+            {
+                var above = table.Rows.TakeWhile(_ => _.IsCaption).ToList();
+                WriteElements(CaptionContent(above));
+                WriteTable(table.WithRows([.. table.Rows.Where(_ => !_.IsCaption)]));
+                WriteElements(CaptionContent(table.Rows.Skip(above.Count).Where(_ => _.IsCaption)));
+                return;
+            }
+
             var columnCount = 0;
             foreach (var row in table.Rows)
             {
@@ -447,6 +457,9 @@ static class MarkdownExporter
 
             builder.Append('\n');
         }
+
+        static List<DocumentElement> CaptionContent(IEnumerable<TableRow> rows) =>
+            [.. rows.SelectMany(_ => _.Cells).SelectMany(_ => _.Content)];
 
         void WriteTableRow(TableRow row, int columnCount)
         {

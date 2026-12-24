@@ -73,8 +73,8 @@ static class MeasuredAlike
 
     /// <summary>
     /// The properties left out: where the text came from, what is worked out from the rest, what the
-    /// HTML export alone makes of a form control or an equation (its runs carry the text layout
-    /// draws), and what describes a picture, which no run compared here has.
+    /// exporters alone make of a form control, an equation (its runs carry the text layout draws) or a
+    /// caption's row, and what describes a picture, which no run compared here has.
     /// </summary>
     public static IReadOnlySet<string> Ignored { get; } = new HashSet<string>
     {
@@ -99,7 +99,8 @@ static class MeasuredAlike
         "Run.InlineImageOpacity",
         "Run.InlineImageOutline",
         "Run.InlineImageClipToEllipse",
-        "Run.InlineImageEffectExtent"
+        "Run.InlineImageEffectExtent",
+        "TableRow.IsCaption"
     };
 
     public static bool Paragraphs(ParagraphElement before, ParagraphElement now)

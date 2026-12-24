@@ -99,6 +99,16 @@ public class HtmlLineHeightTests
     public async Task ALineHeightOnTextInALine_IsLeft() =>
         await Assert.That(Lines("<p>a<span style=\"line-height:80px\">b</span></p>")).IsEqualTo("ab:x1");
 
+    // The cells' own text stands on Normal's 278/240 line, and one around the table does not reach them.
+    [Test]
+    [Arguments("<div style=\"line-height:40px\"><table><tr><td>a</td></tr></table></div>", "a:x1.16")]
+    [Arguments("<table style=\"line-height:40px\"><tr><td>a</td><td>b<p>c</p></td></tr></table>", "a:>=30 b:>=30 c:>=30")]
+    [Arguments("<table><tr style=\"line-height:40px\"><td>a</td><td style=\"line-height:80px\">b</td></tr><tr><td>c</td></tr></table>", "a:>=30 b:>=60 c:x1.16")]
+    [Arguments("<table><tbody style=\"line-height:40px\"><tr><td>a</td></tr></tbody></table>", "a:>=30")]
+    [Arguments("<table style=\"line-height:40px\"><caption>a</caption><caption style=\"line-height:80px\">b</caption></table>", "a:>=30 b:>=60")]
+    public async Task ATablesLineHeight_ReachesItsCells(string html, string expected) =>
+        await Assert.That(Lines(html)).IsEqualTo(expected);
+
     // Word's own distances for two lines of 12pt text: 30, 60 and 41.4, three lines of 13.8.
     [Test]
     [Arguments("40px", 30)]

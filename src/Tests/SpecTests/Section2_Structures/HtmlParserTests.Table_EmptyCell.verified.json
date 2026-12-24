@@ -16,6 +16,7 @@
         ],
         "IsExactHeight": false,
         "IsHeader": false,
+        "IsCaption": false,
         "StartsPage": false,
         "CannotSplit": false
       }

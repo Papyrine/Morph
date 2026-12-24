@@ -462,11 +462,12 @@ sealed partial class HtmlParser
     /// 1.414 of the size, which is Aptos's 1.2207 line at 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row
     /// whose bottom margin a cell's CSS margin deepens takes it out of that, in ParseTable.)
     /// </summary>
-    HtmlFlow CellFlow(IElement cell, bool isHeader, string? color, TextAlignment? alignment, HtmlFlow around)
+    HtmlFlow CellFlow(IElement cell, bool isHeader, string? color, TextAlignment? alignment, HtmlLineHeight? lineHeight, HtmlFlow around)
     {
+        var text = Look(defaults.Cell);
         return new()
         {
-            Text = Look(defaults.Cell),
+            Text = text,
             // What the cell states of its text a <p> takes too, over the look of its own.
             Block = Look(
                 defaults.Cell with
@@ -480,6 +481,7 @@ sealed partial class HtmlParser
             Bottom = defaults.CellParagraph.SpacingAfterPoints,
             IsLoose = true,
             Alignment = alignment,
+            LineHeight = HtmlLineHeight.Read(ParseInlineStyle(cell), text.FontSizePoints, lineHeight),
             Link = around.Link,
             KeepsWhitespace = KeepsWhitespace(cell) ?? around.KeepsWhitespace
         };
@@ -502,19 +504,53 @@ sealed partial class HtmlParser
     {
         var rows = new List<TableRow>();
 
-        // Parse table-level cellpadding. The attribute counts CSS PIXELS, like the img width and
-        // height attributes, so it converts at 0.75 the same way — read as points it inset cell
-        // text by a third too much (cellpadding=15 measured 33px against Word's 27 at 150 DPI).
-        // Applied below, once it is known whether the table fills its container.
-        CellSpacing? defaultCellPadding = null;
+        var tableStyles = StylesOf(tableElement);
+
+        // A table's width, by attribute or CSS alike, is its whole box, whatever its cells are padded by and
+        // however far they stand apart: Word draws one of 400 pixels 300pt wide. A share is of the text column
+        // and what the table hangs out by at each end (WidthOverhangPoints): 100%, 80% and 50% on a 451.3pt
+        // column are 457.3, 365.9 and 228.7pt.
+        var (preferredWidthPoints, widthFraction) = DeclaredWidth(tableElement, tableStyles);
+
+        // The cellpadding attribute counts CSS pixels, at a rate of its own: 0.6pt a pixel, a side, not the 0.75
+        // every other pixel takes. Read off Word's XPS (_probe_cellpad, two-row bordered tables at cellpadding
+        // 0 / 10 / 20 / 40) the row pitch is 26.52 / 38.55 / 50.52 / 74.52pt, 1.2pt per pixel, the cell text drops
+        // 6 / 12 / 24pt below the table's top, and the second column moves 12pt per 10px. A full-width table takes
+        // the rate vertically too — its rows are what html_complex's 35pt pitch is made of — but not
+        // horizontally: with a fixed total width the padding drives the COLUMN distribution, so correcting the
+        // padding alone moves every column away from Word (html_complex: the correct 6pt padding measured +0.015
+        // AE per backend against 8pt). The pixel rule and the column distribution have to land together.
+        //
+        // A table that sets no padding, by attribute or CSS, takes HTML's default of 1px. Read off Word's XPS
+        // (_probe_htmltabledefaults, 2026-10-30): borderless rows of 12pt text stand 26.42pt apart at
+        // cellspacing=0 and 25.02pt with cellpadding=0 as well, and 28.02 / 26.62 with the default spacing;
+        // html_table's rows stood 1.7pt short of Word's with none.
+        //
+        // The defaults convert at 0.75pt a pixel where the attributes take 0.6. Read off Word's XPS over 20-row
+        // tables (_probe_htmlrows, 2026-10-31), the borderless rows stand 24.99pt apart with both at 0;
+        // cellpadding 1 / 2 / 4 adds 1.21 / 2.41 / 4.80 and cellspacing 1 / 4 / 10 adds 0.61 / 2.40 / 6.00, but
+        // the default padding adds 1.50 and the default spacing 1.51. At 0.6 throughout html_table's rows stood
+        // 0.5pt short.
+        //
+        // A side the table's CSS pads, at 0.75pt a pixel as a cell's own is, is over the attribute: Word pads
+        // `cellpadding="5"` with `padding-left: 40px; padding-top: 80px` by 30 and 60pt there and by 3 on the
+        // other two.
         double? cellPaddingPixels = null;
         var cellpadding = tableElement.GetAttribute("cellpadding");
         if (!string.IsNullOrEmpty(cellpadding) &&
             double.TryParse(cellpadding, out var padding))
         {
             cellPaddingPixels = padding;
-            defaultCellPadding = new(padding);
         }
+
+        var verticalPadding = cellPaddingPixels * tableAttributePixelsToPoints ?? pixelsToPoints;
+        var sidePadding = widthFraction is 1 ? cellPaddingPixels ?? pixelsToPoints : verticalPadding;
+        var cssPadding = ParseCssBoxLengths(tableStyles, "padding");
+        var defaultCellPadding = new CellSpacing(
+            cssPadding.Top ?? verticalPadding,
+            cssPadding.Right ?? sidePadding,
+            cssPadding.Bottom ?? verticalPadding,
+            cssPadding.Left ?? sidePadding);
 
         // No border attribute means NO rules — an HTML table is borderless unless it asks for
         // borders, and Word honours that. Probed with a filled table carrying no `border`: the cell
@@ -573,55 +609,23 @@ sealed partial class HtmlParser
             cellSpacingDeclared = true;
         }
 
-        // Parse table-level style for padding, border and width CSS
-        double? preferredWidthPoints = null;
-        var fillContainer = false;
-        var tableStyle = tableElement.GetAttribute("style");
-        if (!string.IsNullOrEmpty(tableStyle))
+        if (tableStyles.TryGetValue("border", out var cssBorder))
         {
-            var tableStyles = ParseStyleAttribute(tableStyle);
-            var tablePadding = ParseCssSpacing(tableStyles, "padding");
-            if (tablePadding != null)
+            var parsed = ParseCssBorderShorthand(cssBorder);
+            if (parsed != null)
             {
-                defaultCellPadding = tablePadding;
-            }
-
-            if (tableStyles.TryGetValue("border", out var cssBorder))
-            {
-                var parsed = ParseCssBorderShorthand(cssBorder);
-                if (parsed != null)
-                {
-                    defaultBorders = parsed;
-                    borderWidthPoints = parsed.Left.WidthPoints;
-                }
-            }
-
-            if (tableStyles.TryGetValue("border-collapse", out var borderCollapse) &&
-                borderCollapse.AsSpan().Trim().Equals("collapse", StringComparison.OrdinalIgnoreCase))
-            {
-                cellSpacingPixels = 0;
-            }
-
-            // width: 100% fills the container (drives the autofit scale-up); a px/pt width
-            // becomes the preferred width. Fractional percentages have no table-level model
-            // slot, so any near-full percentage maps to fill-the-container.
-            if (tableStyles.TryGetValue("width", out var cssWidth))
-            {
-                var widthValue = cssWidth.AsSpan().Trim();
-                if (widthValue.EndsWith('%'))
-                {
-                    if (double.TryParse(widthValue[..^1], out var percent) &&
-                        percent >= 99)
-                    {
-                        fillContainer = true;
-                    }
-                }
-                else if (TryParseCssLengthToPoints(widthValue, out var widthPoints))
-                {
-                    preferredWidthPoints = widthPoints;
-                }
+                defaultBorders = parsed;
+                borderWidthPoints = parsed.Left.WidthPoints;
             }
         }
+
+        if (tableStyles.TryGetValue("border-collapse", out var borderCollapse) &&
+            borderCollapse.AsSpan().Trim().Equals("collapse", StringComparison.OrdinalIgnoreCase))
+        {
+            cellSpacingPixels = 0;
+        }
+
+        var cellSpacingPoints = cellSpacingPixels * (cellSpacingDeclared ? tableAttributePixelsToPoints : pixelsToPoints) / 2;
 
         // The per-cell chrome of a `border` table (probe above): with detached spacing every
         // cell is its own box ruled 1 CSS px grey on all four edges; collapsed, the same rule
@@ -665,17 +669,14 @@ sealed partial class HtmlParser
         double? firstCellPaddingLeft = null;
         var firstRow = true;
 
-        // A side of the table's padding before its CSS is known: the attribute's pixels, or HTML's
-        // default of 1px, which converts at its own rate (see the default below the rows).
-        double PaddingPoints()
-        {
-            if (cellPaddingPixels is { } declaredPixels)
-            {
-                return declaredPixels * tableAttributePixelsToPoints;
-            }
-
-            return pixelsToPoints;
-        }
+        // The table's own fill is behind its cells and shows between them too, out to its frame.
+        var tableFill = FillOf(tableElement, tableStyles);
+        var gapFill = cellSpacingPoints > 0 ? tableFill : null;
+        // A line-height around the table stops at it, as the rest of the look does: a cell of a table in a <div> of
+        // 60px lines is on Normal's line in Word. (On a single one where loose text with a line-height is the last
+        // thing before the cell, inside the <div> or not, which is no rule of what holds what and is not followed.)
+        var tableLineHeight = HtmlLineHeight.Read(ParseInlineStyle(tableElement), defaults.Cell.FontSizePoints, null);
+        var captions = ReadCaptions(tableElement, tableStyles, tableLineHeight, flow);
 
         foreach (var tr in DirectRows(tableElement))
         {
@@ -686,9 +687,19 @@ sealed partial class HtmlParser
             var colIndex = 0;
 
             // Row-level style cascades onto the row's cells: <tr style="background-color: ...;
-            // color: ..."> is how HTML tables paint header fills and zebra striping.
-            string? rowBackgroundColor = null;
+            // color: ..."> is how HTML tables paint header fills and zebra striping. A fill on the group the row
+            // is in, a <tbody>'s, Word takes no notice of; every browser paints it.
+            var rowStyles = StylesOf(tr);
+            var group = tr.ParentElement is {LocalName: not "table"} parent ? parent : null;
+            var rowBackgroundColor = FillOf(tr, rowStyles) ?? (group == null ? null : FillOf(group, StylesOf(group))) ?? tableFill;
             string? rowTextColor = null;
+            var rowLineHeight = tableLineHeight;
+            if (group != null)
+            {
+                rowLineHeight = HtmlLineHeight.Read(ParseInlineStyle(group), defaults.Cell.FontSizePoints, rowLineHeight);
+            }
+
+            rowLineHeight = HtmlLineHeight.Read(ParseInlineStyle(tr), defaults.Cell.FontSizePoints, rowLineHeight);
 
             // A cell stands its text where its own vertical-align or valign says, else where its row's
             // does, else in the middle, as a browser does: Word's import keeps all three
@@ -701,25 +712,15 @@ sealed partial class HtmlParser
             var rowVerticalAlignment = VerticalAlignmentOf(tr.GetAttribute("valign"));
             var rowHeight = AttributeHeight(tr);
             var rowAlignment = DeclaredAlignment(tr) ?? DeclaredAlignment(tr.ParentElement);
-            var rowStyleAttribute = tr.GetAttribute("style");
-            if (!string.IsNullOrEmpty(rowStyleAttribute))
+            if (rowStyles.TryGetValue("vertical-align", out var rowAlign))
             {
-                var rowStyles = ParseStyleAttribute(rowStyleAttribute);
-                if (rowStyles.TryGetValue("vertical-align", out var rowAlign))
-                {
-                    rowVerticalAlignment = VerticalAlignmentOf(rowAlign) ?? rowVerticalAlignment;
-                }
+                rowVerticalAlignment = VerticalAlignmentOf(rowAlign) ?? rowVerticalAlignment;
+            }
 
-                rowHeight = Taller(rowHeight, CssHeight(rowStyles));
-                if (rowStyles.TryGetValue("background-color", out var rowBg))
-                {
-                    rowBackgroundColor = NormalizeColor(rowBg);
-                }
-
-                if (rowStyles.TryGetValue("color", out var rowFg))
-                {
-                    rowTextColor = NormalizeColor(rowFg);
-                }
+            rowHeight = Taller(rowHeight, CssHeight(rowStyles));
+            if (rowStyles.TryGetValue("color", out var rowFg))
+            {
+                rowTextColor = NormalizeColor(rowFg);
             }
 
             foreach (var cell in tr.Children)
@@ -749,7 +750,8 @@ sealed partial class HtmlParser
 
                 CellSpacing? cellPadding = null;
                 CellBorders? cellCssBorders = null;
-                var cellBgColor = rowBackgroundColor;
+                var cellStyles = StylesOf(cell);
+                var cellBgColor = FillOf(cell, cellStyles) ?? rowBackgroundColor;
                 var cellTextColor = rowTextColor;
                 // A cell's text stands where its own style or align says, else where its row's or its row
                 // group's does. A header cell that is told nothing centres it, as a browser's does:
@@ -757,12 +759,8 @@ sealed partial class HtmlParser
                 var cellAlignment = AttributeAlignment(cell) ?? rowAlignment ?? (isHeader ? TextAlignment.Center : null);
                 var cellVerticalAlignment = VerticalAlignmentOf(cell.GetAttribute("valign"));
                 rowHeight = Taller(rowHeight, AttributeHeight(cell));
-                double? cellWidthPoints = null;
-                double? cellWidthFraction = null;
-                var cellStyle = cell.GetAttribute("style");
-                if (!string.IsNullOrEmpty(cellStyle))
+                if (cellStyles.Count > 0)
                 {
-                    var cellStyles = ParseStyleAttribute(cellStyle);
                     // CSS cell padding becomes the cell's margins at 0.75pt a pixel (_probe_pad: 40px of
                     // top padding dropped the text 30pt, 80px 60pt), unlike the table's cellpadding.
                     cellPadding = ParseCssSpacingPoints(cellStyles, "padding");
@@ -783,7 +781,7 @@ sealed partial class HtmlParser
                     // pixels as points, the boxes stood apart and the text 1px in.
                     if (ParseCssSpacingPoints(cellStyles, "margin") is { } margin)
                     {
-                        var below = cellPadding ?? defaultCellPadding ?? new CellSpacing(PaddingPoints());
+                        var below = cellPadding ?? defaultCellPadding;
                         cellPadding = below with
                         {
                             Top = below.Top + margin.Top,
@@ -803,11 +801,6 @@ sealed partial class HtmlParser
                         cellCssBorders = ParseCssBorderShorthand(cellBorder);
                     }
 
-                    if (cellStyles.TryGetValue("background-color", out var bg))
-                    {
-                        cellBgColor = NormalizeColor(bg);
-                    }
-
                     if (cellStyles.TryGetValue("color", out var fg))
                     {
                         cellTextColor = NormalizeColor(fg);
@@ -824,58 +817,9 @@ sealed partial class HtmlParser
                     {
                         cellAlignment = ParseAlignment(textAlign);
                     }
-
-                    if (cellStyles.TryGetValue("width", out var cssWidth))
-                    {
-                        var widthValue = cssWidth.AsSpan().Trim();
-                        if (widthValue.EndsWith('%'))
-                        {
-                            if (double.TryParse(widthValue[..^1], out var percent) &&
-                                percent > 0)
-                            {
-                                cellWidthFraction = percent / 100;
-                            }
-                        }
-                        else if (TryParseCssLengthToPoints(widthValue, out var widthPoints))
-                        {
-                            cellWidthPoints = widthPoints;
-                        }
-                    }
                 }
 
-                // Legacy <td width="..."> attribute: a bare number is pixels.
-                if (cellWidthPoints == null &&
-                    cellWidthFraction == null &&
-                    cell.GetAttribute("width") is {Length: > 0} widthAttribute)
-                {
-                    var attributeValue = widthAttribute.AsSpan().Trim();
-                    if (attributeValue.EndsWith('%'))
-                    {
-                        if (double.TryParse(attributeValue[..^1], out var percent) &&
-                            percent > 0)
-                        {
-                            cellWidthFraction = percent / 100;
-                        }
-                    }
-                    else if (double.TryParse(attributeValue, out var widthPx) &&
-                             widthPx > 0)
-                    {
-                        cellWidthPoints = widthPx * 0.75;
-                    }
-                }
-
-                // A cell's CSS width is its content box, as in a browser: Word adds the cell's side
-                // padding to it. html_table_styled's 100px and 200px columns of a 400px table stand
-                // 161px and 315px at 150 dpi in Word against 156 and 312 declared, and the flexible
-                // third column 146px; taken as the whole cell it ran 156px.
-                if (cellWidthPoints is { } contentWidth)
-                {
-                    cellWidthPoints = contentWidth + (cellPadding != null
-                        ? cellPadding.Left + cellPadding.Right
-                        : defaultCellPadding != null && cellPaddingPixels == null
-                            ? defaultCellPadding.Left + defaultCellPadding.Right
-                            : 2 * (fillContainer ? cellPaddingPixels ?? 1 : PaddingPoints()));
-                }
+                var (cellWidthPoints, cellWidthFraction) = DeclaredWidth(cell, cellStyles);
 
                 // Handle colspan
                 var gridSpan = 1;
@@ -903,7 +847,7 @@ sealed partial class HtmlParser
 
                 var cellElements = ReadContent(
                     cell,
-                    CellFlow(cell, isHeader, cellTextColor, cellAlignment, flow),
+                    CellFlow(cell, isHeader, cellTextColor, cellAlignment, rowLineHeight, flow),
                     underBlock: false,
                     endsCell: true);
                 rowContents.Add(cellElements);
@@ -916,6 +860,7 @@ sealed partial class HtmlParser
                         {
                             Padding = cellPadding,
                             BackgroundColorHex = cellBgColor,
+                            GapColorHex = gapFill,
                             GridSpan = gridSpan,
                             VerticalMerge = verticalMerge,
                             WidthPoints = cellWidthPoints,
@@ -966,7 +911,7 @@ sealed partial class HtmlParser
             // stand 42.7 and 43.7pt in Word, their text and margins with nothing more; kept, the rows
             // stood 8pt taller.
             // Only a margin's depth is known to: a padding's is unprobed.
-            var plainBottom = defaultCellPadding?.Bottom ?? PaddingPoints();
+            var plainBottom = defaultCellPadding.Bottom;
             if (rowMarginBottom > plainBottom)
             {
                 var plainAfter = defaults.CellParagraph.SpacingAfterPoints;
@@ -1003,6 +948,8 @@ sealed partial class HtmlParser
             }
         }
 
+        rows = WithSpacingInWidths(rows, cellSpacingPoints);
+        rows = WithCaptions(rows, captions);
         if (rows.Count == 0)
         {
             return null;
@@ -1014,50 +961,10 @@ sealed partial class HtmlParser
         // these values): the first glyph lands at x=152 for cellpadding 0, cellpadding 15 and
         // border=3 alike, while the frame moves to 144, 125 and 137 to suit; a frame anchored at
         // the margin puts cell text up to 30px right of Word's.
-        // A table that fills its container is deliberately exempt, in BOTH the pixel conversion and
-        // the outdent. Word widens a full-width table by the inset at each end so its cell text still
-        // spans the text column exactly, while the fill-container path resolves columns against the
-        // container width alone — and with a fixed total width the padding drives the COLUMN
-        // distribution, so correcting the padding alone moves every column away from Word
-        // (html_complex: the correct 6pt padding measured +0.015 AE per backend against 8pt). The
-        // pixel rule and the column distribution have to land together.
         //
-        // The rate is 0.6pt a pixel, a side, not the 0.75 every other pixel takes: read off Word's XPS
-        // (_probe_cellpad, two-row bordered tables at cellpadding 0 / 10 / 20 / 40) the row pitch is
-        // 26.52 / 38.55 / 50.52 / 74.52pt, 1.2pt per pixel, the cell text drops 6 / 12 / 24pt below
-        // the table's top, and the second column moves 12pt per 10px. A full-width table takes the
-        // rate vertically too — its rows are what html_complex's 35pt pitch is made of — but not
-        // horizontally, for the column distribution described above.
-        // A table that sets no padding, by attribute or CSS, takes HTML's default of 1px. Read off
-        // Word's XPS (_probe_htmltabledefaults, 2026-10-30): borderless rows of 12pt text stand 26.42pt
-        // apart at cellspacing=0 and 25.02pt with cellpadding=0 as well, and 28.02 / 26.62 with the
-        // default spacing; html_table's rows stood 1.7pt short of Word's with none.
-        //
-        // The defaults convert at 0.75pt a pixel where the attributes take 0.6. Read off Word's XPS
-        // over 20-row tables (_probe_htmlrows, 2026-10-31), the borderless rows stand 24.99pt apart
-        // with both at 0; cellpadding 1 / 2 / 4 adds 1.21 / 2.41 / 4.80 and cellspacing 1 / 4 / 10
-        // adds 0.61 / 2.40 / 6.00, but the default padding adds 1.50 and the default spacing 1.51.
-        // At 0.6 throughout html_table's rows stood 0.5pt short.
-        if (cellPaddingPixels == null &&
-            defaultCellPadding == null)
-        {
-            defaultCellPadding = fillContainer
-                ? new(pixelsToPoints, 1)
-                : new(pixelsToPoints);
-        }
-
-        if (cellPaddingPixels is { } pixels)
-        {
-            var points = pixels * tableAttributePixelsToPoints;
-            defaultCellPadding = fillContainer
-                ? new(points, pixels)
-                : new(points);
-        }
-
         // Detached spacing insets the outer cell's box by 2 × spacing from the frame, and the
         // text-at-the-margin rule above covers everything left of the cell text — so the
         // spacing inset joins the outdent.
-        var cellSpacingPoints = cellSpacingPixels * (cellSpacingDeclared ? tableAttributePixelsToPoints : pixelsToPoints) / 2;
         // A first cell with its own left padding hangs the table by that instead: _probe_pad's 40px
         // left padding put the table's edge 33pt left of the margin and its text on the margin.
         // A table that fills its container hangs the same way and runs as far past the right margin
@@ -1068,7 +975,7 @@ sealed partial class HtmlParser
         // 3.6pt further in (2026-12-24).
         var leftInset = tableDepth > 1
             ? 0
-            : (firstCellPaddingLeft ?? defaultCellPadding?.Left ?? 0) + borderWidthPoints + 2 * cellSpacingPoints;
+            : (firstCellPaddingLeft ?? defaultCellPadding.Left) + borderWidthPoints + 2 * cellSpacingPoints;
 
         return new()
         {
@@ -1076,12 +983,13 @@ sealed partial class HtmlParser
             Properties = new()
             {
                 DefaultBorders = defaultBorders,
-                DefaultCellPadding = defaultCellPadding ?? new CellSpacing(),
+                DefaultCellPadding = defaultCellPadding,
                 Alignment = TableAlignment(tableElement, flow),
                 IndentPoints = flow.Indent + (ParseInlineStyle(tableElement)?.MarginLeftPoints ?? 0) - leftInset,
-                WidthOverhangPoints = fillContainer ? 2 * leftInset : 0,
+                WidthOverhangPoints = widthFraction == null ? 0 : 2 * leftInset,
                 PreferredWidthPoints = preferredWidthPoints,
-                FillContainer = fillContainer,
+                FillContainer = widthFraction != null,
+                PreferredWidthFraction = widthFraction is 1 ? null : widthFraction,
                 CellSpacingPoints = cellSpacingPoints,
                 DetachedCellRule = defaultBorders.HasAnyBorder ? cellRule : BorderEdge.None,
                 InsideHorizontalBorder = insideRule,
@@ -1181,56 +1089,6 @@ sealed partial class HtmlParser
         var right = Side($"{property}-right");
         var bottom = Side($"{property}-bottom");
         var left = Side($"{property}-left");
-        if (top.HasValue || right.HasValue || bottom.HasValue || left.HasValue)
-        {
-            return new(top ?? 0, right ?? 0, bottom ?? 0, left ?? 0);
-        }
-
-        return null;
-    }
-
-    static CellSpacing? ParseCssSpacing(string style, string property) =>
-        ParseCssSpacing(ParseStyleAttribute(style), property);
-
-    // Overload for callers that already parsed the style attribute.
-    static CellSpacing? ParseCssSpacing(Dictionary<string, string> styles, string property)
-    {
-        // Try shorthand property
-        if (styles.TryGetValue(property, out var all))
-        {
-            if (TryParseCssDimension(all, out var value))
-            {
-                return new(value);
-            }
-        }
-
-        // Try individual properties
-        double? top = null, right = null, bottom = null, left = null;
-
-        if (styles.TryGetValue($"{property}-top", out var topStr) &&
-            TryParseCssDimension(topStr, out var topValue))
-        {
-            top = topValue;
-        }
-
-        if (styles.TryGetValue($"{property}-right", out var rightStr) &&
-            TryParseCssDimension(rightStr, out var rightValue))
-        {
-            right = rightValue;
-        }
-
-        if (styles.TryGetValue($"{property}-bottom", out var bottomStr) &&
-            TryParseCssDimension(bottomStr, out var bottomValue))
-        {
-            bottom = bottomValue;
-        }
-
-        if (styles.TryGetValue($"{property}-left", out var leftStr) &&
-            TryParseCssDimension(leftStr, out var leftValue))
-        {
-            left = leftValue;
-        }
-
         if (top.HasValue || right.HasValue || bottom.HasValue || left.HasValue)
         {
             return new(top ?? 0, right ?? 0, bottom ?? 0, left ?? 0);
@@ -1535,7 +1393,7 @@ sealed partial class HtmlParser
     {
         var value = element.GetAttribute(attribute);
         if (!string.IsNullOrEmpty(value) &&
-            TryParseCssDimension(value, out var result))
+            TryParseAttributePixels(value, out var result))
         {
             // HTML <img> width/height are CSS pixels; convert to points (1px = 0.75pt) so the
             // image renders at Word's size. Treating px as pt drew every image ~33% oversized,
@@ -1546,7 +1404,8 @@ sealed partial class HtmlParser
         return null;
     }
 
-    static bool TryParseCssDimension(CharSpan value, out double result)
+    // A size attribute's number of pixels, with a unit after it or none.
+    static bool TryParseAttributePixels(CharSpan value, out double result)
     {
         var span = value.Trim();
         if (span.EndsWith("px", StringComparison.OrdinalIgnoreCase) ||
@@ -1612,31 +1471,6 @@ sealed partial class HtmlParser
         }
 
         return first ?? second;
-    }
-
-    // CSS length to POINTS, honouring the unit: a px value is 0.75pt (the same 96→72 DPI ratio the
-    // image and cellpadding attributes use), a pt value passes through, a bare number is treated as
-    // px. Word sizes a `width: 400px` table at 300pt — measured at 623px against 625 predicted at
-    // 150 DPI. Unlike TryParseCssDimension (which reads px as pt), so use this only where the value
-    // is a genuine CSS length whose px→pt scaling has been Word-confirmed.
-    static bool TryParseCssLengthToPoints(CharSpan value, out double points)
-    {
-        var span = value.Trim();
-        var isPoints = span.EndsWith("pt", StringComparison.OrdinalIgnoreCase);
-        if (isPoints ||
-            span.EndsWith("px", StringComparison.OrdinalIgnoreCase))
-        {
-            span = span[..^2].TrimEnd();
-        }
-
-        if (!double.TryParse(span, out var raw))
-        {
-            points = 0;
-            return false;
-        }
-
-        points = isPoints ? raw : raw * pixelsToPoints;
-        return true;
     }
 
     static CellBorders? ParseCssBorderShorthand(string value)

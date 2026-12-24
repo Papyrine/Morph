@@ -827,6 +827,11 @@ static class ImageSharpPainter
     // See SkiaPainter.PaintTableRow, and PlacedTableRow.ShadesFirst for a row with spilling text.
     static void PaintTableRow(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedTableRow row)
     {
+        foreach (var gap in row.Gaps)
+        {
+            PaintItem(context, canvas, gap);
+        }
+
         if (row.ShadesFirst)
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

@@ -1043,10 +1043,16 @@ static class SkiaPainter
         };
     }
 
-    // Each cell: shading first, then its content, then its borders on top — Word's cell paint order.
+    // Each cell: shading first, then its content, then its borders on top — Word's cell paint order — with what
+    // shows between the cells (PlacedTableRow.Gaps) under them all.
     // A row with text spilling over its neighbours shades every cell first (PlacedTableRow.ShadesFirst).
     static void PaintTableRow(SkiaRenderContext context, SKCanvas canvas, PlacedTableRow row)
     {
+        foreach (var gap in row.Gaps)
+        {
+            PaintItem(context, canvas, gap);
+        }
+
         if (row.ShadesFirst)
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

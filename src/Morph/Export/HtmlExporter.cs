@@ -3746,6 +3746,15 @@ static class HtmlExporter
             // The caption WriteElements found beside this table, taken before a nested table can.
             var captionBeside = tableCaption;
             tableCaption = null;
+
+            // An HTML table's own caption, which is among its rows (TableRow.IsCaption).
+            var captionRows = captionBeside == null ? table.Rows.Where(_ => _.IsCaption).ToList() : [];
+            var captionsBelow = table.Rows is not [{IsCaption: true}, ..];
+            if (captionRows.Count > 0)
+            {
+                table = table.WithRows([.. table.Rows.Where(_ => !_.IsCaption)]);
+            }
+
             Indent(depth).Append("<table");
 
             // Word's Alt Text for a table: its title names the table to a screen reader and its
@@ -3809,6 +3818,12 @@ static class HtmlExporter
                 {
                     AppendBorders(tableStyles, frame);
                 }
+
+                if (table.Rows.SelectMany(_ => _.Cells).FirstOrDefault(_ => _.Properties.GapColorHex != null) is { } filled &&
+                    DocumentExportHelpers.NormalizeColor(filled.Properties.GapColorHex) is { } gapColor)
+                {
+                    tableStyles.Add($"background-color: {gapColor}");
+                }
             }
 
             if (tableStyles.Count > 0)
@@ -3821,7 +3836,13 @@ static class HtmlExporter
             // A browser centres a caption; the paragraph inside carries Word's alignment.
             if (captionBeside is var (captionParagraph, below))
             {
-                WriteWrapped(captionParagraph, "caption", below ? "text-align: start; caption-side: bottom" : "text-align: start", depth + 1);
+                WriteWrapped(captionParagraph, "caption", CaptionStyle(below), depth + 1);
+            }
+            else if (captionRows.Count > 0)
+            {
+                Indent(depth + 1).Append("<caption style=\"").Append(CaptionStyle(captionsBelow)).Append("\">\n");
+                WriteElements([.. captionRows.SelectMany(_ => _.Cells).SelectMany(_ => _.Content)], depth + 2);
+                Indent(depth + 1).Append("</caption>\n");
             }
 
             var rows = table.Rows;
@@ -3896,6 +3917,9 @@ static class HtmlExporter
 
             Indent(depth).Append("</table>\n");
         }
+
+        static string CaptionStyle(bool below) =>
+            below ? "text-align: start; caption-side: bottom" : "text-align: start";
 
         void WriteRow(TableElement table, int rowIndex, int depth, bool header, int totalColumns)
         {

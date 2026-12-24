@@ -12,6 +12,13 @@ sealed record TableCellProperties
 
     public string? BackgroundColorHex { get; init; }
 
+    /// <summary>
+    /// What shows round the cell's box where the table's cells stand apart
+    /// (<see cref="TableProperties.CellSpacingPoints"/>): an HTML table's own fill, which is behind its cells and
+    /// so between them too. Null where nothing does.
+    /// </summary>
+    public string? GapColorHex { get; init; }
+
     /// <summary>Cell padding (inset from border to content). Null means use table default.</summary>
     public CellSpacing? Padding { get; init; }
 

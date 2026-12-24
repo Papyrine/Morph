@@ -79,6 +79,7 @@
         ],
         "IsExactHeight": false,
         "IsHeader": false,
+        "IsCaption": false,
         "StartsPage": false,
         "CannotSplit": false
       }
@@ -118,16 +119,16 @@
         "HasAnyBorder": false
       },
       "DefaultCellPadding": {
-        "Top": 3.0,
-        "Right": 3.0,
-        "Bottom": 3.0,
-        "Left": 3.0,
-        "Horizontal": 6.0,
-        "Vertical": 6.0
+        "Top": 7.5,
+        "Right": 7.5,
+        "Bottom": 7.5,
+        "Left": 7.5,
+        "Horizontal": 15.0,
+        "Vertical": 15.0
       },
       "DefaultCellPaddingDeclared": false,
       "DefaultCellMargin": {},
-      "IndentPoints": -4.5,
+      "IndentPoints": -9.0,
       "FillContainer": false,
       "IsAutoFit": true,
       "CellSpacingPoints": 0.75,

@@ -946,6 +946,11 @@ static class PdfPainter
     // A row with text spilling over its neighbours shades every cell first (PlacedTableRow.ShadesFirst).
     static void PaintTableRow(PdfRenderContext context, Surface surface, PlacedTableRow row)
     {
+        foreach (var gap in row.Gaps)
+        {
+            PaintItem(context, surface, gap);
+        }
+
         if (row.ShadesFirst)
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

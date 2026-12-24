@@ -1068,6 +1068,11 @@ static class SvgPainter
         // As ImageSharpPainter.PaintTableRow, PlacedTableRow.ShadesFirst included.
         void TableRow(PlacedTableRow row)
         {
+            foreach (var gap in row.Gaps)
+            {
+                Item(gap);
+            }
+
             if (row.ShadesFirst)
             {
                 foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))
