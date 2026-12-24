@@ -40,6 +40,17 @@ looks up `U+2022` etc. and gets a glyph whose visual weight matches Word.
 | U+2611 | `☑` | The Wingdings 0xFE bullet, and a `w:sym` checkbox (Wingdings F0FE) drawn where Wingdings is missing (drawn: the U+2610 box with a check stroked at the weight of U+2612's cross; appended last, so no earlier glyph id moved) | synthesized | — |
 | U+2612 | `☒` | Legacy FORMCHECKBOX checked, and a `w:sym` Wingdings F078 / F0FD drawn where Wingdings is missing (drawn) | synthesized | — |
 
+After them come four glyphs that are in no `cmap` entry, so that no character is ever drawn by one: the
+marks of `w:em`, which `EmphasisMarks` asks for by glyph id. They are drawn by
+`tools/add-emphasis-glyphs.py`, to the place and size of the glyphs Word takes for them.
+
+| Glyph id | Mark | Stands in for |
+| --- | --- | --- |
+| 16 | A dot over a character (`dot`) | MS Mincho U+FF0E |
+| 17 | A comma over a character (`comma`) | MS Mincho U+3001 |
+| 18 | A ring over a character (`circle`) | Batang U+02DA |
+| 19 | A dot under a character (`underDot`) | SimSun U+FF0E |
+
 A `w:sym` (`SymbolFonts`) falls back to this face for any character it maps to one of the codepoints
 above, when the symbol font itself is not available — U+2610 is also Wingdings F06F and F0A8.
 
@@ -70,6 +81,12 @@ the surviving glyphs sit at standard Unicode codepoints, drops optional
 tables that don't appear in all three fonts (`vhea`, `vmtx`, `GPOS`,
 `kern`, `EBLC`, ...) so `fontTools.merge` can combine them, merges into a
 single TTF, and renames the family to `Morph Bullets`.
+
+The marks of `w:em` go in after it, and have to keep their glyph ids:
+
+```bash
+python tools/add-emphasis-glyphs.py src/Morph/EmbeddedFonts/Bullets.ttf
+```
 
 When adding a new bullet codepoint mapping in
 `NumberingParser.MapBulletPuaToUnicode`, add a corresponding entry to the

@@ -7,11 +7,11 @@ static class TextEffectDocument
     public const double Left = 72;
     public const double Top = 72;
 
-    public static byte[] Build(string body, string styles = "", string font = "Arial", double size = 72, int mode = 15, string defaults = "", string eastAsia = "")
+    public static byte[] Build(string body, string styles = "", string font = "Arial", double size = 72, int mode = 15, string defaults = "", string eastAsia = "", string section = "")
     {
         var asian = eastAsia == "" ? font : eastAsia;
         return RawDocx.Build(
-            $"""{body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="720" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>""",
+            $"""{body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="720" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>{section}</w:sectPr>""",
             $"""<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{asian}" w:cs="{font}"/><w:sz w:val="{size * 2}"/><w:szCs w:val="{size * 2}"/><w:lang w:val="en-US" w:eastAsia="ja-JP"/>{defaults}</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>{styles}""",
             $"""<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{mode}"/></w:compat>""");
     }

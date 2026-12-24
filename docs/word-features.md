@@ -569,13 +569,28 @@ Border drawn around an individual run (per-run rectangle, not paragraph-level). 
 > **History**: `RunProperties.Border` was parsed with no reader anywhere between the layout-engine migration and 2026-08-13 — the rectangle the deleted production renderers drew was lost in the move, the same way `IsAnchorOnlyMark` was (`src/todo.md` #26). `border_style_variants` section 3 caught it: Word boxes each of its 27 runs, every backend drew plain text.
 
 
-#### East Asian Emphasis Mark `TODO`
+#### East Asian Emphasis Mark `DONE`
 
-Dot or circle mark drawn above or below each glyph for emphasis (Chinese/Japanese typography).
+A dot, comma or ring over each character, or a dot under it, for emphasis (Chinese/Japanese typography; Font > Emphasis mark).
 
-- **OOXML**: `w:em`
+- **OOXML**: `w:em` (`none`, `dot`, `comma`, `circle`, `underDot`)
 - **Spec**: [Emphasis Mark](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.emphasis)
-- **Source**: identified via scan in `src/missingTags.md`
+- **Model**: `RunProperties.EmphasisMark`
+- **Parse**: `DeclaredRunProperties.EmphasisMarkOf`, down the style ladder: the nearest rung that names one decides, `none` included
+- **Layout**: `CanonicalParagraphMeasurer.EmphasisGrown` makes the line's room for them; `Fragmenter.MapRuns` adds each run's marks as a run of their own (`EmphasisMarks.Draw`, `PlacedRun.InkOnly`), which the text layer, the source index and the edit map skip
+- **Render**: every painter, by glyph id (`PlacedRun.Glyphs`) from the embedded `Morph Bullets` face; the page's SVG has them as outlines. The HTML export writes `text-emphasis`, whose shapes and room are the browser's; Markdown has no way to say it
+- **Test**: `EmphasisMarkTests`, `SourceIndexTests`
+
+> **What Word draws (2026-12-24, seven probes read off Word 16's XPS, the same in compatibility modes 12, 14 and 15).**
+>
+> - **The mark** is a glyph of one font for each kind, whatever font the text is in: the full stop and the comma of MS Mincho, the ring of Batang, and for a dot under the full stop of SimSun. None can be shipped, so `tools/add-emphasis-glyphs.py` draws shapes of its own at their place and size into `Bullets.ttf`, which no character leads to.
+> - **Size**: the text's, a small capital's smaller one included, and 0.6 of the declared size over a superscript or subscript.
+> - **Place**: a dot or comma on a line one em above the run's baseline, a ring on one 0.29em above and a dot under on one 0.3875em below, moved with raised or lowered text. Across, centred on the character's advance (its tracking included) to the whole pixel before, the glyph being a third of an em wide, 0.3125em for the ring and 0.4em for the dot under (fourteen faces at 8 to 48pt).
+> - **On what**: every character that shows, one mark for a letter with its accents, a ligature or an emoji. None on a space of any width, a tab, or the five signs Word shows formatting marks by (`¤ ¬ ° ¶ ·`): the only ones without of 574 characters asked for.
+> - **Look**: the run's colour, transparency, gradient, shadow, outline, emboss and `w:w`, but not bold, italic, underlined or struck. A highlight fills the line's whole box, marks included.
+> - **The line** takes a quarter of its natural height more above its text for marks over it, and as much below for marks under. 24pt Arial goes from 46 to 57px of the 120-dpi grid, and to 69 with both. What the spacing rule gives is kept where the text and its marks fit in it (1.5 lines stay 69px, at least 45pt stays 75) and has the marks added where they do not (at least 30pt, 50px, becomes 62); on the document grid the same against the grid lines the text takes, and an exact line stays as it is. `EmphasisGrown` has the rest, and the numbers. Marked spaces deepen the line without having marks, and so does a marked paragraph mark on its last line, an empty paragraph's too.
+>
+> Known differences: a gradient's box takes in the marks as well as the text in Word, and so runs from 2em over the baseline, where Morph's marks go on with the text's own box; a list's label is drawn without marks (not probed).
 
 
 #### Ruby (Phonetic Guide) `PARTIAL`
@@ -4172,7 +4187,7 @@ Read-only mode, form protection, and editing restrictions.
 
 | Category | Done | Partial | Todo | Wontfix | Total |
 |----------|------|---------|------|---------|-------|
-| 1. Text Formatting | 30 | 1 | 1 | 0 | 32 |
+| 1. Text Formatting | 31 | 1 | 0 | 0 | 32 |
 | 2. Paragraph Formatting | 25 | 1 | 0 | 0 | 26 |
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
@@ -4184,16 +4199,16 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **174** | **6** | **3** | **1** | **184** |
+| **Total** | **175** | **6** | **2** | **1** | **184** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 174
+    "Done" : 175
     "Partial" : 6
-    "Todo" : 3
+    "Todo" : 2
     "Wontfix" : 1
 ```
 

@@ -442,13 +442,16 @@ static class PdfPainter
             return;
         }
 
+        // The first glyph can stand off the run's start, as an emphasis mark does (EmphasisMarks).
+        var startX = penX + (own?[0].X ?? positions?[0] ?? 0);
+
         // w14:shadow under the glyphs, offset along its direction (TextEffectGeometry), drawn crisp.
         if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
             var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
             surface.SetFill(context.GetFill(PdfRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255.0)));
             surface.SetStroke(null);
-            surface.DrawGlyphs(new((float) (penX + offsetX), (float) (baseline + offsetY)), face.Font, (float) glyphSize, text, glyphs);
+            surface.DrawGlyphs(new((float) (startX + offsetX), (float) (baseline + offsetY)), face.Font, (float) glyphSize, text, glyphs);
         }
 
         // The run's gradient where the layout puts it, or its colour
@@ -484,7 +487,7 @@ static class PdfPainter
             sheared = surface.PushTransform(new(1, 0, -skew, 1, skew * (float) baseline, 0));
         }
 
-        surface.DrawGlyphs(new((float) penX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
+        surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
         if (properties.Outline is { } outline)
@@ -494,7 +497,7 @@ static class PdfPainter
             {
                 LineJoin = LineJoin.Round
             });
-            surface.DrawGlyphs(new((float) penX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
+            surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
         }
 
         sheared?.Dispose();

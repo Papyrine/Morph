@@ -8670,6 +8670,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             FillBox.Lay(runs, measurer.FontBox);
+
+            // The marks of w:em, after the line's text so that what spans several runs of it (a run border's
+            // box) finds them side by side.
+            var textRuns = runs.Count;
+            for (var index = 0; index < textRuns; index++)
+            {
+                if (runs[index].Properties.EmphasisMark != EmphasisMark.None &&
+                    measurer.CharacterX(runs[index]) is { } characterX &&
+                    EmphasisMarks.Draw(runs[index], characterX) is { } marks)
+                {
+                    runs.Add(marks);
+                }
+            }
+
             return [.. runs];
         }
 

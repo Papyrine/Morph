@@ -5763,6 +5763,7 @@ static class HtmlExporter
                 border == null &&
                 !kerns &&
                 features.Length == 0 &&
+                properties.EmphasisMark == EmphasisMark.None &&
                 !TextRelief.Applies(properties))
             {
                 return null;
@@ -5890,6 +5891,17 @@ static class HtmlExporter
             {
                 style.Append($"font-feature-settings: {features}; ");
             }
+
+            // CSS marks a letter as w:em does, by shapes of the browser's own (EmphasisMarks)
+            style.Append(
+                properties.EmphasisMark switch
+                {
+                    EmphasisMark.Dot => "text-emphasis: filled dot; text-emphasis-position: over right; ",
+                    EmphasisMark.Comma => "text-emphasis: filled sesame; text-emphasis-position: over right; ",
+                    EmphasisMark.Circle => "text-emphasis: open circle; text-emphasis-position: over right; ",
+                    EmphasisMark.UnderDot => "text-emphasis: filled dot; text-emphasis-position: under right; ",
+                    _ => ""
+                });
 
             return style.TrimmedToString();
         }

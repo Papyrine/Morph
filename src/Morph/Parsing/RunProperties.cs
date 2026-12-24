@@ -105,6 +105,11 @@ sealed record RunProperties
     /// </summary>
     public bool DoubleStrikethrough { get; init; }
 
+    /// <summary>
+    /// <c>w:em</c>: the mark over or under each character (<see cref="EmphasisMarks"/>).
+    /// </summary>
+    public EmphasisMark EmphasisMark { get; init; }
+
     public bool AllCaps { get; init; }
 
     public bool SmallCaps { get; init; }

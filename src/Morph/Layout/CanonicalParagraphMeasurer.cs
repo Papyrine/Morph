@@ -229,11 +229,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         {
             var grid = OnGrid(props, wrapped[i].Pitch);
             var (raised, lowered) = PositionGrown(wrapped[i], props);
+            var emphasis = EmphasisGrown(paragraph, wrapped[i], last: i == wrapped.Count - 1);
             var height = (grid?.Height ?? (float) CanonicalTextMeasurer.LineHeightPoints(
                              wrapped[i].Pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints))
                          + RunBorderGrowth(wrapped[i])
                          + raised
-                         + lowered;
+                         + lowered
+                         + emphasis.Height;
 
             // An inline image grows the line exactly as LayoutLineContents places it, or a cell's row
             // height omits its image. The image sits on the baseline, so the line keeps the text
@@ -249,7 +251,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 var ascent = (float) LineAscent(
                                  NaturalAscent(paragraph, wrapped[i], first: i == 0), props, wrapped[i].Pitch)
                              + (grid?.AscentShift ?? 0)
-                             + raised;
+                             + raised
+                             + emphasis.Ascent;
                 // A picture alone on its line has no pitch of its own in the wrap: its line is the
                 // mark line (MarkProperties: in a cell, the picture's own run) floored on the picture,
                 // with the leading a multiple adds under it — must match LayoutLineContents.
@@ -377,6 +380,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             textHeight += raised + lowered;
             textAscent += raised;
 
+            // So do the marks of w:em (EmphasisGrown).
+            var emphasis = EmphasisGrown(paragraph, wrapped[i], last: i == wrapped.Count - 1);
+            textHeight += emphasis.Height;
+            textAscent += emphasis.Ascent;
+
             // An inline image sits with its bottom on the baseline: the ascent is the larger of the text's
             // and the tallest image, and the line keeps the text DESCENT under it (ImageLineHeight).
             var images = wrapped[i].Images;
@@ -406,7 +414,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var overhang = 0f;
             if (props.LineSpacingRule == LineSpacingRule.Auto)
             {
-                var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch;
+                var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch - emphasis.Room;
                 overhang = Math.Clamp(leading, 0f, Math.Max(0f, lineHeight - ascent));
             }
 
@@ -1168,7 +1176,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // Width is the pen position the line reached, rounded once onto the pixel grid — where a painter
     // and an alignment place things. LinearWidth is the same total unrounded, which is the quantity Word
     // tests against the measure and sizes an autofit column from.
-    readonly record struct WrapLine(float Width, float LinearWidth, float Pitch, IReadOnlyList<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, IReadOnlyList<string>? FootnoteReferenceIds = null, IReadOnlyList<string>? EndnoteReferenceIds = null, float Raised = 0, float Lowered = 0);
+    readonly record struct WrapLine(float Width, float LinearWidth, float Pitch, IReadOnlyList<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, IReadOnlyList<string>? FootnoteReferenceIds = null, IReadOnlyList<string>? EndnoteReferenceIds = null, float Raised = 0, float Lowered = 0, (bool Above, bool Below) Marked = default);
 
     // The same (paragraph, width) is wrapped over and over (a cell's height then its placement, a header
     // or footer per page). The wrap is a pure function of the two: ParagraphElement is init-only and a
@@ -1355,6 +1363,77 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             LineSpacingRule.AtLeast => (Math.Max(0, line.Raised), Math.Max(0, line.Lowered)),
             _ => (line.Raised, line.Lowered)
         };
+
+    /// <summary>
+    /// What the marks of <c>w:em</c> add to a line: a quarter of its natural height above for any over its
+    /// text, and as much below for any under. Read off Word 16's XPS (2026-12-24, Arial and MS Mincho at 10.5
+    /// to 48pt, the same in compatibility modes 12, 14 and 15):
+    /// <list type="bullet">
+    /// <item>24pt Arial, 27.6pt tall, is 34.5pt under a dot (6.9 more), as much over one, and 41.4 between
+    /// the two; a line of mixed sizes, or with raised text, goes by the whole line's height.</item>
+    /// <item>The box is what its spacing rule makes it, and the marks stand on top of that, where it has
+    /// not the room for text and marks together: at least 30pt is 36.9 and not 34.5. Where it has, it stays
+    /// as tall: at least 50pt, or 1.25 lines and more, where the baseline comes down for a dot (an
+    /// at-least line, whose text stands at its foot, comes up for one under instead).</item>
+    /// <item>On the document grid the same, against the whole grid lines the text takes: 10.5pt MS Mincho
+    /// (13.8pt) in a grid line of 15.6pt is 19.0 with a dot, and in one of 18pt stays 18, its text no
+    /// higher than the mark lets it.</item>
+    /// <item>A multiple under one takes its share of the marks as of the text, and an exact line keeps its
+    /// height.</item>
+    /// <item>Marked spaces alone deepen the line, though they have no marks, and so does a marked paragraph
+    /// mark: the last line's, and an empty paragraph's.</item>
+    /// </list>
+    /// Height and Ascent are what the box and its baseline move by; Room what the marks take of the box,
+    /// whether it had it or not.
+    /// </summary>
+    static (float Height, float Ascent, float Room) EmphasisGrown(ParagraphElement paragraph, WrapLine line, bool last)
+    {
+        var props = paragraph.Properties;
+        var (above, below) = line.Marked;
+        if (last)
+        {
+            var (markAbove, markBelow) = EmphasisMarks.Sides(props.ParagraphMarkRunProperties?.EmphasisMark ?? EmphasisMark.None);
+            above |= markAbove;
+            below |= markBelow;
+        }
+
+        // A picture alone is on its mark's line, which it stands on whatever the mark's look
+        if ((!above && !below) ||
+            props.LineSpacingRule == LineSpacingRule.Exactly ||
+            line is {Segments.Count: 0, Images.Count: > 0})
+        {
+            return default;
+        }
+
+        var (raised, lowered) = PositionGrown(line, props);
+        var natural = line.Pitch + raised + lowered;
+        var over = above ? natural / 4 : 0;
+        var under = below ? natural / 4 : 0;
+        var room = over + under;
+        if (props is {LineSpacingRule: LineSpacingRule.Auto, LineSpacingMultiplier: < 1, GridLinePitchPoints: <= 0})
+        {
+            var share = (float) props.LineSpacingMultiplier;
+            return (room * share, over * share, room * share);
+        }
+
+        var grid = OnGrid(props, line.Pitch);
+        var height = (grid?.Height ?? (float) CanonicalTextMeasurer.LineHeightPoints(
+                         line.Pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints))
+                     + raised
+                     + lowered;
+        if (height < natural + room - 0.01f)
+        {
+            return (room, over, room);
+        }
+
+        if (props.LineSpacingRule == LineSpacingRule.AtLeast)
+        {
+            return (0, -under, room);
+        }
+
+        var shift = grid?.AscentShift ?? 0;
+        return (0, Math.Max(over, shift - under) - shift, room);
+    }
 
     // Spaces and tabs set no line's height or baseline: Word sizes a line on what it shows. XPS-read on
     // _probe_blanks (2026-11-25, 12pt Times New Roman lines with 48pt blanks, in compatibility modes 12
@@ -2005,8 +2084,15 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // line lands. Null for the ordinary line, so nothing allocates.
             List<string>? footnoteIds = null;
             List<string>? endnoteIds = null;
+            var marked = (Above: false, Below: false);
             foreach (var piece in linePieces)
             {
+                if (piece.Image == null)
+                {
+                    var (above, below) = EmphasisMarks.Sides(piece.Properties.EmphasisMark);
+                    marked = (marked.Above | above, marked.Below | below);
+                }
+
                 if (piece.FootnoteReferenceId is { } footnoteId)
                 {
                     (footnoteIds ??= []).Add(footnoteId);
@@ -2034,7 +2120,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             }
 
             var (raised, lowered) = PositionGrowth(segments);
-            lines.Add(new(width, linearWidth, linePitch, segments, images, footnoteIds, endnoteIds, raised, lowered));
+            lines.Add(new(width, linearWidth, linePitch, segments, images, footnoteIds, endnoteIds, raised, lowered, marked));
         }
 
         // Automatic hyphenation (w:autoHyphenation, ParagraphProperties.AutoHyphenation): a word that
@@ -3134,7 +3220,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var linearTrackingPixels = scale == 1 ? properties.CharacterSpacingPoints * CanonicalTextMeasurer.ReferenceDpi / 72 : 0;
             var extra = (scale == 1 ? 0 : properties.CharacterSpacingPoints) +
                         (properties.SyntheticBold == SyntheticBold.Simulated ? BoldSimulation.AdvancePoints : 0);
-            var pieces = DrawnPieces(metrics, segment);
+            var pieces = DrawnPieces(metrics, segment.Text, segment.Glyphs);
             var kerning = Kerning(metrics, properties);
             var hinted = IsDrawnAtHintedWidths(properties, kerning);
             // Where each character is drawn, for the painters to put it there. Not for a run stretched by
@@ -3269,9 +3355,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // What a run is drawn in, one after another: each character as the reader sees it, with the accents on it,
     // and where the font draws several by one glyph, those together (a ligature, FontMetrics.Substitute; an
     // emoji of several characters, FontMetrics.Compositions).
-    static List<DrawnPiece> DrawnPieces(FontMetrics metrics, WrapSegment segment)
+    static List<DrawnPiece> DrawnPieces(FontMetrics metrics, string text, IReadOnlyList<GlyphCluster>? clusters)
     {
-        var text = segment.Text;
         var pieces = new List<DrawnPiece>(text.Length);
         var cluster = 0;
         var start = 0;
@@ -3279,7 +3364,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         {
             var end = start + StringInfo.GetNextTextElementLength(text.AsSpan(start));
             var glyphs = new List<(ushort Glyph, int? Character)>(1);
-            if (segment.Glyphs is { } substituted)
+            if (clusters is { } substituted)
             {
                 while (cluster < substituted.Count &&
                        substituted[cluster].Start < end)
@@ -3311,6 +3396,53 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         }
 
         return pieces;
+    }
+
+    /// <summary>
+    /// Where each character of a run starts, as <see cref="PlacedRun.GlyphX"/> says it: that, where the run
+    /// has it, else at the advances the run was measured by, which is how the painters draw it. Null for a
+    /// run whose font does not resolve.
+    /// </summary>
+    internal IReadOnlyList<float>? CharacterX(PlacedRun run)
+    {
+        var (text, properties) = (run.Text, run.Properties);
+        if (PlacedRun.Positions(run.GlyphX, text) is { } drawn)
+        {
+            return drawn;
+        }
+
+        if (resolveFont(properties.FontFamily, properties.Bold, properties.Italic) is not {UnitsPerEm: > 0} metrics)
+        {
+            return null;
+        }
+
+        var pointsPerUnit = VerticalRunPosition.RenderSizePoints(properties) * fontWidthScale / metrics.UnitsPerEm;
+        var kerning = Kerning(metrics, properties);
+        var pieces = DrawnPieces(metrics, text, run.Glyphs);
+        var positions = new float[text.Length];
+        var character = 0;
+        var pen = 0.0;
+        for (var index = 0; index < pieces.Count; index++)
+        {
+            var (length, glyphs) = pieces[index];
+            Array.Fill(positions, (float) pen, character, length);
+            character += length;
+            var units = 0L;
+            foreach (var (glyph, _) in glyphs)
+            {
+                units += metrics.GlyphAdvanceUnits(glyph);
+            }
+
+            if (kerning != null &&
+                index + 1 < pieces.Count)
+            {
+                units += kerning.KernUnits(glyphs[^1].Glyph, pieces[index + 1].Glyphs[0].Glyph);
+            }
+
+            pen += units * pointsPerUnit + properties.CharacterSpacingPoints;
+        }
+
+        return positions;
     }
 
     // Length: of the run's text, in UTF-16. Character: the one a glyph is drawn for, null for a glyph the

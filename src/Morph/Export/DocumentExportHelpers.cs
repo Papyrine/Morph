@@ -652,6 +652,7 @@ static class DocumentExportHelpers
         left.Emboss == right.Emboss &&
         left.Imprint == right.Imprint &&
         left.DoubleStrikethrough == right.DoubleStrikethrough &&
+        left.EmphasisMark == right.EmphasisMark &&
         (!left.Underline || left.UnderlineStyle == right.UnderlineStyle) &&
         Math.Abs(left.BaselineShiftPoints - right.BaselineShiftPoints) < 0.01 &&
         Math.Abs(left.CharacterScalePercent - right.CharacterScalePercent) < 0.01 &&

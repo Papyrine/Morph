@@ -1207,6 +1207,7 @@ sealed partial class DocumentParser
                     Italic = documentRun?.Italic ?? false,
                     Strikethrough = documentRun?.Strikethrough ?? false,
                     DoubleStrikethrough = documentRun?.DoubleStrikethrough ?? false,
+                    EmphasisMark = documentRun?.EmphasisMark ?? EmphasisMark.None,
                     AllCaps = documentRun?.AllCaps ?? false,
                     SmallCaps = documentRun?.SmallCaps ?? false,
                     Emboss = documentRun?.Emboss ?? false,
@@ -1789,6 +1790,12 @@ sealed partial class DocumentParser
             UnderlineColorHex = underline ? underlineColorHex : null,
             UnderlineStyle = underlineStyle,
             DoubleStrikethrough = doubleStrikethrough,
+            EmphasisMark = DeclaredRunProperties.EmphasisMarkOf(props) ??
+                           DeclaredOf(runStyleElement?.Val?.Value)?.EmphasisMark ??
+                           DeclaredOf(paragraphStyleId ?? "Normal")?.EmphasisMark ??
+                           tableStyleRunDefaults?.EmphasisMark ??
+                           documentRun?.EmphasisMark ??
+                           EmphasisMark.None,
             DirectUnderline = underlineElement?.Val?.InnerText,
             DirectDoubleStrikethrough = doubleStrikeElement?.IsOn() == true ? true : null,
             Strikethrough = strikethrough,

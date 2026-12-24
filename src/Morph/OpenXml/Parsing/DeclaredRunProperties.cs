@@ -24,6 +24,8 @@ sealed record DeclaredRunProperties
     // Not a toggle, for all that it is on or off: the nearest rung that declares it decides.
     public bool? DoubleStrikethrough { get; init; }
 
+    public EmphasisMark? EmphasisMark { get; init; }
+
     public DeclaredAspects Aspects { get; init; }
 
     // The rung's w:kern as a size threshold in points; zero is an explicit "kerning off".
@@ -50,6 +52,7 @@ sealed record DeclaredRunProperties
         OutlineOnly != null ||
         Hidden != null ||
         DoubleStrikethrough != null ||
+        EmphasisMark != null ||
         KerningMinFontSizePoints != null ||
         Aspects != DeclaredAspects.None ||
         Typography.Named != TypographicFeatures.None ||
@@ -83,6 +86,7 @@ sealed record DeclaredRunProperties
             OutlineOnly = over.OutlineOnly ?? OutlineOnly,
             Hidden = over.Hidden ?? Hidden,
             DoubleStrikethrough = over.DoubleStrikethrough ?? DoubleStrikethrough,
+            EmphasisMark = over.EmphasisMark ?? EmphasisMark,
             Aspects = over.Aspects | Aspects,
             KerningMinFontSizePoints = over.KerningMinFontSizePoints ?? KerningMinFontSizePoints,
             Typography = Typography.Layer(over.Typography),
@@ -164,6 +168,7 @@ sealed record DeclaredRunProperties
             OutlineOnly = Toggle<Outline>(rPr),
             Hidden = Toggle<Vanish>(rPr),
             DoubleStrikethrough = Toggle<DoubleStrike>(rPr),
+            EmphasisMark = EmphasisMarkOf(rPr),
             Aspects = AspectsOf(rPr),
             Underline = rPr.GetFirstChild<Underline>() is {Val.HasValue: true} u
                 ? u.Val!.Value != UnderlineValues.None
@@ -208,6 +213,19 @@ sealed record DeclaredRunProperties
 
         return aspects;
     }
+
+    // Read as written, since the SDK throws for a kind it does not know. A run that says "none" takes its
+    // style's mark off.
+    public static EmphasisMark? EmphasisMarkOf(OpenXmlElement? rPr) =>
+        rPr?.GetFirstChild<Emphasis>()?.Val?.InnerText switch
+        {
+            "none" => global::EmphasisMark.None,
+            "dot" => global::EmphasisMark.Dot,
+            "comma" => global::EmphasisMark.Comma,
+            "circle" => global::EmphasisMark.Circle,
+            "underDot" => global::EmphasisMark.UnderDot,
+            _ => null
+        };
 
     // By name, since the SDK types the element in a run's w:rPr and leaves it unknown in a style's.
     public static OpenXmlElement? TextFillOf(OpenXmlElement? rPr)
