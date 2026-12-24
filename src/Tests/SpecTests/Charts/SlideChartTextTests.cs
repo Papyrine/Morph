@@ -56,7 +56,6 @@ public class SlideChartTextTests
         {
             Chart = new()
             {
-                OnSlide = true,
                 Kind = ChartKind.Pie,
                 Title = legend ? null : new("HH\nHH\nHH", text),
                 Legend = legend ? new(ChartLegendPosition.Right, null, text) : null,

@@ -671,10 +671,12 @@ sealed partial class ChartComposer
         return Keep(above, _ => _ <= high, high);
     }
 
-    // A 3-D pie: the top an ellipse squashed by the tilt (sin rotX: PowerPoint's 30-degree pie stands
-    // 422px tall on a 900px width), standing on a rim as deep as an eighth of its width foreshortened by
-    // cos rotX (100px under that pie). The rim shows only on the near half, each slice's part of it shaded
-    // as a box's side.
+    // A 3-D pie: the top an ellipse squashed by the tilt, standing on a rim as deep as an eighth of its
+    // width foreshortened by cos rotX. The rim shows only on the near half, each slice's part of it shaded
+    // as a box's side. The top is a little flatter than sin rotX, as it is drawn in perspective, and the
+    // whole 0.972 of what the box allows: probed in PowerPoint 16 and Word 16 (2026-12-24) on
+    // chart-3d-pie's slide tilted by 15 to 80 degrees in boxes of 818 by 438 and 278 by 438, its width
+    // and its height within 2% of both.
     //
     // Slices pulled out of it move across its tilted top. It shrinks for the one pulled out furthest, where a
     // flat pie shrinks only for the series' own percent, and the sides of a cut that turn to the viewer show.
@@ -685,11 +687,11 @@ sealed partial class ChartComposer
         var values = series.Values.Select(_ => _ is > 0 ? _.Value : 0).ToList();
         var total = values.Sum();
         var tilt = view.RotateX * Math.PI / 180;
-        var squash = (float) Math.Max(0.1, Math.Sin(tilt));
+        var squash = (float) Math.Max(0.1, Math.Sin(tilt) - 0.046 * Math.Pow(Math.Cos(tilt), 3));
         var rim = 0.128f * (float) Math.Cos(tilt) * (float) (view.DepthPercent / 100);
 
         // The pie's width as the box allows: its height is the squashed top plus the rim.
-        var width = Math.Min(box.Width, box.Height / (squash + rim));
+        var width = 0.972f * Math.Min(box.Width, box.Height / (squash + rim));
         if (total <= 0 || width <= 0)
         {
             return;

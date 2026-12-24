@@ -8,9 +8,9 @@
 /// lays its categories round a circle, with the value axis's gridlines drawn as a web.
 ///
 /// The plot box is the manual layout's when the chart has one (<c>layoutTarget="inner"</c> is the box
-/// the axes span; otherwise the box their labels are taken off). Without one it is the chart less a
-/// padding, the title, the legend, and the widest value or category label beside the axis that carries
-/// it. The value axis scales as Excel's automatic one does — 0 under all-positive data, the maximum
+/// the axes span; otherwise the box their labels are taken off). Without one it is the chart less the
+/// title, the legend, a margin (<see cref="plotMargin"/>), and the widest value or category label beside
+/// the axis that carries it. The value axis scales as Excel's automatic one does — 0 under all-positive data, the maximum
 /// padded by 5% of the range and rounded up to a major unit of 1, 2 or 5 times a power of ten (see
 /// <see cref="Scale"/>) — unless the axis fixes its own minimum, maximum or unit.
 /// </summary>
@@ -18,21 +18,48 @@ sealed partial class ChartComposer(
     CanonicalParagraphMeasurer measurer,
     Func<IReadOnlyList<DocumentElement>, float, float, float, float, CellVerticalAlignment, IReadOnlyList<PlacedItem>> layoutText)
 {
-    // The space Excel leaves inside the chart area's edge, and between a label and what it labels, at the
-    // chart's own scale.
-    float padding = 5f;
+    // Where Word and PowerPoint stand a plot inside the chart, or inside what its title and its legend
+    // leave of it: 11pt from every side, whatever its kind and the chart's size. An axis's labels come
+    // out of those 11, to 6.5pt from the side they stand along and 6 from the foot, and one that hangs half
+    // over the end of its axis comes to 5. Probed in both (2026-12-24), which agree to 0.25pt, over charts
+    // of 840 by 460, 420 by 230 and 300 by 460 with their text at 12 to 48pt.
+    const float plotMargin = 11f;
+    const float besideMargin = 6.5f;
+    const float underMargin = 6f;
+    const float overhangMargin = 5f;
+
+    // A legend's box stands this far from the chart's edge, and as far in from it as the plot does
+    const float legendMargin = 6f;
+
+    // How much smaller than life the chart is drawn, which its margins shrink with
+    float shrunk = 1f;
+
+    // The space Excel leaves between a label and what it labels, at the chart's own scale.
     float labelGap = 4f;
 
     // The chart's own box, which its data labels are kept inside
     (float X, float Y, float Width, float Height) bounds;
 
-    // How far an axis's labels stand from the plot: beside it 0.95 of their size, under it 0.63.
-    // Probed in PowerPoint 16 (2026-11-22) on chart-scatter's slide with its axis labels at 8, 12 and
-    // 24pt: the value labels' ink ends 11, 16 and 31px (96 dpi) short of the plot and the axis labels'
-    // ink starts 10, 16 and 31px under it, where a fixed 4pt left 6 or 7px beside and 8 to 16 under.
-    static float Beside(ChartTextStyle style) => (float) (0.95 * style.SizePoints);
+    // How far an axis's labels stand from the plot: beside it 0.925 of their size, under it 0.632 and half
+    // a point. Read off Word 16's PDFs (2026-12-24) with the labels at 12 and 24pt, exact at both, after
+    // PowerPoint's pictures of chart-scatter's slide at 8, 12 and 24pt had given 0.95 and 0.63.
+    static float Beside(ChartTextStyle style) => (float) (0.925 * style.SizePoints);
 
-    static float Under(ChartTextStyle style) => (float) (0.63 * style.SizePoints);
+    float Under(ChartTextStyle style) => (float) (0.632 * style.SizePoints) + 0.5f * shrunk;
+
+    // The top of a line that stands beside a tick or a legend's key, whose middle is here. Its baseline is
+    // higher than centring the line there puts it, by 0.27 of what the face's ascent and descent have over
+    // its size less a quarter of a point: read off Word 16's PDFs (2026-12-24) in fourteen faces, within
+    // 0.01em in all of them, and at 12 to 48pt.
+    float BesideMiddle(float middle, float lineHeight, ChartTextStyle style)
+    {
+        var cell = Cell(style);
+        return middle + cell / 2 - lineHeight - 0.27f * (cell - (float) style.SizePoints) + 0.26f * shrunk;
+    }
+
+    // What the face's own ascent and descent come to
+    float Cell(ChartTextStyle style) =>
+        measurer.CellPoints(style.FontFamily, style.SizePoints, style.Bold, style.Italic);
 
     /// <summary>
     /// The chart in its box. <paramref name="scale"/> shrinks its text, rules and spacing with a sheet
@@ -47,8 +74,8 @@ sealed partial class ChartComposer(
         }
 
         chart = Scaled(chart, scale);
-        padding = 5f * (float) scale;
-        labelGap = 4f * (float) scale;
+        shrunk = (float) scale;
+        labelGap = 4f * shrunk;
         bounds = (x, y, width, height);
 
         if (chart.Area.FillHex != null || chart.Area.Line != null)
@@ -56,7 +83,8 @@ sealed partial class ChartComposer(
             items.Add(Rectangle(x, y, width, height, chart.Area.FillHex, chart.Area.Line));
         }
 
-        var inner = (X: x + padding, Y: y + padding, Width: width - 2 * padding, Height: height - 2 * padding);
+        // What the title and the legend leave of the chart
+        var room = (X: x, Y: y, Width: width, Height: height);
 
         // The title is drawn last, over the plot, as Word layers it. A title with a manual layout stands
         // where that puts its box's top-left and takes nothing from the plot: business-plans/12's "SWOT"
@@ -65,41 +93,36 @@ sealed partial class ChartComposer(
         //
         // Word sets the text inside the title's box 2.9pt in and 1.4pt down, the same at 14pt and 36pt
         // (_probe_charttitle, read off the XPS against the box its manual layout names: glyphs at 182.90pt
-        // for a box at 180, baselines 1.35 and 1.54pt under the render's); an automatic title takes the
-        // same drop.
+        // for a box at 180, baselines 1.35 and 1.54pt under the render's).
         var titleItems = new List<PlacedItem>();
         if (chart.Title is { } title)
         {
             var titleHeight = LineHeight(title.Text, title.Style);
-            var insetX = 2.9f * (float) scale;
-            var insetY = 1.4f * (float) scale;
             if (title.Layout is { } at)
             {
+                var insetX = 2.9f * shrunk;
+                var insetY = 1.4f * shrunk;
                 var titleWidth = TextWidth(title.Text, title.Style) + 2;
                 titleItems.AddRange(Label(title.Text, title.Style, x + (float) at.X * width + insetX, y + (float) at.Y * height + insetY, titleWidth, titleHeight, TextAlignment.Left));
             }
             else
             {
-                // Under it the plot stands 5.25pt further down than the chart's padding: probed in
-                // PowerPoint 16 (2026-11-22) on chart-scatter's slide with its title at 10, 18.6 and 36pt
-                // and its axis labels at 8, 12 and 24pt, the plot's top 7px (96 dpi) lower than drawn
-                // in every one
-                var underTitle = padding + 5.25f * (float) scale;
-
-                // A slide's stands a point lower than a Word chart's, where one with a layout of its own
-                // does not: probed in PowerPoint 16 (2026-12-24) with a title of three lines at 24pt and
-                // 48pt in Arial, Batang, Calibri and Impact, 0.75 to 1.25pt lower than drawn in the eight,
-                // and within 0.25pt with a manual layout
-                var slideDrop = chart.OnSlide ? (float) scale : 0;
-                titleItems.AddRange(Label(title.Text, title.Style, inner.X, inner.Y + insetY + slideDrop, inner.Width, titleHeight, TextAlignment.Center));
-                inner = (inner.X, inner.Y + titleHeight + underTitle, inner.Width, inner.Height - titleHeight - underTitle);
+                // The title's lines start 7.4pt down the chart and take 9pt more than their own height off
+                // it: probed in PowerPoint 16 and Word 16 (2026-12-24) in Arial, Batang, Calibri and Segoe
+                // UI at 18 and 48pt, the baselines within 0.2pt and the plot's top within 0.05
+                titleItems.AddRange(Label(title.Text, title.Style, x, y + 7.4f * shrunk, width, titleHeight, TextAlignment.Center));
+                var band = titleHeight + 9f * shrunk;
+                room = (x, y + band, width, height - band);
             }
         }
 
         if (chart.Legend is { } legend)
         {
-            inner = Legend(chart, legend, x, y, width, height, inner, items);
+            room = Legend(chart, legend, x, y, width, height, room, items);
         }
+
+        var margin = plotMargin * shrunk;
+        var inner = (X: room.X + margin, Y: room.Y + margin, Width: room.Width - 2 * margin, Height: room.Height - 2 * margin);
 
         if (chart.Kind is ChartKind.Pie or ChartKind.Doughnut)
         {
@@ -166,6 +189,18 @@ sealed partial class ChartComposer(
     static bool Percent(ChartModel plot) =>
         Stacked(plot) &&
         plot.Grouping == ChartGrouping.PercentStacked;
+
+    // How far an axis's labels come out of the margin its plot stands in: beside the plot, under it, and
+    // hanging over the end of an axis. A plot whose box the chart's layout gives has none to come out of.
+    (float Beside, float Under, float Over) LabelMargins(ChartModel chart)
+    {
+        if (chart.PlotLayout != null)
+        {
+            return default;
+        }
+
+        return ((plotMargin - besideMargin) * shrunk, (plotMargin - underMargin) * shrunk, (plotMargin - overhangMargin) * shrunk);
+    }
 
     // The value range of every plot in a group, each stacked as its own grouping says.
     static (double Minimum, double Maximum) DataRange(IEnumerable<ChartModel> plots, int categoryCount)
@@ -273,11 +308,12 @@ sealed partial class ChartComposer(
                                 chart.Categories.Count > 0
                 ? chart.Categories.Max(_ => TextWidth(_, categoryStyle))
                 : 0;
+            var margins = LabelMargins(chart);
             var left = horizontal ? categoryWidth : valueWidth;
-            var leftReserve = left > 0 ? left + Beside(horizontal ? categoryStyle : valueStyle) : 0;
+            var leftReserve = left > 0 ? Math.Max(0, left + Beside(horizontal ? categoryStyle : valueStyle) - margins.Beside) : 0;
 
             // Half a label overhangs each end of the axis that carries them along its length.
-            var top = horizontal ? 0 : showValueLabels ? valueHeight / 2 : 0;
+            var overhang = horizontal ? 0 : valueHeight / 2;
             var right = horizontal &&
                         showValueLabels
                 ? TextWidth(valueLabels[^1], valueStyle) / 2
@@ -286,9 +322,11 @@ sealed partial class ChartComposer(
             // The secondary axis's labels stand at the plot's right, as the primary's do at its left.
             if (showSecondaryLabels)
             {
-                right = Math.Max(right, secondaryLabels.Max(_ => TextWidth(_, secondaryStyle)) + Beside(secondaryStyle));
-                top = Math.Max(top, LineHeight("0", secondaryStyle) / 2);
+                right = Math.Max(right, secondaryLabels.Max(_ => TextWidth(_, secondaryStyle)) + Beside(secondaryStyle) - margins.Beside);
+                overhang = Math.Max(overhang, LineHeight("0", secondaryStyle) / 2);
             }
+
+            overhang = Math.Max(0, overhang - margins.Over);
 
             // Points on the ticks put the last category's label on the plot's right edge, half of it
             // past the plot, which keeps it clear of the legend: chart-area's "1/09/2002" ends 21px
@@ -302,14 +340,14 @@ sealed partial class ChartComposer(
                 plot.Width,
                 leftReserve,
                 right,
-                HalfUnder(plot.Y + plot.Height, Under(categoryStyle)),
+                HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle)),
                 onTicks ? categoryCount - 1 : categoryCount,
                 Place);
 
             var categoryHeight = showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) : 0;
             var bottom = horizontal ? valueHeight : categoryHeight;
-            var bottomReserve = bottom > 0 ? bottom + Under(horizontal ? valueStyle : categoryStyle) : 0;
-            plot = (plot.X + leftReserve, plot.Y + top, plot.Width - leftReserve - right, plot.Height - bottomReserve - top);
+            var bottomReserve = bottom > 0 ? Math.Max(0, bottom + Under(horizontal ? valueStyle : categoryStyle) - margins.Under) : overhang;
+            plot = (plot.X + leftReserve, plot.Y + overhang, plot.Width - leftReserve - right, plot.Height - bottomReserve - overhang);
         }
         else
         {
@@ -449,7 +487,7 @@ sealed partial class ChartComposer(
             for (var index = 0; index < secondaryTicks.Count; index++)
             {
                 var labelWidth = TextWidth(secondaryLabels[index], secondaryStyle) + 2;
-                items.AddRange(Label(secondaryLabels[index], secondaryStyle, plot.X + plot.Width + Beside(secondaryStyle), SecondaryAt(secondaryTicks[index]) - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left));
+                items.AddRange(Label(secondaryLabels[index], secondaryStyle, plot.X + plot.Width + Beside(secondaryStyle), BesideMiddle(SecondaryAt(secondaryTicks[index]), labelHeight, secondaryStyle), labelWidth, labelHeight, TextAlignment.Left));
             }
         }
 
@@ -467,7 +505,7 @@ sealed partial class ChartComposer(
                 else
                 {
                     var labelWidth = TextWidth(valueLabels[index], valueStyle) + 2;
-                    items.AddRange(Label(valueLabels[index], valueStyle, plot.X - Beside(valueStyle) - labelWidth, at - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                    items.AddRange(Label(valueLabels[index], valueStyle, plot.X - Beside(valueStyle) - labelWidth, BesideMiddle(at, labelHeight, valueStyle), labelWidth, labelHeight, TextAlignment.Right));
                 }
             }
         }
@@ -480,7 +518,7 @@ sealed partial class ChartComposer(
             {
                 var text = chart.Categories[category];
                 var labelWidth = TextWidth(text, categoryStyle) + 2;
-                items.AddRange(Label(text, categoryStyle, plot.X - Beside(categoryStyle) - labelWidth, BandStart(category) + band / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                items.AddRange(Label(text, categoryStyle, plot.X - Beside(categoryStyle) - labelWidth, BesideMiddle(BandStart(category) + band / 2, labelHeight, categoryStyle), labelWidth, labelHeight, TextAlignment.Right));
             }
         }
 
@@ -866,7 +904,7 @@ sealed partial class ChartComposer(
             alignment = TextAlignment.Center;
         }
 
-        var inset = 0.3f * padding;
+        var inset = 1.5f * shrunk;
 
         float Inside(float at, float size, float start, float length) =>
             Math.Max(start + inset, Math.Min(at, start + length - inset - size));
@@ -1153,10 +1191,12 @@ sealed partial class ChartComposer(
             var yWidth = showY ? yLabels.Max(_ => TextWidth(_, yStyle)) : 0;
             var yHeight = showY ? LineHeight("0", yStyle) : 0;
             var xHeight = showX ? LineHeight("0", xStyle) : 0;
-            var left = yWidth > 0 ? yWidth + Beside(yStyle) : 0;
-            var bottom = xHeight > 0 ? xHeight + Under(xStyle) : 0;
+            var margins = LabelMargins(chart);
+            var overhang = Math.Max(0, yHeight / 2 - margins.Over);
+            var left = yWidth > 0 ? Math.Max(0, yWidth + Beside(yStyle) - margins.Beside) : 0;
+            var bottom = xHeight > 0 ? Math.Max(0, xHeight + Under(xStyle) - margins.Under) : overhang;
             var right = showX ? TextWidth(xLabels[^1], xStyle) / 2 : 0;
-            plot = (plot.X + left, plot.Y + yHeight / 2, plot.Width - left - right, plot.Height - bottom - yHeight / 2);
+            plot = (plot.X + left, plot.Y + overhang, plot.Width - left - right, plot.Height - bottom - overhang);
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -1306,7 +1346,7 @@ sealed partial class ChartComposer(
             for (var index = 0; index < yTicks.Count; index++)
             {
                 var labelWidth = TextWidth(yLabels[index], yStyle) + 2;
-                items.AddRange(Label(yLabels[index], yStyle, plot.X - Beside(yStyle) - labelWidth, YAt(yTicks[index]) - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                items.AddRange(Label(yLabels[index], yStyle, plot.X - Beside(yStyle) - labelWidth, BesideMiddle(YAt(yTicks[index]), labelHeight, yStyle), labelWidth, labelHeight, TextAlignment.Right));
             }
         }
 
@@ -1409,9 +1449,21 @@ sealed partial class ChartComposer(
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false &&
                                  chart.Categories.Count > 0;
-        var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) + 2 : 0;
+        var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) : 0;
         var categoryHeight = showCategoryLabels ? LineHeight("0", categoryStyle) : 0;
-        var radius = Math.Min(box.Width / 2 - categoryWidth - labelGap, box.Height / 2 - categoryHeight - labelGap);
+
+        // Without labels the web fills its box. With them it gives up a label's width at each side, or its
+        // line and 0.32 of its size less the 5.6pt the label comes out of the margin: probed in PowerPoint 16
+        // and Word 16 (2026-12-24) on chart-radar's slide with its labels at 12 and 24pt, 840pt wide and 300
+        var beside = categoryWidth;
+        var over = showCategoryLabels ? Math.Max(0, categoryHeight + 0.317f * (float) categoryStyle.SizePoints - 5.6f * shrunk) : 0;
+        if (chart.PlotLayout != null)
+        {
+            beside = categoryWidth + 2 + labelGap;
+            over = categoryHeight + labelGap;
+        }
+
+        var radius = Math.Min(box.Width / 2 - beside, box.Height / 2 - over);
         if (radius <= 0)
         {
             return;
@@ -1489,7 +1541,7 @@ sealed partial class ChartComposer(
                 var text = NumberFormat.Format(tick, format, chart.DateSystem).Text;
                 var labelWidth = TextWidth(text, valueStyle) + 2;
                 var at = At(0, Distance(tick));
-                items.AddRange(Label(text, valueStyle, at.X - labelGap - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                items.AddRange(Label(text, valueStyle, at.X - (float) valueStyle.SizePoints - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
             }
         }
 
@@ -1498,12 +1550,14 @@ sealed partial class ChartComposer(
             return;
         }
 
-        // A category's label stands off its spoke's end, on the side the spoke points to.
+        // A category's label stands 8.1pt out from its spoke's end, its near side there and its middle level
+        // with it, or over or under it where the spoke stands upright: read off Word 16's PDFs (2026-12-24)
+        // with the labels of chart-radar's five spokes at 12 and 24pt, within 0.7pt at both.
         for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category++)
         {
             var text = chart.Categories[category];
             var labelWidth = TextWidth(text, categoryStyle) + 2;
-            var end = At(category, radius + labelGap);
+            var end = At(category, radius + 8.1f * shrunk);
             var sine = Math.Sin(Angle(category));
             var cosine = Math.Cos(Angle(category));
             var left = end.X - labelWidth / 2;
@@ -1519,14 +1573,10 @@ sealed partial class ChartComposer(
                 alignment = TextAlignment.Right;
             }
 
-            var top = end.Y - categoryHeight / 2;
-            if (cosine > 0.1)
+            var top = BesideMiddle(end.Y, categoryHeight, categoryStyle);
+            if (alignment == TextAlignment.Center)
             {
-                top = end.Y - categoryHeight;
-            }
-            else if (cosine < -0.1)
-            {
-                top = end.Y;
+                top = cosine > 0 ? end.Y - categoryHeight : end.Y;
             }
 
             items.AddRange(Label(text, categoryStyle, left, top, labelWidth, categoryHeight, alignment));
@@ -1641,7 +1691,7 @@ sealed partial class ChartComposer(
 
         var size = (float) (split.SecondSizePercent / 100);
         var secondWidth = split.Bar ? size / 2 : size;
-        var gap = (float) (0.68 * split.GapWidthPercent / 100) * secondWidth;
+        var gap = (float) (split.GapWidthPercent / 100 * 2 / 3) * secondWidth;
         var diameter = Math.Min(box.Height, box.Width / (1 + gap + secondWidth));
         if (diameter <= 0)
         {
@@ -1740,7 +1790,7 @@ sealed partial class ChartComposer(
 
     // Lays the legend out and returns what is left of the chart beside it. Bars and lines key each
     // series; a pie, or a single series that varies its colours, keys each category.
-    (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, float chartX, float chartY, float chartWidth, float chartHeight, (float X, float Y, float Width, float Height) inner, List<PlacedItem> items)
+    (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, float chartX, float chartY, float chartWidth, float chartHeight, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
     {
         var byCategory = chart.Kind is ChartKind.Pie or ChartKind.Doughnut ||
                          chart is
@@ -1805,18 +1855,17 @@ sealed partial class ChartComposer(
 
         if (entries.Count == 0)
         {
-            return inner;
+            return room;
         }
 
         var style = legend.Text;
         var lineHeight = LineHeight("0", style);
 
-        // A line series is keyed by a stroke of its line, twice the legend's font size long: chart_column_line's
-        // 10pt legend keys its 3pt lines with 20pt strokes in Word's render. A scatter or unfilled radar
-        // series is keyed as a line is, and a marked series carries its marker on the key; a scatter
-        // series of markers alone is keyed by the marker, and a stock series that draws neither by nothing.
-        // A bubble series is keyed by a dot of its colour. Anything else takes a square swatch of its fill.
-        // A 3-D line's ribbons are keyed by swatches, as its columns' are.
+        // A line series is keyed by a stroke of its line. A scatter or unfilled radar series is keyed as a
+        // line is, and a marked series carries its marker on the key; a scatter series of markers alone is
+        // keyed by the marker, and a stock series that draws neither by nothing. A bubble series is keyed by a
+        // dot of its colour. Anything else takes a square swatch of its fill. A 3-D line's ribbons are keyed
+        // by swatches, as its columns' are.
         static bool LineKey(ChartModel plot) =>
             plot.View3D == null &&
             (plot.Kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Stock ||
@@ -1827,63 +1876,51 @@ sealed partial class ChartComposer(
              });
 
         var strokeKeys = entries.Any(_ => _.Series is {NoLine: false} && LineKey(_.Plot));
-        // A Word chart's square swatch is 0.549 of its legend's size, the place for its text 0.275 of it
-        // after, and the next entry 0.7375 of it after that text: probed in Word 16 (_probe_legsz,
-        // 2026-11-29; _probe_leg10/20/30 re-read 2026-12-17 with the page stretch taken off the text) on
-        // chart_anchored's bottom legend at 10, 20 and 30pt, its keys 5.49 and 16.48pt square, "South"
-        // drawn 2.37, 5.13 and 7.87pt after its key, its entries 39.35, 78.70 and 118.04pt apart. A legend keyed by strokes,
-        // markers or dots was not probed, and keeps 0.6, 3pt and the legend's size, as a slide's does:
-        // chart_column_line's side legend, its line keys about 1pt from their text in Word's render,
-        // stood 5px further right under the swatches' gaps.
-        var squares = !chart.OnSlide &&
-                      !entries.Any(_ => (_.Series != null && LineKey(_.Plot)) || _.Plot.Kind == ChartKind.Bubble);
-        var key = (float) (style.SizePoints * (squares ? 0.549 : 0.6));
-        // PowerPoint's stroke is 21.75pt whatever the legend's size, the text 0.75pt after it, and a
-        // column's bar beside it 1.5pt shorter at each end: probed in PowerPoint 16 (2026-11-22) on
-        // chart-combo's slide with its legend at 8, 12 and 24pt, the line keys 29, 29 and 28px long
-        // (96 dpi) and the bars 25, 25 and 26, where two font sizes made them 21 to 61
-        var slideKeys = strokeKeys && chart.OnSlide;
-        var keyWidth = slideKeys ? 21.75f * labelGap / 4f : strokeKeys ? (float) (style.SizePoints * 2) : key;
-        var keyGap = slideKeys ? 0.75f * labelGap / 4f : squares ? (float) (style.SizePoints * 0.275) : 3f;
-        var entryGap = (float) (style.SizePoints * (squares ? 0.7375 : 1));
-        // Beside square swatches the text is drawn 0.38pt before the place its entry keeps for it
-        var textShift = squares ? -0.38f : 0f;
-        var trailing = squares ? 0f : 2f;
-        var widths = entries.Select(_ => keyWidth + keyGap + TextWidth(_.Text, style) + trailing).ToList();
+        // Everything here was probed in PowerPoint 16 and Word 16 (2026-12-24), which draw the same legend,
+        // on charts of three to eight entries with their legend at 12 to 48pt, in fourteen faces for the
+        // keys' size and place, and holds to 0.25pt. A square key is 0.45 of its text's ascent and descent,
+        // and the text half a key after it. A legend that keys any series by a stroke gives every key a
+        // stroke's room, 21.75pt whatever its size, and stands the text 0.75pt after it.
+        var cell = Cell(style);
+        var key = 0.45f * cell;
+        var keyWidth = strokeKeys ? 21.75f * shrunk : key;
+        var keyGap = strokeKeys ? 0.75f * shrunk : key / 2;
+
+        // Beside square keys the text is drawn 0.38pt before the place its entry keeps for it
+        var textShift = strokeKeys ? 0f : -0.38f * shrunk;
+        var widths = entries.Select(_ => TextWidth(_.Text, style)).ToList();
         var across = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom;
 
-        // A legend down the side stands its entries apart by more than a line, and the plot off it by
-        // more than the chart's padding: chart_column_line's 10pt right legend, read off Word's XPS,
-        // keys its entries 18.1pt apart (a 12.2pt line and 5.9pt) and stands 15.7pt right of the plot,
-        // where they stood a line apart and 5.8pt off. PowerPoint's 12pt right legends do the same
-        // (chart-bar-column: 20.5pt apart and 21pt off, against 12). What an entry has over its text's own
-        // ascent and descent is the same at any size and in any face: probed in PowerPoint 16 (2026-12-24)
-        // on chart-pie's slide with its legend at 12, 18 and 36pt, 5.6 to 5.9pt in Arial, Calibri and
-        // Batang alike.
-        var pitch = across ? lineHeight : measurer.CellPoints(style.FontFamily, style.SizePoints, style.Bold, style.Italic) + 5.8f * padding / 5f;
-        var sideGap = across ? 0f : (float) style.SizePoints;
+        // An entry takes 5.8pt more than its text's ascent and descent, whether the entries stand under
+        // each other or in a row
+        var pitch = cell + 5.8f * shrunk;
 
-        // A Word legend across the chart keeps the swatch-to-text gap before its first swatch, and 1.51pt
-        // more, and centres the whole: probed in Word 16 (_probe_leg10/20/30, 2026-12-16) on
-        // chart_anchored's bottom legend at 10, 20 and 30pt, read off the XPS with the page stretch taken
-        // off its text and set against Morph's own text widths, the block from first swatch to last text
-        // stood 2.13, 3.51 and 4.87pt right of the chart's centre: half the gap and 0.755pt at every size,
-        // the same at 20pt with entries of 12 letters and 1 (_probe_legwide) and with the chart moved
-        // across the page (_probe_chartA, _probe_chartD). What the 0.755pt is was not found.
-        var lead = across && squares ? keyGap + 1.51f : 0f;
-        var blockWidth = across ? lead + widths.Sum() + entryGap * (entries.Count - 1) : widths.Max();
-        var blockHeight = across ? lineHeight : pitch * (entries.Count - 1) + lineHeight;
+        // Down the side the box is its widest entry's, with room before the key and after the text. Across
+        // the chart the entries stand apart by the same gap, whatever their own widths: each brings 0.405 of
+        // its text's ascent and descent to it and 0.2 of its text's width, or 6pt and that beside strokes,
+        // which are shared out with a little more among one gap more than there are entries. The row stands
+        // right of the chart's middle by half of what its first key has before it.
+        var gap = 0f;
+        float lead;
+        float blockWidth;
+        if (across)
+        {
+            var (own, more) = strokeKeys ? (6f * shrunk, 2f * shrunk) : (0.405f * cell, key / 2);
+            gap = (entries.Count * own + 0.2f * widths.Sum() + more) / (entries.Count + 1);
+            lead = strokeKeys ? 2.4f * shrunk : key / 2 + 1.51f * shrunk;
+            blockWidth = lead + entries.Count * (keyWidth + keyGap) + widths.Sum() + gap * (entries.Count - 1);
+        }
+        else
+        {
+            lead = strokeKeys ? 3.5f * shrunk : key / 2 + 2.2f * shrunk;
+            blockWidth = lead + keyWidth + keyGap + widths.Max() + (strokeKeys ? 4.1f : 3.85f) * shrunk;
+        }
 
-        // A legend across the top or the foot of a Word chart is a box 4.1pt taller than its line at each
-        // edge, whatever its size: probed in Word 16 (_probe_legend, 2026-11-28) on chart_column_line's
-        // column chart with its bottom legend at 10, 20 and 30pt, the zero gridline stood 17px (150 dpi)
-        // higher than a box of the line alone put it at every size, and the legend's text 9 to 11px higher.
-        // Slides keep the legend PowerPoint was measured with.
-        var acrossInset = across && !chart.OnSlide ? 4.1f * padding / 5f : 0f;
-        blockHeight += 2 * acrossInset;
+        var blockHeight = across ? pitch : pitch * entries.Count;
+        var margin = legendMargin * shrunk;
 
         (float X, float Y, float Width, float Height) area;
-        var remaining = inner;
+        var remaining = room;
         if (legend.Layout is { } manual)
         {
             area = Absolute(manual, chartX, chartY, chartWidth, chartHeight);
@@ -1893,27 +1930,27 @@ sealed partial class ChartComposer(
             switch (legend.Position)
             {
                 case ChartLegendPosition.Bottom:
-                    area = (inner.X, inner.Y + inner.Height - blockHeight, inner.Width, blockHeight);
-                    remaining = (inner.X, inner.Y, inner.Width, inner.Height - blockHeight - padding);
+                    area = (room.X, room.Y + room.Height - margin - blockHeight, room.Width, blockHeight);
+                    remaining = (room.X, room.Y, room.Width, room.Height - blockHeight - margin);
                     break;
                 case ChartLegendPosition.Top:
-                    area = (inner.X, inner.Y, inner.Width, blockHeight);
-                    remaining = (inner.X, inner.Y + blockHeight + padding, inner.Width, inner.Height - blockHeight - padding);
+                    area = (room.X, room.Y + margin, room.Width, blockHeight);
+                    remaining = (room.X, room.Y + blockHeight + margin, room.Width, room.Height - blockHeight - margin);
                     break;
                 case ChartLegendPosition.Left:
-                    area = (inner.X, inner.Y, blockWidth, inner.Height);
-                    remaining = (inner.X + blockWidth + padding + sideGap, inner.Y, inner.Width - blockWidth - padding - sideGap, inner.Height);
+                    area = (room.X + margin, room.Y, blockWidth, room.Height);
+                    remaining = (room.X + blockWidth + margin, room.Y, room.Width - blockWidth - margin, room.Height);
                     break;
                 default:
-                    area = (inner.X + inner.Width - blockWidth, inner.Y, blockWidth, inner.Height);
-                    remaining = (inner.X, inner.Y, inner.Width - blockWidth - padding - sideGap, inner.Height);
+                    area = (room.X + room.Width - margin - blockWidth, room.Y, blockWidth, room.Height);
+                    remaining = (room.X, room.Y, room.Width - blockWidth - margin, room.Height);
                     break;
             }
         }
 
-        // The entries are centred in the legend's area, in a row or a column.
+        // The entries are centred in the legend's area, in a row or a column, each on the middle of its key.
         var x = area.X + (area.Width - blockWidth) / 2 + lead;
-        var y = area.Y + (area.Height - (blockHeight - 2 * acrossInset)) / 2;
+        var middle = area.Y + (area.Height - blockHeight + pitch) / 2;
         for (var index = 0; index < entries.Count; index++)
         {
             var (_, color, series, plot) = entries[index];
@@ -1922,7 +1959,7 @@ sealed partial class ChartComposer(
                 // No fill to key: its outline, where it has one, round the place of the key
                 if (series?.Line is { } line)
                 {
-                    items.Add(Rectangle(x + (keyWidth - key) / 2, y + (lineHeight - key) / 2, key, key, null, line));
+                    items.Add(Rectangle(x + (keyWidth - key) / 2, middle - key / 2, key, key, null, line));
                 }
             }
             else if (series != null &&
@@ -1931,38 +1968,39 @@ sealed partial class ChartComposer(
                 if (!series.NoLine)
                 {
                     var stroke = (float) (series.Line?.WidthPoints ?? 2.25);
-                    items.Add(Rectangle(x, y + (lineHeight - stroke) / 2, keyWidth, stroke, color, null));
+                    items.Add(Rectangle(x, middle - stroke / 2, keyWidth, stroke, color, null));
                 }
 
                 if (series.Marker is { } marker)
                 {
-                    items.Add(Marker(marker, x + keyWidth / 2, y + lineHeight / 2, color));
+                    items.Add(Marker(marker, x + keyWidth / 2, middle, color));
                 }
             }
             else if (plot.Kind == ChartKind.Bubble)
             {
-                items.Add(Marker(new("circle", key, null, null), x + keyWidth / 2, y + lineHeight / 2, color));
+                items.Add(Marker(new("circle", key, null, null), x + keyWidth / 2, middle, color));
             }
             else if (strokeKeys)
             {
-                // Beside line keys, a column's key is a bar as long as theirs, or on a slide 1.5pt
-                // shorter at each end (chart-combo)
-                var inset = slideKeys ? 1.5f * labelGap / 4f : 0f;
-                items.Add(Rectangle(x + inset, y + (lineHeight - key) / 2, keyWidth - 2 * inset, key, color, null));
+                // Beside line keys, a column's key is a bar 1.5pt shorter than theirs at each end: probed in
+                // PowerPoint 16 (2026-11-22) on chart-combo's slide with its legend at 8, 12 and 24pt, the
+                // line keys 29, 29 and 28px long (96 dpi) and the bars 25, 25 and 26
+                var inset = 1.5f * shrunk;
+                items.Add(Rectangle(x + inset, middle - key / 2, keyWidth - 2 * inset, key, color, null));
             }
             else
             {
-                items.Add(Rectangle(x, y + (lineHeight - key) / 2, key, key, color, null));
+                items.Add(Rectangle(x, middle - key / 2, key, key, color, null));
             }
 
-            items.AddRange(Label(entries[index].Text, style, x + keyWidth + keyGap + textShift, y, widths[index] - keyWidth - keyGap, lineHeight, TextAlignment.Left));
+            items.AddRange(Label(entries[index].Text, style, x + keyWidth + keyGap + textShift, BesideMiddle(middle, lineHeight, style), widths[index], lineHeight, TextAlignment.Left));
             if (across)
             {
-                x += widths[index] + entryGap;
+                x += keyWidth + keyGap + widths[index] + gap;
             }
             else
             {
-                y += pitch;
+                middle += pitch;
             }
         }
 

@@ -5,12 +5,6 @@
 /// </summary>
 sealed record ChartModel
 {
-    /// <summary>
-    /// Whether the chart is a slide's, whose legend keys a line series by a stroke of PowerPoint's
-    /// fixed length rather than Word's two font sizes (<c>ChartComposer.Legend</c>).
-    /// </summary>
-    public bool OnSlide { get; init; }
-
     public required ChartKind Kind { get; init; }
 
     /// <summary>

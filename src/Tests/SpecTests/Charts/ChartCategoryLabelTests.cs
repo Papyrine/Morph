@@ -9,6 +9,9 @@ public class ChartCategoryLabelTests
 {
     const string word = "Telecommunications";
 
+    // How far under its axis a 9pt label starts: 0.632 of its size and half a point
+    const float under = 0.632f * 9 + 0.5f;
+
     static readonly string axes = CategoryAxis(labels: true) + ValueAxis();
 
     static ChartDrawing Columns(int count, string name = "Item", string? axis = null, bool automatic = false, float height = 500) =>
@@ -87,7 +90,7 @@ public class ChartCategoryLabelTests
         var label = Columns(60).Labels[1];
 
         await Assert.That(label.CentreX).IsEqualTo(50 + 2.5f * 400 / 60).Within(0.1f);
-        await Assert.That(label.CentreY - label.Width / 2).IsEqualTo(450 + 0.63f * 9).Within(0.1f);
+        await Assert.That(label.CentreY - label.Width / 2).IsEqualTo(450 + under).Within(0.1f);
     }
 
     // Reading up to the axis, its upper right corner under the middle of its category
@@ -100,7 +103,7 @@ public class ChartCategoryLabelTests
         var y = label.CentreY - label.Width / 2 * half - label.Height / 2 * half;
 
         await Assert.That(x).IsEqualTo(50 + 3.5 * 400 / 12).Within(0.1);
-        await Assert.That(y).IsEqualTo(450 + 0.63 * 9).Within(0.1);
+        await Assert.That(y).IsEqualTo(450 + under).Within(0.1);
     }
 
     [Test]
@@ -191,7 +194,7 @@ public class ChartCategoryLabelTests
 
         await Assert.That(drawing.Labels.All(_ => _.Rotation == 0)).IsTrue();
         await Assert.That(depth).IsGreaterThan(50);
-        await Assert.That(Foot(drawing)).IsEqualTo(500 - depth - 0.63f * 9).Within(0.01f);
+        await Assert.That(Foot(drawing)).IsEqualTo(500 - depth - under).Within(0.01f);
         await Assert.That(drawing.Labels.All(_ => _.Y + _.Height <= 500.01f)).IsTrue();
         await Assert.That(Foot(Columns(5, "Northern Territory sales office"))).IsEqualTo(450).Within(0.01f);
     }
