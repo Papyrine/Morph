@@ -301,6 +301,24 @@ sealed class FloatingShapeElement : DocumentElement
     }
 
     /// <summary>
+    /// The shape over a box of this size, whose picture's tiles are laid from the point
+    /// <paramref name="across"/> to the left of it and <paramref name="down"/> above.
+    /// </summary>
+    public FloatingShapeElement Over(double width, double height, double across = 0, double down = 0) =>
+        new(this)
+        {
+            WidthPoints = width,
+            HeightPoints = height,
+            ImageTile = ImageTile == null
+                ? null
+                : ImageTile with
+                {
+                    OffsetXPoints = ImageTile.OffsetXPoints - across,
+                    OffsetYPoints = ImageTile.OffsetYPoints - down
+                }
+        };
+
+    /// <summary>
     /// The shape with its preset box as <see cref="Subpaths"/>, for a painter that turns the outline and not
     /// what it draws it on: a gradient and a pattern have a place on the page of their own.
     /// </summary>

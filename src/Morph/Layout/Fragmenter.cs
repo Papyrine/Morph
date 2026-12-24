@@ -502,6 +502,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             Opacity: shape.ImageOpacity,
             Tile: shape.ImageTile);
 
+    // What fills a slide's table or one of its cells (TableCellProperties.Fill), over the box that has come to.
+    // A picture's tiles are laid from the table's corner, for a cell as well: each is where its alignment has it
+    // in a box of the cell's size, but from there (PowerPoint 16, tiles aligned to the corner, the centre and
+    // the far corner of cells of three sizes, 2026-12-24).
+    static IEnumerable<PlacedItem> PlaceFill(FloatingShapeElement fill, float x, float y, float width, float height, float tableX, float tableY)
+    {
+        var over = fill.Over(width, height, x - tableX, y - tableY);
+        return over.ImageData is { } data
+            ? [ShapeImage(over, x, y, data)]
+            : PlaceShape(over, x, y);
+    }
+
     // What a footnote area stacks, top down: the separator (its paragraph's mark line carrying the 2in
     // rule) or the continuation separator (the full-width rule), a note's text line, or a note's table.
     // Heights stack from the area's top; the area's bottom is the page's content bottom.
@@ -2454,6 +2466,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                             Y = gap.Y + dy
                         })
                     ],
+                    Fills = [.. row.Fills.Select(inner => ShiftItem(inner, dy))],
                     Cells =
                     [
                         .. row.Cells.Select(cell => cell with
@@ -5483,13 +5496,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // laid-out content. Merge-continuation cells contribute nothing (the originating cell covers them),
         // and a merge-restart cell's box spans the merged rows' heights. With `merges`, the merged cells are
         // left for the page's end or the merge's to draw (OpenMerge), and the row only takes them in.
-        PlacedTableRow BuildRow(float rowY, TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, bool isRepeatedHeader, bool resumeMerges = false, List<OpenMerge>? merges = null)
+        // `tableTop` is where a table laid out whole begins, as a slide's always is: its fills stand by it.
+        PlacedTableRow BuildRow(float rowY, TableElement table, int rowIndex, float[] colWidths, float[] rowHeights, int colCount, float tableX, float tableWidth, bool isRepeatedHeader, bool resumeMerges = false, List<OpenMerge>? merges = null, float? tableTop = null)
         {
             List<OpenMerge>? hosted = null;
             var row = table.Rows[rowIndex];
             var rowHeight = rowHeights[rowIndex];
             var cells = new List<PlacedCell>();
             var gaps = new List<PlacedShading>();
+            List<PlacedItem>? fills = null;
+            if (rowIndex == 0 &&
+                table.Properties.Fill is { } ground)
+            {
+                fills = [.. PlaceFill(ground, tableX, rowY, tableWidth, rowHeights.Sum(), tableX, rowY)];
+            }
+
             List<(int Index, int GridColumn, float X)>? resumed = null;
             var cellX = tableX + LeadingGridWidth(colWidths, row.GridBefore);
             var gridColIndex = row.GridBefore;
@@ -5588,6 +5609,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     boxHeight -= (float) insets.Vertical;
                 }
 
+                if (cell.Properties.Fill is { } fill)
+                {
+                    fills ??= [];
+                    fills.AddRange(PlaceFill(fill, boxX, boxY, boxWidth, boxHeight, tableX, tableTop ?? rowY));
+                }
+
                 var padding = endRowIndex > rowIndex
                     ? TableLayout.MergePadding(cell.Properties, table.Properties, row, table.Rows[endRowIndex])
                     : TableLayout.GetEffectivePadding(cell.Properties, table.Properties, row);
@@ -5682,7 +5709,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var placed = new PlacedTableRow(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells)
             {
                 Gaps = gaps,
-                GridOrigin = FlowOrigin(table, tableX)
+                GridOrigin = FlowOrigin(table, tableX),
+                Fills = fills ?? []
             };
             if (hosted != null)
             {
@@ -6341,7 +6369,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var rowY = top;
             for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
             {
-                var row = BuildRow(rowY, table, rowIndex, colWidths, rowHeights, colCount, left, tableWidth, false);
+                var row = BuildRow(rowY, table, rowIndex, colWidths, rowHeights, colCount, left, tableWidth, false, tableTop: top);
                 rows.Add(row with
                 {
                     GridOrigin = origin ?? left,

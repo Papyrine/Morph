@@ -973,6 +973,11 @@ static class ImageSharpPainter
             PaintItem(context, canvas, gap);
         }
 
+        foreach (var fill in row.Fills)
+        {
+            PaintItem(context, canvas, fill);
+        }
+
         if (row.ShadesFirst)
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

@@ -9,7 +9,19 @@ using A = DocumentFormat.OpenXml.Drawing;
 /// inherit fills, borders and text colour from it (see <see cref="TableStyleResolver"/>), with a
 /// cell's own <c>a:tcPr</c> overriding what the style supplies.
 /// </summary>
-sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textParser, TableStyleResolver style, OpenXmlPart? hostPart)
+/// <remarks>
+/// What PowerPoint 16 runs a fill over (probed 2026-12-24): a cell's gradient, pattern or picture, its own or
+/// its style's, over the cell with all it is merged over, to the grid lines and as tall as its text makes it;
+/// and the table's own (<c>a:tblPr</c>), which is laid in place of its style's background, over the whole of
+/// the table, behind the cells that have none. The tiles of a cell's picture are laid from the table's corner,
+/// so that they run on from cell to cell.
+/// </remarks>
+sealed class SlideTableParser(
+    ThemeColors? themeColors,
+    DrawingTextParser textParser,
+    TableStyleResolver style,
+    OpenXmlPart? hostPart,
+    Func<OpenXmlPart, byte[]> partBytes)
 {
     /// <summary>PowerPoint's default cell insets (ECMA-376 §21.1.3.17): 0.1" sides, 0.05" ends.</summary>
     const double defaultSideMarginEmu = 91440;
@@ -37,11 +49,13 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
             parsedRows.Add(ParseRow(rows[rowIndex], properties, rowIndex, rows.Length, columnWidths, merges));
         }
 
+        var ground = OwnFill(properties) ?? (style.Background, null);
         return new()
         {
             Rows = parsedRows,
             Properties = new()
             {
+                Fill = ground.Picture ?? Shape(ground.Fill),
                 GridColumnWidths = columnWidths.Length > 0 ? columnWidths : null,
                 // The grid is authoritative and every cell declares its own borders, so the table
                 // contributes no default border of its own.
@@ -107,15 +121,7 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
         var properties = cell.TableCellProperties;
 
         // The cell's own fill wins over the style's; a:noFill means transparent, not "inherit".
-        var ownFill = properties?.GetFirstChild<A.SolidFill>();
-        var background = ownFill != null
-            ? ShapeParser.ExtractSolidFillColor(ownFill, themeColors)?.WithOpacity(ShapeParser.ExtractSolidFillAlpha(ownFill))
-            : properties?.GetFirstChild<A.NoFill>() != null
-                ? null
-                : properties?.GetFirstChild<A.PatternFill>() is { } pattern
-                    // A cell's shading is one colour in the model
-                    ? ShapeParser.ExtractPatternFill(pattern, themeColors).Average()
-                    : styled.BackgroundColorHex;
+        var (fill, picture) = OwnFill(properties) ?? (styled.Fill, null);
 
         var content = cell.TextBody is { } body
             ? textParser.Parse(body, new([body.ListStyle, TextStyle(styled)]), host: hostPart)
@@ -127,7 +133,8 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
             Properties = new()
             {
                 WidthPoints = widthPoints,
-                BackgroundColorHex = background,
+                BackgroundColorHex = fill.ColorHex?.WithOpacity(fill.Alpha),
+                Fill = picture ?? (fill.ColorHex == null ? Shape(fill) : null),
                 Padding = new(
                     (properties?.TopMargin?.Value ?? defaultEndMarginEmu) / OoxmlUnits.EmusPerPoint,
                     (properties?.RightMargin?.Value ?? defaultSideMarginEmu) / OoxmlUnits.EmusPerPoint,
@@ -144,6 +151,79 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
                         : VerticalMergeType.None,
                 VerticalAlignment = MapAnchor(properties?.Anchor?.Value)
             }
+        };
+    }
+
+    // What an element says of its own that fills it, null where it says nothing: a picture is a shape already
+    (ShapeFill Fill, FloatingShapeElement? Picture)? OwnFill(OpenXmlElement? properties)
+    {
+        if (properties == null)
+        {
+            return null;
+        }
+
+        foreach (var child in properties.ChildElements)
+        {
+            switch (child)
+            {
+                case A.NoFill:
+                    return (ShapeFill.None, null);
+                case A.SolidFill solid:
+                    return (new(ShapeParser.ExtractSolidFillColor(solid, themeColors), ShapeParser.ExtractSolidFillAlpha(solid)), null);
+                case A.GradientFill gradient:
+                    return (new(null, Gradient: ShapeParser.ExtractGradientFill(gradient, themeColors)), null);
+                case A.PatternFill pattern:
+                    return (new(null, Pattern: ShapeParser.ExtractPatternFill(pattern, themeColors)), null);
+                case A.BlipFill picture:
+                    return (ShapeFill.None, Picture(picture));
+            }
+        }
+
+        return null;
+    }
+
+    FloatingShapeElement? Picture(A.BlipFill picture)
+    {
+        if (hostPart == null)
+        {
+            return null;
+        }
+
+        var (data, contentType) = ShapeParser.ExtractBlipFillImage(picture, hostPart, partBytes);
+        if (data is not {Length: > 0})
+        {
+            return null;
+        }
+
+        return new()
+        {
+            WidthPoints = 0,
+            HeightPoints = 0,
+            BehindText = true,
+            ImageData = data,
+            ImageContentType = contentType,
+            ImageOpacity = BlipReader.ReadBlipOpacity(picture.Blip),
+            ImageCrop = BlipReader.ReadCrop(picture),
+            ImageTile = BlipReader.ReadTile(picture, data)
+        };
+    }
+
+    static FloatingShapeElement? Shape(ShapeFill fill)
+    {
+        if (fill.IsNone)
+        {
+            return null;
+        }
+
+        return new()
+        {
+            WidthPoints = 0,
+            HeightPoints = 0,
+            BehindText = true,
+            FillColorHex = fill.ColorHex,
+            FillAlpha = fill.Alpha,
+            Gradient = fill.Gradient,
+            Pattern = fill.Pattern
         };
     }
 

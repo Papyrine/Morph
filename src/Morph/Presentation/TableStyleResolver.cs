@@ -24,15 +24,14 @@ sealed class TableStyleResolver
         this.style = style;
         this.themeColors = themeColors;
         this.fillStyles = fillStyles;
-
-        if (Part("tblBg")?.GetFirstChild<A.FillReference>() is { } reference)
-        {
-            Background = fillStyles.Resolve(reference, reference.Index?.Value);
-        }
+        Background = Fill(Part("tblBg")).Fill;
     }
 
-    /// <summary>What the style lays behind the whole table (<c>a:tblBg</c>), as only the Themed styles do.</summary>
-    public ShapeFill Background { get; } = ShapeFill.None;
+    /// <summary>
+    /// What the style lays behind the whole table (<c>a:tblBg</c>), as only the Themed ones of PowerPoint's own
+    /// do.
+    /// </summary>
+    public ShapeFill Background { get; }
 
     /// <summary>
     /// The style a table names: PowerPoint's own of that id, which it goes by even where the deck
@@ -175,7 +174,7 @@ sealed class TableStyleResolver
             {
                 result = result with
                 {
-                    BackgroundColorHex = fill
+                    Fill = fill
                 };
             }
 
@@ -223,35 +222,41 @@ sealed class TableStyleResolver
         return result;
     }
 
-    // Whether a part says what fills its cells, and the colour, which is null for none at all. It keeps
-    // its opacity (AARRGGBB) for the painters to lay over what is behind the table: the Light styles
-    // band their rows in their accent at 20%, and memo's table stands on a panel of its own over the
-    // slide's background. A gradient or a pattern is one colour here, as a cell's shading is in the model.
-    (bool Declared, string? ColorHex) Fill(OpenXmlElement? cellStyle)
+    // Whether a part says what fills its cells, or the table's background what fills that, and the fill, which
+    // is none for none at all. It keeps its opacity for the painters to lay over what is behind the table: the
+    // Light styles band their rows in their accent at 20%, and memo's table stands on a panel of its own over
+    // the slide's background.
+    (bool Declared, ShapeFill Fill) Fill(OpenXmlElement? parent)
     {
-        if (cellStyle?.GetFirstChild<A.FillReference>() is { } reference)
+        if (parent?.GetFirstChild<A.FillReference>() is { } reference)
         {
-            return (true, fillStyles.Resolve(reference, reference.Index?.Value).OneColor());
+            return (true, fillStyles.Resolve(reference, reference.Index?.Value));
         }
 
-        var fill = cellStyle?.Elements().FirstOrDefault(_ => _.LocalName == "fill");
+        var fill = parent?.Elements().FirstOrDefault(_ => _.LocalName == "fill");
         if (fill?.GetFirstChild<A.NoFill>() != null)
         {
-            return (true, null);
+            return (true, ShapeFill.None);
         }
 
         if (fill?.GetFirstChild<A.SolidFill>() is { } solid &&
             ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } background)
         {
-            return (true, background.WithOpacity(ShapeParser.ExtractSolidFillAlpha(solid)));
+            return (true, new(background, ShapeParser.ExtractSolidFillAlpha(solid)));
+        }
+
+        if (fill?.GetFirstChild<A.GradientFill>() is { } gradient &&
+            ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend)
+        {
+            return (true, new(null, Gradient: blend));
         }
 
         if (fill?.GetFirstChild<A.PatternFill>() is { } pattern)
         {
-            return (true, ShapeParser.ExtractPatternFill(pattern, themeColors).Average());
+            return (true, new(null, Pattern: ShapeParser.ExtractPatternFill(pattern, themeColors)));
         }
 
-        return (false, null);
+        return (false, ShapeFill.None);
     }
 
     OpenXmlElement? Part(string name) =>
@@ -326,7 +331,7 @@ sealed class TableStyleResolver
 /// <summary>What a table style contributes to one cell, before its own <c>a:tcPr</c> overrides it.</summary>
 readonly record struct TableStyleCell
 {
-    public string? BackgroundColorHex { get; init; }
+    public ShapeFill Fill { get; init; }
     public string? ColorHex { get; init; }
     public bool Bold { get; init; }
     public BorderEdge? Left { get; init; }

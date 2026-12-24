@@ -110,31 +110,6 @@ static class GradientBlend
     public static string Midpoint(string firstHex, string secondHex) =>
         Hex(Mix(Light(firstHex), Light(secondHex), 0.5));
 
-    /// <summary>The one colour that stands for a gradient where only one can be drawn: its average.</summary>
-    public static string? Average(GradientFill? gradient)
-    {
-        if (gradient == null)
-        {
-            return null;
-        }
-
-        var stops = gradient.AllStops;
-        return Hex(
-            Enumerable.Range(0, 3).Select(channel =>
-            {
-                // The first and last colours run on to the ends of the box
-                var total = Channel(stops[0].ColorHex, channel) * stops[0].Position +
-                            Channel(stops[^1].ColorHex, channel) * (1 - stops[^1].Position);
-                for (var index = 0; index + 1 < stops.Count; index++)
-                {
-                    total += (Channel(stops[index].ColorHex, channel) + Channel(stops[index + 1].ColorHex, channel)) / 2.0 *
-                             (stops[index + 1].Position - stops[index].Position);
-                }
-
-                return total;
-            }));
-    }
-
     static bool IsMixedAsLight(IReadOnlyList<GradientStop> stops)
     {
         if (stops[0].Position != 0 ||

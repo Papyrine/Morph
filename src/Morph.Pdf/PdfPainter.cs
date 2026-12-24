@@ -1023,6 +1023,11 @@ static class PdfPainter
             PaintItem(context, surface, gap);
         }
 
+        foreach (var fill in row.Fills)
+        {
+            PaintItem(context, surface, fill);
+        }
+
         if (row.ShadesFirst)
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

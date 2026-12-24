@@ -1273,7 +1273,7 @@ sealed class SlideShapeParser(
         }
 
         var style = TableStyleResolver.For(table, tableStylesPart, themeColors, fillStyles);
-        var parsed = new SlideTableParser(themeColors, textParser, style, hostPart).Parse(table);
+        var parsed = new SlideTableParser(themeColors, textParser, style, hostPart, partBytes).Parse(table);
         if (parsed == null)
         {
             return null;
@@ -1288,10 +1288,6 @@ sealed class SlideShapeParser(
             VerticalPositionPoints = box.Y,
             HorizontalAnchor = HorizontalAnchor.Page,
             VerticalAnchor = VerticalAnchor.Paragraph,
-            BackgroundColorHex = style.Background.ColorHex,
-            BackgroundAlpha = style.Background.Alpha,
-            Gradient = style.Background.Gradient,
-            Pattern = style.Background.Pattern,
             RelativeHeight = ordinal
         };
     }

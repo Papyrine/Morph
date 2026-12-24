@@ -854,6 +854,9 @@ static class HtmlExporter
         HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
         int shapeIndex;
 
+        // DeclaredTops of the table last asked about
+        (TableElement Table, double[] Tops)? declaredTops;
+
         // Whether the document's body is itself set in a fixed-width face, where a fixed-width
         // paragraph says nothing about being code (DocumentExportHelpers.IsCodeParagraph).
         bool monospaceBody => DocumentExportHelpers.IsMonospace(bodyFont);
@@ -3800,6 +3803,13 @@ static class HtmlExporter
                 table = table.WithRows([.. table.Rows.Where(_ => !_.IsCaption)]);
             }
 
+            if (table.Properties.Fill is { } ground)
+            {
+                Indent(depth).Append("""<div style="position: relative; width: fit-content">""");
+                AppendFill(ground, table.Properties.GridColumnWidths?.Sum() ?? 0, DeclaredTops(table)[^1]);
+                builder.Append('\n');
+            }
+
             Indent(depth).Append("<table");
 
             // Word's Alt Text for a table: its title names the table to a screen reader and its
@@ -3961,6 +3971,46 @@ static class HtmlExporter
             }
 
             Indent(depth).Append("</table>\n");
+            if (table.Properties.Fill != null)
+            {
+                Indent(depth).Append("</div>\n");
+            }
+        }
+
+        // What fills a slide's table or one of its cells (TableCellProperties.Fill), under what stands in it and
+        // as large as that comes out, laid as Fragmenter.PlaceFill lays it.
+        void AppendFill(FloatingShapeElement fill, double width, double height, double fromLeft = 0, double fromTop = 0)
+        {
+            if (width <= 0.01 || height <= 0.01)
+            {
+                return;
+            }
+
+            builder.Append($"""<svg style="position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: -1" viewBox="0 0 {Number(width)} {Number(height)}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">""");
+            AppendShapeFigure(fill.Over(width, height, fromLeft, fromTop), 0, 0, width, height);
+            builder.Append("</svg>");
+        }
+
+        // Where each row of a slide's table says it begins, and at the end where the last one stops: a row's
+        // height leaves its cells' margins out (SlideTableParser). Worked out once for all of a table's cells.
+        double[] DeclaredTops(TableElement table)
+        {
+            if (declaredTops is { } known &&
+                known.Table == table)
+            {
+                return known.Tops;
+            }
+
+            var tops = new double[table.Rows.Count + 1];
+            for (var index = 0; index < table.Rows.Count; index++)
+            {
+                var row = table.Rows[index];
+                var (above, below) = TableLayout.RowVerticalPadding(row, table.Properties);
+                tops[index + 1] = tops[index] + (row.HeightPoints ?? 0) + above + below;
+            }
+
+            declaredTops = (table, tops);
+            return tops;
         }
 
         static string CaptionStyle(bool below) =>
@@ -4045,8 +4095,10 @@ static class HtmlExporter
 
                 var cellStyle = CellStyle(properties, borders, table.Properties, rows[rowIndex]);
 
-                // A cell holding anchored art becomes the positioning context for it (below).
-                if (cell.Floats.Count > 0)
+                // A cell holding anchored art, or filled with a shape, becomes the positioning context for it
+                // (below).
+                if (cell.Floats.Count > 0 ||
+                    properties.Fill != null)
                 {
                     cellStyle = cellStyle == null ? "position: relative" : $"{cellStyle}; position: relative";
                 }
@@ -4066,6 +4118,17 @@ static class HtmlExporter
                 }
 
                 builder.Append('>');
+                if (properties.Fill is { } fill)
+                {
+                    var tops = DeclaredTops(table);
+                    AppendFill(
+                        fill,
+                        properties.WidthPoints ?? 0,
+                        tops[Math.Min(rowIndex + rowSpan, rows.Count)] - tops[rowIndex],
+                        table.Properties.GridColumnWidths?.Take(gridColumn).Sum() ?? 0,
+                        tops[rowIndex]);
+                }
+
                 AppendCellFloats(cell);
                 if (properties.Icon is { } icon &&
                     DocumentExportHelpers.IconGlyph(icon) is var (glyph, glyphColor))
@@ -6386,10 +6449,16 @@ static class HtmlExporter
             // viewport, agendas-minutes/08's 15pt ring lost its outer half and read as a rounded
             // square, and business-plans/08's accent rule (a 374pt bar turned a quarter) kept only
             // the 2pt of it that crossed its unrotated box.
-            var shapeId = shapeIndex++;
             Indent(depth).Append(wrapper);
             builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: {(shape.BehindText ? "-1" : "1")}; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">""");
+            AppendShapeFigure(shape, pageLeft, pageTop, width, height);
+            builder.Append("</svg></div>\n");
+        }
 
+        // What a shape draws in an <svg> of its box: its picture and outline, or each of its parts
+        void AppendShapeFigure(FloatingShapeElement shape, double pageLeft, double pageTop, double width, double height)
+        {
+            var shapeId = shapeIndex++;
             if (shape.ImageData is {Length: > 0} imageData)
             {
                 // A picture fill wins over a fill colour the shape also resolved (a style's
@@ -6453,8 +6522,6 @@ static class HtmlExporter
                     first = false;
                 }
             }
-
-            builder.Append("</svg></div>\n");
         }
 
         // A chart is composed as the layout composes it (ChartComposer) — its bars, slices, rules and

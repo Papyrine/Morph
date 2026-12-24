@@ -61,6 +61,12 @@ sealed record TableProperties
     public bool IsSlideTable { get; init; }
 
     /// <summary>
+    /// What a slide's table lays behind all its cells, to be seen through those with no fill of their own, as
+    /// <see cref="TableCellProperties.Fill"/>.
+    /// </summary>
+    public FloatingShapeElement? Fill { get; init; }
+
+    /// <summary>
     /// Vertical offset in points from the floating-table anchor (w:tblpPr/@w:tblpY).
     /// Only meaningful when <see cref="IsFloating"/> is true. Morph treats floating tables
     /// inline today, so this is added as a y-offset before the table's first row to

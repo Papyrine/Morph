@@ -1,3 +1,5 @@
+using A = DocumentFormat.OpenXml.Drawing;
+
 /// <summary>
 /// The look a slide table takes from its table style, PowerPoint's own above all, which a deck names
 /// without defining. The expected colours and lines are PowerPoint 16's export of a table in each of the
@@ -159,10 +161,38 @@ public class SlideTableStyleTests
     [Test]
     public async Task AStylesTableBackground_StandsBehindTheTable()
     {
-        var elements = TestDeck.Parse(Markup("""firstRow="1" bandRow="1" """, themedStyle1Accent1));
+        var table = Table("""firstRow="1" bandRow="1" """, themedStyle1Accent1);
 
-        var frame = elements.OfType<FloatingTextBoxElement>().Single();
-        await Assert.That(frame.BackgroundColorHex).IsEqualTo("4472C4");
+        await Assert.That(table.Properties.Fill!.FillColorHex).IsEqualTo("4472C4");
+    }
+
+    // A style of the deck's own, which can write its fills out where PowerPoint's refer to the theme's
+    [Test]
+    public async Task ADeckStylesOwnFills_AreRead()
+    {
+        const string drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        const string stops = """<a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst>""";
+        using var stream = new MemoryStream();
+        using var document = PresentationDocument.Create(stream, PresentationDocumentType.Presentation);
+        var part = document.AddPresentationPart().AddNewPart<TableStylesPart>();
+        part.TableStyleList = new(
+            $$"""
+              <a:tblStyleLst xmlns:a="{{drawing}}" def="{S}">
+                <a:tblStyle styleId="{S}" styleName="Own">
+                  <a:tblBg><a:fill><a:gradFill>{{stops}}<a:lin ang="0"/></a:gradFill></a:fill></a:tblBg>
+                  <a:wholeTbl><a:tcStyle><a:fill><a:pattFill prst="lgGrid"/></a:fill></a:tcStyle></a:wholeTbl>
+                  <a:firstRow><a:tcStyle><a:fill><a:gradFill>{{stops}}<a:lin ang="5400000"/></a:gradFill></a:fill></a:tcStyle></a:firstRow>
+                </a:tblStyle>
+              </a:tblStyleLst>
+              """);
+        var table = new A.Table(
+            $$"""<a:tbl xmlns:a="{{drawing}}"><a:tblPr firstRow="1"><a:tableStyleId>{S}</a:tableStyleId></a:tblPr></a:tbl>""");
+
+        var resolver = TableStyleResolver.For(table, part, null, new(null, null));
+
+        await Assert.That(resolver.Background.Gradient!.StartColorHex).IsEqualTo("FF0000");
+        await Assert.That(resolver.Resolve(table.TableProperties, 0, 2, 0, 1).Fill.Gradient!.EndColorHex).IsEqualTo("0000FF");
+        await Assert.That(resolver.Resolve(table.TableProperties, 1, 2, 0, 1).Fill.Pattern!.Preset).IsEqualTo("lgGrid");
     }
 
     [Test]

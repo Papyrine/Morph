@@ -38,6 +38,13 @@ sealed record PlacedTableRow(
     public bool InCell { get; init; }
 
     /// <summary>
+    /// What fills a slide's table, on its first row, and those of its cells one colour does not
+    /// (<see cref="TableCellProperties.Fill"/>), bottom first: the painters lay them down before any cell, as
+    /// they do the cells of one colour (<see cref="ShadesFirst"/>).
+    /// </summary>
+    public IReadOnlyList<PlacedItem> Fills { get; init; } = [];
+
+    /// <summary>
     /// Whether the painters lay down every cell's shading before any cell's content. A cell whose
     /// text spills over its neighbours (<see cref="PlacedCell.ClipSpillLeft"/> /
     /// <see cref="PlacedCell.ClipSpillRight"/>) is drawn over THEIR shading, as Excel draws

@@ -69,7 +69,7 @@ sealed partial class DocumentParser
         if (fill.GetFirstChild<W14.GradientFillProperties>() is { } properties &&
             ReadTextGradient(properties) is { } gradient)
         {
-            return (GradientBlend.Average(gradient), GradientBlend.AsDrawn(gradient));
+            return (gradient.Average().ColorHex, GradientBlend.AsDrawn(gradient));
         }
 
         return null;

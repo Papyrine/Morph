@@ -116,16 +116,15 @@ public class PatternFillTests
         await Assert.That(painted).IsEquivalentTo(shades.Select(_ => ("FF0000".Shaded(_), "0000FF".Shaded(_))));
     }
 
-    // A table's cell is drawn in one colour: 22 of horzBrick's 64 pixels are its foreground
+    // Where only one colour can be drawn: 22 of horzBrick's 64 pixels are its foreground
     [Test]
-    public async Task A_table_cell_is_the_patterns_average()
+    public async Task A_patterns_average()
     {
         var share = PatternCells.Shares("horzBrick").Average();
-        var cell = $"""<a:tc><a:txBody><a:bodyPr/><a:p/></a:txBody><a:tcPr>{brick}</a:tcPr></a:tc>""";
-        var table = (TableElement) TestDeck.Parse(TestDeck.Table("", "", [100], cell)).OfType<FloatingTextBoxElement>().Single().Content[0];
+        var shape = (FloatingShapeElement) TestDeck.Parse(TestDeck.Shape(brick)).Single();
 
         await Assert.That(share * 64).IsEqualTo(22);
-        await Assert.That(table.Rows[0].Cells[0].Properties.BackgroundColorHex)
+        await Assert.That(shape.Pattern!.Average())
             .IsEqualTo(HexColor.ToHex((byte) Math.Round(255 * share), 0, (byte) Math.Round(255 * (1 - share))));
     }
 }

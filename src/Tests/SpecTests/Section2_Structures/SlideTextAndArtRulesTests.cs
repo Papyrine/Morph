@@ -227,8 +227,8 @@ public class SlideTextAndArtRulesTests
         await Assert.That(top.Top?.IsVisible).IsTrue();
         await Assert.That(top.Bottom?.IsVisible).IsFalse();
         await Assert.That(middle.Top?.IsVisible).IsFalse();
-        await Assert.That(top.BackgroundColorHex).IsEqualTo("330000FF");
-        await Assert.That(middle.BackgroundColorHex).IsNull();
+        await Assert.That(top.Fill).IsEqualTo(new ShapeFill("0000FF", 0.2));
+        await Assert.That(middle.Fill.IsNone).IsTrue();
     }
 
     // An <img> keeps an SVG's own aspect; the export makes it fill the frame as Office stretches it.

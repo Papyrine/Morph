@@ -1440,6 +1440,11 @@ static class SvgPainter
                 Item(gap);
             }
 
+            foreach (var fill in row.Fills)
+            {
+                Item(fill);
+            }
+
             if (row.ShadesFirst)
             {
                 foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))

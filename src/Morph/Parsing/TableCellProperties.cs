@@ -13,6 +13,13 @@ sealed record TableCellProperties
     public string? BackgroundColorHex { get; init; }
 
     /// <summary>
+    /// What fills a slide's cell where one colour does not say it, <see cref="BackgroundColorHex"/> then being
+    /// null: a gradient, a pattern or a picture, over the cell's box and all it is merged over. A rectangle
+    /// without a size of its own (<see cref="FloatingShapeElement.Over"/>).
+    /// </summary>
+    public FloatingShapeElement? Fill { get; init; }
+
+    /// <summary>
     /// What shows round the cell's box where the table's cells stand apart
     /// (<see cref="TableProperties.CellSpacingPoints"/>): an HTML table's own fill, which is behind its cells and
     /// so between them too. Null where nothing does.
