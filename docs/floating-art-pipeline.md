@@ -335,8 +335,7 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
 - A shape with an explicit `<a:noFill/>` and no stroke is dropped; stroke-only shapes with real
   path geometry render their contours, honouring `a:prstDash` through `LineDashPattern`
   (letters/05's teal dashed rules; labels/03's tear lines are 90°-rotated sysDot connectors).
-  Open custGeom contours still close before stroking — letters/05's teal arc draws as a filled
-  crescent instead of a dashed open arc.
+  A contour with no `a:close` is stroked open (letters/05's dashed teal arc).
 - Text-free `wps:txbx` placeholders do not become text boxes — Word's templated artwork stores
   an empty txbx in every decorative shape, and emitting a box would mask same-anchor overlays.
 - A SOLID-filled preset beyond rect and ellipse builds its contours through

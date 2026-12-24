@@ -10,6 +10,157 @@
 static class GroupFrameClipper
 {
     /// <summary>
+    /// Cuts a shape to its group's frame, both boxes in one coordinate space: the outline of the whole, or its
+    /// rectangle where it has none, and each layer it is painted in. What it was before goes to
+    /// <paramref name="fillOutline"/>, since a gradient still runs over that. False when nothing of the shape is
+    /// inside the frame.
+    /// </summary>
+    public static bool TryClip(
+        ref IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths,
+        ref IReadOnlyList<ShapeLayer>? layers,
+        ref IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline,
+        (double Left, double Top, double Width, double Height) shape,
+        (double Left, double Top, double Width, double Height) frame)
+    {
+        var outline = subpaths ?? [[(0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d)]];
+        var clipped = Clip(outline);
+        if (ReferenceEquals(clipped, outline))
+        {
+            return layers is not {Count: 0};
+        }
+
+        if (layers == null)
+        {
+            if (clipped.Count == 0)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            var cut = new List<ShapeLayer>();
+            foreach (var layer in layers)
+            {
+                // An open line stays one, in as many pieces as the frame leaves of it
+                var isLine = layer is {Stroked: true, Open: true};
+                if ((layer.Filled || !isLine) &&
+                    Clip(layer.Subpaths) is {Count: > 0} contours)
+                {
+                    cut.Add(layer with
+                    {
+                        Subpaths = contours,
+                        Stroked = layer.Stroked && !isLine,
+                        Open = false
+                    });
+                }
+
+                if (isLine &&
+                    ClipLines(layer.Subpaths, shape, frame) is {Count: > 0} lines)
+                {
+                    cut.Add(layer with
+                    {
+                        Subpaths = lines,
+                        Filled = false
+                    });
+                }
+            }
+
+            if (cut.Count == 0)
+            {
+                return false;
+            }
+
+            layers = cut;
+        }
+
+        fillOutline = outline;
+        subpaths = clipped;
+        return true;
+
+        IReadOnlyList<IReadOnlyList<(double X, double Y)>> Clip(IReadOnlyList<IReadOnlyList<(double X, double Y)>> contours) =>
+            GroupFrameClipper.Clip(contours, shape.Left, shape.Top, shape.Width, shape.Height, frame.Left, frame.Top, frame.Width, frame.Height);
+    }
+
+    /// <summary>The pieces of open contours that are inside the frame.</summary>
+    static List<IReadOnlyList<(double X, double Y)>> ClipLines(
+        IReadOnlyList<IReadOnlyList<(double X, double Y)>> contours,
+        (double Left, double Top, double Width, double Height) shape,
+        (double Left, double Top, double Width, double Height) frame)
+    {
+        var left = (frame.Left - shape.Left) / shape.Width;
+        var top = (frame.Top - shape.Top) / shape.Height;
+        var right = left + frame.Width / shape.Width;
+        var bottom = top + frame.Height / shape.Height;
+        var pieces = new List<IReadOnlyList<(double X, double Y)>>();
+        foreach (var contour in contours)
+        {
+            var piece = new List<(double X, double Y)>();
+            for (var index = 1; index < contour.Count; index++)
+            {
+                var from = contour[index - 1];
+                var to = contour[index];
+
+                // How much of the segment is inside: from where it is past every side to where it leaves the first
+                var enters = 0d;
+                var leaves = 1d;
+                Side(from.X - left, to.X - left);
+                Side(right - from.X, right - to.X);
+                Side(from.Y - top, to.Y - top);
+                Side(bottom - from.Y, bottom - to.Y);
+                if (enters >= leaves)
+                {
+                    End();
+                    continue;
+                }
+
+                if (enters > 0 ||
+                    piece.Count == 0)
+                {
+                    End();
+                    piece.Add(Along(enters));
+                }
+
+                piece.Add(Along(leaves));
+
+                (double X, double Y) Along(double share) =>
+                    (from.X + (to.X - from.X) * share, from.Y + (to.Y - from.Y) * share);
+
+                // How far each end is on the inner side of an edge
+                void Side(double start, double end)
+                {
+                    if (start < 0 &&
+                        end < 0)
+                    {
+                        leaves = 0;
+                    }
+                    else if (start < 0)
+                    {
+                        enters = Math.Max(enters, start / (start - end));
+                    }
+                    else if (end < 0)
+                    {
+                        leaves = Math.Min(leaves, start / (start - end));
+                    }
+                }
+            }
+
+            End();
+
+            void End()
+            {
+                if (piece.Count > 1)
+                {
+                    pieces.Add(piece);
+                }
+
+                piece = [];
+            }
+        }
+
+        return pieces;
+    }
+
+    /// <summary>
     /// Clips <paramref name="subpaths"/> (unit-square contours of a box at
     /// <paramref name="shapeLeft"/>/<paramref name="shapeTop"/> sized
     /// <paramref name="shapeWidth"/>×<paramref name="shapeHeight"/>) to the frame rectangle in

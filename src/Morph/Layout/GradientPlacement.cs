@@ -378,7 +378,7 @@ static class GradientPlacement
         var pieces = new List<GradientPiece>();
         foreach (var contour in contours)
         {
-            var winding = Math.Sign(Area(contour));
+            var winding = Math.Sign(ContourNesting.Area(contour));
             for (var index = 0; index < contour.Count; index++)
             {
                 var from = contour[index];
@@ -428,19 +428,6 @@ static class GradientPlacement
     // The first stop's colour and nothing else
     static PlacedLinearGradient Plain(GradientFill gradient, double x, double y) =>
         new((x, y), (x + 1, y), [gradient.AllStops[0]]);
-
-    static double Area(IReadOnlyList<(double X, double Y)> contour)
-    {
-        var area = 0d;
-        for (var index = 0; index < contour.Count; index++)
-        {
-            var from = contour[index];
-            var to = contour[(index + 1) % contour.Count];
-            area += from.X * to.Y - to.X * from.Y;
-        }
-
-        return area / 2;
-    }
 
     static IReadOnlyList<IReadOnlyList<(double X, double Y)>> Contours(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, PresetShape preset, double x, double y, double width, double height)
     {

@@ -525,7 +525,6 @@ sealed class SlideShapeParser(
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
-            OpenOutline = OpenCustomGeometry(shapeProperties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
@@ -606,7 +605,7 @@ sealed class SlideShapeParser(
         // path between them; the flips choose WHICH diagonal. The contour is emitted already mirrored rather
         // than leaving the flip flags set, so the result does not depend on how a painter chooses to apply
         // flips to a subpath.
-        var drawn = ShapeParser.Layers(shapeProperties, box.Width, box.Height) is [{Filled: false, Open: true, Subpaths: [var bent]}]
+        var drawn = ShapeParser.Layers(shapeProperties, box.Width, box.Height) is [{Open: true, Subpaths: [var bent]}]
             ? bent
             : [(0, 0), (1, 1)];
         List<(double X, double Y)> path =
@@ -1399,7 +1398,6 @@ sealed class SlideShapeParser(
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
-            OpenOutline = OpenCustomGeometry(shapeProperties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
@@ -1634,10 +1632,6 @@ sealed class SlideShapeParser(
         return insets + (mirrored ? new(rectangle.Right, rectangle.Top, rectangle.Left, rectangle.Bottom) : rectangle);
     }
 
-    /// <summary>Whether the shape's custom geometry never closes its outline (no <c>a:close</c>).</summary>
-    static bool OpenCustomGeometry(OpenXmlElement? properties) =>
-        properties?.GetFirstChild<A.CustomGeometry>() is { } geometry &&
-        !geometry.Descendants<A.CloseShapePath>().Any();
 
     /// <summary>
     /// How a flipped shape that holds text is drawn: PowerPoint mirrors the shape and never the text, but one

@@ -580,19 +580,13 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// What a shape of these properties is painted in, when its preset is more than one outline
-    /// (<see cref="PresetShapeGeometry.TryBuildLayers"/>); null when it has a geometry of its own.
+    /// What a shape of these properties is painted in: the layers of its own geometry
+    /// (<see cref="CustomShapeGeometry.TryBuildLayers"/>), or of a preset that is more than one outline
+    /// (<see cref="PresetShapeGeometry.TryBuildLayers"/>). Null for any other preset.
     /// </summary>
-    public static IReadOnlyList<ShapeLayer>? Layers(OpenXmlElement? properties, double width, double height)
-    {
-        if (properties == null ||
-            properties.GetFirstChild<A.CustomGeometry>() != null)
-        {
-            return null;
-        }
-
-        return PresetShapeGeometry.TryBuildLayers(properties.GetFirstChild<A.PresetGeometry>(), width, height);
-    }
+    public static IReadOnlyList<ShapeLayer>? Layers(OpenXmlElement? properties, double widthPoints, double heightPoints) =>
+        CustomShapeGeometry.TryBuildLayers(properties, widthPoints, heightPoints) ??
+        PresetShapeGeometry.TryBuildLayers(properties?.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
 
     /// <summary>Where a text body stands its text up and down its box (<c>a:bodyPr/@anchor</c>, top by default).</summary>
     public static CellVerticalAlignment TextAnchor(A.TextAnchoringTypeValues? anchor)
@@ -611,12 +605,11 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// The contours of a shape's own geometry (<see cref="CustomShapeGeometry"/>) at the size it is drawn at, or
-    /// null when it has none. <paramref name="minContourPoints"/> is 3, what a fill needs, or 2 to keep a
-    /// line of two points that is to be stroked: the thin accent rules in the Agenda template.
+    /// The contours of a shape's own geometry (<see cref="CustomShapeGeometry.TryBuild"/>) at the size it is
+    /// drawn at, or null when it has none.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, double widthPoints, double heightPoints, int minContourPoints = 3) =>
-        CustomShapeGeometry.TryBuild(shapeProps, widthPoints, heightPoints, minContourPoints);
+    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, double widthPoints, double heightPoints) =>
+        CustomShapeGeometry.TryBuild(shapeProps, widthPoints, heightPoints);
 
     /// <summary>
     /// How far in from each side of its box the rectangle a shape's geometry sets aside for text stands, before
@@ -712,30 +705,15 @@ static class ShapeParser
         // coordinate space, so the clip is plain geometry on the unit-square contours.
         // Rotated shapes' contours turn about their centre at render and are left unclipped.
         if (groupFrame is { } frame &&
-            rotation == 0)
+            rotation == 0 &&
+            !GroupFrameClipper.TryClip(
+                ref subpaths,
+                ref layers,
+                ref fillOutline,
+                (positioning.HorizontalPositionPoints + xPt, positioning.VerticalPositionPoints + yPt, widthPt, heightPt),
+                frame))
         {
-            var contours = subpaths ?? [[(0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d)]];
-            var clipped = GroupFrameClipper.Clip(
-                contours,
-                positioning.HorizontalPositionPoints + xPt,
-                positioning.VerticalPositionPoints + yPt,
-                widthPt,
-                heightPt,
-                frame.Left,
-                frame.Top,
-                frame.Width,
-                frame.Height);
-            if (clipped.Count == 0)
-            {
-                return null;
-            }
-
-            if (!ReferenceEquals(clipped, contours))
-            {
-                fillOutline = contours;
-                subpaths = clipped;
-                layers = null;
-            }
+            return null;
         }
 
         var solidFill = shapeProps.GetFirstChild<A.SolidFill>();

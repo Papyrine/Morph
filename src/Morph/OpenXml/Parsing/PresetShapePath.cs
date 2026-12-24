@@ -10,10 +10,6 @@ sealed class PresetShapePath
     const double degreesPerChord = 3;
     const int curveChords = 24;
 
-    // PowerPoint fills a 4472C4 can (2026-12-24) with 8FAADC and 294476 where it is lighter and darker, two
-    // fifths of the way, and with 698ED0 and 375C9E where it is less so: 50 parts in 255.
-    const double more = 0.4;
-    const double less = 50 / 255.0;
 
     readonly double width;
     readonly double height;
@@ -42,16 +38,16 @@ sealed class PresetShapePath
                         Stroked = false;
                         break;
                     case "lighten":
-                        Shade = more;
+                        Shade = ShapeLayer.More;
                         break;
                     case "lightenLess":
-                        Shade = less;
+                        Shade = ShapeLayer.Less;
                         break;
                     case "darken":
-                        Shade = -more;
+                        Shade = -ShapeLayer.More;
                         break;
                     case "darkenLess":
-                        Shade = -less;
+                        Shade = -ShapeLayer.Less;
                         break;
                     default:
                         var by = word.IndexOf('x');

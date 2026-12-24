@@ -674,10 +674,17 @@ static class ImageSharpPainter
         var sx = pixelWidth / (float) group.ChildExtentX;
         var sy = pixelHeight / (float) group.ChildExtentY;
 
+        // Contours fill even-odd, as in the other painters, which keeps a frame hollow. What is saved takes the
+        // place of what was, the group's turn with it.
+        var filling = ImageSharpShapeDrawing.EvenOddFill;
         var hasRotation = group.RotationDegrees != 0;
         if (hasRotation)
         {
-            canvas.Save(ImageSharpShapeDrawing.BuildRotation((float) (group.RotationDegrees * Math.PI / 180.0), pixelX + pixelWidth * (float) group.PivotX, pixelY + pixelHeight * (float) group.PivotY));
+            var radians = (float) (group.RotationDegrees * Math.PI / 180.0);
+            var pivotX = pixelX + pixelWidth * (float) group.PivotX;
+            var pivotY = pixelY + pixelHeight * (float) group.PivotY;
+            canvas.Save(ImageSharpShapeDrawing.BuildRotation(radians, pivotX, pivotY));
+            filling = ImageSharpShapeDrawing.BuildRotation(radians, pivotX, pivotY, IntersectionRule.EvenOdd);
         }
 
         foreach (var shape in group.Shapes)
@@ -733,7 +740,7 @@ static class ImageSharpPainter
                                  ?? (isEllipse
                                      ? new EllipsePolygon(shadowX + width / 2, shadowY + height / 2, width, height)
                                      : new RectanglePolygon(shadowX, shadowY, width, height));
-                canvas.Fill(context.GetBrush(ImageSharpShapeDrawing.ParseColor(shadow.ColorHex, shadow.Alpha)), shadowPath);
+                Fill(shadow.ColorHex, shadow.Alpha, shadowPath);
             }
 
             if (shape.ImageData != null)
@@ -742,7 +749,14 @@ static class ImageSharpPainter
             }
             else if (shape.FillColorHex is { } fillHex)
             {
-                canvas.Fill(context.GetBrush(ImageSharpShapeDrawing.ParseColor(fillHex, shape.FillAlpha)), path);
+                Fill(fillHex, shape.FillAlpha, path);
+            }
+
+            void Fill(string colour, double alpha, IPath outline)
+            {
+                canvas.Save(filling);
+                canvas.Fill(context.GetBrush(ImageSharpShapeDrawing.ParseColor(colour, alpha)), outline);
+                canvas.Restore();
             }
 
             if (shape.LineWidthEmu > 0)
@@ -842,19 +856,22 @@ static class ImageSharpPainter
         if (shape.Subpaths is {Count: > 0})
         {
             var path = ImageSharpShapeDrawing.BuildPath(shape, x, y, width, height);
-            canvas.Save(shape.EvenOdd ? ImageSharpShapeDrawing.EvenOddFill : ImageSharpShapeDrawing.NonzeroFill);
             if (fill != null)
             {
+                canvas.Save(shape.EvenOdd ? ImageSharpShapeDrawing.EvenOddFill : ImageSharpShapeDrawing.NonzeroFill);
                 canvas.Fill(fill, path);
+                canvas.Restore();
             }
 
             if (line != null)
             {
-                // An open outline is stroked without its closing segment; its fill above closes it.
+                // An open outline is stroked without its closing segment; its fill above closes it. Never by the
+                // even-odd rule, which leaves a gap where the line crosses itself.
+                canvas.Save(ImageSharpShapeDrawing.NonzeroFill);
                 canvas.Draw(line, shape.OpenOutline ? ImageSharpShapeDrawing.BuildPath(shape, x, y, width, height, close: false) : path);
+                canvas.Restore();
             }
 
-            canvas.Restore();
             return;
         }
 

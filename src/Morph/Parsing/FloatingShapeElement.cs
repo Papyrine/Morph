@@ -118,7 +118,8 @@ sealed class FloatingShapeElement : DocumentElement
     /// flattened polyline of points in the unit square (0..1) of the shape's pre-rotation
     /// bounding box. When non-null, takes precedence over <see cref="Preset"/>. A shape with a
     /// fill (<see cref="FillColorHex"/>/<see cref="Gradient"/>) renders these as a filled path
-    /// (each contour implicitly closed, nonzero winding unless <see cref="EvenOdd"/>); a stroke-only shape
+    /// (each contour implicitly closed, nonzero winding unless <see cref="EvenOdd"/>), unless
+    /// <see cref="Layers"/> say how; a stroke-only shape
     /// (<see cref="LineColorHex"/> with no fill) strokes them instead — e.g. the thin accent
     /// rules in the Agenda template, which are single two-point line segments. Keeping the
     /// contours separate preserves holes and disjoint pieces — e.g. the outlines in a leaf
@@ -129,7 +130,8 @@ sealed class FloatingShapeElement : DocumentElement
 
     /// <summary>
     /// True when <see cref="Subpaths"/> fill by the even-odd rule: a metafile's polygons do in its
-    /// ALTERNATE fill mode, the one it starts in. DrawingML's custom geometry never does.
+    /// ALTERNATE fill mode, the one it starts in, and each path of a DrawingML geometry of the shape's own
+    /// (<see cref="ShapeLayer.EvenOdd"/>).
     /// </summary>
     public bool EvenOdd { get; init; }
 
@@ -199,9 +201,10 @@ sealed class FloatingShapeElement : DocumentElement
     public bool RoundCap { get; init; }
 
     /// <summary>
-    /// What the shape is painted in when one outline cannot say it (a can, a cube, a pair of brackets):
-    /// bottom first, over which <see cref="Subpaths"/> stays the outline of the whole, which is what clips a
-    /// picture. Null for a shape of one outline.
+    /// What the shape is painted in when one outline cannot say it (a can, a cube, a pair of brackets, a
+    /// geometry of the shape's own): bottom first, over which <see cref="Subpaths"/> stays the outline of the
+    /// whole, which is what clips a picture. Null for a shape of one outline, and empty for one that draws
+    /// nothing.
     /// </summary>
     public IReadOnlyList<ShapeLayer>? Layers { get; init; }
 
@@ -285,6 +288,7 @@ sealed class FloatingShapeElement : DocumentElement
                 Subpaths = layer.Subpaths,
                 FillOutline = FillOutline ?? Subpaths,
                 HasOwnEdges = FillOutline == null && layer.HasOwnEdges,
+                EvenOdd = layer.EvenOdd,
                 OpenOutline = layer.Open,
                 FillColorHex = filled ? FillColorHex?.Shaded(layer.Shade) : null,
                 Gradient = filled ? Gradient?.Shaded(layer.Shade) : null,

@@ -641,7 +641,6 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
         List<GroupShape> shapes = [];
         if (image == null &&
             ShapeParser.Layers(shapeProps, widthPoints, heightPoints) is { } layers)
@@ -674,9 +673,7 @@ sealed partial class DocumentParser
                 LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                 LineAlpha = stroke.Alpha,
                 LineDashPattern = stroke.DashPattern,
-                OpenOutline = layer?.Open ??
-                              (custGeom != null &&
-                               !custGeom.Descendants<A.CloseShapePath>().Any()),
+                OpenOutline = layer is {Open: true},
                 RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
                 SquareCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
                 Geometry = MapGroupGeometry(shapeProps),
@@ -1390,18 +1387,8 @@ sealed partial class DocumentParser
         }
 
         // Without this, custGeom shapes (e.g. half-circle decorations with cubic-bezier arcs)
-        // render as their bounding rect instead of the actual curved silhouette. Stroke-only
-        // shapes allow an open two-point line segment through (minContourPoints: 2) so the
-        // renderer strokes the actual rule rather than the bounding box; filled shapes keep the
-        // 3-point minimum, so their geometry is unchanged.
-        var subpaths = ShapeParser.ExtractSubpaths(
-            shapeProps,
-            widthPt,
-            heightPt,
-            fillColorHex == null &&
-            imageData == null
-                ? 2
-                : 3);
+        // render as their bounding rect instead of the actual curved silhouette.
+        var subpaths = ShapeParser.ExtractSubpaths(shapeProps, widthPt, heightPt);
 
         // An image fill clips to the shape's real silhouette, so a preset beyond the enum's
         // Rect/Ellipse needs its built contours (newsletters/13's arch-top photo is a
@@ -1455,23 +1442,10 @@ sealed partial class DocumentParser
             imageData == null &&
             rotationDegrees == 0 &&
             positioning.HorizontalPositionPercent == null &&
-            positioning.VerticalPositionPercent == null)
+            positioning.VerticalPositionPercent == null &&
+            !GroupFrameClipper.TryClip(ref subpaths, ref layers, ref fillOutline, (xPt, yPt, widthPt, heightPt), frame))
         {
-            var contours = subpaths ?? [[(0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d)]];
-            var clipped = GroupFrameClipper.Clip(
-                contours, xPt, yPt, widthPt, heightPt,
-                frame.Left, frame.Top, frame.Width, frame.Height);
-            if (clipped.Count == 0)
-            {
-                return null;
-            }
-
-            if (!ReferenceEquals(clipped, contours))
-            {
-                fillOutline = contours;
-                subpaths = clipped;
-                layers = null;
-            }
+            return null;
         }
 
         return new()

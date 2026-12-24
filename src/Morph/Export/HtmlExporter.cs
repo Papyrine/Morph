@@ -2924,8 +2924,9 @@ static class HtmlExporter
         // A picture cropped to its pic:spPr geometry, as the raster painters clip it. An ellipse
         // (a:prstGeom prst="ellipse") is the oval inscribed in the box, which a 50% radius on each
         // axis draws. A custom geometry arrives as contours in the unit square
-        // (FloatingImageElement.ClipSubpaths), which is a polygon in percentages of the box — one
-        // contour only, since a CSS polygon is one; a picture cut by several keeps its rectangle.
+        // (FloatingImageElement.ClipSubpaths), which is a polygon in percentages of the box. A CSS
+        // polygon is one contour, so several are run together: each is gone to from the first one's
+        // beginning and back, and what is walked both ways encloses nothing.
         // brochures/03's round portrait photo is cut by a custGeom circle, and came out square;
         // its inline photo on page 2 is cut by an ellipse.
         static string PictureClip(bool clipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths)
@@ -2935,13 +2936,16 @@ static class HtmlExporter
                 return "; border-radius: 50%";
             }
 
-            if (clipSubpaths is [{Count: > 2} contour])
+            var contours = clipSubpaths?.Where(_ => _.Count > 2).ToList() ?? [];
+            if (contours.Count == 0)
             {
-                var points = string.Join(", ", contour.Select(_ => $"{Number(_.X * 100)}% {Number(_.Y * 100)}%"));
-                return $"; clip-path: polygon({points})";
+                return "";
             }
 
-            return "";
+            var points = contours.Count == 1
+                ? contours[0]
+                : contours.SelectMany(_ => _.Append(_[0]).Append(contours[0][0]));
+            return $"; clip-path: polygon({string.Join(", ", points.Select(_ => $"{Number(_.X * 100)}% {Number(_.Y * 100)}%"))})";
         }
 
         /// <summary>

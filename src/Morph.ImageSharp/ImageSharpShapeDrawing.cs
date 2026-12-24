@@ -125,10 +125,11 @@ static class ImageSharpShapeDrawing
     /// <see cref="DrawingCanvas.Restore"/> to render content rotated in geometry space, avoiding
     /// the temp-image + <c>Mutate(_.Rotate(...))</c> + composite round trip.
     /// </summary>
-    internal static DrawingOptions BuildRotation(float radians, float pivotX, float pivotY) =>
+    internal static DrawingOptions BuildRotation(float radians, float pivotX, float pivotY, IntersectionRule rule = IntersectionRule.NonZero) =>
         new()
         {
-            Transform = new(Matrix3x2.CreateRotation(radians, new(pivotX, pivotY)))
+            Transform = new(Matrix3x2.CreateRotation(radians, new(pivotX, pivotY))),
+            IntersectionRule = rule
         };
 
     /// <summary>The preset rect/ellipse as an unrotated path (rotation applies via
@@ -143,14 +144,15 @@ static class ImageSharpShapeDrawing
         return new RectanglePolygon(x, y, width, height);
     }
 
-    // custGeom fills use nonzero winding to match SkiaSharp's default and DrawingML — without
-    // this ImageSharp's default even-odd rule would punch holes wherever contours overlap.
+    // Contours whose rule is not even-odd, and every line, which even-odd would leave a gap in where it
+    // crosses itself.
     internal static readonly DrawingOptions NonzeroFill = new()
     {
         IntersectionRule = IntersectionRule.NonZero
     };
 
-    // FloatingShapeElement.EvenOdd: a metafile's polygons.
+    // FloatingShapeElement.EvenOdd: a metafile's polygons, and a path of a shape's own geometry; and the
+    // contours of a shape in a line of text.
     internal static readonly DrawingOptions EvenOddFill = new()
     {
         IntersectionRule = IntersectionRule.EvenOdd

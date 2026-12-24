@@ -79,7 +79,7 @@ public class SlideFidelityTests
     // pebble's agenda strokes an open curve around its photo: no a:close, so no segment back.
     [Test]
     public async Task An_open_custom_outline_stays_open() =>
-        await Assert.That(Slide("pebble", 2).OfType<FloatingShapeElement>().Any(_ => _.OpenOutline)).IsTrue();
+        await Assert.That(Slide("pebble", 2).OfType<FloatingShapeElement>().SelectMany(_ => _.Parts()).Any(_ => _.OpenOutline)).IsTrue();
 
     // DrawingML writes a tab into a:t; it lays out as a tab, not as a glyph.
     [Test]

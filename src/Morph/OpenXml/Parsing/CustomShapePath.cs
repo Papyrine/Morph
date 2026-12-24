@@ -24,6 +24,8 @@ sealed class CustomShapePath
     readonly double gridWidth;
     readonly double gridHeight;
     readonly List<IReadOnlyList<(double X, double Y)>> contours = [];
+    readonly List<IReadOnlyList<(double X, double Y)>> closed = [];
+    readonly List<IReadOnlyList<(double X, double Y)>> open = [];
     List<(double X, double Y)>? contour;
 
     public CustomShapePath(A.Path path, ShapeGuides guides, double widthPoints, double heightPoints)
@@ -36,13 +38,54 @@ sealed class CustomShapePath
         gridWidth = path.Width is {HasValue: true, Value: > 0} width ? width.Value : widthPoints * OoxmlUnits.EmusPerPoint;
         gridHeight = path.Height is {HasValue: true, Value: > 0} height ? height.Value : heightPoints * OoxmlUnits.EmusPerPoint;
 
+        var fill = path.Fill?.Value ?? A.PathFillModeValues.Norm;
+        Filled = fill != A.PathFillModeValues.None;
+        Stroked = path.Stroke?.Value ?? true;
+        if (fill == A.PathFillModeValues.Lighten)
+        {
+            Shade = ShapeLayer.More;
+        }
+        else if (fill == A.PathFillModeValues.LightenLess)
+        {
+            Shade = ShapeLayer.Less;
+        }
+        else if (fill == A.PathFillModeValues.Darken)
+        {
+            Shade = -ShapeLayer.More;
+        }
+        else if (fill == A.PathFillModeValues.DarkenLess)
+        {
+            Shade = -ShapeLayer.Less;
+        }
+
         foreach (var command in path.ChildElements)
         {
             Read(command);
         }
 
-        Finish();
+        Finish(open);
     }
+
+    /// <summary>Whether the shape's fill paints the path.</summary>
+    public bool Filled { get; }
+
+    /// <summary>Whether the shape's line runs along the path.</summary>
+    public bool Stroked { get; }
+
+    /// <summary>How far the fill is taken towards white, or below zero towards black.</summary>
+    public double Shade { get; }
+
+    /// <summary>
+    /// Whether the path draws from where it has no point to draw from: before any <c>a:moveTo</c>, or after an
+    /// <c>a:close</c>. Office opens the file and shows nothing of the shape, its other paths included.
+    /// </summary>
+    public bool IsBroken { get; private set; }
+
+    /// <summary>The contours that end in an <c>a:close</c>.</summary>
+    public IReadOnlyList<IReadOnlyList<(double X, double Y)>> Closed => closed;
+
+    /// <summary>The contours a stroke leaves open.</summary>
+    public IReadOnlyList<IReadOnlyList<(double X, double Y)>> Open => open;
 
     /// <summary>
     /// The contours: each <c>a:moveTo</c> begins one, so that holes and pieces that stand apart are not joined
@@ -55,7 +98,7 @@ sealed class CustomShapePath
         switch (command)
         {
             case A.MoveTo move:
-                Finish();
+                Finish(open);
                 if (TryRead(move.Point, out var begin))
                 {
                     contour = [begin];
@@ -63,10 +106,10 @@ sealed class CustomShapePath
 
                 break;
             case A.LineTo line:
-                if (contour != null &&
-                    TryRead(line.Point, out var end))
+                if (TryRead(line.Point, out var end) &&
+                    HasBegun(out var drawn))
                 {
-                    contour.Add(end);
+                    drawn.Add(end);
                 }
 
                 break;
@@ -77,9 +120,16 @@ sealed class CustomShapePath
                 Arc(arc);
                 break;
             case A.CloseShapePath:
-                Finish();
+                Finish(closed);
                 break;
         }
+    }
+
+    bool HasBegun([NotNullWhen(true)] out List<(double X, double Y)>? begun)
+    {
+        begun = contour;
+        IsBroken |= contour == null;
+        return contour != null;
     }
 
     void Curve(OpenXmlElement curve)
@@ -95,15 +145,15 @@ sealed class CustomShapePath
             points.Add(read);
         }
 
-        if (contour == null ||
-            points.Count != (curve is A.CubicBezierCurveTo ? 3 : 2))
+        if (points.Count != (curve is A.CubicBezierCurveTo ? 3 : 2) ||
+            !HasBegun(out var drawn))
         {
             return;
         }
 
         // The lines between a curve's handles are never shorter than the curve, which bounds its chords
         var length = 0d;
-        var previous = contour[^1];
+        var previous = drawn[^1];
         foreach (var point in points)
         {
             var across = (point.X - previous.X) / gridWidth * widthPoints;
@@ -112,16 +162,16 @@ sealed class CustomShapePath
             previous = point;
         }
 
-        ShapeCurves.AddCurve(contour, CollectionsMarshal.AsSpan(points), Chords(length));
+        ShapeCurves.AddCurve(drawn, CollectionsMarshal.AsSpan(points), Chords(length));
     }
 
     void Arc(A.ArcTo arc)
     {
-        if (contour == null ||
-            !guides.TryRead(arc.WidthRadius?.Value, out var radiusX) ||
+        if (!guides.TryRead(arc.WidthRadius?.Value, out var radiusX) ||
             !guides.TryRead(arc.HeightRadius?.Value, out var radiusY) ||
             !guides.TryRead(arc.StartAngle?.Value, out var start) ||
-            !guides.TryRead(arc.SwingAngle?.Value, out var swing))
+            !guides.TryRead(arc.SwingAngle?.Value, out var swing) ||
+            !HasBegun(out var drawn))
         {
             return;
         }
@@ -131,7 +181,7 @@ sealed class CustomShapePath
         var sweep = Math.Clamp(swing / unitsPerDegree, -360, 360);
         var radius = Math.Max(Math.Abs(radiusX) / gridWidth * widthPoints, Math.Abs(radiusY) / gridHeight * heightPoints);
         var chordsPerQuarter = Chords(radius * Math.PI / 2);
-        ShapeCurves.AddArc(contour, radiusX, radiusY, start / unitsPerDegree, sweep, 90.0 / chordsPerQuarter, fewestChords: 1);
+        ShapeCurves.AddArc(drawn, radiusX, radiusY, start / unitsPerDegree, sweep, 90.0 / chordsPerQuarter, fewestChords: 1);
     }
 
     static int Chords(double lengthPoints) =>
@@ -140,11 +190,13 @@ sealed class CustomShapePath
             : mostChords;
 
     // Banks the contour in hand, scaled from the path's own grid into the unit square
-    void Finish()
+    void Finish(List<IReadOnlyList<(double X, double Y)>> kind)
     {
         if (contour is {Count: > 1})
         {
-            contours.Add([.. contour.Select(_ => (Unit(_.X, gridWidth, widthPoints), Unit(_.Y, gridHeight, heightPoints)))]);
+            IReadOnlyList<(double X, double Y)> finished = [.. contour.Select(_ => (Unit(_.X, gridWidth, widthPoints), Unit(_.Y, gridHeight, heightPoints)))];
+            contours.Add(finished);
+            kind.Add(finished);
         }
 
         contour = null;
