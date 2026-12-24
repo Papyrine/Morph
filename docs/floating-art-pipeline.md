@@ -168,6 +168,14 @@ centred backgrounds have extent == reference box, which is why only 4 of the cor
 align-carrying scenarios moved when this landed (−0.10..−0.11/backend on the three
 board-menu scenarios, zero regressions).
 
+**Not done: the effect extents.** Word aligns the drawing with its `wp:effectExtent` taken in, and the fold
+aligns the bare extent. Word-probed 2026-12-25 in mode 15: a picture of 100 by 40pt with effect extents of
+5, 10, 15 and 20pt (left, top, right, bottom) stood 5pt in from the left it was aligned to, 15pt in from
+the right, 10pt down from the top, 20pt up from the bottom and 5pt left of the middle, with a square wrap
+and with none (the top with a square one only). In the corpus it comes to 1.1pt at most (the centred groups of cards/06, cards/18, menus/07,
+wedding/06, inline_group_crop and inline_group_rotation). `TextBoxSize` aligns a box fitted to its text
+again, so it has to follow the same rule.
+
 ## Relative sizes (`wp14:sizeRelH` / `wp14:sizeRelV`)
 
 An anchor sized as a percentage of the page or of a margin takes that size from the page it
