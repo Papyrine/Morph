@@ -386,6 +386,18 @@ sealed record ChartAxis
 
     public double? MajorUnit { get; init; }
 
+    /// <summary><c>c:minorUnit</c>: how far apart its minor marks are. Null for a fifth of the step.</summary>
+    public double? MinorUnit { get; init; }
+
+    /// <summary><c>c:majorTickMark</c>: the marks at each step, or between two categories.</summary>
+    public ChartTickMark MajorTicks { get; init; }
+
+    /// <summary><c>c:minorTickMark</c>: those between them.</summary>
+    public ChartTickMark MinorTicks { get; init; }
+
+    /// <summary><c>c:tickMarkSkip</c>: how many categories there are from one mark to the next.</summary>
+    public int MarkSkip { get; init; } = 1;
+
     /// <summary>
     /// <c>c:scaling/c:logBase</c>: the axis is logarithmic, a power of this to each step, and its
     /// <see cref="MajorUnit"/> is the factor between ticks. Null for an ordinary axis.
@@ -435,6 +447,8 @@ sealed record ChartAxis
     public ChartStroke? Line { get; init; }
 
     public ChartStroke? MajorGridlines { get; init; }
+
+    public ChartStroke? MinorGridlines { get; init; }
 }
 
 /// <summary>

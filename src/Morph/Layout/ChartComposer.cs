@@ -491,17 +491,12 @@ sealed partial class ChartComposer(
 
         float SecondaryAt(double value) => Reached(secondary, value);
 
-        // Gridlines, at every tick across the plot.
-        if (valueAxis?.MajorGridlines is { } gridlines)
-        {
-            foreach (var tick in ticks)
-            {
-                var at = ValueAt(tick);
-                items.Add(horizontal
-                    ? Rule(at, plot.Y, at, plot.Y + plot.Height, gridlines)
-                    : Rule(plot.X, at, plot.X + plot.Width, at, gridlines));
-            }
-        }
+        var valueMarks = Marks(valueAxis, values, ticks);
+        var secondaryMarks = Marks(secondaryAxis, secondary, secondaryTicks);
+        var categoryMarks = Marks(categoryAxis, onTicks ? categoryCount - 1 : categoryCount);
+        Gridlines(secondaryAxis, secondaryMarks, !horizontal, null, 0, plot, items);
+        Gridlines(valueAxis, valueMarks, !horizontal, categoryAxis, categoryPlace.Line, plot, items);
+        Gridlines(categoryAxis, categoryMarks, horizontal, valueAxis, valuePlace.Line, plot, items);
 
         // Categories run from the axis origin: up the plot when the bars run across, unless reversed.
         var band = (horizontal ? plot.Height : plot.Width) / categoryCount;
@@ -563,21 +558,9 @@ sealed partial class ChartComposer(
 
         // Axis lines, a secondary one past the labels of the primary where they share an end
         var shift = secondaryPlace.Before ? -outside : outside;
-        if (secondaryAxis is {Deleted: false, Line: { } secondaryLine})
-        {
-            items.Add(AxisLine(plot, !horizontal, secondaryPlace.Line, secondaryLine, shift));
-        }
-
-        if (valueAxis is {Deleted: false, Line: { } valueLine})
-        {
-            items.Add(AxisLine(plot, !horizontal, valuePlace.Line, valueLine));
-        }
-
-        if (categoryAxis is {Deleted: false, Line: { } categoryLine})
-        {
-            items.Add(AxisLine(plot, horizontal, categoryPlace.Line, categoryLine));
-        }
-
+        AxisLine(secondaryAxis, Outwards(secondaryAxis, categoryAxis), !horizontal, secondaryPlace.Line, secondaryMarks, plot, items, shift);
+        AxisLine(valueAxis, Outwards(valueAxis, categoryAxis), !horizontal, valuePlace.Line, valueMarks, plot, items);
+        AxisLine(categoryAxis, Outwards(categoryAxis, valueAxis), horizontal, categoryPlace.Line, categoryMarks, plot, items, tiered: tiers.Any);
         plots.Where(_ => _.Kind is not (ChartKind.Area or ChartKind.Bar)).ToList().ForEach(Draw);
         items.AddRange(dataLabels);
 
@@ -1458,32 +1441,13 @@ sealed partial class ChartComposer(
         float YAt(double value) =>
             plot.Y + plot.Height - (float) up.Fraction(value) * plot.Height;
 
-        if (yAxis?.MajorGridlines is { } rows)
-        {
-            foreach (var tick in yTicks)
-            {
-                items.Add(Rule(plot.X, YAt(tick), plot.X + plot.Width, YAt(tick), rows));
-            }
-        }
-
-        if (xAxis?.MajorGridlines is { } columns)
-        {
-            foreach (var tick in xTicks)
-            {
-                items.Add(Rule(XAt(tick), plot.Y, XAt(tick), plot.Y + plot.Height, columns));
-            }
-        }
+        var (xMarks, yMarks) = (Marks(xAxis, across, xTicks), Marks(yAxis, up, yTicks));
+        Gridlines(yAxis, yMarks, true, xAxis, xPlace.Line, plot, items);
+        Gridlines(xAxis, xMarks, false, yAxis, yPlace.Line, plot, items);
 
         // The axes go under what stands on them, as those of a chart of lines do
-        if (yAxis is {Deleted: false, Line: { } yLine})
-        {
-            items.Add(AxisLine(plot, true, yPlace.Line, yLine));
-        }
-
-        if (xAxis is {Deleted: false, Line: { } xLine})
-        {
-            items.Add(AxisLine(plot, false, xPlace.Line, xLine));
-        }
+        AxisLine(yAxis, Outwards(yAxis, xAxis), true, yPlace.Line, yMarks, plot, items);
+        AxisLine(xAxis, Outwards(xAxis, yAxis), false, xPlace.Line, xMarks, plot, items);
 
         var dataLabels = new List<PlacedItem>();
         for (var index = 0; index < chart.Series.Count; index++)
@@ -1667,15 +1631,24 @@ sealed partial class ChartComposer(
             }
         }
 
-        // Spokes are the category axis's gridlines; its line alone draws none, as PowerPoint renders it.
-        if (categoryAxis is {Deleted: false, MajorGridlines: { } spokes})
+        // Spokes are the category axis's gridlines; its line alone draws none, as PowerPoint renders it. The value
+        // axis's line stands on every one of them, and has none of its major tick marks (PowerPoint 16, 2026-12-25).
+        void Spokes(ChartStroke? line)
         {
+            if (line == null)
+            {
+                return;
+            }
+
             for (var category = 0; category < categoryCount; category++)
             {
                 var end = At(category, radius);
-                items.Add(Rule(centreX, centreY, end.X, end.Y, spokes));
+                items.Add(Rule(centreX, centreY, end.X, end.Y, line));
             }
         }
+
+        Spokes(categoryAxis is {Deleted: false} ? categoryAxis.MajorGridlines : null);
+        Spokes(valueAxis is {Deleted: false} ? valueAxis.Line : null);
 
         for (var index = 0; index < chart.Series.Count; index++)
         {
@@ -2536,7 +2509,8 @@ sealed partial class ChartComposer(
                 Title = Titled(axis.Title),
                 UnitName = Titled(axis.UnitName),
                 Line = Stroke(axis.Line),
-                MajorGridlines = Stroke(axis.MajorGridlines)
+                MajorGridlines = Stroke(axis.MajorGridlines),
+                MinorGridlines = Stroke(axis.MinorGridlines)
             };
         }
 

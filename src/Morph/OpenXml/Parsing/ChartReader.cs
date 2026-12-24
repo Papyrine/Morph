@@ -671,6 +671,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Minimum = Value(Child(scaling, "min")),
             Maximum = Value(Child(scaling, "max")),
             MajorUnit = Value(Child(axis, "majorUnit")),
+            MinorUnit = Value(Child(axis, "minorUnit")),
+            MajorTicks = TickMark(axis, "majorTickMark"),
+            MinorTicks = TickMark(axis, "minorTickMark"),
+            MarkSkip = Value(Child(axis, "tickMarkSkip")) is >= 1 and var marks ? (int) Math.Min(marks, int.MaxValue) : 1,
             LogBase = Value(Child(scaling, "logBase")) is >= 2 and <= 1000 and var logBase ? logBase : null,
             Crosses = Attribute(Child(axis, "crosses"), "val") switch
             {
@@ -694,11 +698,28 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Unit = unit,
             UnitName = unit != 1 && Child(shown, "dispUnitsLbl") is { } label ? Title(label, axisTitleText, unitName) : null,
             Line = Stroke(Child(Child(axis, "spPr"), "ln")),
-            MajorGridlines = Child(axis, "majorGridlines") is { } gridlines
-                ? Stroke(Child(Child(gridlines, "spPr"), "ln")) ?? new ChartStroke("D9D9D9", 0.75, 1)
-                : null
+            MajorGridlines = Gridlines(Child(axis, "majorGridlines"), new("D9D9D9", 0.75, 1)),
+            MinorGridlines = Gridlines(Child(axis, "minorGridlines"), new("BCBCBC", 0.5, 1))
         };
     }
+
+    // The stroke of an axis's gridlines, automatic where the file gives them no line. One that has no fill is not
+    // that but none: personal-budget's minor ones, which Excel does not draw.
+    ChartStroke? Gridlines(OpenXmlElement? lines, ChartStroke automatic)
+    {
+        var line = Child(Child(lines, "spPr"), "ln");
+        return lines == null || Child(line, "noFill") != null ? null : Stroke(line) ?? automatic;
+    }
+
+    // Which way an axis's marks go. PowerPoint 16 draws those of an axis that does not say both ways (2026-12-25)
+    static ChartTickMark TickMark(OpenXmlElement axis, string name) =>
+        Attribute(Child(axis, name), "val") switch
+        {
+            "none" => ChartTickMark.None,
+            "in" => ChartTickMark.Inside,
+            "out" => ChartTickMark.Outside,
+            _ => ChartTickMark.Cross
+        };
 
     ChartLegend Legend(OpenXmlElement legend, ChartTextStyle text)
     {

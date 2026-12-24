@@ -212,4 +212,42 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
 
         return ticks;
     }
+
+    const int mostMinorTicks = 10_000;
+
+    /// <summary>
+    /// The minor ticks, those that are ticks too among them: a minor unit apart from the axis's minimum, or a
+    /// fifth of its step where it names none, and on a logarithmic one at each whole multiple of a power of the
+    /// base up to the next, whatever its minor unit (PowerPoint 16, 2026-12-25). Closer than an axis could show
+    /// them apart they are a damaged file's, as those of <see cref="Automatic"/> are.
+    /// </summary>
+    public List<double> MinorTicks(ChartAxis axis)
+    {
+        if (Logarithmic)
+        {
+            var ticks = Ticks();
+            var logBase = axis.LogBase ?? Step;
+            if (ticks.Count * logBase > mostMinorTicks)
+            {
+                return ticks;
+            }
+
+            // Ticks several powers apart have theirs in the last power before each
+            var (factor, maximum) = (Step / logBase, Maximum * (1 + 1e-9));
+            return
+            [
+                .. ticks.SelectMany(tick => Enumerable
+                    .Range(1, (int) Math.Ceiling(logBase) - 1)
+                    .Select(_ => tick * factor * _)
+                    .Where(_ => _ > tick * (1 + 1e-9) && _ <= maximum)
+                    .Prepend(tick))
+            ];
+        }
+
+        var range = Maximum - Minimum;
+        var unit = axis.MinorUnit is > 0 and var own && own * mostMinorTicks >= range ? own : Step / 5;
+        var minimum = Minimum;
+        var count = (int) Math.Min(range / unit + 1e-6, mostMinorTicks);
+        return [.. Enumerable.Range(0, count + 1).Select(_ => minimum + _ * unit)];
+    }
 }

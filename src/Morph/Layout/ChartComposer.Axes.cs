@@ -26,14 +26,19 @@ sealed partial class ChartComposer
     // greatest (c:tickLblPos).
     static AxisPlace Placed(ChartAxis? axis, ChartAxis? other, double at)
     {
+        var beyond = Outwards(axis, other);
         var reversed = other?.Reversed == true;
         return axis?.LabelPlace switch
         {
             ChartLabelPlace.Low => new(at, reversed ? 1 : 0, reversed),
             ChartLabelPlace.High => new(at, reversed ? 0 : 1, !reversed),
-            _ => new(at, at, reversed != (axis is {Crosses: ChartCrossing.Maximum, CrossesAt: null}))
+            _ => new(at, at, beyond)
         };
     }
+
+    // Whether what is beside an axis is on the side of it the other axis runs towards when it is not reversed
+    static bool Outwards(ChartAxis? axis, ChartAxis? other) =>
+        (other?.Reversed == true) != (axis is {Crosses: ChartCrossing.Maximum, CrossesAt: null});
 
     // What a plot gives up at each end of a room for labels that reach so far across from their axis, at least
     // what it does already. Outside the plot they come that much out of its margin. Inside it they take room only
@@ -111,20 +116,6 @@ sealed partial class ChartComposer
         LabelsAlong(places, style, plot.Y + (float) (1 - place.Labels) * plot.Height - shift, place.Beyond, items);
     }
 
-    // An upright axis's line at a part of the plot's width, or a level one's at a part of its height, moved so
-    // far right or up
-    static PlacedShape AxisLine((float X, float Y, float Width, float Height) plot, bool upright, double at, ChartStroke line, float shift = 0)
-    {
-        if (upright)
-        {
-            var x = plot.X + (float) at * plot.Width + shift;
-            return Rule(x, plot.Y, x, plot.Y + plot.Height, line);
-        }
-
-        var y = plot.Y + (float) (1 - at) * plot.Height - shift;
-        return Rule(plot.X, y, plot.X + plot.Width, y, line);
-    }
-
     // The labels of an upright axis, each level with its tick
     void LabelsBeside(IEnumerable<(string Text, float Y)> labels, ChartTextStyle style, float x, bool beyond, List<PlacedItem> items)
     {
@@ -186,8 +177,8 @@ sealed partial class ChartComposer
 
     // The outer levels of categories, past the innermost names, which reach so far across from their axis. The names
     // beside an upright axis read up it, their first line outmost. The lines between groups are the axis's own,
-    // and the innermost names are parted where the level after them is. A name whose first category's label is
-    // skipped is left out with it (PowerPoint 16, 2026-12-25).
+    // and the innermost names are parted where the level after them is, or at every mark of an axis that has any.
+    // A name whose first category's label is skipped is left out with it (PowerPoint 16, 2026-12-25).
     void TierItems(CategoryTiers tiers, AxisPlace place, ChartTextStyle style, float across, int step, int categoryCount, ChartAxis? axis, bool upright, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items)
     {
         if (tiers.Drawn.Count == 0)
@@ -227,7 +218,12 @@ sealed partial class ChartComposer
             }
         }
 
-        Part(tiers.Drawn[0].Bounds, near, near + way * across);
+        Part(
+            axis is null or {MajorTicks: ChartTickMark.None}
+                ? tiers.Drawn[0].Bounds
+                : [.. Enumerable.Range(0, categoryCount / axis.MarkSkip + 1).Select(_ => _ * axis.MarkSkip)],
+            near,
+            near + way * across);
         near += way * across;
         foreach (var (depth, labels, bounds) in tiers.Drawn)
         {

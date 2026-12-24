@@ -575,6 +575,8 @@ sealed partial class ChartComposer
             }
         }
 
+        AxisLine(chart.CategoryAxis, false, false, 0, Marks(chart.CategoryAxis, categoryCount - 1), plot, items);
+        AxisLine(chart.SeriesAxis, true, true, 1, Marks(chart.SeriesAxis, rows - 1), plot, items);
         items.AddRange(LabelItems(categoryLabels, categoryStyle, _ => At(_, 0).X, plot.Y + plot.Height + labelGap));
         if (chart.SeriesAxis is not {Deleted: true})
         {

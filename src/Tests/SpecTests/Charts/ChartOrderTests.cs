@@ -9,7 +9,7 @@ public class ChartOrderTests
 {
     // An axis with a line in a colour
     static string Lined(string color) =>
-        $"<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:spPr><a:ln w=\"9525\">{Solid(color)}</a:ln></c:spPr>";
+        $"<c:spPr><a:ln w=\"9525\">{Solid(color)}</a:ln></c:spPr>";
 
     // The colours of a chart in the order they are drawn, each once
     static string Order(string plots, bool second = false)

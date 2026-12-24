@@ -63,13 +63,22 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// </summary>
     public float CellPoints(string family, double sizePoints, bool bold, bool italic)
     {
+        var (ascent, descent) = ExtentPoints(family, sizePoints, bold, italic);
+        return ascent + descent;
+    }
+
+    /// <summary>
+    /// The two that <see cref="CellPoints"/> adds up, of which the marks on a chart's axis go by the first.
+    /// </summary>
+    public (float Ascent, float Descent) ExtentPoints(string family, double sizePoints, bool bold, bool italic)
+    {
         if (resolveFont(family, bold, italic) is not { } metrics)
         {
-            return (float) (sizePoints * slideLineEms);
+            return ((float) sizePoints, (float) (sizePoints * (slideLineEms - 1)));
         }
 
         var (ascent, descent) = metrics.SlideExtentUnits;
-        return (float) (sizePoints * (ascent + descent) / metrics.UnitsPerEm);
+        return ((float) (sizePoints * ascent / metrics.UnitsPerEm), (float) (sizePoints * descent / metrics.UnitsPerEm));
     }
 
     // A run that declares its own line (RunProperties.LinePitchPoints: a sheet's wrapped cell) sets

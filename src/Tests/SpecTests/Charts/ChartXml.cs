@@ -110,6 +110,10 @@ static class ChartXml
     public static string Pie(string series, string kind = "pieChart", string extra = "") =>
         $"<c:{kind}><c:varyColors val=\"1\"/>{series}<c:firstSliceAng val=\"0\"/>{extra}</c:{kind}>";
 
+    /// <summary>An axis's marks, which one that does not say has on both sides.</summary>
+    public static string Marks(string major = "none", string minor = "none") =>
+        $"<c:majorTickMark val=\"{major}\"/><c:minorTickMark val=\"{minor}\"/>";
+
     /// <summary>The category axis, along the bottom or, under bars that run across, up the side.</summary>
     public static string CategoryAxis(string scaling = "", string extra = "", bool labels = false, string position = "b") =>
         $"""
@@ -118,6 +122,7 @@ static class ChartXml
            <c:scaling>{scaling}<c:orientation val="minMax"/></c:scaling>
            <c:delete val="0"/>
            <c:axPos val="{position}"/>
+           {(extra.Contains("majorTickMark") ? "" : Marks())}
            <c:tickLblPos val="{(labels ? "nextTo" : "none")}"/>
            {extra}
            <c:crossAx val="2"/>
@@ -132,6 +137,7 @@ static class ChartXml
            <c:scaling>{scaling}</c:scaling>
            <c:delete val="0"/>
            <c:axPos val="{position}"/>
+           {(extra.Contains("majorTickMark") ? "" : Marks())}
            <c:tickLblPos val="{(labels ? "nextTo" : "none")}"/>
            {extra}
            <c:crossAx val="1"/>
