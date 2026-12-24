@@ -119,6 +119,9 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// <summary>The background's pattern (<c>a:pattFill</c>), over <see cref="BackgroundColorHex"/>.</summary>
     public PatternFill? Pattern { get; init; }
 
+    /// <summary>The picture the background is filled with (<c>a:blipFill</c>). Null for any other fill.</summary>
+    public PictureFill? Picture { get; init; }
+
     /// <summary>What the gradient runs over, as <see cref="FloatingShapeElement.FillOutline"/>.</summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? FillOutline { get; init; }
 
@@ -186,6 +189,59 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public MarginStrip? VerticalStrip { get; init; }
 
+    public FloatingTextBoxElement()
+    {
+    }
+
+    [SetsRequiredMembers]
+    FloatingTextBoxElement(FloatingTextBoxElement other)
+    {
+        AnchorParagraph = other.AnchorParagraph;
+        Content = other.Content;
+        WidthPoints = other.WidthPoints;
+        HeightPoints = other.HeightPoints;
+        HorizontalPositionPoints = other.HorizontalPositionPoints;
+        VerticalPositionPoints = other.VerticalPositionPoints;
+        HorizontalAnchor = other.HorizontalAnchor;
+        VerticalAnchor = other.VerticalAnchor;
+        WrapType = other.WrapType;
+        WrapTextSide = other.WrapTextSide;
+        WrapDistanceLeftPoints = other.WrapDistanceLeftPoints;
+        WrapDistanceTopPoints = other.WrapDistanceTopPoints;
+        WrapDistanceRightPoints = other.WrapDistanceRightPoints;
+        WrapDistanceBottomPoints = other.WrapDistanceBottomPoints;
+        HidesOverflow = other.HidesOverflow;
+        FitsText = other.FitsText;
+        NoWrap = other.NoWrap;
+        BehindText = other.BehindText;
+        RelativeHeight = other.RelativeHeight;
+        LayoutInCell = other.LayoutInCell;
+        CellAnchorParagraphIndex = other.CellAnchorParagraphIndex;
+        VerticalAlignment = other.VerticalAlignment;
+        AnchorsOverflow = other.AnchorsOverflow;
+        BackgroundColorHex = other.BackgroundColorHex;
+        BackgroundAlpha = other.BackgroundAlpha;
+        Gradient = other.Gradient;
+        Pattern = other.Pattern;
+        Picture = other.Picture;
+        FillOutline = other.FillOutline;
+        LineColorHex = other.LineColorHex;
+        LineWidthPoints = other.LineWidthPoints;
+        LineAlpha = other.LineAlpha;
+        LineDashPattern = other.LineDashPattern;
+        RoundCap = other.RoundCap;
+        Subpaths = other.Subpaths;
+        Layers = other.Layers;
+        RotationDegrees = other.RotationDegrees;
+        Insets = other.Insets;
+        Columns = other.Columns;
+        ColumnSpacingPoints = other.ColumnSpacingPoints;
+        HorizontalPositionPercent = other.HorizontalPositionPercent;
+        VerticalPositionPercent = other.VerticalPositionPercent;
+        VerticalStrip = other.VerticalStrip;
+        NotPrinted = other.NotPrinted;
+    }
+
     /// <summary>
     /// The box behind the text as a shape of its own, or null when it has neither fill nor outline.
     /// </summary>
@@ -194,6 +250,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         if (BackgroundColorHex == null &&
             Gradient == null &&
             Pattern == null &&
+            Picture == null &&
             LineColorHex == null)
         {
             return null;
@@ -215,6 +272,11 @@ sealed class FloatingTextBoxElement : DocumentElement
             Gradient = Gradient,
             Pattern = Pattern,
             FillOutline = FillOutline,
+            ImageData = Picture?.Data,
+            ImageContentType = Picture?.ContentType,
+            ImageOpacity = Picture?.Opacity ?? 1,
+            ImageCrop = Picture?.Crop,
+            ImageTile = Picture?.Tile,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints > 0 ? LineWidthPoints : null,
             LineAlpha = LineAlpha,
@@ -233,100 +295,29 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// other member is preserved.
     /// </summary>
     public FloatingTextBoxElement WithAbsolutePosition(double x, double y) =>
-        new()
+        new(this)
         {
+            AnchorParagraph = null,
             HorizontalAnchor = HorizontalAnchor.Page,
             HorizontalPositionPoints = x,
+            HorizontalPositionPercent = null,
             VerticalAnchor = VerticalAnchor.Page,
             VerticalPositionPoints = y,
-            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
-            Content = Content,
-            HidesOverflow = HidesOverflow,
-            FitsText = FitsText,
-            NoWrap = NoWrap,
-            WidthPoints = WidthPoints,
-            HeightPoints = HeightPoints,
-            WrapType = WrapType,
-            WrapTextSide = WrapTextSide,
-            WrapDistanceLeftPoints = WrapDistanceLeftPoints,
-            WrapDistanceTopPoints = WrapDistanceTopPoints,
-            WrapDistanceRightPoints = WrapDistanceRightPoints,
-            WrapDistanceBottomPoints = WrapDistanceBottomPoints,
-            BehindText = BehindText,
-            RelativeHeight = RelativeHeight,
-            LayoutInCell = LayoutInCell,
-            BackgroundColorHex = BackgroundColorHex,
-            BackgroundAlpha = BackgroundAlpha,
-            Gradient = Gradient,
-            Pattern = Pattern,
-            FillOutline = FillOutline,
-            LineColorHex = LineColorHex,
-            LineWidthPoints = LineWidthPoints,
-            LineAlpha = LineAlpha,
-            LineDashPattern = LineDashPattern,
-            RoundCap = RoundCap,
-            Subpaths = Subpaths,
-            Layers = Layers,
-            RotationDegrees = RotationDegrees,
-            Insets = Insets,
-            Columns = Columns,
-            ColumnSpacingPoints = ColumnSpacingPoints,
-            VerticalAlignment = VerticalAlignment,
-            AnchorsOverflow = AnchorsOverflow
+            VerticalPositionPercent = null,
+            VerticalStrip = null
         };
 
     /// <summary>This box holding other content: the same, its page fields read (<c>Fragmenter.Flow.MapPageFields</c>).</summary>
     public FloatingTextBoxElement WithContent(IReadOnlyList<DocumentElement> content) =>
-        Copy(content, WidthPoints);
+        new(this)
+        {
+            Content = content
+        };
 
     /// <summary>This box at another width.</summary>
     public FloatingTextBoxElement WithWidth(double widthPoints) =>
-        Copy(Content, widthPoints);
-
-    FloatingTextBoxElement Copy(IReadOnlyList<DocumentElement> content, double widthPoints) =>
-        new()
+        new(this)
         {
-            AnchorParagraph = AnchorParagraph,
-            Content = content,
-            WidthPoints = widthPoints,
-            HeightPoints = HeightPoints,
-            HorizontalPositionPoints = HorizontalPositionPoints,
-            VerticalPositionPoints = VerticalPositionPoints,
-            HorizontalAnchor = HorizontalAnchor,
-            VerticalAnchor = VerticalAnchor,
-            HorizontalPositionPercent = HorizontalPositionPercent,
-            VerticalPositionPercent = VerticalPositionPercent,
-            VerticalStrip = VerticalStrip,
-            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
-            AnchorsOverflow = AnchorsOverflow,
-            HidesOverflow = HidesOverflow,
-            FitsText = FitsText,
-            NoWrap = NoWrap,
-            WrapType = WrapType,
-            WrapTextSide = WrapTextSide,
-            WrapDistanceLeftPoints = WrapDistanceLeftPoints,
-            WrapDistanceTopPoints = WrapDistanceTopPoints,
-            WrapDistanceRightPoints = WrapDistanceRightPoints,
-            WrapDistanceBottomPoints = WrapDistanceBottomPoints,
-            BehindText = BehindText,
-            RelativeHeight = RelativeHeight,
-            LayoutInCell = LayoutInCell,
-            VerticalAlignment = VerticalAlignment,
-            BackgroundColorHex = BackgroundColorHex,
-            BackgroundAlpha = BackgroundAlpha,
-            Gradient = Gradient,
-            Pattern = Pattern,
-            FillOutline = FillOutline,
-            LineColorHex = LineColorHex,
-            LineWidthPoints = LineWidthPoints,
-            LineAlpha = LineAlpha,
-            LineDashPattern = LineDashPattern,
-            RoundCap = RoundCap,
-            Subpaths = Subpaths,
-            Layers = Layers,
-            RotationDegrees = RotationDegrees,
-            Insets = Insets,
-            Columns = Columns,
-            ColumnSpacingPoints = ColumnSpacingPoints
+            WidthPoints = widthPoints
         };
 }

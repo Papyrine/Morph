@@ -814,9 +814,7 @@ sealed partial class DocumentParser
         }
 
         var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
-        var solidFill = spPr?.GetFirstChild<A.SolidFill>();
-        var bgColor = ExtractFirstFillColor(solidFill);
-        var content = ParseBoxContent(txbxContent, wsp, bgColor, mainPart);
+        var content = ParseBoxContent(txbxContent, wsp, WordShapeFill.Ground(wsp, currentThemeColors), mainPart);
         if (content.Count == 0)
         {
             return null;
@@ -849,7 +847,7 @@ sealed partial class DocumentParser
             }
         }
 
-        var (gradient, pattern, paintedColor) = spPr == null ? default : ShapeParser.ExtractPaintedFill(spPr, currentThemeColors);
+        var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
 
         // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
         // 2026-11-11 this path read none, and a text box Word inserted (a black 0.5pt frame) drew
@@ -857,6 +855,7 @@ sealed partial class DocumentParser
         var (lineColor, lineWidth, lineAlpha) = spPr == null
             ? (null, null, 1)
             : ShapeParser.ExtractLineStyle(wsp, spPr, currentThemeColors);
+        var outline = ShapeParser.TextBoxOutline(spPr, widthPoints, heightPoints);
 
         // A shape's text stands in the rectangle its geometry sets aside for text, less the body's insets
         // and the half of its line that is inside the box. Word-probed (2026-12-24): a 3pt line moved the
@@ -893,14 +892,15 @@ sealed partial class DocumentParser
             WrapDistanceRightPoints = wrap.DistRight,
             WrapDistanceBottomPoints = wrap.DistBottom,
             BehindText = positioning.BehindText,
-            BackgroundColorHex = bgColor ?? paintedColor,
-            BackgroundAlpha = solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
-            Gradient = gradient,
-            Pattern = pattern,
+            BackgroundColorHex = fill.PlainColor(),
+            BackgroundAlpha = fill.Alpha,
+            Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
+            Picture = ReadPictureFill(wsp, outline, widthPoints, heightPoints, mainPart),
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
-            Subpaths = ShapeParser.TextBoxOutline(spPr, widthPoints, heightPoints),
+            Subpaths = outline,
             Insets = insets,
             Layers = ShapeParser.Layers(spPr, widthPoints, heightPoints),
             NoWrap = bodyPr?.Wrap?.Value == A.TextWrappingValues.None,
@@ -915,7 +915,8 @@ sealed partial class DocumentParser
     /// Word-probed (2026-12-24): text of no colour or <c>auto</c>, in a table in the box too, takes
     /// it, while a colour of its run, its style or the document defaults wins; a style naming black
     /// keeps text black on a black box; and a grey <c>3A3A3A</c> fill turns text white where
-    /// <c>3C3C3C</c> does not, however transparent the fill is.
+    /// <c>3C3C3C</c> does not, however transparent the fill is. <see cref="WordShapeFill.Ground"/> says which
+    /// fills count.
     /// </summary>
     List<DocumentElement> ParseBoxContent(TextBoxContent box, WPS.WordprocessingShape shape, string? fillHex, MainDocumentPart mainPart)
     {
@@ -971,18 +972,21 @@ sealed partial class DocumentParser
         };
     }
 
-    // Whether a shape without a text box is drawn though its own properties fill it with nothing: by the line
-    // round it, its own or its style's, or by its style's fill.
-    bool IsOutlinedOrStyled(WPS.WordprocessingShape wsp, WPS.ShapeProperties shapeProperties)
+    // The picture a shape of this outline and size is filled with; null for one with any other fill.
+    PictureFill? ReadPictureFill(WPS.WordprocessingShape shape, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? outline, double width, double height, MainDocumentPart mainPart)
     {
-        if (wsp.GetFirstChild<WPS.TextBoxInfo2>() != null)
+        if (shape.GetFirstChild<WPS.ShapeProperties>()?.GetFirstChild<A.BlipFill>() is not { } fill ||
+            ShapeParser.ExtractBlipFillImage(fill, ResolveHostPart(shape, mainPart), GetPartBytes) is not ({ } data, var contentType))
         {
-            return false;
+            return null;
         }
 
-        var (lineColorHex, lineWidthPoints, _) = ShapeParser.ExtractLineStyle(wsp, shapeProperties, currentThemeColors);
-        return lineColorHex != null && lineWidthPoints is > 0 ||
-               shapeProperties.GetFirstChild<A.NoFill>() == null && ShapeParser.ResolveFillReferenceColor(wsp, currentThemeColors) != null;
+        return new(data, contentType)
+        {
+            Opacity = BlipReader.ReadBlipOpacity(fill.GetFirstChild<A.Blip>()),
+            Crop = BlipReader.OverOutline(BlipReader.ReadCrop(fill), outline),
+            Tile = BlipReader.OverOutline(BlipReader.ReadTile(fill, data), outline, width, height)
+        };
     }
 
     // True when the shape carries no renderable text: no txbx at all, or only Word's empty
@@ -1110,6 +1114,7 @@ sealed partial class DocumentParser
                 if (textBox != null)
                 {
                     result.Add(textBox);
+                    childSources?[textBox] = wsp;
                 }
                 else if (TextBoxHasNoText(wsp))
                 {
@@ -1145,46 +1150,6 @@ sealed partial class DocumentParser
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Resolves <c>a:grpFill</c>: a group child deferring its fill to the group takes the fill of
-    /// the nearest ancestor group that carries one. Wrapper groups without any fill element are
-    /// looked through (labels/07 nests its collage clusters two wrappers deep); an ancestor with a
-    /// concrete non-solid fill (gradient/blip/noFill) stops the walk — the kind is unsupported by
-    /// this path and inheriting from higher up would paint the wrong colour.
-    /// </summary>
-    static A.SolidFill? ResolveGroupFill(WPS.WordprocessingShape wsp)
-    {
-        foreach (var ancestor in wsp.Ancestors())
-        {
-            if (ancestor is not WPG.GroupShape &&
-                ancestor is not WPG.WordprocessingGroup)
-            {
-                continue;
-            }
-
-            var groupProperties = ancestor.GetFirstChild<WPG.GroupShapeProperties>();
-            if (groupProperties == null)
-            {
-                continue;
-            }
-
-            if (groupProperties.GetFirstChild<A.SolidFill>() is { } groupFill)
-            {
-                return groupFill;
-            }
-
-            if (groupProperties.GetFirstChild<A.GradientFill>() != null ||
-                groupProperties.GetFirstChild<A.PatternFill>() != null ||
-                groupProperties.GetFirstChild<A.BlipFill>() != null ||
-                groupProperties.GetFirstChild<A.NoFill>() != null)
-            {
-                return null;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -1246,77 +1211,18 @@ sealed partial class DocumentParser
         // is the only one whose output survives the merge (cards/13's white card outlines sit in
         // translation-remapped nested groups). Text-box carriers keep ShapeParser's rule and stay
         // skipped — their chrome belongs to the text-box path.
-        var explicitNoFill = shapeProps.GetFirstChild<A.NoFill>() != null;
-        if (explicitNoFill &&
+        if (shapeProps.GetFirstChild<A.NoFill>() != null &&
             wsp.GetFirstChild<WPS.TextBoxInfo2>() != null)
         {
             return null;
         }
 
-        // Check for solid fill in shape properties. a:grpFill defers to the ancestor group's
-        // fill (labels/07's 27 collage pieces inherit their cluster group's accent colour).
-        var solidFill = explicitNoFill ? null : shapeProps.GetFirstChild<A.SolidFill>();
-        if (solidFill == null &&
-            !explicitNoFill &&
-            shapeProps.GetFirstChild<A.GroupFill>() != null)
-        {
-            solidFill = ResolveGroupFill(wsp);
-        }
-
-        string? fillColorHex = null;
-        var fillAlpha = 1.0;
-
-        if (solidFill != null)
-        {
-            // Parse alpha transform (a:alpha val="X" where X is in thousandths of a percent)
-            var alphaElement = solidFill.Descendants<A.Alpha>().FirstOrDefault();
-            if (alphaElement?.Val?.HasValue == true)
-            {
-                fillAlpha = alphaElement.Val.Value / 100000.0;
-            }
-
-            var srgbClr = solidFill.GetFirstChild<A.RgbColorModelHex>();
-            if (srgbClr?.Val?.HasValue == true)
-            {
-                fillColorHex = ShapeParser.ApplyLiteralColorTransforms(srgbClr.Val.Value!, srgbClr);
-            }
-            else
-            {
-                var schemeClr = solidFill.GetFirstChild<A.SchemeColor>();
-                if (schemeClr?.Val?.HasValue == true)
-                {
-                    var transforms = ShapeParser.ExtractColorTransforms(schemeClr);
-                    if (transforms.HasTransforms &&
-                        currentThemeColors != null)
-                    {
-                        var schemeValue = ((IEnumValue) schemeClr.Val.Value).Value;
-                        fillColorHex = currentThemeColors.ResolveColor(schemeValue, transforms);
-                    }
-
-                    // No transforms, or ResolveColor failed.
-                    fillColorHex ??= ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, themePart);
-                }
-            }
-        }
-
-        // Gradient or pattern fill — every corpus gradient sits on a GROUP child (labels/04's
-        // 90° accent bars, cover-letters/06's banner segments), reaching this walk or
-        // ShapeParser's grouped path. One that extracts suppresses the fillRef fallback below
-        // (the direct property wins).
-        GradientFill? gradient = null;
-        PatternFill? pattern = null;
-        if (fillColorHex == null &&
-            !explicitNoFill)
-        {
-            (gradient, pattern, fillColorHex) = ShapeParser.ExtractPaintedFill(shapeProps, currentThemeColors);
-        }
-
-        // If no direct fill, check for style reference (fillRef in wps:style)
-        if (fillColorHex == null &&
-            !explicitNoFill)
-        {
-            fillColorHex = ShapeParser.ResolveFillReferenceColor(wsp, currentThemeColors);
-        }
+        // Every corpus gradient sits on a GROUP child (labels/04's 90° accent bars, cover-letters/06's
+        // banner segments), reaching this walk or ShapeParser's grouped path, and labels/07's 27 collage
+        // pieces inherit their cluster group's accent colour (a:grpFill).
+        var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
+        var fillColorHex = fill.PlainColor();
+        var (gradient, pattern) = (fill.Gradient, fill.Pattern);
 
         // Resolve the outline once. A shape can be stroke-only (no fill) — e.g. the thin accent
         // rules down the left and across the top of the Agenda template, which are stroked
@@ -1467,7 +1373,7 @@ sealed partial class DocumentParser
             VerticalStrip = positioning.VerticalStrip,
             BehindText = behindText,
             FillColorHex = fillColorHex,
-            FillAlpha = fillAlpha,
+            FillAlpha = fill.Alpha,
             Gradient = gradient,
             Pattern = pattern,
             FillOutline = fillOutline,
@@ -1854,9 +1760,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var solidFill = shapeProps?.GetFirstChild<A.SolidFill>();
-        var bgColor = solidFill == null ? null : ShapeParser.ExtractSolidFillColor(solidFill, currentThemeColors);
-        var content = ParseBoxContent(txbxContent, wsp, bgColor, mainPart);
+        var content = ParseBoxContent(txbxContent, wsp, WordShapeFill.Ground(wsp, currentThemeColors), mainPart);
         if (!HasRenderableContent(content))
         {
             // Word documents commonly use a wsp with an empty txbx as the carrier for a behind-text
@@ -1867,7 +1771,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var (gradient, pattern, paintedColor) = shapeProps == null ? default : ShapeParser.ExtractPaintedFill(shapeProps, currentThemeColors);
+        var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
 
         // The shape's own chrome: a:ln outline plus any non-rect geometry (roundRect ticket
         // outlines, plaque frames, custGeom) — drawn behind the text content.
@@ -1896,9 +1800,11 @@ sealed partial class DocumentParser
             VerticalStrip = positioning.VerticalStrip,
             WrapType = WrapType.None,
             BehindText = behindText,
-            BackgroundColorHex = bgColor ?? paintedColor,
-            Gradient = gradient,
-            Pattern = pattern,
+            BackgroundColorHex = fill.PlainColor(),
+            BackgroundAlpha = fill.Alpha,
+            Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
+            Picture = ReadPictureFill(wsp, subpaths, widthPt, heightPt, mainPart),
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,

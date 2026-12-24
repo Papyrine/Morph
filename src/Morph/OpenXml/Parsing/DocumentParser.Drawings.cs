@@ -402,7 +402,7 @@ sealed partial class DocumentParser
                     !explicitNoFill &&
                     shapeProps.GetFirstChild<A.GroupFill>() != null)
                 {
-                    fill = ResolveGroupFill(wsp);
+                    fill = WordShapeFill.Group(wsp);
                 }
 
                 var stroke = ReadGroupStroke(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>()?.LineReference);

@@ -479,6 +479,22 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     static IEnumerable<PlacedShape> PlaceShape(FloatingShapeElement shape, float x, float y) =>
         shape.Parts().Select(_ => new PlacedShape(x, y, (float) _.WidthPoints, (float) _.HeightPoints, _));
 
+    // A shape, or a text box's fill and frame. One filled with a picture is the picture, and over it the shape's
+    // own line, centred on the outline as any shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse
+    // and a freeform, 2026-12-24).
+    static IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y)
+    {
+        if (shape.ImageData == null)
+        {
+            return PlaceShape(shape, x, y);
+        }
+
+        IEnumerable<PlacedItem> frame = shape.LineColorHex == null ? [] : PlaceShape(shape.Unfilled(), x, y);
+        return shape is {ImageData: {Length: > 0} picture, ImageContentType: not "image/svg+xml"}
+            ? frame.Prepend(ShapeImage(shape, x, y, picture))
+            : frame;
+    }
+
     // A picture-filled shape paints as the picture cut to the shape: the part of it the fill shows
     // (a:srcRect and a:stretch/a:fillRect, folded by the parser) stretched over the box, and the
     // shape's own outline - its contours, or its ellipse - as the clip. brochures/04's brick wall is
@@ -501,22 +517,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             Crop: shape.ImageCrop,
             Opacity: shape.ImageOpacity,
             Tile: shape.ImageTile);
-
-    // A picture-filled shape: the picture, and over it the shape's own line, centred on the outline as any
-    // shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse and a freeform, 2026-12-24).
-    static IEnumerable<PlacedItem> PlacePictureShape(FloatingShapeElement shape, float x, float y, byte[] data)
-    {
-        yield return ShapeImage(shape, x, y, data);
-        if (shape.LineColorHex == null)
-        {
-            yield break;
-        }
-
-        foreach (var line in PlaceShape(shape.Unfilled(), x, y))
-        {
-            yield return line;
-        }
-    }
 
     // A picture, and the line round one that is cut to an outline: Office lays it from the cut outwards (PowerPoint
     // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
@@ -2938,16 +2938,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     break;
                 }
 
-                case FloatingShapeElement {ImageData: {Length: > 0} shapeImage} shape when shape.ImageContentType != "image/svg+xml":
-                    foreach (var item in PlacePictureShape(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent), shapeImage))
-                    {
-                        AddBodyFloat(item, shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
-                    }
-
-                    break;
-
                 case FloatingShapeElement shape:
-                    foreach (var item in PlaceShape(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent)))
+                    foreach (var item in ShapeItems(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent)))
                     {
                         AddBodyFloat(item, shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
                     }
@@ -3320,7 +3312,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             if (textBox.Chrome() is { } chrome)
             {
-                foreach (var item in PlaceShape(chrome, boxX, boxY))
+                foreach (var item in ShapeItems(chrome, boxX, boxY))
                 {
                     AddBodyFloat(item, textBox.BehindText, absoluteY);
                 }
@@ -6342,16 +6334,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     case FloatingShapeElement shape when shape.BehindText == behindText:
                     {
                         var (x, y) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, ordinal);
-                        if (shape.ImageData is {Length: > 0} shapeImage &&
-                            shape.ImageContentType != "image/svg+xml")
-                        {
-                            items.AddRange(PlacePictureShape(shape, x, y, shapeImage));
-                        }
-                        else if (shape.ImageData == null)
-                        {
-                            items.AddRange(PlaceShape(shape, x, y));
-                        }
-
+                        items.AddRange(ShapeItems(shape, x, y));
                         break;
                     }
 
@@ -7870,18 +7853,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 else if (element is FloatingShapeElement shape)
                 {
                     var (shapeX, shapeY) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, shape.VerticalStrip, anchor);
-                    // An image-fill shape paints as a plain image (PaintShape skips image fills); any other
-                    // filled or outlined shape paints as a PlacedShape — mirroring the body-float shape cases.
                     // Front-of-text band shapes are admitted too (cards/05's 0.5pt fold-guide rules).
-                    if (shape.ImageData is {Length: > 0} shapeImage &&
-                        shape.ImageContentType != "image/svg+xml")
+                    if (shape.ImageData != null ||
+                        shape.HasFill ||
+                        shape.LineColorHex != null)
                     {
-                        items.AddRange(PlacePictureShape(shape, shapeX, shapeY, shapeImage));
-                    }
-                    else if (shape.ImageData == null &&
-                             (shape.HasFill || shape.LineColorHex != null))
-                    {
-                        items.AddRange(PlaceShape(shape, shapeX, shapeY));
+                        items.AddRange(ShapeItems(shape, shapeX, shapeY));
                     }
                 }
                 // A band's floating WordArt — a warped title, a watermark — is placed as PlaceFloatingWordArt
@@ -7935,7 +7912,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var boxHeight = (float) textBox.HeightPoints;
             if (textBox.Chrome() is { } chrome)
             {
-                items.AddRange(PlaceShape(chrome, boxX, boxY));
+                items.AddRange(ShapeItems(chrome, boxX, boxY));
             }
 
             var content = LayoutTextBoxContent(textBox, boxX, boxY);

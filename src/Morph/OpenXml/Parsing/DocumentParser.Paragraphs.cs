@@ -1229,7 +1229,7 @@ sealed partial class DocumentParser
             // Try background shapes first (solid fill behind text)
             // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
             var drawingChildSources = new Dictionary<DocumentElement, OpenXmlElement>();
-            var shapeElements = ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, anchorAlignmentPage);
+            var shapeElements = ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, themePart, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, anchorAlignmentPage);
 
             // Check if there's a group - groups may contain text boxes and images even without shapes
             var hasGroup = drawing.Descendants<WPG.WordprocessingGroup>().Any();
@@ -1247,18 +1247,17 @@ sealed partial class DocumentParser
             // one that is only a line, or is filled by its style alone: Word draws all three
             // (2026-12-24). For behindDoc standalones ShapeParser already emitted a copy and the
             // position/size dedup below eats the walk's twin. Text-CARRYING solid shapes
-            // stay on the ParseTextBox path further down.
+            // stay on the ParseTextBox path further down, as an empty text box's frame does.
             var hasAnchoredFillShape =
                 drawing.GetFirstChild<DW.Anchor>() != null &&
                 drawing.Descendants<WPS.WordprocessingShape>().Any(shape =>
                     shape.GetFirstChild<WPS.ShapeProperties>() is { } shapeProperties &&
                     (shapeProperties.GetFirstChild<A.BlipFill>() != null ||
-                     ((shapeProperties.GetFirstChild<A.SolidFill>() != null ||
-                       shapeProperties.GetFirstChild<A.GradientFill>() != null ||
-                       shapeProperties.GetFirstChild<A.PatternFill>() != null ||
-                       ShapeParser.IsLineShape(shapeProperties)) &&
-                      TextBoxHasNoText(shape)) ||
-                     IsOutlinedOrStyled(shape, shapeProperties)));
+                     TextBoxHasNoText(shape) &&
+                     (!WordShapeFill.Read(shape, themePart, currentThemeColors).IsNone ||
+                      ShapeParser.IsLineShape(shapeProperties) ||
+                      shape.GetFirstChild<WPS.TextBoxInfo2>() == null &&
+                      ShapeParser.ExtractLineStyle(shape, shapeProperties, currentThemeColors) is {color: not null, widthPoints: > 0})));
 
             if ((shapeElements.Count > 0 || hasGroup || hasAnchoredFillShape) &&
                 !isInlineGroup)
@@ -1314,6 +1313,14 @@ sealed partial class DocumentParser
 
                     walkSurvivors.Add(shape);
                 }
+
+                // A text box draws its shape's fill and frame itself, at the size its text gives it.
+                shapeElements.RemoveAll(shape =>
+                    childSources.TryGetValue(shape, out var source) &&
+                    walkSurvivors.Any(_ =>
+                        _ is FloatingTextBoxElement &&
+                        childSources.TryGetValue(_, out var boxSource) &&
+                        ReferenceEquals(source, boxSource)));
 
                 // Word paints a group's children back-to-front in DOCUMENT order, but the
                 // two sweeps above emit all pictures then all shapes/text boxes — labels/06's

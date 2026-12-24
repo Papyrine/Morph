@@ -9,7 +9,7 @@ static class ShapeParser
     /// Parses a Drawing element to extract background shapes (solid fill or image fill shapes behind text).
     /// Filters out decorative shapes (those with complex bezier paths) and returns remaining shapes.
     /// </summary>
-    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, OpenXmlPart? hostPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, PageSettings? alignmentPage = null)
+    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, ThemePart? themePart = null, OpenXmlPart? hostPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, PageSettings? alignmentPage = null)
     {
         var result = new List<FloatingShapeElement>();
 
@@ -87,7 +87,7 @@ static class ShapeParser
             // Process ALL non-decorative shapes in the group
             foreach (var wsp in wgp.Descendants<WPS.WordprocessingShape>())
             {
-                var shapeElement = ParseGroupedShape(wsp, themeColors, positioning,
+                var shapeElement = ParseGroupedShape(wsp, themeColors, themePart, positioning,
                     chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame);
                 if (shapeElement != null)
                 {
@@ -102,11 +102,12 @@ static class ShapeParser
             var wsp = drawing.Descendants<WPS.WordprocessingShape>().FirstOrDefault();
             if (wsp != null)
             {
-                var shapeElement = ParseStandaloneShape(wsp, themeColors, positioning,
+                var shapeElement = ParseStandaloneShape(wsp, themeColors, themePart, positioning,
                     anchorWidthPt, anchorHeightPt, hostPart, partBytes);
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
+                    childSources?[shapeElement] = wsp;
                 }
             }
         }
@@ -117,6 +118,7 @@ static class ShapeParser
     static FloatingShapeElement? ParseStandaloneShape(
         WPS.WordprocessingShape wsp,
         ThemeColors? themeColors,
+        ThemePart? themePart,
         AnchorPositioning positioning,
         double widthPoints,
         double heightPoints,
@@ -136,84 +138,44 @@ static class ShapeParser
         var layers = Layers(shapeProps, widthPoints, heightPoints);
         var (rotation, flipH, flipV) = ExtractTransform(shapeProps.GetFirstChild<A.Transform2D>());
 
-        var solidFill = shapeProps.GetFirstChild<A.SolidFill>();
-        if (solidFill != null)
+        // A shape can take its fill from the style's a:fillRef rather than spPr, as a template's
+        // accent bands do: business-plans/13's cover band is a rect with <a:ln><a:noFill/> whose
+        // colour lives only in <wps:style><a:fillRef><a:schemeClr>, and has no line to draw either.
+        var fill = WordShapeFill.Read(wsp, themePart, themeColors);
+        if (!fill.IsNone)
         {
-            var fillColorHex = ExtractSolidFillColor(solidFill, themeColors);
-            if (fillColorHex != null)
+            return new()
             {
-                return new()
-                {
-                    WidthPoints = widthPoints,
-                    HeightPoints = heightPoints,
-                    RelativeHeight = positioning.RelativeHeight,
-                    LayoutInCell = positioning.LayoutInCell,
-                    HorizontalPositionPoints = positioning.HorizontalPositionPoints,
-                    VerticalPositionPoints = positioning.VerticalPositionPoints,
-                    HorizontalAnchor = positioning.HorizontalAnchor,
-                    VerticalAnchor = positioning.VerticalAnchor,
-                    BehindText = true,
-                    WidthPercent = positioning.WidthPercent,
-                    WidthRelativeFrom = positioning.WidthRelativeFrom,
-                    HeightPercent = positioning.HeightPercent,
-                    HeightRelativeFrom = positioning.HeightRelativeFrom,
-                    HorizontalPositionPercent = positioning.HorizontalPositionPercent,
-                    VerticalPositionPercent = positioning.VerticalPositionPercent,
-                    VerticalStrip = positioning.VerticalStrip,
-                    FillColorHex = fillColorHex,
-                    FillAlpha = ExtractSolidFillAlpha(solidFill),
-                    LineColorHex = lineColor,
-                    LineWidthPoints = lineWidth,
-                    LineAlpha = lineAlpha,
-                    Preset = preset,
-                    Subpaths = subpaths,
-                    Layers = layers,
-                    RotationDegrees = rotation,
-                    FlipHorizontal = flipH,
-                    FlipVertical = flipV
-                };
-            }
-        }
-
-        // Try gradient and pattern fills
-        if (shapeProps.GetFirstChild<A.GradientFill>() != null ||
-            shapeProps.GetFirstChild<A.PatternFill>() != null)
-        {
-            var (gradient, pattern, fillColorHex) = ExtractPaintedFill(shapeProps, themeColors);
-            if (fillColorHex != null)
-            {
-                return new()
-                {
-                    WidthPoints = widthPoints,
-                    HeightPoints = heightPoints,
-                    RelativeHeight = positioning.RelativeHeight,
-                    LayoutInCell = positioning.LayoutInCell,
-                    HorizontalPositionPoints = positioning.HorizontalPositionPoints,
-                    VerticalPositionPoints = positioning.VerticalPositionPoints,
-                    HorizontalAnchor = positioning.HorizontalAnchor,
-                    VerticalAnchor = positioning.VerticalAnchor,
-                    BehindText = true,
-                    WidthPercent = positioning.WidthPercent,
-                    WidthRelativeFrom = positioning.WidthRelativeFrom,
-                    HeightPercent = positioning.HeightPercent,
-                    HeightRelativeFrom = positioning.HeightRelativeFrom,
-                    HorizontalPositionPercent = positioning.HorizontalPositionPercent,
-                    VerticalPositionPercent = positioning.VerticalPositionPercent,
-                    VerticalStrip = positioning.VerticalStrip,
-                    Gradient = gradient,
-                    Pattern = pattern,
-                    FillColorHex = fillColorHex,
-                    LineColorHex = lineColor,
-                    LineWidthPoints = lineWidth,
-                    LineAlpha = lineAlpha,
-                    Preset = preset,
-                    Subpaths = subpaths,
-                    Layers = layers,
-                    RotationDegrees = rotation,
-                    FlipHorizontal = flipH,
-                    FlipVertical = flipV
-                };
-            }
+                WidthPoints = widthPoints,
+                HeightPoints = heightPoints,
+                RelativeHeight = positioning.RelativeHeight,
+                LayoutInCell = positioning.LayoutInCell,
+                HorizontalPositionPoints = positioning.HorizontalPositionPoints,
+                VerticalPositionPoints = positioning.VerticalPositionPoints,
+                HorizontalAnchor = positioning.HorizontalAnchor,
+                VerticalAnchor = positioning.VerticalAnchor,
+                BehindText = true,
+                WidthPercent = positioning.WidthPercent,
+                WidthRelativeFrom = positioning.WidthRelativeFrom,
+                HeightPercent = positioning.HeightPercent,
+                HeightRelativeFrom = positioning.HeightRelativeFrom,
+                HorizontalPositionPercent = positioning.HorizontalPositionPercent,
+                VerticalPositionPercent = positioning.VerticalPositionPercent,
+                VerticalStrip = positioning.VerticalStrip,
+                FillColorHex = fill.PlainColor(),
+                FillAlpha = fill.Alpha,
+                Gradient = fill.Gradient,
+                Pattern = fill.Pattern,
+                LineColorHex = lineColor,
+                LineWidthPoints = lineWidth,
+                LineAlpha = lineAlpha,
+                Preset = preset,
+                Subpaths = subpaths,
+                Layers = layers,
+                RotationDegrees = rotation,
+                FlipHorizontal = flipH,
+                FlipVertical = flipV
+            };
         }
 
         // Try blip fill (image fill)
@@ -260,76 +222,8 @@ static class ShapeParser
             }
         }
 
-        // A shape can take its fill from the style's a:fillRef rather than spPr, as a template's
-        // accent bands do: business-plans/13's cover band is a rect with <a:ln><a:noFill/> whose
-        // colour lives only in <wps:style><a:fillRef><a:schemeClr>, and has no line to draw either.
-        var refFill = ResolveFillReferenceColor(wsp, themeColors);
-        if (refFill != null)
-        {
-            return new()
-            {
-                WidthPoints = widthPoints,
-                HeightPoints = heightPoints,
-                RelativeHeight = positioning.RelativeHeight,
-                LayoutInCell = positioning.LayoutInCell,
-                HorizontalPositionPoints = positioning.HorizontalPositionPoints,
-                VerticalPositionPoints = positioning.VerticalPositionPoints,
-                HorizontalAnchor = positioning.HorizontalAnchor,
-                VerticalAnchor = positioning.VerticalAnchor,
-                BehindText = true,
-                WidthPercent = positioning.WidthPercent,
-                WidthRelativeFrom = positioning.WidthRelativeFrom,
-                HeightPercent = positioning.HeightPercent,
-                HeightRelativeFrom = positioning.HeightRelativeFrom,
-                HorizontalPositionPercent = positioning.HorizontalPositionPercent,
-                VerticalPositionPercent = positioning.VerticalPositionPercent,
-                VerticalStrip = positioning.VerticalStrip,
-                FillColorHex = refFill,
-                LineColorHex = lineColor,
-                LineWidthPoints = lineWidth,
-                LineAlpha = lineAlpha,
-                Preset = preset,
-                Subpaths = subpaths,
-                Layers = layers,
-                RotationDegrees = rotation,
-                FlipHorizontal = flipH,
-                FlipVertical = flipV
-            };
-        }
-
         return TryBuildOutlineOnlyShape(wsp, shapeProps, positioning, widthPoints, heightPoints,
             0, 0, lineColor, lineWidth, lineAlpha, preset, subpaths, layers, rotation, flipH, flipV);
-    }
-
-    /// <summary>
-    /// Resolves the colour a shape's <c>wps:style/a:fillRef</c> names, or null when it has none, as one of
-    /// index 0 says whatever colour it carries (Word 16, 2026-12-24).
-    /// Same shape as the <c>lnRef</c> resolution in <see cref="ExtractLineStyle"/>.
-    /// </summary>
-    public static string? ResolveFillReferenceColor(WPS.WordprocessingShape wsp, ThemeColors? themeColors)
-    {
-        var fillRef = wsp.GetFirstChild<WPS.ShapeStyle>()?.FillReference;
-        if (fillRef == null ||
-            fillRef.Index?.Value == 0)
-        {
-            return null;
-        }
-
-        var scheme = fillRef.GetFirstChild<A.SchemeColor>();
-        if (scheme?.Val?.HasValue == true &&
-            themeColors != null)
-        {
-            var value = ((IEnumValue) scheme.Val.Value).Value;
-            return themeColors.ResolveColor(value, ExtractColorTransforms(scheme));
-        }
-
-        var rgb = fillRef.GetFirstChild<A.RgbColorModelHex>();
-        if (rgb?.Val?.HasValue == true)
-        {
-            return ApplyLiteralColorTransforms(rgb.Val.Value!, rgb);
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -421,9 +315,10 @@ static class ShapeParser
             ? ExtractSolidFillColor(directSolid, themeColors)
             : refColor;
 
+        // A line that names its fill and no width anywhere is drawn 0.75pt wide.
         var widthPoints = directLn?.Width?.Value is { } emu
             ? ((long) emu).EmuToPoints()
-            : refWidthPoints;
+            : refWidthPoints ?? (directSolid == null ? null : 0.75);
 
         // Word's decorative frames rely on line opacity: menus/09's 6.75pt octagon border is a
         // light grey at 16% alpha over a dark card — opaque it reads as a fat silver band.
@@ -643,6 +538,7 @@ static class ShapeParser
     static FloatingShapeElement? ParseGroupedShape(
         WPS.WordprocessingShape wsp,
         ThemeColors? themeColors,
+        ThemePart? themePart,
         AnchorPositioning positioning,
         long chOffX, long chOffY,
         double scaleX, double scaleY,
@@ -718,80 +614,46 @@ static class ShapeParser
             return null;
         }
 
-        var solidFill = shapeProps.GetFirstChild<A.SolidFill>();
-        if (solidFill != null)
-        {
-            var fillColorHex = ExtractSolidFillColor(solidFill, themeColors);
-            if (fillColorHex != null)
-            {
-                return new()
-                {
-                    WidthPoints = widthPt,
-                    HeightPoints = heightPt,
-                    RelativeHeight = positioning.RelativeHeight,
-                    LayoutInCell = positioning.LayoutInCell,
-                    HorizontalPositionPoints = positioning.HorizontalPositionPoints + xPt,
-                    VerticalPositionPoints = positioning.VerticalPositionPoints + yPt,
-                    HorizontalAnchor = positioning.HorizontalAnchor,
-                    VerticalAnchor = positioning.VerticalAnchor,
-                    BehindText = true,
-                    // Percent sizing intentionally not propagated to grouped sub-shapes:
-                    // they're already sized by the group's EMU transform (scaleX/scaleY),
-                    // so applying the anchor's pctWidth/pctHeight on top would double-scale.
-                    FillColorHex = fillColorHex,
-                    FillAlpha = ExtractSolidFillAlpha(solidFill),
-                    LineColorHex = lineColor,
-                    LineWidthPoints = lineWidth,
-                    LineAlpha = lineAlpha,
-                    Preset = preset,
-                    Subpaths = subpaths,
-                    Layers = layers,
-                    RotationDegrees = rotation,
-                    FlipHorizontal = flipH,
-                    FlipVertical = flipV
-                };
-            }
-        }
-
-        // Gradient and pattern fills. The standalone branch has read a:gradFill from the start,
-        // but every corpus gradient sits on a GROUP child (labels/04's 90° accent bars,
-        // cover-letters/06's banner segments) — this path dropped them and the walk
-        // flattened them to the fillRef colour. Faithful geometry only: the renderers fill
-        // gradients through parsed contours or a plain rect/ellipse preset, and an unbuilt
+        // Every corpus gradient sits on a GROUP child (labels/04's 90° accent bars, cover-letters/06's
+        // banner segments). Faithful geometry only for one, and for a pattern: the renderers fill
+        // them through parsed contours or a plain rect/ellipse preset, and an unbuilt
         // preset would paint its BOUNDING BOX (labels/04's hexagon accents drew as saturated
         // gradient boxes over Word's soft hexagons — worse than absent).
-        if (subpaths != null || HasStrokeablePresetOutline(shapeProps))
+        var fill = WordShapeFill.Read(wsp, themePart, themeColors);
+        if (!fill.IsNone &&
+            (fill.ColorHex != null ||
+             subpaths != null ||
+             HasStrokeablePresetOutline(shapeProps)))
         {
-            var (gradient, pattern, fillColorHex) = ExtractPaintedFill(shapeProps, themeColors);
-            if (fillColorHex != null)
+            return new()
             {
-                return new()
-                {
-                    WidthPoints = widthPt,
-                    HeightPoints = heightPt,
-                    RelativeHeight = positioning.RelativeHeight,
-                    LayoutInCell = positioning.LayoutInCell,
-                    HorizontalPositionPoints = positioning.HorizontalPositionPoints + xPt,
-                    VerticalPositionPoints = positioning.VerticalPositionPoints + yPt,
-                    HorizontalAnchor = positioning.HorizontalAnchor,
-                    VerticalAnchor = positioning.VerticalAnchor,
-                    BehindText = true,
-                    // Percent sizing intentionally not propagated — see solid-fill branch.
-                    FillOutline = fillOutline,
-                    Gradient = gradient,
-                    Pattern = pattern,
-                    FillColorHex = fillColorHex,
-                    LineColorHex = lineColor,
-                    LineWidthPoints = lineWidth,
-                    LineAlpha = lineAlpha,
-                    Preset = preset,
-                    Subpaths = subpaths,
-                    Layers = layers,
-                    RotationDegrees = rotation,
-                    FlipHorizontal = flipH,
-                    FlipVertical = flipV
-                };
-            }
+                WidthPoints = widthPt,
+                HeightPoints = heightPt,
+                RelativeHeight = positioning.RelativeHeight,
+                LayoutInCell = positioning.LayoutInCell,
+                HorizontalPositionPoints = positioning.HorizontalPositionPoints + xPt,
+                VerticalPositionPoints = positioning.VerticalPositionPoints + yPt,
+                HorizontalAnchor = positioning.HorizontalAnchor,
+                VerticalAnchor = positioning.VerticalAnchor,
+                BehindText = true,
+                // Percent sizing intentionally not propagated to grouped sub-shapes:
+                // they're already sized by the group's EMU transform (scaleX/scaleY),
+                // so applying the anchor's pctWidth/pctHeight on top would double-scale.
+                FillOutline = fillOutline,
+                FillColorHex = fill.PlainColor(),
+                FillAlpha = fill.Alpha,
+                Gradient = fill.Gradient,
+                Pattern = fill.Pattern,
+                LineColorHex = lineColor,
+                LineWidthPoints = lineWidth,
+                LineAlpha = lineAlpha,
+                Preset = preset,
+                Subpaths = subpaths,
+                Layers = layers,
+                RotationDegrees = rotation,
+                FlipHorizontal = flipH,
+                FlipVertical = flipV
+            };
         }
 
         // Try blip fill (image fill)
@@ -813,7 +675,7 @@ static class ShapeParser
                     HorizontalAnchor = positioning.HorizontalAnchor,
                     VerticalAnchor = positioning.VerticalAnchor,
                     BehindText = true,
-                    // Percent sizing intentionally not propagated — see solid-fill branch.
+                    // Percent sizing intentionally not propagated, as above.
                     ImageData = imageData,
                     ImageContentType = contentType,
                     ImageOpacity = BlipReader.ReadBlipOpacity(blipFill.GetFirstChild<A.Blip>()),
@@ -960,34 +822,21 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// A shape's own gradient or pattern, with the plain colour that stands for it where only a colour is
-    /// read; all null where its properties hold neither.
-    /// </summary>
-    public static (GradientFill? Gradient, PatternFill? Pattern, string? ColorHex) ExtractPaintedFill(OpenXmlElement shapeProperties, ThemeColors? themeColors)
-    {
-        if (shapeProperties.GetFirstChild<A.GradientFill>() is { } gradFill &&
-            ExtractGradientFill(gradFill, themeColors, shapeProperties) is { } gradient)
-        {
-            return (gradient, null, gradient.StartColorHex);
-        }
-
-        if (shapeProperties.GetFirstChild<A.PatternFill>() is { } pattFill)
-        {
-            var pattern = ExtractPatternFill(pattFill, themeColors);
-            return (null, pattern, pattern.Average());
-        }
-
-        return (null, null, null);
-    }
-
-    /// <summary>
-    /// Extracts the gradient of an a:gradFill: its stops, laid out as Office blends them
-    /// (<see cref="GradientBlend"/>), and its angle or its path. Without either Office runs it from left to
-    /// right. Null where its first or last colour cannot be read.
+    /// Extracts the gradient of an a:gradFill (<see cref="ReadGradientFill"/>), its stops laid out as Office
+    /// blends them (<see cref="GradientBlend"/>).
     /// <paramref name="shapeProperties"/> are the shape's, where the caller has them to hand, whose geometry
     /// a gradient along the shape's outline goes by (<see cref="ShapeGradientPath.In"/>).
     /// </summary>
-    public static GradientFill? ExtractGradientFill(A.GradientFill gradFill, ThemeColors? themeColors, OpenXmlElement? shapeProperties = null)
+    public static GradientFill? ExtractGradientFill(A.GradientFill gradFill, ThemeColors? themeColors, OpenXmlElement? shapeProperties = null) =>
+        ReadGradientFill(gradFill, themeColors) is { } gradient
+            ? ShapeGradientPath.In(GradientBlend.AsDrawn(gradient), shapeProperties)
+            : null;
+
+    /// <summary>
+    /// The gradient of an a:gradFill with the stops the file states, and its angle or its path. Without either
+    /// Office runs it from left to right. Null where its first or last colour cannot be read.
+    /// </summary>
+    public static GradientFill? ReadGradientFill(A.GradientFill gradFill, ThemeColors? themeColors)
     {
         var stopList = gradFill.GetFirstChild<A.GradientStopList>();
         if (stopList == null)
@@ -1045,7 +894,7 @@ static class ShapeParser
             EndAlpha = lastAlpha,
             Stops = all
         };
-        return ShapeGradientPath.In(GradientBlend.AsDrawn(ShapeGradientPath.Read(gradient, gradFill)), shapeProperties);
+        return ShapeGradientPath.Read(gradient, gradFill);
     }
 
     // a:alpha under the stop colour, in 1/1000 of a percent (100000 = opaque); absent means opaque.

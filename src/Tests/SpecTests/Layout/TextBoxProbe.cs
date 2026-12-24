@@ -5,11 +5,31 @@
 static class TextBoxProbe
 {
     const string namespaces =
-        """xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" """;
+        """xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" """;
+
+    // Fills 1 to 3: the reference's colour, a gradient from white to it, and one from it to black; lines of
+    // 0.5, 1 and 1.5pt.
+    const string theme =
+        """
+        <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="probe"><a:themeElements>
+        <a:clrScheme name="probe"><a:dk1><a:srgbClr val="000000"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="222222"/></a:dk2><a:lt2><a:srgbClr val="EEEEEE"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme>
+        <a:fontScheme name="probe"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>
+        <a:fmtScheme name="probe"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+        <a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>
+        <a:gradFill><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"/></a:gs><a:gs pos="100000"><a:srgbClr val="000000"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:fillStyleLst>
+        <a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
+        <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
+        <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>
+        """;
 
     public const string Rectangle = """<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""";
 
     public const string Top = "<wp:wrapTopAndBottom/>";
+
+    /// <summary>A fill of the picture every probe carries, of one red pixel.</summary>
+    public const string Picture = """<a:blipFill><a:blip r:embed="picture"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>""";
+
+    static readonly byte[] picture = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
 
     public const string NewPage = """<w:p><w:r><w:br w:type="page"/></w:r></w:p>""";
 
@@ -37,32 +57,60 @@ static class TextBoxProbe
     public static string Line(double points, string hex = "0000FF") =>
         $"""<a:ln w="{points * 12700}">{Solid(hex)}</a:ln>""";
 
-    /// <summary>A style as Word writes one, drawing nothing but naming a colour for the shape's text.</summary>
-    public static string Style(string font) =>
-        $"""<wps:style><a:lnRef idx="0"><a:srgbClr val="000000"/></a:lnRef><a:fillRef idx="0"><a:srgbClr val="000000"/></a:fillRef><a:effectRef idx="0"><a:srgbClr val="000000"/></a:effectRef><a:fontRef idx="minor">{font}</a:fontRef></wps:style>""";
+    /// <summary>
+    /// A style as Word writes one, naming a colour for the shape's text and, by index, one of the theme's fills
+    /// and one of its lines.
+    /// </summary>
+    public static string Style(string font, int fill = 0, int line = 0, string fillHex = "000000", string lineHex = "000000") =>
+        $"""<wps:style><a:lnRef idx="{line}"><a:srgbClr val="{lineHex}"/></a:lnRef><a:fillRef idx="{fill}"><a:srgbClr val="{fillHex}"/></a:fillRef><a:effectRef idx="0"><a:srgbClr val="000000"/></a:effectRef><a:fontRef idx="minor">{font}</a:fontRef></wps:style>""";
 
     /// <summary>A run holding a box, 36pt below its paragraph's top and at its left.</summary>
     public static string Box(
-        string content,
+        string? content,
         double width = 200,
         double height = 60,
         string look = "",
         string geometry = Rectangle,
         string style = "",
         string body = "<wps:bodyPr/>",
-        string wrap = "<wp:wrapNone/>") =>
+        string wrap = "<wp:wrapNone/>",
+        bool behind = false) =>
+        Float(Shape(content, width, height, look, geometry, style, body), width, height, wrap, behind);
+
+    /// <summary>A run holding a drawing, 36pt below its paragraph's top and at its left.</summary>
+    public static string Float(string drawing, double width, double height, string wrap = "<wp:wrapNone/>", bool behind = false) =>
         $"""
-         <w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="5" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">
+         <w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="5" behindDoc="{(behind ? 1 : 0)}" locked="0" layoutInCell="1" allowOverlap="1">
          <wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>457200</wp:posOffset></wp:positionV>
-         <wp:extent cx="{width * 12700}" cy="{height * 12700}"/>{wrap}<wp:docPr id="7" name="box"/><wp:cNvGraphicFramePr/>{Shape(content, width, height, look, geometry, style, body)}</wp:anchor></w:drawing></w:r>
+         <wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/>{wrap}<wp:docPr id="7" name="box"/><wp:cNvGraphicFramePr/>{Graphic(drawing)}</wp:anchor></w:drawing></w:r>
          """;
 
     /// <summary>A run holding a box in its line.</summary>
     public static string Inline(string content, double width = 200, double height = 40) =>
-        $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{width * 12700}" cy="{height * 12700}"/><wp:docPr id="8" name="inline"/><wp:cNvGraphicFramePr/>{Shape(content, width, height, "", Rectangle, "", "<wps:bodyPr/>")}</wp:inline></w:drawing></w:r>""";
+        $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/><wp:docPr id="8" name="inline"/><wp:cNvGraphicFramePr/>{Graphic(Shape(content, width, height))}</wp:inline></w:drawing></w:r>""";
 
-    static string Shape(string content, double width, double height, string look, string geometry, string style, string body) =>
-        $"""<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width * 12700}" cy="{height * 12700}"/></a:xfrm>{geometry}{look}</wps:spPr>{style}<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>{body}</wps:wsp></a:graphicData></a:graphic>""";
+    /// <summary>A shape, holding text where it is given some, at a place in its group.</summary>
+    public static string Shape(
+        string? content,
+        double width,
+        double height,
+        string look = "",
+        string geometry = Rectangle,
+        string style = "",
+        string body = "<wps:bodyPr/>",
+        double x = 0,
+        double y = 0) =>
+        $"""<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="{Emu(x)}" y="{Emu(y)}"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm>{geometry}{look}</wps:spPr>{style}{(content == null ? "" : $"<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>")}{body}</wps:wsp>""";
+
+    /// <summary>A group of shapes, its own space as large as it is.</summary>
+    public static string Group(string shapes, double width, double height) =>
+        $"""<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/><a:chOff x="0" y="0"/><a:chExt cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm></wpg:grpSpPr>{shapes}</wpg:wgp>""";
+
+    static string Graphic(string drawing) =>
+        $"""<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/{(drawing.StartsWith("<wpg:") ? "wordprocessingGroup" : "wordprocessingShape")}">{drawing}</a:graphicData></a:graphic>""";
+
+    static long Emu(double points) =>
+        (long) Math.Round(points * 12700);
 
     public static ParsedDocument Parse(string body, string? header = null)
     {
@@ -70,6 +118,12 @@ static class TextBoxProbe
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
             var main = package.AddMainDocumentPart();
+            Write(main.AddNewPart<ThemePart>(), theme);
+            using (var stored = main.AddImagePart(ImagePartType.Png, "picture").GetStream(FileMode.Create))
+            {
+                stored.Write(picture);
+            }
+
             var reference = "";
             if (header != null)
             {
@@ -110,6 +164,21 @@ static class TextBoxProbe
             PlacedClipGroup clip => Lines(clip.Items),
             PlacedScaledGroup scaled => Lines(scaled.Items),
             _ => Enumerable.Empty<(string, float, float, string?)>()
+        });
+
+    /// <summary>Every shape and picture of a page, wherever it stands on it, in the order they are painted.</summary>
+    public static List<PlacedItem> Shapes(LaidOutPage page) =>
+        [.. Shapes(page.Items)];
+
+    static IEnumerable<PlacedItem> Shapes(IEnumerable<PlacedItem> items) =>
+        items.SelectMany(item => item switch
+        {
+            PlacedShape or PlacedImage => [item],
+            PlacedTableRow row => row.Cells.SelectMany(_ => Shapes(_.Floats).Concat(Shapes(_.Content))),
+            PlacedRotatedGroup group => Shapes(group.Items),
+            PlacedClipGroup clip => Shapes(clip.Items),
+            PlacedScaledGroup scaled => Shapes(scaled.Items),
+            _ => Enumerable.Empty<PlacedItem>()
         });
 
     static void Write(OpenXmlPart part, string xml)
