@@ -42,6 +42,24 @@ public class OnOffElementTests
         await Assert.That(boxes).IsEquivalentTo(Enumerable.Repeat(expected, 4));
     }
 
+    // The styles an editor offers: none hidden, and of the semi-hidden only the gallery's own
+    [Test]
+    [Arguments("hidden", null, false)]
+    [Arguments("hidden", "0", true)]
+    [Arguments("semiHidden", null, false)]
+    [Arguments("semiHidden", "0", true)]
+    public async Task A_style_is_offered_unless_it_says_it_is_hidden(string name, string? value, bool expected)
+    {
+        var element = value == null ? $"<w:{name}/>" : $"<w:{name} w:val=\"{value}\"/>";
+        var docx = RawDocx.Build(
+            "<w:p/>",
+            $"""<w:style w:type="paragraph" w:customStyle="1" w:styleId="Mine"><w:name w:val="Mine"/>{element}</w:style>""");
+        using var stream = new MemoryStream(docx);
+        using var document = WordprocessingDocument.Open(stream, false);
+
+        await Assert.That(StyleCatalog.Read(document.MainDocumentPart).Any(_ => _.Id == "Mine")).IsEqualTo(expected);
+    }
+
     static string CheckBox(string state) =>
         $"""<w:p><w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Check1"/><w:checkBox><w:sizeAuto/>{state}</w:checkBox></w:ffData></w:fldChar></w:r><w:r><w:instrText> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>""";
 }

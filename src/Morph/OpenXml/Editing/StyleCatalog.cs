@@ -21,15 +21,15 @@ static class StyleCatalog
         foreach (var style in defined.Values)
         {
             if (style.Type?.Value != StyleValues.Paragraph ||
-                style.GetFirstChild<StyleHidden>() != null)
+                style.GetFirstChild<StyleHidden>().IsOn())
             {
                 continue;
             }
 
             var gallery = BuiltInStyles.Gallery.Contains(style.StyleId!.Value!) ||
-                          style is {PrimaryStyle: not null, SemiHidden: null};
+                          (style.PrimaryStyle.IsOn() && !style.SemiHidden.IsOn());
             if (!gallery &&
-                style.SemiHidden != null)
+                style.SemiHidden.IsOn())
             {
                 continue;
             }

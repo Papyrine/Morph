@@ -260,6 +260,21 @@ public class DocumentEditorTests
         await Assert.That(Xml(edited)).Contains("<w:id w:val=\"7\" />");
     }
 
+    // A control that says it shows no prompt holds text as any other does, whatever style that is in.
+    [Test]
+    public async Task TypingInAContentControlShowingNoPrompt_KeepsItsLook()
+    {
+        var docx = Build(
+            P(
+                "<w:sdt><w:sdtPr><w:id w:val=\"7\"/><w:showingPlcHdr w:val=\"0\"/></w:sdtPr><w:sdtContent>" +
+                "<w:r><w:rPr><w:rStyle w:val=\"PlaceholderText\"/></w:rPr><w:t>Click here</w:t></w:r>" +
+                "</w:sdtContent></w:sdt>"));
+
+        var edited = Rewrite(docx, 0, Plain, Reads(T(0, "Click there")));
+
+        await Assert.That(Xml(edited)).Contains("PlaceholderText");
+    }
+
     // Formatting
 
     [Test]

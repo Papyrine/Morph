@@ -2336,7 +2336,7 @@ static partial class DocumentEditor
         // something is typed there, and what is typed is not set in the prompt's grey.
         static void Started(OoxmlRun like, OoxmlRun? added = null)
         {
-            var control = like.Ancestors<SdtElement>().FirstOrDefault(_ => _.SdtProperties?.GetFirstChild<ShowingPlaceholder>() != null);
+            var control = like.Ancestors<SdtElement>().FirstOrDefault(_ => _.SdtProperties?.GetFirstChild<ShowingPlaceholder>().IsOn() == true);
             if (control == null)
             {
                 return;
