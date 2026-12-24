@@ -618,9 +618,15 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var layout = Child(Child(legend, "layout"), "manualLayout");
         return new(position, Rect(layout), TextStyle(Child(legend, "txPr"), labelText))
         {
-            Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0
+            Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0,
+            Overlay = Overlaid(legend)
         };
     }
+
+    // Whether a title or a legend stands over the plot rather than beside it. One that does not say does, in
+    // PowerPoint 16 (probed 2026-12-24).
+    static bool Overlaid(OpenXmlElement element) =>
+        Child(element, "overlay") is not { } overlay || On(overlay);
 
     ChartText? Title(OpenXmlElement title, ChartTextStyle text, List<ChartSeries> series)
     {
@@ -653,7 +659,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return null;
         }
 
-        return new(content, style, Rect(Child(Child(title, "layout"), "manualLayout")));
+        return new(content, style, Rect(Child(Child(title, "layout"), "manualLayout")))
+        {
+            Overlay = Overlaid(title)
+        };
     }
 
     // The default run properties of a text body (c:txPr, or a rich title's first paragraph) over what the

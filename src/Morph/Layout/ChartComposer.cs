@@ -83,10 +83,11 @@ sealed partial class ChartComposer(
         // What the title and the legend leave of the chart
         var room = (X: x, Y: y, Width: width, Height: height);
 
-        // The title is drawn last, over the plot, as Word layers it. A title with a manual layout stands
-        // where that puts its box's top-left and takes nothing from the plot: business-plans/12's "SWOT"
-        // sits in its doughnut's hole, which the plot, laid out over the whole chart, would otherwise paint
-        // over. Without one it heads the chart and the plot goes below it.
+        // The title is drawn last, over the plot, as Word layers it: business-plans/12's "SWOT" sits in its
+        // doughnut's hole, which the plot, laid out over the whole chart, would otherwise paint over. With a
+        // manual layout it stands where that puts its box's top-left, and without one it heads the chart. The
+        // plot goes below where it would head it either way, unless it overlays the plot (PowerPoint 16,
+        // 2026-12-24).
         //
         // Word sets the text inside the title's box 2.9pt in and 1.4pt down, the same at 14pt and 36pt
         // (_probe_charttitle, read off the XPS against the box its manual layout names: glyphs at 182.90pt
@@ -108,6 +109,10 @@ sealed partial class ChartComposer(
                 // it: probed in PowerPoint 16 and Word 16 (2026-12-24) in Arial, Batang, Calibri and Segoe
                 // UI at 18 and 48pt, the baselines within 0.2pt and the plot's top within 0.05
                 titleItems.AddRange(Label(title.Text, title.Style, x, y + 7.4f * shrunk, width, titleHeight, TextAlignment.Center));
+            }
+
+            if (!title.Overlay)
+            {
                 var band = titleHeight + 9f * shrunk;
                 room = (x, y + band, width, height - band);
             }

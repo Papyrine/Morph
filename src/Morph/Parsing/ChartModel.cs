@@ -383,6 +383,9 @@ sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, Chart
     /// its own size.
     /// </summary>
     public bool Sized { get; init; }
+
+    /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
+    public bool Overlay { get; init; }
 }
 
 enum ChartLegendPosition
@@ -400,7 +403,11 @@ enum ChartLegendPosition
 /// A title's text and look, and where its manual layout puts it (<c>c:title/c:layout</c>): its box's top-left
 /// as fractions of the chart, null where the title sits in its own place above the plot.
 /// </summary>
-sealed record ChartText(string Text, ChartTextStyle Style, ChartRect? Layout = null);
+sealed record ChartText(string Text, ChartTextStyle Style, ChartRect? Layout = null)
+{
+    /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
+    public bool Overlay { get; init; }
+}
 
 sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorHex, bool Bold, bool Italic);
 

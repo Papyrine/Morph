@@ -56,18 +56,25 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         (float X, float Y, float Width, float Height) chart,
         (float X, float Y, float Width, float Height) room)
     {
+        var across = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom;
+        var (size, remaining) = across
+            ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
+            : Down(texts, legend.Position, room);
+
+        // The plot keeps clear of where the legend would stand, wherever the file puts it
+        if (legend.Overlay)
+        {
+            remaining = room;
+        }
+
         if (legend is {Layout: { } box, Sized: true})
         {
             Boxed(
                 texts,
-                legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom,
+                across,
                 (chart.X + (float) box.X * chart.Width, chart.Y + (float) box.Y * chart.Height, (float) box.Width * chart.Width, (float) box.Height * chart.Height));
-            return (entries, room);
+            return (entries, remaining);
         }
-
-        var (size, remaining) = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom
-            ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
-            : Down(texts, legend.Position, room);
 
         // Dragged from its place it is set as it would be there
         if (legend.Layout is { } place)
@@ -82,7 +89,6 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
                     Middle = _.Middle + down
                 })
             ];
-            return (entries, room);
         }
 
         return (entries, remaining);
