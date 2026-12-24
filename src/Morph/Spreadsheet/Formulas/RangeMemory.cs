@@ -47,7 +47,7 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, RememberedArray? Known)> arrays = [];
     readonly Dictionary<OrderedKey, (int Asked, MatchedRows? Known)> matched = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
-    readonly Dictionary<OrderedKey, (int Asked, OrderedPairs? Known)> pairs = [];
+    readonly Dictionary<OrderedKey, (int Asked, OrderedSets? Known)> sets = [];
     readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> terms = [];
     readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
@@ -65,7 +65,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         tops.Clear();
         matched.Clear();
         ordered.Clear();
-        pairs.Clear();
+        sets.Clear();
         terms.Clear();
         held = 0;
         foreach (var column in columns)
@@ -279,9 +279,9 @@ sealed class RangeMemory(FormulaWorkbook book)
     public OrderedRows? Ordered(OrderedKey key, Func<OrderedRows?> order, bool isPlain) =>
         Learnt(ordered, key, isPlain ? veryOften : often, order, _ => _.Count);
 
-    /// <summary>The same in the order of two ranges at once.</summary>
-    public OrderedPairs? Pairs(OrderedKey key, Func<OrderedPairs?> order) =>
-        Learnt(pairs, key, often, order, _ => _.First.Count * 4);
+    /// <summary>The same in the order of several ranges at once.</summary>
+    public OrderedSets? Sets(OrderedKey key, Func<OrderedSets?> order) =>
+        Learnt(sets, key, often, order, _ => _.Count * _.Orders * 2);
 
     /// <summary>
     /// What a SUMPRODUCT adds up for each row where its conditions hold, one number where it is the same for

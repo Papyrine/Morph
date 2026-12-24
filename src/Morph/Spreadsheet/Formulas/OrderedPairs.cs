@@ -8,7 +8,7 @@ using System.Numerics;
 /// time from the highest: the ones with a 0 there, then the ones with a 1, each as they were. A run is still a
 /// run on both sides of the deal, and how many 0s come before it says where. So there is a step for each digit
 /// and not one for each row. That adds the numbers up in no order, and so only where no addition of them is
-/// ever rounded (<see cref="OrderedRows.IsWhole"/>). Otherwise they have to be gone through.
+/// ever rounded (<see cref="OrderedRows.IsWhole"/>).
 /// </summary>
 sealed class OrderedPairs
 {
@@ -17,19 +17,10 @@ sealed class OrderedPairs
     readonly int[][] zeros;
     readonly double[][]? sums;
 
-    // Whether the second order is that of the sheet, so that a run from its first row is just so many rows.
-    readonly bool isRunning;
-
-    public OrderedRows First { get; }
-
-    public OrderedRows Second { get; }
-
     /// <param name="first">The rows in one order, the numbers beside them with it where they are to be added up.</param>
     /// <param name="second">The same rows in another.</param>
     public OrderedPairs(OrderedRows first, OrderedRows second)
     {
-        First = first;
-        Second = second;
         var count = first.Count;
         var digits = Digits(count);
         zeros = new int[digits][];
@@ -37,12 +28,6 @@ sealed class OrderedPairs
         if (first.IsWhole)
         {
             sums = new double[digits][];
-        }
-
-        isRunning = true;
-        for (var index = 0; index < count && isRunning; index++)
-        {
-            isRunning = second.Ranks[index] == index;
         }
 
         var places = first.Places.ToArray();
@@ -86,59 +71,9 @@ sealed class OrderedPairs
     static int Digits(int count) =>
         32 - BitOperations.LeadingZeroCount((uint) count);
 
-    /// <summary>Whether what a run of each comes to is known without going through the rows.</summary>
-    public bool IsKnown => First.Numbers == null || sums != null;
-
-    /// <summary>What the numbers beside the rows in a run of each come to, added up down the sheet.</summary>
-    public double Add((int From, int To) first, (int From, int To) second)
-    {
-        if (first.From >= first.To ||
-            second.From >= second.To)
-        {
-            return 0;
-        }
-
-        if (isRunning &&
-            second.From == 0)
-        {
-            return RowOrderSums.Add(First.Numbers.AsSpan(0, second.To), First.Ranks, first.From, first.To);
-        }
-
-        return RowOrderSums.Add(First.Numbers, First.Ranks, first.From, first.To, Second.Ranks, second.From, second.To);
-    }
-
-    /// <summary>The largest of the numbers beside the rows in a run of each, or the least; some row has to be.</summary>
-    public double Furthest((int From, int To) first, (int From, int To) second, bool largest)
-    {
-        var ranks = First.Ranks;
-        var otherRanks = Second.Ranks;
-        var furthest = largest ? double.NegativeInfinity : double.PositiveInfinity;
-        for (var place = 0; place < ranks.Length; place++)
-        {
-            // Few go further than all before them, so where most are is seldom looked at.
-            var number = First.Numbers![place];
-            if ((largest ? number >= furthest : number <= furthest) &&
-                ranks[place] >= first.From &&
-                ranks[place] < first.To &&
-                otherRanks[place] >= second.From &&
-                otherRanks[place] < second.To)
-            {
-                furthest = largest ? Math.Max(furthest, number) : Math.Min(furthest, number);
-            }
-        }
-
-        return furthest;
-    }
-
-    /// <summary>How many rows are in a run of each, and where it is known what the numbers beside them come to.</summary>
+    /// <summary>How many rows are in a run of each, neither of them empty, and where it is known what the numbers beside them come to.</summary>
     public (int Count, double Sum) Both((int From, int To) first, (int From, int To) second)
     {
-        if (first.From >= first.To ||
-            second.From >= second.To)
-        {
-            return default;
-        }
-
         var (count, sum) = Under(first, second.To);
         var (less, lessSum) = Under(first, second.From);
         return (count - less, sum - lessSum);

@@ -206,29 +206,42 @@ public class RangeMemoryTests
         await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
     }
 
-    // Two amounts that are both others in the next row. The decimals to be added up, and the largest and the
-    // least, are looked for through every row still, but once in plain numbers and not once for each range.
+    // Several amounts that are all others in the next row, or one over a range that runs to it or between two
+    // amounts. The rows are looked at sixty-four at a time, a word for each amount, and gone through one by one
+    // only where decimals are added up that two amounts say which: here a quarter of them, or an eighth.
     // An amount that comes again, as one of E's 97 does, has not the rows put in order for it alone: they
     // would be kept in 97 orders, five times the memory for four times the rows, and take three times as long.
     // MINIFS and MAXIFS did that too while they went through the cells, which took twelve times as long.
     [Test]
     [NotInParallel]
-    [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
-    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
-    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<=\"&EROW#)")]
-    [Arguments("MAXIFS(G$1:G$ROWS#,A$1:A$ROWS#,\"<\"&AROW#,E$1:E$ROWS#,\">=\"&EROW#)")]
-    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<\"&EROW#)")]
-    public async Task TwoAmountsInEveryRow_AreLookedForOnceThroughTheRows(string formula)
+    [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)", 0.05)]
+    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)", 0.05)]
+    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<=\"&EROW#)", 0.05)]
+    [Arguments("MAXIFS(G$1:G$ROWS#,A$1:A$ROWS#,\"<\"&AROW#,E$1:E$ROWS#,\">=\"&EROW#)", 0.05)]
+    [Arguments("MAXIFS(A$1:A$ROWS#,A$1:A$ROWS#,\"<\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)", 0.05)]
+    [Arguments("COUNTIFS(A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#,F$1:F$ROWS#,\">\"&FROW#)", 0.05)]
+    [Arguments("MAXIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#,F$1:F$ROWS#,\">\"&FROW#)", 0.05)]
+    [Arguments("COUNTIFS(A$1:AROW#,\">\"&AROW#,D$1:DROW#,\"<\"&DROW#)", 0.05)]
+    [Arguments("MINIFS(F$1:FROW#,A$1:AROW#,\">\"&AROW#,D$1:DROW#,\"<\"&DROW#)", 0.05)]
+    [Arguments("MAXIFS(F$1:FROW#,A$1:AROW#,\">\"&AROW#)", 0.05)]
+    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#-500,A$1:A$ROWS#,\"<=\"&AROW#)", 0.05)]
+    [Arguments("SUMIF(A$1:AROW#,\">\"&AROW#,F$1:FROW#)", 0.15)]
+    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#-2000,A$1:A$ROWS#,\"<=\"&AROW#)", 0.15)]
+    [Arguments("SUMIFS(F$1:F$ROWS#,L$1:L$ROWS#,\"<=\"&LROW#,A$1:A$ROWS#,\">=\"&AROW#)", 0.15)]
+    [Arguments("SUMPRODUCT((A$1:AROW#>AROW#)*F$1:FROW#)", 0.15)]
+    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<\"&EROW#)", 0.35)]
+    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#,E$1:E$ROWS#,\">\"&EROW#)", 0.2)]
+    public async Task SeveralAmountsInEveryRow_AreNotLookedForThroughEveryRow(string formula, double most)
     {
         const int rows = 4000;
-        await Assert.That(Read(formula, rows) / (double) rows / rows).IsLessThan(1.2);
+        await Assert.That(Read(formula, rows) / (double) rows / rows).IsLessThan(most);
         Allocated(formula, 100);
-        await Assert.That(Allocated(formula, rows) / (double) Allocated(formula, 1000)).IsLessThan(4.4);
+        await Assert.That(Allocated(formula, rows) / (double) Allocated(formula, 1000)).IsLessThan(4.5);
     }
 
     // Over rows enough for each way of finding them to come up, and in F and G with numbers on both sides of
     // nothing. The first row of A that is largest has none over it, and a run of rows none before it, which
-    // both come to 0 as in Excel.
+    // both come to 0 as in Excel. In J what is to be added up is not all numbers, and in K some is an error.
     [Test]
     [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
     [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
@@ -240,7 +253,15 @@ public class RangeMemoryTests
     [Arguments("MINIFS(G$1:GROW#,A$1:AROW#,\">\"&AROW#)")]
     [Arguments("MAXIFS(G$1:GROW#,A$1:AROW#,\">\"&AROW#)")]
     [Arguments("MAXIFS(B$1:B$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
-    public async Task TheLargestAndTheLeastOfTwoAmounts_AreThoseOfReadingTheRowsThrough(string formula)
+    [Arguments("MAXIFS(J$1:J$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)-MINIFS(J$1:JROW#,A$1:AROW#,\">\"&AROW#)")]
+    [Arguments("SUMIFS(J$1:J$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)-SUMIF(A$1:AROW#,\">\"&AROW#,J$1:JROW#)")]
+    [Arguments("AVERAGEIFS(J$1:J$ROWS#,A$1:A$ROWS#,\">\"&AROW#-50,A$1:A$ROWS#,\"<=\"&AROW#)")]
+    [Arguments("SUMIFS(K$1:K$ROWS#,A$1:A$ROWS#,\">\"&AROW#-50,A$1:A$ROWS#,\"<=\"&AROW#)")]
+    [Arguments("MAXIFS(K$1:KROW#,A$1:AROW#,\">\"&AROW#,J$1:JROW#,\"<=\"&JROW#)")]
+    [Arguments("COUNTIFS(A$1:AROW#,\">\"&AROW#,D$1:DROW#,\"<\"&DROW#,J$1:JROW#,\">\"&JROW#)")]
+    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#,G$1:G$ROWS#,\">\"&GROW#)")]
+    [Arguments("MINIFS(A$1:A$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#,G$1:G$ROWS#,\">\"&GROW#)")]
+    public async Task WhatSeveralAmountsHoldFor_IsWhatReadingTheRowsThroughGives(string formula)
     {
         const int rows = 600;
         var remembered = FilledDown(formula, rows);

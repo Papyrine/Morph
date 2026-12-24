@@ -72,7 +72,7 @@ sealed class RowOrderSums(double[] numbers, int[] places, bool fromLast)
     /// is as good as random, so a number is made 0 where it is not one of them, which is as good as leaving it
     /// out, and there is no turn for the processor to guess wrong.
     /// </summary>
-    public static double Add(ReadOnlySpan<double> numbers, ReadOnlySpan<int> ranks, int from, int to)
+    static double Add(ReadOnlySpan<double> numbers, ReadOnlySpan<int> ranks, int from, int to)
     {
         var total = 0d;
         long count = to - from;
@@ -80,21 +80,6 @@ sealed class RowOrderSums(double[] numbers, int[] places, bool fromLast)
         {
             // Less than none, and so all ones, where the rank is one of the count from the first.
             var within = ((uint) (ranks[place] - from) - count) >> 63;
-            total += BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(numbers[place]) & within);
-        }
-
-        return total;
-    }
-
-    /// <summary>The same for the ones that are in another order as well from one rank until another.</summary>
-    public static double Add(ReadOnlySpan<double> numbers, ReadOnlySpan<int> ranks, int from, int to, ReadOnlySpan<int> otherRanks, int otherFrom, int otherTo)
-    {
-        var total = 0d;
-        long count = to - from;
-        long otherCount = otherTo - otherFrom;
-        for (var place = 0; place < numbers.Length; place++)
-        {
-            var within = (((uint) (ranks[place] - from) - count) & ((uint) (otherRanks[place] - otherFrom) - otherCount)) >> 63;
             total += BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(numbers[place]) & within);
         }
 

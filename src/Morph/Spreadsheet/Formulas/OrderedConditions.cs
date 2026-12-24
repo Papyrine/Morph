@@ -28,9 +28,6 @@ sealed class OrderedConditions(
     Func<int, FormulaValue>? beside,
     (int From, int To)? window = null)
 {
-    // The place among the conditions that stands for none.
-    const int none = -1;
-
     readonly IReadOnlyList<OrderedCondition> conditions = window switch
     {
         (0, var to) => [.. conditions, OrderedCondition.Before(to)],
@@ -57,20 +54,10 @@ sealed class OrderedConditions(
             }
         }
 
-        var pairs = orders is [var one, var two]
-            ? Memory.Pairs(KeyBut(one, two), () => Pairs(one, two))
-            : null;
-        if (kind is not (ConditionalKind.Count or ConditionalKind.Sum) &&
-            pairs is {First.AreNumbers: false})
+        var sets = orders.Count > 1 ? Memory.Sets(KeyBut(orders), () => new([.. Order(orders)])) : null;
+        if (sets?.IsQuick(kind) == true)
         {
-            // Which of what is beside the rows are numbers is not known.
-            pairs = null;
-        }
-
-        if (pairs is {IsKnown: true} &&
-            kind is not (ConditionalKind.Min or ConditionalKind.Max))
-        {
-            return Both(pairs, orders, kind);
+            return Within(sets, orders, kind);
         }
 
         // Of the ranges with amounts in them one formula does not tell which has another in the next, so each
@@ -79,11 +66,11 @@ sealed class OrderedConditions(
         {
             foreach (var by in orders)
             {
-                if (Memory.Ordered(KeyBut(by, none), () => Order(by, none).First, pairs != null) is { } order)
+                if (Memory.Ordered(KeyBut([by]), () => Order([by])[0], sets != null) is { } order)
                 {
                     var (from, to) = Run(order, by);
                     var before = order.Work;
-                    var values = order.Values(from, to, kind);
+                    var values = order.Tally(from, to, kind);
                     evaluator.WentThrough(order.Work - before);
                     return new()
                     {
@@ -94,7 +81,16 @@ sealed class OrderedConditions(
             }
         }
 
-        return pairs == null ? null : Both(pairs, orders, kind);
+        return sets == null ? null : Within(sets, orders, kind);
+    }
+
+    // What the places come to that are in a run of each of several orders.
+    ConditionalTally Within(OrderedSets sets, List<int> orders, ConditionalKind kind)
+    {
+        var before = sets.Work;
+        var tally = sets.Tally([.. orders.Select((by, index) => Run(sets[index], by))], kind);
+        evaluator.WentThrough(sets.Work - before);
+        return tally;
     }
 
     /// <summary>
@@ -169,43 +165,8 @@ sealed class OrderedConditions(
         return new([.. matched], beside == null ? null : [.. values]);
     }
 
-    // What the places come to that are in a run of each of two orders. Decimals have to be added up for each
-    // formula again, and the largest and the least found, for which having the runs still saves looking at
-    // what is in a cell.
-    ConditionalTally Both(OrderedPairs pairs, List<int> orders, ConditionalKind kind)
-    {
-        var first = Run(pairs.First, orders[0]);
-        var second = Run(pairs.Second, orders[1]);
-        var (count, sum) = pairs.Both(first, second);
-        var tally = new ConditionalTally
-        {
-            Matched = count
-        };
-        if (count == 0)
-        {
-            return tally;
-        }
-
-        if (kind is ConditionalKind.Min or ConditionalKind.Max)
-        {
-            evaluator.WentThrough(pairs.First.Count);
-            var furthest = pairs.Furthest(first, second, kind == ConditionalKind.Max);
-            tally.Values = RangeTally.Of(count, least: furthest, most: furthest);
-            return tally;
-        }
-
-        if (!pairs.IsKnown)
-        {
-            evaluator.WentThrough(pairs.First.Count);
-            sum = pairs.Add(first, second);
-        }
-
-        tally.Values = RangeTally.Of(count, sum);
-        return tally;
-    }
-
-    // All that the formula asks but for the amounts in one or two ranges.
-    OrderedKey KeyBut(int one, int two)
+    // All that the formula asks but for the amounts in some ranges.
+    OrderedKey KeyBut(List<int> orders)
     {
         var parts = new List<OrderedKey.Part>(conditions.Count + rest.Count);
         for (var index = 0; index < conditions.Count; index++)
@@ -219,7 +180,7 @@ sealed class OrderedConditions(
                 continue;
             }
 
-            parts.Add(IsOrderOf(index, one) || IsOrderOf(index, two)
+            parts.Add(IsOrderOf(index, orders)
                 ? new("in order", condition.Area, (int) condition.Limit!.Value.Kind)
                 : condition.Part);
         }
@@ -228,9 +189,8 @@ sealed class OrderedConditions(
         return new([.. parts]);
     }
 
-    bool IsOrderOf(int index, int by) =>
-        by != none &&
-        conditions[index].IsOrderOf(conditions[by]);
+    bool IsOrderOf(int index, List<int> orders) =>
+        orders.Exists(_ => conditions[index].IsOrderOf(conditions[_]));
 
     // The rows the amounts of one range hold for between them, from the first until the one after the last.
     (int From, int To) Run(OrderedRows order, int by)
@@ -238,7 +198,7 @@ sealed class OrderedConditions(
         var (from, to) = (0, order.Count);
         for (var index = by; index < conditions.Count; index++)
         {
-            if (IsOrderOf(index, by))
+            if (conditions[index].IsOrderOf(conditions[by]))
             {
                 var run = order.Holding(conditions[index].Test, conditions[index].Limit!.Value);
                 from = Math.Max(from, run.From);
@@ -249,49 +209,52 @@ sealed class OrderedConditions(
         return (from, to);
     }
 
-    // Which error is the first in two orders at once is not known.
-    OrderedPairs? Pairs(int one, int two)
-    {
-        var (first, second) = Order(one, two);
-        return first.HasErrors ? null : new(first, second!);
-    }
-
-    // The places every other condition holds in, in the order of one range, or of each of two.
-    (OrderedRows First, OrderedRows? Second) Order(int one, int two)
+    // The places every other condition holds in, in the order of each of some ranges, with what stands beside
+    // them in the first.
+    List<OrderedRows> Order(List<int> orders)
     {
         var known = places();
         var count = known?.Length ?? Size;
         evaluator.WentThrough(count);
-        var keys = new List<FormulaValue>(count);
-        var secondKeys = new List<FormulaValue>();
+        var keys = orders.ConvertAll(_ => new List<FormulaValue>(count));
         var values = new List<FormulaValue>(beside == null ? 0 : count);
+        var row = new FormulaValue[orders.Count];
         for (var index = 0; index < count; index++)
         {
             var place = known == null ? index : known[index];
-            if (KeyOf(one, place) is not { } key ||
-                !Hold(place, one, two))
+            if (!Hold(place, orders) ||
+                !HasKeys(place, orders, row))
             {
                 continue;
             }
 
-            if (two != none)
+            for (var order = 0; order < row.Length; order++)
             {
-                if (KeyOf(two, place) is not { } secondKey)
-                {
-                    continue;
-                }
-
-                secondKeys.Add(secondKey);
+                keys[order].Add(row[order]);
             }
 
-            keys.Add(key);
             if (beside != null)
             {
                 values.Add(beside(place));
             }
         }
 
-        return (new(keys, values), two == none ? null : new(secondKeys, []));
+        return [.. keys.Select((key, order) => new OrderedRows(key, order == 0 ? values : []))];
+    }
+
+    bool HasKeys(int place, List<int> orders, FormulaValue[] keys)
+    {
+        for (var order = 0; order < keys.Length; order++)
+        {
+            if (KeyOf(orders[order], place) is not { } key)
+            {
+                return false;
+            }
+
+            keys[order] = key;
+        }
+
+        return true;
     }
 
     FormulaValue? KeyOf(int by, int place)
@@ -300,12 +263,11 @@ sealed class OrderedConditions(
         return condition.Ordered(Value(evaluator.Book, condition.Area, place), condition.Limit!.Value);
     }
 
-    bool Hold(int place, int one, int two)
+    bool Hold(int place, List<int> orders)
     {
         for (var index = 0; index < conditions.Count; index++)
         {
-            if (!IsOrderOf(index, one) &&
-                !IsOrderOf(index, two) &&
+            if (!IsOrderOf(index, orders) &&
                 !conditions[index].Holds(Value(evaluator.Book, conditions[index].Area, place)))
             {
                 return false;

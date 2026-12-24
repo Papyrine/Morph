@@ -84,7 +84,7 @@ sealed class RowOrderSum
     {
         var first = (stretch - leaves) * together;
         var added = numbers.AsSpan(first, Math.Min(together, numbers.Length - first));
-        var scale = SumStep.ScaleOf(sum);
+        var scale = ScaledSum.Of(sum).Scale;
         if (steps[stretch].Scale != scale)
         {
             steps[stretch] = SumStep.Of(added, scale);

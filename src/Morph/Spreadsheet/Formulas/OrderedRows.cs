@@ -22,14 +22,15 @@ sealed class OrderedRows
     // For each row in order its place down the sheet.
     readonly int[] places;
 
-    // What stands beside each row, down the sheet, where some of it is not a number.
     readonly FormulaValue[]? values;
 
     double[]? whole;
     bool isWholeKnown;
 
-    // The rows gone through for runs that reach neither end.
-    long goneThrough;
+    RankMarks? marks;
+
+    // For the runs that reach neither end.
+    OrderedSets? alone;
 
     /// <param name="keys">What the rows are put in order of, down the sheet: none blank and none an error.</param>
     /// <param name="values">What stands beside each, or nothing at all.</param>
@@ -65,7 +66,13 @@ sealed class OrderedRows
     public bool AreNumbers => values == null;
 
     /// <summary>How many rows have been gone through for what was asked so far, or what is as good as one.</summary>
-    public long Work => goneThrough + (sums[0]?.Work ?? 0) + (sums[1]?.Work ?? 0);
+    public long Work => (alone?.Work ?? 0) + (sums[0]?.Work ?? 0) + (sums[1]?.Work ?? 0);
+
+    /// <summary>Where the rows of any run stand.</summary>
+    public RankMarks Marks => marks ??= new(places);
+
+    /// <summary>What stands beside each row, down the sheet, where some of it is not a number.</summary>
+    public FormulaValue[]? Values => values;
 
     public ReadOnlySpan<int> Places => places;
 
@@ -182,12 +189,19 @@ sealed class OrderedRows
     }
 
     /// <summary>What stands beside the rows of a run, as far as a function wants to know it.</summary>
-    public RangeTally Values(int from, int to, ConditionalKind kind)
+    public RangeTally Tally(int from, int to, ConditionalKind kind)
     {
         if (from >= to ||
             kind == ConditionalKind.Count)
         {
             return default;
+        }
+
+        if (from > 0 &&
+            to < Count &&
+            (kind is ConditionalKind.Min or ConditionalKind.Max || !AreNumbers || !IsWhole))
+        {
+            return (alone ??= new([this])).Tally([(from, to)], kind).Values;
         }
 
         if (HasErrors)
@@ -219,8 +233,8 @@ sealed class OrderedRows
         values == null ||
         values[place].IsNumber;
 
-    // What the rows of a run come to, one after the other in any order. Every run that reaches either end is
-    // worked out the first time one is asked for; one that reaches neither is gone through.
+    // What the rows of a run that reaches either end come to, one after the other in any order. Every one is
+    // worked out the first time one is asked for.
     T Come<T>(T[]?[] known, int from, int to, T none, Func<T, int, T> add)
     {
         if (from == 0)
@@ -239,37 +253,25 @@ sealed class OrderedRows
             return upTo[to];
         }
 
-        if (to == Count)
+        var onFrom = known[1];
+        if (onFrom == null)
         {
-            var onFrom = known[1];
-            if (onFrom == null)
+            known[1] = onFrom = new T[Count + 1];
+            onFrom[Count] = none;
+            for (var index = Count - 1; index >= 0; index--)
             {
-                known[1] = onFrom = new T[Count + 1];
-                onFrom[Count] = none;
-                for (var index = Count - 1; index >= 0; index--)
-                {
-                    onFrom[index] = add(onFrom[index + 1], places[index]);
-                }
+                onFrom[index] = add(onFrom[index + 1], places[index]);
             }
-
-            return onFrom[from];
         }
 
-        goneThrough += to - from;
-        var total = none;
-        for (var index = from; index < to; index++)
-        {
-            total = add(total, places[index]);
-        }
-
-        return total;
+        return onFrom[from];
     }
 
     /// <summary>
     /// What the numbers beside the rows of a run come to added down the sheet, to the last bit, and not in the
     /// order the rows are in. Where they come to the same in any order (<see cref="IsWhole"/>) that is the
-    /// difference of two runs from the first row. Otherwise it is left to <see cref="RowOrderSums"/> where the
-    /// run reaches either end, and is added up where it does not.
+    /// difference of two runs from the first row. Otherwise the run reaches either end, and it is left to
+    /// <see cref="RowOrderSums"/>.
     /// </summary>
     double Sum(int from, int to)
     {
@@ -283,30 +285,6 @@ sealed class OrderedRows
             return (sums[0] ??= new(Numbers!, places, false)).First(to, Ranks);
         }
 
-        if (to == Count)
-        {
-            return (sums[1] ??= new(Numbers!, places, true)).First(Count - from, Ranks);
-        }
-
-        // To put a few places in order is quicker than going through every one.
-        var count = to - from;
-        if (count > Count / 8)
-        {
-            goneThrough += Count;
-            return RowOrderSums.Add(Numbers!, Ranks, from, to);
-        }
-
-        goneThrough += count;
-        var run = ArrayPool<int>.Shared.Rent(count);
-        places.AsSpan(from, count).CopyTo(run);
-        run.AsSpan(0, count).Sort();
-        var total = 0d;
-        foreach (var place in run.AsSpan(0, count))
-        {
-            total += Numbers![place];
-        }
-
-        ArrayPool<int>.Shared.Return(run);
-        return total;
+        return (sums[1] ??= new(Numbers!, places, true)).First(Count - from, Ranks);
     }
 }

@@ -324,7 +324,7 @@ sealed class RandomWorkbook
         var beneath = random.Next(3) == 0 ? "+0.1" : "";
         var value = random.Next(4) == 0 ? Value(column) : _ => $"{Name(first)}{_}{beneath}";
         var other = Value(column);
-        var kind = random.Next(24);
+        var kind = random.Next(30);
         var number = random.Next(1, 12);
         var order = operators[random.Next(2, operators.Length)];
         var otherOrder = operators[random.Next(2, operators.Length)];
@@ -366,6 +366,12 @@ sealed class RandomWorkbook
                 19 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{comparison}\"&{two})",
                 20 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<>\")",
                 21 => $"AVERAGEIFS({further},{cells},\"{order}\"&{one},{beside},{two})",
+                22 => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two})",
+                23 => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\">\"&{one}-{number},{cells},\"<=\"&{one})",
+                24 => $"SUMIFS({further},{cells},\">\"&{one}-{number},{cells},\"<=\"&{one})",
+                25 => $"AVERAGEIFS({further},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<\"&{one}+{number})",
+                26 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\">\"&{one}-{number})",
+                27 => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({cells},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<\"&{one}+{number})",
                 _ => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{comparison}\"&{number})"
             };
         }

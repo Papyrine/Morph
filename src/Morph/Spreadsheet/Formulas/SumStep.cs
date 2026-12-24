@@ -17,38 +17,19 @@
 /// <param name="Most">The most that either has gone up by after some number of them.</param>
 readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long Most)
 {
-    const int unknown = 0;
+    const int unknown = ScaledSum.None;
     const int nothing = -1;
-
-    // The units there are in the least sum of a scale, and in the least of the next.
-    const long least = 1L << 52;
-    const long next = 1L << 53;
 
     // Further than a sum can go within a scale, and what is put down for a stretch that goes further: more
     // than any other could bring back.
     const long furthest = 1L << 54;
     const long beyond = 1L << 60;
 
-    // The scale whose unit is the least that is worked with, well clear of where a double's digits run out.
-    const int lowest = 64;
-    const int infinite = 0x7FF;
-
     /// <summary>What no numbers do, which is nothing to any sum.</summary>
     public static SumStep Nothing { get; } = new(nothing, 0, 0, 0, 0);
 
     /// <summary>Whether there are sums it holds for.</summary>
     public bool IsKnown => Scale != unknown;
-
-    /// <summary>The scale of a sum, or <see cref="unknown"/> for 0 and the like, which have to be added to.</summary>
-    public static int ScaleOf(double sum)
-    {
-        var scale = (int) (BitConverter.DoubleToInt64Bits(sum) >> 52) & infinite;
-        return scale is < lowest or infinite ? unknown : scale;
-    }
-
-    // A unit of a scale is 2^(Scale - 1075): 1075 is a double's bias and its 52 digits.
-    static double PowerOfTwo(int exponent) =>
-        BitConverter.Int64BitsToDouble((long) (exponent + 1023) << 52);
 
     /// <summary>What some numbers do to a sum of a scale.</summary>
     public static SumStep Of(ReadOnlySpan<double> numbers, int scale)
@@ -59,7 +40,7 @@ readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long 
             return numbers.ContainsAnyExcept(0d) ? default : Nothing;
         }
 
-        var units = PowerOfTwo(1075 - scale);
+        var units = ScaledSum.UnitsIn(scale);
         var (even, odd, lowestYet, highestYet) = (0L, 0L, beyond, -beyond);
         foreach (var number in numbers)
         {
@@ -69,7 +50,7 @@ readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long 
             }
 
             var count = number * units;
-            if (Math.Abs(count) >= next)
+            if (Math.Abs(count) >= ScaledSum.Next)
             {
                 return new(scale, 0, 0, -beyond, beyond);
             }
@@ -141,25 +122,15 @@ readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long 
             return true;
         }
 
+        var scaled = ScaledSum.Of(sum);
         if (Scale == unknown ||
-            Scale != ScaleOf(sum))
+            Scale != scaled.Scale ||
+            !scaled.Stays(Least, Most))
         {
             return false;
         }
 
-        // Below a scale the unit is half as large, so to touch its end is to have gone too far.
-        var count = (long) (sum * PowerOfTwo(1075 - Scale));
-        var (from, to) = (count + Least, count + Most);
-        var stays = count > 0
-            ? from > least && to < next
-            : from > -next && to < -least;
-        if (!stays)
-        {
-            return false;
-        }
-
-        count += (count & 1) == 0 ? Even : Odd;
-        sum = count * PowerOfTwo(Scale - 1075);
+        sum = scaled.Plus((scaled.Count & 1) == 0 ? Even : Odd).Value;
         return true;
     }
 }

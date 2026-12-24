@@ -130,7 +130,7 @@ sealed class Stretches
         switch (part)
         {
             case RangePart.Sum:
-                stretch.Sum = SumStep.Of(added, SumStep.ScaleOf(tally.Sum));
+                stretch.Sum = SumStep.Of(added, ScaledSum.Of(tally.Sum).Scale);
                 break;
             case RangePart.Squares:
                 foreach (ref var number in added)
@@ -138,7 +138,7 @@ sealed class Stretches
                     number *= number;
                 }
 
-                stretch.Squares = SumStep.Of(added, SumStep.ScaleOf(tally.Squares));
+                stretch.Squares = SumStep.Of(added, ScaledSum.Of(tally.Squares).Scale);
                 break;
         }
 
