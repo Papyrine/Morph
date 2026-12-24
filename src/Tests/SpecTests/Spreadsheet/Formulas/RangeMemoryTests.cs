@@ -206,6 +206,50 @@ public class RangeMemoryTests
         await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
     }
 
+    // Two amounts that are both others in the next row. The decimals to be added up, and the largest and the
+    // least, are looked for through every row still, but once in plain numbers and not once for each range.
+    // An amount that comes again, as one of E's 97 does, has not the rows put in order for it alone: they
+    // would be kept in 97 orders, five times the memory for four times the rows, and take three times as long.
+    // MINIFS and MAXIFS did that too while they went through the cells, which took twelve times as long.
+    [Test]
+    [NotInParallel]
+    [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<=\"&EROW#)")]
+    [Arguments("MAXIFS(G$1:G$ROWS#,A$1:A$ROWS#,\"<\"&AROW#,E$1:E$ROWS#,\">=\"&EROW#)")]
+    [Arguments("SUMIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<\"&EROW#)")]
+    public async Task TwoAmountsInEveryRow_AreLookedForOnceThroughTheRows(string formula)
+    {
+        const int rows = 4000;
+        await Assert.That(Read(formula, rows) / (double) rows / rows).IsLessThan(1.2);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, rows) / (double) Allocated(formula, 1000)).IsLessThan(4.4);
+    }
+
+    // Over rows enough for each way of finding them to come up, and in F and G with numbers on both sides of
+    // nothing. The first row of A that is largest has none over it, and a run of rows none before it, which
+    // both come to 0 as in Excel.
+    [Test]
+    [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<=\"&DROW#)")]
+    [Arguments("MAXIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<=\"&DROW#)")]
+    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">=\"&AROW#,A$1:A$ROWS#,\"<\"&AROW#+50)")]
+    [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<\"&EROW#)")]
+    [Arguments("MAXIFS(G$1:G$ROWS#,H$1:H$ROWS#,HROW#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    [Arguments("MINIFS(G$1:GROW#,A$1:AROW#,\">\"&AROW#)")]
+    [Arguments("MAXIFS(G$1:GROW#,A$1:AROW#,\">\"&AROW#)")]
+    [Arguments("MAXIFS(B$1:B$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)")]
+    public async Task TheLargestAndTheLeastOfTwoAmounts_AreThoseOfReadingTheRowsThrough(string formula)
+    {
+        const int rows = 600;
+        var remembered = FilledDown(formula, rows);
+        remembered.Recalculate();
+        var gone = FilledDown(formula, rows, remembers: false);
+        gone.Recalculate();
+        await Assert.That(RandomWorkbook.Describe(remembered.Sheets[0])).IsEqualTo(RandomWorkbook.Describe(gone.Sheets[0]));
+    }
+
     static long Read(string formula, int rows)
     {
         var book = FilledDown(formula, rows);
@@ -213,9 +257,12 @@ public class RangeMemoryTests
         return book.Sheets[0].RowsRead;
     }
 
-    static FormulaWorkbook FilledDown(string formula, int rows)
+    static FormulaWorkbook FilledDown(string formula, int rows, bool remembers = true)
     {
-        var book = new FormulaWorkbook(new(2026, 12, 23));
+        var book = new FormulaWorkbook(new(2026, 12, 23))
+        {
+            Remembers = remembers
+        };
         var sheet = book.AddSheet("Sheet1");
         for (var row = 1; row <= rows; row++)
         {
