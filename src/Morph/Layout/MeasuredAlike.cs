@@ -82,6 +82,7 @@ static class MeasuredAlike
         "ParagraphElement.Parsed",
         "ParagraphElement.MarkRevision",
         "Run.Source",
+        "Run.TextBoxes",
         "Run.FormControl",
         "Run.Math",
         "Run.InlineImageWidthPoints",
