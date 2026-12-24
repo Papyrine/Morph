@@ -11,8 +11,8 @@
 sealed class TextPieces
 {
     // How many characters are taken in before it is given up. Each keeps its row for the three and for the five
-    // that end with it, so this is some twenty megabytes.
-    const int room = 1 << 21;
+    // that end with it, which takes 16 bytes for names much alike and 47 for letters in no order.
+    const int room = 1 << 20;
 
     const char start = '\uFFFE';
     const char end = '\uFFFF';

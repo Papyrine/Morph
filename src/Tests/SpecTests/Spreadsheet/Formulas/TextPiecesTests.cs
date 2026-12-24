@@ -88,11 +88,11 @@ public class TextPiecesTests
     public async Task ManyCharacters_AreNotKept()
     {
         var pieces = new TextPieces();
-        for (var row = 1; row <= 200; row++)
+        for (var row = 1; row <= 40; row++)
         {
             pieces.Add(new('x', 30_000), row);
         }
 
-        await Assert.That(pieces.TryFind("xxx*", 1, 200, out _)).IsFalse();
+        await Assert.That(pieces.TryFind("xxx*", 1, 40, out _)).IsFalse();
     }
 }
