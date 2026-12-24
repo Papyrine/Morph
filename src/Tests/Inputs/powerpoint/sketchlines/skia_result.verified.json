@@ -5,7 +5,7 @@
     {
       "Page": 1,
       "ErrorMetric": 0.961,
-      "Ssim": 0.958,
+      "Ssim": 0.9583,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "skia_result#page_0001.verified.png",
       "ReceivedFile": "skia_result#page_0001.received.png"

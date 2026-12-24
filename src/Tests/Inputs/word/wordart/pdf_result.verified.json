@@ -192,8 +192,8 @@
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0187,
-      "Ssim": 0.9755,
+      "ErrorMetric": 0.0183,
+      "Ssim": 0.9769,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "pdf_result#page_0009.verified.png",
       "ReceivedFile": "pdf_result#page_0009.received.png"
