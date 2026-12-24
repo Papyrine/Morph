@@ -325,7 +325,8 @@ sealed class RandomWorkbook
         var beneath = random.Next(3) == 0 ? "+0.1" : "";
         var value = random.Next(4) == 0 ? Value(column) : _ => $"{Name(first)}{_}{beneath}";
         var other = Value(column);
-        var kind = random.Next(35);
+        var table = Table(column, shape);
+        var kind = random.Next(41);
         var number = random.Next(1, 12);
         var order = operators[random.Next(2, operators.Length)];
         var otherOrder = operators[random.Next(2, operators.Length)];
@@ -335,7 +336,8 @@ sealed class RandomWorkbook
         {
             if (range.At(row) is not { } cells ||
                 second.At(row) is not { } beside ||
-                third.At(row) is not { } further)
+                third.At(row) is not { } further ||
+                table(row) is not var (under, heads, head))
             {
                 return null;
             }
@@ -378,11 +380,32 @@ sealed class RandomWorkbook
                 30 => $"SUMPRODUCT(({cells}={one})*{two},{beside},{further})+1",
                 31 => $"SUMPRODUCT(({cells}{order}{one})*({two}+{number}))",
                 32 => $"SUMPRODUCT({cells}*{two}*({beside}{comparison}{number})*{further})",
+                33 => $"SUMPRODUCT(({cells}={one})*({heads}={head})*{under})",
+                34 => $"SUMPRODUCT(({cells}{order}{one})*({heads}{comparison}{head})*{under})",
+                35 => $"SUMPRODUCT(({cells}{(number % 2 == 0 ? "=" : order)}{one})*{under})",
+                36 => $"SUMPRODUCT(({cells}{order}{one})*({heads}={head}),{under})",
+                37 => $"SUMPRODUCT(({cells}={one})*({beside}{comparison}{two})*{under}*{heads}*{two})",
+                38 => $"SUMPRODUCT(({cells}={one})*({heads}{otherOrder}{head})*({under}{comparison}{number})*{further}/{number})",
                 _ => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{comparison}\"&{number})"
             };
         }
 
         return Of;
+    }
+
+    // A table of a few columns to be read beside a range: its cells in a row, the ones that stand above it, or
+    // somewhere else in its columns, and one of those.
+    Func<int, (string Under, string Heads, string Head)?> Table(int column, RandomRangeShape shape)
+    {
+        var most = cycles ? columns : column - 1;
+        var width = 1 + random.Next(Math.Min(5, most));
+        var from = 1 + random.Next(most - width + 1);
+        var under = new RandomRange(from, width, most, shape, rows, 1 + random.Next(12), false);
+        var head = 1 + random.Next(random.Next(2) == 0 ? 1 : 10);
+        var along = random.Next(3);
+        return _ => under.At(_) is { } cells
+            ? (cells, $"{Name(from)}${head}:{Name(from + width - 1)}${head}", $"{Name(from + (_ * along + head) % width)}${head}")
+            : null;
     }
 
     // An array formula to be filled down a column that picks rows by what is in its own.
@@ -397,14 +420,16 @@ sealed class RandomWorkbook
         var otherComparison = random.Next(2) == 0 ? "=" : operators[random.Next(operators.Length)];
         string[] functions = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "MEDIAN", "STDEV", "SUMSQ"];
         var function = functions[random.Next(functions.Length)];
-        var kind = random.Next(16);
+        var kind = random.Next(18);
         var number = random.Next(1, 5);
         var search = random.Next(2) == 0 ? 1 : -1;
+        var table = Table(column, RandomRangeShape.Fixed);
         string? Of(int row)
         {
             if (range.At(row) is not { } cells ||
                 second.At(row) is not { } beside ||
-                third.At(row) is not { } further)
+                third.At(row) is not { } further ||
+                table(row) is not var (under, heads, head))
             {
                 return null;
             }
@@ -426,6 +451,8 @@ sealed class RandomWorkbook
                 12 => $"IFERROR(INDEX({further},MATCH({one}&{two},{cells}&{beside},0)),0)",
                 13 => $"XLOOKUP(1,({cells}={one})*({beside}{otherComparison}{two}),{further},\"none\",0,{search})",
                 14 => $"XLOOKUP({one}&{two},{cells}&{beside},{further},\"none\",{number % 2},{search})",
+                15 => $"{function}((A$1:A${rows}{comparison}{one})*({heads}{otherComparison}{head})*{under})",
+                16 => $"{function}((A$1:A${rows}={one})*{under})",
                 _ => $"{function}(IF({cells}{comparison}{one},{beside}*{further}))"
             };
         }

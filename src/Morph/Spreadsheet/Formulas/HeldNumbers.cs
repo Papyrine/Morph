@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 /// </summary>
 sealed class HeldNumbers
 {
+    // Of a row with more numbers than one each has a place, along the row.
     readonly List<int> places = [];
     readonly List<double> numbers = [];
     int reached;
@@ -21,17 +22,22 @@ sealed class HeldNumbers
 
         foreach (var place in comparisons.Holding(reached, until))
         {
-            places.Add(place);
-            numbers.Add(terms[place]);
+            var along = place * terms.Each;
+            foreach (var number in terms.Of(place, 1))
+            {
+                places.Add(along);
+                numbers.Add(number);
+                along++;
+            }
         }
 
         reached = until;
     }
 
-    /// <summary>The numbers down to a place.</summary>
-    public ReadOnlySpan<double> Until(int place)
+    /// <summary>The numbers down to a place, each of which has so many.</summary>
+    public ReadOnlySpan<double> Until(int place, int each)
     {
-        var count = places.BinarySearch(place);
+        var count = places.BinarySearch(place * each);
         return CollectionsMarshal.AsSpan(numbers)[..(count < 0 ? ~count : count)];
     }
 }

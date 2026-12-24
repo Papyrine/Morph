@@ -6,8 +6,8 @@ using System.Buffers;
 /// <see cref="FormulaValue"/> of each cell at each step took gigabytes over a few thousand rows of them.
 ///
 /// It gives up, with null, on anything that has more to it than that: an error, text to be worked with, a
-/// result too large, ranges of different sizes. The formula is then worked out value by value, which knows
-/// what Excel makes of each. It gives up as well where something it reads is still to be worked out, which is
+/// result too large, ranges of which one does not stretch to the other. The formula is then worked out value by
+/// value, which knows what Excel makes of each. It gives up as well where something it reads is still to be worked out, which is
 /// so in formulas that read one another in a circle: which of them comes first shows in what they come to, and
 /// the ranges are not read here in the order they would be.
 /// </summary>
@@ -20,6 +20,10 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     // one way works none of them out twice; and while its terms are worked out, a 1 for each condition.
     readonly Dictionary<FormulaNode, ProductOperand?> worked = new(ReferenceEqualityComparer.Instance);
 
+    // The most numbers a row or a column is stretched to: one of either as long as a sheet's are would be many more
+    // than there is room for.
+    const int room = 1 << 24;
+
     public double? Sum(FunctionArguments args)
     {
         if (!IsSettled(args))
@@ -27,6 +31,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             return null;
         }
 
+        new HeadedColumns(evaluator, this, args).Pick();
         if (new OrderedProduct(evaluator, this, args).Sum() is { } ordered)
         {
             return ordered;
@@ -57,8 +62,11 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             return null;
         }
 
+        var headed = new HeadedColumns(evaluator, this, args);
+        headed.Pick();
         if (new OrderedProduct(evaluator, this, args).Tally() is { } held)
         {
+            held.AddZeros(headed.LeftOut, headed.IsLastLeftOut);
             return held;
         }
 
@@ -73,8 +81,20 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             tally.Add(number);
         }
 
+        tally.AddZeros(headed.LeftOut, headed.IsLastLeftOut);
         return tally;
     }
+
+    /// <summary>Takes a part of the formula for something else that comes to the same.</summary>
+    public void Pick(FormulaNode node, ProductOperand operand) =>
+        worked[node] = operand;
+
+    /// <summary>The one value a comparison has been taken for, or null.</summary>
+    public ProductOperand? Picked(FormulaNode node) =>
+        node is BinaryNode binary &&
+        ProductCondition.TestOf(binary.Operator) != null
+            ? worked.GetValueOrDefault(node)
+            : null;
 
     bool IsSettled(FunctionArguments args)
     {
@@ -104,7 +124,8 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     /// What the arguments multiplied come to for each cell with a 1 for some parts of them, or one number where
     /// that is the same for all; null when they cannot be worked out in numbers, or are of another size. The
     /// parts are comparisons, which leaves what there is where they hold, and a value the rest is multiplied by.
-    /// Every range is taken so many rows further down than it is written, and the size is that of one of them.
+    /// Every range is taken so many rows further down than it is written, and the size is that of one of them, of
+    /// which each cell has as many numbers as a table beside it has columns.
     /// </summary>
     public ProductTerms? Terms(FunctionArguments args, IReadOnlyList<FormulaNode> ones, FormulaArea size, int further)
     {
@@ -127,12 +148,14 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
         {
             var area = Further(size, further);
             if (Product(args, true) is not { } product ||
-                (!product.IsSingle && (product.Rows != area.Rows || product.Columns != area.Columns)))
+                (!product.IsSingle && !IsOf(product, area) && !(args.Count == 1 && area.Columns == 1 && product.Rows == area.Rows)))
             {
                 return null;
             }
 
-            return Numbers(product) is { } numbers ? new(numbers.ToArray()) : null;
+            return Numbers(product) is { } numbers
+                ? new(numbers.ToArray(), product.IsSingle ? 1 : product.Columns / area.Columns)
+                : null;
         }
         finally
         {
@@ -151,11 +174,19 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
         }
     }
 
-    public static FormulaArea Further(FormulaArea area, int rows) =>
-        area with {LastRow = area.LastRow + rows};
+    static bool IsOf(ProductOperand operand, FormulaArea area) =>
+        operand.Rows == area.Rows &&
+        operand.Columns == area.Columns;
 
-    // The arguments multiplied together. One that is a single value is not of the size of the others, unless it
-    // is only for having a 1 in the place of its conditions.
+    /// <summary>
+    /// A range so many rows further down. One row that is beside others that have more, as the headings of a table
+    /// are, stays what it is.
+    /// </summary>
+    public static FormulaArea Further(FormulaArea area, int rows) =>
+        area.Rows == 1 ? area : area with {LastRow = area.LastRow + rows};
+
+    // The arguments multiplied together, which are all of one size. One that is a single value is not, unless it is
+    // only for having a 1 in the place of its conditions.
     ProductOperand? Product(FunctionArguments args, bool held)
     {
         var product = default(ProductOperand?);
@@ -168,7 +199,20 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
                 return null;
             }
 
-            product = index == 0 ? factors : Combine("*", product, factors);
+            if (product is not { } before)
+            {
+                product = factors;
+                continue;
+            }
+
+            if (!before.IsSingle &&
+                !factors.IsSingle &&
+                (before.Rows != factors.Rows || before.Columns != factors.Columns))
+            {
+                return null;
+            }
+
+            product = Combine("*", before, factors);
             if (product == null)
             {
                 return null;
@@ -325,44 +369,81 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             return ProductOperand.Of(evaluator.Scalar(op, first.Single, second.Single));
         }
 
+        // One row beside a column, or beside cells with as many columns, is there in each of the rows, and one
+        // column in each of the columns.
         if (!first.IsSingle &&
             !second.IsSingle &&
-            (first.Rows != second.Rows || first.Columns != second.Columns))
+            !(IsAlong(first.Rows, second.Rows) && IsAlong(first.Columns, second.Columns)))
+        {
+            return null;
+        }
+
+        var size = new ProductOperand(default, null, default, false, Math.Max(first.Rows, second.Rows), Math.Max(first.Columns, second.Columns));
+        var count = (long) size.Rows * size.Columns;
+        if (count > room &&
+            count > Math.Max(first.Count, second.Count))
         {
             return null;
         }
 
         return op switch
         {
-            "+" or "-" or "*" or "/" or "^" => Arithmetic(op, first, second),
-            _ => Comparison(op, first, second)
+            "+" or "-" or "*" or "/" or "^" => Arithmetic(op, first, second, size),
+            _ => Comparison(op, first, second, size)
         };
     }
 
-    ProductOperand? Arithmetic(string op, ProductOperand left, ProductOperand right)
-    {
-        if (left.Count != right.Count &&
-            !left.IsSingle &&
-            !right.IsSingle)
-        {
-            return null;
-        }
+    static bool IsAlong(int first, int second) =>
+        first == second ||
+        first == 1 ||
+        second == 1;
 
+    ProductOperand? Arithmetic(string op, ProductOperand left, ProductOperand right, ProductOperand size)
+    {
         if (Numbers(left) is not { } first ||
             Numbers(right) is not { } second)
         {
             return null;
         }
 
-        var size = left.IsSingle ? right : left;
         var result = Rent(size.Count);
-        if (!NumberArrays.Work(op, first.Span, second.Span, result.Span))
+        var isFinite = true;
+        for (var row = 0; Stretched(left, first, right, second, size, result, ref row) is var (one, beside, into); row++)
+        {
+            isFinite &= NumberArrays.Work(op, one.Span, beside.Span, into.Span);
+        }
+
+        return isFinite ? size.With(result) : null;
+    }
+
+    // What is worked out together in a row: all there is in the first where neither has to be stretched, or either is
+    // one number, and otherwise what each has for that row. Null past the last.
+    static (ReadOnlyMemory<double> One, ReadOnlyMemory<double> Beside, Memory<double> Into)? Stretched(
+        ProductOperand left,
+        ReadOnlyMemory<double> first,
+        ProductOperand right,
+        ReadOnlyMemory<double> second,
+        ProductOperand size,
+        Memory<double> result,
+        ref int row)
+    {
+        if (row >= size.Rows)
         {
             return null;
         }
 
-        return size.With(result);
+        if ((first.Length == 1 || first.Length == size.Count) &&
+            (second.Length == 1 || second.Length == size.Count))
+        {
+            row = size.Rows;
+            return (first, second, result);
+        }
+
+        return (Row(left, first, row), Row(right, second, row), result.Slice(row * size.Columns, size.Columns));
     }
+
+    static ReadOnlyMemory<double> Row(ProductOperand operand, ReadOnlyMemory<double> numbers, int row) =>
+        numbers.Length == 1 || operand.Rows == 1 ? numbers : numbers.Slice(row * operand.Columns, operand.Columns);
 
     // An operand as numbers, one for a single value; null when some of it is not one.
     ReadOnlyMemory<double>? Numbers(ProductOperand operand)
@@ -438,7 +519,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     static int Place(FormulaArea area, FormulaCell cell) =>
         (cell.Row - area.FirstRow) * area.Columns + cell.Column - area.FirstColumn;
 
-    ProductOperand? Comparison(string op, ProductOperand left, ProductOperand right)
+    ProductOperand? Comparison(string op, ProductOperand left, ProductOperand right, ProductOperand size)
     {
         if (left.IsSingle)
         {
@@ -452,7 +533,8 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
                     _ => op
                 },
                 right,
-                left);
+                left,
+                size);
         }
 
         if (left.Logical ||
@@ -489,9 +571,13 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             return null;
         }
 
-        var result = Rent(left.Count);
-        NumberArrays.Compare(op, first.Span, second.Span, result.Span);
-        return left.With(result, true);
+        var result = Rent(size.Count);
+        for (var row = 0; Stretched(left, first, right, second, size, result, ref row) is var (one, beside, into); row++)
+        {
+            NumberArrays.Compare(op, one.Span, beside.Span, into.Span);
+        }
+
+        return size.With(result, true);
     }
 
     // Cells of any kind compared with one value.

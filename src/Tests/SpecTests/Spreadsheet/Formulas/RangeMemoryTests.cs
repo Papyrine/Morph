@@ -386,6 +386,11 @@ public class RangeMemoryTests
     [Arguments("SUMIF(M$1:M$ROWS#,\"?\"&MROW#,F$1:F$ROWS#)-COUNTIFS(C$1:C$ROWS#,CROW#,M$1:M$ROWS#,\"*\"&MROW#)")]
     [Arguments("IFERROR(VLOOKUP(\"x*\"&MROW#,M$1:M$ROWS#,1,FALSE),0)")]
     [Arguments("MATCH(MROW#&\"*\",M$1:M$ROWS#,0)-XLOOKUP(\"*\"&MROW#,M$1:M$ROWS#,F$1:F$ROWS#,0,2,-1)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(D$1:G$1=INDEX(D$1:G$1,1+MOD(ROW#,4)))*D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*(D$1:G$1=INDEX(D$1:G$1,1+MOD(ROW#,4))),D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:CROW#=CROW#)*D$1:G$1*D$1:GROW#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(D$2:G$2<=INDEX(D$2:G$2,1+MOD(ROW#,4)))*D$1:G$ROWS#)")]
     public async Task AValueInEveryRow_IsNotLookedForThroughEveryRow(string formula)
     {
         await Assert.That(Read(formula, 8000) / (double) Read(formula, 2000)).IsLessThan(10);
@@ -415,6 +420,15 @@ public class RangeMemoryTests
     [Arguments("COUNTIF(J$1:J$ROWS#,\"*\"&JROW#&\"*\")-COUNTIF(J$1:J$ROWS#,\"k*\")-COUNTIF(J$1:J$ROWS#,\"*k3*\")")]
     [Arguments("MATCH(\"*\"&AROW#&\"*\",B$1:B$ROWS#,0)-IFERROR(MATCH(\"ey\"&AROW#&\"*\",B$1:B$ROWS#,0),0)")]
     [Arguments("XLOOKUP(\"*y\"&EROW#&\"*\",B$1:B$ROWS#,G$1:G$ROWS#,0,2)-XLOOKUP(\"*y\"&EROW#&\"*\",B$1:B$ROWS#,G$1:G$ROWS#,0,2,-1)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(D$1:G$1=INDEX(D$1:G$1,1+MOD(ROW#,4)))*D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*(D$1:G$1=INDEX(D$1:G$1,1+MOD(ROW#,4))),D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(D$2:G$2<=INDEX(D$2:G$2,1+MOD(ROW#,4)))*D$1:G$ROWS#*FROW#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(D$1:G$1=\"none\")*D$1:G$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(I$1:L$1=I$1)*I$1:L$ROWS#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>=AROW#)*(D$1:G$ROWS#>5)*(D$2:G$2>EROW#))")]
+    [Arguments("SUMPRODUCT((C$1:CROW#=CROW#)*D$1:GROW#)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#<AROW#)*D$1:E$ROWS#)")]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*D$1:G$ROWS#)-IFERROR(SUMPRODUCT((C$1:C$500=CROW#)*D$1:G$ROWS#),0)")]
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 

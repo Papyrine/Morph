@@ -16,6 +16,9 @@
 /// (<see cref="WholeNumbers"/>). Decimals are, each its own way for each value, so every row where the comparisons
 /// hold is multiplied and added.
 ///
+/// A table can be added up beside comparisons of one column, <c>(A2:A9=A2)*C2:F9</c>, each row of it then being so
+/// many numbers and not one (<see cref="ProductTerms.Each"/>).
+///
 /// It gives up, with null, where the formula is anything else or something in it is not a number: that is
 /// <see cref="ProductNumbers"/>'s to see to, in the end, which has seen that all of it is worked out.
 /// </summary>
@@ -101,7 +104,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
         if (comparisons.All.Count == 0)
         {
-            return SumTimes(left.Until(comparisons.Places));
+            return SumTimes(left.Of(0, comparisons.Places));
         }
 
         if (comparisons.AreFew)
@@ -116,7 +119,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
         var held = evaluator.Book.Memory.Held(Key());
         held.Reach(comparisons.Places, comparisons, left);
-        return SumTimes(held.Until(comparisons.Places));
+        return SumTimes(held.Until(comparisons.Places, left.Each));
     }
 
     double SumTimes(ReadOnlySpan<double> terms)
@@ -146,7 +149,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
         var held = Unordered();
         var tally = held.Values;
-        tally.AddZeros(comparisons.Places - (int) held.Matched, !comparisons.Hold(comparisons.Places - 1));
+        tally.AddZeros((comparisons.Places - (int) held.Matched) * left.Each, !comparisons.Hold(comparisons.Places - 1));
         return tally;
     }
 
@@ -194,7 +197,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
         // Ranges that run to the formula's own row are others in every row, and the factor is no less its own.
         OrderedKey.Part[] parts = [.. rest.Take(from), new("own"), .. rest.Skip(to)];
-        if (!evaluator.Book.Memory.IsOwn(new([.. parts.Select(_ => _ with {Area = _.Area with {LastRow = 0}})]), number.Number))
+        if (!evaluator.Book.Memory.IsOwn(new([.. parts.Select(Started)]), number.Number))
         {
             return;
         }
@@ -243,13 +246,16 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     OrderedKey Key()
     {
         var isWhole = rest.Exists(_ => _.Role == counted);
-        var key = comparisons.Key(!isWhole).Concat(isWhole ? rest : rest.Select(_ => _ with {Area = _.Area with {LastRow = 0}}));
-        return new([.. key]);
+        return new([.. comparisons.Key(!isWhole), .. isWhole ? rest : rest.Select(Started)]);
     }
+
+    // The same of every range that starts where it does; one row is that and no more.
+    static OrderedKey.Part Started(OrderedKey.Part part) =>
+        part.Area.Rows == 1 ? part : part with {Area = part.Area with {LastRow = 0}};
 
     /// <summary>What so many places come to where some comparison is with a value that is not to be there.</summary>
     public ConditionalTally? Known(int rows) =>
-        comparisons.HasLeftOut
+        comparisons.HasLeftOut && left.Each == 1
             ? comparisons.Conditions(leftFurther, Rest(leftFurther), _ => FormulaValue.FromNumber(left[_]), (0, rows)).Matched()
             : null;
 
@@ -259,13 +265,17 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         foreach (var place in comparisons.Holding(from, to))
         {
             tally.Matched++;
-            tally.Values.Add(left[place]);
+            foreach (var number in left.Of(place, 1))
+            {
+                tally.Values.Add(number);
+            }
         }
     }
 
+    // They are of as many places as the comparisons have, which the ranges they are made of need not be.
     ProductTerms? Terms(int further) =>
         evaluator.Book.Memory.Terms(
-            new([.. Rest(further)]),
+            new([.. Rest(further), new("size", new(0, 0, 0, comparisons.Size.Rows + further, comparisons.Size.Columns))]),
             () =>
             {
                 var ones = comparisons.All.Select(_ => _.Node).ToList();
@@ -300,7 +310,10 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         var further = int.MaxValue;
         foreach (var area in comparisons.All.Select(_ => _.Area).Concat(rest.Where(_ => _.Role == cells).Select(_ => _.Area)))
         {
-            further = Math.Min(further, evaluator.Book.SettledTo(area) - area.LastRow);
+            if (area.Rows > 1)
+            {
+                further = Math.Min(further, evaluator.Book.SettledTo(area) - area.LastRow);
+            }
         }
 
         return further;
@@ -315,8 +328,13 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             return SumWhereHeld(terms);
         }
 
+        if (terms.Together(factor, comparisons.Places) is not { } together)
+        {
+            return null;
+        }
+
         (int, int)? window = further == 0 ? null : (0, comparisons.Places);
-        var conditions = comparisons.Conditions(further, Rest(further), _ => FormulaValue.FromNumber(terms[_]), window);
+        var conditions = comparisons.Conditions(further, Rest(further), _ => FormulaValue.FromNumber(together[_]), window);
         if (factorNode != null &&
             !terms.AddUpTimes(factor, comparisons.Places))
         {
@@ -332,7 +350,10 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         var total = 0d;
         foreach (var place in comparisons.Holding(0, comparisons.Places))
         {
-            total += terms[place] * factor;
+            foreach (var number in terms.Of(place, 1))
+            {
+                total += number * factor;
+            }
         }
 
         return total;
@@ -360,6 +381,13 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     // comes to nothing, only once something has been done to it.
     bool Read(FormulaNode node, bool isNumber)
     {
+        if (numbers.Picked(node) is { } picked)
+        {
+            // Headings that hold for what is left of a table, or for none of it: no value to be multiplied by last.
+            ranges++;
+            return picked.Single.Number == 1 ? Add(holds) : ReadRest(picked);
+        }
+
         switch (node)
         {
             case UnaryNode {Operator: "+"} plus:
@@ -389,6 +417,11 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
                 // (A2:A9>A2)+0, which is written to make it a number.
                 return Read(nothing.Left, true) && Add("+0");
             case BinaryNode compared when comparisons.TryRead(compared):
+                if (comparisons.TryDropHeadings())
+                {
+                    return isNumber && ReadRest(compared);
+                }
+
                 ranges++;
                 return isNumber && Add(holds);
             default:

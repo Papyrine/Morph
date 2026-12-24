@@ -54,6 +54,21 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
         return true;
     }
 
+    /// <summary>
+    /// Leaves out the last one taken in where it is of one row, the headings of a table that the others are beside:
+    /// it is one of the size of what they are multiplied by, and not of theirs.
+    /// </summary>
+    public bool TryDropHeadings()
+    {
+        if (all[^1].Area.Rows > 1)
+        {
+            return false;
+        }
+
+        all.RemoveAt(all.Count - 1);
+        return true;
+    }
+
     /// <summary>Whether something is one value, found without working anything out over a range.</summary>
     public bool IsSingle(FormulaNode node) =>
         node switch
