@@ -50,10 +50,9 @@ sealed record TableCellProperties
     public bool HideMark { get; init; }
 
     /// <summary>
-    /// <c>w:noWrap</c> — when true, cell content shall not wrap to a new line. In
-    /// auto-fit tables, the column should expand to fit the longest run; in fixed-layout
-    /// tables, content can overflow. Morph parses the flag but doesn't currently grow
-    /// columns based on it (cells with explicit <c>w:tcW</c> use that width verbatim).
+    /// <c>w:noWrap</c> — when true, cell content shall not wrap to a new line. An auto-fit
+    /// table's column that states no width is never narrower than such a cell's text on one line
+    /// (<see cref="TableLayout"/>); a cell with a <c>w:tcW</c> of its own keeps that width, as in Word.
     /// </summary>
     public bool NoWrap { get; init; }
 

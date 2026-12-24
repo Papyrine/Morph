@@ -608,15 +608,38 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         WidestLine(Wrap(paragraph, maxWidth));
 
     // The autofit MINIMUM (TableLayout.MeasureCellContentWidth): the widest line at a 1pt measure, where
-    // every word lands on its own line. It wraps widths-only and caches the number rather than the
+    // every word lands on its own line, with its indents. It wraps widths-only and caches the number rather than the
     // lines, since the wrap memo would retain one WrapLine per word for the whole conversion.
     readonly ConcurrentDictionary<ParagraphElement, float> longestTokenCache = [];
 
     public float MeasureLongestTokenWidth(ParagraphElement paragraph) =>
         longestTokenCache.GetOrAdd(
             paragraph,
-            static (key, measurer) => WidestLine(measurer.BuildWrap(key, minimumMeasure, buildItems: false, splitOverlong: false)),
+            static (key, measurer) => measurer.WidestIndentedLine(key, measurer.BuildWrap(key, minimumMeasure, buildItems: false, splitOverlong: false)),
             this);
+
+    public float MeasureUnwrappedWidth(ParagraphElement paragraph) =>
+        WidestIndentedLine(paragraph, Wrap(paragraph, float.MaxValue / 4));
+
+    // The widest line with the indents that stand beside it, which an autofit column holds too: the first
+    // line's text starts where w:firstLine, w:hanging or a list's marker puts it, and the others' at the
+    // left indent. Read over COM (2026-12-24, _probe_tables4): "Alpha two three" widens its column by 50pt
+    // under a left, a right or a first-line indent of 50; a column kept to its longest word is 36.55pt, and
+    // 85.05 under a hanging indent of 50, which "Alpha" stands clear of and "three" does not. A right
+    // indent out of the cell leaves the column as it is.
+    float WidestIndentedLine(ParagraphElement paragraph, IReadOnlyList<WrapLine> lines)
+    {
+        var properties = paragraph.Properties;
+        var beside = (float) (properties.LeftIndentPoints + Math.Max(0, properties.RightIndentPoints));
+        var widest = 0f;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var first = index == 0 ? FirstLineTextStart(paragraph) : 0;
+            widest = Math.Max(widest, lines[index].LinearWidth + beside + first);
+        }
+
+        return widest;
+    }
 
     // 1pt: narrow enough that no word fits beside another, so every word breaks onto its own line.
     const float minimumMeasure = 1f;

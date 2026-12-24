@@ -44,7 +44,7 @@ public class MeasureWithUnitTests
         yield return () => Run("character spacing", "60", "<w:spacing w:val=\"{0}\"/>");
 
         // Of a table
-        yield return () => Table("grid column", "4000", "", "<w:gridCol w:w=\"{0}\"/><w:gridCol w:w=\"2000\"/>", withoutGrid: "<w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/>", cells: autoCell + autoCell);
+        yield return () => Table("grid column", "4000", "<w:tblLayout w:type=\"fixed\"/>", "<w:gridCol w:w=\"{0}\"/><w:gridCol w:w=\"2000\"/>", withoutGrid: "<w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/>", cells: autoCell + autoCell);
         yield return () => Table("table width", "7000", "<w:tblW w:w=\"{0}\" w:type=\"dxa\"/>", cells: autoCell + autoCell);
         yield return () => Table("table indent", "900", "<w:tblInd w:w=\"{0}\" w:type=\"dxa\"/>");
         yield return () => Table("cell spacing", "100", "<w:tblCellSpacing w:w=\"{0}\" w:type=\"dxa\"/>");

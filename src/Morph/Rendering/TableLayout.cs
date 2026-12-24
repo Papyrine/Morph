@@ -609,6 +609,21 @@ static class TableLayout
             }
         }
 
+        // A column whose cells give it no width, alone or in a span, is sized to its text whatever the
+        // grid says of it: FitColumns has the rule and its evidence. The rest of this method is for a
+        // table whose cells speak for every column.
+        if (isAutoFit &&
+            measurer != null &&
+            StatedColumns(table, colCount, out var stated))
+        {
+            foreach (var row in ContentBasedColumnWidthSteps(table, colCount, outdented, measurer, widths, stated))
+            {
+                yield return row;
+            }
+
+            yield break;
+        }
+
         // w:tblGrid is a CACHE of the layout Word last performed, not an input: the authoritative
         // preferred widths are w:tblW and the per-cell w:tcW. Because Word writes the grid out of
         // its own fitted layout, the grid is normally the BETTER number of the two — it already has
@@ -641,7 +656,7 @@ static class TableLayout
             GridShapeIsStale(gridWidths, widths))
         {
             // The declared widths seed the fit, which writes the fitted ones over them.
-            var declared = (float[]) widths.Clone();
+            var declared = Array.ConvertAll(widths, _ => (StatedWidth?) new StatedWidth(_, null));
             foreach (var row in ContentBasedColumnWidthSteps(table, colCount, outdented, measurer, widths, declared))
             {
                 yield return row;
@@ -669,7 +684,8 @@ static class TableLayout
             // is measured against the DECLARED width, not the whole text column: Word sizes
             // html_table_styled's `width:400px` table's Flexible column to 400px − 100px − 200px, not
             // to the page. Only when the table has no declared width does the flexible column fill
-            // the available column.
+            // the available column, and then only in a fixed layout or under a spanned cell that states
+            // a width: any other of an automatic table was sized to its text above.
             var fillTarget = table.Properties.PreferredWidthPoints is { } declaredWidth
                 ? Math.Min((float) declaredWidth, availableWidth)
                 : availableWidth;
@@ -764,26 +780,20 @@ static class TableLayout
                     widths[i] *= scale;
                 }
             }
-            else if ((isAutoFit || table.Properties.FillContainer) &&
+            else if (table.Properties.FillContainer &&
                      totalWidth > 0 &&
-                     table.Properties.PreferredWidthPoints == null &&
-                     (table.Properties.FillContainer || !explicitWidthsCoverAllColumns))
+                     table.Properties.PreferredWidthPoints == null)
             {
-                // Same grow rule for grid-only widths — autofit tables grow to the container
-                // (the long-standing behaviour), pct tables of ANY layout grow to their pct
-                // target (see the explicit-widths branch). Skip when the table set an
-                // explicit w:tblW dxa width — that's a fixed size, not a "fill to container"
-                // hint, so growing the columns would override the user's intent.
-                //
-                // Nor does an autofit table grow when every column's cells declare a width: the
-                // declared widths are then the table's size. agendas-minutes/14's centred
-                // w:tblW="auto" table declares 461.8pt of w:tcW on a 468pt column and Word draws
-                // it 461.8pt wide, centred, 3.1pt in from each margin; table_text_direction's
-                // 300pt of cells on a 451pt column likewise stays 300pt. Growing them moved every
-                // column edge and the wraps with it.
-                var target = table.Properties.FillContainer
-                    ? (float) (outdented * (table.Properties.PreferredWidthFraction ?? 1.0))
-                    : availableWidth;
+                // Same grow rule for grid-only widths: pct tables of ANY layout grow to their pct
+                // target (see the explicit-widths branch), and no other. The cells here declare a
+                // width for every column, and the declared widths are the table's size.
+                // agendas-minutes/14's centred w:tblW="auto" table declares 461.8pt of w:tcW on a
+                // 468pt column and Word draws it 461.8pt wide, centred, 3.1pt in from each margin;
+                // table_text_direction's 300pt of cells on a 451pt column likewise stays 300pt.
+                // Growing them moved every column edge and the wraps with it. A column that only a
+                // spanned cell declares counts: two rows of 300 + 150pt and 150 + 300pt over three
+                // columns stay 450pt on a 468pt one.
+                var target = (float) (outdented * (table.Properties.PreferredWidthFraction ?? 1.0));
                 if (totalWidth < target)
                 {
                     var scale = target / totalWidth;
@@ -796,20 +806,7 @@ static class TableLayout
         }
         else
         {
-            // No explicit widths anywhere. With autofit + a measurer, distribute by content
-            // (Word's default behaviour when w:tblGrid carries bare w:gridCol entries with no
-            // w:w). Without a measurer (or with fixed layout), fall back to equal columns.
-            if (isAutoFit &&
-                measurer != null)
-            {
-                foreach (var row in ContentBasedColumnWidthSteps(table, colCount, outdented, measurer, widths))
-                {
-                    yield return row;
-                }
-
-                yield break;
-            }
-
+            // No explicit widths anywhere, and a fixed layout or no measurer to fit the columns with.
             var cellWidth = availableWidth / colCount;
             for (var i = 0; i < colCount; i++)
             {
@@ -928,147 +925,231 @@ static class TableLayout
     }
 
     /// <summary>
-    /// Content-based autofit: per column, take the max preferred (single-line natural)
-    /// width and the max minimum (longest unbreakable token) width over its cells, then
-    /// distribute available width:
-    ///   - sum(pref) ≤ avail: scale pref up to fill,
-    ///   - sum(min)  ≤ avail &lt; sum(pref): interpolate between min and pref,
-    ///   - sum(min) &gt; avail: scale min down to fit (mirrors Word's autofit fallback when
-    ///     even the longest unbreakable token can't fit the page).
-    /// Multi-span cells contribute their content width split evenly across the columns
-    /// they span; vertically merged continuation cells are skipped.
-    ///
-    /// <para><b>declaredPrefs.</b> When every column carries an explicit <c>w:tcW</c>, those
-    /// widths are the preferred ones and content is only allowed to WIDEN a column, never to
-    /// narrow it below its longest unbreakable token. That is measurably Word's rule: in
-    /// "Stocktake export template v2.docx" the Challenges column declares 60.5pt but holds the
-    /// unbreakable <c>Legislative/regulatory/constitutional</c>, and Word lays the column out at
-    /// 149.3pt — exactly that token plus padding — then takes the 88.8pt back from the other six
-    /// in proportion to their slack above their own minimums, which is what the interpolation
-    /// below already does. The table total stays pinned to <c>w:tblW</c> (701.45pt there).</para>
+    /// What a table's cells state of each column's width, null where they state nothing. Whether they leave
+    /// a column unsaid altogether, by a cell of its own and by a spanned one, is the answer; a width of 0
+    /// says nothing, and keeps a column to its longest word.
     /// </summary>
-    static IEnumerable<int> ContentBasedColumnWidthSteps(TableElement table, int colCount, float availableWidth, IParagraphMeasurer measurer, float[] widths, float[]? declaredPrefs = null)
+    static bool StatedColumns(TableElement table, int colCount, out StatedWidth?[] stated)
     {
-        var tableProps = table.Properties;
+        stated = new StatedWidth?[colCount];
+        var stoodIn = new bool[colCount];
+        var saidOf = new bool[colCount];
+        foreach (var row in table.Rows)
+        {
+            var column = row.GridBefore;
+            foreach (var cell in row.Cells)
+            {
+                var span = Math.Max(1, cell.Properties.GridSpan);
+                var width = StatedWidth.Of(cell.Properties);
+                for (var i = column; i < Math.Min(column + span, colCount); i++)
+                {
+                    stoodIn[i] = true;
+                    saidOf[i] |= width is {Points: > 0} or {Fraction: not null};
+                }
+
+                if (span == 1 &&
+                    column < colCount)
+                {
+                    stated[column] = StatedWidth.Larger(stated[column], width);
+                }
+
+                column += span;
+            }
+        }
+
+        // A column no cell stands in (w:gridBefore, w:gridAfter) has nothing but the grid.
+        var grid = table.Properties.GridColumnWidths;
+        var unsaid = false;
+        for (var i = 0; i < colCount; i++)
+        {
+            unsaid |= stoodIn[i] && !saidOf[i];
+            if (!stoodIn[i] &&
+                i < grid?.Count)
+            {
+                stated[i] = new((float) grid[i], null);
+            }
+        }
+
+        return unsaid;
+    }
+
+    /// <summary>
+    /// Content-based autofit: the columns' content is measured (<see cref="ColumnContentWidthSteps"/>)
+    /// and the table's width shared out among them (<see cref="FitColumns"/>).
+    /// </summary>
+    static IEnumerable<int> ContentBasedColumnWidthSteps(TableElement table, int colCount, float availableWidth, IParagraphMeasurer measurer, float[] widths, StatedWidth?[] stated)
+    {
         var prefs = new float[colCount];
         var mins = new float[colCount];
-        foreach (var row in ColumnContentWidthSteps(table, colCount, measurer, preferred: true, prefs, mins))
+        foreach (var row in ColumnContentWidthSteps(table, colCount, measurer, preferred: true, prefs, mins, stated))
         {
             yield return row;
         }
 
-        if (declaredPrefs != null)
+        FitColumns(table.Properties, availableWidth, widths, prefs, mins, stated);
+    }
+
+    /// <summary>
+    /// Shares a table's width out among its columns as Word does, from each column's preferred width
+    /// (what its cells state, or its text on one line where they state none) and its minimum (its
+    /// longest word).
+    ///
+    /// <para>Read over COM on 136 tables (2026-12-24, <c>_probe_tables1</c>, <c>_probe_tables2</c>;
+    /// compatibility modes 15 and 12 alike, <c>w:tblGrid</c> of 200 + 200pt, or unlike, or none: it
+    /// moved nothing in any of them). "Alpha" and "Bravo two", 36.55 and 56.5pt with their margins,
+    /// make a table of 93.05pt under no <c>w:tblW</c>, one of <c>auto</c> and one of 0; of 183.85 +
+    /// 284.15 at 100%, 91.9 + 142.1 at 50% and 117.85 + 182.15 at 300pt, each in proportion to the
+    /// text. A column stated 150pt keeps it while the others grow or shrink around it: beside
+    /// 56.5 and 36.75pt it leaves 151.45 + 98.55 of 400pt, and 47.25 + 36.75 of 234. Only when the
+    /// others are down to their longest words does it give way itself (126.55 + 36.7 + 36.75 of
+    /// 200pt), and a table is never narrower than all its longest words (110pt under a
+    /// <c>w:tblW</c> of 50). A <c>w:tblW</c> past the text column is kept.</para>
+    ///
+    /// <para>The same holds with every column stated: in "Stocktake export template v2.docx" the
+    /// Challenges column declares 60.5pt but holds the unbreakable
+    /// <c>Legislative/regulatory/constitutional</c>, and Word lays the column out at 149.3pt — exactly
+    /// that token plus padding — then takes the 88.8pt back from the other six in proportion to their
+    /// slack above their own minimums. The table total stays pinned to <c>w:tblW</c> (701.45pt there).</para>
+    /// </summary>
+    static void FitColumns(TableProperties tableProps, float availableWidth, float[] widths, float[] prefs, float[] mins, StatedWidth?[] stated)
+    {
+        var sumMin = Total(mins);
+        var target = tableProps.PreferredWidthPoints is { } declared
+            ? (float) declared
+            : tableProps.FillContainer
+                ? (float) (availableWidth * (tableProps.PreferredWidthFraction ?? 1.0))
+                : Math.Min(availableWidth, ContentWidth(prefs, stated));
+
+        target = Math.Max(target, Math.Min(sumMin, availableWidth));
+
+        for (var i = 0; i < prefs.Length; i++)
         {
-            for (var i = 0; i < colCount; i++)
+            if (stated[i]?.Fraction is { } fraction)
             {
-                prefs[i] = Math.Max(declaredPrefs[i], mins[i]);
+                prefs[i] = Math.Max((float) fraction * target, mins[i]);
             }
         }
 
-        // A table that declared w:tblW dxa is that size, so the columns are fitted to it rather
-        // than to the whole text column — but never past the column, which is where an autofit
-        // table gets squeezed. Only the seeded path reads it: without declared widths the target
-        // has always been the available width, and the FillContainer scaling below still owns the
-        // pct case in both.
-        var fitTarget = availableWidth;
-        if (declaredPrefs != null &&
-            tableProps.PreferredWidthPoints is { } declaredTableWidth)
-        {
-            fitTarget = Math.Min((float) declaredTableWidth, availableWidth);
-        }
-
-        var sumPref = 0f;
-        var sumMin = 0f;
-        for (var i = 0; i < colCount; i++)
-        {
-            sumPref += prefs[i];
-            sumMin += mins[i];
-        }
-
+        var sumPref = Total(prefs);
         if (sumPref <= 0)
         {
-            var equal = fitTarget / colCount;
-            for (var i = 0; i < colCount; i++)
-            {
-                widths[i] = equal;
-            }
-
-            yield break;
+            Array.Fill(widths, target / widths.Length);
+            return;
         }
 
-        if (sumPref <= fitTarget)
+        // Even the longest words are wider than the text column.
+        if (sumPref > target &&
+            sumMin >= target)
         {
-            // Two flavours:
-            //  * w:tblW w:type="pct" said the table fills its container — distribute the
-            //    available width proportional to content prefs so col1=col2=… add up to
-            //    the page width even when no explicit cell widths are present.
-            //  * No w:tblW (or w:type="auto") — autofit hugs the content, so a small
-            //    "Col 1 / R1C1" grid doesn't span the whole page.
-            //  * Seeded from w:tcW under a declared w:tblW dxa — the table is that size, so the
-            //    shortfall is shared out rather than left as trailing whitespace.
-            if (tableProps.FillContainer)
+            for (var i = 0; i < widths.Length; i++)
             {
-                // Scale to the pct target, not blanket 100% (see the explicit-widths branch).
-                var target = (float) (availableWidth * (tableProps.PreferredWidthFraction ?? 1.0));
-                var scale = target / sumPref;
-                for (var i = 0; i < colCount; i++)
-                {
-                    widths[i] = prefs[i] * scale;
-                }
+                widths[i] = mins[i] * target / sumMin;
             }
-            else if (declaredPrefs != null &&
-                     tableProps.PreferredWidthPoints.HasValue)
+
+            return;
+        }
+
+        var statedPref = 0f;
+        var statedMin = 0f;
+        for (var i = 0; i < prefs.Length; i++)
+        {
+            if (stated[i] != null)
             {
-                var scale = fitTarget / sumPref;
-                for (var i = 0; i < colCount; i++)
-                {
-                    widths[i] = prefs[i] * scale;
-                }
+                statedPref += prefs[i];
+                statedMin += mins[i];
+            }
+        }
+
+        var unstatedPref = sumPref - statedPref;
+        var unstatedMin = sumMin - statedMin;
+
+        // Room to spare goes to the columns that state no width, or to all where all do. Room wanting
+        // comes from them too, down to their longest words, and only then from the others.
+        var grows = sumPref <= target;
+        var statedGives = grows ? unstatedPref <= 0 : statedPref + unstatedMin > target;
+        for (var i = 0; i < widths.Length; i++)
+        {
+            var isStated = stated[i] != null;
+            if (grows)
+            {
+                widths[i] = isStated == statedGives
+                    ? prefs[i] * ((target - (statedGives ? 0 : statedPref)) / (statedGives ? statedPref : unstatedPref))
+                    : prefs[i];
+            }
+            else if (isStated == statedGives)
+            {
+                var (least, most, room) = statedGives
+                    ? (statedMin, statedPref, target - unstatedMin)
+                    : (unstatedMin, unstatedPref, target - statedPref);
+                widths[i] = mins[i] + (prefs[i] - mins[i]) * ((room - least) / (most - least));
             }
             else
             {
-                for (var i = 0; i < colCount; i++)
-                {
-                    widths[i] = prefs[i];
-                }
+                widths[i] = statedGives ? mins[i] : prefs[i];
             }
         }
-        else if (sumMin < fitTarget)
+    }
+
+    static float Total(ReadOnlySpan<float> columns)
+    {
+        var total = 0f;
+        foreach (var column in columns)
         {
-            var ratio = (fitTarget - sumMin) / (sumPref - sumMin);
-            for (var i = 0; i < colCount; i++)
-            {
-                widths[i] = mins[i] + (prefs[i] - mins[i]) * ratio;
-            }
+            total += column;
         }
-        else if (sumMin > 0)
+
+        return total;
+    }
+
+    /// <summary>
+    /// How wide a table that states no width is: its columns' preferred widths together, but wide enough
+    /// that a column stated as a share of the table holds its own text and the rest hold theirs in what
+    /// it leaves. Read over COM (2026-12-24, <c>_probe_tables2</c>) beside 93.25pt of other text: a column
+    /// of 50% makes a table of 186.5pt, and one of 10% a table of 365.5, ten times its own text.
+    /// </summary>
+    static float ContentWidth(float[] prefs, StatedWidth?[] stated)
+    {
+        var shares = 0d;
+        var rest = 0d;
+        var width = 0d;
+        for (var i = 0; i < prefs.Length; i++)
         {
-            var scale = fitTarget / sumMin;
-            for (var i = 0; i < colCount; i++)
+            if (stated[i]?.Fraction is > 0 and var fraction)
             {
-                widths[i] = mins[i] * scale;
+                shares += fraction;
+                width = Math.Max(width, prefs[i] / fraction);
+            }
+            else
+            {
+                rest += prefs[i];
             }
         }
-        else
+
+        if (shares == 0)
         {
-            var equal = fitTarget / colCount;
-            for (var i = 0; i < colCount; i++)
-            {
-                widths[i] = equal;
-            }
+            return Total(prefs);
         }
+
+        return rest <= 0
+            ? (float) width
+            : shares >= 1
+                ? float.MaxValue
+                : (float) Math.Max(width, rest / (1 - shares));
     }
 
     /// <summary>
     /// Per column, the widest preferred (single-line natural) and minimum (longest unbreakable token)
     /// width over its cells, each with the cell's chrome, written into <paramref name="prefs"/> and
-    /// <paramref name="mins"/>, which come in all zero. <paramref name="preferred"/> false measures
-    /// the minimums alone, leaving every preferred width zero. As steps, one after each row: this is
-    /// where a table's content is measured for its columns, which for a long table is long work.
+    /// <paramref name="mins"/>, which come in all zero. A column <paramref name="stated"/> in points
+    /// prefers that width to its text's, unless its longest word is wider.
+    /// <paramref name="preferred"/> false measures the minimums alone, leaving every preferred width
+    /// zero. As steps, one after each row: this is where a table's content is measured for its columns,
+    /// which for a long table is long work.
     /// </summary>
-    static IEnumerable<int> ColumnContentWidthSteps(TableElement table, int colCount, IParagraphMeasurer measurer, bool preferred, float[] prefs, float[] mins)
+    static IEnumerable<int> ColumnContentWidthSteps(TableElement table, int colCount, IParagraphMeasurer measurer, bool preferred, float[] prefs, float[] mins, StatedWidth?[]? stated = null)
     {
         var tableProps = table.Properties;
+        var spanned = new List<(int Start, int Span, float Preferred, float Minimum)>();
 
         for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
@@ -1119,6 +1200,14 @@ static class TableLayout
 
                 var (cellPref, cellMin) = MeasureCellContentWidth(cell, measurer, preferred, tableProps.GridColumnWidths is not {Count: > 0});
 
+                // w:noWrap keeps a cell's text on one line in a column that states no width. One that does
+                // keeps it: 100pt held 170pt of text in two lines (read over COM, 2026-12-24).
+                if (preferred &&
+                    props is {NoWrap: true, WidthPoints: null, WidthFraction: null})
+                {
+                    cellMin = Math.Max(cellMin, cellPref);
+                }
+
                 // The minimums alone are asked for a word that would otherwise break: a cell with no
                 // text needs no width for its padding's sake, a spanned cell's word is held by its
                 // columns together, which an even share of it does not describe, and a rotated
@@ -1140,20 +1229,15 @@ static class TableLayout
                 cellPref += horizontalChrome;
                 cellMin += horizontalChrome;
 
-                var perColPref = cellPref / span;
-                var perColMin = cellMin / span;
-
-                for (var s = 0; s < span && gridColIndex + s < colCount; s++)
+                if (span > 1)
                 {
-                    if (perColPref > prefs[gridColIndex + s])
-                    {
-                        prefs[gridColIndex + s] = perColPref;
-                    }
-
-                    if (perColMin > mins[gridColIndex + s])
-                    {
-                        mins[gridColIndex + s] = perColMin;
-                    }
+                    // A spanned cell's own w:tcW is what its columns prefer together.
+                    spanned.Add((gridColIndex, Math.Min(span, colCount - gridColIndex), Math.Max((float) (props.WidthPoints ?? cellPref), cellMin), cellMin));
+                }
+                else
+                {
+                    prefs[gridColIndex] = Math.Max(prefs[gridColIndex], cellPref);
+                    mins[gridColIndex] = Math.Max(mins[gridColIndex], cellMin);
                 }
 
                 gridColIndex += span;
@@ -1161,69 +1245,149 @@ static class TableLayout
 
             yield return rowIndex;
         }
+
+        for (var i = 0; stated != null && i < colCount; i++)
+        {
+            if (stated[i] is {Points: { } points})
+            {
+                prefs[i] = Math.Max(points, mins[i]);
+            }
+        }
+
+        // The narrower spans first, as a wider one may lie over them.
+        foreach (var (start, span, spanPreferred, spanMinimum) in spanned.OrderBy(_ => _.Span))
+        {
+            Widen(prefs.AsSpan(start, span), spanPreferred);
+            Widen(mins.AsSpan(start, span), spanMinimum);
+        }
     }
 
-    // countsIndents: whether the table has no grid of its own, so that the columns are this fit's alone, as every
-    // HTML table's are. Word's fit of one (2026-12-24, the grids it wrote for chunks of 16pt Calibri) holds each
-    // paragraph's side indents with its text: a <p> with a 45pt margin each side makes a 105.9pt column of 11.3pt
-    // of text. A list item it holds with its marker's room once more than its indent has: 67.7pt for the 7.7pt
-    // of an item 36pt in whose marker hangs 18pt. A first line's indent it leaves out.
-    static (float Preferred, float Minimum) MeasureCellContentWidth(TableCell cell, IParagraphMeasurer measurer, bool preferred, bool countsIndents)
+    /// <summary>
+    /// Widens the columns under a spanned cell until they hold it together, each in proportion to what
+    /// it already is, so that a column no cell stands in alone gets nothing beside one that has some.
+    /// Read over COM (2026-12-24, <c>_probe_tables2</c>): 140.75pt over "Alpha" and "Bravo two" is
+    /// 55.3 + 85.45, over "Alpha" and an empty cell 107.9 + 32.85, and over "Alpha" stated 60pt and
+    /// "Bravo two" 72.5 + 68.25.
+    /// </summary>
+    static void Widen(Span<float> columns, float needed)
+    {
+        var total = Total(columns);
+        if (total >= needed)
+        {
+            return;
+        }
+
+        foreach (ref var column in columns)
+        {
+            column = total > 0 ? column * needed / total : needed / columns.Length;
+        }
+    }
+
+    /// <summary>
+    /// The width a nested table wants of its cell, and the least it can do with. Read over COM
+    /// (2026-12-24, <c>_probe_tables3</c>, <c>_probe_tables4</c>): a <c>w:tblW</c> in points is both. Any
+    /// other table wants what its cells state or their text takes, and can do with its longest words,
+    /// whatever its grid, a percentage or a fixed layout says: "Inner" and "One two" want 83.65pt of a
+    /// 200pt grid, fixed or not, and 200pt only where both cells state 100. Its indent is added.
+    /// </summary>
+    static (float Preferred, float Minimum) MeasureNestedTableWidth(TableElement table, IParagraphMeasurer measurer)
+    {
+        var indent = Math.Max(0, (float) table.Properties.IndentPoints);
+        if (table.Properties.PreferredWidthPoints is { } declared)
+        {
+            return ((float) declared + indent, (float) declared + indent);
+        }
+
+        var colCount = GetColumnCount(table);
+        var prefs = new float[colCount];
+        var mins = new float[colCount];
+        StatedColumns(table, colCount, out var stated);
+        foreach (var _ in ColumnContentWidthSteps(table, colCount, measurer, preferred: true, prefs, mins, stated))
+        {
+        }
+
+        return (ContentWidth(prefs, stated) + indent, Total(mins) + indent);
+    }
+
+    // gridless: whether the table has no grid of its own, as no HTML table has. Word's fit of one of those
+    // (2026-12-24, the grids it wrote for chunks of 16pt Calibri) holds each paragraph's side indents with its
+    // text, as a document's table does: a <p> with a 45pt margin each side makes a 105.9pt column of 11.3pt of
+    // text. But a list item it holds with its marker's room once more than its indent has: 67.7pt for the 7.7pt
+    // of an item 36pt in whose marker hangs 18pt. And a first line's indent it leaves out.
+    static (float Preferred, float Minimum) MeasureCellContentWidth(TableCell cell, IParagraphMeasurer measurer, bool preferred, bool gridless)
     {
         var pref = 0f;
         var min = 0f;
 
+        // Lines that run down the column take their height of its width, spacing included and whatever the
+        // row's height: "Alpha two" at 11pt makes a column of 24.9pt, 34.9 with 10pt after it, and at 20pt
+        // one of 36.15 (read over COM, 2026-12-24, _probe_tables4, _probe_tables6).
+        if (cell.Properties.TextDirection != CellTextDirection.LeftToRight)
+        {
+            foreach (var paragraph in cell.Content.OfType<ParagraphElement>())
+            {
+                pref += measurer.MeasureParagraphHeightWithWidth(paragraph, float.MaxValue / 4);
+            }
+
+            return (pref, pref);
+        }
+
         foreach (var element in cell.Content)
         {
-            if (element is TableElement {Properties: {IsFloating: false, GridColumnWidths: not {Count: > 0}}} nested)
+            if (element is TableElement {Properties.IsFloating: false} nested)
             {
-                var (nestedPref, nestedMin) = MeasureNestedTableWidth(nested, measurer, preferred);
-                pref = Math.Max(pref, nestedPref);
-                min = Math.Max(min, nestedMin);
+                var (nestedPreferred, nestedMinimum) = MeasureNestedTableWidth(nested, measurer);
+                pref = Math.Max(pref, nestedPreferred);
+                min = Math.Max(min, nestedMinimum);
                 continue;
             }
 
-            ParagraphElement? para = null;
-            if (element is ParagraphElement direct)
+            // WordArt in the line, which is no more broken than a picture is.
+            if (element is WordArtElement wordArt)
             {
-                para = direct;
-            }
-            else if (element is ContentControlElement {Runs.Count: > 0} contentControl)
-            {
-                // Autofit deliberately measures only runs-backed controls (text-only controls
-                // never participated in width measurement); the shared wrapper keeps the
-                // layout-cache key identical across the measure/render pipeline stages.
-                para = contentControl.CellParagraph;
+                pref = Math.Max(pref, (float) wordArt.WidthPoints);
+                min = Math.Max(min, (float) wordArt.WidthPoints);
+                continue;
             }
 
+            // A content control is measured as the paragraph the cell draws it as (LayoutCellFragment), the
+            // one instance, which keeps the layout caches' key the same throughout.
+            var para = element as ParagraphElement ?? (element as ContentControlElement)?.CellParagraph;
             if (para == null)
             {
                 continue;
             }
 
-            // Natural single-line width: pass an effectively unbounded width so nothing wraps.
+            if (gridless &&
+                para.Properties is {Numbering: null} indented &&
+                (indented.FirstLineIndentPoints != 0 || indented.HangingIndentPoints != 0))
+            {
+                para = new()
+                {
+                    Runs = para.Runs,
+                    Properties = indented with
+                    {
+                        FirstLineIndentPoints = 0,
+                        HangingIndentPoints = 0
+                    }
+                };
+            }
+
             var natural = 0f;
             if (preferred)
             {
-                natural = measurer.MeasureParagraphNaturalWidth(para, float.MaxValue / 4);
+                natural = measurer.MeasureUnwrappedWidth(para);
             }
 
             // Minimum width: the longest unbreakable token (e.g. "john@company.com"), which is the
             // paragraph laid out at a 1pt measure — every word on its own line, widest one wins.
             var minimum = measurer.MeasureLongestTokenWidth(para);
 
-            if (countsIndents &&
-                minimum > 0)
+            if (gridless &&
+                para.Properties is {Numbering: not null, HangingIndentPoints: var marker})
             {
-                var properties = para.Properties;
-                var indents = (float) (properties.LeftIndentPoints + properties.RightIndentPoints);
-                if (properties.Numbering != null)
-                {
-                    indents += (float) properties.HangingIndentPoints;
-                }
-
-                natural += indents;
-                minimum += indents;
+                natural += (float) marker;
+                minimum += (float) marker;
             }
 
             if (natural > pref)
@@ -1238,49 +1402,6 @@ static class TableLayout
         }
 
         return (pref, min);
-    }
-
-    // What a table in a cell asks of the cell's column: its own columns' widths together, each as its content or a
-    // width its cells declare has it, and no less than the width the table declares.
-    static (float Preferred, float Minimum) MeasureNestedTableWidth(TableElement table, IParagraphMeasurer measurer, bool preferred)
-    {
-        var colCount = GetColumnCount(table);
-        var prefs = new float[colCount];
-        var mins = new float[colCount];
-        foreach (var _ in ColumnContentWidthSteps(table, colCount, measurer, preferred, prefs, mins))
-        {
-        }
-
-        var declared = new float[colCount];
-        foreach (var row in table.Rows)
-        {
-            var gridColIndex = row.GridBefore;
-            foreach (var cell in row.Cells)
-            {
-                if (gridColIndex >= colCount)
-                {
-                    break;
-                }
-
-                if (cell.Properties is {GridSpan: 1, WidthPoints: { } width})
-                {
-                    declared[gridColIndex] = Math.Max(declared[gridColIndex], (float) width);
-                }
-
-                gridColIndex += Math.Max(1, cell.Properties.GridSpan);
-            }
-        }
-
-        var pref = 0f;
-        var min = 0f;
-        for (var i = 0; i < colCount; i++)
-        {
-            min += Math.Max(declared[i], mins[i]);
-            pref += declared[i] > 0 ? Math.Max(declared[i], mins[i]) : prefs[i];
-        }
-
-        var tableWidth = (float) (table.Properties.PreferredWidthPoints ?? 0);
-        return (Math.Max(pref, tableWidth), Math.Max(min, tableWidth));
     }
 
     // Vertical-merge occupancy, one pass per table: row index → the starting grid columns of

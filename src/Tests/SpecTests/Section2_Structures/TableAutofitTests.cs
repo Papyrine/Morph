@@ -214,10 +214,11 @@ public class TableAutofitTests
     }
 
     [Test]
-    public async Task CalculateColumnWidths_AutofitWithAColumnUndeclared_StillGrowsToTheContainer()
+    public async Task CalculateColumnWidths_AutofitWithAColumnUndeclared_SizesThatOneToItsText()
     {
-        // A grid with no cell widths behind one of its columns is a shape, not a size: the
-        // table fills its container as before.
+        // The grid says nothing of a column its cells leave unsaid: it takes its text, the column
+        // beside it what it states, and the table does not grow to its container. Word's own numbers
+        // are TableColumnFitTests'.
         var table = MakeTable(
             isAutoFit: true,
             cellWidths: [[60, null]],
@@ -227,8 +228,40 @@ public class TableAutofitTests
 
         var widths = TableLayout.CalculateColumnWidths(table, colCount: 2, availableWidth: 400, new ProportionalMeasurer());
 
-        await Assert.That(widths.Sum()).IsEqualTo(400).Within(0.01f);
-        await Assert.That(widths[0] / widths[1]).IsEqualTo(60f / 140).Within(0.001f);
+        await Assert.That(widths[0]).IsEqualTo(60).Within(0.001f);
+        await Assert.That(widths[1]).IsEqualTo(1).Within(0.001f);
+    }
+
+    [Test]
+    public async Task CalculateColumnWidths_WordArtInALine_HoldsItsColumnOpen()
+    {
+        // An inline drawing counts for its width, as a picture does: a 100pt picture beside "Bravo two"
+        // makes a column of 100pt and its margins in Word.
+        var table = new TableElement
+        {
+            Rows =
+            [
+                new()
+                {
+                    Cells =
+                    [
+                        new()
+                        {
+                            Content = [new WordArtElement {Text = "art", WidthPoints = 100, HeightPoints = 20}],
+                            Properties = new()
+                        }
+                    ]
+                }
+            ],
+            Properties = new()
+            {
+                GridColumnWidths = [260]
+            }
+        };
+
+        var widths = TableLayout.CalculateColumnWidths(table, colCount: 1, availableWidth: 400, new ProportionalMeasurer());
+
+        await Assert.That(widths[0]).IsEqualTo(100).Within(0.001f);
     }
 
     [Test]

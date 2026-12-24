@@ -61,6 +61,7 @@ internal class WordArtPlacementTests
                         {
                             Properties = new()
                             {
+                                WidthPoints = 260,
                                 Padding = new()
                             },
                             Content = [Box(30, 0, alignment: alignment)]

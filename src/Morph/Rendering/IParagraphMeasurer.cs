@@ -23,11 +23,18 @@ interface IParagraphMeasurer
     float MeasureParagraphHeightWithWidth(ParagraphElement paragraph, float maxWidth);
 
     /// <summary>
-    /// Returns the width of the paragraph's longest unbreakable token (e.g. "john@company.com") — the
-    /// narrowest measure it can occupy without a word overflowing, which a table's autofit takes as a
-    /// column's minimum width. Defined as the widest line left when the paragraph is laid out at a 1pt
-    /// measure, which is what this default does; an implementation may answer the same question by a
-    /// cheaper route.
+    /// Returns the width the paragraph takes with nothing wrapped, its indents included, which a table's
+    /// autofit takes as what the column prefers.
+    /// </summary>
+    float MeasureUnwrappedWidth(ParagraphElement paragraph) =>
+        MeasureParagraphNaturalWidth(paragraph, float.MaxValue / 4);
+
+    /// <summary>
+    /// Returns the width of the paragraph's longest unbreakable token (e.g. "john@company.com"), with the
+    /// indents of the line it stands on — the narrowest measure it can occupy without a word overflowing,
+    /// which a table's autofit takes as a column's minimum width. Defined as the widest line left when
+    /// the paragraph is laid out at a 1pt measure, which is what this default does; an implementation may
+    /// answer the same question by a cheaper route.
     /// </summary>
     float MeasureLongestTokenWidth(ParagraphElement paragraph) =>
         MeasureParagraphNaturalWidth(paragraph, 1f);
