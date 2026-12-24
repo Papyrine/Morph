@@ -25,72 +25,7 @@ static class NumberingParser
 
             foreach (var level in abstractNum.Elements<Level>())
             {
-                var ilvl = level.LevelIndex?.Value ?? 0;
-                var levelText = level.LevelText?.Val?.Value ?? "";
-                var numFmt = level.NumberingFormat?.Val?.Value;
-
-                var isBullet = numFmt == NumberFormatValues.Bullet;
-
-                string? fontFamily = null;
-                double? fontSizePoints = null;
-                string? markerColorHex = null;
-                var runProps = level.NumberingSymbolRunProperties;
-                if (runProps != null)
-                {
-                    // The level's own label size (w:lvl/w:rPr/w:sz, half-points).
-                    fontSizePoints = OoxmlUnits.FontSizeHalfPointsToPoints(runProps.GetFirstChild<FontSize>()?.Val?.Value);
-
-                    var fonts = runProps.GetFirstChild<RunFonts>();
-                    if (fonts?.Ascii?.HasValue == true)
-                    {
-                        fontFamily = fonts.Ascii.Value;
-                    }
-                    else if (fonts?.HighAnsi?.HasValue == true)
-                    {
-                        fontFamily = fonts.HighAnsi.Value;
-                    }
-
-                    // The level's own marker colour (w:lvl/w:rPr/w:color). Direct hex only:
-                    // "auto" keeps the paragraph fallback.
-                    var levelColor = runProps.GetFirstChild<Color>()?.Val?.Value;
-                    if (levelColor != null &&
-                        !levelColor.Equals("auto", StringComparison.OrdinalIgnoreCase))
-                    {
-                        markerColorHex = levelColor;
-                    }
-                }
-
-                double leftIndent = 0;
-                double hangingIndent = 0;
-                var pPr = level.GetFirstChild<PreviousParagraphProperties>();
-                var indentation = pPr?.GetFirstChild<Indentation>() ?? level.GetFirstChild<Indentation>();
-                if (indentation != null)
-                {
-                    leftIndent = indentation.LeftPoints() ?? leftIndent;
-
-                    hangingIndent = indentation.Hanging.TwipsToPoints() ?? hangingIndent;
-                }
-
-                var startNumber = level.StartNumberingValue?.Val?.Value ?? 1;
-                var lvlRestart = level.LevelRestart?.Val?.Value;
-                // "end" is a Strict file's name for it, which the SDK's enumeration does not have
-                var rightAligned = level.LevelJustification?.Val?.InnerText is "right" or "end";
-
-                levels[ilvl] = new()
-                {
-                    LevelText = levelText,
-                    FontFamily = fontFamily,
-                    FontSizePoints = fontSizePoints,
-                    ColorHex = markerColorHex,
-                    LeftIndentPoints = leftIndent,
-                    HangingIndentPoints = hangingIndent,
-                    IsBullet = isBullet,
-                    StartNumber = startNumber,
-                    NumberFormat = numFmt ?? NumberFormatValues.Decimal,
-                    LevelRestart = lvlRestart,
-                    Suffix = MarkerSuffix(level),
-                    RightAligned = rightAligned
-                };
+                levels[level.LevelIndex?.Value ?? 0] = ReadLevel(level);
             }
 
             abstractNums[abstractNumId] = levels;
@@ -130,7 +65,7 @@ static class NumberingParser
 
             numIdToAbstract[numId] = abstractNumIdRef;
 
-            // Check for level overrides (w:lvlOverride with w:startOverride)
+            // Check for level overrides (w:lvlOverride)
             var overrides = numInstance.Elements<LevelOverride>().ToList();
             if (overrides.Count == 0)
             {
@@ -144,32 +79,153 @@ static class NumberingParser
             {
                 var overrideIlvl = lvlOverride.LevelIndex?.Value ?? 0;
                 var startOverride = lvlOverride.StartOverrideNumberingValue?.Val?.Value;
+                levels.TryGetValue(overrideIlvl, out var level);
 
-                if (startOverride != null &&
-                    levels.TryGetValue(overrideIlvl, out var baseDef))
+                // A w:lvl in the override takes the level's place in this list, but not in how it is
+                // counted: the count goes on where the abstract list stands, first starts where the
+                // abstract level starts, and restarts when that level says. (Word over COM, 2026-12-24,
+                // ListLevelOverrideTests: a "(%1)" starting at 7 after "1." and "2." is "(3)".)
+                if (lvlOverride.GetFirstChild<Level>() is { } replacement)
+                {
+                    var own = ReadLevel(replacement);
+                    level = own with
+                    {
+                        FirstNumber = level?.FirstNumber ?? own.FirstNumber,
+                        LevelRestart = level == null ? own.LevelRestart : level.LevelRestart
+                    };
+
+                    // Beside a level that says where it starts, w:startOverride only says to restart
+                    if (startOverride != null &&
+                        replacement.StartNumberingValue?.Val?.Value is { } ownStart)
+                    {
+                        startOverride = ownStart;
+                    }
+                }
+
+                if (level == null)
+                {
+                    continue;
+                }
+
+                if (startOverride != null)
                 {
                     startOverrides.Add((numId, overrideIlvl));
-                    levels[overrideIlvl] = new()
+                    level = level with
                     {
-                        LevelText = baseDef.LevelText,
-                        ColorHex = baseDef.ColorHex,
-                        FontFamily = baseDef.FontFamily,
-                        FontSizePoints = baseDef.FontSizePoints,
-                        LeftIndentPoints = baseDef.LeftIndentPoints,
-                        HangingIndentPoints = baseDef.HangingIndentPoints,
-                        IsBullet = baseDef.IsBullet,
-                        StartNumber = startOverride.Value,
-                        NumberFormat = baseDef.NumberFormat,
-                        RightAligned = baseDef.RightAligned,
-                        Suffix = baseDef.Suffix
+                        StartNumber = startOverride.Value
                     };
                 }
+
+                levels[overrideIlvl] = level;
             }
 
             result[numId] = levels;
         }
 
         return result;
+    }
+
+    static NumberingLevelDefinition ReadLevel(Level level)
+    {
+        var numFmt = level.NumberingFormat?.Val?.Value;
+
+        string? fontFamily = null;
+        double? fontSizePoints = null;
+        string? markerColorHex = null;
+        var runProps = level.NumberingSymbolRunProperties;
+        if (runProps != null)
+        {
+            // The level's own label size (w:lvl/w:rPr/w:sz, half-points).
+            fontSizePoints = OoxmlUnits.FontSizeHalfPointsToPoints(runProps.GetFirstChild<FontSize>()?.Val?.Value);
+
+            var fonts = runProps.GetFirstChild<RunFonts>();
+            if (fonts?.Ascii?.HasValue == true)
+            {
+                fontFamily = fonts.Ascii.Value;
+            }
+            else if (fonts?.HighAnsi?.HasValue == true)
+            {
+                fontFamily = fonts.HighAnsi.Value;
+            }
+
+            // The level's own marker colour (w:lvl/w:rPr/w:color). Direct hex only:
+            // "auto" keeps the paragraph fallback.
+            var levelColor = runProps.GetFirstChild<Color>()?.Val?.Value;
+            if (levelColor != null &&
+                !levelColor.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            {
+                markerColorHex = levelColor;
+            }
+        }
+
+        double leftIndent = 0;
+        double hangingIndent = 0;
+        var pPr = level.GetFirstChild<PreviousParagraphProperties>();
+        var indentation = pPr?.GetFirstChild<Indentation>() ?? level.GetFirstChild<Indentation>();
+        if (indentation != null)
+        {
+            leftIndent = indentation.LeftPoints() ?? leftIndent;
+
+            hangingIndent = indentation.Hanging.TwipsToPoints() ?? hangingIndent;
+        }
+
+        // A level that does not say starts at nought (ECMA-376 17.9.25, and so does Word)
+        var startNumber = level.StartNumberingValue?.Val?.Value ?? 0;
+
+        return new()
+        {
+            LevelText = level.LevelText?.Val?.Value ?? "",
+            FontFamily = fontFamily,
+            FontSizePoints = fontSizePoints,
+            ColorHex = markerColorHex,
+            LeftIndentPoints = leftIndent,
+            HangingIndentPoints = hangingIndent,
+            IsBullet = numFmt == NumberFormatValues.Bullet,
+            StartNumber = startNumber,
+            FirstNumber = startNumber,
+            NumberFormat = numFmt ?? NumberFormatValues.Decimal,
+            IsLegal = level.IsLegalNumberingStyle.IsOn(),
+            LevelRestart = level.LevelRestart?.Val?.Value,
+            Suffix = MarkerSuffix(level),
+            // "end" is a Strict file's name for it, which the SDK's enumeration does not have
+            RightAligned = level.LevelJustification?.Val?.InnerText is "right" or "end"
+        };
+    }
+
+    /// <summary>
+    /// The format a label writes a level's number in. Under <c>w:isLgl</c> that is decimal whatever the
+    /// level's own is, save for a "01" and for a level that shows no number, which Word leaves so.
+    /// </summary>
+    public static NumberFormatValues LabelFormat(NumberFormatValues format, bool legal)
+    {
+        if (!legal ||
+            format == NumberFormatValues.DecimalZero ||
+            format == NumberFormatValues.Bullet ||
+            format == NumberFormatValues.None)
+        {
+            return format;
+        }
+
+        return NumberFormatValues.Decimal;
+    }
+
+    /// <summary>
+    /// Whether a level's text names a level under it, which has no number for it to show. Word writes no
+    /// label at all then.
+    /// </summary>
+    public static bool NamesLevelBelow(string levelText, int ilvl)
+    {
+        for (var index = 0; index + 1 < levelText.Length; index++)
+        {
+            if (levelText[index] == '%' &&
+                char.IsAsciiDigit(levelText[index + 1]) &&
+                levelText[index + 1] - '0' > ilvl + 1)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -331,6 +387,13 @@ static class NumberingParser
 
     public static string FormatNumber(int number, NumberFormatValues format)
     {
+        // A label that names a bullet's level finds no number there
+        if (format == NumberFormatValues.None ||
+            format == NumberFormatValues.Bullet)
+        {
+            return "";
+        }
+
         if (format == NumberFormatValues.UpperRoman)
         {
             return ToRoman(number);
@@ -434,11 +497,6 @@ static class NumberingParser
         if (format == NumberFormatValues.Chicago)
         {
             return Repeated(chicagoMarks, number);
-        }
-
-        if (format == NumberFormatValues.None)
-        {
-            return "";
         }
 
         return number.ToString(CultureInfo.InvariantCulture);

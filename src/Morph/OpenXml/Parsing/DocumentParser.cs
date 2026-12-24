@@ -210,6 +210,10 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // while the style-attached rows share the base numId; both must walk one sequence).
     Dictionary<(int abstractId, int ilvl), int> numberingCounters = [];
 
+    // What a level restarts at once a paragraph above it has restarted it. That is for the list the
+    // paragraph is in to say, not the one the level's next paragraph is in.
+    Dictionary<(int abstractId, int ilvl), int> numberingRestarts = [];
+
     // numId -> abstractNumId (counter key resolution).
     Dictionary<int, int> numberingAbstractIds = [];
 
@@ -573,6 +577,10 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         styleParagraphProperties = ExtractStyleParagraphProperties(mainPart);
         tableStyleSpacing = ExtractDeclaredSpacing(mainPart, StyleValues.Table);
         paragraphStyleDeclaredSpacing = ExtractDeclaredSpacing(mainPart, StyleValues.Paragraph);
+        numberingCounters.Clear();
+        numberingRestarts.Clear();
+        numberingStartOverrides.Clear();
+        appliedStartOverrides.Clear();
         numberingDefinitions = NumberingParser.ExtractNumberingDefinitions(mainPart, numberingAbstractIds, numberingStartOverrides);
 
         (styleNumbering, styleNumberingOwners) = ExtractStyleNumbering(mainPart);

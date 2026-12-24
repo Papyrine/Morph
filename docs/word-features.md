@@ -1327,7 +1327,7 @@ Ordered lists with sequential counter tracking across paragraphs.
 - **Parse**: `DocumentParser.GetNumberingInfo()` with `numberingCounters` dictionary
 - **Test**: `numbered_list/`, `numbered_list_tracking/`
 
-> **Contributors**: Counter tracked per `(numId, ilvl)` pair in `DocumentParser.numberingCounters`. Counters increment on each paragraph referencing the same numbering instance. Different `numId` values restart independently. `FormatNumber()` handles decimal, upperRoman, lowerRoman, upperLetter, lowerLetter formats. Multi-level placeholders (`%1.%2.`) supported.
+> **Contributors**: Counter tracked per `(abstractNumId, ilvl)` pair in `DocumentParser.numberingCounters`: every `w:num` on one abstract list counts on together (List Restart / Continue). Every paragraph in the list counts, a bulleted one too, restarts the levels under its own, and counts a level above it that nothing has used yet, so a list that begins with a "1)" of its second level goes on with a "2." of its first. A level with no `w:start` starts at 0. `FormatNumber()` handles decimal, upperRoman, lowerRoman, upperLetter, lowerLetter formats. Multi-level placeholders (`%1.%2.`) supported.
 > **Consumers**: Numbered lists display with correct sequential numbers. Counters continue across interruptions within the same list, and restart for new lists.
 
 
@@ -1350,11 +1350,11 @@ Different number representations: decimal, roman (upper/lower), letter (upper/lo
 
 Restarting numbering or continuing from a previous list.
 
-- **OOXML**: `w:numId` change, `w:startOverride` in `w:lvlOverride`
-- **Parse**: `NumberingParser.ExtractNumberingDefinitions()` — clones abstract levels and applies `StartOverrideNumberingValue`
-- **Test**: `numbered_list_tracking/`, `numbered_list_restart/`
+- **OOXML**: `w:numId` change, `w:startOverride` and `w:lvl` in `w:lvlOverride`
+- **Parse**: `NumberingParser.ExtractNumberingDefinitions()` reads what a `w:num` overrides; `DocumentParser.Count()` counts
+- **Test**: `numbered_list_tracking/`, `numbered_list_restart/`, `ListLevelOverrideTests`
 
-> **Contributors**: Different `numId` values restart counters independently. `w:lvlOverride` with `w:startOverride` in numbering instances overrides the abstract definition's start number. The override is applied during extraction by cloning the abstract level definition with the new start value.
+> **Word-probed over COM (2026-12-24, 42 lists, labels read with `ListFormat.ListString`).** The count is the abstract list's, whichever `w:num` a paragraph names. A `w:startOverride` restarts it once, at the first paragraph of its list. A whole `w:lvl` in a `w:lvlOverride` takes the level's place in that list (its text, format, indents, `w:isLgl`), but not in how it is counted: "(%1)" starting at 7, after a "1." and "2." of the other list, is "(3)", and where nothing was counted before it is "(1)", the abstract level's start. Its own `w:start` counts beside a `w:startOverride` (which then says only to restart: 7, not the override's 5), and where a paragraph of that list restarts the level from above; its `w:lvlRestart` never does. Until then the whole `w:lvl` was read past.
 > **Consumers**: Lists restart correctly when Word creates separate numbering instances. Custom start values (e.g., starting at 10) are supported.
 
 
@@ -1389,6 +1389,8 @@ Lists with multiple indent levels, each with its own bullet or numbering style.
 - **Test**: `nested_list/`, `deep_nested_list/`
 
 > **Contributors**: Level-specific formatting (indent, hanging indent, bullet character, font) resolved during parsing from the abstractNum definition. Deep nesting (6+ levels) tested.
+>
+> **Legal numbering (`w:isLgl`, probed over COM 2026-12-24, `ListLevelOverrideTests`).** A level that has it writes every number of its label in decimal: "1.1." under a "I.", whatever the formats of the levels it names or its own. A `decimalZero` stays "01", and a level with no number (`none`, a bullet) still shows none. In any label a bullet's level shows nothing, and a label that names a level under its own is empty.
 >
 > **Marker alignment and the overflow tab (probed 2026-08-21, `_probe_numtab`, 24pt with four
 > numbering variants).** Two laws, both measured within 1px of Word after landing:

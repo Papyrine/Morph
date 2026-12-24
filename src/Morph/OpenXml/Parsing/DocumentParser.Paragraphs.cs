@@ -55,6 +55,8 @@ sealed partial class DocumentParser
             return null;
         }
 
+        var (counter, above) = Count(numId, ilvl, levels);
+
         string text;
         string? levelNumber = null;
         if (levelDef.IsBullet)
@@ -73,66 +75,18 @@ sealed partial class DocumentParser
         }
         else
         {
-            // The counter is shared across every numId referencing the same abstract; a numId's
-            // w:startOverride resets it once, at that numId's first use (Word's per-table restart).
-            var abstractId = numberingAbstractIds.GetValueOrDefault(numId, numId);
-            var counterKey = (abstractId, ilvl);
-            int counter;
-            if (numberingStartOverrides.Contains((numId, ilvl)) &&
-                appliedStartOverrides.Add((numId, ilvl)))
-            {
-                counter = levelDef.StartNumber;
-            }
-            else if (!numberingCounters.TryGetValue(counterKey, out counter))
-            {
-                counter = levelDef.StartNumber;
-            }
-            else
-            {
-                counter++;
-            }
-
-            numberingCounters[counterKey] = counter;
-            levelNumber = NumberingParser.FormatNumber(counter, levelDef.NumberFormat);
-
-            // OOXML default: incrementing level N restarts every deeper level of the
-            // same numId, so e.g. a fresh "II." re-starts its child a/b counter.
-            // <w:lvlRestart w:val="0"/> on a deeper level opts out; <w:lvlRestart w:val="K"/>
-            // means that level only restarts when a level <= K-1 increments, so any
-            // deeper level whose lvlRestart-1 is less than ilvl stays put.
-            ResetDeeperCounters(abstractId, ilvl, levels);
+            levelNumber = NumberingParser.FormatNumber(counter, NumberingParser.LabelFormat(levelDef.NumberFormat, levelDef.IsLegal));
 
             // Replace %N placeholders with formatted counter values
-            text = levelDef.LevelText;
-            for (var lvl = 0; lvl <= ilvl; lvl++)
+            text = levelDef.LevelText.Replace($"%{ilvl + 1}", levelNumber);
+            foreach (var (level, number) in above)
             {
-                var placeholder = $"%{lvl + 1}";
-                if (!text.Contains(placeholder))
-                {
-                    continue;
-                }
+                text = text.Replace($"%{level + 1}", NumberingParser.FormatNumber(number, NumberingParser.LabelFormat(levels[level].NumberFormat, levelDef.IsLegal)));
+            }
 
-                int lvlCounter;
-                if (lvl == ilvl)
-                {
-                    lvlCounter = counter;
-                }
-                else
-                {
-                    // For parent levels, use the current counter (or start if not yet seen)
-                    var parentKey = (abstractId, lvl);
-                    lvlCounter = numberingCounters.GetValueOrDefault(parentKey, levelDef.StartNumber);
-                }
-
-                var numFmt = levelDef.NumberFormat;
-                // Try to get the actual format for parent levels
-                if (lvl != ilvl &&
-                    levels.TryGetValue(lvl, out var parentLevelDef))
-                {
-                    numFmt = parentLevelDef.NumberFormat;
-                }
-
-                text = text.Replace(placeholder, NumberingParser.FormatNumber(lvlCounter, numFmt));
+            if (NumberingParser.NamesLevelBelow(levelDef.LevelText, ilvl))
+            {
+                text = "";
             }
         }
 
@@ -148,8 +102,68 @@ sealed partial class DocumentParser
             HangingIndentPoints = levelDef.HangingIndentPoints,
             MarkerRightAligned = levelDef.RightAligned,
             Suffix = levelDef.Suffix,
-            Format = levelDef.IsBullet ? ListNumberFormat.Bullet : NumberingParser.MapNumberFormat(levelDef.NumberFormat)
+            Format = levelDef.IsBullet ? ListNumberFormat.Bullet : NumberingParser.MapNumberFormat(NumberingParser.LabelFormat(levelDef.NumberFormat, levelDef.IsLegal))
         };
+    }
+
+    /// <summary>
+    /// Counts a paragraph in its list, a bulleted one too, and gives its number with those its label can
+    /// show of the levels above it.
+    ///
+    /// <para>The count belongs to the abstract list, whichever <c>w:num</c> the paragraph names; a
+    /// <c>w:startOverride</c> restarts it once, at the first paragraph of the list that has one. A level
+    /// counts those above it that nothing has used yet, so a list that begins with a "1)" of its second
+    /// level goes on with a "2." of its first. (Word over COM, 2026-12-24, <c>ListLevelOverrideTests</c>.)</para>
+    /// </summary>
+    (int Counter, List<(int Level, int Number)> Above) Count(int numId, int ilvl, Dictionary<int, NumberingLevelDefinition> levels)
+    {
+        var abstractId = numberingAbstractIds.GetValueOrDefault(numId, numId);
+        var key = (abstractId, ilvl);
+        int counter;
+        if (numberingStartOverrides.Contains((numId, ilvl)) &&
+            appliedStartOverrides.Add((numId, ilvl)))
+        {
+            counter = levels[ilvl].StartNumber;
+        }
+        else if (numberingCounters.TryGetValue(key, out counter))
+        {
+            counter++;
+        }
+        else
+        {
+            counter = numberingRestarts.GetValueOrDefault(key, levels[ilvl].FirstNumber);
+        }
+
+        numberingCounters[key] = counter;
+
+        // OOXML default: incrementing level N restarts every deeper level of the
+        // same numId, so e.g. a fresh "II." re-starts its child a/b counter.
+        // <w:lvlRestart w:val="0"/> on a deeper level opts out; <w:lvlRestart w:val="K"/>
+        // means that level only restarts when a level <= K-1 increments, so any
+        // deeper level whose lvlRestart-1 is less than ilvl stays put.
+        ResetDeeperCounters(abstractId, ilvl, levels);
+
+        var above = new List<(int, int)>();
+        foreach (var (level, definition) in levels)
+        {
+            if (level >= ilvl)
+            {
+                continue;
+            }
+
+            var levelKey = (abstractId, level);
+            if (!numberingCounters.TryGetValue(levelKey, out var number))
+            {
+                // Word shows the abstract list's start, and counts on from this list's
+                var restarted = numberingRestarts.TryGetValue(levelKey, out var restart);
+                number = restarted ? restart : definition.FirstNumber;
+                numberingCounters[levelKey] = restarted ? restart : definition.StartNumber;
+            }
+
+            above.Add((level, number));
+        }
+
+        return (counter, above);
     }
 
     void ResetDeeperCounters(int abstractId, int incrementedIlvl, Dictionary<int, NumberingLevelDefinition> levels)
@@ -176,6 +190,7 @@ sealed partial class DocumentParser
             }
 
             numberingCounters.Remove((abstractId, deeperIlvl));
+            numberingRestarts[(abstractId, deeperIlvl)] = deeperLevel.StartNumber;
         }
     }
 
