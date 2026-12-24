@@ -84,7 +84,20 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             return First(_ => _.IsText && _.Text.Equals(wanted.Text, StringComparison.OrdinalIgnoreCase));
         }
 
-        return First(_ => _.Kind == wanted.Kind && _.Number == wanted.Number);
+        return Remembered("exact", wanted, () => First(_ => _.Kind == wanted.Kind && _.Number == wanted.Number));
+    }
+
+    // The place found among some cells for a value that no index knows, a blank one or a logical, by looking
+    // once for all the formulas that look for the same.
+    int Remembered(string how, FormulaValue wanted, Func<int> find)
+    {
+        if (Cells is { } cells &&
+            evaluator.Index(cells) != null)
+        {
+            return evaluator.Book.Memory.Place(new([new(how, cells), OrderedKey.Part.Of("value", wanted)]), find);
+        }
+
+        return find();
     }
 
     // The place of the first of some rows, or the last, -1 when there are none.
@@ -104,10 +117,12 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
         {
             if (matches(At(index)))
             {
+                evaluator.WentThrough(index);
                 return index;
             }
         }
 
+        evaluator.WentThrough(Count);
         return -1;
     }
 
@@ -118,16 +133,25 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
     /// </summary>
     public int Approximate(FormulaValue wanted, bool descending)
     {
-        if (wanted.IsNumber &&
+        if (wanted.IsNumber | wanted.IsText &&
             Cells is { } cells &&
             evaluator.Run(cells) is { } run)
         {
-            var row = run.LastBefore(wanted.Number, evaluator.Tally(run, cells.LastRow).Numbers, descending);
+            var numbers = evaluator.Tally(run, cells.LastRow).Numbers;
+            var row = wanted.IsNumber
+                ? run.LastBefore(wanted.Number, numbers, descending)
+                : run.Texts.LastBefore(wanted.Text, cells.LastRow, descending);
             return row == 0 ? -1 : row - cells.FirstRow;
         }
 
+        return Remembered(descending ? "descending" : "ascending", wanted, () => Last(wanted, descending));
+    }
+
+    int Last(FormulaValue wanted, bool descending)
+    {
         var found = -1;
-        for (var index = 0; index < Count; index++)
+        var index = 0;
+        for (; index < Count; index++)
         {
             var value = At(index);
             if (value.Kind != wanted.Kind)
@@ -149,6 +173,7 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             found = index;
         }
 
+        evaluator.WentThrough(index);
         return found;
     }
 
@@ -186,8 +211,42 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             {
                 return same;
             }
+
+            if (evaluator.Run(cells) is { } run)
+            {
+                return Beside(cells, index, run, wanted, side, backwards);
+            }
         }
 
+        if (pattern != null ||
+            wanted.IsNumber | wanted.IsText)
+        {
+            return Search(wanted, side, pattern, backwards);
+        }
+
+        return Remembered($"{(backwards ? "last" : "first")} {side}", wanted, () => Search(wanted, side, null, backwards));
+    }
+
+    // The place of the next smaller or the next larger where nothing is the same, by the values in order.
+    int Beside(FormulaArea cells, ColumnIndex index, RangeRun run, FormulaValue wanted, int side, bool backwards)
+    {
+        var count = evaluator.Tally(run, cells.LastRow).Numbers;
+        if (wanted.IsText)
+        {
+            return run.Texts.Beside(wanted.Text, cells.LastRow, side) is { } text
+                ? Found(cells, index.Words(text, cells.FirstRow, cells.LastRow), backwards)
+                : -1;
+        }
+
+        var sorted = run.Sorted(count);
+        var place = SortedNumbers.Below(sorted, wanted.Number) + (side < 0 ? -1 : 0);
+        return place >= 0 && place < count
+            ? Found(cells, index.Numbers(sorted[place], cells.FirstRow, cells.LastRow), backwards)
+            : -1;
+    }
+
+    int Search(FormulaValue wanted, int side, Func<FormulaValue, bool>? pattern, bool backwards)
+    {
         var matches = pattern ?? (_ => _.Kind == wanted.Kind && Order(_, wanted) == 0);
         var found = -1;
         var best = FormulaValue.Blank;
@@ -197,6 +256,7 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             var value = At(place);
             if (matches(value))
             {
+                evaluator.WentThrough(step);
                 return place;
             }
 
@@ -210,6 +270,7 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             }
         }
 
+        evaluator.WentThrough(Count);
         return found;
     }
 

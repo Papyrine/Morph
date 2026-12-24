@@ -8,11 +8,13 @@ using System.Runtime.InteropServices;
 /// It holds only cells that have been worked out, which <see cref="FormulaWorkbook.Settle"/> sees to
 /// before a range is asked for, and is thrown away with the rest of the <see cref="RangeMemory"/>.
 /// </summary>
-sealed class RangeRun(FormulaSheet sheet, RangeStart start)
+sealed class RangeRun
 {
     /// <summary>A range of so few rows is as well read through.</summary>
     public const int Short = 64;
 
+    readonly FormulaSheet sheet;
+    readonly RangeStart start;
     readonly List<RangeTally> marks = [];
 
     // The numbers in the order they are read, and the row of each.
@@ -24,14 +26,26 @@ sealed class RangeRun(FormulaSheet sheet, RangeStart start)
     readonly List<double>[] sorted = [[], []];
     int lastSorted;
 
-    // For each number the largest, and the least, there is up to it.
-    readonly List<double> highest = [];
-    readonly List<double> lowest = [];
+    readonly Furthest<double> furthest;
+
+    // The texts, once a lookup has asked for one that need not be there.
+    TextRun? texts;
 
     readonly Dictionary<Summarise, (int Count, FormulaValue Value)> summaries = [];
 
     RangeTally tally;
-    int reached = start.FirstRow - 1;
+    int reached;
+
+    public RangeRun(FormulaSheet sheet, RangeStart start)
+    {
+        this.sheet = sheet;
+        this.start = start;
+        reached = start.FirstRow - 1;
+        furthest = new(numbers, (left, right) => left.CompareTo(right));
+    }
+
+    /// <summary>The texts of the first column.</summary>
+    public TextRun Texts => texts ??= new(sheet, start.FirstRow, start.FirstColumn);
 
     /// <summary>What the range down to a row comes to.</summary>
     public RangeTally Tally(int lastRow)
@@ -149,38 +163,7 @@ sealed class RangeRun(FormulaSheet sheet, RangeStart start)
     /// </summary>
     public int LastBefore(double wanted, int count, bool descending)
     {
-        var furthest = descending ? lowest : highest;
-        for (var index = furthest.Count; index < count; index++)
-        {
-            var number = numbers[index];
-            if (index > 0)
-            {
-                number = descending ? Math.Min(number, furthest[index - 1]) : Math.Max(number, furthest[index - 1]);
-            }
-
-            furthest.Add(number);
-        }
-
-        var low = 0;
-        var high = count;
-        while (low < high)
-        {
-            var middle = (low + high) / 2;
-            if (descending ? furthest[middle] < wanted : furthest[middle] > wanted)
-            {
-                high = middle;
-            }
-            else
-            {
-                low = middle + 1;
-            }
-        }
-
-        if (low == 0)
-        {
-            return 0;
-        }
-
-        return rows[low - 1];
+        var before = furthest.Before(wanted, count, descending);
+        return before == 0 ? 0 : rows[before - 1];
     }
 }

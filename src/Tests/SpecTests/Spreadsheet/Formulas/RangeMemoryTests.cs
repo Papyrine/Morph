@@ -390,6 +390,40 @@ public class RangeMemoryTests
     public async Task AnArrayFormulaThatPicksRows_ComesToWhatMakingTheArraysDoes(string formula) =>
         await Assert.That(Described(formula, 600, true, true)).IsEqualTo(Described(formula, 600, false, true));
 
+    // A lookup of what need not be there: an approximate one along texts in order, one that takes the next
+    // smaller or larger, and one for a blank cell or a logical.
+    [Test]
+    [NotInParallel]
+    [Arguments("MATCH(MROW#&\"x\",M$1:M$ROWS#)")]
+    [Arguments("VLOOKUP(MROW#,M$1:M$ROWS#,1)")]
+    [Arguments("XLOOKUP(MROW#&\"x\",M$1:M$ROWS#,F$1:F$ROWS#,0,-1)")]
+    [Arguments("XLOOKUP(BROW#&\"x\",B$1:BROW#,F$1:FROW#,0,1)")]
+    [Arguments("XLOOKUP(FROW#+0.001,F$1:F$ROWS#,G$1:G$ROWS#,0,1)")]
+    [Arguments("XLOOKUP(LROW#-1,L$1:LROW#,G$1:GROW#,0,-1,-1)")]
+    [Arguments("XLOOKUP(NROW#,B$1:B$ROWS#,G$1:G$ROWS#,0)")]
+    [Arguments("XLOOKUP(TRUE,B$1:B$ROWS#,G$1:G$ROWS#,0,1)")]
+    [Arguments("IFERROR(MATCH(TRUE,B$1:B$ROWS#),0)")]
+    public async Task ALookupOfWhatIsNotThere_GoesThroughNoRowsInEachRow(string formula)
+    {
+        await Assert.That(Read(formula, 4000) / (double) Read(formula, 1000)).IsLessThan(6);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
+    }
+
+    [Test]
+    [Arguments("MATCH(MROW#&\"x\",M$1:M$ROWS#)")]
+    [Arguments("IFERROR(MATCH(JROW#,J$1:J$ROWS#),0)")]
+    [Arguments("IFERROR(MATCH(BROW#,B$1:BROW#),0)-IFERROR(MATCH(BROW#,B$1:BROW#,-1),0)")]
+    [Arguments("IFERROR(MATCH(JROW#&\"\",J$1:JROW#,-1),0)")]
+    [Arguments("XLOOKUP(JROW#,J$1:J$ROWS#,F$1:F$ROWS#,0,-1)-XLOOKUP(JROW#,J$1:J$ROWS#,F$1:F$ROWS#,0,1,-1)")]
+    [Arguments("XLOOKUP(GROW#,J$1:J$ROWS#,F$1:F$ROWS#,0,-1)-XLOOKUP(GROW#,J$1:J$ROWS#,F$1:F$ROWS#,0,1,-1)")]
+    [Arguments("XLOOKUP(CROW#&\"5\",C$1:CROW#,F$1:FROW#,0,-1)-XLOOKUP(CROW#&\"5\",C$1:CROW#,F$1:FROW#,0,1,-1)")]
+    [Arguments("XLOOKUP(\"k2\",J$1:J$ROWS#,F$1:F$ROWS#,0,-1)-XLOOKUP(\"k2\",J$1:J$ROWS#,F$1:F$ROWS#,0,1,-1)")]
+    [Arguments("XLOOKUP(NROW#,J$1:J$ROWS#,F$1:F$ROWS#,0)-XLOOKUP(NROW#,J$1:J$ROWS#,F$1:F$ROWS#,0,0,-1)")]
+    [Arguments("IFERROR(MATCH(TRUE,J$1:J$ROWS#,0),0)-IFERROR(MATCH(TRUE,J$1:J$ROWS#),0)-IFERROR(MATCH(FALSE,J$1:JROW#,-1),0)")]
+    public async Task ALookupOfWhatIsNotThere_ComesToWhatGoingDownTheColumnDoes(string formula) =>
+        await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
+
     static string Described(string formula, int rows, bool remembers, bool arrays = false)
     {
         var book = FilledDown(formula, rows, remembers, arrays);
@@ -428,6 +462,8 @@ public class RangeMemoryTests
                 sheet.Add(row, 11).Value = row == rows / 8 ? FormulaValue.FromError(FormulaError.DivideByZero) : odd;
             }
 
+            sheet.Add(row, 12).Value = FormulaValue.FromNumber(row * 2);
+            sheet.Add(row, 13).Value = FormulaValue.FromText($"name{row:D5}");
             var cell = sheet.Add(row, 9);
             cell.Formula = formula
                 .Replace("QUARTER#", $"{rows / 4}")

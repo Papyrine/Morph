@@ -527,11 +527,15 @@ static class FormulaCoercion
             case FormulaValueKind.Number:
                 return CompareNumbers(left.Number, right.Number);
             case FormulaValueKind.Text:
-                return Math.Sign(string.Compare(left.Text, right.Text, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase));
+                return CompareTexts(left.Text, right.Text);
             default:
                 return left.Number.CompareTo(right.Number);
         }
     }
+
+    /// <summary>Orders two texts as <c>&lt;</c> does, without regard to case.</summary>
+    public static int CompareTexts(string left, string right) =>
+        Math.Sign(string.Compare(left, right, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase));
 
     /// <summary>
     /// Orders two numbers as <c>=</c>, <c>&lt;</c> and a criterion do, by what they read as to fifteen
