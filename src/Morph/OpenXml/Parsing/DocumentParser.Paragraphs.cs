@@ -500,7 +500,8 @@ sealed partial class DocumentParser
         // A cell that ends in the chunk, as no cell should but Word lets it, ends in its last paragraph.
         var endsCell = altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
                        altChunk.NextSibling() == null;
-        var kind = EmbeddedKinds.Of(part.ContentType);
+        var contentType = MimeHeader.Parse(part.ContentType);
+        var kind = EmbeddedKinds.Of(contentType);
         if (kind == EmbeddedKind.None ||
             EmbeddedBytes.Read(part, embeddedBudget) is not { } file)
         {
@@ -508,13 +509,21 @@ sealed partial class DocumentParser
         }
 
         List<DocumentElement> elements = [];
-        if (kind == EmbeddedKind.Html)
+        if (kind is EmbeddedKind.Html or EmbeddedKind.WebArchive)
         {
-            using var reader = new StreamReader(new MemoryStream(file), Encoding.UTF8);
+            var page = kind == EmbeddedKind.Html || file.Length == 0
+                ? HtmlParser.ReadPage(EmbeddedCharset.ReadPage(file, contentType.Parameters.GetValueOrDefault("charset")))
+                : WebArchive.Read(file, embeddedBudget);
+            if (page == null)
+            {
+                return [];
+            }
+
+            WordPage.TakeNormal(page);
 
             // Whether something stands above it that its first paragraph keeps its distance from.
             var underBlock = above is [.., not (PageBreakElement or ColumnBreakElement)];
-            elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock, endsCell);
+            elements = HtmlParser.Parse(page, HtmlDefaults(mainPart), underBlock, endsCell);
             if (endsCell)
             {
                 return elements;

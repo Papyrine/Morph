@@ -1,4 +1,6 @@
-﻿/// <summary>
+﻿using AngleSharp.Html.Dom;
+
+/// <summary>
 /// Parses HTML content embedded in DOCX via AltChunk.
 /// </summary>
 sealed partial class HtmlParser
@@ -49,16 +51,22 @@ sealed partial class HtmlParser
 
     // underBlock: whether the HTML goes in under something else, which its first paragraph keeps its distance
     // from. endsCell: whether a cell of the document it goes into ends in it.
-    public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false, bool endsCell = false)
+    public static List<DocumentElement> Parse(string html, HtmlTextDefaults defaults, bool underBlock = false, bool endsCell = false) =>
+        Parse(ReadPage(html), defaults, underBlock, endsCell);
+
+    /// <summary>A page's elements, for what has to change them before they are parsed.</summary>
+    public static IHtmlDocument ReadPage(string html) =>
+        angleSharpParser.ParseDocument(html);
+
+    public static List<DocumentElement> Parse(IHtmlDocument page, HtmlTextDefaults defaults, bool underBlock = false, bool endsCell = false)
     {
-        var document = angleSharpParser.ParseDocument(html);
-        if (document.Body is not { } body)
+        if (page.Body is not { } body)
         {
             return [];
         }
 
         // Before anything is taken out of the page, its <style>s among them.
-        var styles = new HtmlStyles(document);
+        var styles = new HtmlStyles(page);
         HtmlHiddenElements.Remove(body, styles);
         return new HtmlParser(defaults, styles).ReadBody(body, underBlock, endsCell);
     }

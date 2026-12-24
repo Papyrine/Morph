@@ -171,6 +171,8 @@ Word-probed 2026-12-24 with some 150 fragments, each a chunk between marked para
 
 **After a list, the first loose line has no space under it** (`followsClosedLine`), whatever stands between the two but another paragraph: in the first cell of a table that follows a list the text has none, so that a row of cells centred on their middle stands it 2.4pt lower than the cell beside it. A line that ended in two `<br>`s does the same to the one after it. The header row under a list in `quarterly-review`'s HTML is the one place in the samples it shows, where the first header stands 4pt lower than the rest.
 
+**A paragraph of class `MsoNormal`, the mark of a page Word or Outlook wrote, is loose text** (`WordPage`): Word sets it in the document's Normal, whatever the page's style sheet has the class look like and whoever wrote the page, with the formatting its own `style` has over that. Such a page's `margin:0cm` leaves Normal's space after it here, where Word takes it off.
+
 Morph parts from Word in one thing: `<legend>`, `<section>`, `<article>`, `<figure>`, `<figcaption>`, `<summary>` and the other elements of HTML5 are blocks, as in every browser, where Word reads them as inline elements and runs their text together.
 
 ## A chunk in its document

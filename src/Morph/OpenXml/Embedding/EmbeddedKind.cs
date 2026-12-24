@@ -9,6 +9,9 @@ enum EmbeddedKind
     /// <summary>HTML, XHTML and plain text (<see cref="HtmlParser"/>).</summary>
     Html,
 
+    /// <summary>A web page and its pictures in one file (MHT).</summary>
+    WebArchive,
+
     /// <summary>
     /// A Word file (<see cref="EmbeddedWordFile"/>), zipped or in one XML file (<see cref="FlatPackage"/>).
     /// </summary>

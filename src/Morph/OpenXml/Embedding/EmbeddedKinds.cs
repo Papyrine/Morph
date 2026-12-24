@@ -6,14 +6,18 @@ namespace Morph;
 /// </summary>
 static class EmbeddedKinds
 {
-    // Word opens a host whose file has one of the first two types, and Flat OPC as application/xml alone. It
-    // calls the host corrupt for the template and macro kinds (probed over COM, Word 16, 2026-12-24), which
-    // hold the same parts and are read here all the same.
+    // Word opens a host whose Word file has one of the first two types there are for one, and Flat OPC as
+    // application/xml alone, and whose web archive is message/rfc822. It calls the host corrupt for the template and
+    // macro kinds and for the other names of a web archive (probed over COM, Word 16, 2026-12-24), which hold the
+    // same and are read here all the same.
     static readonly Dictionary<string, EmbeddedKind> kinds = new(StringComparer.OrdinalIgnoreCase)
     {
         ["text/html"] = EmbeddedKind.Html,
         ["text/plain"] = EmbeddedKind.Html,
         ["application/xhtml+xml"] = EmbeddedKind.Html,
+        ["message/rfc822"] = EmbeddedKind.WebArchive,
+        ["multipart/related"] = EmbeddedKind.WebArchive,
+        ["application/x-mimearchive"] = EmbeddedKind.WebArchive,
         ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = EmbeddedKind.Word,
         ["application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"] = EmbeddedKind.Word,
         ["application/vnd.openxmlformats-officedocument.wordprocessingml.template"] = EmbeddedKind.Word,
@@ -27,10 +31,6 @@ static class EmbeddedKinds
         ["text/xml"] = EmbeddedKind.Word
     };
 
-    public static EmbeddedKind Of(string contentType)
-    {
-        var parameters = contentType.IndexOf(';');
-        var type = parameters < 0 ? contentType : contentType[..parameters];
-        return kinds.GetValueOrDefault(type.Trim());
-    }
+    public static EmbeddedKind Of(MimeHeader contentType) =>
+        kinds.GetValueOrDefault(contentType.Value);
 }
