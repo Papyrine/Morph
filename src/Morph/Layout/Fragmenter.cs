@@ -2990,12 +2990,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         IEnumerable<PlacedItem> ChartItems(FloatingChartElement chart, float chartX, float chartY) =>
             ComposeChart(chart.Chart, chartX, chartY, (float) chart.WidthPoints, (float) chart.HeightPoints, chart.Scale);
 
-        // A chart's text is laid out as a cell's content is. On a slide that takes a flow of its own, whose
-        // lines are not the slide's (CanonicalParagraphMeasurer.ChartText).
+        // A chart's text is laid out as a cell's content is, in a flow of its own: its lines are not a slide's
+        // (CanonicalParagraphMeasurer.ChartText), nor on the pixels a Word page's are (LineStart). A label's box
+        // is no wider than its text, and rounding that and the room left in it stood chart_column_line's title
+        // 0.6pt to the right of where Word draws it.
         List<PlacedItem> ComposeChart(ChartModel chart, float x, float y, float width, float height, double scale = 1)
         {
             var text = measurer.ChartText;
-            var labels = text == measurer ? this : chartLabels ??= new(text, compatibility, current, null, null, null, null, null, null, null);
+            var labels = chartLabels ??= new(text, new() {DrawsAtLinearAdvances = true}, current, null, null, null, null, null, null, null);
             var composer = new ChartComposer(text, (content, left, top, boxWidth, boxHeight, alignment) =>
                 labels.LayoutCellContent(new()
                 {
