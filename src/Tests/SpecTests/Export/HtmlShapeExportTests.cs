@@ -140,33 +140,6 @@ public class HtmlShapeExportTests
     }
 
     /// <summary>
-    /// An unwarped WordArt's box is drawn as its chrome, and an ellipse box is the oval inscribed
-    /// in it. wedding/08's "&amp;" badge is a circle and came out as the square around it.
-    /// </summary>
-    [Test]
-    public async Task EllipseWordArtBox_IsRound()
-    {
-        var html = Export(new WordArtElement
-        {
-            Text = "&",
-            WidthPoints = 76.5,
-            HeightPoints = 76.5,
-            BoxFillColorHex = "4A9B83",
-            BoxIsEllipse = true
-        });
-        var square = Export(new WordArtElement
-        {
-            Text = "&",
-            WidthPoints = 76.5,
-            HeightPoints = 76.5,
-            BoxFillColorHex = "4A9B83"
-        });
-
-        await Assert.That(html).Contains("background-color: #4a9b83; border-radius: 50%; width: 76.5pt; min-height: 76.5pt");
-        await Assert.That(square).DoesNotContain("border-radius");
-    }
-
-    /// <summary>
     /// A picture fill wins over a fill colour the shape also resolved, as it does in the layout
     /// engine, and is cut to the shape's own outline. newsletters/13's arch drew as a block of the
     /// colour with no photo in it.

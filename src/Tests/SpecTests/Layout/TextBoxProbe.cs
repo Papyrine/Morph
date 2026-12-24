@@ -87,12 +87,30 @@ static class TextBoxProbe
          """;
 
     /// <summary>A run holding a box in its line.</summary>
-    public static string Inline(string content, double width = 200, double height = 40) =>
-        $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/><wp:docPr id="8" name="inline"/><wp:cNvGraphicFramePr/>{Graphic(Shape(content, width, height))}</wp:inline></w:drawing></w:r>""";
+    public static string Inline(
+        string? content,
+        double width = 200,
+        double height = 40,
+        string look = "",
+        string geometry = Rectangle,
+        string style = "",
+        string body = "<wps:bodyPr/>",
+        string turn = "",
+        (double Left, double Top, double Right, double Bottom)? edges = null) =>
+        InLine(Shape(content, width, height, look, geometry, style, body, turn: turn), width, height, edges);
+
+    /// <summary>A run holding a drawing in its line, with the room its effects take beside it.</summary>
+    public static string InLine(string drawing, double width, double height, (double Left, double Top, double Right, double Bottom)? edges = null, string properties = "")
+    {
+        var effect = edges is var (left, top, right, bottom)
+            ? $"""<wp:effectExtent l="{Emu(left)}" t="{Emu(top)}" r="{Emu(right)}" b="{Emu(bottom)}"/>"""
+            : "";
+        return $"""<w:r><w:rPr>{properties}</w:rPr><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/>{effect}<wp:docPr id="8" name="inline"/><wp:cNvGraphicFramePr/>{Graphic(drawing)}</wp:inline></w:drawing></w:r>""";
+    }
 
     /// <summary>A run holding the probe's picture in its line.</summary>
     public static string InlinePicture(double width = 40, double height = 30) =>
-        $"""<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{Emu(width)}" cy="{Emu(height)}"/><wp:docPr id="9" name="picture"/><wp:cNvGraphicFramePr/>{Graphic(PictureOf(width, height))}</wp:inline></w:drawing></w:r>""";
+        InLine(PictureOf(width, height), width, height);
 
     /// <summary>The probe's picture as a drawing.</summary>
     public static string PictureOf(double width, double height) =>
@@ -130,7 +148,7 @@ static class TextBoxProbe
     static long Emu(double points) =>
         (long) Math.Round(points * 12700);
 
-    public static ParsedDocument Parse(string body, string? header = null)
+    public static ParsedDocument Parse(string body, string? header = null, int? mode = null)
     {
         using var stream = new MemoryStream();
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -140,6 +158,11 @@ static class TextBoxProbe
             using (var stored = main.AddImagePart(ImagePartType.Png, "picture").GetStream(FileMode.Create))
             {
                 stored.Write(picture);
+            }
+
+            if (mode != null)
+            {
+                Write(main.AddNewPart<DocumentSettingsPart>(), $"""<w:settings {namespaces}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{mode}"/></w:compat></w:settings>""");
             }
 
             var reference = "";
@@ -158,15 +181,15 @@ static class TextBoxProbe
         return new DocumentParser().Parse(stream);
     }
 
-    public static IReadOnlyList<LaidOutPage> Layout(string body, string? header = null)
-    {
-        var document = Parse(body, header);
-        return new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+    public static IReadOnlyList<LaidOutPage> Layout(string body, string? header = null, int? mode = null) =>
+        Layout(Parse(body, header, mode));
+
+    public static IReadOnlyList<LaidOutPage> Layout(ParsedDocument document) =>
+        new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
             .Layout(
                 document.Elements, document.PageSettings, document.Header, document.Footer,
                 document.FirstPageHeader, document.FirstPageFooter, document.EvenPageHeader, document.EvenPageFooter)
             .Pages;
-    }
 
     /// <summary>Every line of a page, and every line of WordArt, wherever it stands on it.</summary>
     public static List<(string Text, float X, float Baseline, string? Color)> Lines(LaidOutPage page) =>
@@ -175,7 +198,10 @@ static class TextBoxProbe
     static IEnumerable<(string Text, float X, float Baseline, string? Color)> Lines(IEnumerable<PlacedItem> items) =>
         items.SelectMany(item => item switch
         {
-            PlacedLine {Runs.Count: > 0} line => [(string.Concat(line.Runs.Select(_ => _.Text)), line.Runs[0].X, line.Baseline, line.Runs[0].Properties.ColorHex)],
+            PlacedLine line => line.Runs
+                .Take(1)
+                .Select(_ => (string.Concat(line.Runs.Select(run => run.Text)), _.X, line.Baseline, _.Properties.ColorHex))
+                .Concat(Lines(Within(line))),
             PlacedWordArt art => [(art.Visual.Text, art.X, art.Y, art.Visual.FillColorHex)],
             PlacedTableRow row => row.Cells.SelectMany(_ => Lines(_.Floats).Concat(Lines(_.Content))),
             PlacedRotatedGroup group => Lines(group.Items),
@@ -194,7 +220,10 @@ static class TextBoxProbe
     static IEnumerable<(string Text, float X, float Y, float Turn)> Drawn(IEnumerable<PlacedItem> items) =>
         items.SelectMany(item => item switch
         {
-            PlacedLine {Runs.Count: > 0} line => [(string.Concat(line.Runs.Select(_ => _.Text)), line.Runs[0].X, line.Baseline, 0)],
+            PlacedLine line => line.Runs
+                .Take(1)
+                .Select(_ => (string.Concat(line.Runs.Select(run => run.Text)), _.X, line.Baseline, 0f))
+                .Concat(Drawn(Within(line))),
             PlacedTableRow row => row.Cells.SelectMany(_ => Drawn(_.Floats).Concat(Drawn(_.Content))),
             PlacedRotatedGroup group => Drawn(group.Items).Select(_ => Turned(_, group)),
             _ => Enumerable.Empty<(string, float, float, float)>()
@@ -221,12 +250,17 @@ static class TextBoxProbe
         items.SelectMany(item => item switch
         {
             PlacedShape or PlacedImage => [item],
+            PlacedLine line => Shapes(Within(line)),
             PlacedTableRow row => row.Cells.SelectMany(_ => Shapes(_.Floats).Concat(Shapes(_.Content))),
             PlacedRotatedGroup group => Shapes(group.Items),
             PlacedClipGroup clip => Shapes(clip.Items),
             PlacedScaledGroup scaled => Shapes(scaled.Items),
             _ => Enumerable.Empty<PlacedItem>()
         });
+
+    // What the drawings in a line are made of, where the layout composes them.
+    static IEnumerable<PlacedItem> Within(PlacedLine line) =>
+        line.Images.SelectMany(_ => _.Composed ?? []);
 
     static void Write(OpenXmlPart part, string xml)
     {

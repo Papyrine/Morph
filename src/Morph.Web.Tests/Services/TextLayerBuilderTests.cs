@@ -276,6 +276,43 @@ public class TextLayerBuilderTests
         await Assert.That(Build(line).Text).IsEqualTo("leftright\n");
     }
 
+    // The text of a box in a line follows the line, in a frame of its own, and the paragraph goes on past it.
+    [Test]
+    public async Task ATextBoxInALine_FollowsIt()
+    {
+        var paragraph = Paragraph();
+        var group = new InlineShapeGroup
+        {
+            ChildExtentX = 100,
+            ChildExtentY = 50,
+            Shapes = [],
+            Members =
+            [
+                new(
+                    0,
+                    new FloatingTextBoxElement
+                    {
+                        WidthPoints = 100,
+                        HeightPoints = 50,
+                        Content = []
+                    })
+            ]
+        };
+        var line = Line(paragraph, 0, 100, Text(72, 20, "one"), Text(200, 20, "two")) with
+        {
+            Images = [new(95, 60, 100, 50, null, ShapeGroup: group, Composed: [Line(Paragraph(), 0, 64, Text(102, 30, "boxed"))])]
+        };
+
+        var layer = Build(line, Line(paragraph, 1, 112, Text(72, 25, "three")));
+
+        await Assert.That(layer.Text).IsEqualTo("onetwo boxed\nthree\n");
+        var frame = Items(layer)[1];
+        await Assert.That(frame.GetProperty("k").GetString()).IsEqualTo("r");
+        await Assert.That(frame.GetProperty("r").GetDouble()).IsEqualTo(0);
+        await Assert.That(frame.GetProperty("i")[0].GetProperty("y").GetDouble()).IsEqualTo(-36);
+        await Assert.That(frame.GetProperty("i")[0].GetProperty("s")[0].GetProperty("x").GetDouble()).IsEqualTo(30);
+    }
+
     [Test]
     public async Task WarpedWordArt_IsOneBox()
     {

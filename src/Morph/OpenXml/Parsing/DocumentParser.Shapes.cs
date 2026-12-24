@@ -509,6 +509,58 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
+    /// A text box standing alone in a line of text (<c>wp:inline</c>), as the run that holds it; null for a shape
+    /// that holds no text, or none but WordArt.
+    /// </summary>
+    /// <remarks>
+    /// Word-probed (Word 16's XPS, 2026-12-24): the box stands in the line as an inline picture does, its bottom on
+    /// the baseline, the line growing to hold it and an exact one not; its effect edges widen the room it takes and
+    /// its <c>dist*</c> do nothing; it is raised with its run, wraps to a line of its own where it does not fit, and
+    /// a table's columns fit it. Its text is set from its top inset as a floating one's is. Its size is its
+    /// <c>wp:extent</c>, whatever its own <c>a:xfrm</c> says.
+    /// </remarks>
+    Run? ParseInlineTextBoxRun(Drawing drawing, WPS.WordprocessingShape shape, MainDocumentPart mainPart, RunProperties runProperties)
+    {
+        if (drawing.GetDimensions() is not var (width, height))
+        {
+            return null;
+        }
+
+        var transform = shape.GetFirstChild<WPS.ShapeProperties>()?.GetFirstChild<A.Transform2D>();
+        var atOrigin = AccumulatedTransform.Identity with
+        {
+            OffsetX = -(transform?.Offset?.X ?? 0),
+            OffsetY = -(transform?.Offset?.Y ?? 0)
+        };
+        if (ParseTextBoxFromShape(shape, default, atOrigin, behindText: false, mainPart, width, height) is not { } textBox)
+        {
+            return null;
+        }
+
+        var effectExtent = ReadEffectExtent(drawing);
+        return new()
+        {
+            Text = "",
+            Properties = runProperties,
+            InlineImageWidthPoints = width,
+            InlineImageHeightPoints = height,
+            InlineImageEffectExtent = QuarterTurned(effectExtent, width, height, textBox.RotationDegrees),
+            InlineShapeGroup = new()
+            {
+                ChildExtentX = width,
+                ChildExtentY = height,
+                DrawOffsetXPoints = compatibilityMode <= 12 ? effectExtent?.Left ?? 0 : 0,
+                DrawOffsetYPoints = compatibilityMode <= 12 ? effectExtent?.Top ?? 0 : 0,
+                Shapes = [],
+                Members = [new(0, textBox)],
+                Box = (width, height),
+                Extent = (0, 0, width, height),
+                IsLone = true
+            }
+        };
+    }
+
+    /// <summary>
     /// Wraps a single <c>prstGeom prst="line"</c> shape sitting directly under
     /// <c>a:graphicData</c> (no <c>wpg:wgp</c>) into a one-element <see cref="InlineShapeGroup"/>.
     /// The shape's own <c>a:xfrm</c> defines the line in its local 0..cx × 0..cy box, so the
@@ -746,7 +798,8 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// Parses a Drawing element to extract a text box (shape with text content, without WordArt transform).
+    /// Parses a floating Drawing element to extract a text box (shape with text content, without WordArt
+    /// transform). One in a line of text is a run (<see cref="ParseInlineTextBoxRun"/>).
     /// </summary>
     FloatingTextBoxElement? ParseTextBox(Drawing drawing, MainDocumentPart mainPart)
     {
@@ -1818,62 +1871,10 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// True when the run's resolved colour comes from an EXPLICIT <c>w:color</c> — on the run
-    /// itself, its character style chain, or its paragraph style chain — rather than the document
-    /// default. Distinguishes "the author asked for black" from "nothing said otherwise", which is
-    /// the boundary the <c>a:fontRef</c> fallback in <see cref="ParseWordArt"/> sits on.
-    /// </summary>
-    static bool DeclaresRunColor(OoxmlRunProperties? runProperties, MainDocumentPart mainPart, string? paragraphStyleId)
-    {
-        // w:color w:val="auto" is not a declared colour — "automatic" is precisely the value that
-        // defers to context, which for a DrawingML text box is the a:fontRef (wedding/08's
-        // Ampersand style carries an auto colour and Word still paints the fontRef's white).
-        static bool IsExplicit(Color? color) =>
-            color?.Val?.HasValue == true &&
-            !string.Equals(color.Val.Value, "auto", StringComparison.OrdinalIgnoreCase);
-
-        if (IsExplicit(runProperties?.GetFirstChild<Color>()))
-        {
-            return true;
-        }
-
-        var styles = mainPart.StyleDefinitionsPart?.Styles;
-        if (styles == null)
-        {
-            return false;
-        }
-
-        bool ChainDeclares(string? styleId)
-        {
-            for (var depth = 0;
-                 styleId != null &&
-                 depth < 12;
-                 depth++)
-            {
-                var style = styles.Elements<Style>().FirstOrDefault(_ => _.StyleId?.Value == styleId);
-                if (style == null)
-                {
-                    return false;
-                }
-
-                if (IsExplicit(style.StyleRunProperties?.Color))
-                {
-                    return true;
-                }
-
-                styleId = style.BasedOn?.Val?.Value;
-            }
-
-            return false;
-        }
-
-        return ChainDeclares(runProperties?.RunStyle?.Val?.Value) || ChainDeclares(paragraphStyleId);
-    }
-
-    /// <summary>
     /// Parses a Drawing element to extract a WordArt shape.
     /// Returns WordArtElement for inline WordArt, FloatingWordArtElement for anchored WordArt, and null
-    /// for an anchored box whose text is not warped: that is a text box, which <see cref="ParseTextBox"/> reads.
+    /// for a box whose text is not warped: that is a text box, which <see cref="ParseTextBox"/> reads, or
+    /// <see cref="ParseInlineTextBoxRun"/> where it stands in a line of text.
     /// </summary>
     DocumentElement? ParseWordArt(Drawing drawing, MainDocumentPart mainPart, TextAlignment alignment = TextAlignment.Left, double spacingBefore = 0, double spacingAfter = 0, ParagraphProperties? hostParagraph = null)
     {
@@ -1909,12 +1910,11 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // A floating box whose text is not warped is a text box, however little it holds: read as a line of
+        // A box whose text is not warped is a text box, however little it holds: read as a line of
         // WordArt it lost its fill, its frame, its insets, its wrapping and the look of every run but the
         // first, and the text shrank to one line (issue #199 for a box of more than one paragraph).
         var bodyPr = wsp.GetFirstChild<WPS.TextBodyProperties>();
-        if (isAnchored &&
-            !IsWarped(bodyPr))
+        if (!IsWarped(bodyPr))
         {
             return null;
         }
@@ -2025,116 +2025,44 @@ sealed partial class DocumentParser
             firstTextParagraph?.ParagraphProperties?.ParagraphStyleId?.Val?.Value).Alignment;
 
         // Check for effects in the shape style
-        string? boxLineColor = null;
-        double boxLineWidth = 0;
-        double boxLineAlpha = 1;
-        string? boxFillColor = null;
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? boxSubpaths = null;
-        IReadOnlyList<ShapeLayer>? boxLayers = null;
-        var boxIsEllipse = false;
         var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
         if (spPr != null)
         {
-            if (transform == WordArtTransform.None)
+            // The shape's a:ln strokes the glyphs, and its fill colours them.
+            var outline = spPr.GetFirstChild<A.Outline>();
+            if (outline != null)
             {
-                // The shape's own fill paints BEHIND an inline text box; it does not colour the
-                // glyphs. ExtractFirstFillColor resolves scheme colours and their lumMod/tint
-                // transforms.
-                if (spPr.GetFirstChild<A.SolidFill>() is { } boxFill)
+                var solidFill = outline.GetFirstChild<A.SolidFill>();
+                if (solidFill != null)
                 {
-                    boxFillColor = ExtractFirstFillColor(boxFill);
-                }
-
-                // The box is not always a rectangle: brochures/08's logo frame is a prst="frame"
-                // RING and wedding/08's badge an ellipse. Fill the real geometry or the frame
-                // becomes a solid block Word never draws.
-                boxSubpaths = ShapeParser.ExtractSubpaths(spPr, widthPoints, heightPoints)
-                              ?? PresetShapeGeometry.TryBuild(
-                                  spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
-                boxLayers = ShapeParser.Layers(spPr, widthPoints, heightPoints);
-                boxIsEllipse = spPr.GetFirstChild<A.PresetGeometry>()?.Preset?.Value ==
-                               A.ShapeTypeValues.Ellipse;
-            }
-
-            if (transform == WordArtTransform.None)
-            {
-                // No real text warp means this is Word's inline text BOX wearing the WordArt
-                // dispatch (business/06's LOGO frame): its a:ln is the box border, not a glyph
-                // stroke. ExtractLineStyle resolves theme colours and the wps:style lnRef fallback.
-                (boxLineColor, var boxWidthPts, boxLineAlpha) = ShapeParser.ExtractLineStyle(wsp, spPr, currentThemeColors);
-                boxLineWidth = boxWidthPts ?? 0;
-
-                // An unwarped inline text box (Word routes these through the WordArt dispatch)
-                // renders as an ordinary text box: its glyph colour, size, weight and font follow
-                // the run's RESOLVED properties — direct run rPr over the paragraph style chain over
-                // the document defaults — not the WordArt defaults the first-run read above used.
-                // menus/03's "EVENT INTRO"/"EVENT DATE" labels carry NO run rPr, so their formatting
-                // lives entirely in the Heading1 -> Normal chain (10pt, w:color FFFFFF/background1).
-                // ParseRunProperties is the body path's cascade (theme fonts, the auto-colour sentinel).
-                var firstParagraph = txbxContent.Descendants<Paragraph>().FirstOrDefault();
-                var firstParagraphStyleId = firstParagraph?.ParagraphProperties?.ParagraphStyleId?.Val?.Value;
-                var firstRunProperties = txbxContent.Descendants<OoxmlRun>().FirstOrDefault()?.RunProperties;
-                var resolvedRun = ParseRunProperties(firstRunProperties, mainPart, firstParagraphStyleId);
-                fillColor = resolvedRun.ColorHex;
-
-                // wps:style/a:fontRef is DrawingML's glyph-colour fallback and sits BELOW the
-                // w:rPr/style chain: it colours the glyphs only when neither the run nor any style
-                // in its chain declares w:color, in which case the cascade above resolved to the
-                // document default rather than anything the author asked for.
-                if (!DeclaresRunColor(firstRunProperties, mainPart, firstParagraphStyleId) &&
-                    ShapeParser.ExtractFontReferenceColor(wsp, currentThemeColors) is { } fontRefColor)
-                {
-                    fillColor = fontRefColor;
-                }
-
-                fontSize = resolvedRun.FontSizePoints;
-                bold = resolvedRun.Bold;
-                italic = resolvedRun.Italic;
-                fontFamily = resolvedRun.FontFamily;
-            }
-            else
-            {
-                // Warped WordArt keeps the legacy interpretation: spPr a:ln strokes the glyphs.
-                var outline = spPr.GetFirstChild<A.Outline>();
-                if (outline != null)
-                {
-                    var solidFill = outline.GetFirstChild<A.SolidFill>();
-                    if (solidFill != null)
-                    {
-                        var rgbColor = solidFill.GetFirstChild<A.RgbColorModelHex>();
-                        if (rgbColor?.Val?.HasValue == true)
-                        {
-                            outlineColor = ShapeParser.ApplyLiteralColorTransforms(rgbColor.Val.Value!, rgbColor);
-                        }
-
-                        var schemeColor = solidFill.GetFirstChild<A.SchemeColor>();
-                        if (schemeColor != null)
-                        {
-                            // Map common scheme colors
-                            outlineColor = ThemeParser.MapSchemeColor(schemeColor.Val?.Value);
-                        }
-                    }
-
-                    if (outline.Width?.HasValue == true)
-                    {
-                        outlineWidth = outline.Width.Value / OoxmlUnits.EmusPerPoint;
-                    }
-                }
-            }
-
-            // Warped WordArt keeps the legacy reading where the shape fill colours the GLYPHS; for
-            // an unwarped inline text box that fill is the box background (boxFillColor above).
-            if (transform != WordArtTransform.None)
-            {
-                var shapeSolidFill = spPr.GetFirstChild<A.SolidFill>();
-                if (shapeSolidFill != null &&
-                    fillColor == null)
-                {
-                    var rgbColor = shapeSolidFill.GetFirstChild<A.RgbColorModelHex>();
+                    var rgbColor = solidFill.GetFirstChild<A.RgbColorModelHex>();
                     if (rgbColor?.Val?.HasValue == true)
                     {
-                        fillColor = ShapeParser.ApplyLiteralColorTransforms(rgbColor.Val.Value!, rgbColor);
+                        outlineColor = ShapeParser.ApplyLiteralColorTransforms(rgbColor.Val.Value!, rgbColor);
                     }
+
+                    var schemeColor = solidFill.GetFirstChild<A.SchemeColor>();
+                    if (schemeColor != null)
+                    {
+                        // Map common scheme colors
+                        outlineColor = ThemeParser.MapSchemeColor(schemeColor.Val?.Value);
+                    }
+                }
+
+                if (outline.Width?.HasValue == true)
+                {
+                    outlineWidth = outline.Width.Value / OoxmlUnits.EmusPerPoint;
+                }
+            }
+
+            var shapeSolidFill = spPr.GetFirstChild<A.SolidFill>();
+            if (shapeSolidFill != null &&
+                fillColor == null)
+            {
+                var rgbColor = shapeSolidFill.GetFirstChild<A.RgbColorModelHex>();
+                if (rgbColor?.Val?.HasValue == true)
+                {
+                    fillColor = ShapeParser.ApplyLiteralColorTransforms(rgbColor.Val.Value!, rgbColor);
                 }
             }
 
@@ -2201,13 +2129,6 @@ sealed partial class DocumentParser
             FillColorHex = fillColor,
             OutlineColorHex = outlineColor,
             OutlineWidthPoints = outlineWidth,
-            BoxLineColorHex = boxLineColor,
-            BoxLineWidthPoints = boxLineWidth,
-            BoxLineAlpha = boxLineAlpha,
-            BoxFillColorHex = boxFillColor,
-            BoxSubpaths = boxSubpaths,
-            BoxLayers = boxLayers,
-            BoxIsEllipse = boxIsEllipse,
             Alignment = alignment,
             SpacingBeforePoints = spacingBefore,
             SpacingAfterPoints = spacingAfter,

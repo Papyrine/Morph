@@ -1395,41 +1395,37 @@ sealed partial class DocumentParser
                     EndParagraphAhead([wordArtElement]);
                     result.Add(wordArtElement);
                 }
+                else if (isInline)
+                {
+                    // What stands in the line flows with its text: a picture, a chart, a shape, a text box.
+                    // Its run is set in the run's own font like any other:
+                    // what a line keeps under a picture, and the pitch of a line a
+                    // thin rule stands alone on, are that font's (resumes/09's sidebar
+                    // rules: a 0.7pt rectangle in a 9.5pt heading style). A picture a tracked
+                    // change inserted or deleted carries its mark, which the layout draws.
+                    var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
+                    if (inlineRun != null)
+                    {
+                        runs.Add(linkUrl == null ? inlineRun : inlineRun.WithHyperlink(linkUrl));
+                    }
+                }
                 else
                 {
-                    // Try text box (positioned text without WordArt transform)
-                    var textBoxElement = ParseTextBox(drawing, mainPart);
-                    if (textBoxElement != null)
+                    // A text box, or pictures: floating ones are block elements
+                    var floating = new List<DocumentElement>();
+                    if (ParseTextBox(drawing, mainPart) is { } textBoxElement)
                     {
-                        EndParagraphAhead([textBoxElement]);
-                        result.Add(textBoxElement);
+                        floating.Add(textBoxElement);
                     }
                     else
                     {
-                        // An inline image (wp:inline) flows with the text
-                        if (isInline)
-                        {
-                            // The picture's run is set in the run's own font like any other:
-                            // what a line keeps under a picture, and the pitch of a line a
-                            // thin rule stands alone on, are that font's (resumes/09's sidebar
-                            // rules: a 0.7pt rectangle in a 9.5pt heading style). A picture a tracked
-                            // change inserted or deleted carries its mark, which the layout draws.
-                            var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
-                            if (inlineRun != null)
-                            {
-                                runs.Add(linkUrl == null ? inlineRun : inlineRun.WithHyperlink(linkUrl));
-                            }
-                        }
-                        else
-                        {
-                            // Anchored/floating images are block elements
-                            var imageElements = ParseDrawingElements(drawing, mainPart);
-                            if (imageElements.Count > 0)
-                            {
-                                EndParagraphAhead(imageElements);
-                                result.AddRange(imageElements);
-                            }
-                        }
+                        floating.AddRange(ParseDrawingElements(drawing, mainPart));
+                    }
+
+                    if (floating.Count > 0)
+                    {
+                        EndParagraphAhead(floating);
+                        result.AddRange(floating);
                     }
                 }
             }

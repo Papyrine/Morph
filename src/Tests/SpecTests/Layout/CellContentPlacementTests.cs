@@ -101,15 +101,42 @@ public class CellContentPlacementTests
                             },
                             Content =
                             [
-                                new WordArtElement
-                                {
-                                    Text = "LOGO",
-                                    WidthPoints = 100,
-                                    HeightPoints = 30,
-                                    BoxLineColorHex = "000000",
-                                    BoxLineWidthPoints = 1,
-                                    Transform = WordArtTransform.None
-                                }
+                                Paragraph(
+                                    new()
+                                    {
+                                        Text = "",
+                                        Properties = new(),
+                                        InlineImageWidthPoints = 100,
+                                        InlineImageHeightPoints = 30,
+                                        InlineShapeGroup = new()
+                                        {
+                                            ChildExtentX = 100,
+                                            ChildExtentY = 30,
+                                            Shapes = [],
+                                            Members =
+                                            [
+                                                new(0, new FloatingTextBoxElement
+                                                {
+                                                    Content =
+                                                    [
+                                                        Paragraph(
+                                                            new()
+                                                            {
+                                                                Text = "LOGO",
+                                                                Properties = new()
+                                                            })
+                                                    ],
+                                                    WidthPoints = 100,
+                                                    HeightPoints = 30,
+                                                    LineColorHex = "000000",
+                                                    LineWidthPoints = 1
+                                                })
+                                            ],
+                                            Box = (100, 30),
+                                            Extent = (0, 0, 100, 30),
+                                            IsLone = true
+                                        }
+                                    })
                             ]
                         }
                     ]
@@ -121,15 +148,24 @@ public class CellContentPlacementTests
             }
         };
 
-        var top = Row(Boxed(CellVerticalAlignment.Top)).Cells[0].Content;
-        var bottom = Row(Boxed(CellVerticalAlignment.Bottom)).Cells[0].Content;
+        var top = Drawn(CellVerticalAlignment.Top);
+        var bottom = Drawn(CellVerticalAlignment.Bottom);
 
         var frameMove = bottom.OfType<PlacedShape>().Single().Y - top.OfType<PlacedShape>().Single().Y;
-        var textMove = bottom.OfType<PlacedLine>().First().Y - top.OfType<PlacedLine>().First().Y;
+        var textMove = bottom.OfType<PlacedLine>().Single().Y - top.OfType<PlacedLine>().Single().Y;
+
+        static IReadOnlyList<PlacedItem> Drawn(CellVerticalAlignment alignment) =>
+            Row(Boxed(alignment)).Cells[0].Content.OfType<PlacedLine>().Single().Images.Single().Composed!;
 
         await Assert.That(textMove).IsGreaterThan(100f);
         await Assert.That(frameMove).IsEqualTo(textMove).Within(0.01f);
     }
+
+    static ParagraphElement Paragraph(Run run) => new()
+    {
+        Runs = [run],
+        Properties = new()
+    };
 
     static PlacedTableRow Row(TableElement table) =>
         new Fragmenter(LayoutTestFonts.Measurer)

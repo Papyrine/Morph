@@ -143,6 +143,7 @@ static class CommentMarkup
             {
                 case PlacedLine line:
                     Collect(line, ranges);
+                    Collect(line.BoxedItems, ranges);
                     break;
                 case PlacedTableRow row:
                     foreach (var cell in row.Cells)

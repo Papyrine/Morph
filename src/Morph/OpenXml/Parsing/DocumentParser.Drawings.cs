@@ -35,7 +35,7 @@ sealed partial class DocumentParser
         var wpgGroup = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
         if (wpgGroup != null)
         {
-            return ParseInlineShapeGroupRun(drawing, wpgGroup, hostPart, runProps);
+            return ParseInlineShapeGroupRun(drawing, wpgGroup, hostPart, mainPart, runProps);
         }
 
         // An inline chart (a:graphicData holding a c:chart reference to a chart part).
@@ -50,10 +50,17 @@ sealed partial class DocumentParser
             return ParseInlineChartRun(drawing, chartReference, hostPart, runProps);
         }
 
+        // A text box alone in the line
+        var standaloneWsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
+        if (standaloneWsp != null &&
+            ParseInlineTextBoxRun(drawing, standaloneWsp, mainPart, runProps) is { } textBoxRun)
+        {
+            return textBoxRun;
+        }
+
         // Standalone inline connector — a single <wps:wsp> with prstGeom prst="line" sitting
         // directly under <a:graphicData> (no wpg:wgp wrapper, no <pic> child). Used by some
         // templates for section divider rules between sub-headings.
-        var standaloneWsp = drawing.OutsideText().OfType<WPS.WordprocessingShape>().FirstOrDefault();
         if (standaloneWsp != null &&
             ShapeParser.IsLineShape(standaloneWsp.GetFirstChild<WPS.ShapeProperties>()))
         {
@@ -66,13 +73,12 @@ sealed partial class DocumentParser
         // or an ordinary solid fill (cover-letters/10's custGeom logo).
         // The gate admits a style-referenced fill too (wps:style/a:fillRef), not just a fill named
         // directly in spPr — see ParseInlineSingleShapeRun — and an unfilled shape whose outline is
-        // its whole mark (brochures/04's stroked roof chevrons), so long as it is not a text box.
+        // its whole mark (brochures/04's stroked roof chevrons).
         if (standaloneWsp?.GetFirstChild<WPS.ShapeProperties>() is { } standaloneProps &&
             (standaloneProps.GetFirstChild<A.BlipFill>() != null ||
              standaloneProps.GetFirstChild<A.SolidFill>() != null ||
              standaloneWsp.GetFirstChild<WPS.ShapeStyle>()?.FillReference != null ||
-             (standaloneWsp.GetFirstChild<WPS.TextBoxInfo2>() == null &&
-              ReadGroupStroke(standaloneProps, standaloneWsp.GetFirstChild<WPS.ShapeStyle>()?.LineReference).WidthEmu > 0)))
+             ReadGroupStroke(standaloneProps, standaloneWsp.GetFirstChild<WPS.ShapeStyle>()?.LineReference).WidthEmu > 0))
         {
             return ParseInlineSingleShapeRun(drawing, standaloneWsp, hostPart, runProps);
         }
@@ -332,7 +338,7 @@ sealed partial class DocumentParser
         return (imageData, contentType, rasterFallbackData, rasterFallbackContentType);
     }
 
-    Run? ParseInlineShapeGroupRun(Drawing drawing, WPG.WordprocessingGroup wpgGroup, OpenXmlPart hostPart, RunProperties runProps)
+    Run? ParseInlineShapeGroupRun(Drawing drawing, WPG.WordprocessingGroup wpgGroup, OpenXmlPart hostPart, MainDocumentPart mainPart, RunProperties runProps)
     {
         // Inline drawings carry their displayed size on <wp:extent>; the wpg's own xfrm gives
         // the child coordinate space we treat as 0..ChildExtX × 0..ChildExtY.
@@ -383,10 +389,28 @@ sealed partial class DocumentParser
         var paddingY = effectT * (childExtentY / extent.Cy.Value);
 
         var shapes = new List<GroupShape>();
+        var members = new List<InlineMember>();
+        var box = (Left: effectL / OoxmlUnits.EmusPerPoint, Top: effectT / OoxmlUnits.EmusPerPoint, Width: extent.Cx.Value / OoxmlUnits.EmusPerPoint, Height: extent.Cy.Value / OoxmlUnits.EmusPerPoint);
         foreach (var child in GroupDrawables(wpgGroup))
         {
             if (child is WPS.WordprocessingShape wsp)
             {
+                // A member that holds text is placed as one of a floating group is
+                if (ParseTextBoxFromShape(
+                        wsp,
+                        new()
+                        {
+                            HorizontalPositionPoints = box.Left,
+                            VerticalPositionPoints = box.Top
+                        },
+                        AccumulatedTransform.Of(wsp, grpXfrm?.ChildOffset?.X ?? 0, grpXfrm?.ChildOffset?.Y ?? 0, extent.Cx.Value / childExtentX, extent.Cy.Value / childExtentY),
+                        behindText: false,
+                        mainPart) is { } textBox)
+                {
+                    members.Add(new(shapes.Count, textBox));
+                    continue;
+                }
+
                 var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
                 var shapeXfrm = shapeProps?.GetFirstChild<A.Transform2D>();
                 if (shapeProps == null || shapeXfrm?.Offset == null || shapeXfrm.Extents == null)
@@ -506,7 +530,8 @@ sealed partial class DocumentParser
             }
         }
 
-        if (shapes.Count == 0)
+        if (shapes.Count == 0 &&
+            members.Count == 0)
         {
             return null;
         }
@@ -546,7 +571,10 @@ sealed partial class DocumentParser
                 // foot. business-plans/12 holds the same arrows in mode 15, at the inner box.
                 DrawOffsetXPoints = compatibilityMode <= 12 ? effectL / OoxmlUnits.EmusPerPoint : 0,
                 DrawOffsetYPoints = compatibilityMode <= 12 ? effectT / OoxmlUnits.EmusPerPoint : 0,
-                Shapes = shapes
+                Shapes = shapes,
+                Members = members,
+                Box = (widthPoints, heightPoints),
+                Extent = box
             }
         };
     }

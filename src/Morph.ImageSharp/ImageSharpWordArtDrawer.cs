@@ -17,81 +17,8 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
             _ => 0
         };
 
-    /// <summary>Applies a 0..1 opacity to a colour (used for a:ln stroke alpha).</summary>
-    internal static Color WithAlpha(Color color, double alpha)
-    {
-        var clamped = Math.Clamp(alpha, 0, 1);
-        if (clamped >= 0.999)
-        {
-            return color;
-        }
-
-        var pixel = color.ToPixel<Rgba32>();
-        pixel.A = (byte) Math.Round(clamped * 255);
-        return Color.FromPixel(pixel);
-    }
-
     public void DrawInline(WordArtElement wordArt, float x, float y, float width, float pixelHeight)
     {
-        // An unwarped pseudo-WordArt is Word's inline text box: stroke its a:ln frame
-        // under the text (business/06's LOGO box).
-        // A prst="frame" box is a RING, so its contours fill even-odd (ImageSharp's default rule);
-        // an ellipse draws as a true oval.
-        IPath? boxShape = null;
-        if (wordArt.BoxSubpaths is { } contours)
-        {
-            var builder = new PathBuilder();
-            foreach (var contour in contours)
-            {
-                if (contour.Count < 3)
-                {
-                    continue;
-                }
-
-                builder.AddLines(contour
-                    .Select(_ => new PointF(x + (float) _.X * width, y + (float) _.Y * pixelHeight))
-                    .ToArray());
-                builder.CloseFigure();
-            }
-
-            var built = builder.Build();
-            boxShape = built.Bounds.Width > 0 ? built : null;
-        }
-        else if (wordArt.BoxIsEllipse)
-        {
-            boxShape = new EllipsePolygon(x + width / 2, y + pixelHeight / 2, width / 2, pixelHeight / 2);
-        }
-
-        var boxRect = new RectangleF(x, y, width, pixelHeight);
-
-        if (wordArt.BoxFillColorHex is { } boxFill)
-        {
-            var boxBrush = context.GetBrush(ImageSharpRenderContext.ParseColor(boxFill));
-            if (boxShape != null)
-            {
-                canvas.Fill(boxBrush, boxShape);
-            }
-            else
-            {
-                canvas.Fill(boxBrush, boxRect);
-            }
-        }
-
-        if (wordArt is {BoxLineColorHex: { } boxLine, BoxLineWidthPoints: > 0})
-        {
-            var boxPen = context.GetPen(
-                WithAlpha(ImageSharpRenderContext.ParseColor(boxLine), wordArt.BoxLineAlpha),
-                context.PointsToPixels((float) wordArt.BoxLineWidthPoints));
-            if (boxShape != null)
-            {
-                canvas.Draw(boxPen, boxShape);
-            }
-            else
-            {
-                canvas.Draw(boxPen, boxRect);
-            }
-        }
-
         var font = context.GetFontForFamily(
             wordArt.FontFamily,
             (float) wordArt.FontSizePoints,

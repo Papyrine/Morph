@@ -98,6 +98,13 @@ static class TextLayerBuilder
             {
                 case PlacedLine line:
                     nodes.Add(Line(line, sources));
+
+                    // The text boxes in the line, in a frame so that its paragraph goes on past them
+                    if (Container(line.BoxedItems, sources) is {Count: > 0} boxed)
+                    {
+                        nodes.Add(new FrameNode('r', line.X, line.Y, line.Width, line.Height, 0, true, boxed));
+                    }
+
                     break;
                 case PlacedTableRow row:
                     Row(row, nodes, sources);

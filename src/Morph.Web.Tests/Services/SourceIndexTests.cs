@@ -353,6 +353,7 @@ public class SourceIndexTests
     [Arguments("table_of_contents.docx")]
     [Arguments("table_text_direction.docx")]
     [Arguments("header_footer.docx")]
+    [Arguments("inline_text_box.docx")]
     public async Task Corpus_IsFollowedThroughout(string file)
     {
         var bytes = await File.ReadAllBytesAsync(ProjectFiles.corpus + file);
@@ -381,6 +382,19 @@ public class SourceIndexTests
         await Assert.That(document.Sources!.Lost).IsEqualTo(0);
         await Assert.That(document.Sources.Followed).IsGreaterThan(0);
         await Assert.That(mapped).IsGreaterThan(0);
+    }
+
+    // The text of a box in a line of text is on a page, and where it is from is known.
+    [Test]
+    public async Task ATextBoxInALine_IsFollowed()
+    {
+        var bytes = await File.ReadAllBytesAsync(ProjectFiles.corpus + "inline_text_box.docx");
+        using var document = PagedDocument.Open(bytes, InputFormat.Docx, Sample.FontDirectory, traceSources: true);
+        var runs = ReadRuns(bytes);
+        var layer = document.TextLayer(0);
+
+        var source = layer.Sources.Single(_ => layer.Text.Substring(_.Start, _.Length) == "LOGO");
+        await Assert.That(runs[source.Run]).IsEqualTo("LOGO");
     }
 
     [Test]

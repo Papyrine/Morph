@@ -21,6 +21,8 @@
 /// goes by the box as it is seen (<see cref="FloatingTextBoxElement.IsQuarterTurned"/>), fitted or not: 200 by
 /// 100pt a quarter round stood at 520-720pt on the margin's foot, and fitted at 290.9-321.1pt across. One in a
 /// group keeps the corner it has in the group, unturned, and moves nothing beside it.</para>
+///
+/// <para>In a line of text the line keeps room for the box it comes to (<see cref="Room"/>).</para>
 /// </remarks>
 static class TextBoxSize
 {
@@ -84,6 +86,57 @@ static class TextBoxSize
         textBox is {IsQuarterTurned: true, IsAligned: true}
             ? Placed(textBox, textBox.WidthPoints, textBox.HeightPoints)
             : textBox;
+
+    /// <summary>
+    /// The room a drawing in a line of text takes there, from the top left of the box the file gives it, where a
+    /// text box of its own is sized to its text. Word-probed as above (2026-12-24): a box alone made its line as
+    /// tall as it came to, 30.2pt declared 14 or 100, and one that does not wrap let the text after it start where
+    /// its longest line ended. A group took the box about its members, each as it stood once sized: one 60pt tall
+    /// whose only member came to 30.2pt took that, and one whose member grew past it 99.2pt; a member that does
+    /// not wrap changed nothing.
+    /// </summary>
+    public static (float Left, float Top, float Width, float Height) Room(InlineShapeGroup drawing, CanonicalParagraphMeasurer measurer)
+    {
+        var (width, height) = drawing.Box;
+        if (!drawing.TextBoxes.Any(_ => _.FitsText || (drawing.IsLone && _.NoWrap)))
+        {
+            return (0, 0, (float) width, (float) height);
+        }
+
+        var stated = drawing.Extent;
+        var frames = new List<(double Left, double Top, double Width, double Height)>();
+        foreach (var member in drawing.Members)
+        {
+            if (member.Element is not FloatingTextBoxElement textBox)
+            {
+                continue;
+            }
+
+            if (drawing.IsLone)
+            {
+                stated = Seen(textBox);
+            }
+
+            frames.Add(Seen(Of(textBox, measurer)));
+        }
+
+        var scaleX = width / drawing.ChildExtentX;
+        var scaleY = height / drawing.ChildExtentY;
+        frames.AddRange(drawing.Shapes.Select(_ => (_.X * scaleX, _.Y * scaleY, _.Width * scaleX, _.Height * scaleY)));
+        var left = frames.Min(_ => _.Left);
+        var top = frames.Min(_ => _.Top);
+        return (
+            (float) (left - stated.Left),
+            (float) (top - stated.Top),
+            (float) (width + frames.Max(_ => _.Left + _.Width) - left - stated.Width),
+            (float) (height + frames.Max(_ => _.Top + _.Height) - top - stated.Height));
+
+        static (double Left, double Top, double Width, double Height) Seen(FloatingTextBoxElement textBox)
+        {
+            var frame = textBox.Frame;
+            return (textBox.HorizontalPositionPoints + frame.Left, textBox.VerticalPositionPoints + frame.Top, frame.Width, frame.Height);
+        }
+    }
 
     static FloatingTextBoxElement Placed(FloatingTextBoxElement textBox, double width, double height)
     {

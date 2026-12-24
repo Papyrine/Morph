@@ -37,12 +37,8 @@ public class TextBoxPageNumberTests
         await Assert.That(Numbers(pages[2])).IsEmpty();
     }
 
-    // A header drops a box standing in a line of its text, whatever it holds.
-    public static IEnumerable<(string Name, string Paragraph)> HeaderPlaces() =>
-        Places().Where(_ => _.Name != "the line");
-
     [Test]
-    [MethodDataSource(nameof(HeaderPlaces))]
+    [MethodDataSource(nameof(Places))]
     public async Task In_a_header_it_is_the_number_of_each_page(string name, string content)
     {
         var pages = Layout(Text("ONE") + NewPage + Text("TWO") + NewPage + Text("THREE"), content);

@@ -42,6 +42,7 @@ static class TextExporter
 
         public void WriteElements(IReadOnlyList<DocumentElement> elements)
         {
+            elements = DocumentExportHelpers.WithBoxesAfterLines(elements);
             for (var index = 0; index < elements.Count; index++)
             {
                 var element = elements[index];
@@ -260,7 +261,7 @@ static class TextExporter
                 AppendText(" ");
             }
 
-            var content = cell.Content;
+            var content = DocumentExportHelpers.WithBoxesAfterLines(cell.Content);
             if (OneLine(content) is { } line)
             {
                 AppendInline(line.Runs);
@@ -316,6 +317,11 @@ static class TextExporter
                         written = true;
                         blank = false;
                         break;
+                    case FloatingTextBoxElement textBox:
+                        WriteBox(textBox.Content);
+                        written = true;
+                        blank = false;
+                        break;
                     case WordArtElement wordArt:
                         NewLine();
                         AppendText(wordArt.Text);
@@ -328,7 +334,7 @@ static class TextExporter
         }
 
         // The cell's one paragraph when it holds nothing else that reads: no other text, list,
-        // table or WordArt.
+        // table, text box or WordArt.
         static ParagraphElement? OneLine(IReadOnlyList<DocumentElement> content)
         {
             ParagraphElement? line = null;
@@ -346,7 +352,7 @@ static class TextExporter
 
                         line = paragraph;
                         break;
-                    case TableElement or WordArtElement:
+                    case TableElement or WordArtElement or FloatingTextBoxElement:
                         return null;
                 }
             }

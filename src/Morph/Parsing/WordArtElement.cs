@@ -41,47 +41,9 @@ sealed class WordArtElement : DocumentElement,
     public double OutlineWidthPoints { get; init; }
 
     /// <summary>
-    /// Box border colour (hex) from the shape's <c>a:ln</c>, for UNWARPED shapes only — a
-    /// text-carrying wsp without a real text warp is Word's inline text box, and its
-    /// <c>a:ln</c> is the box frame, not a glyph stroke (business/06's LOGO box). Warped
-    /// WordArt keeps the legacy glyph-outline interpretation.
-    /// </summary>
-    public string? BoxLineColorHex { get; init; }
-
-    /// <summary>Box border width in points.</summary>
-    public double BoxLineWidthPoints { get; init; }
-
-    /// <summary>Box border opacity (0..1).</summary>
-    public double BoxLineAlpha { get; init; } = 1;
-
-    /// <summary>
-    /// Box BACKGROUND colour (hex) from the shape's own <c>a:solidFill</c>, for UNWARPED shapes
-    /// only and on the same reasoning as <see cref="BoxLineColorHex"/>: the fill of Word's inline
-    /// text box paints behind the text rather than colouring the glyphs.
-    /// </summary>
-    public string? BoxFillColorHex { get; init; }
-
-    /// <summary>
-    /// Box contours when it is richer than a rectangle, normalized to the unit square exactly like
-    /// <see cref="FloatingTextBoxElement.Subpaths"/> and filled even-odd so a ring stays hollow.
-    /// brochures/08's "Contoso Logo" is a <c>prstGeom prst="frame"</c> — a white RING, which is why
-    /// filling its box as a solid rectangle painted a block Word never draws.
-    /// </summary>
-    public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? BoxSubpaths { get; init; }
-
-    /// <summary>What the box is painted in when one outline cannot say it, as <see cref="FloatingShapeElement.Layers"/>.</summary>
-    public IReadOnlyList<ShapeLayer>? BoxLayers { get; init; }
-
-    /// <summary>
-    /// Whether the box is an ellipse. Carried separately from <see cref="BoxSubpaths"/> because
-    /// <c>PresetShapeGeometry</c> has no ellipse builder and the backends draw a true oval.
-    /// </summary>
-    public bool BoxIsEllipse { get; init; }
-
-    /// <summary>
     /// Alignment of the containing paragraph. <c>ParseWordArt</c> emits the WordArt as a SIBLING of
     /// its paragraph, so without this the paragraph's <c>w:jc</c> is lost and the box always draws
-    /// at the content-box left edge — brochures/08's logo frame landed 43px left of Word's.
+    /// at the content-box left edge.
     /// </summary>
     public TextAlignment Alignment { get; init; } = TextAlignment.Left;
 
@@ -154,13 +116,6 @@ sealed class WordArtElement : DocumentElement,
             FillColorHex = FillColorHex,
             OutlineColorHex = OutlineColorHex,
             OutlineWidthPoints = OutlineWidthPoints,
-            BoxLineColorHex = BoxLineColorHex,
-            BoxLineWidthPoints = BoxLineWidthPoints,
-            BoxLineAlpha = BoxLineAlpha,
-            BoxFillColorHex = BoxFillColorHex,
-            BoxSubpaths = BoxSubpaths,
-            BoxLayers = BoxLayers,
-            BoxIsEllipse = BoxIsEllipse,
             Alignment = Alignment,
             SpacingBeforePoints = SpacingBeforePoints,
             SpacingAfterPoints = SpacingAfterPoints,

@@ -527,6 +527,58 @@ static class DocumentExportHelpers
     }
 
     /// <summary>
+    /// The elements with each text box that stands in a line of text after the paragraph the line is of, for
+    /// the exports that have nothing to hold one in a line with; the same list when there is none. A
+    /// paragraph of nothing else gives way to its boxes, and those of a list's items follow the list, which
+    /// they would otherwise end.
+    /// </summary>
+    public static IReadOnlyList<DocumentElement> WithBoxesAfterLines(IReadOnlyList<DocumentElement> elements)
+    {
+        if (!elements.Any(_ => RunsOf(_).Any(run => run.InlineShapeGroup is {Members.Count: > 0})))
+        {
+            return elements;
+        }
+
+        var result = new List<DocumentElement>();
+        var held = new List<DocumentElement>();
+        foreach (var element in elements)
+        {
+            var boxes = RunsOf(element)
+                .Where(_ => !_.Properties.Hidden)
+                .SelectMany(_ => _.TextBoxes)
+                .ToList();
+            var replaced = boxes.Count > 0 &&
+                           element is ParagraphElement paragraph &&
+                           IsBlank(paragraph, vectorShapesRender: false);
+            var isItem = !replaced &&
+                         IsListItem(element);
+            if (!isItem)
+            {
+                result.AddRange(held);
+                held.Clear();
+            }
+
+            if (!replaced)
+            {
+                result.Add(element);
+            }
+
+            (isItem ? held : result).AddRange(boxes);
+        }
+
+        result.AddRange(held);
+        return result;
+
+        static IReadOnlyList<Run> RunsOf(DocumentElement element) =>
+            element switch
+            {
+                ParagraphElement paragraph => paragraph.Runs,
+                ContentControlElement {Runs: { } runs} => runs,
+                _ => []
+            };
+    }
+
+    /// <summary>
     /// Drops hidden (<c>w:vanish</c>) runs, then merges adjacent runs that share identical
     /// export-relevant formatting (and the same hyperlink target) into a single run with
     /// concatenated text. Word fragments runs at proofing, revision, and rsid boundaries,

@@ -143,6 +143,7 @@ static class MarkdownExporter
 
         public void WriteElements(IReadOnlyList<DocumentElement> elements)
         {
+            elements = DocumentExportHelpers.WithBoxesAfterLines(elements);
             for (var index = 0; index < elements.Count; index++)
             {
                 if (OutputExceeded())
@@ -510,7 +511,7 @@ static class MarkdownExporter
         string CellText(IReadOnlyList<DocumentElement> content)
         {
             var parts = new List<string>();
-            foreach (var element in content)
+            foreach (var element in DocumentExportHelpers.WithBoxesAfterLines(content))
             {
                 switch (element)
                 {
@@ -546,6 +547,9 @@ static class MarkdownExporter
                         }
 
                         break;
+                    case FloatingTextBoxElement textBox when CellText(textBox.Content) is {Length: > 0} boxed:
+                        parts.Add(boxed);
+                        break;
                     case ImageElement image:
                         parts.Add(Image(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description));
                         break;
@@ -572,7 +576,8 @@ static class MarkdownExporter
                     {
                         switch (element)
                         {
-                            case ParagraphElement paragraph when !DocumentExportHelpers.IsBlank(paragraph, vectorShapesRender: false):
+                            case ParagraphElement paragraph when !DocumentExportHelpers.IsBlank(paragraph, vectorShapesRender: false) ||
+                                                                 paragraph.Runs.Any(_ => _.TextBoxes.Any()):
                                 return false;
                             case ImageElement:
                             case FloatingImageElement:

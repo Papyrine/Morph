@@ -105,7 +105,8 @@ public abstract class DocumentConverter
         return pages;
     }
 
-    // Every paragraph under these elements, depth-first, in document order.
+    // Every paragraph under these elements, depth-first, in document order: one with a text box in a line
+    // of it comes before the box's.
     internal static IEnumerable<ParagraphElement> Flatten(IEnumerable<DocumentElement> elements)
     {
         foreach (var element in elements)
@@ -114,6 +115,11 @@ public abstract class DocumentConverter
             {
                 case ParagraphElement paragraph:
                     yield return paragraph;
+                    foreach (var nested in Flatten(paragraph.Runs.SelectMany(_ => _.TextBoxes)))
+                    {
+                        yield return nested;
+                    }
+
                     break;
                 case TableElement table:
                     foreach (var row in table.Rows)
@@ -149,8 +155,9 @@ public abstract class DocumentConverter
     // Every placed line under these items, a table cell's included (recursively, as a cell can hold a
     // table). A cell's lines hang off its PlacedTableRow rather than sitting on the page, so reading
     // only the top level leaves a bookmark in a table with no page, which a caller writing a PAGEREF
-    // renders as the field's placeholder text. Floating text boxes and frames need no case:
-    // PlaceTextBox and PlaceFrame add their content to the page as body floats.
+    // renders as the field's placeholder text; a text box in a line of text hangs off the line, likewise.
+    // Floating text boxes and frames need no case: PlaceTextBox and PlaceFrame add their content to the
+    // page as body floats.
     internal static IEnumerable<PlacedLine> Lines(IEnumerable<PlacedItem> items)
     {
         foreach (var item in items)
@@ -159,6 +166,11 @@ public abstract class DocumentConverter
             {
                 case PlacedLine line:
                     yield return line;
+                    foreach (var nested in Lines(line.BoxedItems))
+                    {
+                        yield return nested;
+                    }
+
                     break;
                 case PlacedTableRow row:
                     foreach (var cell in row.Cells)

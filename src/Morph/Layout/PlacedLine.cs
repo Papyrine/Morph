@@ -29,4 +29,13 @@ sealed record PlacedLine(
     /// (Fragmenter.ChangeBar).
     /// </summary>
     public (float Top, float Bottom)? ChangeBar { get; init; }
+
+    /// <summary>
+    /// What the drawings in the line that hold text are composed of (<see cref="InlineShapeGroup.Members"/>),
+    /// for what reads a page's text off its tree.
+    /// </summary>
+    public IEnumerable<PlacedItem> BoxedItems =>
+        Images
+            .Where(_ => _.ShapeGroup is {Members.Count: > 0})
+            .SelectMany(_ => _.Composed ?? []);
 }

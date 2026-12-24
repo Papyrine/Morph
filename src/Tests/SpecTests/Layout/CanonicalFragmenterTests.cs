@@ -1871,25 +1871,6 @@ public class CanonicalFragmenterTests
     }
 
     [Test]
-    public async Task An_unwarped_wordart_block_emits_its_box_and_centred_text()
-    {
-        var wordArt = new WordArtElement
-        {
-            Text = "LOGO",
-            WidthPoints = 150,
-            HeightPoints = 40,
-            BoxLineColorHex = "000000",
-            BoxLineWidthPoints = 1,
-            Transform = WordArtTransform.None
-        };
-        var items = fragmenter.Layout([wordArt, P("body")], Page(400)).Pages[0].Items;
-
-        // The unwarped WordArt paints its box frame and its centred text.
-        await Assert.That(items.OfType<PlacedShape>().Single().Shape.LineColorHex).IsEqualTo("000000");
-        await Assert.That(items.OfType<PlacedLine>().Any(_ => _.Runs.Any(_ => _.Text == "LOGO"))).IsTrue();
-    }
-
-    [Test]
     public async Task A_wordart_block_sits_below_the_previous_paragraph_s_after_spacing()
     {
         // The gap before a WordArt includes the previous paragraph's after-spacing, as for a table or any

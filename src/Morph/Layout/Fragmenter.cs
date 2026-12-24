@@ -2500,21 +2500,27 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
         }
 
-        // Moves any placed item down the page, recursing into the two kinds that carry absolute coordinates
-        // of their own: a line's inline images and baseline (ShiftLine), and a table row's cells, the
-        // content inside them and the gaps round them. Everything else is a plain box, so shifting Y on
-        // the record is the whole job — a run carries no Y at all, being drawn at its line's baseline.
         static PlacedItem ShiftItem(PlacedItem item, float dy) =>
+            ShiftItem(item, 0, dy);
+
+        // Moves any placed item over the page, recursing into the kinds that carry absolute coordinates of
+        // their own: a line's runs, inline images and baseline (ShiftLine), a table row's cells, the content
+        // inside them and the gaps round them, and what a group or a clip holds. Everything else is a plain
+        // box, so shifting X and Y on the record is the whole job — a run carries no Y at all, being drawn at
+        // its line's baseline.
+        static PlacedItem ShiftItem(PlacedItem item, float dx, float dy) =>
             item switch
             {
-                PlacedLine line => ShiftLine(line, 0, dy),
+                PlacedLine line => ShiftLine(line, dx, dy),
                 PlacedTableRow row => row with
                 {
+                    X = row.X + dx,
                     Y = row.Y + dy,
                     Gaps =
                     [
                         .. row.Gaps.Select(gap => gap with
                         {
+                            X = gap.X + dx,
                             Y = gap.Y + dy
                         })
                     ],
@@ -2523,26 +2529,30 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     [
                         .. row.Cells.Select(cell => cell with
                         {
+                            X = cell.X + dx,
                             Y = cell.Y + dy,
-                            Content = [.. cell.Content.Select(inner => ShiftItem(inner, dy))],
-                            Floats = [.. cell.Floats.Select(inner => ShiftItem(inner, dy))]
+                            Content = [.. cell.Content.Select(inner => ShiftItem(inner, dx, dy))],
+                            Floats = [.. cell.Floats.Select(inner => ShiftItem(inner, dx, dy))]
                         })
                     ]
                 },
                 // A rotated group's items sit in its unrotated box, so they move with it.
                 PlacedRotatedGroup group => group with
                 {
+                    X = group.X + dx,
                     Y = group.Y + dy,
-                    Items = [.. group.Items.Select(inner => ShiftItem(inner, dy))]
+                    Items = [.. group.Items.Select(inner => ShiftItem(inner, dx, dy))]
                 },
                 // A clip moves with what it clips.
                 PlacedClipGroup clip => clip with
                 {
+                    X = clip.X + dx,
                     Y = clip.Y + dy,
-                    Items = [.. clip.Items.Select(_ => ShiftItem(_, dy))]
+                    Items = [.. clip.Items.Select(_ => ShiftItem(_, dx, dy))]
                 },
                 _ => item with
                 {
+                    X = item.X + dx,
                     Y = item.Y + dy
                 }
             };
@@ -3344,7 +3354,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     lift = item.Y - textY;
                 }
 
-                poured.Add(ShiftComposed(item, column * (columnWidth + spacing), -lift));
+                poured.Add(ShiftItem(item, column * (columnWidth + spacing), -lift));
             }
 
             return poured;
@@ -3376,7 +3386,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             {
                 // The same lines from the other side.
                 var sides = top + (float) insets.Top + top + boxWidth - (float) insets.Bottom;
-                text = [.. text.Select(_ => ShiftComposed(_, 0, sides - _.Y - _.Height - _.Y))];
+                text = [.. text.Select(_ => ShiftItem(_, 0, sides - _.Y - _.Height - _.Y))];
             }
 
             return [new PlacedRotatedGroup(left, top, boxHeight, boxWidth, text, turned + (up ? -90 : 90))];
@@ -3652,33 +3662,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }, boxX, boxY, boxWidth, boxHeight, CellVerticalAlignment.Center);
         }
 
-        // The box chrome of an unwarped WordArt shape (business/06's frame, wedding/08's ellipse badge): its
-        // fill and outline painted as a shape, or nothing when the WordArt has no box. Floating WordArt has none.
-        static IEnumerable<PlacedShape> WordArtBoxShape(WordArtElement wordArt, float boxX, float boxY)
-        {
-            if (wordArt.BoxFillColorHex == null &&
-                wordArt.BoxLineColorHex == null)
-            {
-                return [];
-            }
-
-            var boxShape = new FloatingShapeElement
-            {
-                WidthPoints = wordArt.WidthPoints,
-                HeightPoints = wordArt.HeightPoints,
-                FillColorHex = wordArt.BoxFillColorHex,
-                LineColorHex = wordArt.BoxLineColorHex,
-                LineWidthPoints = wordArt.BoxLineWidthPoints > 0 ? wordArt.BoxLineWidthPoints : null,
-                LineAlpha = wordArt.BoxLineAlpha,
-                Subpaths = wordArt.BoxSubpaths,
-                Layers = wordArt.BoxLayers,
-                Preset = wordArt.BoxIsEllipse ? PresetShape.Ellipse : PresetShape.Rect
-            };
-            return PlaceShape(boxShape, boxX, boxY);
-        }
-
-        // A block-level unwarped WordArt takes flow space (its declared height) at the current cursor, aligned
-        // by its w:jc — it paints its box chrome then its centred text.
+        // A block-level WordArt takes flow space (its declared height) at the current cursor, aligned by its w:jc.
         // The gap above is the paragraph gap — the larger of the preceding after-spacing and the WordArt
         // paragraph's own before — and its own after then follows the box like any paragraph's. Without
         // the preceding after the box rode up by it (wordart-envelope's warps each sat 10pt, the subtitle's
@@ -3738,8 +3722,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 SpacingAfterPoints = wordArt.SpacingAfterPoints
             };
 
-        // An inline WordArt's box and its text. A warp stays one figure for the painter to draw.
-        List<PlacedItem> WordArtItems(WordArtElement wordArt, float boxX, float boxY, float boxWidth)
+        // What an inline WordArt places: a warp as one figure for the painter to draw, any other as centred text.
+        IReadOnlyList<PlacedItem> WordArtItems(WordArtElement wordArt, float boxX, float boxY, float boxWidth)
         {
             var height = (float) wordArt.HeightPoints;
             if (wordArt.Transform != WordArtTransform.None)
@@ -3747,9 +3731,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return [new PlacedWordArt(boxX, boxY, boxWidth, height, wordArt)];
             }
 
-            List<PlacedItem> result = [..WordArtBoxShape(wordArt, boxX, boxY)];
-            result.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FieldParagraph, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, boxWidth, height));
-            return result;
+            return LayoutWordArtText(wordArt.Text, wordArt.FieldParagraph, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, boxWidth, height);
         }
 
         // Floating WordArt: absolutely positioned at its anchor, taking no flow space. A warp stays one
@@ -7180,7 +7162,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     {
                         X = images[imageIndex].X + dx,
                         Y = images[imageIndex].Y + dy,
-                        Composed = images[imageIndex].Composed?.Select(_ => ShiftComposed(_, dx, dy)).ToList()
+                        Composed = images[imageIndex].Composed?.Select(_ => ShiftItem(_, dx, dy)).ToList()
                     };
                 }
 
@@ -7196,31 +7178,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 Images = images
             };
         }
-
-        // An inline chart's drawn items move with its line: a label is a line of its own, and a shape is
-        // drawn from its box.
-        static PlacedItem ShiftComposed(PlacedItem item, float dx, float dy) =>
-            item switch
-            {
-                PlacedLine line => ShiftLine(line, dx, dy),
-                PlacedRotatedGroup group => group with
-                {
-                    X = group.X + dx,
-                    Y = group.Y + dy,
-                    Items = [.. group.Items.Select(_ => ShiftComposed(_, dx, dy))]
-                },
-                PlacedClipGroup clip => clip with
-                {
-                    X = clip.X + dx,
-                    Y = clip.Y + dy,
-                    Items = [.. clip.Items.Select(_ => ShiftComposed(_, dx, dy))]
-                },
-                _ => item with
-                {
-                    X = item.X + dx,
-                    Y = item.Y + dy
-                }
-            };
 
         // Lays out a header or footer's content as a self-contained band from (left, top), wrapping each
         // paragraph to the band width — no page breaks (a band fits its margin area). Neighbouring
@@ -7705,7 +7662,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         static ParagraphElement MapPageFields(ParagraphElement paragraph, Func<Run, Run> map) =>
-            paragraph.Rebuilt([.. paragraph.Runs.Select(_ => _.PageField == PageFieldKind.None ? _ : map(_))], paragraph.Properties);
+            paragraph.Rebuilt(
+                [
+                    .. paragraph.Runs.Select(run =>
+                    {
+                        if (run.PageField != PageFieldKind.None)
+                        {
+                            return map(run);
+                        }
+
+                        return run.TextBoxes.Any(_ => HasPageField(_.Content))
+                            ? run.WithTextBoxes(_ => _.WithContent(MapPageFields(_.Content, map)))
+                            : run;
+                    })
+                ],
+                paragraph.Properties);
 
         static TableElement MapPageFields(TableElement table, Func<Run, Run> map) =>
             table.WithRows(
@@ -7717,7 +7688,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             ]);
 
         // Whether any paragraph among these elements, or in what they hold — a table's cells and what
-        // floats in them, a text box, a frame, WordArt — carries a page field.
+        // floats in them, a text box, floating or in a line, a frame, WordArt — carries a page field.
         public static bool HasPageField(IReadOnlyList<DocumentElement> elements) =>
             HoldsPageField(elements, static _ => _ != PageFieldKind.None);
 
@@ -7730,7 +7701,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static bool HoldsPageField(IReadOnlyList<DocumentElement> elements, Func<PageFieldKind, bool> wanted)
         {
             bool Reads(ParagraphElement? paragraph) =>
-                paragraph?.Runs.Any(_ => wanted(_.PageField)) == true;
+                paragraph?.Runs.Any(_ => wanted(_.PageField) || _.TextBoxes.Any(textBox => HoldsPageField(textBox.Content, wanted))) == true;
 
             return elements.Any(_ => _ switch
             {
@@ -8818,6 +8789,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
+                if (image.ShapeGroup is {Members.Count: > 0} drawing)
+                {
+                    var room = TextBoxSize.Room(drawing, measurer);
+                    images[imageIndex] = new(x, y, image.Width, image.Height, null, ShapeGroup: drawing, Composed: ComposeDrawing(drawing, x - room.Left, y - room.Top));
+                    continue;
+                }
+
                 if (image.Metafile is { } metafile)
                 {
                     images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: MetafileComposer.Compose(metafile, x, y, image.Width, image.Height, LayoutText));
@@ -8830,6 +8808,80 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             return images;
+        }
+
+        // An inline drawing some of whose members are placed as what floats is (InlineShapeGroup.Members), from
+        // the top left of the box the file gives it: the shapes and the members in the order they are listed, as
+        // Word paints them, and turned as one where the group is.
+        List<PlacedItem> ComposeDrawing(InlineShapeGroup drawing, float x, float y)
+        {
+            var (width, height) = ((float) drawing.Box.Width, (float) drawing.Box.Height);
+            var items = new List<PlacedItem>();
+            var painted = 0;
+            foreach (var member in drawing.Members)
+            {
+                PaintShapes(member.After);
+                switch (member.Element)
+                {
+                    case FloatingShapeElement shape:
+                        items.AddRange(ShapeItems(shape, x + (float) shape.HorizontalPositionPoints, y + (float) shape.VerticalPositionPoints));
+                        break;
+                    case FloatingTextBoxElement declared:
+                        var textBox = TextBoxSize.Of(declared, measurer);
+                        var boxX = x + (float) textBox.HorizontalPositionPoints;
+                        var boxY = y + (float) textBox.VerticalPositionPoints;
+                        if (textBox.Chrome() is { } chrome)
+                        {
+                            items.AddRange(ShapeItems(chrome, boxX, boxY));
+                        }
+
+                        // Where compatibility mode 12 draws a drawing further in than the line keeps room for it,
+                        // its text stays: Word-probed (2026-12-24, effect edges of 12pt and 18pt), a box's fill
+                        // stood at 109.9, 119.5 against mode 15's 97.9, 101.5, and its text where that has it.
+                        items.AddRange(TextBoxText(textBox, boxX - (float) drawing.DrawOffsetXPoints, boxY - (float) drawing.DrawOffsetYPoints));
+                        break;
+                }
+            }
+
+            PaintShapes(drawing.Shapes.Count);
+            if (drawing.RotationDegrees == 0)
+            {
+                return items;
+            }
+
+            return
+            [
+                new PlacedRotatedGroup(
+                    x + (float) (drawing.PivotX - 0.5) * width,
+                    y + (float) (drawing.PivotY - 0.5) * height,
+                    width,
+                    height,
+                    items,
+                    drawing.RotationDegrees)
+            ];
+
+            void PaintShapes(int until)
+            {
+                if (until <= painted)
+                {
+                    return;
+                }
+
+                items.Add(
+                    new PlacedImage(
+                        x,
+                        y,
+                        width,
+                        height,
+                        null,
+                        ShapeGroup: drawing with
+                        {
+                            Shapes = [.. drawing.Shapes.Skip(painted).Take(until - painted)],
+                            Members = [],
+                            RotationDegrees = 0
+                        }));
+                painted = until;
+            }
         }
     }
 }

@@ -2885,6 +2885,13 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 var sized = run.InlineImageWidthPoints > 0 || run.InlineImageHeightPoints > 0;
                 var groupWidth = (float) (sized ? run.InlineImageWidthPoints : 12);
                 var groupHeight = (float) (sized ? run.InlineImageHeightPoints : 12);
+
+                // A text box in the line can be of another size than it was saved with
+                if (run.InlineShapeGroup is {Members.Count: > 0} drawing)
+                {
+                    (_, _, groupWidth, groupHeight) = TextBoxSize.Room(drawing, this);
+                }
+
                 var group = new LaidOutImage(0, groupWidth, groupHeight, null, ShapeGroup: run.InlineShapeGroup, EffectExtent: run.InlineImageEffectExtent, Chart: run.InlineChart, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints);
                 pieces.Add(new(false, CanonicalTextMeasurer.PixelsFromPoints(group.BoxWidth), 0, "", run.Properties, group, false, false));
                 continue;

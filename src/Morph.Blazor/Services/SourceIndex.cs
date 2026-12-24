@@ -75,7 +75,7 @@ sealed class SourceIndex
         return null;
     }
 
-    void Walk(IReadOnlyList<PlacedItem> items, Dictionary<ParagraphElement, Cursor?> cursors)
+    void Walk(IEnumerable<PlacedItem> items, Dictionary<ParagraphElement, Cursor?> cursors)
     {
         foreach (var item in items)
         {
@@ -83,6 +83,7 @@ sealed class SourceIndex
             {
                 case PlacedLine line:
                     Align(line, cursors);
+                    Walk(line.BoxedItems, cursors);
                     break;
                 case PlacedTableRow row:
                     foreach (var cell in row.Cells)

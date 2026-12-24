@@ -3,9 +3,10 @@
 /// single picture. Word emits these for icon-style decorations — e.g. the down-arrow glyph on
 /// heading rows, the colour-arrow accents on cover pages, or an icon graphic sitting on a
 /// coloured circle — built up from connector lines, preset geometry (<c>wps:wsp</c>) and
-/// pictures (<c>pic:pic</c>) inside a <c>wpg:wgp</c>.
+/// pictures (<c>pic:pic</c>) inside a <c>wpg:wgp</c>. A shape or a text box standing alone in a line is a
+/// group of one.
 /// </summary>
-sealed class InlineShapeGroup
+sealed record InlineShapeGroup
 {
     /// <summary>Group's child coordinate-space width (matches <c>wpg:grpSpPr/a:xfrm/a:chExt/@cx</c>, EMU).</summary>
     public required double ChildExtentX { get; init; }
@@ -41,6 +42,41 @@ sealed class InlineShapeGroup
 
     /// <summary>Component shapes in document order — the renderer paints them back to front.</summary>
     public required IReadOnlyList<GroupShape> Shapes { get; init; }
+
+    /// <summary>
+    /// The members <see cref="Shapes"/> have no room for, in document order. Where there are any, the layout
+    /// composes the drawing of them and the shapes in the order Word paints them
+    /// (<see cref="PlacedImage.Composed"/>), and <see cref="Box"/> and <see cref="Extent"/> are given.
+    /// </summary>
+    public IReadOnlyList<InlineMember> Members { get; init; } = [];
+
+    /// <summary>The size of the box the line keeps for the drawing, as the file states it, in points.</summary>
+    public (double Width, double Height) Box { get; init; }
+
+    /// <summary>The drawing's extent in that box, within the edges its effects widen it by.</summary>
+    public (double Left, double Top, double Width, double Height) Extent { get; init; }
+
+    /// <summary>Whether the drawing is one shape alone, whose size is its own, and not a <c>wpg:wgp</c>.</summary>
+    public bool IsLone { get; init; }
+
+    /// <summary>The text boxes among the <see cref="Members"/>.</summary>
+    public IEnumerable<FloatingTextBoxElement> TextBoxes =>
+        Members.Select(_ => _.Element).OfType<FloatingTextBoxElement>();
+
+    /// <summary>This drawing with each of its text boxes put through <paramref name="map"/>.</summary>
+    public InlineShapeGroup WithTextBoxes(Func<FloatingTextBoxElement, FloatingTextBoxElement> map) =>
+        this with
+        {
+            Members =
+            [
+                .. Members.Select(member => member.Element is FloatingTextBoxElement textBox
+                    ? member with
+                    {
+                        Element = map(textBox)
+                    }
+                    : member)
+            ]
+        };
 }
 
 /// <summary>

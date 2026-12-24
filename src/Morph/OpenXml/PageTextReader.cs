@@ -78,16 +78,16 @@ static class PageTextReader
             switch (element)
             {
                 case ParagraphElement paragraph:
-                    if (!placed.TryGetValue(paragraph, out var pages))
+                    if (placed.TryGetValue(paragraph, out var pages))
                     {
-                        break;
+                        foreach (var (page, lines) in pages)
+                        {
+                            AppendLine(builders, page, JoinLines(lines.Values));
+                        }
                     }
 
-                    foreach (var (page, lines) in pages)
-                    {
-                        AppendLine(builders, page, JoinLines(lines.Values));
-                    }
-
+                    // A text box in a line of the paragraph has lines of its own
+                    Append(paragraph.Runs.SelectMany(_ => _.TextBoxes), placed, builders);
                     break;
                 case TableElement table:
                     foreach (var row in table.Rows)

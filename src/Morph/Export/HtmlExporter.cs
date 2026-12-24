@@ -582,6 +582,11 @@ static class HtmlExporter
                         weights[run.Properties.FontFamily] = current + run.Text.Length;
                     }
 
+                    foreach (var textBox in paragraph.Runs.SelectMany(_ => _.TextBoxes))
+                    {
+                        AccumulateFontWeights(textBox.Content, weights);
+                    }
+
                     break;
                 case TableElement table:
                     foreach (var row in table.Rows)
@@ -2877,7 +2882,22 @@ static class HtmlExporter
             var (pageLeft, pageTop, _, _) = ShapeBox(box, pageSettings);
             var (left, top) = FloatOrigin(pageLeft, pageTop, box.VerticalAnchor);
             var style = new StringBuilder();
-            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; {TextBoxLength(textBox)}; ");
+            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; ");
+            AppendTextBoxBody(style, textBox, fits);
+            style.Append($"z-index: {(textBox.BehindText ? "-1" : "1")}");
+            Indent(depth).Append("""<div style="position: relative">""").Append('\n');
+            Indent(depth + 1).Append($"""<div style="{style}">""").Append('\n');
+            WriteElements(textBox.Content, depth + 2);
+            Indent(depth + 1).Append("</div>\n");
+            Indent(depth).Append("</div>\n");
+        }
+
+        // How a text box holds its text, as a style: how long its lines are and how deep it is, unless the
+        // browser fits it to its text, its look where that is a style's to give, the room it keeps, where its
+        // text is anchored, and how it runs and is turned.
+        static void AppendTextBoxBody(StringBuilder style, FloatingTextBoxElement textBox, bool fits)
+        {
+            style.Append($"{TextBoxLength(textBox)}; ");
             var (side, depthPoints) = textBox.Direction == TextBoxDirection.Horizontal
                 ? ("height", textBox.HeightPoints)
                 : ("width", textBox.WidthPoints);
@@ -2898,12 +2918,6 @@ static class HtmlExporter
             }
 
             style.Append(TextBoxTurn(textBox));
-            style.Append($"z-index: {(textBox.BehindText ? "-1" : "1")}");
-            Indent(depth).Append("""<div style="position: relative">""").Append('\n');
-            Indent(depth + 1).Append($"""<div style="{style}">""").Append('\n');
-            WriteElements(textBox.Content, depth + 2);
-            Indent(depth + 1).Append("</div>\n");
-            Indent(depth).Append("</div>\n");
         }
 
         // How long a positioned text box's lines are: as wide as the box, or as tall where they run up or down it.
@@ -6425,59 +6439,8 @@ static class HtmlExporter
 
         void WriteInlineWordArt(WordArtElement wordArt, int depth)
         {
-            // An UNWARPED WordArt is Word's inline text box, and its Box* chrome — the fill and
-            // frame behind the text — is the visible thing (business/06's outlined LOGO box,
-            // brochures/08's "Contoso Logo" frame ring). A BoxSubpaths frame must not fill solid
-            // (the ring's centre is open), so it approximates as a border at the preset frame's
-            // ring thickness (1/8 of the short side).
-            var boxStyle = new StringBuilder();
-            if (wordArt.BoxSubpaths is {Count: > 0} &&
-                DocumentExportHelpers.NormalizeColor(wordArt.BoxFillColorHex) is { } ringFill)
-            {
-                var ring = Math.Min(wordArt.WidthPoints, wordArt.HeightPoints) / 8;
-                boxStyle.Append($"border: {Number(ring)}pt solid {ringFill}; ");
-            }
-            else
-            {
-                if (wordArt.BoxSubpaths == null &&
-                    DocumentExportHelpers.NormalizeColor(wordArt.BoxFillColorHex) is { } boxFill)
-                {
-                    boxStyle.Append($"background-color: {boxFill}; ");
-                }
-
-                if (DocumentExportHelpers.NormalizeColor(wordArt.BoxLineColorHex) is { } boxLine &&
-                    wordArt.BoxLineWidthPoints > 0)
-                {
-                    boxStyle.Append($"border: {Number(wordArt.BoxLineWidthPoints)}pt solid {boxLine}; ");
-                }
-            }
-
-            if (boxStyle.Length == 0)
-            {
-                Indent(depth);
-                AppendWordArtParagraph(wordArt, null);
-                return;
-            }
-
-            // An ellipse box is the oval inscribed in it, as the painters draw it: wedding/08's
-            // "&" badge is a circle and came out as the square it is inscribed in.
-            if (wordArt.BoxIsEllipse)
-            {
-                boxStyle.Append("border-radius: 50%; ");
-            }
-
-            boxStyle.Append($"width: {Length(wordArt.WidthPoints)}; min-height: {Length(wordArt.HeightPoints)}; ");
-            boxStyle.Append("display: flex; align-items: center; justify-content: center; ");
-            if (wordArt.Alignment == TextAlignment.Center)
-            {
-                boxStyle.Append("margin-left: auto; margin-right: auto; ");
-            }
-
-            boxStyle.Length -= 2;
-            Indent(depth).Append($"""<div style="{boxStyle}">""").Append('\n');
-            Indent(depth + 1);
+            Indent(depth);
             AppendWordArtParagraph(wordArt, null);
-            Indent(depth).Append("</div>\n");
         }
 
         void WriteFloatingWordArt(FloatingWordArtElement wordArt, int depth)
@@ -7110,6 +7073,12 @@ static class HtmlExporter
                 return;
             }
 
+            if (group.Members.Count > 0)
+            {
+                AppendDrawing(group);
+                return;
+            }
+
             // overflow: visible because a stroke sits centred on its geometry — a zero-height
             // connector's rule would otherwise be half-clipped by the viewport. The raster
             // backends don't clip the group either.
@@ -7138,6 +7107,90 @@ static class HtmlExporter
             }
 
             builder.Append("</svg>");
+        }
+
+        // A drawing in a line of text some of whose members hold text is one <svg>, as any is: its shapes in
+        // their own space within it, and each text box's text HTML in a <foreignObject>, which a paragraph can
+        // hold. Its unit is the px, so that a length in points within the text is as long as one outside it.
+        // The browser cannot size the drawing to its text, which keeps the size the file states.
+        void AppendDrawing(InlineShapeGroup drawing)
+        {
+            const double unit = 96.0 / 72.0;
+            var (width, height) = drawing.Box;
+            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; overflow: visible" viewBox="0 0 {Number(width * unit)} {Number(height * unit)}" xmlns="http://www.w3.org/2000/svg">""");
+            var turned = drawing.RotationDegrees != 0;
+            if (turned)
+            {
+                builder.Append($"""<g transform="rotate({Number(drawing.RotationDegrees)} {Number(width * drawing.PivotX * unit)} {Number(height * drawing.PivotY * unit)})">""");
+            }
+
+            var written = 0;
+            foreach (var member in drawing.Members)
+            {
+                AppendShapes(member.After);
+                if (member.Element is FloatingTextBoxElement textBox)
+                {
+                    AppendTextBox(TextBoxSize.AsStated(textBox));
+                }
+            }
+
+            AppendShapes(drawing.Shapes.Count);
+            if (turned)
+            {
+                builder.Append("</g>");
+            }
+
+            builder.Append("</svg>");
+
+            void AppendShapes(int until)
+            {
+                if (until <= written)
+                {
+                    return;
+                }
+
+                builder.Append($"""<svg width="{Number(width * unit)}" height="{Number(height * unit)}" viewBox="0 0 {Number(drawing.ChildExtentX)} {Number(drawing.ChildExtentY)}" preserveAspectRatio="none" overflow="visible">""");
+                for (; written < until; written++)
+                {
+                    AppendGroupShape(drawing.Shapes[written], drawing, width, height);
+                }
+
+                builder.Append("</svg>");
+            }
+
+            void AppendShape(FloatingShapeElement shape)
+            {
+                builder.Append($"""<svg{Place(shape.HorizontalPositionPoints, shape.VerticalPositionPoints, shape.WidthPoints, shape.HeightPoints)} viewBox="0 0 {Number(shape.WidthPoints)} {Number(shape.HeightPoints)}" preserveAspectRatio="none" overflow="visible">""");
+                AppendShapeFigure(shape, 0, 0, shape.WidthPoints, shape.HeightPoints);
+                builder.Append("</svg>");
+            }
+
+            void AppendTextBox(FloatingTextBoxElement textBox)
+            {
+                var chrome = TextBoxShape(textBox);
+                if (chrome.HasFill || chrome.LineColorHex != null)
+                {
+                    AppendShape(chrome);
+                }
+
+                if (textBox.Content.All(_ => _ is ParagraphElement paragraph &&
+                                             IsBlankForHtml(paragraph)))
+                {
+                    return;
+                }
+
+                // What the paragraph the drawing stands in sets for its own text is not the box's
+                var weight = bodyFont == null ? 400 : FontHelpers.InferWeightFromName(bodyFont) ?? 400;
+                var style = new StringBuilder($"font-size: {Length(defaultBodyFontSizePoints)}; font-weight: {CssWeight(weight)}; line-height: {Number(defaultLineHeightMultiplier)}; text-align: left; text-indent: 0; white-space: normal; ");
+                AppendTextBoxBody(style, textBox, fits: false);
+                style.Length -= 2;
+                builder.Append($"""<foreignObject{Place(textBox.HorizontalPositionPoints, textBox.VerticalPositionPoints, textBox.WidthPoints, textBox.HeightPoints)} overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="{style}">""").Append('\n');
+                WriteElements(textBox.Content, 1);
+                builder.Append("</div></foreignObject>");
+            }
+
+            static string Place(double x, double y, double width, double height) =>
+                $""" x="{Number(x * unit)}" y="{Number(y * unit)}" width="{Number(width * unit)}" height="{Number(height * unit)}" """.TrimEnd();
         }
 
         void AppendGroupShape(GroupShape shape, InlineShapeGroup group, double widthPoints, double heightPoints)

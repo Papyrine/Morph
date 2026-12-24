@@ -406,6 +406,17 @@ sealed class Run
             HyperlinkUrl = url
         };
 
+    /// <summary>The text boxes that stand in the line as this run.</summary>
+    public IEnumerable<FloatingTextBoxElement> TextBoxes =>
+        InlineShapeGroup?.TextBoxes ?? [];
+
+    /// <summary>A copy of this run with each of its text boxes put through <paramref name="map"/>.</summary>
+    public Run WithTextBoxes(Func<FloatingTextBoxElement, FloatingTextBoxElement> map) =>
+        new(this)
+        {
+            InlineShapeGroup = InlineShapeGroup?.WithTextBoxes(map)
+        };
+
     /// <summary>A copy of this run as part of <paramref name="equation"/>.</summary>
     public Run WithMath(MathEquation equation) =>
         new(this)
