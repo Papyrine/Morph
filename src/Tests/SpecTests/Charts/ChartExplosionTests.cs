@@ -14,7 +14,7 @@ public class ChartExplosionTests
         $"<c:dPt><c:idx val=\"{index}\"/><c:bubble3D val=\"0\"/>{Explosion(percent)}</c:dPt>";
 
     static List<PlacedShape> Slices(string extra, string kind = "pieChart", string plot = "") =>
-        [.. Draw(Space(Pie(Series(0, quarters, extra), kind, plot), "")).Shapes];
+        [.. Draw(Space(Pie(Series(0, quarters, extra, ""), kind, plot), "")).Shapes];
 
     // Each slice's box is its whole circle's
     static string Circles(IEnumerable<PlacedShape> slices) =>

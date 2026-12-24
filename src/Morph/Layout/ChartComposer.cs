@@ -815,11 +815,12 @@ sealed partial class ChartComposer(
                 var start = valueAt(from);
                 var end = valueAt(to);
                 var fill = PointPaint(chart, series, index, category);
-                if (fill != null || series.Line != null)
+                var line = series.Outline(category);
+                if (fill != null || line != null)
                 {
                     bars.Add(horizontal
-                        ? Rectangle(Math.Min(start, end), across, Math.Abs(end - start), barWidth, fill, series.Line)
-                        : Rectangle(across, Math.Min(start, end), barWidth, Math.Abs(end - start), fill, series.Line));
+                        ? Rectangle(Math.Min(start, end), across, Math.Abs(end - start), barWidth, fill, line)
+                        : Rectangle(across, Math.Min(start, end), barWidth, Math.Abs(end - start), fill, line));
                 }
 
                 if (PointText(chart, series, category, raw, 0) is var (look, text))
@@ -1160,7 +1161,7 @@ sealed partial class ChartComposer(
                     outline.Add((along(category), valueAt(stacked ? below[category] : baseline)));
                 }
 
-                if (Polygon(outline, PointPaint(chart, series, index, 0), series.Line) is { } shape)
+                if (Polygon(outline, SeriesPaint(chart, series, index), series.Line) is { } shape)
                 {
                     AddClipped(items, [shape], plot);
                 }
@@ -1434,7 +1435,8 @@ sealed partial class ChartComposer(
     static PlacedShape? Bubble(ChartModel chart, ChartSeries series, int index, int point, float x, float y, float diameter)
     {
         var fill = PointPaint(chart, series, index, point);
-        if (fill == null && series.Line == null)
+        var line = series.Outline(point);
+        if (fill == null && line == null)
         {
             return null;
         }
@@ -1455,7 +1457,7 @@ sealed partial class ChartComposer(
             };
         }
 
-        return Shape(x - diameter / 2, y - diameter / 2, diameter, diameter, fill, series.Line, [Circle(0.5)]);
+        return Shape(x - diameter / 2, y - diameter / 2, diameter, diameter, fill, line, [Circle(0.5)]);
     }
 
     // A colour lightened towards white (a positive amount) or darkened towards black (a negative one).
@@ -1572,7 +1574,7 @@ sealed partial class ChartComposer(
                 .ToList();
             if (chart.RadarFilled)
             {
-                AddShape(items, Polygon([.. placed.Select(_ => _ ?? (centreX, centreY))], PointPaint(chart, series, index, 0), series.Line));
+                AddShape(items, Polygon([.. placed.Select(_ => _ ?? (centreX, centreY))], SeriesPaint(chart, series, index), series.Line));
             }
             else
             {
@@ -1707,7 +1709,7 @@ sealed partial class ChartComposer(
         void Slice(ChartSeries series, int index, int point, double value, double total, double angle, double sweep, double hole, double rim)
         {
             var fill = PointPaint(chart, series, index, point);
-            var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
+            var outline = series.Outline(point);
             var contour = SliceContour(angle, sweep, hole, rim);
             var pulled = index == rings.Count - 1 ? series.Explosion(point) : 0;
             var (circleX, circleY) = Pulled(pulled, angle + sweep / 2, contour, pieX, pieY, diameter);
@@ -1812,7 +1814,7 @@ sealed partial class ChartComposer(
                     shrunk,
                     shrunk,
                     PointPaint(chart, series, 0, point),
-                    series.PointLines.GetValueOrDefault(point) ?? series.Line,
+                    series.Outline(point),
                     contour));
         }
 
@@ -1845,7 +1847,7 @@ sealed partial class ChartComposer(
             foreach (var point in second)
             {
                 var height = (float) (values[point] / otherValue) * secondHeight;
-                var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
+                var outline = series.Outline(point);
                 if (PointPaint(chart, series, 0, point) is var fill &&
                     (fill != null || outline != null))
                 {
@@ -1883,20 +1885,34 @@ sealed partial class ChartComposer(
         items.Add(Rule(rimLower.X, rimLower.Y, lower.X, lower.Y, joining));
     }
 
-    // Lays the legend out and returns what is left of the chart beside it. Bars and lines key each
-    // series; a pie, a doughnut that varies its colours, or a single series that does, keys each category in
-    // the first series' colours, and a doughnut that does not each ring in its first slice's (PowerPoint 16,
-    // 2026-12-24).
+    // Whether a chart lists its categories in its legend, in its first series' looks, rather than its series.
+    // A pie does, and so does a doughnut that varies its colours, and a chart of one series, but an area, that
+    // varies them or gives any point of it a look of its own. A doughnut that lists its rings keys each in
+    // its first slice's colour (PowerPoint 16, 2026-12-24).
+    static bool KeysCategories(ChartModel chart) =>
+        chart.Kind == ChartKind.Pie ||
+        Varied(chart) ||
+        SplitByPoint(chart) && chart.Series[0].Points.Count > 0;
+
+    // A chart of one series whose points are drawn apart, which an area's and a filled radar's are not
+    static bool SplitByPoint(ChartModel chart) =>
+        chart is
+        {
+            Series.Count: 1,
+            Combined: false,
+            RadarFilled: false,
+            Kind: not (ChartKind.Area or ChartKind.Surface)
+        };
+
+    // Whether each point takes the next of the theme's accents
+    static bool Varied(ChartModel chart) =>
+        chart.VaryColors &&
+        (chart.Kind is ChartKind.Pie or ChartKind.Doughnut || SplitByPoint(chart));
+
+    // Lays the legend out and returns what is left of the chart beside it.
     (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
     {
-        var byCategory = chart.Kind == ChartKind.Pie ||
-                         chart is {Kind: ChartKind.Doughnut, VaryColors: true} ||
-                         chart is
-                         {
-                             VaryColors: true,
-                             Series.Count: 1,
-                             Overlays.Count: 0
-                         };
+        var byCategory = KeysCategories(chart);
 
         // Each entry keys a category of a pie, a band of a surface (the highest first), or a series of
         // whichever plot it belongs to, in the plots' order: a combination chart lists its columns, then
@@ -1917,13 +1933,17 @@ sealed partial class ChartComposer(
         }
         else if (byCategory)
         {
+            // Points in no category are named by their number
             var series = chart.Series[0];
+            var names = chart.Categories.Count > 0
+                ? chart.Categories
+                : [.. Enumerable.Range(1, series.Values.Count).Select(_ => _.ToString(CultureInfo.InvariantCulture))];
             entries =
             [
-                .. chart.Categories.Select((_, index) => (
+                .. names.Select((_, index) => (
                     Text: _,
                     PointPaint(chart, series, 0, index),
-                    series.PointLines.GetValueOrDefault(index) ?? series.Line,
+                    series.Outline(index),
                     (ChartSeries?) null,
                     chart))
             ];
@@ -1995,7 +2015,7 @@ sealed partial class ChartComposer(
                 return new(SeriesColor(plot, series, index));
             }
 
-            return series.NoFill ? null : series.Fill ?? new ChartPaint(SeriesColor(plot, series, index));
+            return SeriesPaint(plot, series, index);
         }
 
         // Beside square keys the text is drawn 0.38pt before the place its entry keeps for it
@@ -2383,29 +2403,24 @@ sealed partial class ChartComposer(
                chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count];
     }
 
-    // What a point is filled with: its own fill, else its series', else the theme accent its turn brings;
-    // null where the point or its series is told to paint none.
+    // What a point is filled with: what its series is or, where it has a look of its own, what that says, and
+    // the theme accent its turn brings where neither names a fill; null where it is told to paint none.
     static ChartPaint? PointPaint(ChartModel chart, ChartSeries series, int seriesIndex, int point)
     {
-        if (series.PointFills.TryGetValue(point, out var fill))
+        if (series.Points.TryGetValue(point, out var own))
         {
-            return fill;
+            return own.NoFill ? null : own.Fill ?? Automatic();
         }
 
-        if (series.NoFill || series.ClearPoints.Contains(point))
-        {
-            return null;
-        }
+        return series.NoFill ? null : series.Fill ?? Automatic();
 
-        if (chart.VaryColors &&
-            (chart.Kind == ChartKind.Doughnut || chart.Series.Count == 1))
-        {
-            return new(chart.Palette[point % chart.Palette.Count]);
-        }
-
-        return series.Fill ??
-               new ChartPaint(chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count]);
+        ChartPaint Automatic() =>
+            new(chart.Palette[(Varied(chart) ? point : series.PaletteIndex ?? seriesIndex) % chart.Palette.Count]);
     }
+
+    // What a series drawn as one shape, an area or a filled radar, is filled with, whatever its points are given
+    static ChartPaint? SeriesPaint(ChartModel chart, ChartSeries series, int index) =>
+        series.NoFill ? null : series.Fill ?? new ChartPaint(chart.Palette[(series.PaletteIndex ?? index) % chart.Palette.Count]);
 
     // The label settings a point goes by and what its label says: the text typed over it, its fields filled
     // in, or the parts it shows in the order Office gives them. Null where it has none, or it says nothing.
@@ -2606,7 +2621,12 @@ sealed partial class ChartComposer(
                                 Line = Stroke(marker.Line)
                             }
                             : null,
-                        PointLines = _.PointLines.ToDictionary(point => point.Key, point => Stroke(point.Value)!),
+                        Points = _.Points.ToDictionary(
+                            point => point.Key,
+                            point => point.Value with
+                            {
+                                Line = Stroke(point.Value.Line)
+                            }),
                         Labels = _.Labels is { } labels
                             ? labels with
                             {

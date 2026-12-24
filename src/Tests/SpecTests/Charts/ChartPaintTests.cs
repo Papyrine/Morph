@@ -151,9 +151,9 @@ public class ChartPaintTests
                 [
                     model.Series[0] with
                     {
-                        PointFills = new Dictionary<int, ChartPaint>
+                        Points = new Dictionary<int, ChartPoint>
                         {
-                            [0] = fill
+                            [0] = new(fill, false, null)
                         }
                     }
                 ]

@@ -46,8 +46,14 @@ sealed record ChartModel
     /// <summary><c>c:radarStyle="filled"</c>: each radar series is a filled polygon rather than a line.</summary>
     public bool RadarFilled { get; init; }
 
-    /// <summary><c>c:varyColors</c>: each point of a single series takes the next theme accent.</summary>
+    /// <summary>
+    /// <c>c:varyColors</c>: each point takes the next theme accent, in a pie or a doughnut and in a chart of
+    /// one series. One that does not say varies them.
+    /// </summary>
     public bool VaryColors { get; init; }
+
+    /// <summary>The plot is one of several in its chart, whose series are more than its own.</summary>
+    public bool Combined { get; init; }
 
     /// <summary>
     /// The plots after the first in a combination chart (a column chart with a line over it), each drawn
@@ -223,14 +229,19 @@ sealed record ChartSeries
 
     public ChartStroke? Line { get; init; }
 
-    /// <summary>Per-point fills (<c>c:dPt</c>).</summary>
-    public IReadOnlyDictionary<int, ChartPaint> PointFills { get; init; } = new Dictionary<int, ChartPaint>();
+    /// <summary>The points with a look of their own (<c>c:dPt/c:spPr</c>), which has nothing of the series'.</summary>
+    public IReadOnlyDictionary<int, ChartPoint> Points { get; init; } = new Dictionary<int, ChartPoint>();
 
-    /// <summary>The points told to paint no fill (<c>c:dPt/c:spPr/a:noFill</c>).</summary>
-    public IReadOnlySet<int> ClearPoints { get; init; } = new HashSet<int>();
+    /// <summary>What a point is outlined with; null for nothing.</summary>
+    public ChartStroke? Outline(int point)
+    {
+        if (Points.TryGetValue(point, out var own))
+        {
+            return own.Line;
+        }
 
-    /// <summary>Per-point outlines (<c>c:dPt/c:spPr/a:ln</c>), over the series' own <see cref="Line"/>.</summary>
-    public IReadOnlyDictionary<int, ChartStroke> PointLines { get; init; } = new Dictionary<int, ChartStroke>();
+        return Line;
+    }
 
     /// <summary>
     /// How far a pie's or doughnut's slices are pulled out of it, as a percent of its radius
@@ -247,6 +258,13 @@ sealed record ChartSeries
 
     public ChartDataLabels? Labels { get; init; }
 }
+
+/// <summary>
+/// The look of one point (<c>c:dPt/c:spPr</c>), in place of its series': PowerPoint 16 (2026-12-24) draws a
+/// point given an outline alone in the theme's accent, whatever its series is filled with, and one given a
+/// fill alone without its series' outline.
+/// </summary>
+sealed record ChartPoint(ChartPaint? Fill, bool NoFill, ChartStroke? Line);
 
 /// <summary>
 /// A point's marker (<c>c:marker</c>): its <c>c:symbol</c> (circle, square, diamond, triangle, x, plus,

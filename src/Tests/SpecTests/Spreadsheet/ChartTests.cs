@@ -23,7 +23,7 @@ public class ChartTests
 
         await Assert.That(doughnut.HolePercent).IsEqualTo(55);
         await Assert.That(series.Values.Count).IsEqualTo(2);
-        await Assert.That(series.PointFills.Count).IsEqualTo(2);
+        await Assert.That(series.Points.Count).IsEqualTo(2);
         await Assert.That(series.FormatCode).IsEqualTo("0%");
         await Assert.That(series.Labels!.Deleted).Contains(0);
         await Assert.That(series.Labels.Offsets.ContainsKey(1)).IsTrue();

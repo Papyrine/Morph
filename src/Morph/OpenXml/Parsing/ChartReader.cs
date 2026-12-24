@@ -119,6 +119,17 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return null;
         }
 
+        if (plots.Count > 1)
+        {
+            plots =
+            [
+                .. plots.Select(_ => _ with
+                {
+                    Combined = true
+                })
+            ];
+        }
+
         var first = plots[0];
         var layout = Child(Child(plotArea, "layout"), "manualLayout");
         var autoTitleDeleted = On(Child(chart, "autoTitleDeleted"));
@@ -232,7 +243,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             HolePercent = Child(plot, "holeSize") is { } hole ? Within(hole, 0, 90) ?? 10 : 0,
             FirstSliceDegrees = Within(Child(plot, "firstSliceAng"), -360, 360) ?? 0,
             OfPie = plot.LocalName == "ofPieChart" ? OfPie(plot, series) : null,
-            VaryColors = On(Child(plot, "varyColors")),
+            VaryColors = Child(plot, "varyColors") is not { } vary || On(vary),
             Categories = categories,
             Series = series,
             Secondary = secondary,
@@ -383,9 +394,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     ChartSeries Series(OpenXmlElement ser, ChartTextStyle labelText, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
     {
         var properties = Child(ser, "spPr");
-        var pointFills = new Dictionary<int, ChartPaint>();
-        var clearPoints = new HashSet<int>();
-        var pointLines = new Dictionary<int, ChartStroke>();
+        var points = new Dictionary<int, ChartPoint>();
         var pointExplosions = new Dictionary<int, double>();
         foreach (var point in ser.Elements().Where(_ => _.LocalName == "dPt"))
         {
@@ -399,18 +408,9 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 pointExplosions[(int) index] = PieExplosion.Percent(explosion);
             }
 
-            if (Paint(Child(point, "spPr")) is { } fill)
+            if (Child(point, "spPr") is { } look)
             {
-                pointFills[(int) index] = fill;
-            }
-            else if (Child(Child(point, "spPr"), "noFill") != null)
-            {
-                clearPoints.Add((int) index);
-            }
-
-            if (Stroke(Child(Child(point, "spPr"), "ln")) is { } line)
-            {
-                pointLines[(int) index] = line;
+                points[(int) index] = new(Paint(look), Child(look, "noFill") != null, Stroke(Child(look, "ln")));
             }
         }
 
@@ -427,9 +427,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Fill = Paint(properties),
             NoFill = Child(properties, "noFill") != null,
             Line = Stroke(Child(properties, "ln")),
-            PointFills = pointFills,
-            ClearPoints = clearPoints,
-            PointLines = pointLines,
+            Points = points,
             ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
             PointExplosions = pointExplosions,
             Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText, CellTexts(ser)) : null

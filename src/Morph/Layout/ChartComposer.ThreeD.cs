@@ -778,7 +778,7 @@ sealed partial class ChartComposer
                 }
             }
 
-            var outlineStroke = series.PointLines.GetValueOrDefault(point) ?? series.Line;
+            var outlineStroke = series.Outline(point);
             AddShape(furthest > 0 ? sides : tops, Slice(left, top, width, height, PointPaint(chart, series, 0, point), outlineStroke, SliceContour(angle, sweep, 0)));
 
             // A label stands mid-slice on the top, nine tenths of the way out (chart-3d-labels-pie,
