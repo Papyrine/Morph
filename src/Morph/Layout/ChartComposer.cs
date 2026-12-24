@@ -532,10 +532,10 @@ sealed partial class ChartComposer(
             return plot.X + slot * pitch;
         }
 
-        // Each plot in the order the plot area lists them, so a combination chart's lines stand over its
-        // columns; every data label goes over all of them.
+        // Areas go under bars, bars under the axes and lines over them, however the file lists its plots and
+        // whichever axis each is on (PowerPoint 16, 23 charts, 2026-12-25). Every data label goes over them all.
         var dataLabels = new List<PlacedItem>();
-        foreach (var layer in plots)
+        void Draw(ChartModel layer)
         {
             Func<double, float> at = layer.Secondary ? SecondaryAt : ValueAt;
             var origin = (layer.Secondary ? secondary : values).Crossing(layer.CategoryAxis);
@@ -556,13 +556,16 @@ sealed partial class ChartComposer(
             }
         }
 
-        items.AddRange(dataLabels);
+        foreach (var kind in new[] {ChartKind.Area, ChartKind.Bar})
+        {
+            plots.Where(_ => _.Kind == kind).ToList().ForEach(Draw);
+        }
 
         // Axis lines, a secondary one past the labels of the primary where they share an end
         var shift = secondaryPlace.Before ? -outside : outside;
-        if (categoryAxis is {Deleted: false, Line: { } categoryLine})
+        if (secondaryAxis is {Deleted: false, Line: { } secondaryLine})
         {
-            items.Add(AxisLine(plot, horizontal, categoryPlace.Line, categoryLine));
+            items.Add(AxisLine(plot, !horizontal, secondaryPlace.Line, secondaryLine, shift));
         }
 
         if (valueAxis is {Deleted: false, Line: { } valueLine})
@@ -570,10 +573,13 @@ sealed partial class ChartComposer(
             items.Add(AxisLine(plot, !horizontal, valuePlace.Line, valueLine));
         }
 
-        if (secondaryAxis is {Deleted: false, Line: { } secondaryLine})
+        if (categoryAxis is {Deleted: false, Line: { } categoryLine})
         {
-            items.Add(AxisLine(plot, !horizontal, secondaryPlace.Line, secondaryLine, shift));
+            items.Add(AxisLine(plot, horizontal, categoryPlace.Line, categoryLine));
         }
+
+        plots.Where(_ => _.Kind is not (ChartKind.Area or ChartKind.Bar)).ToList().ForEach(Draw);
+        items.AddRange(dataLabels);
 
         if (showSecondaryLabels)
         {
@@ -1468,6 +1474,17 @@ sealed partial class ChartComposer(
             }
         }
 
+        // The axes go under what stands on them, as those of a chart of lines do
+        if (yAxis is {Deleted: false, Line: { } yLine})
+        {
+            items.Add(AxisLine(plot, true, yPlace.Line, yLine));
+        }
+
+        if (xAxis is {Deleted: false, Line: { } xLine})
+        {
+            items.Add(AxisLine(plot, false, xPlace.Line, xLine));
+        }
+
         var dataLabels = new List<PlacedItem>();
         for (var index = 0; index < chart.Series.Count; index++)
         {
@@ -1500,16 +1517,6 @@ sealed partial class ChartComposer(
 
             var reached = index;
             PointLabels(chart, series, placed, "r", dataLabels, bubbles ? point => SizeOf(reached, point) is > 0 and var size ? Diameter(size) / 2 : 0 : null);
-        }
-
-        if (xAxis is {Deleted: false, Line: { } xLine})
-        {
-            items.Add(AxisLine(plot, false, xPlace.Line, xLine));
-        }
-
-        if (yAxis is {Deleted: false, Line: { } yLine})
-        {
-            items.Add(AxisLine(plot, true, yPlace.Line, yLine));
         }
 
         if (showY)
