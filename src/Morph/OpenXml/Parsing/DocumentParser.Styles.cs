@@ -83,15 +83,19 @@ sealed partial class DocumentParser
     }
 
     // What a style says about the typographic features, with the styles it is based on under it.
-    DeclaredTypography DeclaredTypographyOf(string? styleId)
+    DeclaredTypography DeclaredTypographyOf(string? styleId) =>
+        DeclaredOf(styleId)?.Typography ?? default;
+
+    // What a style declares, with the styles it is based on under it. Null for one that declares nothing.
+    DeclaredRunProperties? DeclaredOf(string? styleId)
     {
         if (styleId != null &&
             styleDeclaredRunProperties?.TryGetValue(styleId, out var declared) == true)
         {
-            return declared.Typography;
+            return declared;
         }
 
-        return default;
+        return null;
     }
 
     // Whether what the rungs above the document defaults say leaves a run asking for a typographic
@@ -195,6 +199,7 @@ sealed partial class DocumentParser
         }
 
         // What a style based on no other starts from
+        var (documentColor, documentGradient) = Filled(defaultRunColorHex, documentDeclaredRunProperties?.TextFill);
         var documentProperties = new RunProperties
         {
             FontFamily = defaultFontFamily,
@@ -210,7 +215,8 @@ sealed partial class DocumentParser
             Imprint = documentDeclaredRunProperties?.Imprint ?? false,
             OutlineOnly = documentDeclaredRunProperties?.OutlineOnly ?? false,
             Hidden = documentDeclaredRunProperties?.Hidden ?? false,
-            ColorHex = defaultRunColorHex,
+            ColorHex = documentColor,
+            Gradient = documentGradient,
 
             // The kerning threshold comes down the chain like the rest: most body text carries no w:rPr
             // and takes it from a style.
@@ -407,6 +413,8 @@ sealed partial class DocumentParser
                     border = edge.IsVisible ? edge : null;
                 }
 
+                (color, var gradient) = Filled(color, DeclaredOf(styleId)?.TextFill, documentDeclaredRunProperties?.TextFill);
+
                 // On or off, and here only one style's chain: the nearest that says anything decides. How
                 // the levels combine is the run's to work out (DeclaredRunProperties.ToggleAcross).
                 var own = DeclaredRunProperties.Read(runProps);
@@ -429,6 +437,7 @@ sealed partial class DocumentParser
                     Hidden = own?.Hidden ?? inherited.Hidden,
                     Languages = LanguageTags.Over(inherited.Languages, runProps.GetFirstChild<Languages>()),
                     ColorHex = color,
+                    Gradient = gradient,
                     BackgroundColorHex = backgroundColor,
                     CharacterSpacingPoints = characterSpacing,
                     CharacterScalePercent = characterScale,

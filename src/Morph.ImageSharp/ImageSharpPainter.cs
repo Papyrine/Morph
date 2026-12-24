@@ -232,7 +232,7 @@ static class ImageSharpPainter
 
             // A superscript or subscript sits off the line baseline by its shift (VerticalRunPosition).
             var baseline = line.Baseline - run.BaselineShift;
-            DrawTracked(context, canvas, run.Text, properties, run.X, baseline, run.GlyphX);
+            DrawTracked(context, canvas, run, baseline);
 
             if (properties.Underline ||
                 properties.Strikethrough ||
@@ -310,7 +310,7 @@ static class ImageSharpPainter
         foreach (var rule in rules)
         {
             var y = P(context, rule.Y);
-            canvas.DrawLine(context.GetPen(rule.IsStrike ? color : underlineColor, P(context, rule.Thickness)), new PointF(P(context, rule.X0), y), new PointF(P(context, rule.X1), y));
+            canvas.DrawLine(RulePen(rule.IsStrike, rule.Box, rule.Thickness), new PointF(P(context, rule.X0), y), new PointF(P(context, rule.X1), y));
         }
 
         foreach (var wave in waves)
@@ -321,8 +321,13 @@ static class ImageSharpPainter
                 points[index] = new(P(context, wave.Points[index].X), P(context, wave.Points[index].Y));
             }
 
-            canvas.DrawLine(context.GetPen(underlineColor, P(context, wave.Thickness)), points);
+            canvas.DrawLine(RulePen(false, wave.Box, wave.Thickness), points);
         }
+
+        Pen RulePen(bool strike, (float X, float Y, float Width, float Height) box, float thickness) =>
+            GradientPlacement.OfRule(TextDecorations.Gradient(properties, strike), P(context, box.X), P(context, box.Y), P(context, box.Width), P(context, box.Height)) is { } gradient
+                ? Pens.Solid(BuildGradientBrush(gradient), P(context, thickness))
+                : context.GetPen(strike ? color : underlineColor, P(context, thickness));
     }
 
     // The drawn width in points of a prefix of a run's text, as DrawTracked advances it (kerning aside).
@@ -334,11 +339,11 @@ static class ImageSharpPainter
     // does not put the baseline at origin + ascender. Per-character tracking mirrors
     // SkiaPainter.DrawTracked, surrogate-safe, and so does a run drawn at Word's pen (PlacedRun.GlyphX):
     // each cluster where the layout put it.
-    static void DrawTracked(ImageSharpRenderContext context, DrawingCanvas canvas, string text, RunProperties properties, double penX, double baseline, IReadOnlyList<float>? glyphX)
+    static void DrawTracked(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedRun run, double baseline)
     {
-        var positions = PlacedRun.Positions(glyphX, text);
+        var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
+        var positions = PlacedRun.Positions(run.GlyphX, text);
         var font = context.GetFont(positions == null ? properties : PlacedRun.GlyphFont(properties));
-        var brush = context.GetBrush(ImageSharpRenderContext.ParseColor(properties.ColorHex));
         var baselineY = P(context, baseline);
 
         // An italic run whose family bundles no italic face resolved a non-italic style
@@ -362,13 +367,18 @@ static class ImageSharpPainter
 
         // A bold run in a face that is not bold: the glyphs are filled and their outlines stroked, which
         // thickens every stem by the pen's width (BoldSimulation).
+        // The canvas takes a shape's brush along with the shape through its transform, and leaves a glyph's
+        // where it is, so a gradient goes in where it stands on the page.
+        var brush = run.Gradient(baseline, context.Scale) is { } gradient
+            ? BuildGradientBrush(gradient.Transformed(previous))
+            : context.GetBrush(ImageSharpRenderContext.ParseColor(properties.ColorHex));
         var pen = properties.SyntheticBold == SyntheticBold.None
             ? null
-            : Pens.Solid(ImageSharpRenderContext.ParseColor(properties.ColorHex), P(context, BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi)));
+            : Pens.Solid(brush, P(context, BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi)));
 
         // w14:shadow under the glyphs, offset along its direction (TextEffectGeometry). Drawn crisp: a
         // blurred shadow is drawn unblurred here, where SkiaPainter softens it.
-        if (properties.Shadow is { } shadow)
+        if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
             var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
             var shadowColor = ImageSharpRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255f);

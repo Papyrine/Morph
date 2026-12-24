@@ -230,7 +230,7 @@ static class SvgPainter
                 }
 
                 var baseline = line.Baseline - run.BaselineShift;
-                Text(run.Text, properties, run.X, baseline, run.GlyphX);
+                Text(run, baseline);
 
                 if (properties.Underline || properties.Strikethrough || properties.DoubleStrikethrough)
                 {
@@ -293,29 +293,37 @@ static class SvgPainter
         // browser does not keep them: Chromium drops a run's leading space even under white-space:pre, and
         // the x list then shifts onto the characters before their own — a space's width left for the
         // rest of the run.
-        void Text(string text, RunProperties properties, double penX, double baseline, IReadOnlyList<float>? glyphX)
+        void Text(PlacedRun run, double baseline)
         {
+            var (text, properties, penX, glyphX) = (run.Text, run.Properties, (double) run.X, run.GlyphX);
             if (!HasInk(text))
             {
                 return;
             }
 
             // w14:shadow under the glyphs and w14:textOutline over them, as ImageSharpPainter draws them.
-            if (properties.Shadow is { } shadow)
+            if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
             {
                 var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
                 var shadowColor = ImageSharpRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255f);
                 TextElement(text, properties, penX + offsetX, baseline + offsetY, shadowColor, null, glyphX);
             }
 
-            TextElement(text, properties, penX, baseline, null, null, glyphX);
+            // Written before the text it fills, which it stands beside
+            var paintId = run.StretchedGradient(baseline) switch
+            {
+                null => null,
+                PlacedFanGradient fan => FanPattern(fan),
+                { } gradient => Gradient(gradient)
+            };
+            TextElement(text, properties, penX, baseline, null, null, glyphX, paintId);
             if (properties.Outline is { } outline)
             {
                 TextElement(text, properties, penX, baseline, null, outline, glyphX);
             }
         }
 
-        void TextElement(string text, RunProperties properties, double penX, double baseline, Color? fillOverride, TextOutline? outlineOnly, IReadOnlyList<float>? glyphX)
+        void TextElement(string text, RunProperties properties, double penX, double baseline, Color? fillOverride, TextOutline? outlineOnly, IReadOnlyList<float>? glyphX, string? paintId = null)
         {
             // A run drawn at Word's pen (PlacedRun.GlyphX) puts each character where the layout says, at the
             // size Word draws it (PlacedRun.GlyphFont), as ImageSharpPainter.DrawTracked does.
@@ -373,14 +381,14 @@ static class SvgPainter
             }
             else
             {
-                Paint("fill", color);
+                PaintOr("fill", color, paintId);
             }
 
             // A bold run in a face that is not bold: the outline is stroked as well (BoldSimulation).
             if (outlineOnly == null &&
                 properties.SyntheticBold != SyntheticBold.None)
             {
-                Paint("stroke", color);
+                PaintOr("stroke", color, paintId);
                 svg.Append(" stroke-width=\"");
                 Number(BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi));
                 svg.Append('"');
@@ -458,13 +466,20 @@ static class SvgPainter
             TextDecorations.Collect(properties, run.Text, run.X, run.Width, (float) baseline, (float) ascent, _ => run.PrefixWidth(_, prefix => (float) (context.MeasureText(font, prefix) + properties.CharacterSpacingPoints * prefix.Length)), rules, waves);
             foreach (var rule in rules)
             {
-                Stroke(rule.X0, rule.Y, rule.X1, rule.Y, rule.IsStrike ? color : underlineColor, rule.Thickness, null);
+                var paintId = RulePaint(rule.IsStrike, rule.Box);
+                Stroke(rule.X0, rule.Y, rule.X1, rule.Y, rule.IsStrike ? color : underlineColor, rule.Thickness, null, paintId);
             }
 
             foreach (var wave in waves)
             {
-                Polyline(wave.Points.Select(_ => ((double) _.X, (double) _.Y)), underlineColor, wave.Thickness);
+                var paintId = RulePaint(false, wave.Box);
+                Polyline(wave.Points.Select(_ => ((double) _.X, (double) _.Y)), underlineColor, wave.Thickness, paintId);
             }
+
+            string? RulePaint(bool strike, (float X, float Y, float Width, float Height) box) =>
+                GradientPlacement.OfRule(TextDecorations.Gradient(properties, strike), box.X, box.Y, box.Width, box.Height) is { } gradient
+                    ? Gradient(gradient)
+                    : null;
         }
 
         void Leader(PlacedRun run, double baseline)
@@ -1145,15 +1160,21 @@ static class SvgPainter
                 svg.Append(" clip-rule=\"evenodd\"");
             }
 
-            svg.Append("/></clipPath>");
+            svg.Append("/></clipPath><g clip-path=\"url(#");
+            svg.Append(clipId);
+            svg.Append(")\" shape-rendering=\"crispEdges\">");
+            Pieces(fan);
+            svg.Append("</g>");
+        }
+
+        void Pieces(PlacedFanGradient fan)
+        {
             var stopsId = NextId();
             svg.Append("<linearGradient id=\"");
             svg.Append(stopsId);
             svg.Append("\">");
             Stops(fan);
-            svg.Append("</linearGradient><g clip-path=\"url(#");
-            svg.Append(clipId);
-            svg.Append(")\" shape-rendering=\"crispEdges\">");
+            svg.Append("</linearGradient>");
             foreach (var piece in fan.Pieces)
             {
                 var id = NextId();
@@ -1168,8 +1189,36 @@ static class SvgPainter
                 svg.Append(id);
                 svg.Append(")\"/>");
             }
+        }
 
-            svg.Append("</g>");
+        // A fan for what is no outline to clip it by, a run's glyphs: its pieces as one cell that holds them all.
+        string FanPattern(PlacedFanGradient fan)
+        {
+            var points = fan.Pieces.SelectMany(_ => _.Outline).ToList();
+            var (left, top) = (points.Min(_ => _.X), points.Min(_ => _.Y));
+            var (width, height) = (points.Max(_ => _.X) - left, points.Max(_ => _.Y) - top);
+            var id = NextId();
+            svg.Append("<pattern id=\"");
+            svg.Append(id);
+            svg.Append("\" patternUnits=\"userSpaceOnUse\"");
+            Attribute("x", left);
+            Attribute("y", top);
+            Attribute("width", width);
+            Attribute("height", height);
+
+            // What is in a pattern is measured from the pattern's own corner; the view box makes it the page's
+            svg.Append(" viewBox=\"");
+            Number(left);
+            svg.Append(' ');
+            Number(top);
+            svg.Append(' ');
+            Number(width);
+            svg.Append(' ');
+            Number(height);
+            svg.Append("\" preserveAspectRatio=\"none\" shape-rendering=\"crispEdges\">");
+            Pieces(fan);
+            svg.Append("</pattern>");
+            return id;
         }
 
         // TiledPatternBrush: a cell the browser repeats from the page's corner.
@@ -1405,7 +1454,7 @@ static class SvgPainter
 
         // A straight stroke: an axis-aligned solid one as the rectangle it covers, which a browser fills
         // without a stroker; anything else as a line with butt ends, ImageSharp's default.
-        void Stroke(double x0, double y0, double x1, double y1, Color color, double thickness, float[]? dash)
+        void Stroke(double x0, double y0, double x1, double y1, Color color, double thickness, float[]? dash, string? paintId = null)
         {
             if (thickness <= 0)
             {
@@ -1417,7 +1466,7 @@ static class SvgPainter
             {
                 if (y0 == y1)
                 {
-                    Rect(Math.Min(x0, x1), y0 - thickness / 2, Math.Abs(x1 - x0), thickness, color);
+                    Rect(Math.Min(x0, x1), y0 - thickness / 2, Math.Abs(x1 - x0), thickness, color, paintId);
                 }
                 else
                 {
@@ -1475,7 +1524,7 @@ static class SvgPainter
             svg.Append('"');
         }
 
-        void Polyline(IEnumerable<(double X, double Y)> points, Color color, double thickness)
+        void Polyline(IEnumerable<(double X, double Y)> points, Color color, double thickness, string? paintId = null)
         {
             svg.Append("<polyline fill=\"none\" points=\"");
             var first = true;
@@ -1493,7 +1542,7 @@ static class SvgPainter
             }
 
             svg.Append('"');
-            Paint("stroke", color);
+            PaintOr("stroke", color, paintId);
             Attribute("stroke-width", thickness);
             svg.Append("/>");
         }
@@ -1527,7 +1576,7 @@ static class SvgPainter
             Attribute("ry", radiusY);
         }
 
-        void Rect(double x, double y, double width, double height, Color color)
+        void Rect(double x, double y, double width, double height, Color color, string? paintId = null)
         {
             if (width <= 0 || height <= 0)
             {
@@ -1539,7 +1588,7 @@ static class SvgPainter
             Attribute("y", y);
             Attribute("width", width);
             Attribute("height", height);
-            Paint("fill", color);
+            PaintOr("fill", color, paintId);
             svg.Append("/>");
         }
 
@@ -1796,6 +1845,22 @@ static class SvgPainter
               data[11] == 0x50));
 
         string NextId() => $"{idPrefix}{ids++}";
+
+        // The colour, or what NextId named that the attribute is painted with instead.
+        void PaintOr(string attribute, Color color, string? paintId)
+        {
+            if (paintId == null)
+            {
+                Paint(attribute, color);
+                return;
+            }
+
+            svg.Append(' ');
+            svg.Append(attribute);
+            svg.Append("=\"url(#");
+            svg.Append(paintId);
+            svg.Append(")\"");
+        }
 
         void Paint(string attribute, Color color)
         {

@@ -7,8 +7,14 @@ sealed record PlacedLinearGradient(
     IReadOnlyList<GradientStop> Stops) :
     PlacedGradient(Stops)
 {
-    public override PlacedGradient Transformed(Matrix3x2 transform) =>
-        transform.IsIdentity
-            ? this
-            : new PlacedLinearGradient(Map(Start, transform), Map(End, transform), Stops);
+    public override PlacedGradient Transformed(Matrix3x2 transform)
+    {
+        if (transform.IsIdentity)
+        {
+            return this;
+        }
+
+        var (start, end) = MapAxis(Start, End, transform);
+        return new PlacedLinearGradient(start, end, Stops);
+    }
 }

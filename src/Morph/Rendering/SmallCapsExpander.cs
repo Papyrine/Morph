@@ -13,6 +13,10 @@ static class SmallCapsExpander
     // 8.4 and 6.6 for the first and last.
     const double smallCapsScale = 0.8;
 
+    /// <summary>The size a run's lowercase letters are set at.</summary>
+    public static double SmallSize(double size) =>
+        Math.Round(size * smallCapsScale * 2, MidpointRounding.AwayFromZero) / 2;
+
     /// <summary>
     /// Returns the input list unchanged when no run uses small caps; otherwise
     /// returns a new list with case-boundary splits applied to small-caps runs.
@@ -61,7 +65,7 @@ static class SmallCapsExpander
         var props = run.Properties;
         var smallProps = props with
         {
-            FontSizePoints = Math.Round(props.FontSizePoints * smallCapsScale * 2, MidpointRounding.AwayFromZero) / 2,
+            FontSizePoints = SmallSize(props.FontSizePoints),
             SmallCaps = false
         };
         var fullProps = props with

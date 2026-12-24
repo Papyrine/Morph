@@ -8,7 +8,7 @@
 /// </summary>
 readonly record struct DeclaredTypography(TypographicFeatures Named, TypographicFeatures Asked, LigatureMode Ligatures)
 {
-    const string word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
+    public const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
 
     /// <summary>This rung with <paramref name="over"/> on top of it: what that one names, it decides.</summary>
     public DeclaredTypography Layer(DeclaredTypography over) =>
@@ -38,7 +38,7 @@ readonly record struct DeclaredTypography(TypographicFeatures Named, Typographic
                 _ => TypographicFeatures.None
             };
             if (feature == TypographicFeatures.None ||
-                child.NamespaceUri != word2010)
+                child.NamespaceUri != Word2010)
             {
                 continue;
             }

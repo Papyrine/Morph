@@ -18,6 +18,7 @@ static class RawDocx
         "xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" " +
         "xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" " +
         "xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" " +
+        "xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" " +
         "xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" " +
         "xmlns:v=\"urn:schemas-microsoft-com:vml\"";
 

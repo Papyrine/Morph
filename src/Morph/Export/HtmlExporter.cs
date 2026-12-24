@@ -5753,7 +5753,7 @@ static class HtmlExporter
             var kerns = CanonicalParagraphMeasurer.KerningEnabled(properties);
             if (color == null &&
                 background == null &&
-                properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null} &&
+                properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null, Gradient: null} &&
                 !hasFontSize &&
                 !overrideWeight &&
                 !hasFont &&
@@ -5795,6 +5795,11 @@ static class HtmlExporter
                 style.Append($"background-color: {background}; ");
             }
 
+            if (properties.Gradient is { } gradient)
+            {
+                style.Append(TextFillCss.Declarations(gradient, background != null));
+            }
+
             if (hasFontSize)
             {
                 style.Append($"font-size: {Length(properties.FontSizePoints)}; ");
@@ -5815,7 +5820,7 @@ static class HtmlExporter
                 shadows.Add($"{Length(step)} {Length(step)} 0 #000000");
                 shadows.Add($"{Length(-step)} {Length(-step)} 0 #999999");
             }
-            else if (properties.Shadow is { } shadow &&
+            else if (TextEffectGeometry.DrawnShadow(properties) is { } shadow &&
                      DocumentExportHelpers.NormalizeColor(shadow.ColorHex) is { } shadowColor)
             {
                 // w14:shadow as the painters draw it (TextEffectGeometry): offset along its direction,
@@ -5833,7 +5838,11 @@ static class HtmlExporter
 
             if (shadows.Count > 0)
             {
-                style.Append($"text-shadow: {string.Join(", ", shadows)}; ");
+                // A text shadow is drawn over the background a gradient's letters are cut from; a filter's is
+                // drawn under both
+                style.Append(properties.Gradient == null
+                    ? $"text-shadow: {string.Join(", ", shadows)}; "
+                    : $"filter: {string.Join(' ', shadows.Select(_ => $"drop-shadow({_})"))}; ");
             }
 
             // w14:textOutline: a stroke centred on the glyph outlines.

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 /// <summary>
 /// One run of text to paint on a <see cref="PlacedLine"/>: its <see cref="Text"/>, the
 /// <see cref="RunProperties"/> a painter resolves for font, colour and decoration, its absolute
@@ -18,9 +20,49 @@
 /// kerning and tracking already in it — one entry per UTF-16 index, the characters of one cluster sharing
 /// their cluster's. A painter draws each glyph there rather than advancing by its own font library's
 /// widths. Null where the run is drawn by its advances.
+/// <see cref="FillBox"/> is what a run drawn in a gradient has the gradient run over; null for any other,
+/// and for one placed where no line lays it (a comment's balloon), which is drawn in its one colour.
 /// </summary>
-readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null)
+readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null, FillBox? FillBox = null)
 {
+    /// <summary>
+    /// The gradient the run's glyphs are filled with, where it stands on the page, in
+    /// <paramref name="scale"/> units to the point; null for a run of one colour.
+    /// </summary>
+    /// <param name="baseline">The run's own baseline, its <see cref="BaselineShift"/> taken off the line's.</param>
+    /// <param name="scale">How many units of the output a point is.</param>
+    public PlacedGradient? Gradient(double baseline, double scale = 1)
+    {
+        if (Properties.Gradient is not { } gradient ||
+            FillBox is not { } box)
+        {
+            return null;
+        }
+
+        return GradientPlacement.Of(
+            gradient,
+            (X + box.Left) * scale,
+            (baseline - box.Above) * scale,
+            box.Width * scale,
+            box.Height * scale);
+    }
+
+    /// <summary>
+    /// <see cref="Gradient"/> for a painter that has <c>w:w</c> stretch the run about its start, the gradient
+    /// with it: the gradient that ends up standing where it should. A circle over stretched letters is as
+    /// round as over any (Word 16, 2026-12-24).
+    /// </summary>
+    public PlacedGradient? StretchedGradient(double baseline, double scale = 1)
+    {
+        var gradient = Gradient(baseline, scale);
+        if (Properties.CharacterScalePercent == 100)
+        {
+            return gradient;
+        }
+
+        return gradient?.Transformed(Matrix3x2.CreateScale((float) (100 / Properties.CharacterScalePercent), 1, new((float) (X * scale), 0)));
+    }
+
     /// <summary>
     /// How far the run's text has drawn by the end of <paramref name="prefix"/>, a prefix of
     /// <see cref="Text"/>: read off <see cref="GlyphX"/> where the run has it, else <paramref name="measure"/>'s.

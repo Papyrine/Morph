@@ -641,6 +641,7 @@ static class DocumentExportHelpers
         left.VerticalAlignment == right.VerticalAlignment &&
         left.BaselineOffset == right.BaselineOffset &&
         left.ColorHex == right.ColorHex &&
+        left.Gradient == right.Gradient &&
         left.BackgroundColorHex == right.BackgroundColorHex &&
         left.FontFamily == right.FontFamily &&
         Math.Abs(left.FontSizePoints - right.FontSizePoints) < 0.01 &&

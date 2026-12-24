@@ -20,11 +20,14 @@ sealed record PlacedFanGradient(
         return this with
         {
             Pieces = Pieces
-                .Select(_ => new GradientPiece(
-                    [.. _.Outline.Select(point => Map(point, transform))],
-                    Map(_.Start, transform),
-                    Map(_.End, transform)))
+                .Select(_ => Moved(_, transform))
                 .ToList()
         };
+    }
+
+    static GradientPiece Moved(GradientPiece piece, Matrix3x2 transform)
+    {
+        var (start, end) = MapAxis(piece.Start, piece.End, transform);
+        return new([.. piece.Outline.Select(_ => Map(_, transform))], start, end);
     }
 }

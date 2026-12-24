@@ -1187,7 +1187,13 @@ sealed partial class DocumentParser
                 return recoloured;
             }
 
-            return plainRun ??= shared.Share(
+            if (plainRun != null)
+            {
+                return plainRun;
+            }
+
+            var (plainColor, plainGradient) = Filled(defaultRunColorHex ?? automaticRunColorHex, documentRun?.TextFill);
+            return plainRun = shared.Share(
                 new RunProperties
                 {
                     FontFamily = effectiveDefaultFont,
@@ -1195,7 +1201,8 @@ sealed partial class DocumentParser
                     KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
                     Ligatures = LigaturesOf(default),
                     HasTypographicFeatures = HasTypographicFeatures(default),
-                    ColorHex = defaultRunColorHex ?? automaticRunColorHex,
+                    ColorHex = plainColor,
+                    Gradient = plainGradient,
                     Bold = documentRun?.Bold ?? false,
                     Italic = documentRun?.Italic ?? false,
                     Strikethrough = documentRun?.Strikethrough ?? false,
@@ -1736,6 +1743,14 @@ sealed partial class DocumentParser
             color = "FFFFFF";
         }
 
+        (color, var gradient) = Filled(
+            color,
+            DeclaredRunProperties.TextFillOf(props),
+            DeclaredOf(runStyleElement?.Val?.Value)?.TextFill,
+            DeclaredOf(paragraphStyleId ?? "Normal")?.TextFill,
+            tableStyleRunDefaults?.TextFill,
+            documentRun?.TextFill);
+
         // A right-to-left run (w:rtl) or one marked complex script (w:cs) is set in the complex-script
         // slot: rFonts/@cs (or @cstheme), w:szCs, w:bCs and w:iCs rather than the Latin ones.
         // _probe_rtlfont (2026-11-29, feature_capture/01's "All features", a w:rtl run in a package
@@ -1781,6 +1796,7 @@ sealed partial class DocumentParser
             SmallCaps = smallCaps,
             Languages = LanguageTags.Over(languages, languagesElement),
             ColorHex = color,
+            Gradient = gradient,
             BackgroundColorHex = backgroundColor,
             CharacterSpacingPoints = characterSpacing,
             CharacterScalePercent = characterScale,

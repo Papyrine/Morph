@@ -229,12 +229,12 @@ static class SkiaPainter
             {
                 canvas.Save();
                 canvas.Scale((float) (properties.CharacterScalePercent / 100), 1, P(context, run.X), 0);
-                DrawTracked(context, canvas, run.Text, properties, run.X, baseline, run.GlyphX);
+                DrawTracked(context, canvas, run, baseline);
                 canvas.Restore();
             }
             else
             {
-                DrawTracked(context, canvas, run.Text, properties, run.X, baseline, run.GlyphX);
+                DrawTracked(context, canvas, run, baseline);
             }
 
             if (properties.Underline || properties.Strikethrough || properties.DoubleStrikethrough)
@@ -285,19 +285,32 @@ static class SkiaPainter
         foreach (var rule in rules)
         {
             var y = P(context, rule.Y);
-            canvas.DrawLine(P(context, rule.X0), y, P(context, rule.X1), y, context.GetReusableRulePaint(rule.IsStrike ? color : underlineColor, P(context, rule.Thickness)));
+            using var shader = Shader(rule.IsStrike, rule.Box);
+            var paint = context.GetReusableRulePaint(rule.IsStrike ? color : underlineColor, P(context, rule.Thickness));
+            paint.Shader = shader;
+            canvas.DrawLine(P(context, rule.X0), y, P(context, rule.X1), y, paint);
+            paint.Shader = null;
         }
 
         foreach (var wave in waves)
         {
+            using var shader = Shader(false, wave.Box);
             var paint = context.GetReusableRulePaint(underlineColor, P(context, wave.Thickness));
+            paint.Shader = shader;
             for (var index = 1; index < wave.Points.Count; index++)
             {
                 var (x0, y0) = wave.Points[index - 1];
                 var (x1, y1) = wave.Points[index];
                 canvas.DrawLine(P(context, x0), P(context, y0), P(context, x1), P(context, y1), paint);
             }
+
+            paint.Shader = null;
         }
+
+        SKShader? Shader(bool strike, (float X, float Y, float Width, float Height) box) =>
+            GradientPlacement.OfRule(TextDecorations.Gradient(properties, strike), P(context, box.X), P(context, box.Y), P(context, box.Width), P(context, box.Height)) is { } gradient
+                ? SkiaShapeFill.Shader(gradient)
+                : null;
     }
 
     // The drawn width in points of a prefix of a run's text, as DrawTracked advances it (kerning aside).
@@ -319,9 +332,10 @@ static class SkiaPainter
     // Per-glyph so surrogate pairs stay intact — mirrors PdfPainter.DrawTracked. A run the layout drew at
     // Word's pen (PlacedRun.GlyphX) puts each glyph where that says, its kern and tracking already in it,
     // and draws it at the size Word does (PlacedRun.GlyphFont).
-    static void DrawTracked(SkiaRenderContext context, SKCanvas canvas, string text, RunProperties properties, double penX, double baseline, IReadOnlyList<float>? glyphX)
+    static void DrawTracked(SkiaRenderContext context, SKCanvas canvas, PlacedRun run, double baseline)
     {
-        var positions = PlacedRun.Positions(glyphX, text);
+        var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
+        var positions = PlacedRun.Positions(run.GlyphX, text);
         var font = context.CreateFont(positions == null ? properties : PlacedRun.GlyphFont(properties));
         var paint = context.GetReusableTextPaint(properties);
         var y = P(context, baseline);
@@ -329,7 +343,7 @@ static class SkiaPainter
 
         // w14:shadow: a copy of the run in the shadow's colour, offset along its direction and
         // softened by its blur, under the glyphs (TextEffectGeometry).
-        if (properties.Shadow is { } shadow)
+        if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
             var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
             using var shadowPaint = new SKPaint
@@ -348,13 +362,13 @@ static class SkiaPainter
             paint.Style = SKPaintStyle.StrokeAndFill;
             paint.StrokeWidth = P(context, BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi));
             paint.StrokeJoin = SKStrokeJoin.Miter;
-            DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+            Fill();
             paint.Style = SKPaintStyle.Fill;
             paint.StrokeWidth = 0;
         }
         else
         {
-            DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+            Fill();
         }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
@@ -369,6 +383,35 @@ static class SkiaPainter
                 Color = SkiaRenderContext.ParseColor(outline.ColorHex)
             };
             DrawSpaced(context, canvas, text, properties, penX, y, font, outlinePaint, kernShifts, positions);
+        }
+
+        // The glyphs in the run's colour, or in its gradient where the layout puts that.
+        void Fill()
+        {
+            var gradient = run.StretchedGradient(baseline, context.Scale);
+            if (gradient is PlacedFanGradient fan)
+            {
+                // The pieces, and then only as much of them as the glyphs cover, in a layer no larger than the
+                // text could need
+                var size = (float) VerticalRunPosition.RenderSizePoints(properties);
+                canvas.Save();
+                canvas.ClipRect(new(P(context, run.X - 2 * size), P(context, baseline - 3 * size), P(context, run.X + run.Width * 100 / properties.CharacterScalePercent + 2 * size), P(context, baseline + 2 * size)));
+                canvas.SaveLayer();
+                SkiaShapeFill.DrawPieces(canvas, fan);
+                using var within = new SKPaint();
+                within.BlendMode = SKBlendMode.DstIn;
+                canvas.SaveLayer(within);
+                DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+                canvas.Restore();
+                canvas.Restore();
+                canvas.Restore();
+                return;
+            }
+
+            using var shader = gradient == null ? null : SkiaShapeFill.Shader(gradient);
+            paint.Shader = shader;
+            DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+            paint.Shader = null;
         }
     }
 

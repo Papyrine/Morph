@@ -32,6 +32,9 @@ sealed record DeclaredRunProperties
     // The rung's typographic features, which say for themselves what it left unsaid.
     public DeclaredTypography Typography { get; init; }
 
+    // The rung's w14:textFill as it stands in the file (DocumentParser.Filled reads it).
+    public OpenXmlElement? TextFill { get; init; }
+
     public bool HasAny =>
         FontFamily != null ||
         FontSizePoints != null ||
@@ -49,7 +52,8 @@ sealed record DeclaredRunProperties
         DoubleStrikethrough != null ||
         KerningMinFontSizePoints != null ||
         Aspects != DeclaredAspects.None ||
-        Typography.Named != TypographicFeatures.None;
+        Typography.Named != TypographicFeatures.None ||
+        TextFill != null;
 
     /// <summary>
     /// Layers <paramref name="over"/> on top of this rung — anything it declares wins, anything it
@@ -81,7 +85,8 @@ sealed record DeclaredRunProperties
             DoubleStrikethrough = over.DoubleStrikethrough ?? DoubleStrikethrough,
             Aspects = over.Aspects | Aspects,
             KerningMinFontSizePoints = over.KerningMinFontSizePoints ?? KerningMinFontSizePoints,
-            Typography = Typography.Layer(over.Typography)
+            Typography = Typography.Layer(over.Typography),
+            TextFill = over.TextFill ?? TextFill
         };
     }
 
@@ -164,7 +169,8 @@ sealed record DeclaredRunProperties
                 ? u.Val!.Value != UnderlineValues.None
                 : null,
             KerningMinFontSizePoints = KerningMinPoints(rPr),
-            Typography = DeclaredTypography.Read(rPr)
+            Typography = DeclaredTypography.Read(rPr),
+            TextFill = TextFillOf(rPr)
         };
 
         if (declared.HasAny)
@@ -201,6 +207,21 @@ sealed record DeclaredRunProperties
         }
 
         return aspects;
+    }
+
+    // By name, since the SDK types the element in a run's w:rPr and leaves it unknown in a style's.
+    public static OpenXmlElement? TextFillOf(OpenXmlElement? rPr)
+    {
+        foreach (var child in (IEnumerable<OpenXmlElement>?) rPr?.ChildElements ?? [])
+        {
+            if (child.LocalName == "textFill" &&
+                child.NamespaceUri == DeclaredTypography.Word2010)
+            {
+                return child;
+            }
+        }
+
+        return null;
     }
 
     // What one rung's w:rPr says about kerning: the w:kern threshold in points (zero switches it

@@ -20,9 +20,10 @@ sealed record PlacedRadialGradient(
             return this;
         }
 
-        if (Shape.IsIdentity)
+        if (Shape.IsIdentity &&
+            IsRigid(transform))
         {
-            // Only ever turned or mirrored, so the circle stays one of the same size
+            // Turned or mirrored, the circle stays one of the same size
             return this with
             {
                 Centre = Map(Centre, transform),

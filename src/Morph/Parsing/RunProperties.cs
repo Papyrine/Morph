@@ -109,8 +109,15 @@ sealed record RunProperties
 
     public bool SmallCaps { get; init; }
 
-    // null = black
+    // null = black. AARRGGBB where the text is translucent, and wholly clear for w14:noFill.
     public string? ColorHex { get; init; }
+
+    /// <summary>
+    /// The gradient the glyphs and the run's own rules are drawn in (<c>w14:textFill</c>), over the box the
+    /// layout gives it (<see cref="PlacedRun.FillBox"/>). Null for text of one colour;
+    /// <see cref="ColorHex"/> is then the gradient's average, for what can only be drawn in one.
+    /// </summary>
+    public GradientFill? Gradient { get; init; }
 
     /// <summary>
     /// Background/shading color for text (from w:shd element).

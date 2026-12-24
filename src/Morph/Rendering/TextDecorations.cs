@@ -18,11 +18,48 @@
 /// </summary>
 static class TextDecorations
 {
-    /// <summary>A horizontal rule centred on <see cref="Y"/>.</summary>
-    internal readonly record struct Rule(float X0, float X1, float Y, float Thickness, bool IsStrike);
+    /// <summary>
+    /// A horizontal rule centred on <see cref="Y"/>. A dash of a dashed one has where the whole of it runs as
+    /// its <see cref="Whole"/>.
+    /// </summary>
+    internal readonly record struct Rule(float X0, float X1, float Y, float Thickness, bool IsStrike, (float X0, float X1)? Whole = null)
+    {
+        /// <summary>What a gradient the rule is drawn in runs over (<see cref="GradientPlacement.OfRule"/>).</summary>
+        public (float X, float Y, float Width, float Height) Box
+        {
+            get
+            {
+                var (start, end) = Whole ?? (X0, X1);
+                return (start, Y - Thickness / 2, end - start, Thickness);
+            }
+        }
+    }
 
     /// <summary>A wavy underline as a polyline through <see cref="Points"/>.</summary>
-    internal sealed record Wave(IReadOnlyList<(float X, float Y)> Points, float Thickness);
+    internal sealed record Wave(IReadOnlyList<(float X, float Y)> Points, float Thickness)
+    {
+        /// <summary>What a gradient the wave is drawn in runs over.</summary>
+        public (float X, float Y, float Width, float Height) Box
+        {
+            get
+            {
+                if (Points.Count == 0)
+                {
+                    return default;
+                }
+
+                var top = Points.Min(_ => _.Y) - Thickness / 2;
+                return (Points[0].X, top, Points[^1].X - Points[0].X, Points.Max(_ => _.Y) + Thickness / 2 - top);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The gradient a run's underline or strike is drawn in: the text's (<c>w14:textFill</c>), but for an
+    /// underline with a colour of its own.
+    /// </summary>
+    public static GradientFill? Gradient(RunProperties properties, bool strike) =>
+        strike || properties.UnderlineColorHex == null ? properties.Gradient : null;
 
     const float wavePeriod = 2.4f;
 
@@ -113,7 +150,7 @@ static class TextDecorations
             var length = pattern[index % pattern.Length];
             if (index % 2 == 0)
             {
-                rules.Add(new(at, Math.Min(at + length, end), y, bandThickness, false));
+                rules.Add(new(at, Math.Min(at + length, end), y, bandThickness, false, (start, end)));
             }
 
             at += length;

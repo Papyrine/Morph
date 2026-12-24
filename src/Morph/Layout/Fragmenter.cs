@@ -8545,7 +8545,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var (markerOffset, shift) = measurer.MarkerPlacement(paragraph);
                 var indent = paragraph.Properties.LeftIndentPoints;
                 var text = MapRuns(line, shift == 0 ? textStart : IndentedPixel(lineLeft + shift, indent + shift));
-                return [.. MarkerRuns(paragraph, numbering, IndentedPixel(lineLeft + markerOffset, indent + markerOffset)), .. text];
+                var marker = MarkerRuns(paragraph, numbering, IndentedPixel(lineLeft + markerOffset, indent + markerOffset)).ToList();
+                FillBox.Lay(marker, measurer.FontBox);
+                return [.. marker, .. text];
             }
 
             return MapRuns(line, textStart);
@@ -8649,7 +8651,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // Projects a laid-out line's run segments to placed runs at absolute X (the line's left edge plus
         // each segment's canonical offset). Shared by page-flow and cell-flow line placement. A line drawn
         // as reserving (LaidOutLine.DrawPad) draws its boxes as reserving runs do, round the font box.
-        static PlacedRun[] MapRuns(LaidOutLine line, float lineLeft)
+        PlacedRun[] MapRuns(LaidOutLine line, float lineLeft)
         {
             var runs = new List<PlacedRun>(line.Runs.Count);
             foreach (var run in line.Runs)
@@ -8667,6 +8669,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
+            FillBox.Lay(runs, measurer.FontBox);
             return [.. runs];
         }
 

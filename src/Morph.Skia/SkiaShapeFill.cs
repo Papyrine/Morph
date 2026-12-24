@@ -49,10 +49,17 @@ static class SkiaShapeFill
     /// </summary>
     public static void DrawFan(SKCanvas canvas, SKPath outline, PlacedFanGradient gradient)
     {
-        SKColor[] colors = [.. gradient.Stops.Select(_ => SkiaShapeDrawing.ParseColor(_.ColorHex, _.Alpha))];
-        float[] positions = [.. gradient.Stops.Select(_ => (float) _.Position)];
         canvas.Save();
         canvas.ClipPath(outline, antialias: true);
+        DrawPieces(canvas, gradient);
+        canvas.Restore();
+    }
+
+    /// <summary>A fan's pieces, all of each.</summary>
+    public static void DrawPieces(SKCanvas canvas, PlacedFanGradient gradient)
+    {
+        SKColor[] colors = [.. gradient.Stops.Select(_ => SkiaShapeDrawing.ParseColor(_.ColorHex, _.Alpha))];
+        float[] positions = [.. gradient.Stops.Select(_ => (float) _.Position)];
         foreach (var piece in gradient.Pieces)
         {
             using var shader = Linear(piece.Start, piece.End, colors, positions);
@@ -64,8 +71,6 @@ static class SkiaShapeFill
             path.AddPoly([.. piece.Outline.Select(Point)]);
             canvas.DrawPath(path, paint);
         }
-
-        canvas.Restore();
     }
 
     static SKShader Linear((double X, double Y) start, (double X, double Y) end, SKColor[] colors, float[] positions) =>

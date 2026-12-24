@@ -30,7 +30,10 @@ static class GradientPlacement
     const double snap = 1e-4;
 
     // How far past the shape a piece reaches, in points, so a smoothed edge is covered too
-    const double reach = 4;
+    const double shapeReach = 4;
+
+    // A box of no width, as a mark on nothing has, still has a line to run along
+    const double least = 0.01;
 
     // The length of a gradient that shows nothing but its first stop
     const double never = 1e4;
@@ -63,6 +66,63 @@ static class GradientPlacement
                     .Select(_ => (_.X * stand.M11 + _.Y * stand.M21 + stand.M31, _.X * stand.M12 + _.Y * stand.M22 + stand.M32))
                     .ToList())
                 .ToList();
+    }
+
+    /// <summary>
+    /// The gradient of a run of text over its box (<see cref="FillBox"/>).
+    /// </summary>
+    /// <remarks>
+    /// Not a shape's: read off the brushes and pictures of Word 16's XPS (2026-12-24) for eight focuses, the
+    /// focus is a point whatever the size of its rectangle, a circle is about the middle of that rectangle and
+    /// as large as reaches the corner of the box furthest from there, and a gradient of the outline is one of
+    /// the box.
+    /// </remarks>
+    public static PlacedGradient Of(GradientFill gradient, double x, double y, double width, double height)
+    {
+        width = Math.Max(width, least);
+        height = Math.Max(height, least);
+        if (gradient.Path is not { } path)
+        {
+            var (start, end) = gradient.Axis(x, y, width, height);
+            return new PlacedLinearGradient(start, end, gradient.AllStops);
+        }
+
+        var focus = Held(gradient.Focus);
+        var across = Share(focus.Left, focus.Right);
+        var down = Share(focus.Top, focus.Bottom);
+        if (path == GradientPath.Circle)
+        {
+            var middle = (X: (focus.Left + 1 - focus.Right) / 2, Y: (focus.Top + 1 - focus.Bottom) / 2);
+            var reachAcross = Math.Max(Math.Abs(middle.X), Math.Abs(1 - middle.X)) * width;
+            var reachDown = Math.Max(Math.Abs(middle.Y), Math.Abs(1 - middle.Y)) * height;
+            var centre = (x + middle.X * width, y + middle.Y * height);
+            var radius = Math.Sqrt(reachAcross * reachAcross + reachDown * reachDown);
+            return new PlacedRadialGradient(centre, radius, Inside(centre, radius, (x + across * width, y + down * height)), Matrix3x2.Identity, gradient.AllStops);
+        }
+
+        // Letters reach out of their box: an f leans past its pen, and a script's tails under its line
+        var box = (x, y, width, height);
+        return Rectangle(gradient, new(across, down, 1 - across, 1 - down), box, box, Math.Max(width, height));
+    }
+
+    /// <summary>
+    /// The gradient of a rule under or through text, which Word runs over the rule's own box: for a gradient
+    /// straight down, the first colour is at the rule's top and the last at its foot. Null where it cannot be
+    /// drawn in one piece, and the rule takes the text's one colour.
+    /// </summary>
+    public static PlacedGradient? OfRule(GradientFill? gradient, double x, double y, double width, double height)
+    {
+        if (gradient == null)
+        {
+            return null;
+        }
+
+        // On a box as flat as a rule the way out to its sides and the way out to its corners are one
+        var placed = Of(gradient.Path == null ? gradient : gradient with
+        {
+            Path = GradientPath.Circle
+        }, x, y, width, height);
+        return placed is PlacedFanGradient ? null : placed;
     }
 
     /// <summary>What takes a shape's box to how the shape stands: its flips, then its rotation, about its middle.</summary>
@@ -116,12 +176,7 @@ static class GradientPlacement
             return new PlacedLinearGradient(start, end, gradient.AllStops);
         }
 
-        // The focus rectangle, its far sides held to what the near ones leave of the box
-        var focus = gradient.Focus with
-        {
-            Right = Math.Min(gradient.Focus.Right, 1 - gradient.Focus.Left),
-            Bottom = Math.Min(gradient.Focus.Bottom, 1 - gradient.Focus.Top)
-        };
+        var focus = Held(gradient.Focus);
         var centre = (
             X: bounds.Left + Share(focus.Left, focus.Right) * bounds.Width,
             Y: bounds.Top + Share(focus.Top, focus.Bottom) * bounds.Height);
@@ -151,8 +206,16 @@ static class GradientPlacement
             }
         }
 
-        return Rectangle(gradient, focus, bounds, path == GradientPath.Rectangle ? Tiled(bounds, gradient.Tile) : bounds);
+        return Rectangle(gradient, focus, bounds, path == GradientPath.Rectangle ? Tiled(bounds, gradient.Tile) : bounds, shapeReach);
     }
+
+    /// <summary>The focus rectangle, its far sides held to what the near ones leave of the box.</summary>
+    static GradientBox Held(GradientBox focus) =>
+        focus with
+        {
+            Right = Math.Min(focus.Right, 1 - focus.Left),
+            Bottom = Math.Min(focus.Bottom, 1 - focus.Top)
+        };
 
     static double Share(double near, double far) =>
         near + far == 0 ? 0 : near / (near + far);
@@ -237,7 +300,7 @@ static class GradientPlacement
         return (centre.X + across * scale, centre.Y + down * scale);
     }
 
-    static PlacedGradient Rectangle(GradientFill gradient, GradientBox focus, (double Left, double Top, double Width, double Height) bounds, (double Left, double Top, double Width, double Height) box)
+    static PlacedGradient Rectangle(GradientFill gradient, GradientBox focus, (double Left, double Top, double Width, double Height) bounds, (double Left, double Top, double Width, double Height) box, double reach)
     {
         var outer = (box.Left, box.Top, Right: box.Left + box.Width, Bottom: box.Top + box.Height);
         var inner = (
@@ -260,10 +323,10 @@ static class GradientPlacement
 
         var corners = new[]
         {
-            Corner(innerLeft, innerTop, outer.Left, outer.Top, hasLeft, hasTop),
-            Corner(innerRight, innerTop, outer.Right, outer.Top, hasRight, hasTop),
-            Corner(innerRight, innerBottom, outer.Right, outer.Bottom, hasRight, hasBottom),
-            Corner(innerLeft, innerBottom, outer.Left, outer.Bottom, hasLeft, hasBottom)
+            Corner(innerLeft, innerTop, outer.Left, outer.Top, hasLeft, hasTop, reach),
+            Corner(innerRight, innerTop, outer.Right, outer.Top, hasRight, hasTop, reach),
+            Corner(innerRight, innerBottom, outer.Right, outer.Bottom, hasRight, hasBottom, reach),
+            Corner(innerLeft, innerBottom, outer.Left, outer.Bottom, hasLeft, hasBottom, reach)
         };
         if (!hasLeft &&
             !hasTop &&
@@ -290,7 +353,7 @@ static class GradientPlacement
     /// Where two sides of a rectangular gradient part: from the corner of the focus rectangle through the
     /// corner of the box and past it, or straight out where one of the two takes no part.
     /// </summary>
-    static ((double X, double Y) Inner, (double X, double Y) Outer) Corner(double innerX, double innerY, double outerX, double outerY, bool hasX, bool hasY)
+    static ((double X, double Y) Inner, (double X, double Y) Outer) Corner(double innerX, double innerY, double outerX, double outerY, bool hasX, bool hasY, double reach)
     {
         var across = outerX - innerX;
         var down = outerY - innerY;
@@ -357,7 +420,7 @@ static class GradientPlacement
         (double X, double Y) Beyond((double X, double Y) point)
         {
             var distance = Math.Sqrt((point.X - focus.X) * (point.X - focus.X) + (point.Y - focus.Y) * (point.Y - focus.Y));
-            var scale = 1 + reach / Math.Max(distance, 1e-6);
+            var scale = 1 + shapeReach / Math.Max(distance, 1e-6);
             return (focus.X + (point.X - focus.X) * scale, focus.Y + (point.Y - focus.Y) * scale);
         }
     }

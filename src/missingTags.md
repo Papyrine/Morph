@@ -37,7 +37,6 @@ Implementation notes:
 | Tag | Notes |
 |-----|-------|
 | `w:em` | East-Asian emphasis mark (dot/circle above/below each glyph). |
-| `w14:textFill` | Gradient/pattern text fill (contains `w14:solidFill`/`w14:gradFill`). |
 | `w14:textOutline` | Text outline stroke colour/width. |
 | `w14:glow` | Outer glow — radius + colour. |
 | `w14:shadow` | Text shadow offset/blur/colour. |
@@ -211,7 +210,7 @@ Implementation notes: if fonts aren't resolving well, reading `w:altName` (subst
 Updated after the audit + recent feature work (see `docs/word-features.md` for the canonical status).
 
 1. **Custom-XML data binding** (`w:dataBinding`) — populates SDT content from bound data islands.
-2. **Remaining run formatting gaps**: `w:em` (East-Asian emphasis mark), `w14:textFill` (gradient text fill).
+2. **Remaining run formatting gaps**: `w:em` (East-Asian emphasis mark).
 3. **Image adjustments** (`a14:brightnessContrast`, `a14:saturation`, etc.) — Word's "Picture Format → Adjustments" filters.
 4. **Percentage *position* offsets** (`wp14:pctPosHOffset`/`pctPosVOffset`) — sizing is in; positioning is still EMU-only.
 5. **Chart rendering beyond placeholder** — currently renders as empty space matching the drawing extent; either ship a minimal renderer or surface an `mc:Fallback` thumbnail.

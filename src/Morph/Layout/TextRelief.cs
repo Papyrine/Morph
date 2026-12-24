@@ -26,6 +26,7 @@ static class TextRelief
             Underline = false,
             Strikethrough = false,
             DoubleStrikethrough = false,
+            Gradient = null,
             BackgroundColorHex = null,
             Border = null
         };

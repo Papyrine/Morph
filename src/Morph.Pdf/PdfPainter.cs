@@ -314,7 +314,7 @@ static class PdfPainter
                 scaled = surface.PushTransform(Matrix3x2.CreateScale((float) (properties.CharacterScalePercent / 100), 1, new(run.X, baseline)));
             }
 
-            DrawTracked(context, surface, run.Text, properties, color, run.X, baseline, run.GlyphX);
+            DrawTracked(context, surface, run, color, baseline);
             scaled?.Dispose();
 
             // Underline below the baseline, strike through the x-height (TextDecorations).
@@ -382,16 +382,23 @@ static class PdfPainter
             waves);
         foreach (var rule in rules)
         {
-            PdfShapeDrawing.StrokeLine(surface, context.GetStroke(rule.IsStrike ? color : underlineColor, rule.Thickness), rule.X0, rule.Y, rule.X1, rule.Y);
+            using var shaded = Shaded(rule.IsStrike, rule.Box);
+            PdfShapeDrawing.StrokeLine(surface, shaded == null ? context.GetStroke(rule.IsStrike ? color : underlineColor, rule.Thickness) : new(shaded, rule.Thickness), rule.X0, rule.Y, rule.X1, rule.Y);
         }
 
         foreach (var wave in waves)
         {
             if (PdfShapeDrawing.Polyline(wave.Points.Select(_ => ((double) _.X, (double) _.Y)).ToArray()) is { } path)
             {
-                PdfShapeDrawing.Stroke(surface, path, context.GetStroke(underlineColor, wave.Thickness));
+                using var shaded = Shaded(false, wave.Box);
+                PdfShapeDrawing.Stroke(surface, path, shaded == null ? context.GetStroke(underlineColor, wave.Thickness) : new(shaded, wave.Thickness));
             }
         }
+
+        Paint? Shaded(bool strike, (float X, float Y, float Width, float Height) box) =>
+            GradientPlacement.OfRule(TextDecorations.Gradient(properties, strike), box.X, box.Y, box.Width, box.Height) is { } gradient
+                ? PdfShapeFill.Build(gradient)
+                : null;
     }
 
     static double Advance(PdfFace face, string text, double sizePoints)
@@ -415,11 +422,12 @@ static class PdfPainter
     // past it. Glyphs map one to one onto characters through the face's cmap, as the measurer reads them,
     // so no shaping can move a glyph off the position the layout gave it. An emoji of several characters is
     // the one glyph the measurer took it for (FontMetrics.GlyphAt).
-    static void DrawTracked(PdfRenderContext context, Surface surface, string text, RunProperties properties, PdfColor color, double penX, double baseline, IReadOnlyList<float>? glyphX)
+    static void DrawTracked(PdfRenderContext context, Surface surface, PlacedRun run, PdfColor color, double baseline)
     {
+        var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
         var face = context.GetFace(properties);
         var sizePoints = VerticalRunPosition.RenderSizePoints(properties);
-        var positions = PlacedRun.Positions(glyphX, text);
+        var positions = PlacedRun.Positions(run.GlyphX, text);
         var kernShifts = positions == null ? KernShifts(face, text, properties, context.FontWidthScale) : null;
         // A run drawn at Word's pen is drawn at the size Word draws its glyphs at (PlacedRun.GlyphFont).
         var glyphSize = positions == null || sizePoints <= 0 ? sizePoints : CanonicalTextMeasurer.DrawnEmPoints(sizePoints);
@@ -430,7 +438,7 @@ static class PdfPainter
         }
 
         // w14:shadow under the glyphs, offset along its direction (TextEffectGeometry), drawn crisp.
-        if (properties.Shadow is { } shadow)
+        if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
             var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
             surface.SetFill(context.GetFill(PdfRenderContext.ParseColor(shadow.ColorHex)));
@@ -438,14 +446,21 @@ static class PdfPainter
             surface.DrawGlyphs(new((float) (penX + offsetX), (float) (baseline + offsetY)), face.Font, (float) glyphSize, text, glyphs);
         }
 
-        surface.SetFill(context.GetFill(color));
+        // The run's gradient where the layout puts it, or its colour
+        using var shaded = run.StretchedGradient(baseline) switch
+        {
+            null => null,
+            PlacedFanGradient fan => PdfShapeFill.Build(surface, fan, context.PageSettings.WidthPoints, context.PageSettings.HeightPoints),
+            { } gradient => PdfShapeFill.Build(gradient)
+        };
+        surface.SetFill(shaded == null ? context.GetFill(color) : new Fill(shaded));
 
         // A bold run in a face that is not bold: the glyphs are filled and stroked, which thickens every
         // stem by the stroke's width (BoldSimulation) — the construction the raster painters use.
         if (properties.SyntheticBold != SyntheticBold.None)
         {
             var width = BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, sizePoints, 0);
-            surface.SetStroke(context.GetStroke(color, width) with
+            surface.SetStroke((shaded == null ? context.GetStroke(color, width) : new(shaded, (float) width)) with
             {
                 LineJoin = LineJoin.Miter
             });

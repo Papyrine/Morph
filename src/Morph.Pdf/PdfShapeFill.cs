@@ -43,39 +43,51 @@ static class PdfShapeFill
             (float) PatternFill.CellPoints,
             (float) PatternFill.CellPoints);
 
+    /// <summary>
+    /// The paint of a fan for what is no outline to clip by, a run's glyphs: its pieces as one cell the size
+    /// of the page, which the reader lays from the page's corner.
+    /// </summary>
+    public static Paint Build(Surface surface, PlacedFanGradient gradient, double pageWidth, double pageHeight) =>
+        surface.CapturePattern(cell => DrawPieces(cell, gradient), (float) pageWidth, (float) pageHeight);
+
     /// <summary>A fan's pieces inside the outline.</summary>
     public static void DrawFan(Surface surface, PdfPath outline, FillRule rule, PlacedFanGradient gradient)
+    {
+        using (surface.PushClip(outline, rule))
+        {
+            DrawPieces(surface, gradient);
+        }
+    }
+
+    static void DrawPieces(Surface surface, PlacedFanGradient gradient)
     {
         var stops = Stops(gradient);
         var pieces = gradient.Pieces;
 
         // One over another would be twice as dense where they are not opaque
         var opaque = gradient.Stops.All(_ => _.Alpha >= 1);
-        using (surface.PushClip(outline, rule))
+        for (var index = 0; index < pieces.Count; index++)
         {
-            for (var index = 0; index < pieces.Count; index++)
+            // The one drawn next covers what this one has over the side they share, and the last does the
+            // same for the first
+            var piece = pieces[index].Outline;
+            if (opaque &&
+                index + 1 < pieces.Count &&
+                Meet(piece, pieces[index + 1].Outline))
             {
-                // The one drawn next covers what this one has over the side they share, and the last does the
-                // same for the first
-                var piece = pieces[index].Outline;
-                if (opaque &&
-                    index + 1 < pieces.Count &&
-                    Meet(piece, pieces[index + 1].Outline))
-                {
-                    piece = [piece[0], piece[1], piece[2], .. Moved(piece[3], piece[4], piece[0], piece[2])];
-                }
-
-                if (opaque &&
-                    index == 0 &&
-                    pieces.Count > 1 &&
-                    Meet(pieces[^1].Outline, piece))
-                {
-                    piece = [piece[0], .. Moved(piece[0], piece[1], piece[2], piece[3]), .. piece.Skip(3)];
-                }
-
-                using var paint = Linear(pieces[index].Start, pieces[index].End, stops);
-                PdfShapeDrawing.Fill(surface, Polygon(piece), new(paint));
+                piece = [piece[0], piece[1], piece[2], .. Moved(piece[3], piece[4], piece[0], piece[2])];
             }
+
+            if (opaque &&
+                index == 0 &&
+                pieces.Count > 1 &&
+                Meet(pieces[^1].Outline, piece))
+            {
+                piece = [piece[0], .. Moved(piece[0], piece[1], piece[2], piece[3]), .. piece.Skip(3)];
+            }
+
+            using var paint = Linear(pieces[index].Start, pieces[index].End, stops);
+            PdfShapeDrawing.Fill(surface, Polygon(piece), new(paint));
         }
     }
 

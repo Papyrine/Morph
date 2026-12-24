@@ -5,6 +5,13 @@
 /// </summary>
 static class TextEffectGeometry
 {
+    /// <summary>
+    /// The shadow a run is drawn with. Text with no fill of its own (<c>w14:noFill</c>) casts none, though it
+    /// declares one (Word 16, 2026-12-24).
+    /// </summary>
+    public static TextShadow? DrawnShadow(RunProperties properties) =>
+        properties is {Gradient: null, ColorHex: ['0', '0', _, _, _, _, _, _]} ? null : properties.Shadow;
+
     /// <summary>The shadow's offset from the glyphs in points, its distance along its direction (0 is
     /// right, 90 down).</summary>
     public static (double X, double Y) ShadowOffset(TextShadow shadow)

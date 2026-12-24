@@ -69,6 +69,30 @@ sealed record GradientFill
 
     public double EndAlpha { get; init; } = 1.0;
 
+    /// <summary>
+    /// Whether two gradients are drawn alike: their stops too, which each reading of a file lists afresh. Runs
+    /// of one look are drawn as one, and a gradient is part of a run's look.
+    /// </summary>
+    public bool Equals(GradientFill? other)
+    {
+        if (ReferenceEquals(this, other))
+        {
+            return true;
+        }
+
+        return other != null &&
+               DirectionDegrees.Equals(other.DirectionDegrees) &&
+               Scaled == other.Scaled &&
+               Path == other.Path &&
+               Focus == other.Focus &&
+               Tile == other.Tile &&
+               TurnsWithShape == other.TurnsWithShape &&
+               AllStops.SequenceEqual(other.AllStops);
+    }
+
+    public override int GetHashCode() =>
+        HashCode.Combine(StartColorHex, EndColorHex, DirectionDegrees, Path, Focus, Stops?.Count);
+
     /// <summary>The gradient with each stop's colour <see cref="HexColor.Shaded"/>.</summary>
     public GradientFill Shaded(double shade) =>
         this with

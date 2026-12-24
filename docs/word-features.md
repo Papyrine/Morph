@@ -655,14 +655,28 @@ Mirrored reflection below text.
 > **AI**: Presence-aware rendering with sensible defaults matching Word's "Tight Reflection, touching" preset. The OOXML reflection parameters (`stA`, `stPos`, `endA`, `endPos`, `dist`, `dir`, `fadeDir`, `sx`, `sy`, `blurRad`) are not parsed; documents using a custom reflection preset will diverge from Word.
 
 
-#### Gradient / Pattern Text Fill `TODO`
+#### Gradient Text Fill `DONE`
 
-Gradient or pattern fill applied to glyphs (rather than a solid colour).
+A gradient, a translucent colour or no fill at all for a run's glyphs. Word has no pattern fill for text.
 
-- **OOXML**: `w14:textFill` containing `w14:solidFill`, `w14:gradFill`, `w14:noFill`
-- **Source**: identified via scan in `src/missingTags.md`
+- **OOXML**: `w14:textFill` containing `w14:solidFill`, `w14:gradFill` or `w14:noFill`
+- **Model**: `RunProperties.Gradient` (`GradientFill`, its two-colour stops laid by `GradientBlend.AsDrawn`), with the gradient's average in `ColorHex` for what has one colour (a tab's leader, Markdown). A solid fill is a `ColorHex`, `AARRGGBB` where it is translucent, and `w14:noFill` the wholly clear `00000000`.
+- **Parse**: `DocumentParser.TextFill.cs`. The fill is a property of its own that comes down the style ladder (`DeclaredRunProperties.TextFill`) and outranks `w:color` wherever either is declared.
+- **Layout**: `FillBox`, laid by `Fragmenter.MapRuns`: the box a run's gradient runs over
+- **Render**: every painter, `PlacedRun.Gradient` placed by `GradientPlacement.Of`; the rules under and through the text by `GradientPlacement.OfRule`
+- **HTML**: `background-image` with `background-clip: text` (`TextFillCss`). CSS has no gradient out to a box's sides, so `path="rect"` and `path="shape"` are written as an ellipse through them.
+- **Test**: `TextFillTests`; agendas-minutes/08's title has a solid fill over its style's lighter `w:color`
 
-> **AI**: Skia uses `SKShader.CreateLinearGradient`; ImageSharp uses `LinearGradientBrush` masked to glyph paths.
+> **Contributors — what Word 16 does (2026-12-24, read off the brushes in its XPS, the same in compatibility modes 12, 14 and 15).**
+> - The gradient runs over the text of one formatting on one line, as wide as its pen went: eight H's in 72pt Arial over 417.6pt. Tabs, their leaders, character spacing, small capitals and the space at a wrap are in the box; bold text beside it, text in another font and the next line start afresh. Two runs of the same look share one box.
+> - The box is as tall as the font's own line (82.8pt for 72pt Arial, 41.4pt for 36pt), about the run's own baseline. A `w:position` raise counts in it a second time: 36pt Arial raised 6pt runs from 39.7pt over its raised baseline to 1.7pt under, where level text has 33.6 and 7.8.
+> - `w:w` stretches the box with the letters, and not the gradient: a circle over letters at 200% is round.
+> - Lines run as they do over a shape's box, `w14:scaled` included. A circle is about the middle of its `w14:fillToRect`, reaches the corner of the box furthest from there, and has its first colour at Left / (Left + Right) of the way across: over 278.4 by 55.2pt with (10, 10, 40, 60)% its radius is 185.6pt. `rect` and `shape` are alike, from that same point out to the box's sides, however large `w14:fillToRect` is. Shapes differ in all three (`GradientPlacement`).
+> - `w14:alpha` is how CLEAR a colour is, the reverse of DrawingML's `a:alpha`: red at 60000 is `#66FF0000`.
+> - `w14:noFill` draws neither the glyphs nor their underline or strike, and keeps their room.
+> - An underline or strike has the gradient over its own length, unless `w:u/@w:color` gives it a colour.
+
+> **AI**: Left as they are: a tab's leader and a tracked insertion's underline (Word's is the reviewer's colour) are drawn in the gradient's average and the gradient, and the shadow Word draws of an outline whose text has no fill is not drawn. An empty `w14:textFill` is taken for none, where Word draws the text blue.
 
 
 #### OpenType Numeric / Stylistic Variants `TODO`
@@ -4138,7 +4152,7 @@ Read-only mode, form protection, and editing restrictions.
 
 | Category | Done | Partial | Todo | Wontfix | Total |
 |----------|------|---------|------|---------|-------|
-| 1. Text Formatting | 28 | 1 | 3 | 0 | 32 |
+| 1. Text Formatting | 29 | 1 | 2 | 0 | 32 |
 | 2. Paragraph Formatting | 25 | 1 | 0 | 0 | 26 |
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
@@ -4150,25 +4164,24 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **172** | **6** | **5** | **1** | **184** |
+| **Total** | **173** | **6** | **4** | **1** | **184** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 172
+    "Done" : 173
     "Partial" : 6
-    "Todo" : 5
+    "Todo" : 4
     "Wontfix" : 1
 ```
 
-**Overall coverage: ~93% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
+**Overall coverage: ~94% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
 
 
 Priority areas for future implementation:
 1. **Custom-XML data binding (`w:dataBinding`)** — populates SDT content from bound data islands.
 2. **Image adjustments (`a14:brightnessContrast`/`saturation`/…)** — picture-format filters from Word's "Adjustments" panel.
-3. **Gradient text fill (`w14:textFill`)** — colour-stop fills inside glyph outlines.
 
 Not planned (see `src/missingTags.md` for rationale): legacy VML shape family, East-Asian line-break heuristics.

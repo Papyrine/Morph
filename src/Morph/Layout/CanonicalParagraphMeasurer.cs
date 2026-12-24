@@ -730,6 +730,20 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return (float) (metrics.BaselineAscentPoints(fontProperties.FontSizePoints) + DeclaredRise(metrics, fontProperties)) + ShadowRise(fontProperties);
     }
 
+    /// <summary>
+    /// How far a run's font reaches above its baseline and how tall its line box is, at the size the run is
+    /// written in: a superscript's own, not the smaller one it is drawn at.
+    /// </summary>
+    public (float Ascent, float Height) FontBox(RunProperties properties)
+    {
+        if (LineMetrics(properties) is not { } metrics)
+        {
+            return ((float) properties.FontSizePoints, (float) (properties.FontSizePoints * slideLineEms));
+        }
+
+        return ((float) metrics.BaselineAscentPoints(properties.FontSizePoints), (float) metrics.LinePitchPoints(properties.FontSizePoints));
+    }
+
     // The same ascent before its descent is put on the pixel grid: what a line's box is made of, as
     // against where its baseline is drawn.
     float UnsnappedAscentPoints(RunProperties fontProperties)
