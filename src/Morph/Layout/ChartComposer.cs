@@ -692,13 +692,19 @@ sealed partial class ChartComposer(
     // The scale of an axis across a chart, in no more steps than that, nor than its numbers leave room for: nine
     // eighths of the longest to a step, and 0.6 of it more. They count as they are, whatever the axis's format
     // or its units make of them, so what these make long can run together. PowerPoint 16 (2026-12-24), numbers of
-    // 5 to 9 digits and seven formats at 12pt in 13 widths of chart from 160 to 640pt.
+    // 5 to 9 digits and seven formats at 12pt in 13 widths of chart from 160 to 640pt. A logarithmic one's are not
+    // counted, so the powers up to 100000000 run together in a chart 400 to 520pt wide.
     ChartScale ScaleAcross(double width, ChartTextStyle style, Func<double, ChartScale> scaled)
     {
         var most = StepsAcross(width, style);
         while (true)
         {
             var scale = scaled(most);
+            if (scale.Logarithmic)
+            {
+                return scale;
+            }
+
             var ticks = scale.Ticks();
             var longest = LongestNumber(ticks, style);
             if (longest <= 0)
@@ -738,7 +744,7 @@ sealed partial class ChartComposer(
     }
 
     static double Steps(double fitting) =>
-        Math.Clamp(Math.Floor(fitting + 1e-6), 1, ChartScale.MostSteps);
+        Math.Max(Math.Floor(fitting + 1e-6), 1);
 
     // The plot as an axis can place it: on a logarithmic one, what is nothing or less has no place, and
     // leaves a gap. What stacks is placed by its totals, not its values.

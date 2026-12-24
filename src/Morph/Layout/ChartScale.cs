@@ -70,6 +70,7 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
     /// <param name="shares">Whether the values are shares of a whole, which the axis goes no further than.</param>
     public static ChartScale Automatic(double low, double high, ChartAxis? axis, double most, ChartPadding padding, double reach = 0, bool shares = false)
     {
+        most = Math.Min(most, MostSteps);
         // An end the axis fixes stands for the data's own
         low = axis?.Minimum ?? low;
         high = axis?.Maximum ?? high;

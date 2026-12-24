@@ -9,6 +9,8 @@ public class ChartLogScaleTests
     static string Log(string scaling = "", string logBase = "10", string extra = "", bool labels = false, string id = "2", string position = "l") =>
         ValueAxis($"<c:logBase val=\"{logBase}\"/>{scaling}", extra, labels, id, position);
 
+    const string twelve = "<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz=\"1200\"/></a:pPr></a:p></c:txPr>";
+
     static string Maximum(string value) => $"<c:max val=\"{value}\"/>";
 
     static string Minimum(string value) => $"<c:min val=\"{value}\"/>";
@@ -64,6 +66,42 @@ public class ChartLogScaleTests
         var drawing = Draw(Space(Bars(Series(0, "0.001 20 1000000000")), CategoryAxis() + Log(labels: true)), 500, 163);
 
         await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo("0.001 0.1 10 1000 100000 10000000 1E+09");
+    }
+
+    [Test]
+    public async Task SmallPowers()
+    {
+        var drawing = Draw(Space(Bars(Series(0, "0.000000001 100")), CategoryAxis() + Log(labels: true)), 500, 400);
+
+        await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo("1E-09 1E-08 0.0000001 0.000001 0.00001 0.0001 0.001 0.01 0.1 1 10 100");
+    }
+
+    // More of them than the ten steps a linear axis stops at
+    [Test]
+    [Arguments(220, "0.001 0.1 10 1000 100000 10000000 1E+09")]
+    [Arguments(240, "0.001 0.01 0.1 1 10 100 1000 10000 100000 1000000 10000000 100000000 1E+09")]
+    public async Task ManyPowers(int high, string ticks)
+    {
+        var drawing = Draw(
+            Space(Bars(Series(0, "0.001 20 1000000000")), CategoryAxis(labels: true) + Log(labels: true, extra: twelve), automaticLayout: true),
+            400,
+            high);
+
+        await Assert.That(string.Join(' ', drawing.Texts.Where(_ => _[0] != 'C'))).IsEqualTo(ticks);
+    }
+
+    // Across a chart they are not counted as numbers of their length are on a linear axis
+    [Test]
+    [Arguments(370, "1 100 10000 1000000 100000000")]
+    [Arguments(400, "1 10 100 1000 10000 100000 1000000 10000000 100000000")]
+    public async Task PowersAcross(int wide, string ticks)
+    {
+        var drawing = Draw(
+            Space(ChartXml.Bars(Series(0, "1 20 100000000"), direction: "bar"), CategoryAxis(labels: true) + Log(labels: true, extra: twelve), automaticLayout: true),
+            wide,
+            300);
+
+        await Assert.That(string.Join(' ', drawing.Texts.Where(_ => _[0] != 'C'))).IsEqualTo(ticks);
     }
 
     // 0.1 to 10, so 1 is half way up: a value under it hangs down from it, and the category axis is there
