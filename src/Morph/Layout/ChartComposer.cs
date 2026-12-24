@@ -10,9 +10,8 @@
 /// The plot box is the manual layout's when the chart has one (<c>layoutTarget="inner"</c> is the box
 /// the axes span; otherwise the box their labels are taken off). Without one it is the chart less the
 /// title, the legend, a margin (<see cref="plotMargin"/>), and the widest value or category label beside
-/// the axis that carries it. The value axis scales as Excel's automatic one does — 0 under all-positive data, the maximum
-/// padded by 5% of the range and rounded up to a major unit of 1, 2 or 5 times a power of ten (see
-/// <see cref="Scale"/>) — unless the axis fixes its own minimum, maximum or unit.
+/// the axis that carries it. A value axis scales itself as PowerPoint's does (see
+/// <see cref="ChartScale.Automatic"/>), unless it fixes its own minimum, maximum or unit.
 /// </summary>
 sealed partial class ChartComposer(
     CanonicalParagraphMeasurer measurer,
@@ -211,21 +210,6 @@ sealed partial class ChartComposer(
         return ((plotMargin - besideMargin) * shrunk, (plotMargin - underMargin) * shrunk, (plotMargin - overhangMargin) * shrunk);
     }
 
-    // The value range of every plot in a group, each stacked as its own grouping says.
-    static (double Minimum, double Maximum) DataRange(IEnumerable<ChartModel> plots, int categoryCount)
-    {
-        double minimum = 0;
-        double maximum = 0;
-        foreach (var plot in plots)
-        {
-            var (low, high) = DataRange(plot, categoryCount);
-            minimum = Math.Min(minimum, low);
-            maximum = Math.Max(maximum, high);
-        }
-
-        return (minimum, maximum);
-    }
-
     // A bar, line, area or stock chart, with any plots a combination chart lays over it: every plot
     // shares the category axis, and each is scaled by the primary value axis at the plot's left or, when
     // it is on the secondary one, by that axis at its right.
@@ -249,36 +233,25 @@ sealed partial class ChartComposer(
         var percent = primaryPlots.All(Percent);
         var valueStyle = valueAxis?.Text ?? chart.Text;
         var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
-        ChartScale values;
-        List<double> ticks;
-        List<string> valueLabels;
-
-        // The axis's bounds and ticks, a 100% or a logarithmic one's once it is known how long it is
-        void ScaleValues(double length, double room)
+        var horizontal = chart is
         {
-            values = AxisScale(primaryPlots, categoryCount, valueAxis, length, room);
-            ticks = values.Ticks();
-            valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
-        }
+            Horizontal: true,
+            Kind: ChartKind.Bar
+        };
 
-        ScaleValues(1, 0);
+        // The axes' box: a manual inner layout is it; otherwise the labels come off the box.
+        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var values = AxisScale(primaryPlots, categoryCount, valueAxis, horizontal ? StepsAcross(plot.Width, valueStyle) : StepsDown(inner.Height, valueStyle));
+        var ticks = values.Ticks();
+        var valueLabels = ticks.ConvertAll(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text);
 
         var secondaryPlots = plots.Where(_ => _.Secondary).ToList();
         var secondaryPercent = secondaryPlots.Count > 0 && secondaryPlots.All(Percent);
         var secondaryStyle = secondaryAxis?.Text ?? chart.Text;
-        ChartScale secondary;
-        List<double> secondaryTicks;
-        List<string> secondaryLabels;
-
-        void ScaleSecondary(double length, double room)
-        {
-            secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, length, room);
-            secondaryTicks = secondaryPlots.Count > 0 ? secondary.Ticks() : [];
-            var format = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
-            secondaryLabels = [.. secondaryTicks.Select(_ => NumberFormat.Format(_, format, chart.DateSystem).Text)];
-        }
-
-        ScaleSecondary(1, 0);
+        var secondaryFormat = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
+        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, StepsDown(inner.Height, secondaryStyle));
+        var secondaryTicks = secondaryPlots.Count > 0 ? secondary.Ticks() : [];
+        var secondaryLabels = secondaryTicks.ConvertAll(_ => NumberFormat.Format(_, secondaryFormat, chart.DateSystem).Text);
         var showSecondaryLabels = secondaryAxis is {Deleted: false, ShowLabels: true} &&
                                   secondaryLabels.Count > 0;
 
@@ -287,11 +260,6 @@ sealed partial class ChartComposer(
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false;
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
-        var horizontal = chart is
-        {
-            Horizontal: true,
-            Kind: ChartKind.Bar
-        };
 
         // A category's point stands mid-band, or on the band's ticks when the value axis crosses between
         // categories (an area chart's points run edge to edge).
@@ -306,8 +274,6 @@ sealed partial class ChartComposer(
             return onTicks ? (double) slot / (categoryCount - 1) : (slot + 0.5) / categoryCount;
         }
 
-        // The axes' box: a manual inner layout is it; otherwise the labels come off the box.
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var valueWidth = showValueLabels ? valueLabels.Max(_ => TextWidth(_, valueStyle)) : 0;
@@ -366,16 +332,6 @@ sealed partial class ChartComposer(
         if (plot.Width <= 0 || plot.Height <= 0)
         {
             return;
-        }
-
-        if (percent || values.Logarithmic)
-        {
-            ScaleValues(horizontal ? plot.Width : plot.Height, horizontal ? TextWidth(valueLabels[^1], valueStyle) : LineHeight("0", valueStyle));
-        }
-
-        if (secondaryPercent || secondary.Logarithmic)
-        {
-            ScaleSecondary(plot.Height, LineHeight("0", secondaryStyle));
         }
 
         if (chart.Plot.Fill != null || chart.Plot.Line != null)
@@ -606,26 +562,32 @@ sealed partial class ChartComposer(
     static int LabelStep(ChartAxis? axis, float line, float band, int categoryCount) =>
         Math.Clamp(axis?.LabelSkip ?? (int) Math.Min(Math.Ceiling(line / band), categoryCount), 1, categoryCount);
 
-    // The scale of a value axis over the plots measured against it. A 100% axis's ticks and a logarithmic
-    // one's go by its length and the room a label takes along it.
-    static ChartScale AxisScale(IReadOnlyList<ChartModel> plots, int categoryCount, ChartAxis? axis, double length, double room, bool pad = true, bool fine = false)
+    // The scale of a value axis over the plots measured against it
+    static ChartScale AxisScale(IReadOnlyList<ChartModel> plots, int categoryCount, ChartAxis? axis, double most, ChartPadding padding = ChartPadding.Far)
     {
-        var (low, high) = DataRange(plots, categoryCount);
+        var reached = plots.SelectMany(_ => Reached(_, categoryCount)).DefaultIfEmpty(0).ToList();
         if (axis?.LogBase != null)
         {
-            var least = plots
-                .SelectMany(_ => Levels(_, categoryCount))
-                .SelectMany(_ => _)
-                .Where(_ => _ > 0)
-                .Min();
-            return ChartScale.Powers(least ?? 0, high, axis, length, room);
+            return ChartScale.Powers(reached.Where(_ => _ > 0).DefaultIfEmpty(0).Min(), reached.Max(), axis, most);
         }
 
-        var (minimum, maximum, unit) = plots.Count > 0 && plots.All(Percent)
-            ? PercentScale(low, high, axis, length, room)
-            : Scale(low, high, axis, pad, fine);
-        return new(minimum, maximum, unit, axis?.Reversed == true);
+        return ChartScale.Automatic(reached.Min(), reached.Max(), axis, most, padding, shares: plots.Count > 0 && plots.All(Percent));
     }
+
+    // The most steps an automatic axis takes up a chart whose title and legend leave its plot and its labels
+    // this much inside their margins: two fewer than the lines of its labels that would fill it. A box of the
+    // plot's own makes no difference, however low. PowerPoint 16 (2026-12-24), exact to 0.1pt of height in
+    // seven faces at 6 to 48pt.
+    double StepsDown(double height, ChartTextStyle style) =>
+        Steps(height / LineHeight("0", style) - 2);
+
+    // The most it takes across one, or across the plot's own box: a step for every seven and a half noughts,
+    // whatever the names up its side take
+    double StepsAcross(double width, ChartTextStyle style) =>
+        Steps(width / (7.5 * TextWidth("0", style)));
+
+    static double Steps(double fitting) =>
+        Math.Clamp(Math.Floor(fitting + 1e-6), 1, ChartScale.MostSteps);
 
     // The plot as an axis can place it: on a logarithmic one, what is nothing or less has no place, and
     // leaves a gap. What stacks is placed by its totals, not its values.
@@ -1215,43 +1177,35 @@ sealed partial class ChartComposer(
 
         var xAxis = chart.CategoryAxis;
         var yAxis = chart.ValueAxis;
-        var xHigh = Math.Max(0, present.Max(_ => _.X));
-        var yHigh = Math.Max(0, present.Max(_ => _.Y));
 
-        // Both axes, a logarithmic one's ticks by its length and the room a label takes along it
-        ChartScale Along(ChartAxis? axis, double low, double high, double length, double room)
+        // The largest bubble is 0.3 of what it leaves of the chart's shorter side, times the bubbles' scale.
+        // The title and the legend are off that side and 5pt at each end, and the axes and a box of the
+        // plot's own make no difference (PowerPoint 16, 2026-12-24, 100 to 640pt at 10 to 300%).
+        var share = 0.3f * (float) (chart.BubbleScalePercent / 100);
+
+        // An axis over bubbles leaves half of what the largest is of the plot past the outmost points, whatever
+        // their own sizes (PowerPoint 16, 2026-12-24, twelve sets of points at 10 to 300%)
+        ChartScale Along(ChartAxis? axis, IReadOnlyList<double> values, double most)
         {
             if (axis?.LogBase != null)
             {
-                return ChartScale.Powers(low, high, axis, length, room);
+                return ChartScale.Powers(values.Min(), values.Max(), axis, most);
             }
 
-            var (minimum, maximum, unit) = Scale(Math.Min(0, low), high, axis);
-            return new(minimum, maximum, unit, axis?.Reversed == true);
+            return ChartScale.Automatic(values.Min(), values.Max(), axis, most, ChartPadding.Both, bubbles ? share / 2 : 0);
         }
 
-        var across = Along(xAxis, present.Min(_ => _.X), xHigh, 1, 0);
-        var up = Along(yAxis, present.Min(_ => _.Y), yHigh, 1, 0);
         var xStyle = xAxis?.Text ?? chart.Text;
         var yStyle = yAxis?.Text ?? chart.Text;
-        List<double> xTicks;
-        List<double> yTicks;
-        List<string> xLabels;
-        List<string> yLabels;
-
-        void MarkTicks()
-        {
-            xTicks = across.Ticks();
-            yTicks = up.Ticks();
-            xLabels = [.. xTicks.Select(_ => NumberFormat.Format(_, AxisFormat(xAxis, null), chart.DateSystem).Text)];
-            yLabels = [.. yTicks.Select(_ => NumberFormat.Format(_, AxisFormat(yAxis, chart.Series[0].FormatCode), chart.DateSystem).Text)];
-        }
-
-        MarkTicks();
+        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
+        var across = Along(xAxis, present.ConvertAll(_ => _.X), StepsAcross(plot.Width, xStyle));
+        var up = Along(yAxis, present.ConvertAll(_ => _.Y), StepsDown(inner.Height, yStyle));
+        var xTicks = across.Ticks();
+        var yTicks = up.Ticks();
+        var xLabels = xTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(xAxis, null), chart.DateSystem).Text);
+        var yLabels = yTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(yAxis, chart.Series[0].FormatCode), chart.DateSystem).Text);
         var showX = xAxis is {Deleted: false, ShowLabels: true};
         var showY = yAxis is {Deleted: false, ShowLabels: true};
-
-        var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
             var yWidth = showY ? yLabels.Max(_ => TextWidth(_, yStyle)) : 0;
@@ -1273,7 +1227,7 @@ sealed partial class ChartComposer(
         var largest = bubbles
             ? chart.Series.SelectMany(_ => _.BubbleSizes).OfType<double>().DefaultIfEmpty(0).Max()
             : 0;
-        var widest = 0.25f * Math.Min(plot.Width, plot.Height) * (float) (chart.BubbleScalePercent / 100);
+        var widest = share / (1 + share) * (Math.Min(inner.Width, inner.Height) + 2 * (plotMargin - overhangMargin) * shrunk);
 
         float Diameter(double size)
         {
@@ -1300,37 +1254,6 @@ sealed partial class ChartComposer(
             }
 
             return null;
-        }
-
-        if (largest > 0)
-        {
-            for (var index = 0; index < points.Count; index++)
-            {
-                for (var point = 0; point < points[index].Count; point++)
-                {
-                    if (points[index][point] is { } at &&
-                        SizeOf(index, point) is { } size)
-                    {
-                        var diameter = Diameter(size);
-                        if (!across.Logarithmic)
-                        {
-                            xHigh = Math.Max(xHigh, at.X + diameter / plot.Width * (across.Maximum - across.Minimum));
-                        }
-
-                        if (!up.Logarithmic)
-                        {
-                            yHigh = Math.Max(yHigh, at.Y + diameter / plot.Height * (up.Maximum - up.Minimum));
-                        }
-                    }
-                }
-            }
-        }
-
-        if (largest > 0 || across.Logarithmic || up.Logarithmic)
-        {
-            across = Along(xAxis, present.Min(_ => _.X), xHigh, plot.Width, TextWidth(xLabels[^1], xStyle));
-            up = Along(yAxis, present.Min(_ => _.Y), yHigh, plot.Height, LineHeight("0", yStyle));
-            MarkTicks();
         }
 
         if (chart.Plot.Fill != null || chart.Plot.Line != null)
@@ -1528,7 +1451,10 @@ sealed partial class ChartComposer(
             return;
         }
 
-        var values = AxisScale([chart], categoryCount, valueAxis, radius, LineHeight("0", valueStyle));
+        // As many steps as set their labels 1.11 of a line apart, 19pt past the rim (PowerPoint 16, 2026-12-24,
+        // at three sizes)
+        var most = Steps((radius + 19 * shrunk) / (1.1127 * LineHeight("0", valueStyle)));
+        var values = AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
         var ticks = values.Ticks();
         var centreX = box.X + box.Width / 2;
         var centreY = box.Y + box.Height / 2;
@@ -1921,12 +1847,10 @@ sealed partial class ChartComposer(
         if (chart.Kind == ChartKind.Surface)
         {
             var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
-            var (dataMin, dataMax) = DataRange(chart, categoryCount);
-            var (minimum, maximum, unit) = Scale(dataMin, dataMax, chart.ValueAxis, false, chart.View3D != null);
             var format = AxisFormat(chart.ValueAxis, chart.Series[0].FormatCode);
             entries =
             [
-                .. Bands(chart, minimum, maximum, unit)
+                .. Bands(chart, SurfaceScale(chart, categoryCount))
                     .Select(_ => (Text: $"{NumberFormat.Format(_.Low, format, chart.DateSystem).Text}-{NumberFormat.Format(_.High, format, chart.DateSystem).Text}", (ChartPaint?) new ChartPaint(_.Color), (ChartStroke?) null, (ChartSeries?) null, chart))
                     .Reverse()
             ];
@@ -2074,151 +1998,43 @@ sealed partial class ChartComposer(
         return remaining;
     }
 
-    /// <summary>
-    /// The value axis's minimum, maximum and major unit. Excel's automatic axis starts at 0 under data
-    /// that is all positive (and ends at 0 over data all negative), pads the far end by 5% of the range,
-    /// and steps by a power of ten divided by five when the padded range spans fewer than two of them,
-    /// by two when fewer than five, and whole otherwise: a 3,750 maximum is padded to 3,937.5, steps by
-    /// 500 and ends at 4,000 (personal-budget's column chart). A fixed minimum, maximum or unit on the
-    /// axis stands.
-    /// </summary>
-    /// <remarks>
-    /// A 3-D or surface chart's axis is not padded (<paramref name="pad"/> false). A 3-D one also steps by
-    /// half a power of ten up to a range of five of them inclusive (<paramref name="fine"/>): PowerPoint
-    /// ends chart-3d-column's axis, whose data reach 5, at 5 in steps of 0.5, where a flat chart's ends at
-    /// 6 in steps of 1 and chart-surface's contour at 5 in steps of 1.
-    /// </remarks>
-    internal static (double Minimum, double Maximum, double Unit) Scale(double dataMinimum, double dataMaximum, ChartAxis? axis, bool pad = true, bool fine = false)
-    {
-        var minimum = axis?.Minimum ?? (dataMinimum >= 0 ? 0 : dataMinimum);
-        var maximum = axis?.Maximum ?? (dataMaximum <= 0 &&
-                                        dataMinimum < 0
-            ? 0
-            : dataMaximum);
-        if (maximum <= minimum)
-        {
-            // By 1, or for a bound so large that 1 is lost in it, by enough to tell the two apart
-            maximum = minimum + Math.Max(1, Math.Abs(minimum) * 1e-6);
-        }
-
-        var padded = maximum;
-        var paddedMinimum = minimum;
-        if (pad &&
-            axis?.Maximum == null &&
-            dataMaximum > 0)
-        {
-            padded = maximum + 0.05 * (maximum - minimum);
-        }
-
-        if (pad &&
-            axis?.Minimum == null &&
-            dataMinimum < 0)
-        {
-            paddedMinimum = minimum - 0.05 * (maximum - minimum);
-        }
-
-        // A unit that sets more ticks than an axis could show apart is a damaged file's: one of 1E-300 had
-        // the ticks counted until memory ran out
-        var range = padded - paddedMinimum;
-        var unit = axis?.MajorUnit is > 0 and var own && own * mostTicks >= range ? own : NiceUnit(range, fine);
-        if (axis?.Maximum == null)
-        {
-            maximum = Math.Ceiling(padded / unit - 1e-9) * unit;
-        }
-
-        if (axis?.Minimum == null &&
-            dataMinimum < 0)
-        {
-            minimum = Math.Floor(paddedMinimum / unit + 1e-9) * unit;
-        }
-
-        return (minimum, maximum, unit);
-    }
-
-    /// <summary>
-    /// A 100% stacked chart's axis: the one PowerPoint 16 leaves no room past the data on, so that it ends at
-    /// 100% (and no lower than -100%). It steps by 10% where that sets its labels far enough apart, 1.16 of
-    /// the room each takes, and by 20, 50 or 100 where it does not: read off a column chart whose plot was
-    /// 130 and 58pt tall with its labels at 6, 9, 12 and 18pt, and off a bar chart 111, 191 and 430pt wide.
-    /// </summary>
-    static (double Minimum, double Maximum, double Unit) PercentScale(double dataMinimum, double dataMaximum, ChartAxis? axis, double length, double room)
-    {
-        var bounded = (axis ?? new() {Text = new("", 0, "", false, false)}) with
-        {
-            Maximum = axis?.Maximum ?? (dataMinimum < 0 && dataMaximum <= 0 ? 0 : 1)
-        };
-        (double Minimum, double Maximum, double Unit) scale = default;
-        foreach (var unit in new[]
-                 {
-                     0.1,
-                     0.2,
-                     0.5,
-                     1
-                 })
-        {
-            scale = Scale(dataMinimum, dataMaximum, bounded with {MajorUnit = axis?.MajorUnit ?? unit});
-            scale.Minimum = axis?.Minimum ?? Math.Max(-1, scale.Minimum);
-            var range = scale.Maximum - scale.Minimum;
-            if (axis?.MajorUnit != null ||
-                (range <= 1 + 1e-9 || unit > 0.1) && unit / range * length >= 1.16 * room)
-            {
-                break;
-            }
-        }
-
-        return scale;
-    }
-
     const int mostTicks = 1000;
 
-    static double NiceUnit(double range, bool inclusive = false)
+    // The scale of a surface, whose bands are a step of its axis apart: an ordinary one, even where the axis
+    // is logarithmic
+    static ChartScale SurfaceScale(ChartModel chart, int categoryCount)
     {
-        if (range <= 0)
-        {
-            return 1;
-        }
-
-        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(range)));
-        var ratio = range / magnitude;
-        if (ratio < 2)
-        {
-            return magnitude / 5;
-        }
-
-        if (ratio < 5 ||
-            inclusive && ratio < 5 + 1e-9)
-        {
-            return magnitude / 2;
-        }
-
-        return magnitude;
+        var reached = Reached(chart, categoryCount).DefaultIfEmpty(0).ToList();
+        return ChartScale.Automatic(reached.Min(), reached.Max(), chart.ValueAxis, chart.View3D == null ? 0.999 * ChartScale.MostSteps : ChartScale.MostSteps, ChartPadding.None);
     }
 
-    // The least and greatest value a plot reaches, 0 among them.
-    static (double Minimum, double Maximum) DataRange(ChartModel chart, int categoryCount)
+    // Every value a plot reaches: its points', or where they stack the totals each series takes them to, those
+    // of its bars piled up apart above the axis and below it.
+    static IEnumerable<double> Reached(ChartModel chart, int categoryCount)
     {
-        double minimum = 0;
-        double maximum = 0;
-        if (Stacked(chart) && chart.Kind == ChartKind.Bar)
+        if (!Stacked(chart) || chart.Kind != ChartKind.Bar)
         {
-            // Bars pile up apart above the axis and below it
-            var totals = Totals(chart, categoryCount);
-            for (var category = 0; category < categoryCount; category++)
+            return Levels(chart, categoryCount).SelectMany(_ => _).OfType<double>();
+        }
+
+        var totals = Totals(chart, categoryCount);
+        return Enumerable
+            .Range(0, categoryCount)
+            .SelectMany(category =>
             {
-                maximum = Math.Max(maximum, chart.Series.Sum(_ => Math.Max(0, At(_, category))) / totals[category]);
-                minimum = Math.Min(minimum, chart.Series.Sum(_ => Math.Min(0, At(_, category))) / totals[category]);
-            }
+                double above = 0;
+                double below = 0;
+                return chart.Series.Select(series =>
+                {
+                    var value = At(series, category) / totals[category];
+                    if (value < 0)
+                    {
+                        return below += value;
+                    }
 
-            return (minimum, maximum);
-        }
-
-        foreach (var level in Levels(chart, categoryCount).SelectMany(_ => _).OfType<double>())
-        {
-            maximum = Math.Max(maximum, level);
-            minimum = Math.Min(minimum, level);
-        }
-
-        return (minimum, maximum);
+                    return above += value;
+                });
+            });
     }
 
     // Where each series' line stands at each category: at its value or, stacked, at the running total of the

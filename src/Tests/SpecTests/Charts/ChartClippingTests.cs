@@ -108,7 +108,7 @@ public class ChartClippingTests
                     """;
         var drawing = Draw(Space(plot, scatterAxes));
 
-        await Assert.That(Shown(drawing)).IsEqualTo("200,200 300,300 | 390,200 450,300");
+        await Assert.That(Shown(drawing)).IsEqualTo("193,193 307,307 | 383,193 450,307");
     }
 
     // PowerPoint cuts an outline at the axis too, half of it lying under the plot

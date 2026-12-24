@@ -34,13 +34,104 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
     }
 
     /// <summary>
+    /// The most steps an automatic axis takes, however long it is. Seen from above, a surface's takes fewer:
+    /// PowerPoint ends chart-surface's contour, whose data reach 5, at 5 in steps of 1, not of a half.
+    /// </summary>
+    public const double MostSteps = 10;
+
+    /// <summary>
+    /// An ordinary axis over values from <paramref name="low"/> to <paramref name="high"/>. Its own minimum,
+    /// maximum and unit stand; what it does not say is worked out as PowerPoint 16 does (2026-12-24, over
+    /// a hundred charts):
+    ///
+    /// It takes in 0, unless the values keep within a sixth of the greatest, when it starts below the least
+    /// by half of what they spread over (84 to 100 starts at 76 and 83.3 to 100 at 0). It leaves room past its
+    /// data as <paramref name="padding"/> says. Its unit is the smallest of 1, 2 or 5 times a power of ten that
+    /// takes no more than <paramref name="most"/> steps over that range, and its ends are the multiples of it
+    /// around the range, or as many units from a fixed minimum.
+    /// </summary>
+    /// <param name="reach">How far bubbles stand past their points, of what the axis would run over without them.</param>
+    /// <param name="shares">Whether the values are shares of a whole, which the axis goes no further than.</param>
+    public static ChartScale Automatic(double low, double high, ChartAxis? axis, double most, ChartPadding padding, double reach = 0, bool shares = false)
+    {
+        // An end the axis fixes stands for the data's own
+        low = axis?.Minimum ?? low;
+        high = axis?.Maximum ?? high;
+        if (low > high)
+        {
+            (low, high) = axis?.Minimum == null ? (high, high) : (low, low);
+        }
+
+        var spread = high - low;
+        var narrow = low > 0 && spread > 0 && spread <= high / 6 * (1 + 1e-9) ||
+                     high < 0 && spread > 0 && spread <= -low / 6 * (1 + 1e-9);
+        var opening = padding == ChartPadding.Both ? 0 : spread / 2;
+        var from = axis?.Minimum ?? (low <= 0 ? low : narrow ? low - opening : 0);
+        var to = axis?.Maximum ?? (high >= 0 ? high : narrow ? high + opening : 0);
+        if (to <= from)
+        {
+            // By 1, or for a bound so large that 1 is lost in it, by enough to tell the two apart
+            to = from + Math.Max(1, Math.Abs(from) * 1e-6);
+        }
+
+        // Past values above nothing the room is at the top, and past those below it at the foot, or at both where
+        // a scatter's axis starts away from 0
+        var room = padding == ChartPadding.None ? 0 : 0.05 * (to - from);
+        var both = narrow && padding == ChartPadding.Both;
+        var least = low < 0 || both ? from - room : from;
+        var greatest = high > 0 || both ? to + room : to;
+        if (reach > 0)
+        {
+            var past = reach * (greatest - least);
+            least = Math.Min(least, low - past);
+            greatest = Math.Max(greatest, high + past);
+        }
+
+        if (shares)
+        {
+            (least, greatest) = (Math.Max(-1, least), Math.Min(1, greatest));
+        }
+
+        (least, greatest) = (axis?.Minimum ?? least, axis?.Maximum ?? greatest);
+
+        // A unit that sets more ticks than an axis could show apart is a damaged file's: one of 1E-300 had
+        // the ticks counted until memory ran out
+        var range = greatest - least;
+        var unit = axis?.MajorUnit is > 0 and var own && own * mostTicks >= range ? own : Unit(range, most);
+        var minimum = axis?.Minimum ?? Math.Floor(least / unit + 1e-9) * unit;
+        var start = axis?.Minimum ?? 0;
+        var maximum = axis?.Maximum ?? start + Math.Ceiling((greatest - start) / unit - 1e-9) * unit;
+        return new(minimum, maximum, unit, axis?.Reversed == true);
+    }
+
+    // The smallest of 1, 2 and 5 times a power of ten that takes no more steps than this over a range
+    static double Unit(double range, double most)
+    {
+        var unit = Math.Pow(10, Math.Floor(Math.Log10(range / most)));
+        foreach (var step in new[]
+                 {
+                     1,
+                     2,
+                     5
+                 })
+        {
+            if (range <= most * unit * step * (1 + 1e-9))
+            {
+                return unit * step;
+            }
+        }
+
+        return unit * 10;
+    }
+
+    /// <summary>
     /// A logarithmic axis over values from <paramref name="least"/>, the smallest over nothing, to
     /// <paramref name="greatest"/>. It runs from 1, or from the power of its base at or under a least value
     /// below 1, to the power at or over the greatest, with no room left past it. Its ticks are a base apart,
-    /// or as many powers of it as set their labels 1.16 of their own size apart. Read off PowerPoint 16
-    /// (2026-12-24): twelve decades on 130pt with 9pt labels are ticked every second one.
+    /// or as many powers of it as leave no more steps than <paramref name="most"/>. Read off PowerPoint 16
+    /// (2026-12-24): twelve decades on a chart 163pt tall with 9pt labels are ticked every second one.
     /// </summary>
-    public static ChartScale Powers(double least, double greatest, ChartAxis axis, double length, double room)
+    public static ChartScale Powers(double least, double greatest, ChartAxis axis, double most)
     {
         var logBase = axis.LogBase!.Value;
 
@@ -69,10 +160,9 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
         {
             factor = own;
         }
-        else if (length > 0)
+        else
         {
-            var skipped = Math.Ceiling(1.16 * room / length * range / Math.Log(logBase) - 1e-9);
-            factor = Math.Pow(logBase, Math.Max(1, skipped));
+            factor = Math.Pow(logBase, Math.Max(1, Math.Ceiling(range / Math.Log(logBase) / most - 1e-9)));
         }
 
         return new(minimum, maximum, factor, axis.Reversed, true);

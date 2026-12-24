@@ -56,7 +56,7 @@ public class ChartLogScaleTests
         await Assert.That(Tops(drawing.Filled(Colors[0]))).StartsWith("332");
     }
 
-    // Twelve decades on 130pt, 10.8 apart, are too near for 9pt labels
+    // Twelve decades are two steps more than a chart 163pt tall takes with 9pt labels
     [Test]
     public async Task DecadesTooCloseToLabel_AreSkipped()
     {

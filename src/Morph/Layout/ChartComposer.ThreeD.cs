@@ -71,14 +71,14 @@ sealed partial class ChartComposer
         List<double> ticks;
         List<string> valueLabels;
 
-        void ScaleValues(double length, double room)
+        void ScaleValues(double most)
         {
-            values = AxisScale([chart], categoryCount, valueAxis, length, room, false, true);
+            values = surface ? SurfaceScale(chart, categoryCount) : AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
             ticks = values.Ticks();
             valueLabels = [.. ticks.Select(_ => NumberFormat.Format(_, valueFormat, chart.DateSystem).Text)];
         }
 
-        ScaleValues(1, 0);
+        ScaleValues(ChartScale.MostSteps);
         var categoryAxis = chart.CategoryAxis;
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
         var seriesAxis = chart.SeriesAxis;
@@ -177,10 +177,9 @@ sealed partial class ChartComposer
             return;
         }
 
-        if (percent || values.Logarithmic)
-        {
-            ScaleValues(frame.Length, horizontal ? TextWidth(valueLabels[^1], valueStyle) : LineHeight("0", valueStyle));
-        }
+        // The axis takes one step fewer than the lines of its labels that would fill it: PowerPoint 16
+        // (2026-12-24), under axes 54, 130 and 228pt tall
+        ScaleValues(horizontal ? StepsAcross(frame.Length, valueStyle) : Steps(frame.Length / LineHeight("0", valueStyle) - 1));
 
         double Up(double value) =>
             Math.Clamp(values.Fraction(value), 0, 1);
@@ -252,7 +251,7 @@ sealed partial class ChartComposer
                 Areas3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, stacked, percent, Across, Up, values.Origin, items);
                 break;
             case ChartKind.Surface:
-                Surface3D(chart, frame, categoryCount, depth, Up, values.Minimum, values.Maximum, values.Step, items);
+                Surface3D(chart, frame, categoryCount, depth, Up, values, items);
                 break;
             default:
                 Lines3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, Across, Up, items, PointLabel);
@@ -477,11 +476,11 @@ sealed partial class ChartComposer
 
     // A 3-D surface: each cell of the grid of categories and series split into two triangles, and each
     // triangle into the parts of it in each band, the cells from the back.
-    static void Surface3D(ChartModel chart, Frame frame, int categoryCount, double depth, Func<double, double> up, double minimum, double maximum, double unit, List<PlacedItem> items)
+    static void Surface3D(ChartModel chart, Frame frame, int categoryCount, double depth, Func<double, double> up, ChartScale scale, List<PlacedItem> items)
     {
         var rows = chart.Series.Count;
         var back = rows > 1 ? depth / (rows - 1) : depth;
-        var bands = Bands(chart, minimum, maximum, unit);
+        var bands = Bands(chart, scale);
         for (var row = rows - 2; row >= 0; row--)
         {
             for (var category = 0; category + 1 < categoryCount; category++)
@@ -515,8 +514,7 @@ sealed partial class ChartComposer
             return;
         }
 
-        var (dataMin, dataMax) = DataRange(chart, categoryCount);
-        var (minimum, maximum, unit) = Scale(dataMin, dataMax, chart.ValueAxis, false);
+        var scale = SurfaceScale(chart, categoryCount);
         var categoryStyle = chart.CategoryAxis?.Text ?? chart.Text;
         var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
         var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
@@ -543,7 +541,7 @@ sealed partial class ChartComposer
         (float X, float Y) At(double across, double row) =>
             ((float) (plot.X + across / (categoryCount - 1) * plot.Width), (float) (plot.Y + plot.Height - row / (rows - 1) * plot.Height));
 
-        var bands = Bands(chart, minimum, maximum, unit);
+        var bands = Bands(chart, scale);
         for (var row = 0; row + 1 < rows; row++)
         {
             for (var category = 0; category + 1 < categoryCount; category++)
@@ -595,16 +593,16 @@ sealed partial class ChartComposer
     /// A surface chart's bands: one for each major unit of its value axis, from the lowest, each in its
     /// <c>c:bandFmt</c> colour or else the theme's accents in turn, darker on each pass through them.
     /// </summary>
-    internal static List<(double Low, double High, string Color)> Bands(ChartModel chart, double minimum, double maximum, double unit)
+    internal static List<(double Low, double High, string Color)> Bands(ChartModel chart, ChartScale scale)
     {
         var bands = new List<(double Low, double High, string Color)>();
         var index = 0;
-        for (var low = minimum; low < maximum - unit * 1e-6 && index < mostTicks; low += unit, index++)
+        for (var low = scale.Minimum; low < scale.Maximum - scale.Step * 1e-6 && index < mostTicks; low += scale.Step, index++)
         {
             var color = chart.BandFills.TryGetValue(index, out var fill)
                 ? fill
                 : Shade(chart.Palette[index % chart.Palette.Count], -0.25 * (index / chart.Palette.Count));
-            bands.Add((low, low + unit, color));
+            bands.Add((low, low + scale.Step, color));
         }
 
         return bands;

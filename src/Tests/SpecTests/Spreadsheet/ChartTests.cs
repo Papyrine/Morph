@@ -78,11 +78,11 @@ public class ChartTests
     [Arguments(0.0, 280.0, 300.0, 50.0)]
     public async Task The_value_axis_pads_the_maximum_and_rounds_it_up_to_a_major_unit(double minimum, double maximum, double axisMaximum, double unit)
     {
-        var scale = ChartComposer.Scale(minimum, maximum, null);
+        var scale = ChartScale.Automatic(minimum, maximum, null, ChartScale.MostSteps, ChartPadding.Far);
 
         await Assert.That(scale.Minimum).IsEqualTo(0);
         await Assert.That(scale.Maximum).IsEqualTo(axisMaximum).Within(1e-9);
-        await Assert.That(scale.Unit).IsEqualTo(unit).Within(1e-9);
+        await Assert.That(scale.Step).IsEqualTo(unit).Within(1e-9);
     }
 
     [Test]
@@ -94,10 +94,10 @@ public class ChartTests
             MajorUnit = 0.25,
             Text = new("Calibri", 9, "595959", false, false)
         };
-        var scale = ChartComposer.Scale(0, 0.1667, axis);
+        var scale = ChartScale.Automatic(0, 0.1667, axis, ChartScale.MostSteps, ChartPadding.Far);
 
         await Assert.That(scale.Maximum).IsEqualTo(1);
-        await Assert.That(scale.Unit).IsEqualTo(0.25);
+        await Assert.That(scale.Step).IsEqualTo(0.25);
     }
 
     [Test]

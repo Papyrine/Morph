@@ -48,32 +48,32 @@ public class ChartPercentAxisTests
         await Assert.That(drawing.Texts).DoesNotContain("-120%");
     }
 
-    // Read off PowerPoint 16 at two sizes of chart and three of text: a percent axis steps by 10% where its
-    // labels stand 1.16 of their height apart, or across the page of their width, and by 20 or 50 where not
+    // Read off PowerPoint 16 at two sizes of chart and three of text: a percent axis takes as many steps as any
+    // other axis could, by 10% where that is ten and by 20 or 50 where it is fewer
     [Test]
-    [Arguments(130f, 9, 11)]
-    [Arguments(128f, 12, 6)]
-    [Arguments(125f, 18, 3)]
-    [Arguments(58f, 6, 6)]
-    [Arguments(58f, 9, 3)]
-    public async Task APercentAxis_StepsAsItsLabelsFit(float plotHeight, int size, int labels)
+    [Arguments(164f, 9, 11)]
+    [Arguments(164f, 12, 6)]
+    [Arguments(164f, 18, 3)]
+    [Arguments(84f, 6, 6)]
+    [Arguments(84f, 9, 3)]
+    public async Task APercentAxis_StepsAsItsLabelsFit(float height, int size, int labels)
     {
         var axis = CategoryAxis() + ValueAxis("", $"<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz=\"{size * 100}\"/></a:pPr></a:p></c:txPr>", labels: true);
-        var chart = Space(Bars(Series(0, "1 2 3") + Series(1, "2 1 2"), "percentStacked"), axis);
-        var drawing = Draw(chart, 500, plotHeight / 0.8f);
+        var chart = Space(Bars(Series(0, "1 2 3") + Series(1, "2 1 2"), "percentStacked"), axis, automaticLayout: true);
+        var drawing = Draw(chart, 500, height);
 
         await Assert.That(Percents(drawing).Count()).IsEqualTo(labels);
     }
 
     [Test]
-    [Arguments(191f, 6)]
-    [Arguments(430f, 11)]
-    [Arguments(111f, 3)]
-    public async Task APercentAxisAcross_StepsAsItsLabelsFit(float plotWidth, int labels)
+    [Arguments(236f, 6)]
+    [Arguments(476f, 11)]
+    [Arguments(156f, 3)]
+    public async Task APercentAxisAcross_StepsAsItsLabelsFit(float width, int labels)
     {
         var axis = CategoryAxis(position: "l") + ValueAxis("", labels: true, position: "b");
-        var chart = Space(Bars(Series(0, "1 2 3") + Series(1, "2 1 2"), "percentStacked", "bar"), axis);
-        var drawing = Draw(chart, plotWidth / 0.8f);
+        var chart = Space(Bars(Series(0, "1 2 3") + Series(1, "2 1 2"), "percentStacked", "bar"), axis, automaticLayout: true);
+        var drawing = Draw(chart, width);
 
         await Assert.That(Percents(drawing).Count()).IsEqualTo(labels);
     }
