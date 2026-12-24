@@ -121,6 +121,7 @@ sealed partial class DocumentParser
             notePrefix = $"{notePrefix}{embeddedNumbers.NextFile()}.",
             documentGridPitchPoints = SnapsToGrid(altChunk) ? documentGridPitchPoints : 0,
             tableDepth = tableDepth,
+            inTextBox = inTextBox,
 
             // Copies, which the document takes on once the file has been read to its end: one that proves
             // damaged part way leaves nothing counted.

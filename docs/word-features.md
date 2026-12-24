@@ -4229,6 +4229,7 @@ Another Word document, an RTF file, an HTML page, a page saved in one file with 
 > | A list | numbered by itself, from its own start, unless its definition has the `w:nsid` of one of the document's: then it goes on from that one, with the document's labels and the file's indents |
 > | A list that a style both files define numbers | the document's, or none where the document's style is in no list |
 > | Footnotes and endnotes | numbered on with the document's, in the document's look |
+> | An anchored picture, where the file stands in a text box | in its line, as any in a box's text (`DocumentParser.AnchorOf`) |
 > | A file of one section | the page, the headers and the footers are the document's, and the file's are dropped |
 > | A file of more sections | the document's section ends at the file's first break, on Word's default page (A4 with an inch round it) under the document's header and the file's together; the sections between keep their own; what is left goes on in the document's. A continuous one goes on down the page only where that is the same size, by the default page and not by what the first of them says |
 >

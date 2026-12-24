@@ -150,12 +150,28 @@ static class TextBoxProbe
 
     public static ParsedDocument Parse(string body, string? header = null, int? mode = null)
     {
-        using var stream = new MemoryStream();
+        using var stream = new MemoryStream(File(body, header, mode));
+        return new DocumentParser().Parse(stream);
+    }
+
+    /// <summary>
+    /// A Word file of <paramref name="body"/>, which has <paramref name="embedded"/> wherever it says
+    /// <see cref="EmbeddedFile.Chunk"/>.
+    /// </summary>
+    public static byte[] File(string body, string? header = null, int? mode = null, byte[]? embedded = null)
+    {
+        var stream = new MemoryStream();
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
             var main = package.AddMainDocumentPart();
             Write(main.AddNewPart<ThemePart>(), theme);
             Store(main.AddImagePart(ImagePartType.Png, "picture"));
+
+            if (embedded != null)
+            {
+                using var data = new MemoryStream(embedded);
+                main.AddNewPart<AlternativeFormatImportPart>(EmbeddedFile.Docx, "chunk").FeedData(data);
+            }
 
             if (mode != null)
             {
@@ -176,8 +192,7 @@ static class TextBoxProbe
                 $"""<w:document {namespaces}><w:body>{body}<w:sectPr>{reference}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>""");
         }
 
-        stream.Position = 0;
-        return new DocumentParser().Parse(stream);
+        return stream.ToArray();
     }
 
     public static IReadOnlyList<LaidOutPage> Layout(string body, string? header = null, int? mode = null) =>

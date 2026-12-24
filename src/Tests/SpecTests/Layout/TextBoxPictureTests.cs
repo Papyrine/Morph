@@ -61,6 +61,18 @@ public class TextBoxPictureTests
     }
 
     [Test]
+    public async Task And_so_does_one_of_a_Word_file_in_the_box()
+    {
+        // Word 16, 2026-12-25: a picture anchored 100pt in and down in the file, the box floating or in a line
+        var file = File(Held(Float(PictureOf(40, 30), 40, 30)));
+        using var stream = new MemoryStream(File(Paragraph(Run("ANCHOR") + Box(EmbeddedFile.Chunk + Paragraph(Run("foot")), 200, 100)), embedded: file));
+        var page = Layout(new DocumentParser().Parse(stream))[0];
+
+        await Assert.That(Lines(page).Select(_ => _.Text)).IsEquivalentTo(["in  box", "foot", "ANCHOR"]);
+        await Assert.That(Pictures(page)).IsEquivalentTo([(true, 40f, 30f)]);
+    }
+
+    [Test]
     public async Task One_in_a_box_of_a_file_with_a_fallback_is_drawn_once()
     {
         var drawing = Box(Held(InlinePicture()), 200, 60).Trim()["<w:r>".Length..^"</w:r>".Length];
