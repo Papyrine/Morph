@@ -976,17 +976,33 @@ static class MarkdownExporter
         /// </summary>
         void AppendShapeGroup(StringBuilder target, InlineShapeGroup group, double widthPoints, double heightPoints)
         {
-            foreach (var shape in group.Shapes)
+            var written = 0;
+            foreach (var member in group.Members)
             {
-                if (shape.ImageData is not { } imageData)
+                AppendShapes(member.After);
+                if (member.Element is FloatingShapeElement {ImageData: { } picture} filled)
                 {
-                    continue;
+                    AppendImage(target, picture, filled.ImageContentType, filled.WidthPoints, filled.HeightPoints, null);
                 }
+            }
 
-                // The handler sees the picture's own rendered size, not the group's.
-                var pictureWidth = group.ChildExtentX > 0 ? shape.Width / group.ChildExtentX * widthPoints : widthPoints;
-                var pictureHeight = group.ChildExtentY > 0 ? shape.Height / group.ChildExtentY * heightPoints : heightPoints;
-                AppendImage(target, imageData, shape.ImageContentType, pictureWidth, pictureHeight, shape.ImageDescription);
+            AppendShapes(group.Shapes.Count);
+
+            void AppendShapes(int until)
+            {
+                for (; written < until; written++)
+                {
+                    var shape = group.Shapes[written];
+                    if (shape.ImageData is not { } imageData)
+                    {
+                        continue;
+                    }
+
+                    // The handler sees the picture's own rendered size, not the group's.
+                    var pictureWidth = group.ChildExtentX > 0 ? shape.Width / group.ChildExtentX * widthPoints : widthPoints;
+                    var pictureHeight = group.ChildExtentY > 0 ? shape.Height / group.ChildExtentY * heightPoints : heightPoints;
+                    AppendImage(target, imageData, shape.ImageContentType, pictureWidth, pictureHeight, shape.ImageDescription);
+                }
             }
         }
 

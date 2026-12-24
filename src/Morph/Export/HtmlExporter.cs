@@ -7065,17 +7065,34 @@ static class HtmlExporter
         // space is not always EMU (see docs/floating-art-pipeline.md).
         void AppendShapeGroup(InlineShapeGroup group, double widthPoints, double heightPoints)
         {
-            if (widthPoints <= 0 ||
-                heightPoints <= 0 ||
-                group.ChildExtentX <= 0 ||
-                group.ChildExtentY <= 0)
-            {
-                return;
-            }
-
             if (group.Members.Count > 0)
             {
                 AppendDrawing(group);
+                return;
+            }
+
+            var (extentX, extentY) = (group.ChildExtentX, group.ChildExtentY);
+
+            // A rule has no height, or no width, and a browser draws nothing in a box of none: it has its stroke's
+            if (widthPoints <= 0 != heightPoints <= 0 &&
+                group.Shapes.Count > 0)
+            {
+                var stroke = group.Shapes.Max(_ => _.LineWidthEmu) / OoxmlUnits.EmusPerPoint;
+                if (heightPoints <= 0)
+                {
+                    (heightPoints, extentY) = (stroke, stroke * extentX / widthPoints);
+                }
+                else
+                {
+                    (widthPoints, extentX) = (stroke, stroke * extentY / heightPoints);
+                }
+            }
+
+            if (widthPoints <= 0 ||
+                heightPoints <= 0 ||
+                extentX <= 0 ||
+                extentY <= 0)
+            {
                 return;
             }
 
@@ -7084,7 +7101,7 @@ static class HtmlExporter
             // backends don't clip the group either.
             builder.Append("<svg width=\"").Append(ToPixels(widthPoints))
                 .Append("\" height=\"").Append(ToPixels(heightPoints))
-                .Append("\" viewBox=\"0 0 ").Append(Number(group.ChildExtentX)).Append(' ').Append(Number(group.ChildExtentY))
+                .Append("\" viewBox=\"0 0 ").Append(Number(extentX)).Append(' ').Append(Number(extentY))
                 .Append("\" preserveAspectRatio=\"none\" style=\"overflow: visible\" xmlns=\"http://www.w3.org/2000/svg\">");
 
             var rotated = group.RotationDegrees != 0;
@@ -7109,9 +7126,9 @@ static class HtmlExporter
             builder.Append("</svg>");
         }
 
-        // A drawing in a line of text some of whose members hold text is one <svg>, as any is: its shapes in
-        // their own space within it, and each text box's text HTML in a <foreignObject>, which a paragraph can
-        // hold. Its unit is the px, so that a length in points within the text is as long as one outside it.
+        // A drawing in a line of text some of whose members are placed as what floats is one <svg>, as any is:
+        // its shapes in their own space within it, and each text box's text HTML in a <foreignObject>, which a
+        // paragraph can hold. Its unit is the px, so that a length in points within the text is as long as one outside it.
         // The browser cannot size the drawing to its text, which keeps the size the file states.
         void AppendDrawing(InlineShapeGroup drawing)
         {
@@ -7128,9 +7145,14 @@ static class HtmlExporter
             foreach (var member in drawing.Members)
             {
                 AppendShapes(member.After);
-                if (member.Element is FloatingTextBoxElement textBox)
+                switch (member.Element)
                 {
-                    AppendTextBox(TextBoxSize.AsStated(textBox));
+                    case FloatingShapeElement shape:
+                        AppendShape(shape);
+                        break;
+                    case FloatingTextBoxElement textBox:
+                        AppendTextBox(TextBoxSize.AsStated(textBox));
+                        break;
                 }
             }
 
@@ -7200,8 +7222,7 @@ static class HtmlExporter
                 var (startX, endX) = shape.FlipHorizontal ? (shape.X + shape.Width, shape.X) : (shape.X, shape.X + shape.Width);
                 var (startY, endY) = shape.FlipVertical ? (shape.Y + shape.Height, shape.Y) : (shape.Y, shape.Y + shape.Height);
                 builder.Append("<line x1=\"").Append(Number(startX)).Append("\" y1=\"").Append(Number(startY))
-                    .Append("\" x2=\"").Append(Number(endX)).Append("\" y2=\"").Append(Number(endY))
-                    .Append("\" stroke-linecap=\"square\"");
+                    .Append("\" x2=\"").Append(Number(endX)).Append("\" y2=\"").Append(Number(endY)).Append('"');
                 // Default to 0.75pt when the shape carries no explicit a:ln/@w, as the raster
                 // backends do. Widths stay in EMU — the same space as the viewBox.
                 AppendStroke(shape, shape.LineWidthEmu > 0 ? shape.LineWidthEmu : 0.75 * OoxmlUnits.EmusPerPoint);
@@ -7374,9 +7395,10 @@ static class HtmlExporter
                 builder.Append(" stroke-opacity=\"").Append(Number(shape.LineAlpha)).Append('"');
             }
 
-            if (shape.RoundCap)
+            // Flat unless the line declares a cap (GroupShape.SquareCap)
+            if (shape.RoundCap || shape.SquareCap)
             {
-                builder.Append(" stroke-linecap=\"round\"");
+                builder.Append(shape.RoundCap ? " stroke-linecap=\"round\"" : " stroke-linecap=\"square\"");
             }
         }
 

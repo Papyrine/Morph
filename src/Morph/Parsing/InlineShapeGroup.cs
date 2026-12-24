@@ -59,6 +59,11 @@ sealed record InlineShapeGroup
     /// <summary>Whether the drawing is one shape alone, whose size is its own, and not a <c>wpg:wgp</c>.</summary>
     public bool IsLone { get; init; }
 
+    /// <summary>Whether a picture fills one of the shapes.</summary>
+    public bool HoldsPicture =>
+        Shapes.Any(_ => _.ImageData != null) ||
+        Members.Any(_ => _.Element is FloatingShapeElement {ImageData: not null});
+
     /// <summary>The text boxes among the <see cref="Members"/>.</summary>
     public IEnumerable<FloatingTextBoxElement> TextBoxes =>
         Members.Select(_ => _.Element).OfType<FloatingTextBoxElement>();

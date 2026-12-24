@@ -497,7 +497,7 @@ static class DocumentExportHelpers
             }
 
             if (run.InlineShapeGroup is { } shapeGroup &&
-                (vectorShapesRender || shapeGroup.Shapes.Any(_ => _.ImageData != null)))
+                (vectorShapesRender || shapeGroup.HoldsPicture))
             {
                 return false;
             }
@@ -534,7 +534,7 @@ static class DocumentExportHelpers
     /// </summary>
     public static IReadOnlyList<DocumentElement> WithBoxesAfterLines(IReadOnlyList<DocumentElement> elements)
     {
-        if (!elements.Any(_ => RunsOf(_).Any(run => run.InlineShapeGroup is {Members.Count: > 0})))
+        if (!elements.Any(_ => RunsOf(_).Any(run => run.InlineShapeGroup?.TextBoxes.Any() == true)))
         {
             return elements;
         }

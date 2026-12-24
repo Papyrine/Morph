@@ -107,6 +107,11 @@ static class TextBoxSize
         var frames = new List<(double Left, double Top, double Width, double Height)>();
         foreach (var member in drawing.Members)
         {
+            if (member.Element is FloatingShapeElement shape)
+            {
+                frames.Add((shape.HorizontalPositionPoints, shape.VerticalPositionPoints, shape.WidthPoints, shape.HeightPoints));
+            }
+
             if (member.Element is not FloatingTextBoxElement textBox)
             {
                 continue;

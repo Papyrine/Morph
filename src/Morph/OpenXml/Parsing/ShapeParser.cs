@@ -425,7 +425,7 @@ static class ShapeParser
 
     /// <summary>True when the shape is a <c>prstGeom prst="line"</c> connector — these are
     /// stroke-only with no fill and typically have a zero <c>cx</c> or <c>cy</c>.</summary>
-    public static bool IsLineShape(WPS.ShapeProperties? shapeProps)
+    public static bool IsLineShape(OpenXmlElement? shapeProps)
     {
         var prstGeom = shapeProps?.GetFirstChild<A.PresetGeometry>();
         var preset = prstGeom?.Preset?.Value;

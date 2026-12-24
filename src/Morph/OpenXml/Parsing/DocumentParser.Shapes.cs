@@ -316,30 +316,37 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// Resolves a group member's stroke — colour, width (EMU) and opacity. DrawingML layers the
-    /// shape's own <c>a:ln</c> over the theme line style that <c>wps:style/a:lnRef/@idx</c> names,
-    /// so an <c>a:ln</c> carrying only a colour still strokes, at the theme's width. An explicit
-    /// <c>a:noFill</c> on the outline means no stroke; so does a shape with neither a width nor a
-    /// resolvable <c>a:lnRef</c>.
+    /// Resolves the stroke of a shape in a line of text, alone or a group's — colour, width (EMU) and opacity.
+    /// DrawingML layers the shape's own <c>a:ln</c> over the theme line style that
+    /// <c>wps:style/a:lnRef/@idx</c> names, so an <c>a:ln</c> carrying only a colour still strokes, at the
+    /// theme's width, and 0.75pt wide without a style. The width is 0 for a shape that strokes nothing: one
+    /// whose outline is an explicit <c>a:noFill</c>, or for which neither it nor its style says what to
+    /// stroke with, whatever width it names.
     /// </summary>
+    /// <remarks>
+    /// Word-probed (2026-12-24) on lines, flat and slanting, alone and in a group: the style's line 1 and 2 drew
+    /// 0.5pt and 1pt in its colour, 5pt where the shape named that width, blue at 0.75pt for one that named the
+    /// colour alone (a rectangle's and a picture's outline too), and nothing for a line of index 0, for a 5pt
+    /// width with no style, and for no outline at all.
+    /// </remarks>
     (string ColorHex, double WidthEmu, double Alpha, IReadOnlyList<double>? DashPattern) ReadGroupStroke(OpenXmlElement shapeProperties, A.LineReference? lineReference)
     {
         var outline = shapeProperties.GetFirstChild<A.Outline>();
-        if (outline?.GetFirstChild<A.NoFill>() != null)
+        var fill = outline?.ChildElements.FirstOrDefault(_ => _ is A.NoFill or A.SolidFill or A.GradientFill or A.PatternFill);
+        if (fill is A.NoFill ||
+            (fill == null &&
+             lineReference?.Index?.Value is not > 0))
         {
             return ("000000", 0, 1, null);
         }
 
-        var solidFill = outline?.GetFirstChild<A.SolidFill>();
-
-        // The lnRef's own colour child overrides the theme line style's phClr placeholder, so it
-        // is the colour to fall back on when the shape doesn't name one itself.
-        var colorSource = (OpenXmlElement?) solidFill ?? lineReference;
-
+        var styled = ResolveLineReferenceWidthEmu(lineReference);
         return (
-            ExtractFirstFillColor(colorSource) ?? "000000",
-            outline?.Width?.Value ?? ResolveLineReferenceWidthEmu(lineReference),
-            solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
+            // The lnRef's own colour child overrides the theme line style's phClr placeholder, so it
+            // is the colour to fall back on when the shape doesn't name one itself.
+            ExtractFirstFillColor(fill ?? lineReference) ?? "000000",
+            outline?.Width?.Value ?? (styled > 0 ? styled : 0.75 * OoxmlUnits.EmusPerPoint),
+            fill is A.SolidFill solid ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
             MapPresetDashPattern(outline?.GetFirstChild<A.PresetDash>()?.Val));
     }
 
@@ -406,7 +413,7 @@ sealed partial class DocumentParser
     static GroupShapeGeometry MapGroupGeometry(OpenXmlElement shapeProperties)
     {
         var preset = shapeProperties.GetFirstChild<A.PresetGeometry>()?.Preset?.Value;
-        if (preset == A.ShapeTypeValues.Line)
+        if (ShapeParser.IsLineShape(shapeProperties))
         {
             return GroupShapeGeometry.Line;
         }
@@ -526,17 +533,51 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var transform = shape.GetFirstChild<WPS.ShapeProperties>()?.GetFirstChild<A.Transform2D>();
-        var atOrigin = AccumulatedTransform.Identity with
-        {
-            OffsetX = -(transform?.Offset?.X ?? 0),
-            OffsetY = -(transform?.Offset?.Y ?? 0)
-        };
-        if (ParseTextBoxFromShape(shape, default, atOrigin, behindText: false, mainPart, width, height) is not { } textBox)
+        if (ParseTextBoxFromShape(shape, default, AtOrigin(shape), behindText: false, mainPart, width, height) is not { } textBox)
         {
             return null;
         }
 
+        return LoneShapeRun(drawing, width, height, textBox.RotationDegrees, runProperties, Alone(textBox, width, height));
+    }
+
+    // What puts the top left of a shape's own box at the origin.
+    static AccumulatedTransform AtOrigin(WPS.WordprocessingShape shape)
+    {
+        var offset = shape.GetFirstChild<WPS.ShapeProperties>()?.GetFirstChild<A.Transform2D>()?.Offset;
+        return AccumulatedTransform.Identity with
+        {
+            OffsetX = -(offset?.X ?? 0),
+            OffsetY = -(offset?.Y ?? 0)
+        };
+    }
+
+    // The drawing one shape alone makes in a line, placed as one that floats is.
+    static InlineShapeGroup Alone(DocumentElement shape, double width, double height) =>
+        new()
+        {
+            ChildExtentX = width,
+            ChildExtentY = height,
+            Shapes = [],
+            Members = [new(0, shape)],
+            Box = (width, height),
+            Extent = (0, 0, width, height),
+            IsLone = true
+        };
+
+    /// <summary>
+    /// The run of a shape alone in a line. The line keeps its extent and its effect edges for it, as for a
+    /// picture: the room Word keeps for the 5pt round-capped stroke of brochures/04's chevrons, spilling past the
+    /// extent. In compatibility mode 12 it is drawn its left and top edges further in, as a group is (see
+    /// <see cref="ParseInlineShapeGroupRun"/>).
+    /// </summary>
+    /// <remarks>
+    /// Word-probed (Word 16's XPS, 2026-12-24, edges of 12pt and 18pt): a rectangle, a gradient one and a rule
+    /// stood at 97.9, 101.5 in mode 15 and 109.9, 119.5 in mode 12, a turned one as far again, and the text after
+    /// each at 203.6 in both.
+    /// </remarks>
+    Run LoneShapeRun(Drawing drawing, double width, double height, double rotationDegrees, RunProperties runProperties, InlineShapeGroup shape)
+    {
         var effectExtent = ReadEffectExtent(drawing);
         return new()
         {
@@ -544,195 +585,121 @@ sealed partial class DocumentParser
             Properties = runProperties,
             InlineImageWidthPoints = width,
             InlineImageHeightPoints = height,
-            InlineImageEffectExtent = QuarterTurned(effectExtent, width, height, textBox.RotationDegrees),
-            InlineShapeGroup = new()
+            InlineImageEffectExtent = QuarterTurned(effectExtent, width, height, rotationDegrees),
+            InlineShapeGroup = shape with
             {
-                ChildExtentX = width,
-                ChildExtentY = height,
                 DrawOffsetXPoints = compatibilityMode <= 12 ? effectExtent?.Left ?? 0 : 0,
-                DrawOffsetYPoints = compatibilityMode <= 12 ? effectExtent?.Top ?? 0 : 0,
-                Shapes = [],
-                Members = [new(0, textBox)],
-                Box = (width, height),
-                Extent = (0, 0, width, height),
-                IsLone = true
+                DrawOffsetYPoints = compatibilityMode <= 12 ? effectExtent?.Top ?? 0 : 0
             }
         };
     }
 
     /// <summary>
-    /// Wraps a single <c>prstGeom prst="line"</c> shape sitting directly under
-    /// <c>a:graphicData</c> (no <c>wpg:wgp</c>) into a one-element <see cref="InlineShapeGroup"/>.
-    /// The shape's own <c>a:xfrm</c> defines the line in its local 0..cx × 0..cy box, so the
-    /// group's child coord space is just the wp:extent itself.
+    /// A shape standing alone in a line of text (<c>wp:inline</c>) that holds no text, as the run that holds it:
+    /// a logo or an accent (cover-letters/10's custGeom moons), a photo in a shape (cover-letters/09's round
+    /// one), or a rule between sections. One that draws nothing takes its room in the line all the same.
     /// </summary>
-    Run? ParseInlineSingleLineRun(Drawing drawing, WPS.WordprocessingShape wsp, RunProperties runProps)
+    /// <remarks>
+    /// Word-probed (Word 16's XPS, 2026-12-24): a 100pt shape with neither fill nor line, and an empty text box
+    /// with neither, put the text after them where a filled one did, at 185.6. A rule takes its extent and no
+    /// more: one 5pt thick and 0 tall lay on the baseline of a line no taller for it, 0.2pt over it, as one of
+    /// 0.75pt did.
+    /// </remarks>
+    Run? ParseInlineShapeRun(Drawing drawing, WPS.WordprocessingShape shape, MainDocumentPart mainPart, RunProperties runProperties)
     {
         var extent = drawing.Descendants<DW.Extent>().FirstOrDefault();
-        if (extent?.Cx == null || extent.Cy == null)
+        if (extent?.Cx?.Value is not { } extentX ||
+            extent.Cy?.Value is not { } extentY ||
+            shape.GetFirstChild<WPS.ShapeProperties>() is not { } properties)
         {
             return null;
         }
 
-        var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
-        var shapeXfrm = shapeProps?.GetFirstChild<A.Transform2D>();
-        if (shapeProps == null || shapeXfrm?.Extents == null)
+        var width = extentX / OoxmlUnits.EmusPerPoint;
+        var height = extentY / OoxmlUnits.EmusPerPoint;
+        var geometry = MapGroupGeometry(properties);
+        var isRule = geometry == GroupShapeGeometry.Line;
+        if (width < 0 ||
+            height < 0 ||
+            (isRule ? width + height <= 0 : width <= 0 || height <= 0))
         {
             return null;
         }
 
-        var ln = shapeProps.GetFirstChild<A.Outline>();
-        var lineWidth = ln?.Width?.Value ?? 0;
-        var stroke = ExtractFirstFillColor(ln) ?? "000000";
-
-        // wp:extent of an inline connector with cy=0 collapses to a zero-height layout box —
-        // the rendered line falls on the baseline. Give the group a one-EMU child height so
-        // GroupShape coordinates stay in-range when the renderer scales them.
-        var childExtentX = (double) (shapeXfrm.Extents.Cx ?? extent.Cx.Value);
-        var childExtentY = Math.Max(1.0, (double) (shapeXfrm.Extents.Cy ?? extent.Cy.Value));
-
-        // A line that declares wp:effectExtent reserves it about its extent, as a picture does, and
-        // stands at its top and left offsets: newsletters/07's 5pt rule (0 tall, 1.5pt above and 3pt
-        // below) is centred 3pt over the baseline in Word's XPS, where the stroke's own 5pt box set it
-        // 2pt higher in a taller line. One that declares none keeps the stroke's height.
-        var effectExtent = ReadEffectExtent(drawing);
-        var widthPoints = extent.Cx.Value / OoxmlUnits.EmusPerPoint;
-        var heightPoints = effectExtent != null
-            ? extent.Cy.Value / OoxmlUnits.EmusPerPoint
-            : Math.Max(lineWidth / OoxmlUnits.EmusPerPoint, extent.Cy.Value / OoxmlUnits.EmusPerPoint);
-        if (widthPoints <= 0)
+        var transform = properties.GetFirstChild<A.Transform2D>();
+        var rotationDegrees = transform == null ? 0 : ReadRotationDegrees(transform);
+        if (ParseRichShape(shape, default, AtOrigin(shape), mainPart, width, height) is { } rich)
         {
-            return null;
+            return LoneShapeRun(drawing, width, height, rotationDegrees, runProperties, Alone(rich, width, height));
         }
 
-        List<GroupShape> shapes =
-        [
-            new()
+        // A rule is no higher than nothing, or no wider, and its group's space has to be
+        var childExtentX = Math.Max(1.0, transform?.Extents?.Cx ?? extentX);
+        var childExtentY = Math.Max(1.0, transform?.Extents?.Cy ?? extentY);
+        var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
+        var stroke = ReadGroupStroke(properties, shape.GetFirstChild<WPS.ShapeStyle>()?.LineReference);
+        var blipFill = properties.GetFirstChild<A.BlipFill>();
+        var image = blipFill != null ? ReadBlipImage(blipFill, ResolveHostPart(shape, mainPart)) : null;
+        List<GroupShape> shapes = [];
+        if (image != null ||
+            stroke.WidthEmu > 0 ||
+            (fill.ColorHex != null && !isRule))
+        {
+            if (image == null &&
+                ShapeParser.Layers(properties, width, height) is { } layers)
             {
-                X = 0,
-                Y = 0,
-                Width = shapeXfrm.Extents.Cx ?? 0,
-                Height = shapeXfrm.Extents.Cy ?? 0,
-                ColorHex = stroke,
-                LineWidthEmu = lineWidth,
-                LineDashPattern = MapPresetDashPattern(ln?.GetFirstChild<A.PresetDash>()?.Val),
-                RoundCap = ln?.CapType?.Value == A.LineCapValues.Round,
-                SquareCap = ln?.CapType?.Value == A.LineCapValues.Square,
-                Geometry = GroupShapeGeometry.Line
+                shapes.AddRange(layers.Select(_ => Member(_.Subpaths, _)));
             }
-        ];
+            else
+            {
+                // Contours drive the SOLID fill's silhouette (custGeom logo art). Picture
+                // fills keep them null so the ellipse clip stays the smooth geometric path.
+                shapes.Add(Member(
+                    image == null
+                        ? ShapeParser.ExtractSubpaths(properties, width, height)
+                          ?? PresetShapeGeometry.TryBuild(properties.GetFirstChild<A.PresetGeometry>(), width, height)
+                        : null,
+                    null));
+            }
+        }
 
-        return new()
-        {
-            Text = "",
-            Properties = runProps,
-            InlineImageWidthPoints = widthPoints,
-            InlineImageHeightPoints = heightPoints,
-            InlineImageEffectExtent = effectExtent,
-            InlineShapeGroup = new()
+        return LoneShapeRun(
+            drawing,
+            width,
+            height,
+            rotationDegrees,
+            runProperties,
+            new()
             {
                 ChildExtentX = childExtentX,
                 ChildExtentY = childExtentY,
+                // Turned about the centre of its extent, as a group is: menus/07's mint waves are
+                // custGeom rules at rot -4.55°, whose spill is the effectExtent the line reserves.
+                RotationDegrees = rotationDegrees,
                 Shapes = shapes
-            }
-        };
-    }
-
-    /// <summary>
-    /// Wraps a single filled <c>wps:wsp</c> sitting directly under <c>a:graphicData</c>
-    /// (no <c>wpg:wgp</c>) into a one-element <see cref="InlineShapeGroup"/>. A blip fill is
-    /// Word's "fill a shape with a picture" (cover-letters/09's circular profile photo — the
-    /// group route keeps the preset geometry, so an ellipse photo renders clipped to its
-    /// circle); a solid fill is an inline logo/accent graphic (cover-letters/10's custGeom
-    /// letterhead moons).
-    /// </summary>
-    Run? ParseInlineSingleShapeRun(Drawing drawing, WPS.WordprocessingShape wsp, OpenXmlPart hostPart, RunProperties runProps)
-    {
-        var extent = drawing.Descendants<DW.Extent>().FirstOrDefault();
-        if (extent?.Cx == null || extent.Cy == null)
-        {
-            return null;
-        }
-
-        var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
-        var shapeXfrm = shapeProps?.GetFirstChild<A.Transform2D>();
-        if (shapeProps == null || shapeXfrm?.Extents == null)
-        {
-            return null;
-        }
-
-        var blipFill = shapeProps.GetFirstChild<A.BlipFill>();
-        var image = blipFill != null ? ReadBlipImage(blipFill, hostPart) : null;
-        var solidFill = shapeProps.GetFirstChild<A.SolidFill>();
-        var fillColorHex = solidFill != null ? ExtractFirstFillColor(solidFill) : null;
-
-        // A shape can take its fill from the style's a:fillRef instead of naming one in spPr —
-        // Word writes exactly that for a template's accent rules, e.g. resumes/12's coral bar under
-        // "Manager" is a rect with <a:ln><a:noFill/> and its colour only in
-        // <wps:style><a:fillRef><a:schemeClr val="accent1">, as the stroke reads its lnRef (see
-        // ReadGroupStroke). An explicit a:noFill overrides the style's fill.
-        if (shapeProps.GetFirstChild<A.NoFill>() == null)
-        {
-            fillColorHex ??= ExtractFirstFillColor(wsp.GetFirstChild<WPS.ShapeStyle>()?.FillReference);
-        }
-
-        var stroke = ReadGroupStroke(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>()?.LineReference);
-        if (image == null &&
-            fillColorHex == null &&
-            stroke.WidthEmu <= 0)
-        {
-            return null;
-        }
-
-        var widthPoints = extent.Cx.Value / OoxmlUnits.EmusPerPoint;
-        var heightPoints = extent.Cy.Value / OoxmlUnits.EmusPerPoint;
-        var childExtentX = (double) (shapeXfrm.Extents.Cx ?? extent.Cx.Value);
-        var childExtentY = (double) (shapeXfrm.Extents.Cy ?? extent.Cy.Value);
-        if (widthPoints <= 0 || heightPoints <= 0 || childExtentX <= 0 || childExtentY <= 0)
-        {
-            return null;
-        }
-
-        List<GroupShape> shapes = [];
-        if (image == null &&
-            ShapeParser.Layers(shapeProps, widthPoints, heightPoints) is { } layers)
-        {
-            foreach (var layer in layers)
-            {
-                shapes.Add(Member(layer.Subpaths, layer));
-            }
-        }
-        else
-        {
-            // Contours drive the SOLID fill's silhouette (custGeom logo art). Picture
-            // fills keep them null so the ellipse clip stays the smooth geometric path.
-            shapes.Add(Member(
-                image == null
-                    ? ShapeParser.ExtractSubpaths(shapeProps, widthPoints, heightPoints)
-                      ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints)
-                    : null,
-                null));
-        }
+            });
 
         GroupShape Member(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, ShapeLayer? layer) =>
             new()
             {
                 X = 0,
                 Y = 0,
-                Width = shapeXfrm.Extents.Cx ?? 0,
-                Height = shapeXfrm.Extents.Cy ?? 0,
+                Width = transform?.Extents?.Cx ?? extentX,
+                Height = transform?.Extents?.Cy ?? extentY,
                 ColorHex = stroke.ColorHex,
                 LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                 LineAlpha = stroke.Alpha,
                 LineDashPattern = stroke.DashPattern,
                 OpenOutline = layer is {Open: true},
-                RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
-                SquareCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
-                Geometry = MapGroupGeometry(shapeProps),
+                RoundCap = properties.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
+                SquareCap = properties.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
+                Geometry = geometry,
                 Subpaths = subpaths,
-                FillColorHex = image != null || layer is {Filled: false} ? null : fillColorHex?.Shaded(layer?.Shade ?? 0),
-                FillAlpha = solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
-                Shadow = ReadOuterShadow(shapeProps),
+                FlipHorizontal = transform?.HorizontalFlip?.Value == true,
+                FlipVertical = transform?.VerticalFlip?.Value == true,
+                FillColorHex = image != null || layer is {Filled: false} ? null : fill.ColorHex?.Shaded(layer?.Shade ?? 0),
+                FillAlpha = fill.Alpha,
+                Shadow = ReadOuterShadow(properties),
                 ImageData = image?.Data,
                 ImageContentType = image?.ContentType,
                 ImageRasterFallbackData = image?.RasterFallbackData,
@@ -741,26 +708,50 @@ sealed partial class DocumentParser
                     ? BlipReader.ReadCrop(blipFill)
                     : null
             };
+    }
 
-        return new()
+    /// <summary>
+    /// A shape in a line of text, alone or in a group, as one that floats, where a <see cref="GroupShape"/> has
+    /// no room for its fill: a gradient, a pattern, or a picture that is tiled, faint, flipped, turned, or cut to
+    /// more than a rectangle or an ellipse. Null for any other. Word draws each as it does on a floating shape
+    /// (Word 16's XPS, 2026-12-24).
+    /// </summary>
+    FloatingShapeElement? ParseRichShape(
+        WPS.WordprocessingShape shape,
+        AnchorPositioning positioning,
+        AccumulatedTransform transform,
+        MainDocumentPart mainPart,
+        double? width = null,
+        double? height = null)
+    {
+        if (shape.GetFirstChild<WPS.ShapeProperties>() is not { } properties ||
+            ShapeParser.IsLineShape(properties))
         {
-            Text = "",
-            Properties = runProps,
-            InlineImageWidthPoints = widthPoints,
-            InlineImageHeightPoints = heightPoints,
-            // The line reserves the drawing's layout box (extent + wp:effectExtent), as for a picture —
-            // the room Word keeps for the chevrons' 5pt round-capped stroke spilling past the extent.
-            InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, ReadRotationDegrees(shapeXfrm)),
-            InlineShapeGroup = new()
-            {
-                ChildExtentX = childExtentX,
-                ChildExtentY = childExtentY,
-                // Turned about the centre of its extent, as a group is: menus/07's mint waves are
-                // custGeom rules at rot -4.55°, whose spill is the effectExtent the line reserves.
-                RotationDegrees = ReadRotationDegrees(shapeXfrm),
-                Shapes = shapes
-            }
-        };
+            return null;
+        }
+
+        var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
+        if (fill.Gradient == null &&
+            fill.Pattern == null &&
+            properties.GetFirstChild<A.BlipFill>() == null)
+        {
+            return null;
+        }
+
+        return ParseSolidFillShape(shape, positioning, transform, behindText: false, mainPart, width, height) is { } rich &&
+               rich is not
+               {
+                   Gradient: null,
+                   Pattern: null,
+                   ImageTile: null,
+                   ImageOpacity: 1,
+                   Subpaths: null,
+                   RotationDegrees: 0,
+                   FlipHorizontal: false,
+                   FlipVertical: false
+               }
+            ? rich
+            : null;
     }
 
     /// <summary>
@@ -1278,6 +1269,7 @@ sealed partial class DocumentParser
         string? imageContentType = null;
         ImageCrop? imageCrop = null;
         ImageTile? imageTile = null;
+        var imageOpacity = 1d;
         if (shapeProps.GetFirstChild<A.BlipFill>() is { } blipFill)
         {
             (imageData, imageContentType) = ShapeParser.ExtractBlipFillImage(blipFill, ResolveHostPart(blipFill, mainPart), GetPartBytes);
@@ -1288,6 +1280,7 @@ sealed partial class DocumentParser
 
             imageCrop = BlipReader.ReadCrop(blipFill);
             imageTile = BlipReader.ReadTile(blipFill, imageData);
+            imageOpacity = BlipReader.ReadBlipOpacity(blipFill.GetFirstChild<A.Blip>());
         }
 
         // prstGeom prst="line" — stroke-only connector. Has no fill (and typically cy=0
@@ -1476,6 +1469,7 @@ sealed partial class DocumentParser
             ImageContentType = imageContentType,
             ImageCrop = BlipReader.OverOutline(imageCrop, subpaths),
             ImageTile = BlipReader.OverOutline(imageTile, subpaths, widthPt, heightPt),
+            ImageOpacity = imageOpacity,
             // Solid-filled shapes stroke their <a:ln> exactly like ShapeParser's solid branch
             // (letters/05's p1 triangle is a WHITE-filled custGeom whose thick teal stroke is
             // the only visible ink). Image fills stroke like ShapeParser's blip branch does

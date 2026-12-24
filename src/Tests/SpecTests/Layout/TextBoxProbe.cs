@@ -155,10 +155,7 @@ static class TextBoxProbe
         {
             var main = package.AddMainDocumentPart();
             Write(main.AddNewPart<ThemePart>(), theme);
-            using (var stored = main.AddImagePart(ImagePartType.Png, "picture").GetStream(FileMode.Create))
-            {
-                stored.Write(picture);
-            }
+            Store(main.AddImagePart(ImagePartType.Png, "picture"));
 
             if (mode != null)
             {
@@ -168,7 +165,9 @@ static class TextBoxProbe
             var reference = "";
             if (header != null)
             {
-                Write(main.AddNewPart<HeaderPart>("header"), $"<w:hdr {namespaces}>{header}</w:hdr>");
+                var part = main.AddNewPart<HeaderPart>("header");
+                Write(part, $"<w:hdr {namespaces}>{header}</w:hdr>");
+                Store(part.AddImagePart(ImagePartType.Png, "headerPicture"));
                 reference = """<w:headerReference w:type="default" r:id="header"/>""";
             }
 
@@ -262,6 +261,12 @@ static class TextBoxProbe
     // What the drawings in a line are made of, where the layout composes them.
     static IEnumerable<PlacedItem> Within(PlacedLine line) =>
         line.Images.SelectMany(_ => _.Composed ?? []);
+
+    static void Store(ImagePart part)
+    {
+        using var stream = part.GetStream(FileMode.Create);
+        stream.Write(picture);
+    }
 
     static void Write(OpenXmlPart part, string xml)
     {
