@@ -8563,7 +8563,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             foreach (var (text, properties) in measurer.InFonts(numbering.Text, markerProperties))
             {
                 var width = measurer.MeasureRunWidth(text, properties);
-                yield return new(markerX, width, text, properties, Glyphs: measurer.Glyphs(properties, text));
+                yield return new(markerX, width, text, properties, Glyphs: measurer.Glyphs(properties, text), Strike: measurer.Strike(properties));
                 markerX += width;
             }
         }
@@ -8656,7 +8656,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var runs = new List<PlacedRun>(line.Runs.Count);
             foreach (var run in line.Runs)
             {
-                var placed = new PlacedRun(lineLeft + run.X, run.Width, run.Text, run.Properties, run.Leader, run.BaselineShift, run.BorderInside && line.DrawPad <= 0, GlyphX: run.GlyphX, Glyphs: run.Glyphs);
+                var placed = new PlacedRun(lineLeft + run.X, run.Width, run.Text, run.Properties, run.Leader, run.BaselineShift, run.BorderInside && line.DrawPad <= 0, GlyphX: run.GlyphX, Glyphs: run.Glyphs, Strike: measurer.Strike(run.Properties));
 
                 // An embossed or imprinted run is drawn as three copies of itself (TextRelief).
                 if (TextRelief.Applies(run.Properties))

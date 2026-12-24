@@ -64,7 +64,7 @@ readonly record struct FillBox(float Left, float Above, float Width, float Heigh
         return (font.Ascent + raise, font.Ascent + raise + Math.Max(0, font.Height - font.Ascent - raise));
     }
 
-    // Runs of one formatting, and the pieces small capitals are set in, which differ in size alone
+    // Runs of one formatting, small capitals with the rest of their run
     static bool GoesOn(RunProperties run, RunProperties next)
     {
         if (ReferenceEquals(run, next))
@@ -72,12 +72,11 @@ readonly record struct FillBox(float Left, float Above, float Width, float Heigh
             return true;
         }
 
-        return (run.FontSizePoints == next.FontSizePoints ||
-                SmallCapsExpander.SmallSize(run.FontSizePoints) == next.FontSizePoints ||
-                SmallCapsExpander.SmallSize(next.FontSizePoints) == run.FontSizePoints) &&
+        return (run.RuledSizePoints ?? run.FontSizePoints) == (next.RuledSizePoints ?? next.FontSizePoints) &&
                run with
                {
-                   FontSizePoints = next.FontSizePoints
+                   FontSizePoints = next.FontSizePoints,
+                   RuledSizePoints = next.RuledSizePoints
                } == next;
     }
 }

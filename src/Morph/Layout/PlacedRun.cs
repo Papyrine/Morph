@@ -26,8 +26,11 @@ using System.Numerics;
 /// (<see cref="DrawnGlyphs"/>). Null where each character is drawn by its own.
 /// <see cref="FillBox"/> is what a run drawn in a gradient has the gradient run over; null for any other,
 /// and for one placed where no line lays it (a comment's balloon), which is drawn in its one colour.
+/// <see cref="Strike"/> is where the run's font has it struck through: how far over the run's baseline the top
+/// of the rule is, and its thickness, in points (<c>CanonicalParagraphMeasurer.Strike</c>). Null for a run that
+/// is not, and for one whose place is not known, which a painter strikes by the line's ascent.
 /// </summary>
-readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null, FillBox? FillBox = null, IReadOnlyList<GlyphCluster>? Glyphs = null)
+readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null, FillBox? FillBox = null, IReadOnlyList<GlyphCluster>? Glyphs = null, (float Above, float Thickness)? Strike = null)
 {
     /// <summary>
     /// The glyphs of a run that has some of its own (<see cref="Glyphs"/>), each where a painter draws it, in

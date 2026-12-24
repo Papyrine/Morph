@@ -21,6 +21,13 @@ sealed record RunProperties
     public RunProperties? Borrower { get; init; }
 
     public double FontSizePoints { get; init; } = 11;
+
+    /// <summary>
+    /// Set by the layout engine, never by a parser: this is some small capitals of a run
+    /// (<see cref="SmallCapsExpander"/>), and this the size of the run, which the rules under and through them
+    /// go by. Word draws one rule the length of the run (XPS-read 2026-12-24). Null for everything else.
+    /// </summary>
+    public double? RuledSizePoints { get; init; }
     public bool Bold { get; init; }
     public bool Italic { get; init; }
     public bool Underline { get; init; }

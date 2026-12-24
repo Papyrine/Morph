@@ -306,7 +306,7 @@ static class ImageSharpPainter
             : ImageSharpRenderContext.ParseColor(properties.UnderlineColorHex);
         var rules = new List<TextDecorations.Rule>();
         var waves = new List<TextDecorations.Wave>();
-        TextDecorations.Collect(properties, run.Text, run.X, run.Width, baseline, ascent, _ => run.PrefixWidth(_, prefix => MeasurePrefix(context, properties, prefix)), rules, waves);
+        TextDecorations.Collect(properties, run.Text, run.X, run.Width, baseline, ascent, _ => run.PrefixWidth(_, prefix => MeasurePrefix(context, properties, prefix)), rules, waves, run.Strike);
         foreach (var rule in rules)
         {
             var y = P(context, rule.Y);

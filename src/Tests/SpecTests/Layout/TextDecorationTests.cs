@@ -1,6 +1,7 @@
 /// <summary>
 /// The rules an underline style and a double strike draw as (<see cref="TextDecorations"/>). Word-probed
-/// from the XPS of <c>underline_styles</c> at 48pt and the same document at 24pt (see its notes.md).
+/// from the XPS of <c>underline_styles</c> at 48pt and the same document at 24pt (see its notes.md). Where a
+/// strike is, is <see cref="StrikethroughTests"/>.
 /// </summary>
 public class TextDecorationTests
 {

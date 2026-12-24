@@ -811,26 +811,49 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
     /// <summary>
     /// The font's strikethrough stroke at a run's size: how far its top sits ABOVE the baseline, and its
-    /// thickness on the 120-dpi grid (at least one grid pixel). Word draws a footnote or endnote
-    /// separator as exactly this stroke of the separator paragraph's font — XPS-read 2026-09-05 on
-    /// <c>_probe_fn_l/_m/_o</c>: Calibri 20pt puts the rule 4.8pt above the baseline at 1.2pt thick, Calibri
-    /// 40pt 10.2 / 2.4, Times New Roman 40pt 10.2 / 1.8 and Aptos 12pt 4.2 / 0.6, each within a grid
-    /// pixel of <c>yStrikeoutPosition</c> / <c>yStrikeoutSize</c> (0.25 / 0.0654, 0.259 / 0.0488 and
-    /// 0.357 / 0.0498 em). A font with no <c>OS/2</c> stroke falls back to a quarter em, one pixel thick.
+    /// thickness (at least one pixel), each to the whole pixel of the 120-dpi grid, of the em as drawn. Word
+    /// strikes text through there, whatever the line it is on: XPS-read 2026-12-24 for Arial, Calibri, Times
+    /// New Roman, Aptos, Verdana and Consolas at 9, 11, 16, 24 and 48pt, all 30 to the pixel (24pt Arial 10
+    /// and 2, 48pt Calibri 20 and 5). A footnote or endnote separator is the same stroke of the separator
+    /// paragraph's font — XPS-read 2026-09-05 on <c>_probe_fn_l/_m/_o</c>: Calibri 20pt puts the rule 4.8pt
+    /// above the baseline at 1.2pt thick, Calibri 40pt 10.2 / 2.4, Times New Roman 40pt 10.2 / 1.8 and Aptos
+    /// 12pt 4.2 / 0.6. A font with no <c>OS/2</c> stroke falls back to a quarter em, one pixel thick.
     /// </summary>
     public (float Above, float Thickness) StrikeoutBand(RunProperties fontProperties)
     {
-        var size = fontProperties.FontSizePoints;
-        var pixel = 72.0 / CanonicalTextMeasurer.ReferenceDpi;
+        var size = CanonicalTextMeasurer.DrawnEmPoints(VerticalRunPosition.RenderSizePoints(fontProperties));
         var metrics = resolveFont(fontProperties.FontFamily, fontProperties.Bold, fontProperties.Italic);
         if (metrics is not {StrikeoutSize: > 0})
         {
-            return ((float) (size * 0.25), (float) pixel);
+            return ((float) (size * 0.25), (float) pixelPoints);
         }
 
-        var scale = size / metrics.UnitsPerEm;
-        var thickness = Math.Max(1, Math.Round(metrics.StrikeoutSize * scale / pixel, MidpointRounding.AwayFromZero)) * pixel;
-        return ((float) (metrics.StrikeoutPosition * scale), (float) thickness);
+        var em = CanonicalTextMeasurer.PixelsFromPoints(size) / metrics.UnitsPerEm;
+        return (Whole(metrics.StrikeoutPosition * em), Math.Max((float) pixelPoints, Whole(metrics.StrikeoutSize * em)));
+
+        static float Whole(double pixels) =>
+            (float) (Math.Round(pixels, MidpointRounding.AwayFromZero) * pixelPoints);
+    }
+
+    /// <summary>
+    /// Where a run is struck through (<see cref="PlacedRun.Strike"/>): by the run's own font under a piece in
+    /// one it borrows from, and at the run's whole size through its small capitals. Null for one that is not,
+    /// and in a slide or a sheet, whose strikes have not been measured.
+    /// </summary>
+    public (float Above, float Thickness)? Strike(RunProperties properties)
+    {
+        if (!drawsAtWordPixels ||
+            !(properties.Strikethrough || properties.DoubleStrikethrough))
+        {
+            return null;
+        }
+
+        var font = properties.Borrower ?? properties;
+        return StrikeoutBand(
+            font with
+            {
+                FontSizePoints = properties.RuledSizePoints ?? properties.FontSizePoints
+            });
     }
 
     /// <summary>

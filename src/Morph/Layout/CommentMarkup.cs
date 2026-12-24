@@ -246,7 +246,7 @@ static class CommentMarkup
                 }
 
                 var placed = line.Runs
-                    .Select(_ => new PlacedRun(left + _.X, _.Width, _.Text, _.Properties, GlyphX: _.GlyphX, Glyphs: _.Glyphs))
+                    .Select(_ => new PlacedRun(left + _.X, _.Width, _.Text, _.Properties, GlyphX: _.GlyphX, Glyphs: _.Glyphs, Strike: measurer.Strike(_.Properties)))
                     .ToList();
                 result.Add(new(left, baseline - line.Ascent, line.Width, line.Height, baseline, paragraph, lineIndex, placed, []));
             }

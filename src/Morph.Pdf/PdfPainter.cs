@@ -379,7 +379,8 @@ static class PdfPainter
             ascent,
             _ => run.PrefixWidth(_, prefix => (float) (Advance(face, prefix, sizePoints) + properties.CharacterSpacingPoints * prefix.Length)),
             rules,
-            waves);
+            waves,
+            run.Strike);
         foreach (var rule in rules)
         {
             using var shaded = Shaded(rule.IsStrike, rule.Box);

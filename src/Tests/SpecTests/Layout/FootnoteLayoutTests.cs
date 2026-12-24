@@ -44,7 +44,7 @@ public class FootnoteLayoutTests
     public async Task The_rule_is_the_mark_font_strikethrough_stroke()
     {
         // Calibri's OS/2 stroke: 0.25em above the baseline, 0.0654em thick — at 20pt 5.0pt above and
-        // 1.31pt thick, which the 120-dpi grid makes 1.2pt (Word's XPS: 4.8 / 1.2 on _probe_fn_l).
+        // 1.31pt thick, which the 120-dpi grid makes 4.8 and 1.2pt (Word's XPS of _probe_fn_l).
         var separator = new ParagraphElement
         {
             Runs = [],
@@ -73,7 +73,7 @@ public class FootnoteLayoutTests
         var baseline = separatorTop + separatorLine.Ascent;
 
         await Assert.That(rule.Height).IsEqualTo(1.2f).Within(0.01f);
-        await Assert.That(baseline - rule.Y).IsEqualTo(5.0f).Within(0.05f);
+        await Assert.That(baseline - rule.Y).IsEqualTo(4.8f).Within(0.01f);
     }
 
     [Test]

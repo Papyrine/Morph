@@ -14,7 +14,7 @@ static class SmallCapsExpander
     const double smallCapsScale = 0.8;
 
     /// <summary>The size a run's lowercase letters are set at.</summary>
-    public static double SmallSize(double size) =>
+    static double SmallSize(double size) =>
         Math.Round(size * smallCapsScale * 2, MidpointRounding.AwayFromZero) / 2;
 
     /// <summary>
@@ -67,6 +67,7 @@ static class SmallCapsExpander
         var smallProps = props with
         {
             FontSizePoints = SmallSize(props.FontSizePoints),
+            RuledSizePoints = props.FontSizePoints,
             SmallCaps = false
         };
         var fullProps = props with

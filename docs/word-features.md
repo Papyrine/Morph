@@ -303,13 +303,23 @@ recolours one a style draws, and `w:val="none"` takes an inherited line off.
 
 #### Strikethrough `DONE`
 
-Line through the middle of text. Rendered at 30% of the line's ascent above the text baseline.
+Line through the middle of text, where its font has its strikeout stroke.
 
 - **OOXML**: `w:strike`, `w:dstrike` (double strikethrough)
 - **Spec**: [Strikethrough](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.strikethrough)
 - **Model**: `RunProperties.Strikethrough`, `RunProperties.DoubleStrikethrough`
+- **Layout**: `CanonicalParagraphMeasurer.Strike` (`PlacedRun.Strike`)
 - **Render**: `TextDecorations.Collect`
-- **Test**: `strikethrough_text/`, `underline_styles/` (page 2), `TextDecorationTests`
+- **Test**: `strikethrough_text/`, `underline_styles/` (page 2), `TextDecorationTests`, `StrikethroughTests`
+
+> **Where the rule is (2026-12-24, 57 lines read off Word 16's XPS).** Its top is the font's `yStrikeoutPosition`
+> over the run's baseline and its thickness `yStrikeoutSize`, each to the whole pixel of the 120-dpi grid, of the
+> size the text is drawn at (a superscript's smaller one): 10 and 2px for 24pt Arial, 20 and 5 for 48pt Calibri, 29
+> and 4 for 48pt Aptos. The line changes nothing: larger text on it, a spacing rule, emphasis marks or a
+> phonetic guide leave the rule where it was. It was drawn at 30% of the line's ascent before, and so rose with
+> the line. Over small capitals it stays at the place for the run's whole size, as an underline does, and it runs
+> on level through characters the run borrows from another font. In a slide or a sheet, not measured, it is still at
+> 30% of the ascent.
 
 > **Double strikethrough (Word-probed 2026-10-21, `underline_styles`).** Word draws two rules of the
 > strike's own thickness, each one thickness above and below where the single strike's centre is:

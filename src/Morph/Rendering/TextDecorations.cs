@@ -13,8 +13,8 @@
 ///   dotDotDash 2.16 then .72 five times. A heavy style keeps its light style's pattern.
 /// * wave is a 2.4pt-period wave whose top is at <c>p/2</c>, 0.06 em from crest to trough, stroked at a
 ///   fixed width; wavyDouble is two at half that, the second 0.54 of a full wave lower.
-/// * dstrike is two rules of the strike's own thickness, each one thickness above and below where the
-///   single strike's centre is.
+/// * a strike is where the font has its stroke (<see cref="PlacedRun.Strike"/>), and dstrike two rules of the
+///   strike's own thickness, each one thickness above and below where the single strike's centre is.
 /// </summary>
 static class TextDecorations
 {
@@ -71,11 +71,12 @@ static class TextDecorations
     /// <summary>
     /// Collects the run's underline and strike rules. <paramref name="measure"/> gives the drawn width in
     /// points of a prefix of <paramref name="text"/>, which only the words style asks for.
-    /// <paramref name="ascent"/> is the line's ascent, which places the strike.
+    /// <paramref name="ascent"/> is the line's ascent, which places the strike of a run with no
+    /// <paramref name="strike"/> of its own (<see cref="PlacedRun.Strike"/>).
     /// </summary>
-    public static void Collect(RunProperties properties, string text, float x, float width, float baseline, float ascent, Func<string, float> measure, List<Rule> rules, List<Wave> waves)
+    public static void Collect(RunProperties properties, string text, float x, float width, float baseline, float ascent, Func<string, float> measure, List<Rule> rules, List<Wave> waves, (float Above, float Thickness)? strike = null)
     {
-        var size = (float) properties.FontSizePoints;
+        var size = (float) (properties.RuledSizePoints ?? properties.FontSizePoints);
         var thickness = Math.Max(0.5f, size / 16);
         if (properties.Underline)
         {
@@ -89,6 +90,12 @@ static class TextDecorations
         if (properties.Strikethrough || properties.DoubleStrikethrough)
         {
             var centre = baseline - ascent * 0.3f;
+            if (strike is { } band)
+            {
+                thickness = band.Thickness;
+                centre = baseline - band.Above + thickness / 2;
+            }
+
             if (properties.DoubleStrikethrough)
             {
                 rules.Add(new(x, x + width, centre - thickness, thickness, true));

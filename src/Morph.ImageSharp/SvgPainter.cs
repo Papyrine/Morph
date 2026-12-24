@@ -640,7 +640,7 @@ static class SvgPainter
             var rules = new List<TextDecorations.Rule>();
             var waves = new List<TextDecorations.Wave>();
             var font = context.GetFont(properties);
-            TextDecorations.Collect(properties, run.Text, run.X, run.Width, (float) baseline, (float) ascent, _ => run.PrefixWidth(_, prefix => (float) (context.MeasureText(font, prefix) + properties.CharacterSpacingPoints * prefix.Length)), rules, waves);
+            TextDecorations.Collect(properties, run.Text, run.X, run.Width, (float) baseline, (float) ascent, _ => run.PrefixWidth(_, prefix => (float) (context.MeasureText(font, prefix) + properties.CharacterSpacingPoints * prefix.Length)), rules, waves, run.Strike);
             foreach (var rule in rules)
             {
                 var paintId = RulePaint(rule.IsStrike, rule.Box);
