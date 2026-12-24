@@ -356,16 +356,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
 
         var size = left.IsSingle ? right : left;
         var result = Rent(size.Count);
-        var worked = op switch
-        {
-            "+" => Work<Addition>(first.Span, second.Span, result.Span),
-            "-" => Work<Subtraction>(first.Span, second.Span, result.Span),
-            "*" => Work<Multiplication>(first.Span, second.Span, result.Span),
-            "/" => Work<Division>(first.Span, second.Span, result.Span),
-            "^" when second.Length == 1 && second.Span[0] == 2 => Work<Multiplication>(first.Span, first.Span, result.Span),
-            _ => Work<Power>(first.Span, second.Span, result.Span)
-        };
-        if (!worked)
+        if (!NumberArrays.Work(op, first.Span, second.Span, result.Span))
         {
             return null;
         }
@@ -499,28 +490,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
         }
 
         var result = Rent(left.Count);
-        switch (op)
-        {
-            case "=":
-                Work<Same>(first.Span, second.Span, result.Span);
-                break;
-            case "<>":
-                Work<Different>(first.Span, second.Span, result.Span);
-                break;
-            case "<":
-                Work<Less>(first.Span, second.Span, result.Span);
-                break;
-            case ">":
-                Work<More>(first.Span, second.Span, result.Span);
-                break;
-            case "<=":
-                Work<LessOrSame>(first.Span, second.Span, result.Span);
-                break;
-            default:
-                Work<MoreOrSame>(first.Span, second.Span, result.Span);
-                break;
-        }
-
+        NumberArrays.Compare(op, first.Span, second.Span, result.Span);
         return left.With(result, true);
     }
 
@@ -535,12 +505,12 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
 
         var result = Rent(operand.Count);
         var numbers = result.Span;
-        var ofBlank = Holds(op, FormulaCoercion.Compare(FormulaValue.Blank, single));
+        var ofBlank = NumberArrays.Holds(op, FormulaCoercion.Compare(FormulaValue.Blank, single));
         numbers.Fill(ofBlank);
 
         // The cells that are the same as a text or a number are few, and an index knows them.
         if (op is "=" or "<>" &&
-            ofBlank == Holds(op, 1) &&
+            ofBlank == NumberArrays.Holds(op, 1) &&
             single.IsNumber | single.IsText &&
             evaluator.Index(area) is { } index)
         {
@@ -549,7 +519,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
                 : index.Words(single.Text, area.FirstRow, area.LastRow);
             foreach (var row in rows)
             {
-                numbers[row - area.FirstRow] = Holds(op, 0);
+                numbers[row - area.FirstRow] = NumberArrays.Holds(op, 0);
             }
 
             return operand.With(result, true);
@@ -557,127 +527,9 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
 
         foreach (var cell in Cells(area))
         {
-            numbers[Place(area, cell)] = Holds(op, FormulaCoercion.Compare(cell.Value, single));
+            numbers[Place(area, cell)] = NumberArrays.Holds(op, FormulaCoercion.Compare(cell.Value, single));
         }
 
         return operand.With(result, true);
-    }
-
-    static double Holds(string op, int order)
-    {
-        var holds = op switch
-        {
-            "=" => order == 0,
-            "<>" => order != 0,
-            "<" => order < 0,
-            ">" => order > 0,
-            "<=" => order <= 0,
-            _ => order >= 0
-        };
-        return holds ? 1 : 0;
-    }
-
-    interface IOperation
-    {
-        static abstract double Work(double left, double right);
-    }
-
-    // Each number of one with the one beside it in the other, or with the only one there is. False when
-    // some result is not a number Excel could hold.
-    static bool Work<TOperation>(ReadOnlySpan<double> left, ReadOnlySpan<double> right, Span<double> result)
-        where TOperation : struct, IOperation
-    {
-        var finite = true;
-        if (left.Length == 1)
-        {
-            var single = left[0];
-            for (var index = 0; index < result.Length; index++)
-            {
-                var number = TOperation.Work(single, right[index]);
-                finite &= double.IsFinite(number);
-                result[index] = number;
-            }
-
-            return finite;
-        }
-
-        if (right.Length == 1)
-        {
-            var single = right[0];
-            for (var index = 0; index < result.Length; index++)
-            {
-                var number = TOperation.Work(left[index], single);
-                finite &= double.IsFinite(number);
-                result[index] = number;
-            }
-
-            return finite;
-        }
-
-        for (var index = 0; index < result.Length; index++)
-        {
-            var number = TOperation.Work(left[index], right[index]);
-            finite &= double.IsFinite(number);
-            result[index] = number;
-        }
-
-        return finite;
-    }
-
-    readonly struct Addition : IOperation
-    {
-        public static double Work(double left, double right) => left + right;
-    }
-
-    readonly struct Subtraction : IOperation
-    {
-        public static double Work(double left, double right) => left - right;
-    }
-
-    readonly struct Multiplication : IOperation
-    {
-        public static double Work(double left, double right) => left * right;
-    }
-
-    readonly struct Division : IOperation
-    {
-        public static double Work(double left, double right) => left / right;
-    }
-
-    readonly struct Power : IOperation
-    {
-        // 0 to the power of 0 is an error in Excel, where it is 1 here.
-        public static double Work(double left, double right) =>
-            left == 0 && right <= 0 ? double.NaN : FormulaPower.Of(left, right);
-    }
-
-    readonly struct Same : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) == 0 ? 1 : 0;
-    }
-
-    readonly struct Different : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) == 0 ? 0 : 1;
-    }
-
-    readonly struct Less : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) < 0 ? 1 : 0;
-    }
-
-    readonly struct More : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) > 0 ? 1 : 0;
-    }
-
-    readonly struct LessOrSame : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) <= 0 ? 1 : 0;
-    }
-
-    readonly struct MoreOrSame : IOperation
-    {
-        public static double Work(double left, double right) => FormulaCoercion.CompareNumbers(left, right) >= 0 ? 1 : 0;
     }
 }
