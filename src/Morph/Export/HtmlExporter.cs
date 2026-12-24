@@ -6269,8 +6269,10 @@ static class HtmlExporter
 
                 // A picture repeated (a logo in every row, one image part cited many times) is the
                 // same byte array each time; it is encoded once. A metafile is drawn at its size, so
-                // the size is part of what it encodes to.
-                var key = (contentType, MetafileSvg.IsMetafile(contentType) ? fullWidth : 0, MetafileSvg.IsMetafile(contentType) ? fullHeight : 0);
+                // the size is part of what it encodes to, as is a recolour no filter gives.
+                var metafile = MetafileDrawing.IsMetafile(contentType);
+                var inPixels = metafile && recolor is {NeedsPixels: true} ? recolor : null;
+                var key = (contentType, metafile ? fullWidth : 0, metafile ? fullHeight : 0, inPixels);
                 if (!encodedImages.TryGetValue(data, out var encodings))
                 {
                     encodedImages[data] = encodings = [];
@@ -6278,7 +6280,7 @@ static class HtmlExporter
 
                 if (!encodings.TryGetValue(key, out var encoded))
                 {
-                    encodings[key] = encoded = EncodeImage(data, contentType, fullWidth, fullHeight);
+                    encodings[key] = encoded = EncodeImage(data, contentType, fullWidth, fullHeight, inPixels);
                 }
 
                 return encoded;
@@ -6380,12 +6382,12 @@ static class HtmlExporter
         Dictionary<(byte[] Data, ImageRecolor Recolor), byte[]?> recoloredImages = [];
 
         // Each image's data URIs, by the array the parser read it into.
-        Dictionary<byte[], Dictionary<(string? ContentType, double Width, double Height), string>> encodedImages = new(ReferenceEqualityComparer.Instance);
+        Dictionary<byte[], Dictionary<(string? ContentType, double Width, double Height, ImageRecolor? Recolor), string>> encodedImages = new(ReferenceEqualityComparer.Instance);
 
-        static string EncodeImage(byte[] data, string? contentType, double fullWidth, double fullHeight)
+        static string EncodeImage(byte[] data, string? contentType, double fullWidth, double fullHeight, ImageRecolor? recolor)
         {
-            if (MetafileSvg.IsMetafile(contentType) &&
-                MetafileSvg.Write(data, fullWidth, fullHeight) is { } svg)
+            if (MetafileDrawing.For(data, contentType) is { } drawing &&
+                MetafileSvg.Write(recolor == null ? drawing : drawing.Recolored(recolor) ?? drawing, fullWidth, fullHeight) is { } svg)
             {
                 return $"data:image/svg+xml;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(svg))}";
             }

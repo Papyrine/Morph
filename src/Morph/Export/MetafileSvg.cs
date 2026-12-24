@@ -6,13 +6,10 @@
 /// </summary>
 static class MetafileSvg
 {
-    public static bool IsMetafile(string? contentType) =>
-        contentType is "image/x-emf" or "image/emf" or "image/x-wmf" or "image/wmf";
-
     /// <summary>The SVG for <paramref name="data"/> drawn at the frame's size, or null when the
     /// reader takes nothing from it.</summary>
     public static string? Write(byte[] data, double widthPoints, double heightPoints) =>
-        MetafileReader.Read(data) is {Items.Count: > 0} drawing ? Write(drawing, widthPoints, heightPoints) : null;
+        MetafileReader.Read(data) is { } drawing ? Write(drawing, widthPoints, heightPoints) : null;
 
     /// <summary>The SVG for a drawing that has been read, or null for a frame of no size.</summary>
     public static string? Write(MetafileDrawing drawing, double widthPoints, double heightPoints)
@@ -50,7 +47,7 @@ static class MetafileSvg
                         AppendPath(builder, path, widthPoints, heightPoints);
                         break;
                     case MetafileText text:
-                        AppendText(builder, text, widthPoints, heightPoints);
+                        AppendText(builder, text, widthPoints, heightPoints, drawing.Aspect);
                         break;
                 }
             }
@@ -103,13 +100,14 @@ static class MetafileSvg
         builder.Append("/>");
     }
 
-    static void AppendText(StringBuilder builder, MetafileText text, double width, double height)
+    static void AppendText(StringBuilder builder, MetafileText text, double width, double height, double aspect)
     {
+        var (size, widened, degrees) = text.In(width, height, aspect);
         var x = text.X * width;
         var y = text.Y * height;
         builder.Append("<text x=\"").Append(Number(x)).Append("\" y=\"").Append(Number(y))
             .Append("\" font-family=\"").Append(Encode(text.FontFamily))
-            .Append("\" font-size=\"").Append(Number(text.Size * height))
+            .Append("\" font-size=\"").Append(Number(size))
             .Append("\" fill=\"#").Append(text.ColorHex).Append('"');
         if (text.Bold)
         {
@@ -139,11 +137,25 @@ static class MetafileSvg
             _ => "alphabetic"
         };
         builder.Append(" text-anchor=\"").Append(anchor).Append("\" dominant-baseline=\"").Append(baseline).Append('"');
-        if (Math.Abs(text.Degrees) > 0.01)
+        var turned = Math.Abs(degrees) > 0.01;
+        if (turned ||
+            widened != 1)
         {
-            // The escapement turns anticlockwise; SVG's rotate turns clockwise.
-            builder.Append(" transform=\"rotate(").Append(Number(-text.Degrees)).Append(' ')
-                .Append(Number(x)).Append(' ').Append(Number(y)).Append(")\"");
+            builder.Append(" transform=\"");
+            if (turned)
+            {
+                // The escapement turns anticlockwise; SVG's rotate turns clockwise.
+                builder.Append("rotate(").Append(Number(-degrees)).Append(' ')
+                    .Append(Number(x)).Append(' ').Append(Number(y)).Append(')');
+            }
+
+            if (widened != 1)
+            {
+                builder.Append(turned ? " " : "")
+                    .Append("translate(").Append(Number(x)).Append(") scale(").Append(Number(widened)).Append(" 1) translate(").Append(Number(-x)).Append(')');
+            }
+
+            builder.Append('"');
         }
 
         builder.Append('>').Append(Encode(text.Text)).Append("</text>");

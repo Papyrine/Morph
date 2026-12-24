@@ -8,7 +8,8 @@
 /// its point, and stood so its first line's baseline (or top, or bottom) falls on the point: the
 /// baseline taken at nine tenths of the size below the top and the line at 1.15 of it, about where a
 /// sans face puts them. A turned text (the escapement of an axis title) turns its box about its
-/// centre, which is placed so the point stays where the metafile put it.
+/// centre, which is placed so the point stays where the metafile put it. The letters are stretched as
+/// the frame is (<see cref="MetafileText.In"/>).
 /// </summary>
 static class MetafileElements
 {
@@ -28,7 +29,7 @@ static class MetafileElements
                     yield return shape;
                     break;
                 case MetafileText text:
-                    yield return TextBox(text, Page((text.X, text.Y)), text.Size * height, ordinal);
+                    yield return TextBox(text, Page((text.X, text.Y)), text.In(width, height, drawing.Aspect), ordinal);
                     break;
             }
         }
@@ -81,10 +82,10 @@ static class MetafileElements
         };
     }
 
-    static FloatingTextBoxElement TextBox(MetafileText text, (double X, double Y) point, double size, uint ordinal)
+    static FloatingTextBoxElement TextBox(MetafileText text, (double X, double Y) point, (double Size, double Widened, double Degrees) letters, uint ordinal)
     {
-        size = Math.Max(size, 1);
-        var boxWidth = Math.Max(text.Text.Length * size * 1.2, size * 2);
+        var size = Math.Max(letters.Size, 1);
+        var boxWidth = Math.Max(text.Text.Length * size * 1.2, size * 2) * letters.Widened;
         var boxHeight = size * lineHeight;
 
         // The box's centre, in the text's own frame from the point: along the line, then down from it.
@@ -102,7 +103,7 @@ static class MetafileElements
         };
 
         // Anticlockwise on the page, whose y runs down: the line runs (cos, -sin), and down from it (sin, cos).
-        var radians = text.Degrees * Math.PI / 180;
+        var radians = letters.Degrees * Math.PI / 180;
         var centreX = point.X + along * Math.Cos(radians) + down * Math.Sin(radians);
         var centreY = point.Y - along * Math.Sin(radians) + down * Math.Cos(radians);
         var alignment = text.Horizontal switch
@@ -130,7 +131,8 @@ static class MetafileElements
                                 ColorHex = text.ColorHex,
                                 Bold = text.Bold,
                                 Italic = text.Italic,
-                                Underline = text.Underline
+                                Underline = text.Underline,
+                                CharacterScalePercent = letters.Widened * 100
                             }
                         }
                     ],
@@ -147,7 +149,7 @@ static class MetafileElements
             VerticalPositionPoints = centreY - boxHeight / 2,
             HorizontalAnchor = HorizontalAnchor.Page,
             VerticalAnchor = VerticalAnchor.Paragraph,
-            RotationDegrees = -text.Degrees,
+            RotationDegrees = -letters.Degrees,
             RelativeHeight = ordinal
         };
     }

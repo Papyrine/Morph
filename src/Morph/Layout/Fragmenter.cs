@@ -479,16 +479,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     static IEnumerable<PlacedShape> PlaceShape(FloatingShapeElement shape, float x, float y) =>
         shape.Parts().Select(_ => new PlacedShape(x, y, (float) _.WidthPoints, (float) _.HeightPoints, _));
 
-    // A shape, or a text box's fill and frame. One with soft edges or a blur is placed whole, since they are its
-    // fill's and its line's together.
-    static IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y) =>
-        shape.Softening is { } softening
-            ? [new PlacedImage(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, null, Softening: softening, Shape: shape)]
-            : SharpItems(shape, x, y);
-
     // One filled with a picture is the picture, and over it the shape's own line, centred on the outline as any
-    // shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse and a freeform, 2026-12-24).
-    static IEnumerable<PlacedItem> SharpItems(FloatingShapeElement shape, float x, float y)
+    // shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse and a freeform, 2026-12-24). `played` is
+    // the picture where it is a metafile's.
+    static IEnumerable<PlacedItem> SharpItems(FloatingShapeElement shape, float x, float y, PlacedImage? played)
     {
         if (shape.ImageData == null)
         {
@@ -496,6 +490,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         IEnumerable<PlacedItem> frame = shape.LineColorHex == null ? [] : PlaceShape(shape.Unfilled(), x, y);
+        if (played != null)
+        {
+            return PlacePicture(played).Concat(frame);
+        }
+
         return shape is {ImageData: {Length: > 0} picture, ImageContentType: not "image/svg+xml"}
             ? frame.Prepend(ShapeImage(shape, x, y, picture))
             : frame;
@@ -507,11 +506,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     /// </summary>
     public static IReadOnlyList<PlacedItem> Sharp(PlacedImage image) =>
         image.Shape is { } shape
-            ? [.. SharpItems(shape.Over(image.Width, image.Height), image.X, image.Y)]
+            ? [.. SharpItems(shape.Over(image.Width, image.Height), image.X, image.Y, ShapeMetafile(image, shape))]
             : PlacePicture(image with
             {
                 Softening = null
             });
+
+    // What a softened shape is filled with, where that is a metafile
+    static PlacedImage? ShapeMetafile(PlacedImage image, FloatingShapeElement shape) =>
+        image.Metafile == null
+            ? null
+            : ShapeImage(shape.Over(image.Width, image.Height), image.X, image.Y, null) with
+            {
+                Metafile = image.Metafile,
+                Recolor = image.Recolor
+            };
 
     // A picture-filled shape paints as the picture cut to the shape: the part of it the fill shows
     // (a:srcRect and a:stretch/a:fillRect, folded by the parser) stretched over the box, and the
@@ -519,7 +528,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     // a triangle cut from a photo that reaches well past the triangle's box; without the two it
     // paints as the whole photo squeezed into the box, over the text beside it. A tiled fill (a:tile)
     // carries its tile for the painter to repeat under that same cut.
-    static PlacedImage ShapeImage(FloatingShapeElement shape, float x, float y, byte[] data) =>
+    static PlacedImage ShapeImage(FloatingShapeElement shape, float x, float y, byte[]? data) =>
         new(
             x,
             y,
@@ -541,14 +550,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
     // is a line twice as wide under the picture, which covers the inner half. A bevelled picture's is centred on
     // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut, and one
-    // with soft edges or a blur keeps its line, which is softened with it (Sharp).
+    // with soft edges or a blur keeps its line, which is softened with it (Sharp). A metafile's is what it draws,
+    // unless that has to be pixels first (PlacedImage.Metafile).
     static IReadOnlyList<PlacedItem> PlacePicture(PlacedImage picture)
     {
         if (picture.Outline is not { } outline ||
             picture.Softening != null ||
             picture is {ClipToEllipse: false, ClipSubpaths: null})
         {
-            return [picture];
+            return Items(picture);
         }
 
         var outside = outline.Placement == ImageOutlinePlacement.Outside;
@@ -572,19 +582,83 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             Outline = null
         };
-        return outside ? [.. line, cut] : [cut, .. line];
+        return outside ? [.. line, .. Items(cut)] : [.. Items(cut), .. line];
+
+        static IReadOnlyList<PlacedItem> Items(PlacedImage picture) =>
+            picture is {Metafile: not null, Softening: null, Recolor: null, Opacity: >= 1} ? Played(picture) : [picture];
     }
 
-    // What fills a slide's table or one of its cells (TableCellProperties.Fill), over the box that has come to.
-    // A picture's tiles are laid from the table's corner, for a cell as well: each is where its alignment has it
-    // in a box of the cell's size, but from there (PowerPoint 16, tiles aligned to the corner, the centre and
-    // the far corner of cells of three sizes, 2026-12-24).
-    static IEnumerable<PlacedItem> PlaceFill(FloatingShapeElement fill, float x, float y, float width, float height, float tableX, float tableY)
+    /// <summary>
+    /// A metafile's picture as the shapes and the text it draws (<see cref="PlacedImage.Metafile"/>): cut to its
+    /// box where a crop leaves some of it outside, or to its outline; in the line round its box; and mirrored and
+    /// turned with that. Word 16 stretches, crops, cuts, mirrors and turns one as it does any other picture, in
+    /// the line, floating, in a cell, in a header and in a group (56 pictures of its XPS and PDF, 2026-12-25).
+    /// Its recolour and its transparency are left out, for <see cref="SoftPictures"/>.
+    /// </summary>
+    public static IReadOnlyList<PlacedItem> Played(PlacedImage image)
     {
-        var over = fill.Over(width, height, x - tableX, y - tableY);
-        return over.ImageData is { } data
-            ? [ShapeImage(over, x, y, data)]
-            : PlaceShape(over, x, y);
+        IReadOnlyList<PlacedItem> items = [.. (image.Metafile ?? []).Select(_ => Flow.ShiftItem(_, image.X, image.Y))];
+        var figures = Figures(image);
+        if (figures != null ||
+            image.Crop is {IsCropped: true})
+        {
+            items =
+            [
+                new PlacedClipGroup(image.X, image.Y, image.Width, image.Height, items)
+                {
+                    Figures = figures
+                }
+            ];
+        }
+
+        if (image.Outline is { } outline)
+        {
+            var offset = (float) outline.PathOffset;
+            var line = new FloatingShapeElement
+            {
+                WidthPoints = image.Width + 2 * offset,
+                HeightPoints = image.Height + 2 * offset,
+                Preset = PresetShape.Rect,
+                LineColorHex = outline.ColorHex,
+                LineAlpha = outline.Alpha,
+                LineWidthPoints = outline.WidthPoints
+            };
+            items = [.. items, .. PlaceShape(line, image.X - offset, image.Y - offset)];
+        }
+
+        // Mirrored both ways is turned half way round
+        var isTurnedOver = image is {FlipHorizontal: true, FlipVertical: true};
+        var turn = image.RotationDegrees + (isTurnedOver ? 180 : 0);
+        if (turn % 360 == 0 &&
+            image.FlipHorizontal == image.FlipVertical)
+        {
+            return items;
+        }
+
+        return
+        [
+            new PlacedRotatedGroup(image.X, image.Y, image.Width, image.Height, items, turn)
+            {
+                FlipHorizontal = image.FlipHorizontal && !isTurnedOver,
+                FlipVertical = image.FlipVertical && !isTurnedOver
+            }
+        ];
+    }
+
+    // The outline a picture is cut to as the figures of a clip, in points from its corner; null for one that is not.
+    static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Figures(PlacedImage image)
+    {
+        // Within a tenth of a point of an ellipse 1000pt across
+        const int corners = 160;
+        var outline = image.ClipToEllipse
+            ? [Enumerable.Range(0, corners).Select(_ => (0.5 + Math.Cos(_ * Math.Tau / corners) / 2, 0.5 + Math.Sin(_ * Math.Tau / corners) / 2)).ToList()]
+            : image.ClipSubpaths;
+        if (outline == null)
+        {
+            return null;
+        }
+
+        return [.. outline.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => (point.X * image.Width, point.Y * image.Height))])];
     }
 
     // What a footnote area stacks, top down: the separator (its paragraph's mark line carrying the 2in
@@ -2560,7 +2634,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // inside them and the gaps round them, and what a group or a clip holds. Everything else is a plain
         // box, so shifting X and Y on the record is the whole job — a run carries no Y at all, being drawn at
         // its line's baseline.
-        static PlacedItem ShiftItem(PlacedItem item, float dx, float dy) =>
+        public static PlacedItem ShiftItem(PlacedItem item, float dx, float dy) =>
             item switch
             {
                 PlacedLine line => ShiftLine(line, dx, dy),
@@ -3202,7 +3276,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             foreach (var (_, item, behind, order) in floats)
             {
                 // A turned picture reaches outside its own box, by half its longer side at most.
-                var reach = item is PlacedImage {RotationDegrees: not 0} ? Math.Max(item.Width, item.Height) / 2 : 0;
+                var reach = item is PlacedImage {RotationDegrees: not 0} or PlacedRotatedGroup ? Math.Max(item.Width, item.Height) / 2 : 0;
                 if (item.Y + item.Height + reach < bandTop || item.Y - reach > bandBottom)
                 {
                     continue;
@@ -3887,15 +3961,55 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // What a floating picture draws as at a point: the picture itself, or — for a metafile, which no
         // painter decodes — the shapes and text its drawing composes into in the picture's box.
-        IEnumerable<PlacedItem> PlaceImageItems(FloatingImageElement image, float x, float y)
+        IReadOnlyList<PlacedItem> PlaceImageItems(FloatingImageElement image, float x, float y) =>
+            PlacePicture(Playing(PlaceImage(image, x, y), image.Metafile ?? MetafileDrawing.For(image.ImageData, image.ContentType)));
+
+        // A picture with what it draws where it is a metafile's, stretched over the box that puts the part a crop
+        // leaves on the picture's. A recolour that makes no colour clear is done here, to the colours it draws in.
+        PlacedImage Playing(PlacedImage picture, MetafileDrawing? metafile)
         {
-            if (image.Metafile is { } metafile)
+            if (metafile == null)
             {
-                return MetafileComposer.Compose(metafile, x, y, (float) image.WidthPoints, (float) image.HeightPoints, LayoutText);
+                return picture;
             }
 
-            return PlacePicture(PlaceImage(image, x, y));
+            var recolor = picture.Recolor;
+            if (recolor != null &&
+                metafile.Recolored(recolor) is { } recolored)
+            {
+                (metafile, recolor) = (recolored, null);
+            }
+
+            var (x, y, width, height) = picture.Crop?.Expand(0, 0, picture.Width, picture.Height) ?? (0, 0, picture.Width, picture.Height);
+            return picture with
+            {
+                Data = null,
+                Vector = null,
+                Recolor = recolor,
+                Metafile = MetafileComposer.Compose(metafile, (float) x, (float) y, (float) width, (float) height, LayoutText)
+            };
         }
+
+        // A shape, or a text box's fill and frame. One with soft edges or a blur is placed whole, since they are
+        // its fill's and its line's together.
+        IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y)
+        {
+            // A metafile that repeats is not drawn
+            var played = shape.ImageTile == null &&
+                         MetafileDrawing.For(shape.ImageData, shape.ImageContentType) is { } metafile
+                ? Playing(ShapeImage(shape, x, y, null), metafile)
+                : null;
+            return shape.Softening is { } softening
+                ? [new PlacedImage(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, null, Recolor: played?.Recolor, Softening: softening, Shape: shape, Metafile: played?.Metafile)]
+                : SharpItems(shape, x, y, played);
+        }
+
+        // What fills a slide's table or one of its cells (TableCellProperties.Fill), over the box that has come to.
+        // A picture's tiles are laid from the table's corner, for a cell as well: each is where its alignment has it
+        // in a box of the cell's size, but from there (PowerPoint 16, tiles aligned to the corner, the centre and
+        // the far corner of cells of three sizes, 2026-12-24).
+        IEnumerable<PlacedItem> TableFill(FloatingShapeElement fill, float x, float y, float width, float height, float tableX, float tableY) =>
+            ShapeItems(fill.Over(width, height, x - tableX, y - tableY), x, y);
 
         // Text laid out in a box, as a chart's labels and a metafile's text are.
         IReadOnlyList<PlacedItem> LayoutText(IReadOnlyList<DocumentElement> content, float x, float y, float width, float height, CellVerticalAlignment alignment) =>
@@ -4622,7 +4736,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             for (var index = start; index < items.Count; index++)
             {
                 if (items[index] is not PlacedLine line ||
-                    !line.Images.Any(_ => _.Composed == null && Math.Abs(_.RotationDegrees % 360) > 0.01))
+                    !line.Images.Any(_ => Math.Abs(_.RotationDegrees % 360) > 0.01))
                 {
                     continue;
                 }
@@ -4631,8 +4745,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var rotated = new List<PlacedItem>();
                 foreach (var image in line.Images)
                 {
-                    if (image.Composed == null &&
-                        Math.Abs(image.RotationDegrees % 360) > 0.01)
+                    if (Math.Abs(image.RotationDegrees % 360) > 0.01)
                     {
                         rotated.Add(image);
                     }
@@ -5666,7 +5779,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             if (rowIndex == 0 &&
                 table.Properties.Fill is { } ground)
             {
-                fills = [.. PlaceFill(ground, tableX, rowY, tableWidth, rowHeights.Sum(), tableX, rowY)];
+                fills = [.. TableFill(ground, tableX, rowY, tableWidth, rowHeights.Sum(), tableX, rowY)];
             }
 
             List<(int Index, int GridColumn, float X)>? resumed = null;
@@ -5770,7 +5883,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (cell.Properties.Fill is { } fill)
                 {
                     fills ??= [];
-                    fills.AddRange(PlaceFill(fill, boxX, boxY, boxWidth, boxHeight, tableX, tableTop ?? rowY));
+                    fills.AddRange(TableFill(fill, boxX, boxY, boxWidth, boxHeight, tableX, tableTop ?? rowY));
                 }
 
                 var padding = endRowIndex > rowIndex
@@ -9099,17 +9212,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
-                if (image.Metafile is { } metafile)
-                {
-                    var played = new PlacedImage(x, y, image.Width, image.Height, null, Composed: MetafileComposer.Compose(metafile, x, y, image.Width, image.Height, LayoutText));
-                    images[imageIndex] = exact ? CutToLine(played, null) : played;
-                    continue;
-                }
-
                 var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector, Softening: image.Softening);
-                var drawn = PlacePicture(picture);
-                var placed = drawn.Count == 1 ? picture : new(x, y, image.Width, image.Height, null, Composed: drawn);
-                images[imageIndex] = exact && image.ShapeGroup == null && image.RotationDegrees == 0
+                var drawn = PlacePicture(Playing(picture, image.Metafile));
+
+                // One made of several says how it is turned all the same, for what it is cut to
+                var placed = drawn is [PlacedImage alone]
+                    ? alone
+                    : new(x, y, image.Width, image.Height, null, image.RotationDegrees, Composed: drawn);
+                images[imageIndex] = exact && image is {ShapeGroup: null, RotationDegrees: 0}
                     ? CutToLine(placed, image.Outline)
                     : placed;
             }

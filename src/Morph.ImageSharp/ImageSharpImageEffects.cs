@@ -72,9 +72,9 @@ sealed class ImageSharpImageEffects : IImageEffects
     }
 
     /// <inheritdoc/>
-    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi)
+    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi, RenderFonts fonts)
     {
-        using var context = new ImageSharpRenderContext(new(), dpi);
+        using var context = new ImageSharpRenderContext(new(), dpi, fontWidthScale: fonts.WidthScale, fontFallback: fonts.Fallback, fontDirectory: fonts.Directory, deterministicRendering: fonts.Deterministic);
         using var drawn = new Image<Rgba32>(width, height);
         using (var canvas = drawn.Frames.RootFrame.CreateCanvas(Configuration.Default, new()))
         {

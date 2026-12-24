@@ -254,6 +254,17 @@ public class TextLayerBuilderTests
         await Assert.That(nested.GetProperty("i")[0].GetProperty("s")[0].GetProperty("x").GetDouble()).IsEqualTo(5);
     }
 
+    // The letters of a metafile's picture that is mirrored run backwards on the page.
+    [Test]
+    public async Task MirroredGroups_LeaveNoText()
+    {
+        var group = new PlacedRotatedGroup(200, 300, 100, 50, [Line(Paragraph(), 0, 305, Text(205, 30, "outer"))], 0);
+
+        await Assert.That(Build(group with {FlipHorizontal = true}).Text).IsEqualTo("");
+        await Assert.That(Build(group with {FlipVertical = true}).Text).IsEqualTo("");
+        await Assert.That(Build(group).Text).IsEqualTo("outer\n");
+    }
+
     // Paint order puts the footer band before the body; reading order puts it after.
     [Test]
     public async Task FooterLines_MoveAfterTheBody()

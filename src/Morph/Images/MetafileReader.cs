@@ -262,7 +262,10 @@ static class MetafileReader
                 return null;
             }
 
-            return new(drawn);
+            return new(drawn)
+            {
+                Aspect = frameWidth / frameHeight
+            };
 
             // What a region leaves of the frame: null for one that leaves all of it.
             (MetafileRegion? Region, MetafileClip Clip) Cut(MetafileRegion region)

@@ -179,11 +179,18 @@ static class SkiaPainter
     }
 
     // Items laid out in the group's unrotated box, drawn rotated about that box's centre
-    // (PlacedRotatedGroup): a w:textDirection cell or a rotated text box.
+    // (PlacedRotatedGroup): a w:textDirection cell, a rotated text box or a metafile's picture, which is mirrored
+    // first.
     static void PaintRotatedGroup(SkiaRenderContext context, SKCanvas canvas, PlacedRotatedGroup group)
     {
         canvas.Save();
-        canvas.RotateDegrees((float) group.RotationDegrees, P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2));
+        var (middleX, middleY) = (P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2));
+        canvas.RotateDegrees((float) group.RotationDegrees, middleX, middleY);
+        if (group.IsMirrored)
+        {
+            canvas.Scale(group.FlipHorizontal ? -1 : 1, group.FlipVertical ? -1 : 1, middleX, middleY);
+        }
+
         foreach (var item in group.Items)
         {
             PaintItem(context, canvas, item);

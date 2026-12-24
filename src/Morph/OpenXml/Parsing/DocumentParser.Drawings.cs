@@ -489,7 +489,8 @@ sealed partial class DocumentParser
                 }
 
                 if (ParsePicture(picture, drawing, hostPart, Transform(picture, composeFlips: true), null, (box.Left, box.Top)) is { } floating &&
-                    floating is not {Softening: null, RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false, ClipSubpaths: null})
+                    (floating is not {Softening: null, RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false, ClipSubpaths: null} ||
+                     MetafileDrawing.IsMetafile(floating.ContentType)))
                 {
                     members.Add(new(shapes.Count, floating));
                     continue;

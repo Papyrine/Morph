@@ -198,6 +198,9 @@ static class PdfPainter
     static void PaintRotatedGroup(PdfRenderContext context, Surface surface, PlacedRotatedGroup group, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
         using var layer = PdfShapeDrawing.RotateAt(surface, group.RotationDegrees, group.X + group.Width / 2, group.Y + group.Height / 2);
+        using Layer? mirrored = group.IsMirrored
+            ? surface.PushTransform(Matrix3x2.CreateScale(group.FlipHorizontal ? -1 : 1, group.FlipVertical ? -1 : 1, new(group.X + group.Width / 2, group.Y + group.Height / 2)))
+            : null;
         foreach (var item in group.Items)
         {
             PaintItem(context, surface, item, rasterizeWordArt, onWarning);

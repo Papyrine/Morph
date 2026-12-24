@@ -1195,9 +1195,9 @@ sealed class SlideShapeParser(
         }
 
         var (data, contentType) = preview;
-        if (contentType is "image/x-emf" or "image/emf" or "image/x-wmf" or "image/wmf")
+        if (MetafileDrawing.IsMetafile(contentType))
         {
-            if (MetafileReader.Read(data) is not { } drawing)
+            if (MetafileDrawing.For(data, contentType) is not { } drawing)
             {
                 yield break;
             }

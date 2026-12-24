@@ -9,8 +9,8 @@
 /// also how a Word text box of fixed size cuts off the text that it has no room for
 /// (<c>Fragmenter.CutTo</c>).</para>
 ///
-/// <para>A metafile clips to other shapes than a box (<see cref="MetafileRegion"/>), which are its
-/// <see cref="Figures"/>.</para>
+/// <para>A metafile clips to other shapes than a box (<see cref="MetafileRegion"/>), and its picture may be cut
+/// to one, which are its <see cref="Figures"/>.</para>
 /// </summary>
 sealed record PlacedClipGroup(
     float X,
@@ -20,8 +20,9 @@ sealed record PlacedClipGroup(
     IReadOnlyList<PlacedItem> Items) : PlacedItem(X, Y, Width, Height)
 {
     /// <summary>
-    /// The figures the items are clipped to, in points from the box's top left corner, none lying over
-    /// another and all inside the box; null when they are clipped to the box.
+    /// The figures the items are clipped to, in points from the box's top left corner and all inside the box;
+    /// null when they are clipped to the box. Where one lies over another, a point is inside unless they run
+    /// round it in opposite directions, as in a shape's outline.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Figures { get; init; }
 }

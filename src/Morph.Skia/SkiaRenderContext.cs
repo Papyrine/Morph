@@ -295,7 +295,7 @@ sealed class SkiaRenderContext(
 
     /// <summary>The pictures with soft edges or a blur, at twice the resolution of a 96-dpi page so that one
     /// laid between two of its pixels stays sharp.</summary>
-    public SoftPictures SoftPictures => field ??= new(new SkiaImageEffects(), Math.Max(Dpi, 192));
+    public SoftPictures SoftPictures => field ??= new(new SkiaImageEffects(), Math.Max(Dpi, 192), Fonts);
     readonly Dictionary<byte[], SKImage?> imageCache = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<byte[], SKSvg?> svgCache = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<(byte[] Data, float Width, float Height, ImageCrop? Crop, bool OriginAdjusted), SKBitmap?> svgRasterCache = [];

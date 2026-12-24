@@ -184,7 +184,8 @@ static class ImageSharpPainter
     static void PaintRotatedGroup(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedRotatedGroup group)
     {
         var middle = new Vector2(P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2));
-        var previous = Push(context, canvas, Rotation(group.RotationDegrees, middle.X, middle.Y));
+        var mirrored = Matrix3x2.CreateScale(group.FlipHorizontal ? -1 : 1, group.FlipVertical ? -1 : 1, middle);
+        var previous = Push(context, canvas, mirrored * Rotation(group.RotationDegrees, middle.X, middle.Y));
         foreach (var item in group.Items)
         {
             PaintItem(context, canvas, item);

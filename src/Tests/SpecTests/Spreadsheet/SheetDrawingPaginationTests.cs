@@ -70,6 +70,24 @@ public class SheetDrawingPaginationTests
         }
     }
 
+    // Its box stands on the second page's rows, and turned it reaches 10 points up over the first's. A metafile's is
+    // what it draws, and no longer a picture.
+    [Test]
+    public async Task A_turned_picture_is_on_the_page_it_only_reaches()
+    {
+        var metafile = new EmfBuilder().Fill(0x0000FF).Rectangle(0, 0, 1001, 1001).Build();
+        foreach (var picture in new[] {metafile, PicturePainters.Png(2, 2, (_, _) => new(255, 0, 0))})
+        {
+            var laidOut = Layout(PictureFiles.SheetPages(picture));
+
+            await Assert.That(laidOut.Pages.Count).IsEqualTo(2);
+            foreach (var page in laidOut.Pages)
+            {
+                await Assert.That(page.Items.OfType<PlacedClipGroup>().SelectMany(_ => _.Items).Count()).IsEqualTo(1);
+            }
+        }
+    }
+
     // fPrintsWithSheet="0" on a drawing's anchor: it is on the sheet and not on the paper. The
     // sheet's "Let's go >" button is one. The model keeps it, marked, so the text exports still
     // carry it; the pages do not; and drawn whole rather than printed, the sheet shows it.

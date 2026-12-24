@@ -25,5 +25,5 @@ interface IImageEffects
     /// four bytes to each with the colours multiplied by the alpha, <paramref name="width"/> of them to a
     /// row. Null when it could not be drawn.
     /// </summary>
-    byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi);
+    byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi, RenderFonts fonts);
 }

@@ -405,7 +405,7 @@ sealed class ImageSharpRenderContext : RenderContextBase,
 
     /// <summary>The pictures with soft edges or a blur, which the pages' SVG draws from too (see
     /// <c>SkiaRenderContext.SoftPictures</c>).</summary>
-    public SoftPictures SoftPictures => field ??= new(new ImageSharpImageEffects(), Math.Max(Dpi, 192));
+    public SoftPictures SoftPictures => field ??= new(new ImageSharpImageEffects(), Math.Max(Dpi, 192), Fonts);
 
     /// <summary>
     /// Decoded image with crop → resize → effects → rotate applied, cached for the context's

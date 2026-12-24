@@ -139,7 +139,19 @@ static class SvgPainter
                     Number(group.X + group.Width / 2);
                     svg.Append(' ');
                     Number(group.Y + group.Height / 2);
-                    svg.Append(")\">");
+                    svg.Append(')');
+                    if (group.IsMirrored)
+                    {
+                        svg.Append(" translate(");
+                        Number(group.FlipHorizontal ? 2 * group.X + group.Width : 0);
+                        svg.Append(' ');
+                        Number(group.FlipVertical ? 2 * group.Y + group.Height : 0);
+                        svg.Append(") scale(");
+                        svg.Append(group.FlipHorizontal ? "-1 " : "1 ");
+                        svg.Append(group.FlipVertical ? "-1)" : "1)");
+                    }
+
+                    svg.Append("\">");
                     foreach (var child in group.Items)
                     {
                         Item(child);

@@ -240,7 +240,7 @@ sealed class PdfRenderContext : RenderContextBase,
     /// The pictures with soft edges or a blur, embedded as bitmaps as Word embeds them in its own PDF, a
     /// quarter finer than its 120 dpi.
     /// </summary>
-    public SoftPictures SoftPictures => field ??= new(ImageEffectsFactory.TryGet(), SoftPictures.EmbeddedDpi);
+    public SoftPictures SoftPictures => field ??= new(ImageEffectsFactory.TryGet(), SoftPictures.EmbeddedDpi, Fonts);
 
     public void Dispose()
     {

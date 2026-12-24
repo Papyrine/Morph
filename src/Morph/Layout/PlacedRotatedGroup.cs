@@ -5,7 +5,8 @@
 /// <c>w:textDirection</c> lays its content out in a box of the cell's height by its width, centred on the
 /// cell, and rotates it into place (−90 for <c>btLr</c>, reading bottom to top; +90 for <c>tbRl</c>); a
 /// floating text box with an <c>a:xfrm</c> rotation lays out in its own box and rotates with its chrome
-/// (labels/06's "ADMIT ONE" stubs, set across their ticket seams).
+/// (labels/06's "ADMIT ONE" stubs, set across their ticket seams). A metafile's picture is one too, and may be
+/// mirrored, its letters with it: over the box's middle, before it is turned.
 /// </summary>
 sealed record PlacedRotatedGroup(
     float X,
@@ -13,4 +14,11 @@ sealed record PlacedRotatedGroup(
     float Width,
     float Height,
     IReadOnlyList<PlacedItem> Items,
-    double RotationDegrees) : PlacedItem(X, Y, Width, Height);
+    double RotationDegrees) : PlacedItem(X, Y, Width, Height)
+{
+    public bool FlipHorizontal { get; init; }
+
+    public bool FlipVertical { get; init; }
+
+    public bool IsMirrored => FlipHorizontal || FlipVertical;
+}

@@ -36,6 +36,9 @@ abstract class RenderContextBase
     /// </summary>
     public bool DeterministicRendering { get; }
 
+    /// <summary>The fonts the page is drawn with, for a part of it drawn apart (<see cref="SoftPictures"/>).</summary>
+    public RenderFonts Fonts => new(FontWidthScale, FontFallback, FontDirectory, DeterministicRendering);
+
     /// <summary>
     /// When <c>true</c> the backend clears each new page to full transparency instead of the
     /// page background colour (or white). Used by the standalone WordArt rasterizers so the

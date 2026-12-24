@@ -559,7 +559,7 @@ sealed partial class DocumentParser
         }
 
         return ParseSolidFillShape(shape, positioning, transform, behindText: false, mainPart, width, height) is { } rich &&
-               rich is not
+               (MetafileDrawing.IsMetafile(rich.ImageContentType) || rich is not
                {
                    Gradient: null,
                    Pattern: null,
@@ -570,7 +570,7 @@ sealed partial class DocumentParser
                    FlipHorizontal: false,
                    FlipVertical: false,
                    Softening: null
-               }
+               })
             ? rich
             : null;
     }

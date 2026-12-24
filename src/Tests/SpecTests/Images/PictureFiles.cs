@@ -17,13 +17,32 @@ static class PictureFiles
         xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         """;
 
-    /// <summary>A Word document of one 100 by 60pt picture in the line.</summary>
-    public static ParsedDocument Inline(byte[] png, string blip = "", string properties = "") =>
-        Parse(png, InLine(Picture(blip, properties)));
+    const string legacy =
+        """
+        xmlns:v="urn:schemas-microsoft-com:vml"
+        xmlns:o="urn:schemas-microsoft-com:office:office"
+        xmlns:w10="urn:schemas-microsoft-com:office:word"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        """;
 
-    /// <summary>A Word document of one 100 by 60pt picture that floats 50pt down and across the page.</summary>
-    public static ParsedDocument Floating(byte[] png, string blip = "", string properties = "") =>
-        Parse(png, Anchor(Picture(blip, properties)));
+    /// <summary>
+    /// A Word document of one 100 by 60pt picture in the line, with the <paramref name="frame"/> it has there and
+    /// what the <paramref name="crop"/> of its fill leaves of it.
+    /// </summary>
+    public static ParsedDocument Inline(byte[] picture, string blip = "", string properties = "", string? frame = null, string crop = "") =>
+        Parse(picture, InLine(Picture(blip, properties, frame, crop)));
+
+    /// <summary>The same floating 50pt down and across the page.</summary>
+    public static ParsedDocument Floating(byte[] picture, string blip = "", string properties = "", string? frame = null, string crop = "", bool behind = false) =>
+        Parse(picture, Anchor(Picture(blip, properties, frame, crop), behind));
+
+    /// <summary>The same in a group that floats there.</summary>
+    public static ParsedDocument InGroup(byte[] picture, string blip = "", string properties = "", string? frame = null) =>
+        Parse(picture, Anchor(Graphic("Group", Group(WordPicture(blip, properties, frame)))));
+
+    /// <summary>The run of a 100 by 60pt picture in the line.</summary>
+    public static string InlineRun(string blip = "", string properties = "", string? frame = null) =>
+        $"<w:r><w:drawing>{InLine(Picture(blip, properties, frame))}</w:drawing></w:r>";
 
     /// <summary>A Word document of one 100 by 60pt shape filled with the picture, 50pt down and across, with its text.</summary>
     public static ParsedDocument Filled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", bool behind = false, string text = "") =>
@@ -121,22 +140,44 @@ static class PictureFiles
              """,
             percent);
 
+    /// <summary>
+    /// A workbook of the picture turned upright, 70 to 130 points across and 30 to 130 down, over rows 20 points
+    /// tall of which the first two are a page of their own.
+    /// </summary>
+    public static ParsedDocument SheetPages(byte[] picture) =>
+        Workbook(
+            picture,
+            $"""
+             <xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture"/><xdr:cNvPicPr/></xdr:nvPicPr>
+             <xdr:blipFill><a:blip r:embed="rIdPicture"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{Box(50, 50, 100, 60, turn: 90)}</xdr:spPr></xdr:pic>
+             """,
+            string.Concat(Enumerable.Range(1, 8).Select(_ => $"""<row r="{_}" ht="20" customHeight="1"><c r="A{_}"><v>1</v></c></row>""")),
+            """<rowBreaks count="1" manualBreakCount="1"><brk id="2" max="16383" man="1"/></rowBreaks>""",
+            whole: false);
+
     /// <summary>The picture of the file as a shape's fill.</summary>
     public static string Fill(string blip = "", string fill = "<a:stretch><a:fillRect/></a:stretch>") =>
         $"""<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>""";
 
-    static List<DocumentElement> Sheet(byte[] png, string drawing, int percent)
+    // A sheet drawn whole is not put through what Excel maps its rows onto the printer by
+    static List<DocumentElement> Sheet(byte[] png, string drawing, int percent) =>
+    [
+        .. Workbook(png, drawing, """<row r="1"><c r="A1"><v>1</v></c></row>""", $"""<pageSetup scale="{percent}"/>""", percent == 100).Elements
+            .Where(_ => _ is FloatingImageElement or FloatingShapeElement or FloatingTextBoxElement)
+    ];
+
+    static ParsedDocument Workbook(byte[] png, string drawing, string rows, string settings, bool whole)
     {
         using var stream = new MemoryStream();
         using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: true))
         {
             var workbook = document.AddWorkbookPart();
             var sheet = workbook.AddNewPart<WorksheetPart>();
-            sheet.Worksheet = new($"""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><pageSetup scale="{percent}"/></worksheet>""");
+            sheet.Worksheet = new($"""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData>{settings}</worksheet>""");
             var drawings = sheet.AddNewPart<DrawingsPart>();
             using (var data = new MemoryStream(png))
             {
-                drawings.AddNewPart<ImagePart>("image/png", "rIdPicture").FeedData(data);
+                drawings.AddNewPart<ImagePart>(ContentType(png), "rIdPicture").FeedData(data);
             }
 
             drawings.WorksheetDrawing = new XDR.WorksheetDrawing(
@@ -159,10 +200,7 @@ static class PictureFiles
         }
 
         stream.Position = 0;
-        // A sheet drawn whole is not put through what Excel maps its rows onto the printer by
-        return ExcelConverter.Parse(stream, null, null, useLetterPageSize: false, onePagePerSheet: percent == 100).Elements
-            .Where(_ => _ is FloatingImageElement or FloatingShapeElement or FloatingTextBoxElement)
-            .ToList();
+        return ExcelConverter.Parse(stream, null, null, useLetterPageSize: false, onePagePerSheet: whole);
     }
 
     static string SlideText(string text) =>
@@ -221,6 +259,7 @@ static class PictureFiles
         TestDeck.Parse(new TestSlide(shape)
         {
             Picture = png,
+            PictureType = ContentType(png),
             Svg = svg
         })[0];
 
@@ -235,13 +274,13 @@ static class PictureFiles
     static string OwnFrame { get; } =
         Frame.Replace($"""<a:off x="{50 * emu}" y="{50 * emu}"/>""", """<a:off x="0" y="0"/>""");
 
-    static string Picture(string blip, string properties) =>
-        $"""<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">{WordPicture(blip, properties)}</a:graphicData></a:graphic>""";
+    static string Picture(string blip, string properties, string? frame = null, string crop = "") =>
+        $"""<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">{WordPicture(blip, properties, frame, crop)}</a:graphicData></a:graphic>""";
 
-    static string WordPicture(string blip, string properties, string? frame = null) =>
+    static string WordPicture(string blip, string properties, string? frame = null, string crop = "") =>
         $"""
          <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture" descr="A &lt;b&gt; picture"/><pic:cNvPicPr/></pic:nvPicPr>
-         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{frame ?? OwnFrame}{properties}</pic:spPr></pic:pic>
+         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{frame ?? OwnFrame}{properties}</pic:spPr></pic:pic>
          """;
 
     static string WordShape(string blip, string properties, string fill, string text) =>
@@ -271,22 +310,50 @@ static class PictureFiles
          <wp:extent cx="{100 * emu}" cy="{60 * emu}"/><wp:wrapNone/><wp:docPr id="1" name="Picture"/>{graphic}</wp:anchor>
          """;
 
-    static ParsedDocument Parse(byte[] png, string drawing)
+    static ParsedDocument Parse(byte[] png, string drawing) =>
+        Document(png, $"<w:p><w:r><w:drawing>{drawing}</w:drawing></w:r></w:p>");
+
+    /// <summary>
+    /// A Word document of these paragraphs on a page of 300pt square with margins of 20, which reach the picture as
+    /// <c>rIdPicture</c>, as those of its header do.
+    /// </summary>
+    public static ParsedDocument Document(byte[] picture, string body, string header = "")
     {
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
             var main = document.AddMainDocumentPart();
-            var image = main.AddNewPart<ImagePart>("image/png", "rIdPicture");
-            using (var data = new MemoryStream(png))
+            AddPicture(main);
+            var reference = "";
+            if (header.Length > 0)
             {
-                image.FeedData(data);
+                var part = main.AddNewPart<HeaderPart>("rIdHeader");
+                AddPicture(part);
+                using var writer = new StreamWriter(part.GetStream(FileMode.Create));
+                writer.Write($"<w:hdr {namespaces} {legacy}>{header}</w:hdr>");
+                reference = """<w:headerReference w:type="default" r:id="rIdHeader"/>""";
             }
 
-            main.Document = new($"""<w:document {namespaces}><w:body><w:p><w:r><w:drawing>{drawing}</w:drawing></w:r></w:p><w:sectPr><w:pgSz w:w="6000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>""");
+            // Written as it stands: the SDK reads markup as Strict, which has no VML
+            using var text = new StreamWriter(main.GetStream(FileMode.Create));
+            text.Write($"""<w:document {namespaces} {legacy}><w:body>{body}<w:sectPr>{reference}<w:pgSz w:w="6000" w:h="6000"/><w:pgMar w:top="400" w:right="400" w:bottom="400" w:left="400" w:header="400" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>""");
         }
 
         stream.Position = 0;
         return new DocumentParser().Parse(stream);
+
+        void AddPicture(OpenXmlPartContainer part)
+        {
+            using var data = new MemoryStream(picture);
+            part.AddNewPart<ImagePart>(ContentType(picture), "rIdPicture").FeedData(data);
+        }
     }
+
+    static string ContentType(byte[] picture) =>
+        picture switch
+        {
+            [1, 0, 0, 0, ..] => "image/x-emf",
+            [0xD7, 0xCD, 0xC6, 0x9A, ..] or [1, 0, 9, 0, ..] => "image/x-wmf",
+            _ => "image/png"
+        };
 }

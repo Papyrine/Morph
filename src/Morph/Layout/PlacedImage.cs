@@ -23,6 +23,11 @@
 /// saved beside the SVG, and absent from a file that holds only the SVG — undecoded. Null for a raster
 /// picture and for an SVG the reader gave up, which is drawn from <see cref="Data"/> as before.
 ///
+/// A metafile, which no painter decodes, is placed as the shapes and the text it draws
+/// (<c>Fragmenter.Played</c>). One that has to be pixels first, since it is softened, faint or loses a colour,
+/// stays a picture, with what it draws in <see cref="Metafile"/>, placed from the picture's own corner and
+/// not the page's; <see cref="SoftPictures"/> gives the painter the picture of that.
+///
 /// An inline <see cref="ShapeGroup"/> (a grouped drawing embedded in a run) rides the same inline-image
 /// carrier: <see cref="Data"/> is then null and the painter draws the group's child shapes scaled into the
 /// box instead of decoding bytes. Floating images never set it.
@@ -53,4 +58,5 @@ sealed record PlacedImage(
     SvgDrawing? Vector = null,
     IReadOnlyList<PlacedItem>? Composed = null,
     ImageSoftening? Softening = null,
-    FloatingShapeElement? Shape = null) : PlacedItem(X, Y, Width, Height);
+    FloatingShapeElement? Shape = null,
+    IReadOnlyList<PlacedItem>? Metafile = null) : PlacedItem(X, Y, Width, Height);

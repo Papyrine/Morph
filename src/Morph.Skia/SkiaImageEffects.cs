@@ -140,9 +140,9 @@ sealed class SkiaImageEffects : IImageEffects
     }
 
     /// <inheritdoc/>
-    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi)
+    public byte[]? Draw(IReadOnlyList<PlacedItem> items, int width, int height, int dpi, RenderFonts fonts)
     {
-        using var context = new SkiaRenderContext(new(), dpi);
+        using var context = new SkiaRenderContext(new(), dpi, fontWidthScale: fonts.WidthScale, fontFallback: fonts.Fallback, fontDirectory: fonts.Directory, deterministicRendering: fonts.Deterministic);
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using (var canvas = new SKCanvas(bitmap))
         {

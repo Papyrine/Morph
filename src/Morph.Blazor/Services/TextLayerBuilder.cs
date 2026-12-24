@@ -109,6 +109,9 @@ static class TextLayerBuilder
                 case PlacedTableRow row:
                     Row(row, nodes, sources);
                     break;
+                case PlacedRotatedGroup {IsMirrored: true}:
+                    // The letters of a mirrored picture read backwards, and no text laid over them would match.
+                    break;
                 case PlacedRotatedGroup group:
                     nodes.Add(new FrameNode('r', group.X, group.Y, group.Width, group.Height, group.RotationDegrees, true, Container(group.Items, sources)));
                     break;
