@@ -347,7 +347,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse
                 ? PresetShape.Ellipse
                 : PresetShape.Rect,
-            Subpaths = ShapeParser.ExtractSubpaths(properties!) ??
+            Subpaths = ShapeParser.ExtractSubpaths(properties!, placed.Width, placed.Height) ??
                        PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), placed.Width, placed.Height),
             Layers = ShapeParser.Layers(properties, placed.Width, placed.Height),
             RotationDegrees = rotation,

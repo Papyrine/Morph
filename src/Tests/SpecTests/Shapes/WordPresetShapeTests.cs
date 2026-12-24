@@ -89,6 +89,22 @@ public class WordPresetShapeTests
         await IsACan(shapes.Select(_ => (_.FillColorHex, _.LineWidthEmu > 0)));
     }
 
+    // Word 16 rounds the corners of a square its group stretches to twice its width as those of a shape that
+    // wide (2026-12-24): a sixth of the shorter side each way
+    [Test]
+    public async Task A_shape_of_a_stretched_inline_group_keeps_its_corners_round()
+    {
+        const string group = """<wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/><a:chOff x="0" y="0"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm></wpg:grpSpPr>""";
+        var square = Shape("roundRect").Replace("cx=\"2540000\"", "cx=\"1270000\"");
+
+        var shapes = Parse(Inline("wordprocessingGroup", $"<wpg:wgp>{group}{square}</wpg:wgp>")).Elements.Paragraphs().Runs()
+            .Single(_ => _.InlineShapeGroup != null).InlineShapeGroup!.Shapes;
+        var outline = shapes.Single().Subpaths!.Single();
+
+        await Assert.That(200 * outline.Where(_ => _.Y < 1e-9).Min(_ => _.X)).IsEqualTo(100 / 6.0).Within(0.01);
+        await Assert.That(100 * outline.Where(_ => _.X < 1e-9).Min(_ => _.Y)).IsEqualTo(100 / 6.0).Within(0.01);
+    }
+
     // Word's box of more than one paragraph was a rectangle whatever its shape, its text in the corner. Half
     // of its 1pt line is inside the box, and the text clear of that too.
     [Test]

@@ -644,7 +644,7 @@ sealed partial class DocumentParser
         var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
         List<GroupShape> shapes = [];
         if (image == null &&
-            ShapeParser.Layers(shapeProps, childExtentX, childExtentY) is { } layers)
+            ShapeParser.Layers(shapeProps, widthPoints, heightPoints) is { } layers)
         {
             foreach (var layer in layers)
             {
@@ -657,11 +657,8 @@ sealed partial class DocumentParser
             // fills keep them null so the ellipse clip stays the smooth geometric path.
             shapes.Add(Member(
                 image == null
-                    ? ShapeParser.ExtractSubpaths(shapeProps)
-                      ?? PresetShapeGeometry.TryBuild(
-                          shapeProps.GetFirstChild<A.PresetGeometry>(),
-                          shapeXfrm.Extents.Cx ?? 0,
-                          shapeXfrm.Extents.Cy ?? 0)
+                    ? ShapeParser.ExtractSubpaths(shapeProps, widthPoints, heightPoints)
+                      ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints)
                     : null,
                 null));
         }
@@ -1399,8 +1396,10 @@ sealed partial class DocumentParser
         // 3-point minimum, so their geometry is unchanged.
         var subpaths = ShapeParser.ExtractSubpaths(
             shapeProps,
-            minContourPoints: fillColorHex == null &&
-                              imageData == null
+            widthPt,
+            heightPt,
+            fillColorHex == null &&
+            imageData == null
                 ? 2
                 : 3);
 
@@ -2192,7 +2191,7 @@ sealed partial class DocumentParser
                 // The box is not always a rectangle: brochures/08's logo frame is a prst="frame"
                 // RING and wedding/08's badge an ellipse. Fill the real geometry or the frame
                 // becomes a solid block Word never draws.
-                boxSubpaths = ShapeParser.ExtractSubpaths(spPr)
+                boxSubpaths = ShapeParser.ExtractSubpaths(spPr, widthPoints, heightPoints)
                               ?? PresetShapeGeometry.TryBuild(
                                   spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
                 boxLayers = ShapeParser.Layers(spPr, widthPoints, heightPoints);

@@ -832,7 +832,7 @@ sealed class SlideShapeParser(
 
         var blip = picture.BlipFill.Blip;
         var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(blip, themeColors);
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(PictureGeometry(picture, placeholder, placeholders), (box.Width, box.Height));
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(PictureGeometry(picture, placeholder, placeholders), box.Width, box.Height);
 
         return new FloatingImageElement
         {
@@ -892,7 +892,7 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, (box.Width, box.Height));
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
         var crop = background.Crop ?? new();
         var across = 1 - crop.Left - crop.Right;
         var down = 1 - crop.Top - crop.Bottom;
@@ -967,7 +967,7 @@ sealed class SlideShapeParser(
         }
 
         var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(fill.Blip, themeColors);
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, (box.Width, box.Height));
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
         return new FloatingImageElement
         {
             ImageData = data,
@@ -1663,7 +1663,7 @@ sealed class SlideShapeParser(
         }
 
         // A custom geometry wins; otherwise a preset richer than rect/ellipse is built into contours.
-        return ShapeParser.ExtractSubpaths(properties, sizePoints: (width, height)) ??
+        return ShapeParser.ExtractSubpaths(properties, width, height) ??
                PresetShapeGeometry.TryBuild(properties.GetFirstChild<A.PresetGeometry>(), width, height);
     }
 

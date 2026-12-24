@@ -131,7 +131,7 @@ static class ShapeParser
 
         var (lineColor, lineWidth, lineAlpha) = ExtractLineStyle(wsp, shapeProps, themeColors);
         var preset = ExtractPresetShape(shapeProps);
-        var subpaths = ExtractSubpaths(shapeProps)
+        var subpaths = ExtractSubpaths(shapeProps, widthPoints, heightPoints)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
         var layers = Layers(shapeProps, widthPoints, heightPoints);
         var (rotation, flipH, flipV) = ExtractTransform(shapeProps.GetFirstChild<A.Transform2D>());
@@ -575,7 +575,7 @@ static class ShapeParser
             ];
         }
 
-        return ExtractSubpaths(properties) ??
+        return ExtractSubpaths(properties, widthPoints, heightPoints) ??
                PresetShapeGeometry.TryBuild(preset, widthPoints, heightPoints);
     }
 
@@ -623,14 +623,14 @@ static class ShapeParser
     /// open two-point line segment (<c>moveTo</c> + <c>lnTo</c>) that will be stroked rather than
     /// filled — e.g. the thin accent rules in the Agenda template.
     /// <para>
-    /// <paramref name="sizePoints"/> is the box the contours will be drawn at, when the caller knows
-    /// it. A curve is then cut into segments no longer than <see cref="flattenStepPoints"/>, rather
-    /// than the fixed <see cref="bezierFlattenSegments"/>: twelve chords to a quarter circle are
-    /// invisible on an icon and plain facets on a slide-sized one — Basic.pptx's title arch (a 360pt
-    /// radius) and its closing circle drew as polygons. Without a size the fixed count stands.
+    /// <paramref name="widthPoints"/> and <paramref name="heightPoints"/> are the box the contours will be
+    /// drawn at. A curve is cut into segments no longer than <see cref="flattenStepPoints"/>, and never into
+    /// fewer than <see cref="bezierFlattenSegments"/>: twelve chords to a quarter circle are invisible on an
+    /// icon and plain facets on a page-sized one — Basic.pptx's title arch (a 360pt radius) and its closing
+    /// circle drew as polygons, as a page-wide wave in a Word template did until 2026-12-24.
     /// </para>
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, int minContourPoints = 3, (double Width, double Height)? sizePoints = null)
+    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, double widthPoints, double heightPoints, int minContourPoints = 3)
     {
         var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
         var pathList = custGeom?.GetFirstChild<A.PathList>();
@@ -647,7 +647,7 @@ static class ShapeParser
         var subpaths = new List<IReadOnlyList<(double X, double Y)>>();
         foreach (var path in pathList.Elements<A.Path>())
         {
-            AppendPathContours(path, subpaths, minContourPoints, sizePoints);
+            AppendPathContours(path, subpaths, widthPoints, heightPoints, minContourPoints);
         }
 
         if (subpaths.Count > 0)
@@ -663,7 +663,7 @@ static class ShapeParser
     /// count reaches <paramref name="minContourPoints"/> as its own contour. Points are
     /// normalized into the unit square of the path's <c>w</c>/<c>h</c>.
     /// </summary>
-    static void AppendPathContours(A.Path path, List<IReadOnlyList<(double X, double Y)>> subpaths, int minContourPoints, (double Width, double Height)? sizePoints)
+    static void AppendPathContours(A.Path path, List<IReadOnlyList<(double X, double Y)>> subpaths, double widthPoints, double heightPoints, int minContourPoints)
     {
         var pathW = path.Width?.Value ?? 0;
         var pathH = path.Height?.Value ?? 0;
@@ -696,21 +696,16 @@ static class ShapeParser
             return true;
         }
 
-        // How many chords a curve through these unit-square points is cut into: the fixed count,
-        // or with a known size enough that none is longer than flattenStepPoints. The control
-        // polygon is never shorter than the curve, so it bounds the chord length from above.
+        // How many chords a curve through these unit-square points is cut into: enough that none is
+        // longer than flattenStepPoints. The control polygon is never shorter than the curve, so it
+        // bounds the chord length from above.
         int Segments(params ReadOnlySpan<(double X, double Y)> points)
         {
-            if (sizePoints is not { } size)
-            {
-                return bezierFlattenSegments;
-            }
-
             var length = 0d;
             for (var i = 1; i < points.Length; i++)
             {
-                var dx = (points[i].X - points[i - 1].X) * size.Width;
-                var dy = (points[i].Y - points[i - 1].Y) * size.Height;
+                var dx = (points[i].X - points[i - 1].X) * widthPoints;
+                var dy = (points[i].Y - points[i - 1].Y) * heightPoints;
                 length += Math.Sqrt(dx * dx + dy * dy);
             }
 
@@ -823,8 +818,8 @@ static class ShapeParser
 
     const int bezierFlattenSegments = 12;
 
-    // With a known size: the longest chord a flattened curve keeps. On a 360pt-radius arc a 4pt chord
-    // strays 0.006pt from the curve, far under a pixel at any DPI the converters render.
+    // The longest chord a flattened curve keeps. On a 360pt-radius arc a 4pt chord strays 0.006pt from the
+    // curve, far under a pixel at any DPI the converters render.
     const double flattenStepPoints = 4;
 
     const int maxFlattenSegments = 128;
@@ -904,7 +899,7 @@ static class ShapeParser
 
         var (lineColor, lineWidth, lineAlpha) = ExtractLineStyle(wsp, shapeProps, themeColors);
         var preset = ExtractPresetShape(shapeProps);
-        var subpaths = ExtractSubpaths(shapeProps)
+        var subpaths = ExtractSubpaths(shapeProps, widthPt, heightPt)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPt, heightPt);
         var layers = Layers(shapeProps, widthPt, heightPt);
         var (rotation, flipH, flipV) = ExtractTransform(xfrm);

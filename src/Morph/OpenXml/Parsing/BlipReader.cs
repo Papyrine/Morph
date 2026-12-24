@@ -267,9 +267,9 @@ static class BlipReader
 
     // pic:spPr geometry = Word's picture-style crop shape, floating or inline alike: an ellipse makes
     // the round photo (brochures/03 has one of each), a custGeom an arbitrary crop. Rect (the
-    // default) is no crop. A slide picture passes its size, so a curved crop is flattened to it
+    // default) is no crop. The size is the picture's own in points, which a curved crop is flattened to
     // (ShapeParser.ExtractSubpaths).
-    public static (bool ClipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths) ReadPictureClip(OpenXmlElement? spPr, (double Width, double Height)? sizePoints = null)
+    public static (bool ClipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths) ReadPictureClip(OpenXmlElement? spPr, double widthPoints, double heightPoints)
     {
         if (spPr == null)
         {
@@ -278,13 +278,9 @@ static class BlipReader
 
         var clipToEllipse = spPr.Elements().FirstOrDefault(_ => _.LocalName == "prstGeom")
             ?.GetAttributes().AttributeValue("prst") == "ellipse";
-        var extents = spPr.GetFirstChild<A.Transform2D>()?.Extents;
         return (
             clipToEllipse,
-            ShapeParser.ExtractSubpaths(spPr, sizePoints: sizePoints) ??
-            PresetShapeGeometry.TryBuild(
-                spPr.GetFirstChild<A.PresetGeometry>(),
-                sizePoints?.Width ?? extents?.Cx?.Value ?? 0,
-                sizePoints?.Height ?? extents?.Cy?.Value ?? 0));
+            ShapeParser.ExtractSubpaths(spPr, widthPoints, heightPoints) ??
+            PresetShapeGeometry.TryBuild(spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints));
     }
 }

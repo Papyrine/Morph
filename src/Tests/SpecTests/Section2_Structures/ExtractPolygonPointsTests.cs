@@ -86,7 +86,7 @@ public class ExtractPolygonPointsTests
         // Triangle: (0,0) → (100,0) → (50,200) → close
         var props = ShapeWithPath(100, 200, Move(0, 0), Line(100, 0), Line(50, 200));
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNotNull();
         await Assert.That(subpaths!.Count).IsEqualTo(1);
@@ -107,7 +107,7 @@ public class ExtractPolygonPointsTests
             Move(0, 0), Line(40, 0), Line(0, 40), Close(),
             Move(60, 60), Line(100, 60), Line(60, 100), Close());
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNotNull();
         await Assert.That(subpaths!.Count).IsEqualTo(2);
@@ -126,7 +126,7 @@ public class ExtractPolygonPointsTests
             Move(0, 1000),
             Cubic(0, 0, 1000, 0, 1000, 0));
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNotNull();
         await Assert.That(subpaths!.Count).IsEqualTo(1);
@@ -156,7 +156,7 @@ public class ExtractPolygonPointsTests
             Move(0, 1000),
             Quad(500, 0, 1000, 1000));
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNotNull();
         await Assert.That(subpaths!.Count).IsEqualTo(1);
@@ -196,7 +196,7 @@ public class ExtractPolygonPointsTests
         var props = new WPS.ShapeProperties();
         props.AppendChild(custGeom);
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNull();
     }
@@ -206,7 +206,7 @@ public class ExtractPolygonPointsTests
     {
         var props = new WPS.ShapeProperties();
 
-        var subpaths = ShapeParser.ExtractSubpaths(props);
+        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
 
         await Assert.That(subpaths).IsNull();
     }

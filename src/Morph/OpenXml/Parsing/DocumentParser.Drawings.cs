@@ -132,7 +132,7 @@ sealed partial class DocumentParser
         }
 
         var crop = BlipReader.ReadCrop(blipFill);
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr);
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
 
         // a:grayscl / a:duotone on the pic's blip (brochures/03's grey circle photo is an inline pic).
         var inlineBlip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
@@ -413,9 +413,13 @@ sealed partial class DocumentParser
                 var wspBlipFill = shapeProps.GetFirstChild<A.BlipFill>();
                 var blipImage = wspBlipFill != null ? ReadBlipImage(wspBlipFill, hostPart) : null;
 
+                // Office works a geometry out at the size it is drawn at, not at the one its group stretches
                 var geometry = MapGroupGeometry(shapeProps);
+                var untouched = PlaceGroupMember(wsp, shapeXfrm, geometry, subpaths: null, turnable: false);
+                var drawnWidth = (untouched.Width * extent.Cx.Value / childExtentX).EmuToPoints();
+                var drawnHeight = (untouched.Height * extent.Cy.Value / childExtentY).EmuToPoints();
                 if (blipImage == null &&
-                    ShapeParser.Layers(shapeProps, shapeXfrm.Extents.Cx ?? 0, shapeXfrm.Extents.Cy ?? 0) is { } layers)
+                    ShapeParser.Layers(shapeProps, drawnWidth, drawnHeight) is { } layers)
                 {
                     foreach (var layer in layers)
                     {
@@ -425,11 +429,8 @@ sealed partial class DocumentParser
                 else
                 {
                     shapes.Add(Member(
-                        ShapeParser.ExtractSubpaths(shapeProps)
-                        ?? PresetShapeGeometry.TryBuild(
-                            shapeProps.GetFirstChild<A.PresetGeometry>(),
-                            shapeXfrm.Extents.Cx ?? 0,
-                            shapeXfrm.Extents.Cy ?? 0),
+                        ShapeParser.ExtractSubpaths(shapeProps, drawnWidth, drawnHeight)
+                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), drawnWidth, drawnHeight),
                         null));
                 }
 
@@ -812,7 +813,7 @@ sealed partial class DocumentParser
             var (flipHorizontal, flipVertical) = ReadFlips(xfrm);
             flipVertical ^= groupFlipVertical;
 
-            var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr);
+            var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
 
             // Find the blip (image reference)
             var blipFill = pic.Elements().FirstOrDefault(_ => _.LocalName == "blipFill");
