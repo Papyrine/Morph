@@ -2831,7 +2831,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // cannot defer past its anchor paragraph, whose flow band must see the exclusion.
         static bool RegistersExclusion(DocumentElement element) =>
             element is FloatingImageElement {BehindText: false, WrapType: WrapType.Square or WrapType.Tight or WrapType.Through or WrapType.TopAndBottom} or
-                FloatingTextBoxElement {BehindText: false, RotationDegrees: 0, WrapType: WrapType.Square or WrapType.Tight or WrapType.Through or WrapType.TopAndBottom};
+                FloatingTextBoxElement {BehindText: false, WrapType: WrapType.Square or WrapType.Tight or WrapType.Through or WrapType.TopAndBottom};
 
         // Emits a body float now when its Y is absolute (page/margin) or it has no recorded anchor;
         // defers a paragraph-anchored one until its anchor paragraph's top is known. Resolving from the
@@ -2954,7 +2954,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (RegistersExclusion(textBox))
                     {
                         var boxX = FloatX(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, anchorColumn);
-                        RegisterFloatExclusion(textBox.WrapType, textBox.WrapTextSide, boxX, boxY, (float) textBox.WidthPoints, (float) textBox.HeightPoints, textBox.WrapDistanceLeftPoints, textBox.WrapDistanceTopPoints, textBox.WrapDistanceRightPoints, textBox.WrapDistanceBottomPoints);
+                        var frame = textBox.Frame;
+                        RegisterFloatExclusion(textBox.WrapType, textBox.WrapTextSide, boxX + (float) frame.Left, boxY + (float) frame.Top, (float) frame.Width, (float) frame.Height, textBox.WrapDistanceLeftPoints, textBox.WrapDistanceTopPoints, textBox.WrapDistanceRightPoints, textBox.WrapDistanceBottomPoints);
                     }
 
                     break;
@@ -3299,51 +3300,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             pendingFloats.Clear();
         }
 
-        // A floating text box: a box (background/outline) with a mini-flow of paragraphs inside. Its chrome
-        // paints as a shape and its content lays out at the box top-left — Word applies no internal inset,
-        // wrapping the content to the full box width. Both are tagged with the page the flow has reached,
-        // like the other body floats, and paint behind or in front of the text per BehindText.
+        // A floating text box (TextBoxItems), each part tagged with the page the flow has reached, like the
+        // other body floats, and painted behind or in front of the text per BehindText.
         void PlaceTextBox(FloatingTextBoxElement textBox, float boxY, int column)
         {
             var boxX = FloatX(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, column);
-            var boxWidth = (float) textBox.WidthPoints;
-            var boxHeight = (float) textBox.HeightPoints;
-            var absoluteY = IsAbsoluteY(textBox.VerticalAnchor);
-
-            if (textBox.Chrome() is { } chrome)
+            foreach (var item in TextBoxItems(textBox, boxX, boxY))
             {
-                foreach (var item in ShapeItems(chrome, boxX, boxY))
-                {
-                    AddBodyFloat(item, textBox.BehindText, absoluteY);
-                }
-            }
-
-            var content = LayoutTextBoxContent(textBox, boxX, boxY);
-
-            // A rotated text box turns its content with its chrome, about the box centre (labels/06's
-            // "ADMIT ONE" stubs).
-            if (textBox.RotationDegrees != 0)
-            {
-                AddBodyFloat(new PlacedRotatedGroup(boxX, boxY, boxWidth, boxHeight, content, textBox.RotationDegrees), textBox.BehindText, absoluteY);
-                return;
-            }
-
-            foreach (var item in content)
-            {
-                AddBodyFloat(item, textBox.BehindText, absoluteY);
+                AddBodyFloat(item, textBox.BehindText, IsAbsoluteY(textBox.VerticalAnchor));
             }
         }
 
         // A text box whose text runs in columns (a:bodyPr/@numCol): laid out at one column's width, then
         // poured from the top of each column to the text rect's foot and on into the next, the last
         // column taking whatever is left. fashion-infographics-poster's footer sets its disclaimer in two.
-        List<PlacedItem> LayoutTextBoxColumns(FloatingTextBoxElement textBox, float textX, float textY)
+        List<PlacedItem> LayoutTextBoxColumns(FloatingTextBoxElement textBox, float textX, float textY, float textWidth, float textHeight)
         {
-            var insets = textBox.Insets;
             var count = textBox.Columns;
             var spacing = (float) textBox.ColumnSpacingPoints;
-            var textWidth = Math.Max(0, (float) (textBox.WidthPoints - insets.Left - insets.Right));
-            var textHeight = Math.Max(0, (float) (textBox.HeightPoints - insets.Top - insets.Bottom));
             var columnWidth = Math.Max(0, (textWidth - spacing * (count - 1)) / count);
             var content = LayoutCellContent(
                 new()
@@ -3403,14 +3377,48 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return textBox.WithWidth(width + spare + textBox.Insets.Left + textBox.Insets.Right);
         }
 
-        // A text box's content, laid out in its text rect: the box less its insets.
-        IReadOnlyList<PlacedItem> LayoutTextBoxContent(FloatingTextBoxElement textBox, float boxX, float boxY)
+        // A text box's text where it is drawn: turned with its box about the box's middle (labels/06's "ADMIT
+        // ONE" stubs), and a quarter more where it runs up or down the box. That is laid out in a box as wide as
+        // this one is tall, about the same middle, whose sides turn onto this one's.
+        IReadOnlyList<PlacedItem> TextBoxText(FloatingTextBoxElement textBox, float boxX, float boxY)
         {
-            var insets = textBox.Insets;
+            var boxWidth = (float) textBox.WidthPoints;
             var boxHeight = (float) textBox.HeightPoints;
+            var insets = textBox.Insets;
+            var turned = textBox.TextRotationDegrees;
+            if (textBox.Direction == TextBoxDirection.Horizontal)
+            {
+                var content = LayoutTextBoxContent(textBox, insets, boxX, boxY, boxWidth, boxHeight);
+                return turned == 0 ? content : [new PlacedRotatedGroup(boxX, boxY, boxWidth, boxHeight, content, turned)];
+            }
+
+            var up = textBox.Direction == TextBoxDirection.BottomToTop;
+            insets = up
+                ? new(insets.Bottom, insets.Left, insets.Top, insets.Right)
+                : new(insets.Top, insets.Right, insets.Bottom, insets.Left);
+            var left = boxX + (boxWidth - boxHeight) / 2;
+            var top = boxY + (boxHeight - boxWidth) / 2;
+            var text = LayoutTextBoxContent(textBox, insets, left, top, boxHeight, boxWidth);
+            if (textBox.Direction == TextBoxDirection.TopToBottomRightward)
+            {
+                // The same lines from the other side.
+                var sides = top + (float) insets.Top + top + boxWidth - (float) insets.Bottom;
+                text = [.. text.Select(_ => ShiftComposed(_, 0, sides - _.Y - _.Height - _.Y))];
+            }
+
+            return [new PlacedRotatedGroup(left, top, boxHeight, boxWidth, text, turned + (up ? -90 : 90))];
+        }
+
+        // A text box's content, laid out in its text rect: the box less its insets.
+        IReadOnlyList<PlacedItem> LayoutTextBoxContent(FloatingTextBoxElement textBox, WordArtInsets insets, float boxX, float boxY, float boxWidth, float boxHeight)
+        {
+            var textX = boxX + (float) insets.Left;
+            var textY = boxY + (float) insets.Top;
+            var textWidth = Math.Max(0, boxWidth - (float) (insets.Left + insets.Right));
+            var textHeight = Math.Max(0, boxHeight - (float) (insets.Top + insets.Bottom));
             if (textBox.Columns > 1)
             {
-                return LayoutTextBoxColumns(textBox, boxX + (float) insets.Left, boxY + (float) insets.Top);
+                return LayoutTextBoxColumns(textBox, textX, textY, textWidth, textHeight);
             }
 
             var content = LayoutCellContent(
@@ -3422,10 +3430,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         ClipOverflow = textBox.AnchorsOverflow
                     }
                 },
-                boxX + (float) insets.Left,
-                boxY + (float) insets.Top,
-                Math.Max(0, (float) (textBox.WidthPoints - insets.Left - insets.Right)),
-                Math.Max(0, (float) (textBox.HeightPoints - insets.Top - insets.Bottom)),
+                textX,
+                textY,
+                textWidth,
+                textHeight,
                 textBox.VerticalAlignment);
 
             // A fixed-size Word text box hides what falls below it: cards/02's code box holds an empty
@@ -7908,23 +7916,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             textBox = Unwrapped(textBox);
             var items = new List<PlacedItem>();
-            var boxWidth = (float) textBox.WidthPoints;
-            var boxHeight = (float) textBox.HeightPoints;
             if (textBox.Chrome() is { } chrome)
             {
                 items.AddRange(ShapeItems(chrome, boxX, boxY));
             }
 
-            var content = LayoutTextBoxContent(textBox, boxX, boxY);
-            if (textBox.RotationDegrees != 0)
-            {
-                items.Add(new PlacedRotatedGroup(boxX, boxY, boxWidth, boxHeight, content, textBox.RotationDegrees));
-            }
-            else
-            {
-                items.AddRange(content);
-            }
-
+            items.AddRange(TextBoxText(textBox, boxX, boxY));
             return items;
         }
 

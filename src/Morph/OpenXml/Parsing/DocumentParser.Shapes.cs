@@ -818,10 +818,11 @@ sealed partial class DocumentParser
             return null;
         }
 
+        var transform = wsp.GetFirstChild<WPS.ShapeProperties>()?.GetFirstChild<A.Transform2D>();
         return TextBoxOf(
             wsp,
             content,
-            (0, 0, widthPoints, heightPoints, 0),
+            (0, 0, widthPoints, heightPoints, ShapeParser.ExtractTransform(transform).RotationDegrees),
             anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default,
             anchor?.BehindDoc?.Value ?? false,
             mainPart,
@@ -866,6 +867,7 @@ sealed partial class DocumentParser
 
         var properties = shape.GetFirstChild<WPS.ShapeProperties>();
         var body = shape.GetFirstChild<WPS.TextBodyProperties>();
+        var (_, flipHorizontal, flipVertical) = ShapeParser.ExtractTransform(properties?.GetFirstChild<A.Transform2D>());
         var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
 
         // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
@@ -910,11 +912,23 @@ sealed partial class DocumentParser
             Subpaths = outline,
             Layers = ShapeParser.Layers(properties, box.Width, box.Height),
             RotationDegrees = box.RotationDegrees,
+            FlipHorizontal = flipHorizontal,
+            FlipVertical = flipVertical,
+            Direction = ReadTextDirection(body),
             Insets = TextInsets(shape, box.Width, box.Height),
             NoWrap = body?.Wrap?.Value == A.TextWrappingValues.None,
             VerticalAlignment = ShapeParser.TextAnchor(body?.Anchor?.Value)
         };
     }
+
+    static TextBoxDirection ReadTextDirection(WPS.TextBodyProperties? body) =>
+        body?.Vertical?.InnerText switch
+        {
+            "vert" or "eaVert" => TextBoxDirection.TopToBottom,
+            "vert270" => TextBoxDirection.BottomToTop,
+            "mongolianVert" or "wordArtVert" or "wordArtVertRtl" => TextBoxDirection.TopToBottomRightward,
+            _ => TextBoxDirection.Horizontal
+        };
 
     /// <summary>
     /// What a shape keeps clear of text: its geometry's text rectangle, the body's insets within that and the

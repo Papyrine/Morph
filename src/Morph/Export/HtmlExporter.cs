@@ -2877,11 +2877,7 @@ static class HtmlExporter
                 style.Append($"display: flex; flex-direction: column; justify-content: {(textBox.VerticalAlignment == CellVerticalAlignment.Center ? "center" : "flex-end")}; ");
             }
 
-            if (Math.Abs(textBox.RotationDegrees) > 0.01)
-            {
-                style.Append($"transform: rotate({Number(textBox.RotationDegrees)}deg); ");
-            }
-
+            style.Append(TextBoxTurn(textBox));
             style.Append($"z-index: {(textBox.BehindText ? "-1" : "1")}");
             Indent(depth).Append("""<div style="position: relative">""").Append('\n');
             Indent(depth + 1).Append($"""<div style="{style}">""").Append('\n');
@@ -2896,6 +2892,22 @@ static class HtmlExporter
             textBox.NoWrap
                 ? "width: max-content; white-space: nowrap"
                 : $"width: {Length(textBox.WidthPoints)}";
+
+        // How a positioned text box's text runs and is turned.
+        static string TextBoxTurn(FloatingTextBoxElement textBox)
+        {
+            var runs = textBox.Direction switch
+            {
+                TextBoxDirection.TopToBottom => "writing-mode: vertical-rl; text-orientation: sideways; ",
+                TextBoxDirection.BottomToTop => "writing-mode: sideways-lr; ",
+                TextBoxDirection.TopToBottomRightward => "writing-mode: vertical-lr; text-orientation: sideways; ",
+                _ => ""
+            };
+            var turned = textBox.TextRotationDegrees % 360;
+            return Math.Abs(turned) > 0.01
+                ? $"{runs}transform: rotate({Number(turned)}deg); "
+                : runs;
+        }
 
         // The room a positioned text box keeps round its text, within its own size and past the border CSS
         // draws inside it.
@@ -2946,7 +2958,9 @@ static class HtmlExporter
                 LineDashPattern = textBox.LineDashPattern,
                 Subpaths = textBox.Subpaths,
                 Layers = textBox.Layers,
-                RotationDegrees = textBox.RotationDegrees
+                RotationDegrees = textBox.RotationDegrees,
+                FlipHorizontal = textBox.FlipHorizontal,
+                FlipVertical = textBox.FlipVertical
             };
 
         // A picture cropped to its pic:spPr geometry, as the raster painters clip it. An ellipse
@@ -4877,7 +4891,14 @@ static class HtmlExporter
                     // this dispatch with no output at all — brochures/06's quote text and
                     // attribution simply vanished from the export. Placed absolutely against
                     // the cell like the images and shapes above.
-                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; {TextBoxWidth(textBox)}; z-index: {(textBox.BehindText ? "-1" : "1")}";
+                    var turn = TextBoxTurn(textBox);
+                    if (turn.Length > 0)
+                    {
+                        // It turns about its middle, and lines up and down it break at its height.
+                        turn = $"height: {Length(textBox.HeightPoints)}; {turn}";
+                    }
+
+                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; {TextBoxWidth(textBox)}; {turn}z-index: {(textBox.BehindText ? "-1" : "1")}";
                     builder.Append(TextBoxOpenTag(textBox, textBoxStyle)).Append('\n');
                     WriteElements(textBox.Content, 0);
                     builder.Append("</div>\n");

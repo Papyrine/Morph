@@ -151,6 +151,37 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// <summary>Rotation in degrees (clockwise). 0 = no rotation.</summary>
     public double RotationDegrees { get; init; }
 
+    /// <summary>Whether the box is drawn mirrored left to right, which its text is not.</summary>
+    public bool FlipHorizontal { get; init; }
+
+    /// <summary>Whether the box is drawn upside down; its text is turned half round (<see cref="TextRotationDegrees"/>).</summary>
+    public bool FlipVertical { get; init; }
+
+    /// <summary>How far the text is turned about the box's middle, before <see cref="Direction"/>.</summary>
+    public double TextRotationDegrees =>
+        FlipVertical ? RotationDegrees + 180 : RotationDegrees;
+
+    /// <summary>
+    /// Whether the box is turned nearer a quarter round than upright, which is when Word goes by the box as it
+    /// is seen, as wide as it is tall.
+    /// </summary>
+    public bool IsQuarterTurned =>
+        (RotationDegrees % 180 + 180) % 180 is >= 45 and < 135;
+
+    /// <summary>
+    /// The box that text goes round, from this one's corner: the one seen, for one turned a quarter, and
+    /// otherwise the box unturned. Word-probed (2026-12-24, a 200 by 60pt box wrapped square and top and
+    /// bottom): at 90 and 270 degrees the text left a hole 60pt wide and 200pt tall about the box's middle, and
+    /// at 30 the hole it left at none.
+    /// </summary>
+    public (double Left, double Top, double Width, double Height) Frame =>
+        IsQuarterTurned
+            ? ((WidthPoints - HeightPoints) / 2, (HeightPoints - WidthPoints) / 2, HeightPoints, WidthPoints)
+            : (0, 0, WidthPoints, HeightPoints);
+
+    /// <summary>Which way the text runs.</summary>
+    public TextBoxDirection Direction { get; init; }
+
     /// <summary>
     /// The text rect's insets from the box (<c>wps:bodyPr</c>'s <c>lIns</c> / <c>tIns</c> / <c>rIns</c> /
     /// <c>bIns</c>), and what its geometry and its line keep clear besides
@@ -229,6 +260,9 @@ sealed class FloatingTextBoxElement : DocumentElement
         Subpaths = other.Subpaths;
         Layers = other.Layers;
         RotationDegrees = other.RotationDegrees;
+        FlipHorizontal = other.FlipHorizontal;
+        FlipVertical = other.FlipVertical;
+        Direction = other.Direction;
         Insets = other.Insets;
         Columns = other.Columns;
         ColumnSpacingPoints = other.ColumnSpacingPoints;
@@ -280,7 +314,9 @@ sealed class FloatingTextBoxElement : DocumentElement
             RoundCap = RoundCap,
             Subpaths = Subpaths,
             Layers = Layers,
-            RotationDegrees = RotationDegrees
+            RotationDegrees = RotationDegrees,
+            FlipHorizontal = FlipHorizontal,
+            FlipVertical = FlipVertical
         };
     }
 

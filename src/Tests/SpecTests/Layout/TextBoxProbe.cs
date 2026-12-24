@@ -74,8 +74,9 @@ static class TextBoxProbe
         string style = "",
         string body = "<wps:bodyPr/>",
         string wrap = "<wp:wrapNone/>",
-        bool behind = false) =>
-        Float(Shape(content, width, height, look, geometry, style, body), width, height, wrap, behind);
+        bool behind = false,
+        string turn = "") =>
+        Float(Shape(content, width, height, look, geometry, style, body, turn: turn), width, height, wrap, behind);
 
     /// <summary>A run holding a drawing, 36pt below its paragraph's top and at its left.</summary>
     public static string Float(string drawing, double width, double height, string wrap = "<wp:wrapNone/>", bool behind = false) =>
@@ -99,8 +100,9 @@ static class TextBoxProbe
         string style = "",
         string body = "<wps:bodyPr/>",
         double x = 0,
-        double y = 0) =>
-        $"""<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="{Emu(x)}" y="{Emu(y)}"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm>{geometry}{look}</wps:spPr>{style}{(content == null ? "" : $"<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>")}{body}</wps:wsp>""";
+        double y = 0,
+        string turn = "") =>
+        $"""<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm {turn}><a:off x="{Emu(x)}" y="{Emu(y)}"/><a:ext cx="{Emu(width)}" cy="{Emu(height)}"/></a:xfrm>{geometry}{look}</wps:spPr>{style}{(content == null ? "" : $"<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>")}{body}</wps:wsp>""";
 
     /// <summary>A group of shapes, its own space as large as it is.</summary>
     public static string Group(string shapes, double width, double height) =>
@@ -165,6 +167,35 @@ static class TextBoxProbe
             PlacedScaledGroup scaled => Lines(scaled.Items),
             _ => Enumerable.Empty<(string, float, float, string?)>()
         });
+
+    /// <summary>
+    /// Every line of a page where it is drawn: where its pen starts, and how far clockwise of the page's own it
+    /// is turned, from -180 up to 180.
+    /// </summary>
+    public static List<(string Text, float X, float Y, float Turn)> Drawn(LaidOutPage page) =>
+        [.. Drawn(page.Items)];
+
+    static IEnumerable<(string Text, float X, float Y, float Turn)> Drawn(IEnumerable<PlacedItem> items) =>
+        items.SelectMany(item => item switch
+        {
+            PlacedLine {Runs.Count: > 0} line => [(string.Concat(line.Runs.Select(_ => _.Text)), line.Runs[0].X, line.Baseline, 0)],
+            PlacedTableRow row => row.Cells.SelectMany(_ => Drawn(_.Floats).Concat(Drawn(_.Content))),
+            PlacedRotatedGroup group => Drawn(group.Items).Select(_ => Turned(_, group)),
+            _ => Enumerable.Empty<(string, float, float, float)>()
+        });
+
+    static (string Text, float X, float Y, float Turn) Turned((string Text, float X, float Y, float Turn) line, PlacedRotatedGroup group)
+    {
+        var (sine, cosine) = Math.SinCos(group.RotationDegrees * Math.PI / 180);
+        var middle = (X: group.X + group.Width / 2, Y: group.Y + group.Height / 2);
+        var (across, down) = (line.X - middle.X, line.Y - middle.Y);
+        var turn = (line.Turn + group.RotationDegrees) % 360;
+        return (
+            line.Text,
+            (float) (middle.X + across * cosine - down * sine),
+            (float) (middle.Y + across * sine + down * cosine),
+            (float) (turn >= 180 ? turn - 360 : turn));
+    }
 
     /// <summary>Every shape and picture of a page, wherever it stands on it, in the order they are painted.</summary>
     public static List<PlacedItem> Shapes(LaidOutPage page) =>
