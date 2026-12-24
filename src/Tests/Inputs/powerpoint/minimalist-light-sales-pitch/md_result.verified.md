@@ -281,7 +281,7 @@ Pitch Deck
 
 Forecasting for success
 
-| **Key Metrics** |  |  |  |  |
+| Key Metrics |  |  |  |  |
 | --- | --- | --- | --- | --- |
 |  | Clients | Orders | Gross revenue | Net revenue |
 | 20XX | 10 | 1100 | $10,000 | $7,000 |

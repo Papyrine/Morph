@@ -11,7 +11,7 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "FASHION\nSpring\nAll the newest trends, styles, and inspiration for your hottest\nSpring looks"
+        "Text": "FASHION Spring\nAll the newest trends, styles, and inspiration for your hottest\nSpring looks"
       },
       {
         "Number": 2,
@@ -26,8 +26,8 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.6385,
-      "Ssim": 0.9005,
+      "ErrorMetric": 0.6435,
+      "Ssim": 0.885,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"

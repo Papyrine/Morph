@@ -46,7 +46,7 @@ SUBTITLE
 
 **5**
 
-|  | **Category 1** | **Category 2** | **Category 3** | **Category 4** |
+|  | Category 1 | Category 2 | Category 3 | Category 4 |
 | --- | --- | --- | --- | --- |
 | Item 1 | 4.5 | 2.3 | 1.7 | 5 |
 | Item 2 | 3.2 | 5.1 | 4.4 | 3 |

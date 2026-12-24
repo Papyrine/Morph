@@ -94,7 +94,7 @@ Learn to infuse energy into your delivery to leave a lasting impression
 
 One of the goals of effective communication is to motivate your audience
 
-| **Metric** | **Measurement** | **Target** | **Actual** |
+| Metric | Measurement | Target | Actual |
 | --- | --- | --- | --- |
 | Audience attendance | # of attendees | 150 | 120 |
 | Engagement duration | Minutes | 60 | 75 |
@@ -122,7 +122,7 @@ One of the goals of effective communication is to motivate your audience
 
 ## Speaking engagement metrics
 
-| **Impact factor** | **Measurement** | **Target** | **Achieved** | **Impact factor** |
+| Impact factor | Measurement | Target | Achieved | Impact factor |
 | --- | --- | --- | --- | --- |
 | Audience interaction | Percentage (%) | 85 | 88 | Audience interaction |
 | Knowledge retention | Percentage (%) | 75 | 80 | Knowledge retention |
