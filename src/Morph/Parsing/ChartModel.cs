@@ -372,14 +372,28 @@ sealed record ChartAxis
     public ChartStroke? MajorGridlines { get; init; }
 }
 
-sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, ChartTextStyle Text);
+/// <summary>
+/// Where a chart's legend stands (<c>c:legendPos</c>) or where the file puts it (<c>c:layout</c>), as
+/// fractions of the chart, and the look of its text. <see cref="LegendLayout"/> sets it.
+/// </summary>
+sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, ChartTextStyle Text)
+{
+    /// <summary>
+    /// The layout gives a width and a height for the entries to share, and not only a place for a legend of
+    /// its own size.
+    /// </summary>
+    public bool Sized { get; init; }
+}
 
 enum ChartLegendPosition
 {
     Right,
     Left,
     Top,
-    Bottom
+    Bottom,
+
+    /// <summary>Beside the plot, in the corner, and over it too where it is short enough.</summary>
+    TopRight
 }
 
 /// <summary>

@@ -1,0 +1,341 @@
+/// <summary>
+/// Where the entries of a chart's legend stand, and what of the chart they leave. Read off PowerPoint 16's
+/// PDFs of 300 charts (2026-12-24), with one entry to forty at 12, 24 and 36pt and charts 60 to 800pt wide,
+/// and exact to a quarter of a point. A legend across the chart is a row where its entries take no more than
+/// nine tenths of the chart's width, and otherwise as few rows as they go in, each entry as wide as the
+/// widest; one down the side is a single column, and what passes nine tenths of the height is left out.
+/// </summary>
+sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle style, bool strokes, float shrunk)
+{
+    readonly float cell = measurer.CellPoints(style.FontFamily, style.SizePoints, style.Bold, style.Italic);
+
+    /// <summary>The side of a square key: 0.45 of its text's ascent and descent.</summary>
+    public float Key => 0.45f * cell;
+
+    /// <summary>
+    /// What every key takes. A legend that keys any series by a stroke gives each the room of one, 21.75pt
+    /// whatever its text's size.
+    /// </summary>
+    public float KeyWidth => strokes ? 21.75f * shrunk : Key;
+
+    /// <summary>Between a key and its text.</summary>
+    public float KeyGap => strokes ? 0.75f * shrunk : Key / 2;
+
+    // What an entry takes beside its text, of which its key and the gap after it leave some over
+    float Beside => strokes ? 24f * shrunk : 2 * Key;
+
+    float Spare => Beside - KeyWidth - KeyGap;
+
+    float Height(int lines) => 0.99f * lines * cell + 6.02f * shrunk;
+
+    // What is measured for a place is taken to fit it
+    const float rounding = 0.001f;
+
+    // How many whole ones there are in a number, and always one
+    static int Whole(float number) =>
+        (int) Math.Clamp(MathF.Floor(number + rounding), 1, 1_000_000);
+
+    // A legend's box stands this far from the chart's edge
+    float Margin => 6f * shrunk;
+
+    List<LegendEntry> entries = [];
+
+    float Widest => entries.Max(_ => _.Width) + Beside;
+
+    float Tallest => Height(entries.Max(_ => _.Lines));
+
+    float Shortest => Height(entries.Min(_ => _.Lines));
+
+    /// <summary>
+    /// The entries that are drawn of <paramref name="texts"/>, in the <paramref name="room"/> the title
+    /// leaves of a <paramref name="chart"/>, and what they leave of that.
+    /// </summary>
+    public (IReadOnlyList<LegendEntry> Entries, (float X, float Y, float Width, float Height) Remaining) Place(
+        IReadOnlyList<string> texts,
+        ChartLegend legend,
+        (float X, float Y, float Width, float Height) chart,
+        (float X, float Y, float Width, float Height) room)
+    {
+        if (legend is {Layout: { } box, Sized: true})
+        {
+            Boxed(
+                texts,
+                legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom,
+                (chart.X + (float) box.X * chart.Width, chart.Y + (float) box.Y * chart.Height, (float) box.Width * chart.Width, (float) box.Height * chart.Height));
+            return (entries, room);
+        }
+
+        var (size, remaining) = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom
+            ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
+            : Down(texts, legend.Position, room);
+
+        // Dragged from its place it is set as it would be there
+        if (legend.Layout is { } place)
+        {
+            var right = chart.X + (float) place.X * chart.Width - size.X;
+            var down = chart.Y + (float) place.Y * chart.Height - size.Y;
+            entries =
+            [
+                .. entries.Select(_ => _ with
+                {
+                    X = _.X + right,
+                    Middle = _.Middle + down
+                })
+            ];
+            return (entries, room);
+        }
+
+        return (entries, remaining);
+    }
+
+    // Over or under the plot. Returns the legend's box, and what it leaves
+    ((float X, float Y) Place, (float X, float Y, float Width, float Height) Remaining) Across(IReadOnlyList<string> texts, bool top, (float X, float Y, float Width, float Height) room)
+    {
+        // Its text takes no more than 0.57 of the height, and no row starts under the middle of it. Both are
+        // where PowerPoint lets one more row in, as a chart of ten entries grows from 60pt tall to 420
+        var width = 0.9f * room.Width;
+        var lines = 0.57f * room.Height / cell;
+        Fit(texts, width, Whole(lines));
+        var tallest = Tallest;
+        var shortest = Shortest;
+        var all = entries.Sum(_ => _.Width + Beside);
+        if (all <= width + rounding)
+        {
+            // The row is a fifth wider than its entries where it has the room
+            var row = Math.Min(1.2f * all, width);
+            var (left, at, rest) = Box(row, tallest);
+            Row(left, row, 0.75f * shrunk, at);
+            return ((left, at), rest);
+        }
+
+        var (rows, columns) = Grid(
+            entries.Count,
+            width,
+            Math.Min(Whole(lines / entries.Max(_ => _.Lines)), 1 + (int) Math.Max(0, (room.Height / 2 - 3f * shrunk) / tallest)));
+        var taken = rows;
+        if (rows * columns < entries.Count)
+        {
+            entries.RemoveRange(rows * columns, entries.Count - rows * columns);
+
+            // The place of the first row there is no room to draw is kept
+            taken = rows > 1 ? rows + 1 : 1;
+        }
+
+        var step = Widest;
+        var (x, y, remaining) = Box(columns * step, taken == 1 ? tallest : (taken - 1) * tallest + shortest - 1.5f * shrunk);
+        Table(rows, columns, x + Spare + 0.75f * shrunk, step, y, tallest);
+        return ((x, y), remaining);
+
+        // Where a box of a size stands, and what it leaves
+        (float X, float Y, (float X, float Y, float Width, float Height) Remaining) Box(float across, float depth) =>
+        (
+            room.X + (room.Width - across) / 2,
+            top ? room.Y + Margin : room.Y + room.Height - Margin - depth,
+            (room.X, top ? room.Y + Margin + depth : room.Y, room.Width, room.Height - depth - Margin)
+        );
+    }
+
+    // Beside the plot
+    ((float X, float Y) Place, (float X, float Y, float Width, float Height) Remaining) Down(IReadOnlyList<string> texts, ChartLegendPosition position, (float X, float Y, float Width, float Height) room)
+    {
+        var height = 0.9f * room.Height;
+        Fit(texts, room.Width / 3, Whole((height - 6.02f * shrunk) / (0.99f * cell)));
+        var tallest = Tallest;
+        var shortest = Shortest;
+        var width = Math.Min(Widest + (strokes ? 6.1f : 6.05f) * shrunk, room.Width / 3 + 3.07f * shrunk);
+        var shown = entries.Count;
+        var depth = shown * tallest;
+        if (depth > height + rounding)
+        {
+            shown = (int) Math.Clamp(1 + MathF.Floor((height - shortest) / tallest + rounding), 1, shown);
+            depth = shown == 1 ? tallest : (shown - 1) * tallest + shortest;
+        }
+
+        var x = position == ChartLegendPosition.Left ? room.X + Margin : room.X + room.Width - Margin - width;
+        var remaining = (X: position == ChartLegendPosition.Left ? room.X + width + Margin : room.X, room.Y, Width: room.Width - width - Margin, room.Height);
+        var y = room.Y + (room.Height - depth) / 2;
+
+        // In the corner one that is short enough stands over the plot as well as beside it
+        if (position == ChartLegendPosition.TopRight)
+        {
+            if (depth + 3f * shrunk <= room.Height / 3)
+            {
+                y = room.Y + Margin;
+                remaining = (remaining.X, room.Y + depth, remaining.Width, room.Height - depth - Margin);
+            }
+            else
+            {
+                y = room.Y + 2 * Margin;
+                remaining = (remaining.X, room.Y + Margin, remaining.Width, room.Height - Margin);
+            }
+        }
+
+        Table(shown, 1, x + (strokes ? 3.5f * shrunk : Key / 2 + 2.2f * shrunk), 0, y, tallest);
+        return ((x, y), remaining);
+    }
+
+    // In a box of the file's own size, whose rows and columns share all of it
+    void Boxed(IReadOnlyList<string> texts, bool across, (float X, float Y, float Width, float Height) box)
+    {
+        if (box.Width <= Beside)
+        {
+            entries = [];
+            return;
+        }
+
+        Fit(texts, box.Width, Whole(box.Height / cell));
+        var tallest = Tallest;
+        if (entries.Sum(_ => _.Width + Beside) <= box.Width + rounding)
+        {
+            Row(box.X, box.Width, 1.5f * shrunk, box.Y + (box.Height - tallest) / 2);
+            return;
+        }
+
+        var lines = entries.Max(_ => _.Lines);
+        var (rows, columns) = Grid(entries.Count, box.Width, Whole(box.Height / (cell * lines)));
+        var width = box.Width / columns;
+        var height = box.Height / rows;
+        Table(
+            rows,
+            columns,
+            box.X + (width - (Widest - Spare) + Spare) / 2 + (across || rows == 1 ? 1.5f * shrunk : 0),
+            width,
+            box.Y + (height - tallest) / 2,
+            height);
+    }
+
+    // As few rows as the entries go in, and then as few columns, unless there are more rows than have the room
+    (int Rows, int Columns) Grid(int count, float width, int most)
+    {
+        var columns = Math.Min(Whole(width / Widest), count);
+        var rows = (count + columns - 1) / columns;
+        if (rows > most)
+        {
+            return (most, columns);
+        }
+
+        return (rows, (count + rows - 1) / rows);
+    }
+
+    // One row, with the same gap between all its entries and before the first and after the last
+    void Row(float left, float width, float inset, float top)
+    {
+        var drawn = entries.Sum(_ => KeyWidth + KeyGap + _.Width);
+        var gap = (width + Spare - drawn) / (entries.Count + 1);
+        var x = left + gap + inset;
+        for (var index = 0; index < entries.Count; index++)
+        {
+            entries[index] = entries[index] with
+            {
+                X = x,
+                Middle = top + Height(1) / 2
+            };
+            x += KeyWidth + KeyGap + entries[index].Width + gap;
+        }
+    }
+
+    // Rows of columns, the entries going along each row in turn. Those past the last are left out
+    void Table(int rows, int columns, float left, float right, float top, float down) =>
+        entries =
+        [
+            .. entries
+                .Take(rows * columns)
+                .Select((_, index) => _ with
+                {
+                    X = left + index % columns * right,
+                    Middle = top + index / columns * down + Height(1) / 2
+                })
+        ];
+
+    // Each name on as many lines as it takes in an entry of a width, words broken where they are longer than
+    // a line, and one of too many lines shortened
+    void Fit(IReadOnlyList<string> texts, float width, int most)
+    {
+        width = Math.Max(width - Beside - 1.5f * shrunk, 1);
+        entries = [.. texts.Select((_, index) => Fitted(index, _, width, most))];
+    }
+
+    LegendEntry Fitted(int index, string text, float width, int most)
+    {
+        var natural = Width(text, 10000);
+        if (natural <= width &&
+            !text.Contains('\n'))
+        {
+            return new(index, text, natural, 1);
+        }
+
+        var lines = Lines(text, width);
+        if (lines <= most)
+        {
+            // A box a little wider than its longest line breaks the text no differently
+            natural = Width(text, width);
+            return new(index, text, natural, lines)
+            {
+                Room = Math.Min(width, natural + 0.5f)
+            };
+        }
+
+        // The entry is as wide as what is left of it is without the ellipsis
+        var shortened = Shortened(text, width, most);
+        return new(index, shortened, Width(shortened[..^1], width), Lines(shortened, width))
+        {
+            Room = width
+        };
+    }
+
+    // The lines there is room for, the last ended with an ellipsis: over its last characters where the word
+    // is one that was broken, and after its last whole word otherwise
+    string Shortened(string text, float width, int most)
+    {
+        var least = 1;
+        var end = text.Length;
+        while (least < end)
+        {
+            var middle = least + (end - least + 1) / 2;
+            if (Lines(text[..middle], width) <= most)
+            {
+                least = middle;
+            }
+            else
+            {
+                end = middle - 1;
+            }
+        }
+
+        if (end < text.Length &&
+            text[end] != ' ')
+        {
+            var start = text.LastIndexOf(' ', end - 1) + 1;
+            var next = text.IndexOf(' ', end);
+            if (start > 0 &&
+                (Width(text[start..(next < 0 ? text.Length : next)], 10000) <= width ||
+                 Lines(text[..start], width) >= most))
+            {
+                end = start;
+            }
+        }
+
+        while (true)
+        {
+            if (end > 1 &&
+                char.IsHighSurrogate(text[end - 1]))
+            {
+                end--;
+            }
+
+            var cut = text[..end].TrimEnd() + '…';
+            if (end <= 1 || Lines(cut, width) <= most)
+            {
+                return cut;
+            }
+
+            end--;
+        }
+    }
+
+    float Width(string text, float room) =>
+        measurer.MeasureParagraphNaturalWidth(ChartComposer.Paragraph(text, style, TextAlignment.Left), room);
+
+    int Lines(string text, float room) =>
+        Math.Max(1, measurer.LayoutLines(ChartComposer.Paragraph(text, style, TextAlignment.Left), room).Count);
+}

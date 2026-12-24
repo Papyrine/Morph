@@ -28,9 +28,6 @@ sealed partial class ChartComposer(
     const float underMargin = 6f;
     const float overhangMargin = 5f;
 
-    // A legend's box stands this far from the chart's edge, and as far in from it as the plot does
-    const float legendMargin = 6f;
-
     // How much smaller than life the chart is drawn, which its margins shrink with
     float shrunk = 1f;
 
@@ -118,7 +115,7 @@ sealed partial class ChartComposer(
 
         if (chart.Legend is { } legend)
         {
-            room = Legend(chart, legend, x, y, width, height, room, items);
+            room = Legend(chart, legend, room, items);
         }
 
         var margin = plotMargin * shrunk;
@@ -1846,7 +1843,7 @@ sealed partial class ChartComposer(
 
     // Lays the legend out and returns what is left of the chart beside it. Bars and lines key each
     // series; a pie, or a single series that varies its colours, keys each category.
-    (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, float chartX, float chartY, float chartWidth, float chartHeight, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
+    (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
     {
         var byCategory = chart.Kind is ChartKind.Pie or ChartKind.Doughnut ||
                          chart is
@@ -1931,85 +1928,19 @@ sealed partial class ChartComposer(
                  RadarFilled: false
              });
 
-        var strokeKeys = entries.Any(_ => _.Series is {NoLine: false} && LineKey(_.Plot));
-        // Everything here was probed in PowerPoint 16 and Word 16 (2026-12-24), which draw the same legend,
-        // on charts of three to eight entries with their legend at 12 to 48pt, in fourteen faces for the
-        // keys' size and place, and holds to 0.25pt. A square key is 0.45 of its text's ascent and descent,
-        // and the text half a key after it. A legend that keys any series by a stroke gives every key a
-        // stroke's room, 21.75pt whatever its size, and stands the text 0.75pt after it.
-        var cell = Cell(style);
-        var key = 0.45f * cell;
-        var keyWidth = strokeKeys ? 21.75f * shrunk : key;
-        var keyGap = strokeKeys ? 0.75f * shrunk : key / 2;
-
         // Beside square keys the text is drawn 0.38pt before the place its entry keeps for it
+        var strokeKeys = entries.Any(_ => _.Series is {NoLine: false} && LineKey(_.Plot));
         var textShift = strokeKeys ? 0f : -0.38f * shrunk;
-        var widths = entries.Select(_ => TextWidth(_.Text, style)).ToList();
-        var across = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom;
-
-        // An entry takes 5.8pt more than its text's ascent and descent, whether the entries stand under
-        // each other or in a row
-        var pitch = cell + 5.8f * shrunk;
-
-        // Down the side the box is its widest entry's, with room before the key and after the text. Across
-        // the chart the entries stand apart by the same gap, whatever their own widths: each brings 0.405 of
-        // its text's ascent and descent to it and 0.2 of its text's width, or 6pt and that beside strokes,
-        // which are shared out with a little more among one gap more than there are entries. The row stands
-        // right of the chart's middle by half of what its first key has before it.
-        var gap = 0f;
-        float lead;
-        float blockWidth;
-        if (across)
+        var layout = new LegendLayout(measurer, style, strokeKeys, shrunk);
+        var key = layout.Key;
+        var keyWidth = layout.KeyWidth;
+        var keyGap = layout.KeyGap;
+        var (placed, remaining) = layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
+        foreach (var entry in placed)
         {
-            var (own, more) = strokeKeys ? (6f * shrunk, 2f * shrunk) : (0.405f * cell, key / 2);
-            gap = (entries.Count * own + 0.2f * widths.Sum() + more) / (entries.Count + 1);
-            lead = strokeKeys ? 2.4f * shrunk : key / 2 + 1.51f * shrunk;
-            blockWidth = lead + entries.Count * (keyWidth + keyGap) + widths.Sum() + gap * (entries.Count - 1);
-        }
-        else
-        {
-            lead = strokeKeys ? 3.5f * shrunk : key / 2 + 2.2f * shrunk;
-            blockWidth = lead + keyWidth + keyGap + widths.Max() + (strokeKeys ? 4.1f : 3.85f) * shrunk;
-        }
-
-        var blockHeight = across ? pitch : pitch * entries.Count;
-        var margin = legendMargin * shrunk;
-
-        (float X, float Y, float Width, float Height) area;
-        var remaining = room;
-        if (legend.Layout is { } manual)
-        {
-            area = Absolute(manual, chartX, chartY, chartWidth, chartHeight);
-        }
-        else
-        {
-            switch (legend.Position)
-            {
-                case ChartLegendPosition.Bottom:
-                    area = (room.X, room.Y + room.Height - margin - blockHeight, room.Width, blockHeight);
-                    remaining = (room.X, room.Y, room.Width, room.Height - blockHeight - margin);
-                    break;
-                case ChartLegendPosition.Top:
-                    area = (room.X, room.Y + margin, room.Width, blockHeight);
-                    remaining = (room.X, room.Y + blockHeight + margin, room.Width, room.Height - blockHeight - margin);
-                    break;
-                case ChartLegendPosition.Left:
-                    area = (room.X + margin, room.Y, blockWidth, room.Height);
-                    remaining = (room.X + blockWidth + margin, room.Y, room.Width - blockWidth - margin, room.Height);
-                    break;
-                default:
-                    area = (room.X + room.Width - margin - blockWidth, room.Y, blockWidth, room.Height);
-                    remaining = (room.X, room.Y, room.Width - blockWidth - margin, room.Height);
-                    break;
-            }
-        }
-
-        // The entries are centred in the legend's area, in a row or a column, each on the middle of its key.
-        var x = area.X + (area.Width - blockWidth) / 2 + lead;
-        var middle = area.Y + (area.Height - blockHeight + pitch) / 2;
-        for (var index = 0; index < entries.Count; index++)
-        {
-            var (_, color, series, plot) = entries[index];
+            var (_, color, series, plot) = entries[entry.Index];
+            var x = entry.X;
+            var middle = entry.Middle;
             if (color == null)
             {
                 // No fill to key: its outline, where it has one, round the place of the key
@@ -2049,15 +1980,7 @@ sealed partial class ChartComposer(
                 items.Add(Rectangle(x, middle - key / 2, key, key, color, null));
             }
 
-            items.AddRange(Label(entries[index].Text, style, x + keyWidth + keyGap + textShift, BesideMiddle(middle, lineHeight, style), widths[index], lineHeight, TextAlignment.Left));
-            if (across)
-            {
-                x += keyWidth + keyGap + widths[index] + gap;
-            }
-            else
-            {
-                middle += pitch;
-            }
+            items.AddRange(Label(entry.Text, style, x + keyWidth + keyGap + textShift, BesideMiddle(middle, lineHeight, style), entry.Room ?? entry.Width, entry.Lines * lineHeight, TextAlignment.Left));
         }
 
         return remaining;

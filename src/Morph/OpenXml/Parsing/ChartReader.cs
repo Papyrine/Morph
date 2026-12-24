@@ -612,9 +612,14 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             "l" => ChartLegendPosition.Left,
             "t" => ChartLegendPosition.Top,
             "b" => ChartLegendPosition.Bottom,
+            "tr" => ChartLegendPosition.TopRight,
             _ => ChartLegendPosition.Right
         };
-        return new(position, Rect(Child(Child(legend, "layout"), "manualLayout")), TextStyle(Child(legend, "txPr"), labelText));
+        var layout = Child(Child(legend, "layout"), "manualLayout");
+        return new(position, Rect(layout), TextStyle(Child(legend, "txPr"), labelText))
+        {
+            Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0
+        };
     }
 
     ChartText? Title(OpenXmlElement title, ChartTextStyle text, List<ChartSeries> series)
