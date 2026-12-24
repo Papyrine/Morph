@@ -79,7 +79,10 @@ sealed class DataStores(WordprocessingDocument document, BindingBudget budget)
     public string? ValueOf(BindingPath path) =>
         NodeOf(path).Node is { } node ? TextOf(node) : null;
 
-    /// <summary>The first node a binding finds, and the store it is in; null when it finds none.</summary>
+    /// <summary>
+    /// The first node a binding finds, a <see cref="BudgetedNavigator"/>, and the store it is in; null when
+    /// it finds none.
+    /// </summary>
     public (XPathNavigator? Node, DataStore? Store) NodeOf(BindingPath path)
     {
         var (node, _, store) = Select(path, _ => _.MoveNext() ? (_.Current!.Clone(), 1) : (null, 0));
@@ -189,7 +192,8 @@ sealed class DataStores(WordprocessingDocument document, BindingBudget budget)
         return manager;
     }
 
-    static string? TextOf(XPathNavigator node)
+    /// <summary>The text of a node, or null when it is not text alone.</summary>
+    public static string? TextOf(XPathNavigator node)
     {
         try
         {

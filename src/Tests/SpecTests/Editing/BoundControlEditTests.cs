@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using static BoundContent;
 using static EditDocuments;
 using static WrappedContent;
@@ -104,6 +105,75 @@ public class BoundControlEditTests
 
         await Assert.That(Text(edited)).IsEqualTo("held and bold");
         await Assert.That(StoresOf(edited)).Contains(" and bold").And.Contains("&lt;w:b").And.Contains("pkg:package");
+    }
+
+    // Replace All changes every control of a document in one edit, and all of them are written, however much
+    // XML they share: read again for each, two megabytes were more than an edit may read by the eighth.
+    [Test]
+    public async Task EveryControlAnEditChanges_IsWritten()
+    {
+        const int count = 40;
+        var numbers = Enumerable.Range(0, count).ToList();
+        var docx = Bind(
+            string.Concat(numbers.Select(_ => P(Bound($"/x:root/x:e[{_ / 2 + 1}]/{(_ % 2 == 0 ? "x:a" : "@a")}")))),
+            $"<filler>{new string('x', 2 << 20)}</filler>" + string.Concat(numbers.Select(_ => "<e a=\"held\"><!--kept--><b><c/></b><a>held</a></e>")));
+
+        var edited = DocumentEditor.Replace(docx, [.. numbers.Select(_ => new TextRange(_, 0, 4))], "typed", Plain);
+
+        await Assert.That(Text(edited)).IsEqualTo(string.Join('/', Enumerable.Repeat("typed", count)));
+        await Assert.That(StoresOf(edited)).EndsWith(
+            string.Concat(Enumerable.Repeat("<e a=\"typed\"><!--kept--><b><c /></b><a>typed</a></e>", count / 2)) +
+            string.Concat(Enumerable.Repeat("<e a=\"held\"><!--kept--><b><c /></b><a>held</a></e>", count / 2)) +
+            "</root>");
+    }
+
+    // Of two controls of one node that an edit changes, both show what the last now holds
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task TwoControlsOfANode_BothChanged_ShowTheLast(bool isFormatted)
+    {
+        string Shows(string text) =>
+            isFormatted ? Bound("/x:root/x:a", "", P(R(text)), "w15") : P(Bound("/x:root/x:a", content: R(text)));
+        var node = isFormatted
+            ? $"{DataBindingTests.FormattedStart}&lt;w:p&gt;&lt;w:r&gt;&lt;w:t&gt;held&lt;/w:t&gt;&lt;/w:r&gt;&lt;/w:p&gt;{DataBindingTests.FormattedEnd}"
+            : "held";
+        var docx = Bind(Shows("held") + Shows("held too") + P(R("held")), $"<a>{node}</a>");
+
+        var edited = DocumentEditor.Replace(docx, [new(0, 0, 4), new(1, 0, 4)], "typed", Plain);
+
+        await Assert.That(Text(edited)).IsEqualTo("typed too/typed too/held");
+    }
+
+    // Both in the part Word makes for a file that has none
+    [Test]
+    public async Task TwoOfADocumentsProperties_AreWrittenInOneEdit()
+    {
+        const string prefixes = "xmlns:cp='http://schemas.openxmlformats.org/package/2006/metadata/core-properties' xmlns:dc='http://purl.org/dc/elements/1.1/'";
+        string Property(string name) =>
+            P(Control(Held, Binding($"/cp:coreProperties[1]/{name}[1]", storeId: CoreId, prefixes: prefixes) + TextOnly));
+        var docx = Document(Property("dc:title") + Property("cp:category") + Property("dc:title"));
+
+        var edited = DocumentEditor.Replace(docx, [new(0, 0, 4), new(1, 0, 4), new(2, 0, 2)], "typed", Plain);
+
+        await Assert.That(Text(edited)).IsEqualTo("typedld/typed/typedld");
+    }
+
+    // What finding their nodes may cost is one amount for all the controls of an edit. Those there is none
+    // left for keep what was typed, since the parse has none left for them either.
+    [Test]
+    public async Task AnEditOfManyControls_IsBounded()
+    {
+        const int count = 200;
+        var docx = Bind(
+            string.Concat(Enumerable.Repeat(P(Bound("//*[count(//*) = 0]")), count)),
+            string.Concat(Enumerable.Range(0, 20_000).Select(_ => $"<e>{_}</e>")));
+        var clock = Stopwatch.StartNew();
+
+        var edited = DocumentEditor.Replace(docx, [.. Enumerable.Range(0, count).Select(_ => new TextRange(_, 0, 4))], "typed", Plain);
+
+        await Assert.That(clock.Elapsed).IsLessThan(TimeSpan.FromSeconds(30));
+        await Assert.That(Text(edited)).IsEqualTo(string.Join('/', Enumerable.Repeat("typed", count)));
     }
 
     // In a header, whose part an edit of the body does not load

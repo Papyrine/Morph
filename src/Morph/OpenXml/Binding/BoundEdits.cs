@@ -117,13 +117,10 @@ sealed class BoundEdits
             }
 
             writer ??= new(document);
-            if (writer.ValueOf(path) is { } value &&
-                ValueOf(control, properties, path, value) is { } changed &&
-                changed != value)
-            {
-                writer.Write(path, changed);
-            }
+            writer.Change(path, _ => ValueOf(control, properties, path, _));
         }
+
+        writer?.Save();
     }
 
     // What a control's node says for the control to show what it now holds: the value of the item a list
