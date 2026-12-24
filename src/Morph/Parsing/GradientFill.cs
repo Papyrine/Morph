@@ -49,8 +49,9 @@ sealed record GradientFill
     public GradientBox Focus { get; init; } = GradientBox.Centre;
 
     /// <summary>
-    /// The box the gradient runs over, of the shape's (<c>a:tileRect</c>), where it reaches outside the
-    /// shape's own. One that stands inside it, whose gradient Office repeats, is not kept.
+    /// The box the gradient runs over, of the shape's (<c>a:tileRect</c>). What it leaves of the shape is
+    /// filled by repeating it, mirrored from one to the next (<see cref="GradientPlacement"/>);
+    /// <c>a:gradFill/@flip</c> says whether to and Office takes no notice of it.
     /// </summary>
     public GradientBox Tile { get; init; }
 
@@ -92,6 +93,38 @@ sealed record GradientFill
 
     public override int GetHashCode() =>
         HashCode.Combine(StartColorHex, EndColorHex, DirectionDegrees, Path, Focus, Stops?.Count);
+
+    /// <summary>The one colour of the gradient seen from too far off to tell its stops apart.</summary>
+    public GradientStop Average()
+    {
+        var stops = AllStops;
+        double red = 0, green = 0, blue = 0, alpha = 0;
+        Add(stops[0], stops[0].Position);
+        Add(stops[^1], 1 - stops[^1].Position);
+        for (var index = 1; index < stops.Count; index++)
+        {
+            var share = (stops[index].Position - stops[index - 1].Position) / 2;
+            Add(stops[index - 1], share);
+            Add(stops[index], share);
+        }
+
+        return new(0, $"{Channel(red)}{Channel(green)}{Channel(blue)}", alpha);
+
+        void Add(GradientStop stop, double share)
+        {
+            if (stop.ColorHex.TryParse(out var stopRed, out var stopGreen, out var stopBlue))
+            {
+                red += stopRed * share;
+                green += stopGreen * share;
+                blue += stopBlue * share;
+            }
+
+            alpha += stop.Alpha * share;
+        }
+
+        static string Channel(double value) =>
+            ((int) Math.Clamp(Math.Round(value), 0, 255)).ToString("X2", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>The gradient with each stop's colour <see cref="HexColor.Shaded"/>.</summary>
     public GradientFill Shaded(double shade) =>

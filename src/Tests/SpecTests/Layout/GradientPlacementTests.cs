@@ -92,6 +92,181 @@ public class GradientPlacementTests
         await Assert.That(placed.Radius).IsEqualTo(Math.Sqrt(200 * 200 + 100 * 100)).Within(0.001);
     }
 
+    static async Task Stops(PlacedGradient placed, params (double Position, string ColorHex)[] expected)
+    {
+        await Assert.That(placed.Stops.Select(_ => _.ColorHex)).IsEquivalentTo(expected.Select(_ => _.ColorHex));
+        for (var index = 0; index < expected.Length; index++)
+        {
+            await Assert.That(placed.Stops[index].Position).IsEqualTo(expected[index].Position).Within(0.0001);
+        }
+    }
+
+    // Over the right half of the shape, the left half is its mirror image, and a box as wide that reaches
+    // past the right side shows as much of itself
+    [Test]
+    [Arguments(0.5, 0, 100, 300)]
+    [Arguments(0.5, -0.5, 0, 400)]
+    public async Task A_line_over_a_part_of_the_shape_is_mirrored_to_fill_it(double left, double right, double start, double end)
+    {
+        var gradient = line with
+        {
+            Tile = new(left, 0, right, 0)
+        };
+
+        var placed = (PlacedLinearGradient) Place(gradient, Shape());
+
+        await Assert.That((placed.Start.X, placed.End.X)).IsEqualTo((start, end));
+        await Stops(placed, (0, "FFFFFF"), (0.5, "000000"), (0.5, "000000"), (1, "FFFFFF"));
+    }
+
+    // Runs of one look are drawn as one, and a gradient over another part of its box is another look
+    [Test]
+    public async Task Gradients_are_one_where_they_are_drawn_alike()
+    {
+        var gradient = line with
+        {
+            Stops = [new(0, "000000", 1), new(0.3, "FF0000", 1), new(1, "FFFFFF", 1)],
+            Tile = new(0.5, 0, 0, 0)
+        };
+
+        await Assert.That(gradient with { Stops = [.. gradient.Stops!] }).IsEqualTo(gradient);
+        await Assert.That(gradient with { Stops = [.. gradient.Stops!.Reverse()] }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Tile = new(0, 0, 0.5, 0) }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Tile = default }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { DirectionDegrees = 90 }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Scaled = true }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Path = GradientPath.Circle }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Focus = corner }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { TurnsWithShape = !gradient.TurnsWithShape }).IsNotEqualTo(gradient);
+    }
+
+    // Two and a half of them, from the middle one out
+    [Test]
+    public async Task A_line_over_the_middle_of_the_shape_is_mirrored_both_ways()
+    {
+        var gradient = line with
+        {
+            Tile = new(0.3, 0, 0.3, 0)
+        };
+
+        var placed = (PlacedLinearGradient) Place(gradient, Shape());
+
+        await Assert.That(placed.Start.X).IsEqualTo(80).Within(0.001);
+        await Assert.That(placed.End.X).IsEqualTo(320).Within(0.001);
+        await Stops(placed, (0, "FFFFFF"), (1 / 3d, "000000"), (1 / 3d, "000000"), (2 / 3d, "FFFFFF"), (2 / 3d, "FFFFFF"), (1, "000000"));
+    }
+
+    // 60% in from both sides is a box a fifth as wide the other way round, from 60% back to 40%
+    [Test]
+    public async Task A_box_whose_sides_have_passed_each_other_runs_backwards()
+    {
+        var gradient = line with
+        {
+            Tile = new(0.6, 0, 0.6, 0)
+        };
+
+        var placed = (PlacedLinearGradient) Place(gradient, Shape());
+
+        await Assert.That(placed.Start.X).IsEqualTo(300).Within(0.001);
+        await Assert.That(placed.End.X).IsEqualTo(100).Within(0.001);
+        await Assert.That(placed.Stops.Count).IsEqualTo(10);
+    }
+
+    // PowerPoint fills the shape grey from a box without a width, and one too fine to draw is as good as that
+    [Test]
+    [Arguments(0.5, 0.5)]
+    [Arguments(0.4999999, 0.5)]
+    public async Task A_box_without_a_width_is_the_average(double left, double right)
+    {
+        var gradient = line with
+        {
+            Tile = new(left, 0, right, 0)
+        };
+
+        await Stops(Place(gradient, Shape()), (0, "808080"));
+    }
+
+    // 40% of the first colour, which the first stop runs on over, and a blend for the rest
+    [Test]
+    public async Task An_average_weighs_its_stops_by_their_places()
+    {
+        var gradient = line with
+        {
+            Stops = [new(0.2, "000000", 1), new(0.6, "FF0000", 0.5), new(1, "FFFFFF", 0)]
+        };
+
+        var average = gradient.Average();
+
+        await Assert.That(average.ColorHex).IsEqualTo("993333");
+        await Assert.That(average.Alpha).IsEqualTo(0.6).Within(0.0001);
+    }
+
+    // Where the gradients of the pieces begin that do so on the shape: there are more round it, for its edge
+    static IEnumerable<(double X, double Y)> Starts(PlacedFanGradient placed) =>
+        placed.Pieces
+            .Where(_ => _.Start is {X: >= 100 and <= 300, Y: >= 100 and <= 200})
+            .Select(_ => (Math.Round(_.Start.X, 3), Math.Round(_.Start.Y, 3)))
+            .Distinct();
+
+    // The box a half of the shape each way stands four times over the shape. The focus is where it is on the
+    // shape, which is the corner they share, so each is two sides of the box
+    [Test]
+    public async Task A_rectangle_over_a_part_of_the_shape_is_mirrored_across_and_down()
+    {
+        var gradient = Path(GradientPath.Rectangle, GradientBox.Centre) with
+        {
+            Tile = new(0.5, 0.5, 0, 0)
+        };
+
+        var placed = (PlacedFanGradient) Place(gradient, Shape());
+
+        await Assert.That(Starts(placed)).IsEquivalentTo([(200d, 150d)]);
+        await Assert.That(placed.Pieces.Select(_ => _.End.X)).Contains(100).And.Contains(300);
+        await Assert.That(placed.Pieces.Select(_ => _.End.Y)).Contains(100).And.Contains(200);
+    }
+
+    // The square round the circle through the box's corners is what repeats: with a box of 60 by 80 that is a
+    // hundred wide, its first a hundred across from the middle of the box
+    [Test]
+    public async Task A_circle_over_a_part_of_the_shape_repeats_by_the_square_round_it()
+    {
+        var gradient = Path(GradientPath.Circle, new(0.15, 0.4, 0.85, 0.6)) with
+        {
+            Tile = new(0, 0, 0.7, 0.2)
+        };
+
+        var placed = (PlacedFanGradient) Place(gradient, Shape());
+
+        // In the box, mirrored in the square's right side at 180, and back again from 280
+        await Assert.That(Starts(placed)).IsEquivalentTo([(130d, 140d), (230d, 140d)]);
+    }
+
+    // A two hundredth of the shape each way is 40,000 of them
+    [Test]
+    [Arguments(nameof(GradientPath.Circle))]
+    [Arguments(nameof(GradientPath.Rectangle))]
+    public async Task A_path_repeated_too_finely_to_draw_is_the_average(string path)
+    {
+        var gradient = Path(Enum.Parse<GradientPath>(path), GradientBox.Centre) with
+        {
+            Tile = new(0.995, 0.995, 0, 0)
+        };
+
+        await Stops(Place(gradient, Shape()), (0, "808080"));
+    }
+
+    // PowerPoint cannot draw a slide with this at all
+    [Test]
+    public async Task A_path_over_a_box_without_a_size_runs_over_the_shape()
+    {
+        var gradient = Path(GradientPath.Circle, GradientBox.Centre);
+
+        var placed = (PlacedRadialGradient) Place(gradient with {Tile = new(0.5, 0.5, 0.5, 0.5)}, Shape());
+
+        await At(placed.Centre, 200, 150);
+        await Assert.That(placed.Radius).IsEqualTo(Math.Sqrt(200 * 200 + 100 * 100) / 2).Within(0.001);
+    }
+
     // The Office 2007 theme's background runs from above its top: no format has that circle, so it is drawn a
     // chord at a time
     [Test]

@@ -116,6 +116,94 @@ public class PathGradientPaintTests
                 }.Max();
             });
 
+    // Where a place in a repeat mirrored from start on stands in the first
+    static double Mirrored(double place, double start, double length)
+    {
+        var turn = ((place - start) % (2 * length) + 2 * length) % (2 * length);
+        return start + (turn > length ? 2 * length - turn : turn);
+    }
+
+    static FloatingShapeElement Tiled(GradientPath? path, GradientBox focus, GradientBox tile, double rotation = 0) =>
+        ShapePainters.Shape(
+            left,
+            top,
+            width,
+            height,
+            Gradient(GradientPath.Circle, focus) with
+            {
+                Path = path,
+                Tile = tile
+            },
+            rotation: rotation);
+
+    // Two gradients and a half across the shape, each the mirror image of the next. The half pixels about a
+    // seam are the painter's own
+    [Test]
+    [Arguments(0.3, 0.3)]
+    [Arguments(0.6, -0.1)]
+    public async Task A_line_over_a_part_of_the_shape_is_repeated(double near, double far) =>
+        await AssertDrawn(
+            Tiled(null, GradientBox.Centre, new(near, 0, far, 0)),
+            (x, _) => (Mirrored(x, left + near * width, width * (1 - near - far)) - left - near * width) / (width * (1 - near - far)));
+
+    [Test]
+    [Arguments(0.5, 0.5, 0, 0)]
+    [Arguments(0.2, 0.3, 0.4, 0.1)]
+    public async Task A_rectangle_over_a_part_of_the_shape_is_repeated(double near, double above, double far, double below)
+    {
+        var (boxLeft, boxTop) = (left + near * width, top + above * height);
+        var (boxRight, boxBottom) = (left + (1 - far) * width, top + (1 - below) * height);
+        var (focusX, focusY) = (left + 0.55 * width, top + 0.6 * height);
+        await AssertDrawn(
+            Tiled(GradientPath.Rectangle, new(0.55, 0.6, 0.45, 0.4), new(near, above, far, below)),
+            (x, y) =>
+            {
+                var (across, down) = (Mirrored(x, boxLeft, boxRight - boxLeft), Mirrored(y, boxTop, boxBottom - boxTop));
+                return new[]
+                {
+                    (focusX - across) / (focusX - boxLeft),
+                    (across - focusX) / (boxRight - focusX),
+                    (focusY - down) / (focusY - boxTop),
+                    (down - focusY) / (boxBottom - focusY)
+                }.Max();
+            });
+    }
+
+    // The circle through the box's corners, and the square round it repeated. Outside the circle is the last
+    // stop
+    [Test]
+    public async Task A_circle_over_a_part_of_the_shape_is_repeated()
+    {
+        var (centreX, centreY, radius) = (left + 0.75 * width, top + height / 2, Math.Sqrt(100 * 100 + 120 * 120) / 2);
+        await AssertDrawn(
+            Tiled(GradientPath.Circle, new(0.7, 0.4, 0.3, 0.6), new(0.5, 0, 0, 0)),
+            (x, y) =>
+            {
+                var (across, down) = (Mirrored(x, centreX - radius, 2 * radius) - centreX, Mirrored(y, centreY - radius, 2 * radius) - centreY);
+                var (fromX, fromY) = (left + 0.7 * width - centreX, top + 0.4 * height - centreY);
+                var (toX, toY) = (across - fromX, down - fromY);
+                var length = toX * toX + toY * toY;
+                var along = toX * fromX + toY * fromY;
+                return Math.Min(1, length / (-along + Math.Sqrt(along * along - length * (fromX * fromX + fromY * fromY - radius * radius))));
+            },
+            // The rays of the pieces are a pixel's width of any colour at the focus
+            (x, y) => Math.Abs(x - left - 0.7 * width) > 3 || Math.Abs(y - top - 0.4 * height) > 3);
+    }
+
+    // A piece for each side of the box and each of its mirror images, whose own a reader shows no seam between
+    [Test]
+    public async Task The_svg_and_the_html_repeat_it_as_well()
+    {
+        var linear = ShapePainters.Document(Tiled(null, GradientBox.Centre, new(0.5, 0, 0, 0)));
+        var rectangle = ShapePainters.Document(Tiled(GradientPath.Rectangle, GradientBox.Centre, new(0.5, 0.5, 0, 0)));
+
+        foreach (var draw in (Func<ParsedDocument, string>[]) [ShapePainters.Svg, _ => HtmlExporter.Export(_)])
+        {
+            await Assert.That(draw(linear).Split("<stop ").Length - 1).IsEqualTo(6);
+            await Assert.That(draw(rectangle).Split("<linearGradient ").Length - 1).IsGreaterThan(9);
+        }
+    }
+
     // An ellipse's own outline: the ellipse drawn in about the focus
     [Test]
     [Arguments(0.5, 0.5)]

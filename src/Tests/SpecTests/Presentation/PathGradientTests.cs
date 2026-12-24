@@ -43,6 +43,18 @@ public class PathGradientTests
         await Assert.That(gradient.Tile).IsEqualTo(new GradientBox(0, 0, -1, -1));
     }
 
+    // PowerPoint, Word and Excel repeat it mirrored whatever @flip says, no flip included (2026-12-24)
+    [Test]
+    [Arguments("""<a:lin ang="0"/>""", "none")]
+    [Arguments("""<a:lin ang="0"/>""", "xy")]
+    [Arguments("""<a:path path="rect"/>""", "x")]
+    public async Task A_box_over_a_part_of_the_shape(string path, string flip)
+    {
+        var gradient = Gradient(Fill(path, $"flip=\"{flip}\"", """<a:tileRect l="50000" t="20000" r="-10000"/>"""));
+
+        await Assert.That(gradient.Tile).IsEqualTo(new GradientBox(0.5, 0.2, -0.1, 0));
+    }
+
     [Test]
     [Arguments("", true)]
     [Arguments("rotWithShape=\"1\"", true)]

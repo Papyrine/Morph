@@ -21,6 +21,12 @@ using System.Numerics;
 /// count.</item>
 /// <item>An outline's is the same with the outline's edges for sides and the outline itself, drawn in about
 /// the focus, for the focus rectangle. <c>a:tileRect</c> plays no part in it.</item>
+/// <item>A gradient over less than the shape is repeated to fill it, each repeat the mirror image of the one
+/// next to it whatever <c>a:gradFill/@flip</c> says: a linear one along its line, a rectangle's across and
+/// down by its box, and a circle's by the square round the circle, whose corners are the last stop. The focus
+/// stays where it is on the shape, not on the box. With the box from 20 to 80% of the shape and the focus off
+/// its middle, the mean error is 0.3 to 2.1 levels. Word 16's screen and Excel 16 draw the same; Word prints
+/// a path's repeats unmirrored.</item>
 /// </list>
 /// </remarks>
 static class GradientPlacement
@@ -38,8 +44,13 @@ static class GradientPlacement
     // The length of a gradient that shows nothing but its first stop
     const double never = 1e4;
 
-    // The chords the circle a focus outside it runs to is drawn as
+    // The most chords a circle is drawn as where no backend's radial gradient will do
     const int circleChords = 60;
+
+    // The most pieces and the most stops a repeated gradient is drawn in. Finer than this it is as good as one
+    // colour: PowerPoint itself fills a shape grey from a black to white box without a width.
+    const int mostPieces = 5000;
+    const int mostStops = 2000;
 
     /// <summary>
     /// The gradient of a shape in the box it is drawn in. It is in the coordinates that box is given in, so
@@ -173,7 +184,9 @@ static class GradientPlacement
         {
             var (left, top, width, height) = Tiled(bounds, gradient.Tile);
             var (start, end) = gradient.Axis(left, top, width, height);
-            return new PlacedLinearGradient(start, end, gradient.AllStops);
+            return gradient.Tile == default
+                ? new PlacedLinearGradient(start, end, gradient.AllStops)
+                : Repeated(gradient, start, end, bounds);
         }
 
         var focus = Held(gradient.Focus);
@@ -181,9 +194,17 @@ static class GradientPlacement
             X: bounds.Left + Share(focus.Left, focus.Right) * bounds.Width,
             Y: bounds.Top + Share(focus.Top, focus.Bottom) * bounds.Height);
 
+        // PowerPoint cannot draw a slide with a path over a box without a size at all
+        var box = Tiled(bounds, gradient.Tile);
+        if (box.Width <= 0 ||
+            box.Height <= 0)
+        {
+            box = bounds;
+        }
+
         if (path == GradientPath.Circle)
         {
-            return Circle(gradient, centre, Tiled(bounds, gradient.Tile));
+            return Circle(gradient, centre, box, bounds);
         }
 
         if (path == GradientPath.Outline)
@@ -206,8 +227,127 @@ static class GradientPlacement
             }
         }
 
-        return Rectangle(gradient, focus, bounds, path == GradientPath.Rectangle ? Tiled(bounds, gradient.Tile) : bounds, shapeReach);
+        if (path == GradientPath.Outline)
+        {
+            return Rectangle(gradient, focus, bounds, bounds, shapeReach);
+        }
+
+        var rectangle = Rectangle(gradient, focus, bounds, box, shapeReach);
+        return rectangle is PlacedFanGradient fan && !Covers(box, bounds)
+            ? Repeated(gradient, fan.Pieces, box, bounds)
+            : rectangle;
     }
+
+    /// <summary>
+    /// A linear gradient carried on past both its ends, back and forth, for as far as the shape goes.
+    /// </summary>
+    static PlacedLinearGradient Repeated(GradientFill gradient, (double X, double Y) start, (double X, double Y) end, (double Left, double Top, double Width, double Height) bounds)
+    {
+        var across = end.X - start.X;
+        var down = end.Y - start.Y;
+        var square = across * across + down * down;
+        if (square < 1e-6)
+        {
+            return Plain(gradient.Average(), start);
+        }
+
+        // Where the shape's corners stand along the gradient, whose own length is one
+        var right = bounds.Left + bounds.Width;
+        var bottom = bounds.Top + bounds.Height;
+        double[] places = [Place(bounds.Left, bounds.Top), Place(right, bounds.Top), Place(right, bottom), Place(bounds.Left, bottom)];
+        var first = Math.Min(Math.Floor(places.Min() + snap), 0);
+        var last = Math.Max(Math.Ceiling(places.Max() - snap), 1);
+        var stops = gradient.AllStops;
+        var count = last - first;
+        if (count <= 1)
+        {
+            return new(start, end, stops);
+        }
+
+        if (count * stops.Count > mostStops)
+        {
+            return Plain(gradient.Average(), start);
+        }
+
+        var repeated = new List<GradientStop>((int) count * stops.Count);
+        for (var index = 0; index < count; index++)
+        {
+            // The one the box holds runs forwards, and those next to it back
+            var forwards = (index + (long) first) % 2 == 0;
+            repeated.AddRange(
+                (forwards ? stops : stops.Reverse()).Select(_ => _ with
+                {
+                    Position = (index + (forwards ? _.Position : 1 - _.Position)) / count
+                }));
+        }
+
+        return new(
+            (start.X + across * first, start.Y + down * first),
+            (start.X + across * last, start.Y + down * last),
+            repeated);
+
+        double Place(double x, double y) =>
+            ((x - start.X) * across + (y - start.Y) * down) / square;
+    }
+
+    /// <summary>
+    /// The pieces of a gradient over a box, mirrored across and down from there to fill the shape's bounds and
+    /// a little past them. The pieces reach past the box, and are cut to it first.
+    /// </summary>
+    static PlacedGradient Repeated(
+        GradientFill gradient,
+        IReadOnlyList<GradientPiece> pieces,
+        (double Left, double Top, double Width, double Height) box,
+        (double Left, double Top, double Width, double Height) bounds)
+    {
+        var firstColumn = Math.Floor((bounds.Left - shapeReach - box.Left) / box.Width);
+        var lastColumn = Math.Floor((bounds.Left + bounds.Width + shapeReach - box.Left) / box.Width);
+        var firstRow = Math.Floor((bounds.Top - shapeReach - box.Top) / box.Height);
+        var lastRow = Math.Floor((bounds.Top + bounds.Height + shapeReach - box.Top) / box.Height);
+        if ((lastColumn - firstColumn + 1) * (lastRow - firstRow + 1) * pieces.Count > mostPieces)
+        {
+            return Plain(gradient.Average(), (bounds.Left, bounds.Top));
+        }
+
+        var repeated = new List<GradientPiece>();
+        for (var row = (int) firstRow; row <= lastRow; row++)
+        {
+            for (var column = (int) firstColumn; column <= lastColumn; column++)
+            {
+                // What takes the box to this repeat of it, and what the shape shows of that taken back
+                var backwards = column % 2 != 0;
+                var upwards = row % 2 != 0;
+                var acrossBy = backwards ? 2 * box.Left + (column + 1) * box.Width : column * box.Width;
+                var downBy = upwards ? 2 * box.Top + (row + 1) * box.Height : row * box.Height;
+                var (left, right) = Shown(bounds.Left - shapeReach, bounds.Left + bounds.Width + shapeReach, box.Left, box.Left + box.Width, backwards, acrossBy);
+                var (top, bottom) = Shown(bounds.Top - shapeReach, bounds.Top + bounds.Height + shapeReach, box.Top, box.Top + box.Height, upwards, downBy);
+                foreach (var piece in pieces)
+                {
+                    var outline = GroupFrameClipper.ClipContour(piece.Outline, left, top, right, bottom);
+                    if (Math.Abs(ContourNesting.Area(outline)) > 1e-6)
+                    {
+                        repeated.Add(new([.. outline.Select(Move)], Move(piece.Start), Move(piece.End)));
+                    }
+                }
+
+                (double X, double Y) Move((double X, double Y) point) =>
+                    (backwards ? acrossBy - point.X : acrossBy + point.X, upwards ? downBy - point.Y : downBy + point.Y);
+            }
+        }
+
+        return new PlacedFanGradient(repeated, gradient.AllStops);
+
+        static (double Near, double Far) Shown(double from, double to, double near, double far, bool mirrored, double by) =>
+            mirrored
+                ? (Math.Max(near, by - to), Math.Min(far, by - from))
+                : (Math.Max(near, from - by), Math.Min(far, to - by));
+    }
+
+    static bool Covers((double Left, double Top, double Width, double Height) box, (double Left, double Top, double Width, double Height) bounds) =>
+        box.Left <= bounds.Left + bounds.Width * snap &&
+        box.Top <= bounds.Top + bounds.Height * snap &&
+        box.Left + box.Width >= bounds.Left + bounds.Width * (1 - snap) &&
+        box.Top + box.Height >= bounds.Top + bounds.Height * (1 - snap);
 
     /// <summary>The focus rectangle, its far sides held to what the near ones leave of the box.</summary>
     static GradientBox Held(GradientBox focus) =>
@@ -226,27 +366,49 @@ static class GradientPlacement
          bounds.Width * (1 - tile.Left - tile.Right),
          bounds.Height * (1 - tile.Top - tile.Bottom));
 
-    static PlacedGradient Circle(GradientFill gradient, (double X, double Y) focus, (double Left, double Top, double Width, double Height) box)
+    static PlacedGradient Circle(
+        GradientFill gradient,
+        (double X, double Y) focus,
+        (double Left, double Top, double Width, double Height) box,
+        (double Left, double Top, double Width, double Height) bounds)
     {
         var centre = (X: box.Left + box.Width / 2, Y: box.Top + box.Height / 2);
         var radius = Math.Sqrt(box.Width * box.Width + box.Height * box.Height) / 2;
         var across = focus.X - centre.X;
         var down = focus.Y - centre.Y;
         var distance = Math.Sqrt(across * across + down * down);
-        if (distance <= radius * 1.0001)
+        var isInside = distance <= radius * 1.0001;
+        var square = (Left: centre.X - radius, Top: centre.Y - radius, Width: 2 * radius, Height: 2 * radius);
+        var covers = Covers(square, bounds);
+        if (isInside &&
+            covers)
         {
             return new PlacedRadialGradient(centre, radius, Inside(centre, radius, focus), Matrix3x2.Identity, gradient.AllStops);
         }
 
-        // No backend's radial gradient runs from outside its circle to the far side of it
-        var chords = new List<(double X, double Y)>(circleChords);
-        for (var index = 0; index < circleChords; index++)
+        // No backend's radial gradient runs from outside its circle to the far side of it, nor is repeated. No
+        // chord strays further than a twentieth of a point.
+        var chordCount = covers ? circleChords : (int) Math.Clamp(Math.Ceiling(Math.PI / Math.Acos(1 - Math.Min(0.05 / radius, 1))), 12, circleChords);
+        var chords = new List<(double X, double Y)>(chordCount);
+        for (var index = 0; index < chordCount; index++)
         {
-            var angle = 2 * Math.PI * index / circleChords;
+            var angle = 2 * Math.PI * index / chordCount;
             chords.Add((centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle)));
         }
 
-        return Fan(gradient, focus, 0, 0, [chords]);
+        if (gradient.Tile == default)
+        {
+            return Fan(gradient, focus, 0, 0, [chords]);
+        }
+
+        // Behind them the last stop alone, for what of the square the chords leave
+        var ground = new GradientPiece(
+            [(square.Left, square.Top), (square.Left + square.Width, square.Top), (square.Left + square.Width, square.Top + square.Height), (square.Left, square.Top + square.Height)],
+            (square.Left - 2, square.Top),
+            (square.Left - 1, square.Top));
+        var pieces = Pieces(focus, 0, 0, [chords], 4 * radius, nearSide: true);
+        pieces.Insert(0, ground);
+        return Repeated(gradient, pieces, square, bounds);
     }
 
     /// <summary>
@@ -333,7 +495,7 @@ static class GradientPlacement
             !hasRight &&
             !hasBottom)
         {
-            return Plain(gradient, bounds.Left, bounds.Top);
+            return Plain(gradient.AllStops[0], (bounds.Left, bounds.Top));
         }
 
         return new PlacedFanGradient(
@@ -375,7 +537,25 @@ static class GradientPlacement
     /// </summary>
     static PlacedGradient Fan(GradientFill gradient, (double X, double Y) focus, double across, double down, IReadOnlyList<IReadOnlyList<(double X, double Y)>> contours)
     {
+        var pieces = Pieces(focus, across, down, contours, shapeReach, nearSide: false);
+        return pieces.Count == 0 ? Plain(gradient.AllStops[0], focus) : new PlacedFanGradient(pieces, gradient.AllStops);
+    }
+
+    /// <summary>
+    /// <see cref="Fan"/>'s pieces, which go on past the contours for <paramref name="past"/> points. With
+    /// <paramref name="nearSide"/> a focus outside the contours has one out to each edge it sees from there as
+    /// well, over those that run past it to the far side.
+    /// </summary>
+    static List<GradientPiece> Pieces(
+        (double X, double Y) focus,
+        double across,
+        double down,
+        IReadOnlyList<IReadOnlyList<(double X, double Y)>> contours,
+        double past,
+        bool nearSide)
+    {
         var pieces = new List<GradientPiece>();
+        var near = new List<GradientPiece>();
         foreach (var contour in contours)
         {
             var winding = Math.Sign(ContourNesting.Area(contour));
@@ -395,16 +575,22 @@ static class GradientPlacement
                 var far = (from.X - focus.X) * outX + (from.Y - focus.Y) * outY;
                 if (far < 1e-6)
                 {
+                    if (nearSide &&
+                        far < -1e-6)
+                    {
+                        near.Add(new([focus, from, to], focus, (focus.X + outX * far, focus.Y + outY * far)));
+                    }
+
                     continue;
                 }
 
                 var innerFrom = Drawn(from);
                 var innerTo = Drawn(to);
                 var middle = (X: (innerFrom.X + innerTo.X) / 2, Y: (innerFrom.Y + innerTo.Y) / 2);
-                var near = (middle.X - focus.X) * outX + (middle.Y - focus.Y) * outY;
+                var inner = (middle.X - focus.X) * outX + (middle.Y - focus.Y) * outY;
 
                 // Where the first stop fills the outline to its edge there is nothing to run
-                var run = far - near < 1e-6 ? never : far - near;
+                var run = far - inner < 1e-6 ? never : far - inner;
                 pieces.Add(new(
                     [focus, innerFrom, Beyond(from), Beyond(to), innerTo],
                     middle,
@@ -412,7 +598,8 @@ static class GradientPlacement
             }
         }
 
-        return pieces.Count == 0 ? Plain(gradient, focus.X, focus.Y) : new PlacedFanGradient(pieces, gradient.AllStops);
+        pieces.AddRange(near);
+        return pieces;
 
         (double X, double Y) Drawn((double X, double Y) point) =>
             (focus.X + (point.X - focus.X) * across, focus.Y + (point.Y - focus.Y) * down);
@@ -420,14 +607,14 @@ static class GradientPlacement
         (double X, double Y) Beyond((double X, double Y) point)
         {
             var distance = Math.Sqrt((point.X - focus.X) * (point.X - focus.X) + (point.Y - focus.Y) * (point.Y - focus.Y));
-            var scale = 1 + shapeReach / Math.Max(distance, 1e-6);
+            var scale = 1 + past / Math.Max(distance, 1e-6);
             return (focus.X + (point.X - focus.X) * scale, focus.Y + (point.Y - focus.Y) * scale);
         }
     }
 
-    // The first stop's colour and nothing else
-    static PlacedLinearGradient Plain(GradientFill gradient, double x, double y) =>
-        new((x, y), (x + 1, y), [gradient.AllStops[0]]);
+    // One colour and nothing else
+    static PlacedLinearGradient Plain(GradientStop stop, (double X, double Y) at) =>
+        new(at, (at.X + 1, at.Y), [stop]);
 
     static IReadOnlyList<IReadOnlyList<(double X, double Y)>> Contours(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, PresetShape preset, double x, double y, double width, double height)
     {

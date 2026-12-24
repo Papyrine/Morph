@@ -38,15 +38,19 @@ sealed class FanGradientBrush : SampledBrush
 
     protected override void Sample(int x, int y, Span<Vector4> colors)
     {
+        // Of the pieces, which are hundreds where the gradient repeats, those these pixels can be in
+        var first = Vector2.Transform(new(x + 0.5f, y + 0.5f), toGradient);
+        var last = Vector2.Transform(new(x + colors.Length - 0.5f, y + 0.5f), toGradient);
+        var crossed = Array.FindAll(pieces, _ => _.Reaches(Vector2.Min(first, last), Vector2.Max(first, last)));
         for (var i = 0; i < colors.Length; i++)
         {
             var point = Vector2.Transform(new(x + i + 0.5f, y + 0.5f), toGradient);
             colors[i] = default;
-            for (var index = pieces.Length - 1; index >= 0; index--)
+            for (var index = crossed.Length - 1; index >= 0; index--)
             {
-                if (pieces[index].Contains(point))
+                if (crossed[index].Contains(point))
                 {
-                    colors[i] = Color(pieces[index].Along(point));
+                    colors[i] = Color(crossed[index].Along(point));
                     break;
                 }
             }
@@ -94,12 +98,15 @@ sealed class FanGradientBrush : SampledBrush
         public float Along(Vector2 point) =>
             Vector2.Dot(point - Start, Run);
 
+        public bool Reaches(Vector2 low, Vector2 high) =>
+            low.X <= High.X &&
+            high.X >= Low.X &&
+            low.Y <= High.Y &&
+            high.Y >= Low.Y;
+
         public bool Contains(Vector2 point)
         {
-            if (point.X < Low.X ||
-                point.X > High.X ||
-                point.Y < Low.Y ||
-                point.Y > High.Y)
+            if (!Reaches(point, point))
             {
                 return false;
             }

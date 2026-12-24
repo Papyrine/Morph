@@ -213,7 +213,7 @@ static class GroupFrameClipper
     }
 
     /// <summary>Sutherland–Hodgman polygon clip against an axis-aligned rectangle.</summary>
-    static List<(double X, double Y)> ClipContour(
+    public static List<(double X, double Y)> ClipContour(
         IReadOnlyList<(double X, double Y)> contour,
         double left,
         double top,

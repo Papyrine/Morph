@@ -3,7 +3,8 @@ using System.Numerics;
 /// <summary>
 /// A gradient that runs out to the edges of an outline: a piece for each edge, each a linear gradient
 /// straight across to it. The pieces meet without a gap, cover the shape and reach past it, so they are
-/// drawn clipped to it, and without smoothing where they meet.
+/// drawn clipped to it, and without smoothing where they meet. Drawn in turn: a later one may stand over an
+/// earlier.
 /// </summary>
 sealed record PlacedFanGradient(
     IReadOnlyList<GradientPiece> Pieces,

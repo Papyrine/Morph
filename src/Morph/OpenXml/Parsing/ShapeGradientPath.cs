@@ -96,7 +96,7 @@ static class ShapeGradientPath
         {
             Path = path == null ? null : Kind(path),
             Focus = path?.GetFirstChild<A.FillToRectangle>() is { } focus ? Box(focus) : GradientBox.Centre,
-            Tile = element.GetFirstChild<A.TileRectangle>() is { } tile ? Outside(Box(tile)) : default,
+            Tile = element.GetFirstChild<A.TileRectangle>() is { } tile ? Box(tile) : default,
             TurnsWithShape = element.RotateWithShape?.Value != false
         };
     }
@@ -140,13 +140,6 @@ static class ShapeGradientPath
             Fraction(rectangle.Right),
             Fraction(rectangle.Bottom));
 
-    // Only what reaches outside the shape: a box inside it is repeated to fill the shape, which is not drawn
-    static GradientBox Outside(GradientBox tile) =>
-        new(
-            Math.Min(tile.Left, 0),
-            Math.Min(tile.Top, 0),
-            Math.Min(tile.Right, 0),
-            Math.Min(tile.Bottom, 0));
 
     static double Fraction(Int32Value? value) =>
         (value?.Value ?? 0) / 100000.0;

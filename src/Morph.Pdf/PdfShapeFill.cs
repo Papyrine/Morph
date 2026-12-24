@@ -64,68 +64,67 @@ static class PdfShapeFill
         var stops = Stops(gradient);
         var pieces = gradient.Pieces;
 
-        // One over another would be twice as dense where they are not opaque
+        // The last piece to have each side: any other with it runs on under that one. One over another would be
+        // twice as dense where they are not opaque
         var opaque = gradient.Stops.All(_ => _.Alpha >= 1);
+        var sides = new Dictionary<(long, long, long, long), int>();
+        for (var index = 0; opaque && index < pieces.Count; index++)
+        {
+            foreach (var (from, to) in Sides(pieces[index]))
+            {
+                sides[Key(from, to)] = index;
+            }
+        }
+
         for (var index = 0; index < pieces.Count; index++)
         {
-            // The one drawn next covers what this one has over the side they share, and the last does the
-            // same for the first
-            var piece = pieces[index].Outline;
-            if (opaque &&
-                index + 1 < pieces.Count &&
-                Meet(piece, pieces[index + 1].Outline))
+            var piece = pieces[index];
+            using var builder = new PathBuilder();
+            PdfShapeDrawing.AddContour(builder, [.. piece.Outline], close: true);
+            if (opaque)
             {
-                piece = [piece[0], piece[1], piece[2], .. Moved(piece[3], piece[4], piece[0], piece[2])];
+                var outwards = Math.Sign(ContourNesting.Area(piece.Outline)) * overlap;
+                foreach (var (from, to) in Sides(piece).Where(_ => sides[Key(_.From, _.To)] > index))
+                {
+                    var length = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
+                    var (acrossX, acrossY) = ((to.Y - from.Y) / length * outwards, (from.X - to.X) / length * outwards);
+                    PdfShapeDrawing.AddContour(
+                        builder,
+                        [to, from, (from.X + acrossX, from.Y + acrossY), (to.X + acrossX, to.Y + acrossY)],
+                        close: true);
+                }
             }
 
-            if (opaque &&
-                index == 0 &&
-                pieces.Count > 1 &&
-                Meet(pieces[^1].Outline, piece))
+            using var paint = Linear(piece.Start, piece.End, stops);
+            PdfShapeDrawing.Fill(surface, builder.Build(), new(paint));
+        }
+    }
+
+    static IEnumerable<((double X, double Y) From, (double X, double Y) To)> Sides(GradientPiece piece)
+    {
+        for (var index = 0; index < piece.Outline.Count; index++)
+        {
+            var from = piece.Outline[index];
+            var to = piece.Outline[(index + 1) % piece.Outline.Count];
+            if (Place(from) != Place(to))
             {
-                piece = [piece[0], .. Moved(piece[0], piece[1], piece[2], piece[3]), .. piece.Skip(3)];
+                yield return (from, to);
             }
-
-            using var paint = Linear(pieces[index].Start, pieces[index].End, stops);
-            PdfShapeDrawing.Fill(surface, Polygon(piece), new(paint));
         }
     }
 
-    // Whether the last side of one piece is the first of another
-    static bool Meet(IReadOnlyList<(double X, double Y)> piece, IReadOnlyList<(double X, double Y)> next) =>
-        Math.Abs(piece[3].X - next[2].X) < 1e-3 &&
-        Math.Abs(piece[3].Y - next[2].Y) < 1e-3;
-
-    // A side's points, moved the overlap's width straight across it, away from a point of the piece it is of
-    static IEnumerable<(double X, double Y)> Moved((double X, double Y) from, (double X, double Y) middle, (double X, double Y) to, (double X, double Y) inside)
+    // The same for a side whichever way along it a piece goes
+    static (long, long, long, long) Key((double X, double Y) from, (double X, double Y) to)
     {
-        var length = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
-        if (length < 1e-6)
-        {
-            return [from, middle, to];
-        }
-
-        var acrossX = (to.Y - from.Y) / length * overlap;
-        var acrossY = (from.X - to.X) / length * overlap;
-        if ((inside.X - from.X) * acrossX + (inside.Y - from.Y) * acrossY > 0)
-        {
-            (acrossX, acrossY) = (-acrossX, -acrossY);
-        }
-
-        return
-        [
-            (from.X + acrossX, from.Y + acrossY),
-            (middle.X + acrossX, middle.Y + acrossY),
-            (to.X + acrossX, to.Y + acrossY)
-        ];
+        var (first, second) = (Place(from), Place(to));
+        return first.CompareTo(second) < 0
+            ? (first.X, first.Y, second.X, second.Y)
+            : (second.X, second.Y, first.X, first.Y);
     }
 
-    static PdfPath Polygon(IReadOnlyList<(double X, double Y)> points)
-    {
-        using var builder = new PathBuilder();
-        PdfShapeDrawing.AddContour(builder, [.. points], close: true);
-        return builder.Build();
-    }
+    // Close enough to be one point, by a step that no round number of points is half of
+    static (long X, long Y) Place((double X, double Y) point) =>
+        ((long) Math.Round(point.X * 997.3), (long) Math.Round(point.Y * 997.3));
 
     static void Pixels(Surface surface, IReadOnlyList<(int X, int Y, int Width, int Height)> rectangles, Fill fill)
     {
