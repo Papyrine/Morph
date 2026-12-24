@@ -28,6 +28,54 @@ Of these Word 16 (2026-12-24) leaves out `<script>`, `<style>` and `display: non
 
 Named colours resolve through the full CSS Color Level 4 set (147 entries in `namedColors`, up from an initial 10). `transparent` is deliberately absent — it must mean "no fill", not a colour.
 
+## Lengths, text sizes and line heights
+
+`HtmlLength` reads the lengths of CSS and of HTML's size attributes, `HtmlLineHeight` a `line-height`. All of it was Word-probed 2026-12-24, in the same host as loose text, each property at two or more values, off the document Word made and off its XPS.
+
+A **length** is a number with its unit written up against it: `px`, or no unit, at 0.75pt, `pt`, `pc` (12pt), `in`, `cm` and `mm`. `40 px`, `40foo` and a number that is not finite are no length, and what declares one is as if it said nothing. An `em` is the text's size and an `ex` half of it. `!important` counts for nothing more than the declaration.
+
+### `font-size`
+
+A pixel had been a point, so that `16px` text, the commonest size there is, was set at 16pt where Word sets 12, and percentages and `em`s were not read.
+
+| `font-size` | Word |
+|---|---|
+| `40px`, `80px`, `40` | 30, 60, 30pt |
+| `40pt`, `5pc`, `1in`, `1cm` | 40, 60, 72, 28.5pt |
+| `2em`, `200%`, `4ex` in 12pt text | 24pt: of the text around the element, which for an `<h1>` is 12pt and not its own 24 |
+| `11px`, `13px`, `15px`, `17px`, `10.25pt` | 8.5, 10, 11.5, 13, 10.5pt: whole half-points, a quarter going up |
+| `xx-small` to `xx-large` | 7.5, 10, 12, 13.5, 18, 24, 36pt |
+| `larger`, `smaller` in 12pt text | 13.5 and 10pt, the next of those sizes |
+| `0` | 1pt |
+| less than 0, or no size at all | as if it were not there |
+
+A `rem` Word takes no notice of. Morph takes it of 12pt, the size of unsized text, as a browser takes it of the page's. A `text-indent` is read the same way; Word takes its `em` of 12pt text whatever the element's size, and Morph, as every browser, of the element's own.
+
+### `line-height`
+
+Only a number was read, and only on the paragraph itself.
+
+| `line-height` | Word |
+|---|---|
+| a length: `40px`, `80px`, `1in` | the **least** a line stands: at least 30, 60 and 72pt (`w:lineRule="atLeast"`) |
+| a percentage: `50%`, `150%`, `300%` | a multiple of the font's own line: 0.5, 1.5, 3 |
+| a number: `3` | the same multiple |
+| `normal` | single, whatever is around |
+| less than 0, or no height at all | as if it were not there |
+| a length with `mso-line-height-rule: exactly`, on the element or around it | that and no more (`exact`) |
+
+It is handed on to the paragraphs, headings, list items and loose text in the element, and the nearest wins. On text within a line (`<span>`) it does nothing. A table's, a row group's, a row's, a cell's and a caption's reaches the cells, and one around the table does not: they stand on Normal's 278/240 line in it.
+
+Where Morph parts from Word:
+
+- Word drops a number's fraction, setting `1.5` on single lines and `2.9` on double. Every browser keeps it, and so does Morph: `1.5` is what most pages that say anything say.
+- An `em` Word takes of 12pt text whatever the element's size is; Morph of the element's.
+- Where loose text with a `line-height` is the last thing before a cell, Word sets that cell's own text on a single line in place of Normal's, whether or not the table is in the same element, and does not where a `<p>` or nothing comes between. Something left over from the paragraph before, by the look of it, and not followed.
+
+### Not read
+
+The `font` shorthand, which Word reads, and `background` on anything but a table's parts; a `margin` in `em`s or percent (Word: 24pt for `2em`, 59.5pt for `10%`); a `<table>`'s own `font-size` and the rest of its look, which in Word its cells' text takes. `<font size>` is read, at sizes that are not all Word's: it sets 1 at 7.5pt and 4 at 13.5pt, and Morph at 8 and 14.
+
 ## Links
 
 The runs of an `<a href>` carry its address in `Run.HyperlinkUrl`, as a Word link's do, white space around it trimmed and one that `DocumentExportHelpers.IsSafeLink` refuses (`javascript:` and the like) left out. It is `0000FF` and underlined whatever is around it, and its own `style` is over that, as in Word (2026-12-24): `html_complex`'s link is the `#0066CC` it asks for, where it had been `0000FF`. An `<a>` with no `href`, the target of a link, is plain text; its name is not kept, so a `#name` link of an HTML export goes nowhere.
@@ -92,7 +140,7 @@ These are Word-derived numbers. They are not defaults anyone would guess, and ch
 | Heading sizes | h1 **24**, h2 **18**, h3 **13.5**, h4 **12**, h5 **10**, h6 **7.5**pt | Word's own heading table, not a browser's em multiples (`_probe_htmlheadings2`): an h3 sized to fit the measure at 13.5pt but to wrap at 14pt stays on one line, and h5 and h6 come back on 10pt's and 7.5pt's ems (10.2 and 7.8 on Word's 120-dpi grid, where 11pt and 10pt would read 10.8 and 10.2). |
 | `<img>` dimensions | CSS px **× 0.75** → points; a missing side follows the picture's proportions | `width`/`height` attributes are CSS pixels. Treated as points they render ~33% oversized — a 312×234 image where Word draws 234×175 — and each caption pushes further down the page (`ParseDimensionAttribute`). Where only one is declared the other is taken from the picture's own pixels, and where neither is, the picture's pixels at 0.75pt (`HtmlParser.ImageSize`): the missing side stood at 100px until 2026-10-30, so `html_images`' `width="150"` picture of a 100×75 image drew 150×100 where Word draws 150×112.5, its block 14pt taller. |
 | `margin-left` indent | CSS px **× 0.75** → `LeftIndentPoints` | Word's staircase for `html_css_margin_padding` measures 78px and 156px at 150 DPI for `margin-left: 50px`/`100px` — exactly 37.5pt/75pt. The `margin` shorthand's left component carries the same meaning (a `margin: 20px` paragraph starts 31px ≈ 15pt in). |
-| A cell's CSS `width` | its **content box**: the cell's side padding is added | `html_table_styled`'s 100px and 200px columns of a 400px table stand 161px and 315px at 150 dpi in Word (156 and 312 declared), its flexible third 146px; read as the whole cell the flexible column ran 156px, and with the padding added it runs 150 (2026-10-31, `HtmlParser.ParseTable`). |
+| A cell's `width`, by CSS or attribute | its **whole box**, padding and all; its column takes the spacing round the box besides | Word sets a 200px cell 150pt wide padded by 0, 12 and 30pt a side alike, and its grid has 152.25pt for the first column at the default spacing: twice the spacing's 0.75 and once more at the table's edge (2026-12-24, `HtmlParser.WithSpacingInWidths`). That is `html_table_styled`'s 100px and 200px columns too, 161px and 315px at 150 dpi against 156 and 312 declared, which had been put down to the padding. |
 | A cell's CSS `margin` | **more cell margin**, at 0.75pt a pixel, on top of its padding: the row shares its top and bottom as it shares any cell margin, and a bottom deeper than the plain one is taken out of the 8pt under the cell's text first | `html_table_cell_margin_css` (2026-10-31): the `margin: 10px; padding: 5px` cell's text stands 25px in from its border at 150 dpi, the `margin-left: 20px` cell's 35px, both cells of the `margin-top: 15px` row set their text 40px under the row's top, and the rows stand 42.7 and 43.7pt (44.6 and 46.6 since). Read as a gap outside each border, in pixels as points, the boxes stood apart and the text 1px in; read as padding with the 8pt kept, the rows stood 52pt. |
 | Empty `<p>` | dropped | Word renders a normal single paragraph gap between the neighbours of `<p></p>`, not a blank line (`html_paragraphs` bands match Word only with the element gone). Whitespace-only counts as empty; `&nbsp;`, images and `<br>` are content (`HtmlParser.EndLine`). |
 
@@ -117,11 +165,25 @@ The glyph never moves; the frame moves to suit. `ParseTable` reproduces this wit
 
 ### Declared table widths
 
-A CSS `width` in px on a table or cell is a genuine CSS length, so it converts to points at 0.75 like the image and cellpadding attributes — `TryParseCssLengthToPoints`, which honours the unit, rather than `TryParseCssDimension`, which reads px as pt. Word sizes `html_table_styled`'s `width: 400px` table at 300pt: measured 622px against the 625px that 400 CSS px predicts at 150 DPI.
+A table's width is its **whole box**, whatever its cells are padded by and however far they stand apart, and the `width` attribute says the same as CSS's, which is over it (Word-probed 2026-12-24; the attribute was not read before):
+
+| width | Word |
+|---|---|
+| `width=400`, `width:400px`, `width:300pt` | 300pt |
+| `width=200` | 150pt |
+| `width="100%"`, `80%`, `50%`, `border=1` on a 451.3pt column | 457.3, 365.9 and 228.7pt: a share of the column and of what the table hangs out by at each end, 3pt |
+| the same, with `cellpadding=0 cellspacing=0` | 452.8 and 226.4pt (100% and 50%) |
+| `width=2000` | 1500pt, past the page |
+| less than its cells' longest words | those |
+| on a `<tr>` | nothing |
+
+`HtmlLength.Dimension` reads the attribute by HTML's rule, a number whatever follows it, in percent where that is a `%`: Word takes no notice of `width="400px"`, which every browser reads as 400. CSS `padding` on a table is its cells', at 0.75pt a pixel and a side at a time over `cellpadding`: `cellpadding=5` with `padding-left:40px;padding-top:80px` pads by 30 and 60pt there and by 3 on the other two sides.
+
+The widths of `<col>` and `<colgroup>` are not read, by Word either. A table with no width whose cells ask for more than the text column between them is squeezed to the column: three 200px cells at `cellspacing=20` stand 146pt apart where Word's stand 155, the table running on into the right margin by what it hangs out by at the left.
 
 A declared width also bounds the **flexible** columns. `TableLayout.CalculateColumnWidths` shares the leftover space among zero-width columns, and that leftover is measured against the table's `PreferredWidthPoints` when it has one, not against the whole text column — otherwise a `width:400px` table with two fixed columns stretches its third to the page edge (976px against Word's 622px). A table with no declared width takes its text's width, its flexible columns included, and not the text column's: Word (over COM, 2026-12-24) sets "Alpha" in a 100px cell beside "Bravo two" at 77.25 + 50.95pt, at 77.25 + 222.75 in a 400px table and at 77.25 + 389.95 in one of 100%, where a flexible column had filled the text column before. This is the path a DOCX table takes (`TableLayout.FitColumns`; docs/word-features.md, Table Auto-fit).
 
-**The padding rule is applied only to auto-width tables; the outdent to all (2026-11-29).** Word widens a `width:100%` table by the inset at each end so its cell text still spans the text column exactly: `html_css_alignment`'s `border=1` full-width table puts "Top aligned" on the margin and its frame 3.75pt left of it. Such a table now hangs by the inset like any other and runs as far past the right margin (`TableProperties.WidthOverhangPoints`, twice the inset), its columns shared out over the widened box, where it had stood on the margin with its text 8px right of Word's (html_table_styled +0.006, html_complex +0.001). Correcting the full-width table's cellpadding rate alone still moves every column away from Word — `html_complex` measured +0.015 AE per backend — so that half stays, and has to land with the column distribution.
+**The padding rule is applied only to auto-width tables; the outdent to all (2026-11-29).** Word widens a `width:100%` table by the inset at each end so its cell text still spans the text column exactly: `html_css_alignment`'s `border=1` full-width table puts "Top aligned" on the margin and its frame 3.75pt left of it. Such a table now hangs by the inset like any other and runs as far past the right margin (`TableProperties.WidthOverhangPoints`, twice the inset), its columns shared out over the widened box, where it had stood on the margin with its text 8px right of Word's (html_table_styled +0.006, html_complex +0.001). Correcting the full-width table's cellpadding rate alone still moves every column away from Word — `html_complex` measured +0.015 AE per backend — so that half stays, and has to land with the column distribution. HTML's default padding is 0.75pt in such a table as in any other: at 1pt it stood 457.8pt wide against Word's 457.3.
 
 ### Tables in cells, lists and wrappers
 
@@ -141,7 +203,36 @@ Word-probed 2026-12-24, in the same host as loose text:
 
 The last two are the column fit's (`TableLayout.MeasureCellContentWidth`), for tables that have no grid of their own, as no HTML table has. A nested table's place in its cell is `Fragmenter.NestedTableLeft`'s, which a Word document's nested tables share.
 
-Where Morph parts from Word: a table whose own `align` is `left` or `right` floats in Word, the text after it beside it, and here has that text below it. Not read yet: a table's `<caption>`, and the `width` and `bgcolor` attributes of the tables, rows and cells that have them (a cell's `width` is).
+Where Morph parts from Word: a table whose own `align` is `left` or `right` floats in Word, the text after it beside it, and here has that text below it.
+
+### Captions
+
+A `<caption>` was dropped. In Word it is **a row of the table**, over its others wherever among them it is written: one cell across every column, in the table's frame, without rules of its own, its text centred and set as a cell's is (Word-probed 2026-12-24). `HtmlParser.WithCaptions` makes that row, and `TableRow.IsCaption` tells the exporters to write a `<caption>` again; Markdown has none, and there it is text above the table or below it.
+
+| what | rule |
+|---|---|
+| `align="bottom"` | the row stands under the others; `top`, `left` and `right` change nothing |
+| `text-align`, `color`, `font-size`, `font-weight`, `line-height` | as on a cell |
+| `background-color` | shades its paragraph |
+| An empty one | none |
+| One in a table with no rows | a table of the caption alone |
+
+Where Morph parts from Word: `caption-side`, on the caption or on the table, is followed, as in every browser (Word reads `align` alone). Two captions are a row each, in order, where Word sets the text of one over the other's. The caption of a filled table stands on the page, as in a browser, where Word leaves it a white cell in a coloured surround. In a table with a `border` the row is 1 to 1.8pt taller than Word's, which keeps no room for the cell rules it does not draw.
+
+### What fills a table
+
+Word-probed 2026-12-24 with red, green and blue tables, the boxes read off the XPS. The `bgcolor` attribute was not read, nor a fill on the table itself.
+
+| what | rule |
+|---|---|
+| `bgcolor`, `background-color`, `background` on a table, a row or a cell | its fill, CSS over the attribute, and the nearest in front: cell, row, table |
+| A **table's** fill where the cells stand apart | between them too, and round them out to the frame: `bgcolor="red" cellspacing="20"` is one red box from 59.5 to 114.7pt, the cells' boxes in it |
+| A **row's** or a **cell's** | the cells' boxes alone, the page showing between them |
+| `bgcolor="FF0000"`, without the `#` | the same colour |
+
+What shows between the cells is `TableCellProperties.GapColorHex`, which only an HTML table with a fill and a spacing has. The layout puts a box of it over the whole place of each cell in its row (`PlacedTableRow.Gaps`), and the painters lay those down before any cell. A row too tall for one page is set without its spacing, and so without gaps.
+
+Where Morph parts from Word, each time with the browsers: `#F00`, `rgb()` and the names past HTML's first sixteen are read as colours; a row group's fill (`<tbody bgcolor>`) is behind its rows; a cell that is `transparent` shows the table's fill, where Word leaves a white hole.
 
 ### Borders, fills and cell spacing
 
@@ -255,7 +346,33 @@ Where Morph parts from Word:
 
 - The text after a table in an item goes on without a marker, where Word gives it a second bullet or number.
 - The items of `<menu>` and `<dir>`, and those in no list, have the same bullets as a `<ul>`'s. Word types a bullet character before their text.
-- `<ol type>`, `<li value>` and `list-style-type` are not read: a list counts in figures from `start` or 1, and a bullet's shape is its level's.
+
+### What marks an item
+
+A list's `type`, CSS's `list-style-type` and `list-style`, and an item's `type` and `value` (Word-probed 2026-12-24; none were read, and every numbered list counted in figures):
+
+| what | rule |
+|---|---|
+| `<ol type>` `1`, `a`, `A`, `i`, `I`; `list-style-type` `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` | that way of counting, from `start` on; CSS over the attribute; any other type in figures |
+| Letters past z | aa, then bb |
+| Roman numerals | stand to the left of the number's place, ending where the others start |
+| `<ul type>`, `list-style-type` `disc`, `circle`, `square` | that bullet |
+| A number format on a `<ul>`, a bullet on an `<ol>` | marks it that way |
+| `<li value="7">` | is 7, and the next 8; `4.5` is 4, and what is no number counts for nothing |
+| `<li type>` | marks that item **and those after it** |
+| `<li style="list-style-type">` | marks that item alone |
+| What a list hands on to those in it | `circle` and `square`, to the bulleted ones, through a numbered one and from a `<div>` too; no `disc` and no way of counting |
+
+Where Morph parts from Word:
+
+- `list-style-type: none` has no marker, and the item stands where its text would. Word marks it all the same, which no browser does and a navigation menu never means.
+- `lower-latin` and `upper-latin` are the letters they are; Word counts them, and every way of counting it has no name for, in figures. The last Morph does too.
+- A `value` of 0 or less is counted from, where Word takes no notice of it.
+- An item with a `list-style-type` of its own keeps its place in the list; Word sets it at the margin.
+- Names are read in any case, where Word reads no `CIRCLE`.
+- After aa comes ab, as in a browser, and a numeral past 3,999 is in figures (4000), where Word writes mmmm. Both are `NumberingParser.FormatNumber`'s, which a Word document's lists share.
+
+`reversed` is not read, by Word either. The HTML and Markdown exports write a list's way of counting and its `start` from its first item, and nothing on the others: an item whose own `value` or `type` parts from them is counted on from the one before.
 
 ### Bare line boxes, one block gap
 
