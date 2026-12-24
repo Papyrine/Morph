@@ -220,6 +220,33 @@ sealed record FontMetrics
     }
 
     /// <summary>
+    /// The ascent and descent PowerPoint divides a slide's line by, no East Asian leading and, for a
+    /// font that does not set USE_TYPO_METRICS, no line gap in either: <c>usWinAscent</c> and
+    /// <c>usWinDescent</c>. A font that sets the flag has its typographic box, the gap counted as
+    /// ascent. Probed in PowerPoint 16 (2026-12-24) on 38 faces, by the height it gives the last line of
+    /// a text body (<c>CanonicalParagraphMeasurer.SlideAscent</c>): each is within 0.0002 em of this,
+    /// Gabriola's 0.2233 em among them, where the box without the gap would give 0.3797.
+    /// </summary>
+    public (int Ascent, int Descent) SlideExtentUnits
+    {
+        get
+        {
+            var descent = FaceDescentUnits;
+            if (UseTypoMetrics)
+            {
+                return (FaceBoxUnits - descent, descent);
+            }
+
+            if (WinAscent > 0)
+            {
+                return (WinAscent, descent);
+            }
+
+            return (Ascender, descent);
+        }
+    }
+
+    /// <summary>
     /// Where the baseline sits below the top of the line box: the box minus <see cref="DescentUnits"/>,
     /// so the line gap / external leading is stacked ABOVE the text and the descent is what remains
     /// below it. Word-measured 2026-09-04 (<c>_probe_baseline</c> / <c>_probe_baseline2</c>: 23 faces at

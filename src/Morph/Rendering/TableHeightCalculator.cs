@@ -644,6 +644,13 @@ static class TableHeightCalculator
             previousStyleId = ParagraphGap.StyleKey(props);
         }
 
+        // A slide's row ends at the descent of its text's last line (IParagraphMeasurer.BodyEndTrim).
+        if (paragraphs.Count > 0 &&
+            blocks[^1].Count == 0)
+        {
+            height -= measurer.BodyEndTrim(paragraphs[^1], contentWidth);
+        }
+
         carriedAfter = previousAfter;
         Charge(blocks[^1]);
 

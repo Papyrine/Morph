@@ -31,4 +31,11 @@ interface IParagraphMeasurer
     /// </summary>
     float MeasureLongestTokenWidth(ParagraphElement paragraph) =>
         MeasureParagraphNaturalWidth(paragraph, 1f);
+
+    /// <summary>
+    /// Returns what comes off the paragraph's last line, laid out at <paramref name="maxWidth"/>, where
+    /// the paragraph is the last of its text body: nothing but on a slide
+    /// (<see cref="CanonicalParagraphMeasurer.BodyEndTrim"/>).
+    /// </summary>
+    float BodyEndTrim(ParagraphElement paragraph, float maxWidth) => 0;
 }

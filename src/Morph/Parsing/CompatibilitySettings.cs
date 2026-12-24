@@ -76,9 +76,11 @@ sealed class CompatibilitySettings
     /// PowerPoint's single line: a slide's text sets its single-spaced line at 1.2 times its size,
     /// whatever the face, where Word's is the face's own line box (ascent, descent and gap). Measured
     /// off PowerPoint's own export of Basic.pptx (2026-11-03): 36pt Arial Black — whose box is 1.41
-    /// em — on a 1.208 em pitch, 18pt and 24pt (at 150%) Sabon Next LT on 1.208 and 1.203. The
-    /// baseline keeps the face's natural ascent; only the pitch was measured. Set by the
-    /// presentation parser; the measurer reads it (<c>CanonicalParagraphMeasurer</c>).
+    /// em — on a 1.208 em pitch, 18pt and 24pt (at 150%) Sabon Next LT on 1.208 and 1.203, and over
+    /// COM (2026-12-24) in 38 faces, the East Asian ones as any other: 1.2 to four figures in each.
+    /// Where the baseline stands in that line does depend on the face
+    /// (<c>CanonicalParagraphMeasurer.SlideAscent</c>). Set by the presentation parser; the measurer
+    /// reads it.
     /// </summary>
     public bool UsesSlideLinePitch { get; init; }
 

@@ -40,6 +40,32 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
     const double slideLineEms = 1.2;
 
+    /// <summary>
+    /// What sets the text of a chart. A chart on a slide does not take the slide's line: its text stands on
+    /// the line Word would give it, the face's own. Probed in PowerPoint 16 (2026-12-24) with a title of
+    /// three lines at 24pt and 48pt: 1.151 em apart in Arial, 1.221 in Calibri, 1.299 in Batang and 1.948 in
+    /// Meiryo, the first baseline in each at Word's ascent under one top.
+    /// </summary>
+    public CanonicalParagraphMeasurer ChartText =>
+        slideLinePitch ? chartText ??= new(resolveFont, fontWidthScale, new() {DrawsAtLinearAdvances = true}, ownsFace, borrower) : this;
+
+    CanonicalParagraphMeasurer? chartText;
+
+    /// <summary>
+    /// The ascent and descent of a face at a size, with neither the line's gap nor East Asian leading: what
+    /// a chart's legend stands its entries by. 1.2 em for a face that is not found.
+    /// </summary>
+    public float CellPoints(string family, double sizePoints, bool bold, bool italic)
+    {
+        if (resolveFont(family, bold, italic) is not { } metrics)
+        {
+            return (float) (sizePoints * slideLineEms);
+        }
+
+        var (ascent, descent) = metrics.SlideExtentUnits;
+        return (float) (sizePoints * (ascent + descent) / metrics.UnitsPerEm);
+    }
+
     // A run that declares its own line (RunProperties.LinePitchPoints: a sheet's wrapped cell) sets
     // it on that; any other on its face's.
     float RunPitch(FontMetrics metrics, RunProperties properties)
@@ -55,45 +81,115 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // The metrics a run's line box comes from: its font's, also where it is borrowed, so that a line of
     // Calibri holding one ideograph is as deep as MS Mincho's. Word has one exception: Cambria Math, whose
     // own box is five times its em, gives the line Cambria's (probed 2026-12-23: a ∑ in a line of 24pt
-    // Calibri sets the next line where a line holding a word of Cambria does).
+    // Calibri sets the next line where a line holding a word of Cambria does). PowerPoint takes Cambria's
+    // for any text in Cambria Math (SlideAscent's probe).
     FontMetrics? LineMetrics(RunProperties properties) =>
         resolveFont(
-            properties is {Borrower: not null, FontFamily: GlyphLenders.Maths} ? GlyphLenders.MathsLine : properties.FontFamily,
+            properties.FontFamily == GlyphLenders.Maths && (slideLinePitch || properties.Borrower != null) ? GlyphLenders.MathsLine : properties.FontFamily,
             properties.Bold,
             properties.Italic);
 
     // Where the baseline sits in the line box (CanonicalTextMeasurer.LineAscentPoints). Word stands
-    // it at the face's own ascent and puts what an expanding multiple adds below it. PowerPoint
-    // stands it by the multiple alone, whatever the face, on two rules. Probed in PowerPoint 16
-    // (2026-11-22): "HH" at 72pt and 36pt in Arial, Calibri and Arial Black, top-anchored with no
-    // insets, at 80, 90, 100, 110, 125, 150, 200 and 300%.
-    // - Up to single spacing a fifth of the 1.2 em line lies under the baseline: 80, 90 and 100% put
-    //   the 72pt Arial ink at 1, 13 and 24px, the 1.2 em slope, and Basic.pptx's bottom-anchored 36pt
-    //   Arial Black title stands where a 0.96 em ascent puts it.
-    // - Above it the baseline stands at 0.9 em times the multiple — three quarters of the line over
-    //   it: 110 to 300% put the ink at 26, 39, 61, 104 and 190px, 86.4px (0.9 em) a unit within a
-    //   pixel, and Calibri and Arial Black step by the same 83 and 86px however tall their faces.
-    //   Every multiple over 1 is under the 100% line's 0.96 em by a few pixels at 110%.
+    // it at the face's own ascent and puts what an expanding multiple adds below it. PowerPoint has two
+    // places for it, both probed in PowerPoint 16 (2026-11-22, and on 38 faces 2026-12-24, at 50 to 200%
+    // and at exact spacings of 40, 72 and 120pt for 72pt text):
+    // - A line no deeper than the single one keeps the text's descent (SlideAscent) under the baseline and
+    //   takes its space off the top: 72pt Arial at 90% stands 0.854 em down, Batang 0.910.
+    // - Any other line stands its baseline at three quarters of its depth, whatever the face: 1.35 em at
+    //   150% in 36 of the faces. So does a line pressed so far that this is the lower of the two, as Arial
+    //   at 70%.
+    // A descent of more than a quarter of the single line lifts that second place by the excess, and the
+    // first holds for as long as it is more than a quarter of the line itself: Meiryo, 0.352 em of whose
+    // 1.2 is descent, stands 1.299 em down at 150%, and at 110% where the first rule puts it.
     double LineAscent(double naturalAscent, ParagraphProperties props, double naturalPitch)
     {
-        if (slideLinePitch &&
-            props.LineSpacingRule == LineSpacingRule.Auto)
+        if (!slideLinePitch)
         {
-            var multiple = props.LineSpacingMultiplier;
-            if (multiple > 1)
-            {
-                return naturalPitch * slideAscentShare * multiple;
-            }
-
-            return naturalPitch * (multiple - slideDescentShare);
+            return CanonicalTextMeasurer.LineAscentPoints(naturalAscent, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints, naturalPitch);
         }
 
-        return CanonicalTextMeasurer.LineAscentPoints(naturalAscent, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints, naturalPitch);
+        var depth = CanonicalTextMeasurer.LineHeightPoints(naturalPitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
+        var descent = naturalPitch - naturalAscent;
+        var byShare = depth * (1 - slideDescentShare) - Math.Max(0, descent - naturalPitch * slideDescentShare);
+        if (depth <= naturalPitch ||
+            descent > depth * slideDescentShare)
+        {
+            return Math.Max(depth - descent, byShare);
+        }
+
+        return byShare;
     }
 
-    const double slideDescentShare = 0.2;
+    const double slideDescentShare = 0.25;
 
-    const double slideAscentShare = 0.75;
+    // The part of a slide's single line over its baseline. PowerPoint's line is 1.2 em of its largest text
+    // in every face (SinglePitch), and it divides that in the proportions of the text's own ascent and
+    // descent: 72pt Batang, 0.142 em of whose 1 is descent, stands 1.030 em down where Arial, 0.212 of
+    // 1.117, stands 0.972. Text in several faces or sizes brings each run's line so divided, and the
+    // tallest ascent and the deepest descent among them are scaled to the line together: Arial beside
+    // Batang stands 0.983 em down, beside Meiryo 0.881, and beside Batang at twice its size where Batang
+    // alone would. Probed in PowerPoint 16 (2026-12-24): 38 faces and ten pairs, every baseline within a
+    // pixel of this at 2px a point.
+    float SlideAscent(ParagraphElement paragraph, WrapLine line, float pitch)
+    {
+        var (ascent, descent) = (0d, 0d);
+        foreach (var segment in line.Segments)
+        {
+            if (!segment.Blank)
+            {
+                Grow(segment.Properties);
+            }
+        }
+
+        if (ascent + descent <= 0)
+        {
+            Grow(MarkProperties(paragraph));
+        }
+
+        if (ascent + descent <= 0)
+        {
+            return pitch;
+        }
+
+        return (float) (pitch * ascent / (ascent + descent));
+
+        void Grow(RunProperties properties)
+        {
+            if (LineMetrics(properties) is not {SlideExtentUnits: var (above, below)} ||
+                above + below <= 0)
+            {
+                return;
+            }
+
+            ascent = Math.Max(ascent, properties.FontSizePoints * above / (above + below));
+            descent = Math.Max(descent, properties.FontSizePoints * below / (above + below));
+        }
+    }
+
+    /// <summary>
+    /// What comes off the paragraph's last line where the paragraph is the last of a slide's text body.
+    /// PowerPoint ends the body at that line's descent, which is short of the line where it is spaced out
+    /// (72pt Arial at 150%: 1.578 em of 1.8) and past it where it is pressed (Meiryo at 80%: 1.02 of 0.96),
+    /// so text centred in its shape or stood on its foot moves by it, and a table's row is as much
+    /// shorter. Nought outside a slide. Probed in PowerPoint 16 (2026-12-24): one line and two, in
+    /// Arial, Batang and Meiryo at 80, 100 and 150% in the middle and at the foot of a box, and in
+    /// a row of a table.
+    /// </summary>
+    public float BodyEndTrim(ParagraphElement paragraph, float maxWidth)
+    {
+        if (!slideLinePitch ||
+            TakesNoLine(paragraph) ||
+            Wrap(paragraph, maxWidth) is not [.., {Images.Count: 0} last])
+        {
+            return 0;
+        }
+
+        var props = paragraph.Properties;
+        var pitch = last.Segments.Count == 0 ? MarkPitch(paragraph) : last.Pitch;
+        var ascent = SlideAscent(paragraph, last, pitch);
+        var depth = CanonicalTextMeasurer.LineHeightPoints(pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
+        return (float) (depth - LineAscent(ascent, props, pitch) - (pitch - ascent));
+    }
 
     public List<float> LayoutParagraphForMeasurement(ParagraphElement paragraph, float maxWidth)
     {
@@ -233,6 +329,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // 80% of the declared height, and an at-least box that grows anchors its ink at the bottom —
             // see LineAscentPoints for the probes.
             var naturalPitch = segments.Count == 0 ? MarkPitch(paragraph) : wrapped[i].Pitch;
+            if (slideLinePitch)
+            {
+                textAscent = SlideAscent(paragraph, wrapped[i], naturalPitch);
+            }
+
             var naturalAscent = textAscent;
             textAscent = (float) LineAscent(textAscent, props, naturalPitch);
 
@@ -428,6 +529,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // line with no text (or measured widths-only, with no segments built).
     float NaturalAscent(ParagraphElement paragraph, WrapLine line, bool first)
     {
+        if (slideLinePitch)
+        {
+            return SlideAscent(paragraph, line, line.Pitch);
+        }
+
         var ascent = SegmentAscent(line);
         if (ascent > 0)
         {
@@ -738,11 +844,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     ///
     /// Symbol and Wingdings are not bundled (their glyphs draw from the embedded bullet subset), so
     /// their ascents are the faces' own <c>usWinAscent</c> over 2048: 2059 and 1841. Zero when the
-    /// paragraph has no label, or the label's face is the text's and its size is not declared.
+    /// paragraph has no label, or the label's face is the text's and its size is not declared. Zero on a
+    /// slide too: PowerPoint's line is as deep under a bullet of four times the text's size, in Arial,
+    /// Batang or Meiryo, as under none (probed 2026-12-24).
     /// </summary>
     float LabelAscentPoints(ParagraphElement paragraph)
     {
-        if (paragraph.Properties.Numbering is not { } numbering || string.IsNullOrEmpty(numbering.Text))
+        if (slideLinePitch || paragraph.Properties.Numbering is not { } numbering || string.IsNullOrEmpty(numbering.Text))
         {
             return 0;
         }

@@ -85,7 +85,13 @@ sealed partial class ChartComposer(
                 // and its axis labels at 8, 12 and 24pt, the plot's top 7px (96 dpi) lower than drawn
                 // in every one
                 var underTitle = padding + 5.25f * (float) scale;
-                titleItems.AddRange(Label(title.Text, title.Style, inner.X, inner.Y + insetY, inner.Width, titleHeight, TextAlignment.Center));
+
+                // A slide's stands a point lower than a Word chart's, where one with a layout of its own
+                // does not: probed in PowerPoint 16 (2026-12-24) with a title of three lines at 24pt and
+                // 48pt in Arial, Batang, Calibri and Impact, 0.75 to 1.25pt lower than drawn in the eight,
+                // and within 0.25pt with a manual layout
+                var slideDrop = chart.OnSlide ? (float) scale : 0;
+                titleItems.AddRange(Label(title.Text, title.Style, inner.X, inner.Y + insetY + slideDrop, inner.Width, titleHeight, TextAlignment.Center));
                 inner = (inner.X, inner.Y + titleHeight + underTitle, inner.Width, inner.Height - titleHeight - underTitle);
             }
         }
@@ -1848,10 +1854,13 @@ sealed partial class ChartComposer(
 
         // A legend down the side stands its entries apart by more than a line, and the plot off it by
         // more than the chart's padding: chart_column_line's 10pt right legend, read off Word's XPS,
-        // keys its entries 18.1pt apart (1.48 of a 12.2pt line) and stands 15.7pt right of the plot,
+        // keys its entries 18.1pt apart (a 12.2pt line and 5.9pt) and stands 15.7pt right of the plot,
         // where they stood a line apart and 5.8pt off. PowerPoint's 12pt right legends do the same
-        // (chart-bar-column: 1.47 lines apart and 21pt off, against 12).
-        var pitch = across ? lineHeight : lineHeight * 1.48f;
+        // (chart-bar-column: 20.5pt apart and 21pt off, against 12). What an entry has over its text's own
+        // ascent and descent is the same at any size and in any face: probed in PowerPoint 16 (2026-12-24)
+        // on chart-pie's slide with its legend at 12, 18 and 36pt, 5.6 to 5.9pt in Arial, Calibri and
+        // Batang alike.
+        var pitch = across ? lineHeight : measurer.CellPoints(style.FontFamily, style.SizePoints, style.Bold, style.Italic) + 5.8f * padding / 5f;
         var sideGap = across ? 0f : (float) style.SizePoints;
 
         // A Word legend across the chart keeps the swatch-to-text gap before its first swatch, and 1.51pt

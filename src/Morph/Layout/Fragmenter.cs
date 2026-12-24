@@ -2908,14 +2908,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
         }
 
-        IEnumerable<PlacedItem> ChartItems(FloatingChartElement chart, float chartX, float chartY)
+        IEnumerable<PlacedItem> ChartItems(FloatingChartElement chart, float chartX, float chartY) =>
+            ComposeChart(chart.Chart, chartX, chartY, (float) chart.WidthPoints, (float) chart.HeightPoints, chart.Scale);
+
+        // A chart's text is laid out as a cell's content is. On a slide that takes a flow of its own, whose
+        // lines are not the slide's (CanonicalParagraphMeasurer.ChartText).
+        List<PlacedItem> ComposeChart(ChartModel chart, float x, float y, float width, float height, double scale = 1)
         {
-            var composer = new ChartComposer(measurer, (content, x, boxY, width, height, alignment) => LayoutCellContent(new()
-            {
-                Content = content
-            }, x, boxY, width, height, alignment));
-            return composer.Compose(chart.Chart, chartX, chartY, (float) chart.WidthPoints, (float) chart.HeightPoints, chart.Scale);
+            var text = measurer.ChartText;
+            var labels = text == measurer ? this : chartLabels ??= new(text, compatibility, current, null, null, null, null, null, null, null);
+            var composer = new ChartComposer(text, (content, left, top, boxWidth, boxHeight, alignment) =>
+                labels.LayoutCellContent(new()
+                {
+                    Content = content
+                }, left, top, boxWidth, boxHeight, alignment));
+            return composer.Compose(chart, x, y, width, height, scale);
         }
+
+        Flow? chartLabels;
 
         // Absolute X of a body float: a page-anchored offset is from the page's left, a margin-anchored one
         // from the content's left, and a column- or character-anchored one from the left of the column the
@@ -6467,6 +6477,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var lastCellContextual = false;
             var lastCellIsParagraph = false;
             string? lastCellStyleId = null;
+            var bodyEndTrim = 0f;
             // A continuation fragment is never at the cell's start, so its first paragraph does not get the
             // first-paragraph spacing-before treatment (and a paragraph resumed mid-way gets no spacing at all).
             var first = start is {ElementIndex: 0, LineIndex: 0};
@@ -6538,6 +6549,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             for (var elementIndex = start.ElementIndex; elementIndex < cell.Content.Count; elementIndex++)
             {
                 var element = cell.Content[elementIndex];
+                bodyEndTrim = 0;
                 // Where a paragraph was cut in half by a page break, resume at the line it reached.
                 var resumeLine = elementIndex == start.ElementIndex ? start.LineIndex : 0;
 
@@ -6949,6 +6961,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 lastCellContextual = properties.ContextualSpacing;
                 lastCellIsParagraph = true;
                 lastCellStyleId = ParagraphGap.StyleKey(properties);
+                bodyEndTrim = measurer.BodyEndTrim(paragraph, wrapWidth);
             }
 
             // A run still open at the end of the cell's content strokes here, before the trailing
@@ -6967,6 +6980,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 !ParagraphGap.DropsCellEndAfter(row, cell))
             {
                 cellY += lastCellAfter;
+            }
+
+            // A slide's text ends at the descent of its last line, as MeasureCellHeight sizes a row for it.
+            if (continuation == null)
+            {
+                cellY -= bodyEndTrim;
             }
 
             // The content reaches the foot of every floating table the text wraps round, whatever stands
@@ -8597,11 +8616,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 if (image.Chart is { } chart)
                 {
-                    var composer = new ChartComposer(measurer, (content, left, top, width, height, alignment) => LayoutCellContent(new()
-                    {
-                        Content = content
-                    }, left, top, width, height, alignment));
-                    images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: composer.Compose(chart, x, y, image.Width, image.Height));
+                    images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: ComposeChart(chart, x, y, image.Width, image.Height));
                     continue;
                 }
 
