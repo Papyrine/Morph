@@ -4449,7 +4449,7 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **180** | **4** | **1** | **1** | **186** |
+| **Total** | **180** | **4** | **0** | **1** | **185** |
 
 
 ### Coverage
@@ -4458,14 +4458,10 @@ Read-only mode, form protection, and editing restrictions.
 pie title Feature Implementation Status
     "Done" : 180
     "Partial" : 4
-    "Todo" : 1
+    "Todo" : 0
     "Wontfix" : 1
 ```
 
-**Overall coverage: ~97% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
-
-
-Priority areas for future implementation:
-1. **Image adjustments (`a14:brightnessContrast`/`saturation`/…)** — picture-format filters from Word's "Adjustments" panel.
+**Overall coverage: ~97% fully implemented**, and nothing at `TODO`. What is open within a feature is in `src/todo.md`, and the tags the parser does not read are in `src/missingTags.md`, which came of scanning every `document.xml` (and related parts) under `src/Tests/Inputs/`.
 
 Not planned (see `src/missingTags.md` for rationale): legacy VML shape family, East-Asian line-break heuristics.
