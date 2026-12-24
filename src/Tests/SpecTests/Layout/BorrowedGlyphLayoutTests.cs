@@ -8,9 +8,9 @@ public class BorrowedGlyphLayoutTests
 {
     const string wordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    static readonly FontResolver<FontMetrics> resolver = LayoutFonts.CreateResolver(ProjectFonts.Directory, null);
-
-    static readonly CanonicalParagraphMeasurer measurer = LayoutFonts.Measurer(resolver);
+    // A test's own, as a conversion's is: tests run side by side, and one resolver answers one thread
+    // (FontResolver). Shared, it gave a test the default font in place of the one asked for now and then.
+    readonly CanonicalParagraphMeasurer measurer = LayoutFonts.Measurer(LayoutFonts.CreateResolver(ProjectFonts.Directory, null));
 
     static string Fonts(string family, string? eastAsian = null) =>
         $"""<w:rFonts w:ascii="{family}" w:hAnsi="{family}" w:cs="{family}"{(eastAsian == null ? "" : $" w:eastAsia=\"{eastAsian}\"")}/>""";
@@ -61,7 +61,7 @@ public class BorrowedGlyphLayoutTests
         writer.Write(xml);
     }
 
-    static List<PlacedLine> Lines(ParsedDocument document) =>
+    List<PlacedLine> Lines(ParsedDocument document) =>
         new Fragmenter(measurer, document.Compatibility)
             .Layout(document.Elements, document.PageSettings)
             .Pages
@@ -176,7 +176,7 @@ public class BorrowedGlyphLayoutTests
         await Assert.That(document.Elements.FirstParagraph().Runs.Single().Properties.EastAsiaFontFamily).IsEqualTo(expected);
     }
 
-    static float Height(string family, string text) =>
+    float Height(string family, string text) =>
         Lines(Parse(Paragraph(text, Fonts(family) + "<w:sz w:val=\"48\"/>"))).Single().Height;
 
     // Word 16, 2026-12-23: the line takes the box of the font it borrows from, but for Cambria Math, whose

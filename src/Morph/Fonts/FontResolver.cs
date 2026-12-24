@@ -24,6 +24,10 @@
 /// fallback names are consulted — system caches and the OS font manager are skipped. In
 /// either mode a font that nothing resolves throws.
 /// </para>
+/// <para>
+/// An instance is for one thread: its caches are plain dictionaries, and a conversion, or each of its painting
+/// workers, has one of its own. Two threads in one can be given each other's font, or none.
+/// </para>
 /// </remarks>
 sealed class FontResolver<TFont> : IDisposable
     where TFont : class

@@ -10,11 +10,12 @@ public class RowHeightTests
 {
     static readonly string fontDirectory = ProjectFiles.ProjectDirectory + ".." + "Fonts";
 
-    static readonly Func<string, bool, bool, FontMetrics?> resolve = LayoutFonts.ToDelegate(LayoutFonts.CreateResolver(fontDirectory, null));
+    // A test's own: a resolver answers one thread (FontResolver).
+    readonly Func<string, bool, bool, FontMetrics?> resolve = LayoutFonts.ToDelegate(LayoutFonts.CreateResolver(fontDirectory, null));
 
     static double Pixels(double points) => Math.Round(points * 600 / 72, 6);
 
-    static ExcelRowHeights Body(string family, double size) => new(family, size, resolve);
+    ExcelRowHeights Body(string family, double size) => new(family, size, resolve);
 
     // Arial 10's standard heights are 22px on the screen and 103px on the printer, so its rows print
     // at 103/600 over 22/120 = 0.936 of what they declare.
