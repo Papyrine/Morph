@@ -1113,12 +1113,12 @@ sealed partial class ChartComposer(
     // A line, scatter or radar series: its line through the points in turn (a gap breaks it; a radar's
     // closes on its first point), then a marker on each point, over the line. The line is cut at the plot's
     // edge, where it has one, and a marker drawn whole or, for a point outside, not at all.
-    static void SeriesLine(ChartModel chart, ChartSeries series, int index, List<(float X, float Y)?> points, bool closed, (float X, float Y, float Width, float Height)? plot, List<PlacedItem> items)
+    void SeriesLine(ChartModel chart, ChartSeries series, int index, List<(float X, float Y)?> points, bool closed, (float X, float Y, float Width, float Height)? plot, List<PlacedItem> items)
     {
         var color = SeriesColor(chart, series, index);
         if (!series.NoLine)
         {
-            var stroke = series.Line ?? new ChartStroke(color, 2.25, 1);
+            var stroke = series.Line ?? new ChartStroke(color, 2.25 * shrunk, 1);
             var path = points
                 .Where((_, point) => _ != null || !Passed(chart, series, point))
                 .ToList();
@@ -1963,7 +1963,7 @@ sealed partial class ChartComposer(
             (left + diameter / 2 * (1 + (float) Math.Sin(degrees * Math.PI / 180)),
                 centreY - diameter / 2 * (float) Math.Cos(degrees * Math.PI / 180));
 
-        var joining = new ChartStroke("595959", 0.75, 1);
+        var joining = new ChartStroke("595959", 0.75 * shrunk, 1);
         var rimUpper = Rim(otherStart);
         var rimLower = Rim(firstStart);
         items.Add(Rule(rimUpper.X, rimUpper.Y, upper.X, upper.Y, joining));
@@ -2125,7 +2125,7 @@ sealed partial class ChartComposer(
                 var color = fill!.ColorHex!;
                 if (!series.NoLine)
                 {
-                    var stroke = (float) (series.Line?.WidthPoints ?? 2.25);
+                    var stroke = (float) (series.Line?.WidthPoints ?? 2.25 * shrunk);
                     items.Add(Rectangle(x, middle - stroke / 2, keyWidth, stroke, fill, null));
                 }
 
@@ -2304,10 +2304,10 @@ sealed partial class ChartComposer(
     }
 
     // A point's marker, centred on it, in its own fill and outline or else the series' colour.
-    static PlacedShape Marker(ChartMarker marker, float x, float y, string color)
+    PlacedShape Marker(ChartMarker marker, float x, float y, string color)
     {
         var size = (float) marker.SizePoints;
-        var outline = marker.Line ?? new ChartStroke(color, 0.75, 1);
+        var outline = marker.Line ?? new ChartStroke(color, 0.75 * shrunk, 1);
         IReadOnlyList<IReadOnlyList<(double X, double Y)>> paths;
         var open = false;
         switch (marker.Symbol)
@@ -2480,18 +2480,14 @@ sealed partial class ChartComposer(
             };
         }
 
-        ChartFill? Shape(ChartFill? shape)
-        {
-            if (shape == null)
-            {
-                return null;
-            }
-
-            return shape with
+        ChartFill Lined(ChartFill shape) =>
+            shape with
             {
                 Line = Stroke(shape.Line)
             };
-        }
+
+        ChartFill? Shape(ChartFill? shape) =>
+            shape == null ? null : Lined(shape);
 
         ChartDataLabels Label(ChartDataLabels label) =>
             label with
@@ -2550,14 +2546,25 @@ sealed partial class ChartComposer(
                 : null,
             CategoryAxis = Axis(chart.CategoryAxis),
             ValueAxis = Axis(chart.ValueAxis),
-            Area = chart.Area with
-            {
-                Line = Stroke(chart.Area.Line)
-            },
-            Plot = chart.Plot with
-            {
-                Line = Stroke(chart.Plot.Line)
-            },
+            SeriesAxis = Axis(chart.SeriesAxis),
+            Overlays = [.. chart.Overlays.Select(_ => Scaled(_, scale))],
+            HighLowLines = Stroke(chart.HighLowLines),
+            UpDownBars = chart.UpDownBars is { } bars
+                ? bars with
+                {
+                    Up = Lined(bars.Up),
+                    Down = Lined(bars.Down)
+                }
+                : null,
+            View3D = chart.View3D is { } view
+                ? view with
+                {
+                    Floor = Lined(view.Floor),
+                    Walls = Lined(view.Walls)
+                }
+                : null,
+            Area = Lined(chart.Area),
+            Plot = Lined(chart.Plot),
             Series =
             [
                 .. chart.Series
