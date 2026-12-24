@@ -11,7 +11,7 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "1st Qtr\n2nd Qtr\n3rd Qtr\n4th Qtr\n8.2\n3.2\n1.4\n1.2\nSales"
+        "Text": "1st Qtr\n2nd Qtr\n3rd Qtr\n4th Qtr\n8.2 3.2\n1.4\n1.2\nSales"
       },
       {
         "Number": 2,
@@ -26,16 +26,16 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.4545,
-      "Ssim": 0.867,
+      "ErrorMetric": 0.4292,
+      "Ssim": 0.8792,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.1081,
-      "Ssim": 0.8113,
+      "ErrorMetric": 0.1069,
+      "Ssim": 0.8162,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
