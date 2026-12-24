@@ -39,7 +39,7 @@ static class TextEffectDocument
     public static List<PlacedLine> Lines(byte[] docx)
     {
         var document = Parse(docx);
-        return new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+        return new Fragmenter(new(LayoutTestFonts.Resolve, compatibility: document.Compatibility), document.Compatibility)
             .Layout(document.Elements, document.PageSettings)
             .Pages[0].Items.OfType<PlacedLine>()
             .ToList();

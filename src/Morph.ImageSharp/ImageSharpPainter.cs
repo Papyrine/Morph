@@ -344,6 +344,7 @@ static class ImageSharpPainter
         var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
         var positions = PlacedRun.Positions(run.GlyphX, text);
         var font = context.GetFont(positions == null ? properties : PlacedRun.GlyphFont(properties));
+        var glyphs = DrawnGlyphs(context, run, font);
         var baselineY = P(context, baseline);
 
         // An italic run whose family bundles no italic face resolved a non-italic style
@@ -400,13 +401,27 @@ static class ImageSharpPainter
 
         void Draw(Brush? fill, Pen? stroke, float startX, float y)
         {
+            if (glyphs != null)
+            {
+                var ids = new ushort[glyphs.Count];
+                var points = new Vector2[glyphs.Count];
+                for (var index = 0; index < ids.Length; index++)
+                {
+                    ids[index] = glyphs[index].Cluster.Glyph;
+                    points[index] = new(startX + P(context, glyphs[index].X), y);
+                }
+
+                canvas.DrawText(ids, points, new() {Font = font, Dpi = context.Dpi, TextBaseline = TextBaseline.Alphabetic}, fill, stroke);
+                return;
+            }
+
             if (positions != null)
             {
                 var index = 0;
                 while (index < text.Length)
                 {
                     var end = PlacedRun.ClusterEnd(positions, text, index);
-                    canvas.DrawText(Options(context, font, startX + P(context, positions[index]), y, properties), text.AsSpan(index, end - index), fill, stroke);
+                    canvas.DrawText(Options(context, font, startX + P(context, positions[index]), y), text.AsSpan(index, end - index), fill, stroke);
                     index = end;
                 }
 
@@ -435,8 +450,33 @@ static class ImageSharpPainter
         }
     }
 
+    /// <summary>
+    /// The glyphs a run is drawn by where it has some of its own (<see cref="PlacedRun.Glyphs"/>), and each
+    /// character's where SixLabors.Fonts would make ligatures the run does not ask for
+    /// (<see cref="TextShaping.MakesLigatures"/>). Null for a run whose text it is given to shape.
+    /// </summary>
+    internal static IReadOnlyList<(GlyphCluster Cluster, float X)>? DrawnGlyphs(ImageSharpRenderContext context, PlacedRun run, Font font)
+    {
+        var properties = run.Properties;
+        if (run.Glyphs == null &&
+            run.GlyphX != null)
+        {
+            return null;
+        }
+
+        var metrics = context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic);
+        if (metrics == null ||
+            (run.Glyphs == null && !TextShaping.MakesLigatures(metrics, run.Text)))
+        {
+            return null;
+        }
+
+        return run.DrawnGlyphs(metrics, context.FontWidthScale, _ => font.TryGetGlyphId(new(_), out var glyph) ? glyph : 0, always: true);
+    }
+
     // A run kerns only when its resolved w:kern threshold says so, as the measurer measured it
-    // (TextShaping.ResolveKerningMode); a leader glyph stands alone and has nothing to kern.
+    // (TextShaping.ResolveKerningMode); a leader glyph stands alone and has nothing to kern, and neither has
+    // a cluster drawn at Word's pen (PlacedRun.GlyphX).
     static RichTextOptions Options(ImageSharpRenderContext context, Font font, float x, float baseline, RunProperties? properties = null) =>
         new(font)
         {

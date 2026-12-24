@@ -315,10 +315,10 @@ sealed record FontMetrics
     public PairKerning? KernPairs { get; init; }
 
     /// <summary>
-    /// GSUB <c>liga</c>-feature ligatures, or null for a font without any. Word's layout measures a
-    /// ligature by its own advance where a run has standard ligatures (<see cref="RunProperties.Ligatures"/>).
+    /// The font's glyph substitutions, which a run's ligatures, figures, stylistic sets and contextual
+    /// alternates are (<see cref="Substitute"/>). Null for a font without any.
     /// </summary>
-    public GsubLigatureTable? Ligatures { get; init; }
+    public GsubTable? Substitutions { get; init; }
 
     /// <summary>
     /// The glyphs an emoji font puts several characters together in: a digit in its keycap, a hand in a
@@ -338,6 +338,37 @@ sealed record FontMetrics
         }
 
         return compositions.Substitute([.. text.EnumerateRunes().Select(_ => GlyphId(_.Value))]);
+    }
+
+    /// <summary>
+    /// The glyphs of <paramref name="text"/> where <paramref name="features"/> make any of them another than
+    /// its character's own, and null where they do not. An emoji font has the glyphs it puts together itself
+    /// (<see cref="Compositions"/>) and no other.
+    /// </summary>
+    public IReadOnlyList<GlyphCluster>? Substitute(string text, GlyphFeatures features)
+    {
+        if (features.IsNone ||
+            Substitutions == null ||
+            Compositions != null)
+        {
+            return null;
+        }
+
+        return Substitutions.Substitute(Glyphs(text), features);
+    }
+
+    /// <summary>The glyph of each character of <paramref name="text"/>, nothing put together.</summary>
+    public IReadOnlyList<GlyphCluster> Glyphs(string text)
+    {
+        var glyphs = new List<GlyphCluster>(text.Length);
+        var index = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            glyphs.Add(new(GlyphId(rune.Value), index, rune.Utf16SequenceLength));
+            index += rune.Utf16SequenceLength;
+        }
+
+        return glyphs;
     }
 
     /// <summary>

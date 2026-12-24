@@ -131,7 +131,7 @@ static class FontMetricsReader
             GlyphForCodepoint = glyphs,
             HasAscii = Enumerable.Range(0x20, 0x7F - 0x20).All(glyphs.ContainsKey),
             KernPairs = ReadKernPairs(stream, tables, glyphs),
-            Ligatures = ReadLigatures(gsub, "liga"u8),
+            Substitutions = gsub == null ? null : new(gsub),
             // A font with the skin tones and the joiner is one that draws emoji.
             Compositions = glyphs.ContainsKey(0x1F3FB) && glyphs.ContainsKey(0x200D) ? ReadLigatures(gsub, "ccmp"u8) : null
         };

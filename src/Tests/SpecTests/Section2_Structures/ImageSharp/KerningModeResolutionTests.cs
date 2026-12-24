@@ -67,7 +67,7 @@ public class KerningModeResolutionTests
     public async Task KeepsKerningWhenLigaturesNone()
     {
         // Ligatures are off below compatibility mode 15, but a kerned run still has to kern as it
-        // was measured; SixLabors cannot keep one without the other, so kerning decides.
+        // was measured: ligatures are no matter of this setting (ImageSharpPainter.DrawnGlyphs).
         var props = new RunProperties
         {
             FontSizePoints = 24,

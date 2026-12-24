@@ -1,16 +1,13 @@
 /// <summary>
-/// Translation between Morph's run model and SixLabors.Fonts shaping options.
-/// Pair-kerning and standard ligatures both flow through SixLabors' single
-/// <see cref="KerningMode"/> setting, so disabling one disables the other. Kerning decides: it moves
-/// every pair of a kerned run, where a ligature narrows a few glyphs by a fraction of a point.
+/// Translation between Morph's run model and SixLabors.Fonts shaping options. Kerning is a setting of its
+/// own (<see cref="KerningMode"/>); the standard ligatures are not, and are made of any text given whole, so
+/// a run that has none is drawn by its glyphs instead (<see cref="ImageSharpPainter.DrawnGlyphs"/>).
 /// </summary>
 static class TextShaping
 {
     // The same question the measurer asks: the run kerns when its size reaches the resolved w:kern
     // threshold, and a threshold of zero is kerning off (the parser resolves the cascade, a document
-    // with no docDefaults included). The ink then matches the measure. Ligatures cannot be asked for
-    // apart from it, so a run whose ligatures are off (RunProperties.Ligatures, None below
-    // compatibility mode 15) but which kerns still draws them; one that does not kern draws none.
+    // with no docDefaults included). The ink then matches the measure.
     public static KerningMode ResolveKerningMode(RunProperties props)
     {
         if (CanonicalParagraphMeasurer.KerningEnabled(props))
@@ -20,4 +17,12 @@ static class TextShaping
 
         return KerningMode.None;
     }
+
+    // What SixLabors.Fonts substitutes unasked
+    static readonly GlyphFeatures unasked = new(LigatureMode.Standard | LigatureMode.Contextual, TypographicFeatures.ContextualAlternates);
+
+    /// <summary>
+    /// Whether SixLabors.Fonts draws <paramref name="text"/> with other glyphs than its characters' own.
+    /// </summary>
+    public static bool MakesLigatures(FontMetrics metrics, string text) => metrics.Substitute(text, unasked) != null;
 }

@@ -5751,6 +5751,7 @@ static class HtmlExporter
             // Word kerns a run only where w:kern asks, at that size and above; the stylesheet turns
             // the browser's own kerning off to match (CanonicalParagraphMeasurer.KerningEnabled).
             var kerns = CanonicalParagraphMeasurer.KerningEnabled(properties);
+            var features = GlyphFeatures.Of(properties).ToCss();
             if (color == null &&
                 background == null &&
                 properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null, Gradient: null} &&
@@ -5761,6 +5762,7 @@ static class HtmlExporter
                 !hasShift &&
                 border == null &&
                 !kerns &&
+                features.Length == 0 &&
                 !TextRelief.Applies(properties))
             {
                 return null;
@@ -5882,6 +5884,11 @@ static class HtmlExporter
             if (properties.AllCaps)
             {
                 style.Append("text-transform: uppercase; ");
+            }
+
+            if (features.Length > 0)
+            {
+                style.Append($"font-feature-settings: {features}; ");
             }
 
             return style.TrimmedToString();

@@ -55,19 +55,43 @@ readonly record struct DeclaredTypography(TypographicFeatures Named, Typographic
                 ligatures = LigaturesOf(Value(child));
             }
 
-            var asks = feature switch
+            asked |= feature switch
             {
-                TypographicFeatures.StylisticSets => child.ChildElements.Any(IsOn),
-                TypographicFeatures.ContextualAlternates => IsOn(child),
-                _ => Value(child) is not (null or "none" or "default")
+                TypographicFeatures.StylisticSets => SetsOf(child),
+                TypographicFeatures.ContextualAlternates => IsOn(child) ? feature : TypographicFeatures.None,
+                TypographicFeatures.Ligatures => Value(child) is null or "none" ? TypographicFeatures.None : feature,
+                _ => Value(child) switch
+                {
+                    "oldStyle" => TypographicFeatures.OldStyleFigures,
+                    "lining" => TypographicFeatures.LiningFigures,
+                    "proportional" => TypographicFeatures.ProportionalFigures,
+                    "tabular" => TypographicFeatures.TabularFigures,
+                    _ => TypographicFeatures.None
+                }
             };
-            if (asks)
-            {
-                asked |= feature;
-            }
         }
 
         return new(named, asked, ligatures);
+    }
+
+    // The sets that are on, a font having twenty of them (ss01 to ss20).
+    static TypographicFeatures SetsOf(OpenXmlElement sets)
+    {
+        var asked = TypographicFeatures.None;
+        foreach (var set in sets.ChildElements.Where(IsOn))
+        {
+            var id = set
+                .GetAttributes()
+                .FirstOrDefault(_ => _.LocalName == "id")
+                .Value;
+            if (int.TryParse(id, CultureInfo.InvariantCulture, out var number) &&
+                number is >= 1 and <= 20)
+            {
+                asked |= GlyphFeatures.StylisticSet(number);
+            }
+        }
+
+        return asked;
     }
 
     // The value names each kind it switches on (standardContextualHistorical), or is all or none.

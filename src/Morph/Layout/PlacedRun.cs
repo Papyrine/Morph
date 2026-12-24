@@ -20,11 +20,77 @@ using System.Numerics;
 /// kerning and tracking already in it — one entry per UTF-16 index, the characters of one cluster sharing
 /// their cluster's. A painter draws each glyph there rather than advancing by its own font library's
 /// widths. Null where the run is drawn by its advances.
+/// <see cref="Glyphs"/>, when set, is the glyphs of the run's font the text is drawn by, where the features
+/// the run asks for make any of them another than its character's own (<see cref="GlyphFeatures"/>): a
+/// ligature, an old-style figure. A painter draws those rather than have its font library shape the text
+/// (<see cref="DrawnGlyphs"/>). Null where each character is drawn by its own.
 /// <see cref="FillBox"/> is what a run drawn in a gradient has the gradient run over; null for any other,
 /// and for one placed where no line lays it (a comment's balloon), which is drawn in its one colour.
 /// </summary>
-readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null, FillBox? FillBox = null)
+readonly record struct PlacedRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, bool InkOnly = false, IReadOnlyList<float>? GlyphX = null, FillBox? FillBox = null, IReadOnlyList<GlyphCluster>? Glyphs = null)
 {
+    /// <summary>
+    /// The glyphs of a run that has some of its own (<see cref="Glyphs"/>), each where a painter draws it, in
+    /// points from <see cref="X"/>: at Word's pen where the run has it (<see cref="GlyphX"/>), else at the
+    /// font's own advances, kerned and tracked as the run was measured. Null for a run without any, and for
+    /// one the painter draws in another font than <paramref name="metrics"/>, whose glyphs those are not:
+    /// it draws the text.
+    /// </summary>
+    /// <param name="metrics">The run's font as the layout reads it.</param>
+    /// <param name="fontWidthScale">The conversion's widening of every advance.</param>
+    /// <param name="ownGlyph">The glyph the painter's font has for a character.</param>
+    /// <param name="always">A run without any is drawn by its characters' own all the same.</param>
+    public IReadOnlyList<(GlyphCluster Cluster, float X)>? DrawnGlyphs(FontMetrics? metrics, double fontWidthScale, Func<int, int> ownGlyph, bool always = false)
+    {
+        var text = Text;
+        if (metrics == null ||
+            (Glyphs ?? (always ? metrics.Glyphs(text) : null)) is not {Count: > 0} glyphs)
+        {
+            return null;
+        }
+
+        var positions = Positions(GlyphX, text);
+        var kerning = positions == null ? CanonicalParagraphMeasurer.Kerning(metrics, Properties) : null;
+        var pointsPerUnit = VerticalRunPosition.RenderSizePoints(Properties) * fontWidthScale / metrics.UnitsPerEm;
+        var drawn = new (GlyphCluster, float)[glyphs.Count];
+        var pen = 0d;
+        for (var index = 0; index < glyphs.Count; index++)
+        {
+            var cluster = glyphs[index];
+            var starts = cluster.Length > 0;
+            if (starts)
+            {
+                var character = Rune.TryGetRuneAt(text, cluster.Start, out var rune) ? rune.Value : Rune.ReplacementChar.Value;
+                if (ownGlyph(character) != metrics.GlyphId(character))
+                {
+                    return null;
+                }
+            }
+
+            // A glyph after the first of a cluster (an accent over its letter) stands past the advance of
+            // the one before it.
+            if (positions != null &&
+                starts &&
+                (cluster.Start == 0 || positions[cluster.Start] != positions[cluster.Start - 1]))
+            {
+                pen = positions[cluster.Start];
+            }
+
+            drawn[index] = (cluster, (float) pen);
+            pen += metrics.GlyphAdvanceUnits(cluster.Glyph) * pointsPerUnit;
+            if (positions == null)
+            {
+                pen += Properties.CharacterSpacingPoints;
+                if (index + 1 < glyphs.Count)
+                {
+                    pen += kerning?.KernUnits(cluster.Glyph, glyphs[index + 1].Glyph) * pointsPerUnit ?? 0;
+                }
+            }
+        }
+
+        return drawn;
+    }
+
     /// <summary>
     /// The gradient the run's glyphs are filled with, where it stands on the page, in
     /// <paramref name="scale"/> units to the point; null for a run of one colour.

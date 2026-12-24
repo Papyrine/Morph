@@ -166,8 +166,8 @@ sealed record RunProperties
     /// <summary>
     /// OpenType ligature mode (w14:ligatures), as Word applies it: the DOCX parser takes it down the style
     /// ladder from the document defaults to the run, and it is <see cref="LigatureMode.None"/> where none of
-    /// them names it, and always below compatibility mode 15. With <see cref="LigatureMode.Standard"/> the layout measures the font's
-    /// <c>liga</c> substitutions (<see cref="CanonicalTextMeasurer"/>). None for every other input.
+    /// them names it, and always below compatibility mode 15. The layout sets each kind as the font does
+    /// (<see cref="GlyphFeatures"/>). None for every other input.
     /// </summary>
     public LigatureMode Ligatures { get; init; } = LigatureMode.None;
 
@@ -180,7 +180,14 @@ sealed record RunProperties
     /// <c>GPOS</c> kerns, stays at 204.0pt (Word 16, 2026-12-24). <c>w14:ligatures</c> of <c>none</c> asks
     /// for nothing, and neither does a run that names no feature, though it has standard ligatures.
     /// </summary>
-    public bool HasTypographicFeatures { get; init; }
+    public bool HasTypographicFeatures => Typography != TypographicFeatures.None;
+
+    /// <summary>
+    /// The typographic features the run asks for, each taken down the style ladder by itself; none below
+    /// compatibility mode 15, where Word draws the font's plain figures and letters, and for every other
+    /// input. Which glyphs they make of the text is <see cref="GlyphFeatures"/>'s to say.
+    /// </summary>
+    public TypographicFeatures Typography { get; init; }
 
     /// <summary>
     /// Whether this run reads right-to-left (w:rtl). Renderer does not yet reverse text order.

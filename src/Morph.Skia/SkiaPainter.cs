@@ -331,7 +331,8 @@ static class SkiaPainter
     // with the kern the layout measured added to each pen (CanonicalTextMeasurer.KernShiftsPoints).
     // Per-glyph so surrogate pairs stay intact — mirrors PdfPainter.DrawTracked. A run the layout drew at
     // Word's pen (PlacedRun.GlyphX) puts each glyph where that says, its kern and tracking already in it,
-    // and draws it at the size Word does (PlacedRun.GlyphFont).
+    // and draws it at the size Word does (PlacedRun.GlyphFont). One with glyphs of its own, a ligature or an
+    // old-style figure, is drawn by those (PlacedRun.Glyphs).
     static void DrawTracked(SkiaRenderContext context, SKCanvas canvas, PlacedRun run, double baseline)
     {
         var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
@@ -339,7 +340,10 @@ static class SkiaPainter
         var font = context.CreateFont(positions == null ? properties : PlacedRun.GlyphFont(properties));
         var paint = context.GetReusableTextPaint(properties);
         var y = P(context, baseline);
-        var kernShifts = positions == null ? KernShifts(context, text, properties) : null;
+        var glyphs = run.Glyphs == null
+            ? null
+            : run.DrawnGlyphs(context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic), context.FontWidthScale, _ => font.GetGlyph(_));
+        var kernShifts = positions == null && glyphs == null ? KernShifts(context, text, properties) : null;
 
         // w14:shadow: a copy of the run in the shadow's colour, offset along its direction and
         // softened by its blur, under the glyphs (TextEffectGeometry).
@@ -352,7 +356,7 @@ static class SkiaPainter
                 Color = SkiaRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow)),
                 MaskFilter = shadow.BlurPoints > 0 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, P(context, shadow.BlurPoints) / 2) : null
             };
-            DrawSpaced(context, canvas, text, properties, penX + offsetX, y + P(context, offsetY), font, shadowPaint, kernShifts, positions);
+            Draw(penX + offsetX, y + P(context, offsetY), shadowPaint);
         }
 
         // A bold run in a face that is not bold: the glyphs are filled and stroked, which thickens every
@@ -382,7 +386,21 @@ static class SkiaPainter
                 StrokeJoin = SKStrokeJoin.Round,
                 Color = SkiaRenderContext.ParseColor(outline.ColorHex)
             };
-            DrawSpaced(context, canvas, text, properties, penX, y, font, outlinePaint, kernShifts, positions);
+            Draw(penX, y, outlinePaint);
+        }
+
+        void Draw(double startX, float startY, SKPaint with)
+        {
+            if (glyphs == null)
+            {
+                DrawSpaced(context, canvas, text, properties, startX, startY, font, with, kernShifts, positions);
+                return;
+            }
+
+            foreach (var (cluster, x) in glyphs)
+            {
+                DrawGlyph(canvas, cluster.Glyph, P(context, startX + x), startY, font, with);
+            }
         }
 
         // The glyphs in the run's colour, or in its gradient where the layout puts that.
@@ -401,7 +419,7 @@ static class SkiaPainter
                 using var within = new SKPaint();
                 within.BlendMode = SKBlendMode.DstIn;
                 canvas.SaveLayer(within);
-                DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+                Draw(penX, y, paint);
                 canvas.Restore();
                 canvas.Restore();
                 canvas.Restore();
@@ -410,8 +428,17 @@ static class SkiaPainter
 
             using var shader = gradient == null ? null : SkiaShapeFill.Shader(gradient);
             paint.Shader = shader;
-            DrawSpaced(context, canvas, text, properties, penX, y, font, paint, kernShifts, positions);
+            Draw(penX, y, paint);
             paint.Shader = null;
+        }
+    }
+
+    static void DrawGlyph(SKCanvas canvas, ushort glyph, float x, float y, SKFont font, SKPaint paint)
+    {
+        using var blob = SKTextBlob.Create(MemoryMarshal.AsBytes([glyph]), SKTextEncoding.GlyphId, font);
+        if (blob != null)
+        {
+            canvas.DrawText(blob, x, y, paint);
         }
     }
 
@@ -449,13 +476,7 @@ static class SkiaPainter
             }
 
             var (glyph, units, length) = metrics.GlyphAt(text, index);
-            var x = P(context, penX + advanced);
-            using var blob = SKTextBlob.Create(MemoryMarshal.AsBytes([glyph]), SKTextEncoding.GlyphId, font);
-            if (blob != null)
-            {
-                canvas.DrawText(blob, x, y, paint);
-            }
-
+            DrawGlyph(canvas, glyph, P(context, penX + advanced), y, font, paint);
             advanced += units * pointsPerUnit + properties.CharacterSpacingPoints;
             index += length;
         }

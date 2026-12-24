@@ -202,27 +202,21 @@ sealed class CanonicalTextMeasurer
     /// <c>Ta</c> draws T at 17.000px from an unkerned 20.042), but as a layout width that gives 185.5,
     /// 166.7 and 157.9 for those columns and puts an Aptos line of 22 kerned pairs 4.3px narrow.</para>
     ///
-    /// <para>With <paramref name="ligatures"/> the font's standard ligatures are substituted first and
-    /// each is measured by its own advance, as Word's layout measures them in compatibility mode 15:
-    /// twenty 24pt Calibri <c>f</c>s set as ten <c>ff</c> ligatures move the measure at which a
-    /// following word fits from 169pt to 165pt (<c>_probe_liga</c>, 2026-10-30).</para>
+    /// <para>The glyphs <paramref name="features"/> make of the text are substituted first and each is
+    /// measured by its own advance and kerned as itself, as Word's layout measures them in compatibility
+    /// mode 15: twenty 24pt Calibri <c>f</c>s set as ten <c>ff</c> ligatures move the measure at which a
+    /// following word fits from 169pt to 165pt (<c>_probe_liga</c>, 2026-10-30), and twenty old-style
+    /// proportional figures from 269.5pt to 264.5 (<see cref="GlyphFeatures"/>).</para>
     /// </summary>
-    public static double LinearPixels(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, bool ligatures = false)
+    public static double LinearPixels(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, GlyphFeatures features = default)
     {
         long units;
-        if (ligatures &&
-            metrics.Ligatures is { } table)
+        if (metrics.Substitute(text, features) is { } glyphs)
         {
-            var glyphs = table.Substitute(Glyphs(metrics, text));
-            units = 0;
-            foreach (var glyph in glyphs)
+            units = glyphs.Sum(_ => (long) metrics.GlyphAdvanceUnits(_.Glyph));
+            for (var index = 1; index < glyphs.Count && kerning != null; index++)
             {
-                units += metrics.GlyphAdvanceUnits(glyph);
-            }
-
-            if (kerning != null)
-            {
-                units += KernUnits(kerning, glyphs);
+                units += kerning.KernUnits(glyphs[index - 1].Glyph, glyphs[index].Glyph);
             }
         }
         else
@@ -240,28 +234,6 @@ sealed class CanonicalTextMeasurer
     /// <summary>The device pixels (unrounded) that an advance of <paramref name="units"/> design units is.</summary>
     public static double PixelsFromUnits(FontMetrics metrics, long units, double sizePoints, double fontWidthScale) =>
         (double) units / metrics.UnitsPerEm * EmPixels(sizePoints) * fontWidthScale;
-
-    static List<ushort> Glyphs(FontMetrics metrics, string text)
-    {
-        var glyphs = new List<ushort>(text.Length);
-        foreach (var rune in text.EnumerateRunes())
-        {
-            glyphs.Add(metrics.GlyphId(rune.Value));
-        }
-
-        return glyphs;
-    }
-
-    static long KernUnits(PairKerning kerning, IReadOnlyList<ushort> glyphs)
-    {
-        long units = 0;
-        for (var index = 1; index < glyphs.Count; index++)
-        {
-            units += kerning.KernUnits(glyphs[index - 1], glyphs[index]);
-        }
-
-        return units;
-    }
 
     // The pair adjustments between each glyph of the text and the next, in design units.
     static long KernUnits(FontMetrics metrics, PairKerning kerning, string text)
@@ -285,18 +257,32 @@ sealed class CanonicalTextMeasurer
     }
 
     /// <summary>
-    /// The pair adjustment between the last glyph of <paramref name="before"/> and the first glyph of
-    /// <paramref name="after"/>, in the same device pixels as <see cref="LinearPixels"/> — the kern
-    /// that falls BETWEEN two pieces of text measured separately. Word's layout counts a pair across
+    /// What two pieces of text measured separately (<see cref="LinearPixels"/>) come to more than their
+    /// widths when they are set together, in the same device pixels: the pair adjustment between the last
+    /// glyph of <paramref name="before"/> and the first of <paramref name="after"/>. Word's layout counts a pair across
     /// a space like any other: probed 2026-10-02 on autofit columns (<c>_probe_spacekern</c>), twenty
     /// <c>A</c> set a space apart make a 331.4px column in 12pt Arial, whose <c>A</c>+space and
     /// space+<c>A</c> pairs are −113 units each, against 372.4px with kerning off; Times New Roman and
     /// Avenir Next LT Pro agree. Zero when the font carries no pair for them.
     /// </summary>
-    public static double KernPixelsBetween(FontMetrics metrics, PairKerning kerning, string before, string after, double sizePoints, double fontWidthScale = 1.0)
+    public static double PixelsBetween(FontMetrics metrics, PairKerning? kerning, GlyphFeatures features, string before, string after, double sizePoints, double fontWidthScale = 1.0)
     {
         if (before.Length == 0 ||
             after.Length == 0)
+        {
+            return 0;
+        }
+
+        // The glyphs at the join are those the two texts make together: a font can draw one among its
+        // neighbours otherwise than alone, or the two as one.
+        if (metrics.Substitute(before + after, features) != null)
+        {
+            return LinearPixels(metrics, before + after, sizePoints, fontWidthScale, kerning, features) -
+                   LinearPixels(metrics, before, sizePoints, fontWidthScale, kerning, features) -
+                   LinearPixels(metrics, after, sizePoints, fontWidthScale, kerning, features);
+        }
+
+        if (kerning == null)
         {
             return 0;
         }
@@ -420,8 +406,8 @@ sealed class CanonicalTextMeasurer
     /// spaces only, a regression applied whole-advance (<c>src/page_counts.md</c>) — so it stays
     /// unmodelled by choice.
     /// </summary>
-    public static double MeasureWidthPoints(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, bool ligatures = false) =>
-        PixelsToPoints(LinearPixels(metrics, text, sizePoints, fontWidthScale, kerning, ligatures));
+    public static double MeasureWidthPoints(FontMetrics metrics, string text, double sizePoints, double fontWidthScale = 1.0, PairKerning? kerning = null, GlyphFeatures features = default) =>
+        PixelsToPoints(LinearPixels(metrics, text, sizePoints, fontWidthScale, kerning, features));
 
     /// <summary>
     /// Greedy word wrap: breaks <paramref name="text"/> into lines that each fit within

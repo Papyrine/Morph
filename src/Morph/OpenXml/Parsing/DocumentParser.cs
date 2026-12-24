@@ -370,7 +370,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // ResolveDocDefaultKerningMinPoints). Runs without an inline w:kern inherit this.
     double effectiveDefaultKerningMinPoints;
 
-    // The typographic features the document defaults name (RunProperties.HasTypographicFeatures).
+    // The typographic features the document defaults name (RunProperties.Typography).
     DeclaredTypography defaultTypography;
 
     // The document's automatic hyphenation, read before the body (ParagraphProperties.AutoHyphenation).

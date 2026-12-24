@@ -98,11 +98,17 @@ sealed partial class DocumentParser
         return null;
     }
 
-    // Whether what the rungs above the document defaults say leaves a run asking for a typographic
-    // feature. Word minds it in compatibility mode 15 alone (RunProperties.HasTypographicFeatures).
-    bool HasTypographicFeatures(DeclaredTypography declared) =>
-        compatibilityMode >= 15 &&
-        defaultTypography.Layer(declared).Asked != TypographicFeatures.None;
+    // The typographic features what the rungs above the document defaults say leaves a run asking for. Word
+    // minds them in compatibility mode 15 alone (RunProperties.Typography).
+    TypographicFeatures TypographyOf(DeclaredTypography declared)
+    {
+        if (compatibilityMode < 15)
+        {
+            return TypographicFeatures.None;
+        }
+
+        return defaultTypography.Layer(declared).Asked;
+    }
 
     // The ligatures what the rungs above the document defaults say leave a run with. Word sets them in
     // compatibility mode 15 alone, and only where some rung asks for them (RunProperties.Ligatures).
@@ -222,7 +228,7 @@ sealed partial class DocumentParser
             // and takes it from a style.
             KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
             Ligatures = LigaturesOf(default),
-            HasTypographicFeatures = HasTypographicFeatures(default)
+            Typography = TypographyOf(default)
         };
 
         var styles = stylesPart.Styles.Elements<Style>().ToList();
@@ -446,7 +452,7 @@ sealed partial class DocumentParser
                     Border = border,
                     KerningMinFontSizePoints = kerningMinFontSize,
                     Ligatures = LigaturesOf(DeclaredTypographyOf(styleId)),
-                    HasTypographicFeatures = HasTypographicFeatures(DeclaredTypographyOf(styleId)),
+                    Typography = TypographyOf(DeclaredTypographyOf(styleId)),
                     Outline = outline,
                     Shadow = shadow,
                     Glow = glow

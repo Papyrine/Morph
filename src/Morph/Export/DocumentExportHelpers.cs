@@ -658,6 +658,7 @@ static class DocumentExportHelpers
         left.Border == right.Border &&
         left.Glow == right.Glow &&
         left.OutlineOnly == right.OutlineOnly &&
+        GlyphFeatures.Of(left).ToCss() == GlyphFeatures.Of(right).ToCss() &&
         left.IsRightToLeft == right.IsRightToLeft &&
         left.Revision == right.Revision &&
         left.Unmarked?.ColorHex == right.Unmarked?.ColorHex &&

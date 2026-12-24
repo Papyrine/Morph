@@ -42,10 +42,6 @@ Implementation notes:
 | `w14:shadow` | Text shadow offset/blur/colour. |
 | `w14:reflection` | Mirrored reflection below glyphs. |
 | `w14:props3d`, `w14:scene3d`, `w14:bevel`, `w14:camera`, `w14:lightRig` | 3D text — approximate as 2D (skip 3D transform). |
-| `w14:ligatures` | OpenType ligature level (`standard`/`standardContextual`/`historicalDiscretionary`). Forward to font shaping features. |
-| `w14:numForm` | OpenType numeral form (`default`/`lining`/`oldStyle`). |
-| `w14:numSpacing` | `proportional`/`tabular`. |
-| `w14:stylisticSets`, `w14:cntxtAlts` | OpenType stylistic sets / contextual alternates. |
 | `w14:checkbox`, `w14:checked`, `w14:checkedState`, `w14:uncheckedState` | Modern checkbox SDT (distinct from legacy `w:checkBox` formfield). |
 
 ### Paragraph / section layout

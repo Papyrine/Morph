@@ -61,7 +61,8 @@ static class SvgPainter
             Number(width);
             svg.Append(' ');
             Number(height);
-            // Ligatures off because a ligature is one glyph where the x list expects one per character.
+            // Ligatures off because a ligature is one glyph where the x list expects one per character; a run
+            // that has some asks for them itself (Clusters).
             svg.Append("\" preserveAspectRatio=\"none\" style=\"font-family:'");
             svg.Append(fontFamily);
             svg.Append("';font-kerning:none;font-variant-ligatures:none;text-rendering:geometricPrecision\">");
@@ -301,12 +302,15 @@ static class SvgPainter
                 return;
             }
 
+            var font = context.GetFont(glyphX == null ? properties : PlacedRun.GlyphFont(properties));
+            var glyphs = ImageSharpPainter.DrawnGlyphs(context, run, font);
+
             // w14:shadow under the glyphs and w14:textOutline over them, as ImageSharpPainter draws them.
             if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
             {
                 var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
                 var shadowColor = ImageSharpRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255f);
-                TextElement(text, properties, penX + offsetX, baseline + offsetY, shadowColor, null, glyphX);
+                TextElement(text, properties, penX + offsetX, baseline + offsetY, shadowColor, null, glyphX, glyphs);
             }
 
             // Written before the text it fills, which it stands beside
@@ -316,19 +320,40 @@ static class SvgPainter
                 PlacedFanGradient fan => FanPattern(fan),
                 { } gradient => Gradient(gradient)
             };
-            TextElement(text, properties, penX, baseline, null, null, glyphX, paintId);
+            TextElement(text, properties, penX, baseline, null, null, glyphX, glyphs, paintId);
             if (properties.Outline is { } outline)
             {
-                TextElement(text, properties, penX, baseline, null, outline, glyphX);
+                TextElement(text, properties, penX, baseline, null, outline, glyphX, glyphs);
             }
         }
 
-        void TextElement(string text, RunProperties properties, double penX, double baseline, Color? fillOverride, TextOutline? outlineOnly, IReadOnlyList<float>? glyphX, string? paintId = null)
+        void TextElement(string text, RunProperties properties, double penX, double baseline, Color? fillOverride, TextOutline? outlineOnly, IReadOnlyList<float>? glyphX, IReadOnlyList<(GlyphCluster Cluster, float X)>? glyphs = null, string? paintId = null)
         {
             // A run drawn at Word's pen (PlacedRun.GlyphX) puts each character where the layout says, at the
             // size Word draws it (PlacedRun.GlyphFont), as ImageSharpPainter.DrawTracked does.
             var placed = PlacedRun.Positions(glyphX, text);
             var font = context.GetFont(placed == null ? properties : PlacedRun.GlyphFont(properties));
+            if (glyphs != null)
+            {
+                var outlined = new List<(ushort Glyph, float X)>();
+                svg.Append("<text");
+                Look();
+                FeatureSettings(GlyphFeatures.Of(properties));
+                svg.Append('>');
+                Clusters(text, properties, glyphs, penX, outlined);
+                svg.Append("</text>");
+                if (outlined.Count > 0)
+                {
+                    svg.Append("<path d=\"");
+                    Outlines(font, outlined, penX, baseline);
+                    svg.Append('"');
+                    Paints();
+                    svg.Append("/>");
+                }
+
+                return;
+            }
+
             var positions = placed ??
                             (properties.CharacterSpacingPoints == 0 || text.Length <= 1
                                 ? GlyphPositions.Of(font, TextShaping.ResolveKerningMode(properties), text)
@@ -355,65 +380,217 @@ static class SvgPainter
                 Number(penX + positions[index]);
             }
 
-            svg.Append("\" y=\"");
-            Number(baseline);
-            svg.Append("\" font-size=\"");
-            Number(font.Size);
             svg.Append('"');
-            if (font.IsBold)
-            {
-                svg.Append(" font-weight=\"700\"");
-            }
-
-            if (font.IsItalic)
-            {
-                svg.Append(" font-style=\"italic\"");
-            }
-
-            var color = fillOverride ?? ImageSharpRenderContext.ParseColor(properties.ColorHex);
-            if (outlineOnly != null)
-            {
-                svg.Append(" fill=\"none\"");
-                Paint("stroke", ImageSharpRenderContext.ParseColor(outlineOnly.ColorHex));
-                svg.Append(" stroke-linejoin=\"round\" stroke-width=\"");
-                Number(outlineOnly.WidthPoints);
-                svg.Append('"');
-            }
-            else
-            {
-                PaintOr("fill", color, paintId);
-            }
-
-            // A bold run in a face that is not bold: the outline is stroked as well (BoldSimulation).
-            if (outlineOnly == null &&
-                properties.SyntheticBold != SyntheticBold.None)
-            {
-                PaintOr("stroke", color, paintId);
-                svg.Append(" stroke-width=\"");
-                Number(BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi));
-                svg.Append('"');
-            }
-
-            // The synthesised oblique and the w:w stretch as one matrix about the run's start and the
-            // baseline, as ImageSharpPainter.DrawTracked builds it.
-            var oblique = properties.Italic &&
-                          !font.IsItalic;
-            var scale = properties.CharacterScalePercent / 100;
-            if (oblique || scale != 1)
-            {
-                var skew = oblique ? FontHelpers.SyntheticItalicSkew : 0;
-                svg.Append(" transform=\"matrix(");
-                Number3(scale);
-                svg.Append(" 0 ");
-                Number3(-scale * skew);
-                svg.Append(" 1 ");
-                Number(scale * skew * baseline + penX * (1 - scale));
-                svg.Append(" 0)\"");
-            }
-
+            Look();
             svg.Append('>');
             Escape(text);
             svg.Append("</text>");
+
+            void Look()
+            {
+                svg.Append(" y=\"");
+                Number(baseline);
+                svg.Append("\" font-size=\"");
+                Number(font.Size);
+                svg.Append('"');
+                if (font.IsBold)
+                {
+                    svg.Append(" font-weight=\"700\"");
+                }
+
+                if (font.IsItalic)
+                {
+                    svg.Append(" font-style=\"italic\"");
+                }
+
+                Paints();
+            }
+
+            void Paints()
+            {
+                var color = fillOverride ?? ImageSharpRenderContext.ParseColor(properties.ColorHex);
+                if (outlineOnly != null)
+                {
+                    svg.Append(" fill=\"none\"");
+                    Paint("stroke", ImageSharpRenderContext.ParseColor(outlineOnly.ColorHex));
+                    svg.Append(" stroke-linejoin=\"round\" stroke-width=\"");
+                    Number(outlineOnly.WidthPoints);
+                    svg.Append('"');
+                }
+                else
+                {
+                    PaintOr("fill", color, paintId);
+                }
+
+                // A bold run in a face that is not bold: the outline is stroked as well (BoldSimulation).
+                if (outlineOnly == null &&
+                    properties.SyntheticBold != SyntheticBold.None)
+                {
+                    PaintOr("stroke", color, paintId);
+                    svg.Append(" stroke-width=\"");
+                    Number(BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi));
+                    svg.Append('"');
+                }
+
+                // The synthesised oblique and the w:w stretch as one matrix about the run's start and the
+                // baseline, as ImageSharpPainter.DrawTracked builds it.
+                var oblique = properties.Italic &&
+                              !font.IsItalic;
+                var scale = properties.CharacterScalePercent / 100;
+                if (oblique || scale != 1)
+                {
+                    var skew = oblique ? FontHelpers.SyntheticItalicSkew : 0;
+                    svg.Append(" transform=\"matrix(");
+                    Number3(scale);
+                    svg.Append(" 0 ");
+                    Number3(-scale * skew);
+                    svg.Append(" 1 ");
+                    Number(scale * skew * baseline + penX * (1 - scale));
+                    svg.Append(" 0)\"");
+                }
+            }
+        }
+
+        // The font features a run asks for, which win over the page's font-variant-ligatures.
+        void FeatureSettings(GlyphFeatures features)
+        {
+            var before = " style=\"font-feature-settings:'";
+            foreach (var tag in features.Tags)
+            {
+                svg.Append(before);
+                svg.Append(tag);
+                before = "','";
+            }
+
+            if (before == "','")
+            {
+                svg.Append("'\"");
+            }
+        }
+
+        // The text of a run drawn by glyphs of its own (PlacedRun.Glyphs), for the browser to put the same
+        // glyphs together from the same font: it joins the letters under one x and no others (Edge 143),
+        // and draws the result as it draws the text beside it, where an outline comes out lighter. A glyph
+        // that the letters around it chose (a contextual alternate) is not one the browser makes of that
+        // letter alone, and is left for Outlines.
+        void Clusters(string text, RunProperties properties, IReadOnlyList<(GlyphCluster Cluster, float X)> glyphs, double penX, List<(ushort Glyph, float X)> outlined)
+        {
+            var features = GlyphFeatures.Of(properties);
+            var metrics = context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic)!;
+            var letters = new StringBuilder();
+            var separator = "";
+            for (var index = 0; index < glyphs.Count;)
+            {
+                var (cluster, x) = glyphs[index];
+                var end = index + 1;
+                while (end < glyphs.Count &&
+                       glyphs[end].Cluster.Length == 0)
+                {
+                    end++;
+                }
+
+                var characters = text.Substring(cluster.Start, cluster.Length);
+                if (!HasInk(characters))
+                {
+                    index = end;
+                    continue;
+                }
+
+                if (!IsMadeAlone(characters))
+                {
+                    for (; index < end; index++)
+                    {
+                        outlined.Add((glyphs[index].Cluster.Glyph, glyphs[index].X));
+                    }
+
+                    continue;
+                }
+
+                var joined = characters.Length > 1 &&
+                             !char.IsHighSurrogate(characters[0]);
+                if (joined)
+                {
+                    Close();
+                }
+
+                svg.Append(separator.Length == 0 ? "<tspan x=\"" : separator);
+                Number(penX + x);
+                separator = " ";
+                letters.Append(characters);
+                if (joined)
+                {
+                    Close();
+                }
+
+                index = end;
+
+                bool IsMadeAlone(string alone)
+                {
+                    var made = metrics.Substitute(alone, features) ?? metrics.Glyphs(alone);
+                    if (made.Count != end - index)
+                    {
+                        return false;
+                    }
+
+                    for (var offset = 0; offset < made.Count; offset++)
+                    {
+                        if (made[offset].Glyph != glyphs[index + offset].Cluster.Glyph)
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+            }
+
+            Close();
+
+            void Close()
+            {
+                if (separator.Length == 0)
+                {
+                    return;
+                }
+
+                svg.Append("\">");
+                Escape(letters.ToString());
+                svg.Append("</tspan>");
+                letters.Clear();
+                separator = "";
+            }
+        }
+
+        // Path data of glyphs, flattened at sixteen times the size they are written at.
+        void Outlines(Font font, List<(ushort Glyph, float X)> glyphs, double penX, double baseline)
+        {
+            const int detail = 16;
+            var ids = new ushort[glyphs.Count];
+            var points = new Vector2[glyphs.Count];
+            for (var index = 0; index < ids.Length; index++)
+            {
+                ids[index] = glyphs[index].Glyph;
+                points[index] = new(glyphs[index].X * detail, 0);
+            }
+
+            var paths = TextBuilder.GeneratePaths(ids, points, new() {Font = font, Dpi = 72 * detail, TextBaseline = TextBaseline.Alphabetic});
+            foreach (var path in paths)
+            {
+                foreach (var contour in path.Flatten())
+                {
+                    var command = 'M';
+                    foreach (var point in contour.Points.Span)
+                    {
+                        svg.Append(command);
+                        Number(penX + point.X / detail);
+                        svg.Append(' ');
+                        Number(baseline + point.Y / detail);
+                        command = 'L';
+                    }
+
+                    svg.Append('Z');
+                }
+            }
         }
 
         // A space, or a control character, which is no character to a browser either.
@@ -2033,8 +2210,9 @@ static class SvgPainter
                 }
             }
 
-            // A character no glyph starts at. A surrogate pair's second half stands where its first does. A
-            // ligature's tail (bold Aptos's "fi") stands after the character before it, at that character's
+            // A character no glyph starts at. A surrogate pair's second half stands where its first does. The
+            // tail of a ligature SixLabors.Fonts made, in a font the layout does not know the glyphs of
+            // (ImageSharpPainter.DrawnGlyphs), stands after the character before it, at that character's
             // own advance: the page's style turns ligatures off, so the browser draws each character of the
             // ligature apart, and the tail at the head's x would be drawn over it and leave a gap after.
             for (var index = 0; index < positions.Length; index++)

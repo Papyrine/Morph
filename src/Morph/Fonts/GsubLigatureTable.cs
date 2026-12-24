@@ -1,12 +1,9 @@
 /// <summary>
-/// The ligatures of one feature of a font's <c>GSUB</c> table — <c>liga</c>'s standard ligatures, or what
-/// an emoji font's <c>ccmp</c> composes (<see cref="FontMetrics.Compositions"/>) — from its LookupType 4
-/// (ligature substitution) subtables, including type-7 extension wrappers. Word's layout measures a
-/// ligature by its own advance in compatibility mode 15 (<see cref="RunProperties.Ligatures"/>), so the
-/// measurer substitutes before it adds advances (<see cref="CanonicalTextMeasurer"/>). Lookups are
-/// applied as one greedy pass, the longest match at each glyph first and the lookups in font order
-/// among equals, which is what Calibri's <c>ffi</c> / <c>ff</c> / <c>fi</c> tables need; contextual
-/// and chained substitutions are out of scope.
+/// What an emoji font's <c>ccmp</c> composes (<see cref="FontMetrics.Compositions"/>): the ligatures of one
+/// feature of its <c>GSUB</c> table, in whatever script, from its LookupType 4 (ligature substitution)
+/// subtables, including type-7 extension wrappers. Lookups are applied as one greedy pass, the longest
+/// match at each glyph first and the lookups in font order among equals; contextual and chained
+/// substitutions are out of scope. The substitutions a run of text asks for are <see cref="GsubTable"/>'s.
 /// </summary>
 sealed class GsubLigatureTable
 {

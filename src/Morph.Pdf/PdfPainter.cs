@@ -421,17 +421,22 @@ static class PdfPainter
     // includes both (the canonical measurer kerned and tracked the advances), so a following run starts
     // past it. Glyphs map one to one onto characters through the face's cmap, as the measurer reads them,
     // so no shaping can move a glyph off the position the layout gave it. An emoji of several characters is
-    // the one glyph the measurer took it for (FontMetrics.GlyphAt).
+    // the one glyph the measurer took it for (FontMetrics.GlyphAt), and so is a ligature (PlacedRun.Glyphs).
     static void DrawTracked(PdfRenderContext context, Surface surface, PlacedRun run, PdfColor color, double baseline)
     {
         var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
         var face = context.GetFace(properties);
         var sizePoints = VerticalRunPosition.RenderSizePoints(properties);
         var positions = PlacedRun.Positions(run.GlyphX, text);
-        var kernShifts = positions == null ? KernShifts(face, text, properties, context.FontWidthScale) : null;
+        var own = run.DrawnGlyphs(face.Metrics, context.FontWidthScale, _ => face.Metrics.GlyphId(_));
+        var kernShifts = positions == null && own == null ? KernShifts(face, text, properties, context.FontWidthScale) : null;
         // A run drawn at Word's pen is drawn at the size Word draws its glyphs at (PlacedRun.GlyphFont).
         var glyphSize = positions == null || sizePoints <= 0 ? sizePoints : CanonicalTextMeasurer.DrawnEmPoints(sizePoints);
-        var glyphs = positions == null ? Glyphs(face, text, properties.CharacterSpacingPoints, sizePoints, kernShifts) : Placed(face, text, glyphSize, positions);
+        var glyphs = own != null
+            ? Own(face, own, glyphSize)
+            : positions == null
+                ? Glyphs(face, text, properties.CharacterSpacingPoints, sizePoints, kernShifts)
+                : Placed(face, text, glyphSize, positions);
         if (glyphs.Count == 0)
         {
             return;
@@ -545,6 +550,31 @@ static class PdfPainter
             }
 
             index = end;
+        }
+
+        return glyphs;
+    }
+
+    // The glyphs of a run that has some of its own (PlacedRun.Glyphs), each advancing to where the next
+    // stands. A glyph after the first of a character's counts as that character's too.
+    static List<Glyph> Own(PdfFace face, IReadOnlyList<(GlyphCluster Cluster, float X)> own, double sizePoints)
+    {
+        var unitsPerEm = face.Font.UnitsPerEm;
+        var pointsToUnits = sizePoints > 0 ? unitsPerEm / sizePoints : 0;
+        var glyphs = new List<Glyph>(own.Count);
+        var characters = own[0].Cluster;
+        for (var index = 0; index < own.Count; index++)
+        {
+            var (cluster, x) = own[index];
+            if (cluster.Length > 0)
+            {
+                characters = cluster;
+            }
+
+            var advance = index + 1 < own.Count
+                ? (own[index + 1].X - x) * pointsToUnits
+                : (double) face.Metrics.GlyphAdvanceUnits(cluster.Glyph) * unitsPerEm / face.Metrics.UnitsPerEm;
+            glyphs.Add(new(cluster.Glyph, (float) advance, characters.Start, characters.Length));
         }
 
         return glyphs;
