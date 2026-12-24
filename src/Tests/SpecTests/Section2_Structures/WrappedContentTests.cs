@@ -220,7 +220,7 @@ public class WrappedContentTests
         var docx = Document(P(R("body") + Smart("<w:r><w:footnoteReference w:id=\"1\"/></w:r>")), footnote: note);
         await ReadsAlike(docx, _ => Describe(_.Elements), "[body|1]");
         await ReadsAlike(docx, _ => Describe(_.Footnotes.Single().Elements), "[1|A] [B] [C]");
-        await ReadsAlike(docx, _ => _.Footnotes.Single().Text, "ABC");
+        await ReadsAlike(docx, _ => _.Footnotes.Single().Text, "A\nB\nC");
     }
 
     [Test]

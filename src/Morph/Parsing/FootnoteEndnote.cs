@@ -6,7 +6,7 @@ sealed record Footnote
     /// <summary>The footnote id (w:id).</summary>
     public required string Id { get; init; }
 
-    /// <summary>Plain text of the footnote, runs flattened — what the text exporters emit.</summary>
+    /// <summary>Plain text of the footnote, a paragraph to a line — what the text exporters emit.</summary>
     public required string Text { get; init; }
 
     /// <summary>
@@ -30,7 +30,7 @@ sealed record Endnote
     /// <summary>The endnote id (w:id).</summary>
     public required string Id { get; init; }
 
-    /// <summary>Plain text of the endnote, runs flattened — what the text exporters emit.</summary>
+    /// <summary>Plain text of the endnote, a paragraph to a line — what the text exporters emit.</summary>
     public required string Text { get; init; }
 
     /// <summary>

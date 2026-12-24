@@ -874,12 +874,13 @@ static class MarkdownExporter
         }
 
         // Emits the "[^n]: text" definitions for every referenced note, in reference order, after
-        // the body. GFM collects them into a footnotes section regardless of position.
+        // the body, each of a note's paragraphs a line of its definition as a comment's are. GFM
+        // collects them into a footnotes section regardless of position.
         public void WriteNoteDefinitions()
         {
             foreach (var (number, text) in notes)
             {
-                AppendBlock($"[^{number}]: {EscapeInline(text.Replace('\n', ' '), inTable: false)}");
+                AppendBlock($"[^{number}]: {EscapeInline(text, inTable: false).Replace("\n", "<br>")}");
             }
         }
 

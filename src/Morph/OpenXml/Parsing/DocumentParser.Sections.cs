@@ -236,13 +236,35 @@ sealed partial class DocumentParser
             }
 
             var id = idLong.ToString();
-            var text = string.Concat(
-                note.Descendants<Text>()
-                    .Select(_ => _.Text));
-            result.Add(make(id, text, ParseNoteBody(note, mainPart, CitationNumber(citations, id), format)));
+            result.Add(make(id, NoteText(note), ParseNoteBody(note, mainPart, CitationNumber(citations, id), format)));
         }
 
         return (result, separator ?? ParseSeparatorParagraph(null, mainPart), continuation ?? ParseSeparatorParagraph(null, mainPart));
+    }
+
+    // A note's words, a line for each paragraph and each w:br, less the lines that say nothing: joined
+    // with nothing between them, "First note" and "second para" read "First notesecond para". A line end
+    // within a w:t is white space, not a line.
+    static string NoteText(OpenXmlCompositeElement note)
+    {
+        var text = new StringBuilder();
+        foreach (var element in note.Descendants())
+        {
+            switch (element)
+            {
+                case Paragraph or Break or CarriageReturn:
+                    text.Append('\n');
+                    break;
+                case TabChar:
+                    text.Append(' ');
+                    break;
+                case Text words:
+                    text.Append(words.Text.Replace('\n', ' '));
+                    break;
+            }
+        }
+
+        return string.Join('\n', text.ToString().Split('\n').Where(_ => !string.IsNullOrWhiteSpace(_)));
     }
 
     // The display number of a note: its citation ordinal, or the next one for a note the body never

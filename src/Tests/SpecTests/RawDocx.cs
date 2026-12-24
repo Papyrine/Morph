@@ -26,10 +26,11 @@ static class RawDocx
     /// <param name="settings">What stands in <c>w:settings</c>.</param>
     /// <param name="numbering">What stands in <c>w:numbering</c>.</param>
     /// <param name="footnotes">What stands in <c>w:footnotes</c>.</param>
+    /// <param name="endnotes">What stands in <c>w:endnotes</c>.</param>
     /// <param name="documentRelationships">
     /// Further <c>Relationship</c> elements of the main part, whose targets the package need not hold.
     /// </param>
-    public static byte[] Build(string body, string? styles = null, string? settings = null, string? numbering = null, string? footnotes = null, string documentRelationships = "")
+    public static byte[] Build(string body, string? styles = null, string? settings = null, string? numbering = null, string? footnotes = null, string? endnotes = null, string documentRelationships = "")
     {
         var parts = new List<(string Name, string Root, string Content)>
         {
@@ -48,6 +49,7 @@ static class RawDocx
         Add("settings", settings);
         Add("numbering", numbering);
         Add("footnotes", footnotes);
+        Add("endnotes", endnotes);
 
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
