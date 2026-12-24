@@ -88,6 +88,13 @@ static class HtmlLength
         return Math.Clamp(Math.Floor(points * 2 + 0.5) / 2, 1, maxFontSizePoints);
     }
 
+    /// <summary>
+    /// The size of a <c>&lt;font&gt;</c>'s <c>size</c>, which are those of CSS's keywords: 1 is 7.5pt and 7 is 36, and
+    /// one outside them the nearest.
+    /// </summary>
+    public static double FontElementSize(int size) =>
+        keywordSizes[Math.Clamp(size, 1, keywordSizes.Length) - 1];
+
     /// <summary>A CSS value in percent as a fraction, null when it is no percentage.</summary>
     public static double? Fraction(CharSpan value)
     {

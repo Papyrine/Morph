@@ -565,7 +565,7 @@ static class HtmlDeclarations
 
     // A family's name of a list: the first, but for the names of no font by which a browser is asked for the
     // system's own. The families every browser has under a name of CSS's own are Word's faces for them.
-    static string? Family(CharSpan value)
+    public static string? Family(CharSpan value)
     {
         while (!value.IsEmpty)
         {

@@ -141,8 +141,7 @@ sealed partial class HtmlParser
     // What a <font> says of its text, but for its size.
     static RunProperties FontElementLook(IElement element, RunProperties look)
     {
-        var face = element.GetAttribute("face");
-        if (!string.IsNullOrEmpty(face))
+        if (HtmlDeclarations.Family(element.GetAttribute("face")) is { } face)
         {
             look = look with
             {
@@ -150,27 +149,28 @@ sealed partial class HtmlParser
             };
         }
 
-        var color = element.GetAttribute("color");
-        if (!string.IsNullOrEmpty(color))
+        if (AttributeColor(element.GetAttribute("color")) is { } color)
         {
             look = look with
             {
-                ColorHex = NormalizeColor(color)
+                ColorHex = color
             };
         }
 
         return look;
     }
 
+    // A signed size is that many from the third of the seven, whatever is around it: Word sets a +1 at 13.5pt in 12pt
+    // text, in 24pt text and in a <font size="5"> alike.
     static double? FontElementSize(IElement element)
     {
-        if (!int.TryParse(element.GetAttribute("size"), out var size))
+        if (AttributeInteger(element, "size") is not { } size)
         {
             return null;
         }
 
-        double[] sizes = [8, 10, 12, 14, 18, 24, 36];
-        return sizes[Math.Clamp(size - 1, 0, 6)];
+        var isRelative = element.GetAttribute("size").AsSpan().TrimStart() is ['+' or '-', ..];
+        return HtmlLength.FontElementSize(isRelative ? Math.Clamp(size, -7, 7) + 3 : size);
     }
 
     void ReadTable(IElement tableElement, HtmlFlow flow, HtmlBlocks blocks)

@@ -420,7 +420,8 @@ sealed partial class HtmlParser
     static double? SizeOf(IElement element, double around) =>
         element.LocalName switch
         {
-            "small" => around * 0.8,
+            "big" => HtmlLength.FontSize("larger", around),
+            "small" => HtmlLength.FontSize("smaller", around),
             "font" => FontElementSize(element),
             _ => null
         };
