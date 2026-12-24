@@ -37,9 +37,8 @@ sealed class BodyReader : IDisposable
     /// <summary>Whether the part has a body.</summary>
     public bool HasBody => body != null;
 
-    /// <param name="fill">
-    /// Fills the bound content controls of a stretch that has any, before its blocks are handed on.
-    /// </param>
+    // fill puts their values in the bound content controls of a stretch that has any, before its blocks are
+    // handed on.
     public BodyReader(MainDocumentPart part, PartLoader loader, int stretchBytes = StretchBytes, Action<OpenXmlElement>? fill = null)
     {
         this.loader = loader;
