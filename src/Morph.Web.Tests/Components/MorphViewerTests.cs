@@ -416,26 +416,28 @@ public class MorphViewerTests : BunitTestContext
     }
 
     // Opening takes turns with the browser (Pacer). What can happen meanwhile: here the file has many pages
-    // and every turn is over at once, so there is always a pause to come.
+    // and every turn is over at once, and the first pause once a page is laid out lasts until it is let go. The
+    // opening ran on to its end before what the test did meanwhile, on a busy machine, while no pause was held.
     static byte[] ManyPages { get; } = EditFixtures.Build(
         string.Concat(
             Enumerable.Range(0, 400)
                 .Select(_ => EditFixtures.P("", EditFixtures.R($"Paragraph {_} of a file with a good many pages to lay out.")))));
 
-    async Task<(IRenderedComponent<MorphViewer> Viewer, Task Opening)> PartWayThroughOpening()
+    async Task<(IRenderedComponent<MorphViewer> Viewer, Task Opening, Action GoOn)> PartWayThroughOpening()
     {
         var cut = Render<MorphViewer>();
+        var held = controller.SetupVoid("pause", _ => cut.FindAll(".progress-count").Count > 0);
         cut.Instance.turn = TimeSpan.Zero;
         var opening = cut.InvokeAsync(() => cut.Instance.OpenAsync(ManyPages, "many.docx", Sample.FontDirectory));
         // The count of pages laid out is shown from the first of them.
         await cut.WaitForElementAsync(".progress-count", TimeSpan.FromSeconds(30));
-        return (cut, opening);
+        return (cut, opening, () => held.SetVoidResult());
     }
 
     [Test]
     public async Task Opening_SaysHowFarItHasGot()
     {
-        var (cut, opening) = await PartWayThroughOpening();
+        var (cut, opening, goOn) = await PartWayThroughOpening();
 
         await Assert.That(cut.Find(".progress-count").TextContent).StartsWith("Page ");
         await Assert.That(cut.Find(".progress-label").TextContent).Contains("Opening Word document…");
@@ -444,18 +446,19 @@ public class MorphViewerTests : BunitTestContext
         // Nothing is held up by the rest of it.
         cut.Instance.turn = Timeout.InfiniteTimeSpan;
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+        goOn();
         await opening;
     }
 
     [Test]
     public async Task AFileOpenedMeanwhile_TakesOver()
     {
-        var (cut, first) = await PartWayThroughOpening();
+        var (cut, first, goOn) = await PartWayThroughOpening();
 
         cut.Instance.turn = Timeout.InfiniteTimeSpan;
         await cut.InvokeAsync(() => cut.Instance.OpenAsync(Sample.DocxBytes, "minutes.docx", Sample.FontDirectory));
-        // At its next pause, not after the pages nobody will see: its turns are still over at once, and
-        // there are hundreds to go.
+        // At its pause, not after the pages nobody will see.
+        goOn();
         await first.WaitAsync(TimeSpan.FromSeconds(2));
 
         // Only the second file reached the pages, and the first's end is nobody's error.
@@ -468,9 +471,10 @@ public class MorphViewerTests : BunitTestContext
     [Test]
     public async Task ViewerDisposedMeanwhile_OpensNothing()
     {
-        var (cut, opening) = await PartWayThroughOpening();
+        var (cut, opening, goOn) = await PartWayThroughOpening();
 
         await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+        goOn();
         await opening;
 
         await Assert.That(controller.Invocations["load"]).IsEmpty();
@@ -482,9 +486,10 @@ public class MorphViewerTests : BunitTestContext
     [Test]
     public async Task OpeningCancelled_OpensNothing()
     {
-        var (cut, opening) = await PartWayThroughOpening();
+        var (cut, opening, goOn) = await PartWayThroughOpening();
 
         await cut.Find(".viewer-overlay-cancel").ClickAsync(new());
+        goOn();
         await opening.WaitAsync(TimeSpan.FromSeconds(2));
 
         await Assert.That(controller.Invocations["load"]).IsEmpty();
