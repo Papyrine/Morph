@@ -527,7 +527,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     }
 
     /// <summary>
-    /// The line a box takes standing alone in its paragraph — an inline text box, sized as a picture
+    /// The line a box takes standing alone in its paragraph — an inline WordArt's, sized as a picture
     /// alone on its line (<see cref="ImageLineHeight"/>): the mark's line floored on the box, with the
     /// leading a multiple adds under it, and the box at the top of the mark's pitch where the mark is
     /// the taller. Word's XPS (2026-10-27) gives business/06's 32.3pt LOGO box on a 1.2-spaced 12pt

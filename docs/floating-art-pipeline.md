@@ -75,14 +75,21 @@ each corpus-calibrated:
   suppression, +1.00); once `ParseSolidFillShape` gained blip-fill support the carve-out became
   a double-draw and walk-owned groups now suppress SP output entirely.
 
-Inline (`wp:inline`) drawings are a separate subsystem (`InlineShapeGroup`/`GroupShape`, flowed
-with text), but share the blip-fill rule: a `wps:wsp` child with `a:blipFill` carries
-`GroupShape.ImageData`, and a STANDALONE inline blip-filled wsp (no `wpg:wgp` wrapper — Word's
-"fill a shape with a picture", cover-letters/09's circular profile photo) wraps into a
-one-element group via `ParseInlineShapeImageRun` so the ellipse clip applies. A standalone
-inline SOLID-filled wsp (rect or custGeom) routes the same way via `ParseInlineSingleShapeRun`
-— business-plans/01's accent bar, cover-letters/10's triple-crescent logo, labels/12's 30
-flourish ornaments, cover-letters/07's underline rule.
+Inline (`wp:inline`) drawings are a separate subsystem (`InlineShapeGroup`, a run's, flowed with the
+text as a picture is), read by `TryParseInlineImageRun`: a group by `ParseInlineShapeGroupRun`, a
+`wps:wsp` alone by `ParseInlineTextBoxRun` when it holds text and by `ParseInlineShapeRun` when it does
+not, either as a group of one. What a `GroupShape` can say (an outline, a colour or a whole picture, a
+stroke, a shadow) is one of the group's `Shapes`. For anything else the inline path has no code of its
+own (2026-12-24): the member is read by the floating path, `ParseTextBoxFromShape` for a box with text
+and `ParseSolidFillShape` for a gradient, a pattern or a picture that is tiled, faint, flipped, turned or
+cut to an outline (`ParseRichShape`), as an element placed from the top left of the box the line keeps
+(`InlineMember`). `Fragmenter.MapImages` places it with the code that places floats and puts the shapes
+and the members, in the document's order, in `PlacedImage.Composed`, which every painter draws as it
+draws a page's items. So a rule about a floating box or shape holds for one in a line, and a new one
+goes in the floating path.
+
+An inline drawing keeps its room in the line whether or not it draws anything: one with no fill, no line
+and no text is a group with no shapes, and never no run.
 
 ## Nested-transform composition
 
@@ -235,8 +242,8 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
 
 - Text on both sides of a floating drawing's anchor is ONE paragraph. The drawing is lifted out of
   the line, so the runs before and after it share a line; `DocumentParser`'s `EndParagraphAhead`
-  closes the paragraph at a drawing only when that drawing takes a place in the flow (an inline
-  WordArt box, ink). Closed at every anchor, `brochures/06`'s page-opening paragraph (a space, an
+  closes the paragraph at a drawing only when that drawing takes a place in the flow (warped
+  WordArt, ink). Closed at every anchor, `brochures/06`'s page-opening paragraph (a space, an
   anchored group, a space, all at 4pt) had been two paragraphs and two lines, and the page stood a
   line low. The floats are emitted ahead of the paragraph and wired to it as their anchor.
 - Body floats paint in the order the document declares them, whatever page-resolution queue they
@@ -308,7 +315,10 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
 - `prstGeom prst="octagon"` reads its cut from the guide named `adj`, as the definition names it.
   Read as `adj1` it was never found and every octagon took the default 29289 (`menus/07`'s frame
   declares 11057).
-- `a:grpFill` defers a child's fill to its group: `ResolveGroupFill` walks the ancestor
+- `WordShapeFill.Read` is what a Word shape is filled with, on every path (2026-12-24): its own fill, and
+  when `wps:spPr` holds none the theme's fill that `wps:style/a:fillRef` points at, gradients included.
+  Text boxes had not read the style's at all.
+- `a:grpFill` defers a child's fill to its group: `WordShapeFill.Group` walks the ancestor
   `grpSp`/`wgp` chain to the nearest group whose `grpSpPr` carries a solid fill. Fill-less
   wrapper groups are looked through (labels/07 nests clusters two wrappers deep); an ancestor
   with a concrete non-solid fill (gradient/blip/noFill) stops the walk rather than inheriting a
@@ -326,7 +336,7 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
   saturated gradient boxes (+0.004, visibly worse than absent). Such accents are soft through
   their stops' alpha (`GradientFill.StartAlpha` / `EndAlpha`).
 - A gradient along a path (`a:path`) and a pattern (`a:pattFill`) go the same way since
-  2026-12-24 (`ShapeParser.ExtractPaintedFill`), as do the fills of text boxes and of shapes in
+  2026-12-24 (`WordShapeFill`), as do the fills of text boxes and of shapes in
   front of the text, where either kind had drawn nothing. business/04's washes are circles about
   the corner of their shapes and menus/02's fireworks run out from their middles; both had been
   drawn from left to right. Where each stands on its shape is `docs/word-features.md`, Gradients
@@ -353,17 +363,29 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
 
 ## Text boxes
 
-- **Overflow.** A fixed-size Word text box (no `wps:bodyPr/a:spAutoFit`) hides the lines that
-  fall below it: `FloatingTextBoxElement.HidesOverflow`, applied in `Fragmenter.PlaceTextBox`.
-  cards/02's code box is 26.4pt tall and holds an empty Normal paragraph (18pt at 1.15 lines,
-  10pt after) and then the code, which starts wholly below the box. Word shows no trace of it
-  there, while the ticket table's own copy of the code sits centred in the box; Morph drew both.
-  Only a line that STARTS past the bottom is dropped — a line the edge cuts stays, since a line
-  measured a point taller than Word's must not lose text Word draws. Whether Word clips a cut line
-  at the box edge is unprobed. Slide and sheet text boxes leave the flag off: PowerPoint shows
-  overflow. The HTML export applies it as `overflow: hidden` on the box, which is placed
-  absolutely at its declared height (`HtmlExporter.WriteAbsoluteTextBox`, 2026-10-12); a browser
-  clips at the box edge, so a line the edge cuts is cut there.
+- **Overflow.** A fixed-size Word text box (no `wps:bodyPr/a:spAutoFit`) shows only the text inside its
+  text rectangle, and a line that crosses the edge is cut through: `FloatingTextBoxElement.HidesOverflow`,
+  for which `Fragmenter` puts the text in a `PlacedClipGroup`. cards/02's code box is 26.4pt tall and
+  holds an empty Normal paragraph (18pt at 1.15 lines, 10pt after) and then the code, which starts wholly
+  below the box. Word shows no trace of it there, while the ticket table's own copy of the code sits
+  centred in the box; Morph drew both. Until 2026-12-24 a line was dropped only when it started past the
+  bottom of the box, and one the edge cut stayed whole, unprobed. Word cuts it (`docs/word-features.md`,
+  Floating Text Boxes, has the numbers), to the sides too, `lIns` and `rIns` past the text rectangle. Slide
+  and sheet text boxes leave the flag off: PowerPoint shows overflow. The HTML export applies it as
+  `overflow: hidden` on the box, which is placed absolutely at its declared height
+  (`HtmlExporter.WriteAbsoluteTextBox`, 2026-10-12); a browser clips at the box's edge and not at its text
+  rectangle.
+- **Size.** A box that fits its text or does not wrap it takes its size from the text, which only the
+  layout knows, so the parser keeps the size the file states, what the box is aligned by
+  (`AnchorPositioning.AlignedAcross`, `AlignedDown`: the alignment is folded into its offset at that size)
+  and how to draw its geometry at another (`TextBoxGeometry`). `TextBoxSize.Of` gives the box as it is
+  drawn, and everything that places one or makes room for it asks that: the exclusion the text goes
+  round, the box itself, and the line it stands in (`TextBoxSize.Room`).
+- **Turned.** The text is laid out level in the box, or in the box turned a quarter for text that runs up or
+  down, and placed in a `PlacedRotatedGroup` about the box's middle. Where the text goes round a box, or the
+  box is aligned, one turned between 45° and 135° goes by the box as it is seen
+  (`FloatingTextBoxElement.Frame`), as Word has it for a text box; a picture keeps its declared footprint
+  (above).
 - **Anchor.** A text box records its anchor paragraph (`AnchorParagraph`, stamped with the shapes
   and pictures of the same `ParseParagraph` call) and goes through `EmitBodyFloat` like them, so a
   paragraph-relative offset resolves against the paragraph's pre-spacing top and the box waits for
@@ -540,7 +562,8 @@ Do not re-attempt these as-is; each needs the recorded blocker resolved first.
    inner box of its frame; mode 12, and a document declaring no mode, draws it the left and
    top edges further in again, on an unchanged frame. LANDED as
    `InlineShapeGroup.DrawOffsetXPoints` / `DrawOffsetYPoints`, set only below mode 14: of the
-   whole corpus only `inline_shape_arrows` moves, 3.86 to 0.47. See *Inline Shape Groups* in
+   whole corpus only `inline_shape_arrows` moves, 3.86 to 0.47. A shape alone in the line moves
+   the same in mode 12, and so does a text box but not its text (probed 2026-12-24). See *Inline Shape Groups* in
    `word-features.md` for the measured positions.
 
 ## See also

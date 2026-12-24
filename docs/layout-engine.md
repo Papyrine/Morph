@@ -1501,7 +1501,7 @@ production as much as the engine, and closing them lifts all three backends. Fir
 stripes and hot-air-balloon line-art are inline `wpg:wgp` groups whose child rects carry `a:grpFill` (defer the
 fill to the group's own `a:solidFill`); the inline-group parser read only each shape's direct fill, so every
 grpFill child resolved to no colour and drew as nothing. Resolving `a:grpFill` against the ancestor group — the
-shared `ResolveGroupFill` the floating-shape path already used — restores them: brochures/06's page-1 SSIM rises
+shared `WordShapeFill.Group` the floating-shape path already used — restores them: brochures/06's page-1 SSIM rises
 **+0.030** on Skia, and the stripes and balloon render across raster, PDF and the HTML export alike. Second,
 menus/03's "EVENT INTRO"/"EVENT DATE" labels are unwarped WordArt boxes with no run `rPr`; `ParseWordArt` read
 their glyph colour and size from the first run's direct properties alone, so the labels drew 36pt black where
