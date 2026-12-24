@@ -133,6 +133,7 @@ static class ShapeParser
         var preset = ExtractPresetShape(shapeProps);
         var subpaths = ExtractSubpaths(shapeProps)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
+        var layers = Layers(shapeProps, widthPoints, heightPoints);
         var (rotation, flipH, flipV) = ExtractTransform(shapeProps.GetFirstChild<A.Transform2D>());
 
         var solidFill = shapeProps.GetFirstChild<A.SolidFill>();
@@ -166,6 +167,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -205,6 +207,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -248,6 +251,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -285,6 +289,7 @@ static class ShapeParser
                 LineAlpha = lineAlpha,
                 Preset = preset,
                 Subpaths = subpaths,
+                Layers = layers,
                 RotationDegrees = rotation,
                 FlipHorizontal = flipH,
                 FlipVertical = flipV
@@ -292,7 +297,7 @@ static class ShapeParser
         }
 
         return TryBuildOutlineOnlyShape(wsp, shapeProps, positioning, widthPoints, heightPoints,
-            0, 0, lineColor, lineWidth, lineAlpha, preset, subpaths, rotation, flipH, flipV);
+            0, 0, lineColor, lineWidth, lineAlpha, preset, subpaths, layers, rotation, flipH, flipV);
     }
 
     /// <summary>
@@ -344,6 +349,7 @@ static class ShapeParser
         double lineAlpha,
         PresetShape preset,
         IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths,
+        IReadOnlyList<ShapeLayer>? layers,
         double rotation,
         bool flipH,
         bool flipV)
@@ -380,6 +386,7 @@ static class ShapeParser
             LineAlpha = lineAlpha,
             Preset = preset,
             Subpaths = subpaths,
+            Layers = layers,
             RotationDegrees = rotation,
             FlipHorizontal = flipH,
             FlipVertical = flipV
@@ -569,6 +576,21 @@ static class ShapeParser
 
         return ExtractSubpaths(properties) ??
                PresetShapeGeometry.TryBuild(preset, widthPoints, heightPoints);
+    }
+
+    /// <summary>
+    /// What a shape of these properties is painted in, when its preset is more than one outline
+    /// (<see cref="PresetShapeGeometry.TryBuildLayers"/>); null when it has a geometry of its own.
+    /// </summary>
+    public static IReadOnlyList<ShapeLayer>? Layers(OpenXmlElement? properties, double width, double height)
+    {
+        if (properties == null ||
+            properties.GetFirstChild<A.CustomGeometry>() != null)
+        {
+            return null;
+        }
+
+        return PresetShapeGeometry.TryBuildLayers(properties.GetFirstChild<A.PresetGeometry>(), width, height);
     }
 
     /// <summary>Where a text body stands its text up and down its box (<c>a:bodyPr/@anchor</c>, top by default).</summary>
@@ -883,6 +905,7 @@ static class ShapeParser
         var preset = ExtractPresetShape(shapeProps);
         var subpaths = ExtractSubpaths(shapeProps)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPt, heightPt);
+        var layers = Layers(shapeProps, widthPt, heightPt);
         var (rotation, flipH, flipV) = ExtractTransform(xfrm);
 
         // Word cuts group children at the group's frame; both boxes share the anchor's
@@ -910,6 +933,7 @@ static class ShapeParser
             if (!ReferenceEquals(clipped, contours))
             {
                 subpaths = clipped;
+                layers = null;
             }
         }
 
@@ -940,6 +964,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -980,6 +1005,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -1017,6 +1043,7 @@ static class ShapeParser
                     LineAlpha = lineAlpha,
                     Preset = preset,
                     Subpaths = subpaths,
+                    Layers = layers,
                     RotationDegrees = rotation,
                     FlipHorizontal = flipH,
                     FlipVertical = flipV
@@ -1025,7 +1052,7 @@ static class ShapeParser
         }
 
         return TryBuildOutlineOnlyShape(wsp, shapeProps, positioning, widthPt, heightPt,
-            xPt, yPt, lineColor, lineWidth, lineAlpha, preset, subpaths, rotation, flipH, flipV);
+            xPt, yPt, lineColor, lineWidth, lineAlpha, preset, subpaths, layers, rotation, flipH, flipV);
     }
 
     /// <summary>

@@ -69,6 +69,9 @@ sealed class WordArtElement : DocumentElement,
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? BoxSubpaths { get; init; }
 
+    /// <summary>What the box is painted in when one outline cannot say it, as <see cref="FloatingShapeElement.Layers"/>.</summary>
+    public IReadOnlyList<ShapeLayer>? BoxLayers { get; init; }
+
     /// <summary>
     /// Whether the box is an ellipse. Carried separately from <see cref="BoxSubpaths"/> because
     /// <c>PresetShapeGeometry</c> has no ellipse builder and the backends draw a true oval.
@@ -156,6 +159,7 @@ sealed class WordArtElement : DocumentElement,
             BoxLineAlpha = BoxLineAlpha,
             BoxFillColorHex = BoxFillColorHex,
             BoxSubpaths = BoxSubpaths,
+            BoxLayers = BoxLayers,
             BoxIsEllipse = BoxIsEllipse,
             Alignment = Alignment,
             SpacingBeforePoints = SpacingBeforePoints,

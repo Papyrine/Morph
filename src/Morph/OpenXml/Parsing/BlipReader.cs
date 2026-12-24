@@ -278,6 +278,13 @@ static class BlipReader
 
         var clipToEllipse = spPr.Elements().FirstOrDefault(_ => _.LocalName == "prstGeom")
             ?.GetAttributes().AttributeValue("prst") == "ellipse";
-        return (clipToEllipse, ShapeParser.ExtractSubpaths(spPr, sizePoints: sizePoints));
+        var extents = spPr.GetFirstChild<A.Transform2D>()?.Extents;
+        return (
+            clipToEllipse,
+            ShapeParser.ExtractSubpaths(spPr, sizePoints: sizePoints) ??
+            PresetShapeGeometry.TryBuild(
+                spPr.GetFirstChild<A.PresetGeometry>(),
+                sizePoints?.Width ?? extents?.Cx?.Value ?? 0,
+                sizePoints?.Height ?? extents?.Cy?.Value ?? 0));
     }
 }

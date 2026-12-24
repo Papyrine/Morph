@@ -339,6 +339,12 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
   path" shortcut filled every other preset's bounding box: cards/02's five-point ticket stars
   drew as orange squares and its notched `plaque` tickets as plain rects (cards/02 p1 +0.05,
   cards/13 +0.12, labels/06/10/11 +0.07 to +0.11 from this and the text box rules below).
+- A preset painted in several paths (a can's lid, a bracket's open line) carries them as
+  `FloatingShapeElement.Layers`, bottom first, beside the outline in `Subpaths`. The layout places
+  `FloatingShapeElement.Parts`, one plain shape for each layer the fill or the line shows, at the
+  shape's own place in the z-order; the painters and the page's text layer see ordinary shapes. An
+  inline shape, whose group has no such step, gets one `GroupShape` a layer from the parser. A shape
+  whose group frame clips it loses its layers and keeps its clipped outline.
 
 ## Text boxes
 

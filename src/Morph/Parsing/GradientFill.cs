@@ -44,6 +44,18 @@ sealed record GradientFill
 
     public double EndAlpha { get; init; } = 1.0;
 
+    /// <summary>The gradient with each stop's colour <see cref="HexColor.Shaded"/>.</summary>
+    public GradientFill Shaded(double shade) =>
+        this with
+        {
+            Stops = Stops?.Select(_ => _ with
+            {
+                ColorHex = _.ColorHex.Shaded(shade)
+            }).ToList(),
+            StartColorHex = StartColorHex.Shaded(shade),
+            EndColorHex = EndColorHex.Shaded(shade)
+        };
+
     /// <summary>
     /// Where the first and the last stop stand for a box: on the line through its centre in the
     /// gradient's direction, just far enough apart that the box's corners take the end colours. Read

@@ -2913,6 +2913,7 @@ static class HtmlExporter
                 LineAlpha = textBox.LineAlpha,
                 LineDashPattern = textBox.LineDashPattern,
                 Subpaths = textBox.Subpaths,
+                Layers = textBox.Layers,
                 RotationDegrees = textBox.RotationDegrees
             };
 
@@ -6272,20 +6273,26 @@ static class HtmlExporter
             }
             else
             {
-                string fill;
-                if (shape.Gradient is { } gradient)
+                var first = true;
+                foreach (var part in shape.Parts())
                 {
-                    builder.Append("<defs>");
-                    AppendGradient(gradient, width, height, shapeId);
-                    builder.Append("</defs>");
-                    fill = $"url(#shape-grad-{shapeId})";
-                }
-                else
-                {
-                    fill = DocumentExportHelpers.NormalizeColor(shape.FillColorHex) ?? "none";
-                }
+                    string fill;
+                    if (part.Gradient is { } gradient)
+                    {
+                        var gradientId = first ? shapeId : shapeIndex++;
+                        builder.Append("<defs>");
+                        AppendGradient(gradient, width, height, gradientId);
+                        builder.Append("</defs>");
+                        fill = $"url(#shape-grad-{gradientId})";
+                    }
+                    else
+                    {
+                        fill = DocumentExportHelpers.NormalizeColor(part.FillColorHex) ?? "none";
+                    }
 
-                AppendShapeGeometry(shape, width, height, fill);
+                    AppendShapeGeometry(part, width, height, fill);
+                    first = false;
+                }
             }
 
             builder.Append("</svg></div>\n");
@@ -6578,7 +6585,8 @@ static class HtmlExporter
             if (shape.Subpaths is {Count: > 0} subpaths)
             {
                 // One SVG sub-path (M…L…Z) per contour; the default nonzero fill-rule matches
-                // SkiaSharp/DrawingML so disjoint pieces and holes stay separate.
+                // SkiaSharp/DrawingML so disjoint pieces and holes stay separate. SVG fills a sub-path
+                // left open as if it were closed, and strokes it open.
                 builder.Append("<path d=\"");
                 for (var contourIndex = 0; contourIndex < subpaths.Count; contourIndex++)
                 {
@@ -6604,7 +6612,10 @@ static class HtmlExporter
                             .Append(Number(contour[index].X * width)).Append(',').Append(Number(contour[index].Y * height));
                     }
 
-                    builder.Append(" Z");
+                    if (!shape.OpenOutline)
+                    {
+                        builder.Append(" Z");
+                    }
                 }
 
                 builder.Append('"');
@@ -6853,7 +6864,7 @@ static class HtmlExporter
                 builder.Append("<path fill-rule=\"evenodd\" d=\"");
                 foreach (var contour in shape.Subpaths)
                 {
-                    if (contour.Count < 3)
+                    if (contour.Count < (shape.OpenOutline ? 2 : 3))
                     {
                         continue;
                     }

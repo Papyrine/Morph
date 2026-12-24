@@ -1,0 +1,1366 @@
+# The outlines of the shapes a:prstGeom names, checked shape by shape against PowerPoint's own pictures
+# of them (2026-12-24). PresetShapeDefinition reads this file.
+#
+# A shape is its name and handles, with the value each handle has when the document gives none, then its
+# guides, its text box and its paths; an empty line ends it.
+#
+#   adj1=.25       a handle, as the fraction DrawingML writes in 100000ths
+#   adj2=90deg     a handle that is an angle, which DrawingML writes in 60000ths of a degree
+#   name = ...     a guide: a number worked out from the handles and the guides above it
+#   text a,b,c,d   the left, top, right and bottom of the box its text stands in, when not the whole shape
+#   [...] M ...    a path
+#
+# Known from the start are w and h, the shape's size; ss, the shorter of them; hc and vc, half of each.
+# Angles are degrees clockwise from the right. pin(a,x,b) holds x between a and b; if(x,a,b) is a when x is
+# above zero, else b; wrap(x) is the angle x between 0 and 360; arcx(rx,ry,angle) and arcy(rx,ry,angle) are
+# where an ellipse of those radii lies in that direction from its centre; nearest(x,a,b,c) is the root of
+# a*n*n+2*b*n+c nearest x.
+#
+# A path is made of M (move), L (lines), C (curves of two handles), Q (curves of one), A (an arc: its two
+# radii, the angle it starts at and the angle it sweeps), E (a whole ellipse: centre and radii) and e (the
+# same run backwards, as a hole), S (a star: points, centre, radii, and how far in its inner corners are),
+# G (a gear: teeth, their depth and their taper) and Z (close). In brackets before it: nofill, nostroke,
+# lighten, lightenLess, darken, darkenLess, and the grid its numbers are on when they are not points.
+
+rect
+M 0,0 L w,0 w,h 0,h Z
+
+roundRect adj=.16667
+r = ss*pin(0,adj,.5)
+i = r*.29289
+text i,i,w-i,h-i
+M 0,r A r,r,180,90 L w-r,0 A r,r,270,90 L w,h-r A r,r,0,90 L r,h A r,r,90,90 Z
+
+snip1Rect adj=.16667
+c = ss*pin(0,adj,.5)
+text 0,c/2,w-c/2,h
+M 0,0 L w-c,0 w,c w,h 0,h Z
+
+snip2SameRect adj1=.16667 adj2=0
+c = ss*pin(0,adj1,.5)
+d = ss*pin(0,adj2,.5)
+i = max(c,d)/2
+text i,c/2,w-i,h-d/2
+M c,0 L w-c,0 w,c w,h-d w-d,h d,h 0,h-d 0,c Z
+
+snip2DiagRect adj1=0 adj2=.16667
+c = ss*pin(0,adj1,.5)
+d = ss*pin(0,adj2,.5)
+i = max(c,d)/2
+text i,i,w-i,h-i
+M c,0 L w-d,0 w,d w,h-c w-c,h d,h 0,h-d 0,c Z
+
+snipRoundRect adj1=.16667 adj2=.16667
+r = ss*pin(0,adj1,.5)
+c = ss*pin(0,adj2,.5)
+i = r*.29289
+text i,i,w-c/2,h
+M r,0 L w-c,0 w,c w,h 0,h 0,r A r,r,180,90 Z
+
+round1Rect adj=.16667
+r = ss*pin(0,adj,.5)
+text 0,0,w-r*.29289,h
+M 0,0 L w-r,0 A r,r,270,90 L w,h 0,h Z
+
+round2SameRect adj1=.16667 adj2=0
+r = ss*pin(0,adj1,.5)
+q = ss*pin(0,adj2,.5)
+i = max(r,q)*.29289
+text i,r*.29289,w-i,h-q*.29289
+M 0,r A r,r,180,90 L w-r,0 A r,r,270,90 L w,h-q A q,q,0,90 L q,h A q,q,90,90 Z
+
+round2DiagRect adj1=.16667 adj2=0
+r = ss*pin(0,adj1,.5)
+q = ss*pin(0,adj2,.5)
+i = max(r,q)*.29289
+text i,i,w-i,h-i
+M 0,r A r,r,180,90 L w-q,0 A q,q,270,90 L w,h-r A r,r,0,90 L q,h A q,q,90,90 Z
+
+ellipse
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+E hc,vc,hc,vc
+
+triangle adj=.5
+x = w*pin(0,adj,1)
+text x/2,vc,x/2+hc,h
+M 0,h L x,0 w,h Z
+
+rtTriangle
+text w/12,h*7/12,w*7/12,h*11/12
+M 0,h L 0,0 w,h Z
+
+parallelogram adj=.25
+x = ss*pin(0,adj,w/ss)
+i = (1+5*x/w)/12
+text i*w,i*h,w-i*w,h-i*h
+M 0,h L x,0 w,0 w-x,h Z
+
+trapezoid adj=.25
+x = ss*pin(0,adj,w/ss/2)
+i = x/w*2/3
+text i*w,i*h,w-i*w,h
+M 0,h L x,0 w-x,0 w,h Z
+
+nonIsoscelesTrapezoid adj1=.25 adj2=.25
+x = ss*pin(0,adj1,w/ss/2)
+y = ss*pin(0,adj2,w/ss/2)
+text x*2/3,max(x,y)/w*2/3*h,w-y*2/3,h
+M 0,h L x,0 w-y,0 w,h Z
+
+diamond
+text w/4,h/4,w*3/4,h*3/4
+M 0,vc L hc,0 w,vc hc,h Z
+
+pentagon hf=1.05146 vf=1.10557
+rx = hc*hf
+ry = vc*vf
+cy = vc*vf
+y = cy-ry*sin(18)
+text hc-rx*sin(36),y*sin(36)/cos(18),hc+rx*sin(36),cy+ry*cos(36)
+M hc-rx*cos(18),y L hc,0 hc+rx*cos(18),y hc+rx*sin(36),cy+ry*cos(36) hc-rx*sin(36),cy+ry*cos(36) Z
+
+hexagon adj=.25 vf=1.15470
+m = w/ss/2
+a = pin(0,adj,m)
+x = ss*a
+y = vc*vf*sin(60)
+n = a-m/2
+i = if(n,4,2)+(a-if(n,m/2,0))/(m/2)*if(n,3,2)
+text w*i/24,h*i/24,w-w*i/24,h-h*i/24
+M 0,vc L x,vc-y w-x,vc-y w,vc w-x,vc+y x,vc+y Z
+
+heptagon hf=1.02572 vf=1.05210
+rx = hc*hf
+ry = vc*vf
+y = ry-ry*.62349
+text hc-rx*.78183,y,hc+rx*.78183,h-y
+S 7,hc,ry,rx,ry
+
+octagon adj=.29289
+x = ss*pin(0,adj,.5)
+text x/2,x/2,w-x/2,h-x/2
+M x,0 L w-x,0 w,x w,h-x w-x,h x,h 0,h-x 0,x Z
+
+decagon vf=1.05146
+ry = vc*vf
+text hc-hc*cos(36),vc-ry*sin(36),hc+hc*cos(36),vc+ry*sin(36)
+M 0,vc L hc-hc*cos(36),vc-ry*sin(36) hc-hc*cos(72),vc-ry*sin(72) hc+hc*cos(72),vc-ry*sin(72) hc+hc*cos(36),vc-ry*sin(36) w,vc hc+hc*cos(36),vc+ry*sin(36) hc+hc*cos(72),vc+ry*sin(72) hc-hc*cos(72),vc+ry*sin(72) hc-hc*cos(36),vc+ry*sin(36) Z
+
+dodecagon
+text w*2894/21600,h*2894/21600,w*18706/21600,h*18706/21600
+[21600x21600] M 0,7906 L 2894,2894 7906,0 13694,0 18706,2894 21600,7906 21600,13694 18706,18706 13694,21600 7906,21600 2894,18706 0,13694 Z
+
+pie adj1=0deg adj2=270deg
+a = pin(0,adj1,359.99999)
+s = wrap(pin(0,adj2,359.99999)-a)
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+M hc+arcx(hc,vc,a),vc+arcy(hc,vc,a) A hc,vc,a,s L hc,vc Z
+
+chord adj1=45deg adj2=270deg
+a = pin(0,adj1,359.99999)
+s = wrap(pin(0,adj2,359.99999)-a)
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+M hc+arcx(hc,vc,a),vc+arcy(hc,vc,a) A hc,vc,a,s Z
+
+teardrop adj=1
+x = hc*pin(0,adj,2)
+y = vc*pin(0,adj,2)
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+M 0,vc A hc,vc,180,90 Q hc+x/2,0 hc+x,vc-y Q w,vc-y/2 w,vc A hc,vc,0,180 Z
+
+frame adj1=.125
+x = ss*pin(0,adj1,.5)
+text x,x,w-x,h-x
+M 0,0 L w,0 w,h 0,h Z M x,x L x,h-x w-x,h-x w-x,x Z
+
+halfFrame adj1=.33333 adj2=.33333
+x = ss*pin(0,adj2,w/ss)
+y = ss*pin(0,adj1,(h-h*x/w)/ss)
+M 0,0 L w,0 w-y*w/h,y x,y x,h-x*h/w 0,h Z
+
+corner adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss)
+y = h-ss*pin(0,adj1,h/ss)
+text 0,if(w-h,y,0),if(w-h,w,x),h
+M 0,0 L x,0 x,y w,y w,h 0,h Z
+
+diagStripe adj=.5
+a = pin(0,adj,1)
+text 0,0,(w*a+w)/2,(h*a+h)/2
+M 0,h*a L w*a,0 w,0 0,h Z
+
+plus adj=.25
+x = ss*pin(0,adj,.5)
+i = if(w-h,0,x)
+j = if(w-h,x,0)
+text i,j,w-i,h-j
+M 0,x L x,x x,0 w-x,0 w-x,x w,x w,h-x w-x,h-x w-x,h x,h x,h-x 0,h-x Z
+
+plaque adj=.16667
+r = ss*pin(0,adj,.5)
+i = r*.70711
+text i,i,w-i,h-i
+M 0,r A r,r,90,-90 L w-r,0 A r,r,180,-90 L w,h-r A r,r,270,-90 L r,h A r,r,0,-90 Z
+
+can adj=.25
+y = ss*pin(0,adj,h/ss/2)/2
+text 0,y*2,w,h-y
+[nostroke] M 0,y A hc,y,180,-180 L w,h-y A hc,y,0,180 Z
+[nostroke lighten] E hc,y,hc,y
+[nofill] M w,y A hc,y,0,360 L w,h-y A hc,y,0,180 L 0,y
+
+cube adj=.25
+y = ss*pin(0,adj,1)
+text 0,y,w-y,h
+[nostroke] M 0,y L w-y,y w-y,h 0,h Z
+[nostroke darkenLess] M w-y,y L w,0 w,h-y w-y,h Z
+[nostroke lightenLess] M 0,y L y,0 w,0 w-y,y Z
+[nofill] M 0,y L y,0 w,0 w,h-y w-y,h 0,h Z M 0,y L w-y,y w,0 M w-y,y L w-y,h
+
+bevel adj=.125
+x = ss*pin(0,adj,.5)
+text x,x,w-x,h-x
+[nostroke] M x,x L w-x,x w-x,h-x x,h-x Z
+[nostroke lightenLess] M 0,0 L w,0 w-x,x x,x Z
+[nostroke darkenLess] M 0,h L x,h-x w-x,h-x w,h Z
+[nostroke lighten] M 0,0 L x,x x,h-x 0,h Z
+[nostroke darken] M w,0 L w,h w-x,h-x w-x,x Z
+[nofill] M 0,0 L w,0 w,h 0,h Z M x,x L w-x,x w-x,h-x x,h-x Z M 0,0 L x,x M 0,h L x,h-x M w,0 L w-x,x M w,h L w-x,h-x
+
+donut adj=.25
+d = ss*pin(0,adj,.5)
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+E hc,vc,hc,vc e hc,vc,hc-d,vc-d
+
+noSmoking adj=.1875
+d = ss*pin(0,adj,.5)
+x = hc-d
+y = vc-d
+a = atan2(h,w)
+s = atan2(d/2,sqrt(arcx(x,y,a)*arcx(x,y,a)+arcy(x,y,a)*arcy(x,y,a)))
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+E hc,vc,hc,vc M hc+arcx(x,y,a-s),vc+arcy(x,y,a-s) A x,y,a-s,2*s-180 Z M hc-arcx(x,y,a-s),vc-arcy(x,y,a-s) A x,y,a-s-180,2*s-180 Z
+
+blockArc adj1=180deg adj2=0deg adj3=.25
+a = pin(0,adj1,359.99999)
+b = pin(0,adj2,359.99999)
+s = wrap(b-a)
+d = ss*pin(0,adj3,.5)
+M hc+arcx(hc,vc,a),vc+arcy(hc,vc,a) A hc,vc,a,s L hc+arcx(hc-d,vc-d,b),vc+arcy(hc-d,vc-d,b) A hc-d,vc-d,b,-s Z
+
+foldedCorner adj=.16667
+y = ss*pin(0,adj,.5)
+f = y/5
+text 0,0,w,h-y
+[nostroke] M 0,0 L w,0 w,h-y w-y,h 0,h Z
+[nostroke darkenLess] M w-y,h L w-y+f,h-y+f w,h-y Z
+[nofill] M w-y,h L w-y+f,h-y+f w,h-y w-y,h 0,h 0,0 w,0 w,h-y
+
+smileyFace adj=.04653
+y = h*pin(-.04653,adj,.04653)
+m = h*16515/21600
+rx = w*1125/21600
+ry = h*1125/21600
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+[nostroke] E hc,vc,hc,vc
+[darkenLess] E w*7340/21600,h*7570/21600,rx,ry E w*14260/21600,h*7570/21600,rx,ry
+[nofill] M w*4969/21600,m-y Q hc,m+y*3 w*16640/21600,m-y
+[nofill] E hc,vc,hc,vc
+
+heart
+text w/6,h/4,w*5/6,h*2/3
+M hc,h/4 C hc+w*10/48,-h/3 hc+w*49/48,h/4 hc,h C hc-w*49/48,h/4 hc-w*10/48,-h/3 hc,h/4 Z
+
+lightningBolt
+text w*8757/21600,h*7437/21600,w*13917/21600,h*14277/21600
+[21600x21600] M 8472,0 L 12860,6080 11050,6797 16577,12007 14767,12877 21600,21600 10012,14915 12222,13987 5022,9705 7602,8382 0,3890 Z
+
+sun adj=.25
+a = pin(.125,adj,.46875)
+o = .5-a
+p = (.5-o*.92389)*3/4
+q = (.5-o*.38269)*3/4
+u = p+.03662
+v = q+.03662
+n = q+.125
+i = o*.70711
+text w*(.5-i),h*(.5-i),w*(.5+i),h*(.5+i)
+[1x1] M 1,.5 L 1-p,1-n 1-p,n Z M .85352,.14644 L 1-u,v 1-v,u Z M .5,0 L 1-n,p n,p Z M .14644,.14644 L v,u u,v Z M 0,.5 L p,n p,1-n Z M .14644,.85352 L u,1-v v,1-u Z M .5,1 L n,1-p 1-n,1-p Z M .85352,.85352 L 1-v,1-u 1-u,1-v Z E .5,.5,o,o
+
+moon adj=.5
+g = ss*pin(0,adj,.875)
+d = ss-g
+r = (ss*ss+d*d)/(2*d)
+rx = r*w/ss
+ry = r*vc/ss
+s = atan2(vc,rx-d*w/ss)
+i = g*9598/32768
+y = sqrt(ss*ss-(ss-i)*(ss-i))*vc/ss
+text i*w/ss,vc-y,g*w/ss,vc+y
+M w,h A w,vc,90,180 A rx,ry,180+s,-2*s Z
+
+cloud
+text w*2977/21600,h*3262/21600,w*17087/21600,h*17337/21600
+[43200x43200] M 3900,14370 A 6753,9190,-11429249/60000,7426832/60000 A 5333,7267,-8646143/60000,5396714/60000 A 4365,5945,-8748475/60000,5983381/60000 A 4857,6595,-7859164/60000,7034504/60000 A 5333,7273,-4722533/60000,6541615/60000 A 6775,9220,-2776035/60000,7816140/60000 A 5785,7867,37501/60000,6842000/60000 A 6752,9215,1347096/60000,6910353/60000 A 7720,10543,3974558/60000,4542661/60000 A 4360,5918,-16496525/60000,8804134/60000 A 4345,5945,-14809710/60000,9151131/60000 Z
+[43200x43200 nofill] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
+
+arc adj1=270deg adj2=0deg
+a = pin(0,adj1,359.99999)
+s = wrap(pin(0,adj2,359.99999)-a)
+x = hc+arcx(hc,vc,a)
+y = vc+arcy(hc,vc,a)
+[nostroke] M x,y A hc,vc,a,s L hc,vc Z
+[nofill] M x,y A hc,vc,a,s
+
+bracketPair adj=.16667
+r = ss*pin(0,adj,.5)
+i = r*.29289
+text i,i,w-i,h-i
+[nostroke] M 0,r A r,r,180,90 L w-r,0 A r,r,270,90 L w,h-r A r,r,0,90 L r,h A r,r,90,90 Z
+[nofill] M r,h A r,r,90,90 L 0,r A r,r,180,90 M w-r,0 A r,r,270,90 L w,h-r A r,r,0,90
+
+bracePair adj=.08333
+r = ss*pin(0,adj,.25)
+i = r*.29289
+text r+i,r+i,w-r-i,h-i
+[nostroke] M 2*r,h A r,r,90,90 L r,vc+r A r,r,0,-90 A r,r,90,-90 L r,r A r,r,180,90 L w-2*r,0 A r,r,270,90 L w-r,vc-r A r,r,180,-90 A r,r,270,-90 L w-r,h-r A r,r,0,90 Z
+[nofill] M 2*r,h A r,r,90,90 L r,vc+r A r,r,0,-90 A r,r,90,-90 L r,r A r,r,180,90 M w-2*r,0 A r,r,270,90 L w-r,vc-r A r,r,180,-90 A r,r,270,-90 L w-r,h-r A r,r,0,90
+
+leftBracket adj=.08333
+y = ss*pin(0,adj,h/ss/2)
+text w*.29289,y*.29289,w,h-y*.29289
+[nostroke] M w,h A w,y,90,90 L 0,y A w,y,180,90 Z
+[nofill] M w,h A w,y,90,90 L 0,y A w,y,180,90
+
+rightBracket adj=.08333
+y = ss*pin(0,adj,h/ss/2)
+text 0,y*.29289,w*.70711,h-y*.29289
+[nostroke] M 0,0 A w,y,270,90 L w,h-y A w,y,0,90 Z
+[nofill] M 0,0 A w,y,270,90 L w,h-y A w,y,0,90
+
+leftBrace adj1=.08333 adj2=.5
+a = pin(0,adj2,1)
+y = ss*pin(0,adj1,min(a,1-a)/2*h/ss)
+m = h*a
+text w-hc*.70711,y*.29289,w,h-y*.29289
+[nostroke] M w,h A hc,y,90,90 L hc,m+y A hc,y,0,-90 A hc,y,90,-90 L hc,y A hc,y,180,90 Z
+[nofill] M w,h A hc,y,90,90 L hc,m+y A hc,y,0,-90 A hc,y,90,-90 L hc,y A hc,y,180,90
+
+rightBrace adj1=.08333 adj2=.5
+a = pin(0,adj2,1)
+y = ss*pin(0,adj1,min(a,1-a)/2*h/ss)
+m = h*a
+text 0,y*.29289,hc*.70711,h-y*.29289
+[nostroke] M 0,0 A hc,y,270,90 L hc,m-y A hc,y,180,-90 A hc,y,270,-90 L hc,h-y A hc,y,0,90 Z
+[nofill] M 0,0 A hc,y,270,90 L hc,m-y A hc,y,180,-90 A hc,y,270,-90 L hc,h-y A hc,y,0,90
+
+rightArrow adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss)
+y = vc-vc*pin(0,adj1,1)
+text 0,y,w-x+x*y/vc,h-y
+M 0,y L w-x,y w-x,0 w,vc w-x,h w-x,h-y 0,h-y Z
+
+leftArrow adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss)
+y = vc-vc*pin(0,adj1,1)
+text x-x*y/vc,y,w,h-y
+M 0,vc L x,0 x,y w,y w,h-y x,h-y x,h Z
+
+upArrow adj1=.5 adj2=.5
+y = ss*pin(0,adj2,h/ss)
+x = hc-hc*pin(0,adj1,1)
+text x,y-y*x/hc,w-x,h
+M 0,y L hc,0 w,y w-x,y w-x,h x,h x,y Z
+
+downArrow adj1=.5 adj2=.5
+y = ss*pin(0,adj2,h/ss)
+x = hc-hc*pin(0,adj1,1)
+text x,0,w-x,h-y+y*x/hc
+M 0,h-y L x,h-y x,0 w-x,0 w-x,h-y w,h-y hc,h Z
+
+leftRightArrow adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss/2)
+y = vc-vc*pin(0,adj1,1)
+i = x-x*y/vc
+text i,y,w-i,h-y
+M 0,vc L x,0 x,y w-x,y w-x,0 w,vc w-x,h w-x,h-y x,h-y x,h Z
+
+upDownArrow adj1=.5 adj2=.5
+y = ss*pin(0,adj2,h/ss/2)
+x = hc-hc*pin(0,adj1,1)
+i = y-y*x/hc
+text x,i,w-x,h-i
+M 0,y L hc,0 w,y w-x,y w-x,h-y w,h-y hc,h 0,h-y x,h-y x,y Z
+
+quadArrow adj1=.225 adj2=.225 adj3=.225
+a = pin(0,adj2,.5)
+b = pin(0,adj1,a*2)
+t = ss*pin(0,adj3,(1-a*2)/2)
+g = ss*a
+s = ss*b/2
+i = s*t/g
+text i,vc-s,w-i,vc+s
+M 0,vc L t,vc-g t,vc-s hc-s,vc-s hc-s,t hc-g,t hc,0 hc+g,t hc+s,t hc+s,vc-s w-t,vc-s w-t,vc-g w,vc w-t,vc+g w-t,vc+s hc+s,vc+s hc+s,h-t hc+g,h-t hc,h hc-g,h-t hc-s,h-t hc-s,vc+s t,vc+s t,vc+g Z
+
+leftRightUpArrow adj1=.25 adj2=.25 adj3=.25
+a = pin(0,adj2,.5)
+b = pin(0,adj1,a*2)
+t = ss*pin(0,adj3,(1-a*2)/2)
+g = ss*a
+s = ss*b/2
+y = h-g
+i = s*t/g
+text i,y-s,w-i,y+s
+M 0,y L t,y-g t,y-s hc-s,y-s hc-s,t hc-g,t hc,0 hc+g,t hc+s,t hc+s,y-s w-t,y-s w-t,y-g w,y w-t,h w-t,y+s t,y+s t,h Z
+
+leftUpArrow adj1=.25 adj2=.25 adj3=.25
+a = pin(0,adj2,.5)
+b = pin(0,adj1,a*2)
+t = ss*pin(0,adj3,1-a*2)
+g = ss*a
+s = ss*b/2
+x = w-g
+y = h-g
+text s*t/g,y-s,x,y+s
+M 0,y L t,y-g t,y-s x-s,y-s x-s,t x-g,t x,0 w,t x+s,t x+s,y+s t,y+s t,h Z
+
+bentUpArrow adj1=.25 adj2=.25 adj3=.25
+s = ss*pin(0,adj1,.5)/2
+g = ss*pin(0,adj2,.5)
+t = ss*pin(0,adj3,.5)
+x = w-g
+text 0,h-2*s,x+s,h
+M 0,h-2*s L x-s,h-2*s x-s,t x-g,t x,0 w,t x+s,t x+s,h 0,h Z
+
+bentArrow adj1=.25 adj2=.25 adj3=.25 adj4=.4375
+a = pin(0,adj2,.5)
+t = ss*pin(0,adj1,a*2)
+g = ss*a
+l = ss*pin(0,adj3,.5)
+y = g-t/2
+r = ss*pin(0,adj4,min(w-l,h-y)/ss)
+q = max(r-t,0)
+M 0,h L 0,y+r A r,r,180,90 L w-l,y w-l,0 w,g w-l,2*g w-l,y+t t+q,y+t A q,q,270,-90 L t,h Z
+
+uturnArrow adj1=.25 adj2=.25 adj3=.25 adj4=.4375 adj5=.75
+a = pin(0,adj2,.25)
+b = pin(0,adj1,a*2)
+l = pin(0,adj3,(1-b*ss/h)*h/ss)
+y = h*pin((l+b)*ss/h,adj5,1)
+t = ss*b
+g = ss*a
+n = y-ss*l
+x = w-g+t/2
+r = ss*pin(0,adj4,min(x/2,n)/ss)
+q = max(r-t,0)
+M 0,h L 0,r A r,r,180,90 L x-r,0 A r,r,270,90 L x,n w,n w-g,y w-2*g,n x-t,n x-t,t+q A q,q,0,-90 L t+q,t A q,q,270,-90 L t,h Z
+
+curvedRightArrow adj1=.25 adj2=.5 adj3=.25
+g = ss*pin(0,adj2,h/ss/2)
+t = ss*pin(0,adj1,g/ss)
+r = vc-(t+g)/4
+x = w*sqrt(1-t*t/(4*r*r))
+l = ss*pin(0,adj3,x/ss)
+y = r*sqrt(1-l*l/(w*w))
+s = atan2(y,l)
+f = atan2(t/2,x)
+d = (g-t)/2
+[nostroke] M 0,r A w,r,180,-s L w-l,r+y-d w,h-g/2 w-l,r+y+t+d w-l,r+y+t A w,r,180-s,s Z
+[nostroke darkenLess] M w,t A w,r,270,f-90 A w,r,180-f,f+90 Z
+[nofill] M 0,r A w,r,180,-s L w-l,r+y-d w,h-g/2 w-l,r+y+t+d w-l,r+y+t A w,r,180-s,s L 0,r A w,r,180,90 L w,t A w,r,270,f-90
+
+curvedLeftArrow adj1=.25 adj2=.5 adj3=.25
+g = ss*pin(0,adj2,h/ss/2)
+t = ss*pin(0,adj1,g/ss)
+r = vc-(t+g)/4
+x = w*sqrt(1-t*t/(4*r*r))
+l = ss*pin(0,adj3,x/ss)
+y = r*sqrt(1-l*l/(w*w))
+s = atan2(y,l)
+f = atan2(t/2,x)
+d = (g-t)/2
+[nostroke] M 0,h-g/2 L l,r+y-d l,r+y A w,r,s,f-s A w,r,-f,s+f L l,r+y+t+d Z
+[nostroke darkenLess] M w,r+t A w,r,0,-90 L 0,0 A w,r,270,90 Z
+[nofill] M w,r+t A w,r,0,-90 L 0,0 A w,r,270,90 L w,r+t A w,r,0,s L l,r+y+t+d 0,h-g/2 l,r+y-d l,r+y A w,r,s,f-s
+
+curvedDownArrow adj1=.25 adj2=.5 adj3=.25
+g = ss*pin(0,adj2,w/ss/2)
+t = ss*pin(0,adj1,g/ss)
+r = hc-(t+g)/4
+x = h*sqrt(1-t*t/(4*r*r))
+l = ss*pin(0,adj3,x/ss)
+y = r*sqrt(1-l*l/(h*h))
+s = atan2(y,l)
+f = atan2(t/2,x)
+d = (g-t)/2
+[nostroke] M r,0 A r,h,270,s L r+y-d,h-l w-g/2,h r+y+t+d,h-l r+y+t,h-l A r,h,270+s,-s Z
+[nostroke darkenLess] M t,h A r,h,180,90-f A r,h,270+f,-90-f Z
+[nofill] M r,0 A r,h,270,s L r+y-d,h-l w-g/2,h r+y+t+d,h-l r+y+t,h-l A r,h,270+s,-s L r,0 A r,h,270,-90 L t,h A r,h,180,90-f
+
+curvedUpArrow adj1=.25 adj2=.5 adj3=.25
+g = ss*pin(0,adj2,w/ss/2)
+t = ss*pin(0,adj1,g/ss)
+r = hc-(t+g)/4
+x = h*sqrt(1-t*t/(4*r*r))
+l = ss*pin(0,adj3,x/ss)
+y = r*sqrt(1-l*l/(h*h))
+s = atan2(y,l)
+f = atan2(t/2,x)
+d = (g-t)/2
+[nostroke] M w-g/2,0 L r+y-d,l r+y,l A r,h,90-s,s-f A r,h,90+f,-s-f L r+y+t+d,l Z
+[nostroke darkenLess] M r+t,h A r,h,90,90 L 0,0 A r,h,180,-90 Z
+[nofill] M r+t,h A r,h,90,90 L 0,0 A r,h,180,-90 L r+t,h A r,h,90,-s L r+y+t+d,l w-g/2,0 r+y-d,l r+y,l A r,h,90-s,s-f
+
+stripedRightArrow adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss*.84375)
+y = vc-vc*pin(0,adj1,1)
+text ss*5/32,y,w-x+x*y/vc,h-y
+M 0,y L ss/32,y ss/32,h-y 0,h-y Z M ss/16,y L ss/8,y ss/8,h-y ss/16,h-y Z M ss*5/32,y L w-x,y w-x,0 w,vc w-x,h w-x,h-y ss*5/32,h-y Z
+
+notchedRightArrow adj1=.5 adj2=.5
+x = ss*pin(0,adj2,w/ss)
+y = vc*pin(0,adj1,1)
+i = y*x/vc
+text i,vc-y,w-i,vc+y
+M 0,vc-y L w-x,vc-y w-x,0 w,vc w-x,h w-x,vc+y 0,vc+y i,vc Z
+
+homePlate adj=.5
+x = ss*pin(0,adj,w/ss)
+text 0,0,w-x/2,h
+M 0,0 L w-x,0 w,vc w-x,h 0,h Z
+
+chevron adj=.5
+x = ss*pin(0,adj,w/ss)
+i = if(w-2*x,x,0)
+text i,0,w-i,h
+M 0,0 L w-x,0 w,vc w-x,h 0,h x,vc Z
+
+rightArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.64977
+a = pin(0,adj2,h/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,w/ss)
+x = w*pin(0,adj4,1-l/w)
+text 0,0,x,h
+M 0,0 L x,0 x,vc-s w-l,vc-s w-l,vc-g w,vc w-l,vc+g w-l,vc+s x,vc+s x,h 0,h Z
+
+leftArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.64977
+a = pin(0,adj2,h/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,w/ss)
+x = w-w*pin(0,adj4,1-l/w)
+text x,0,w,h
+M 0,vc L l,vc-g l,vc-s x,vc-s x,0 w,0 w,h x,h x,vc+s l,vc+s l,vc+g Z
+
+upArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.64977
+a = pin(0,adj2,w/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,h/ss)
+y = h-h*pin(0,adj4,1-l/h)
+text 0,y,w,h
+M 0,y L hc-s,y hc-s,l hc-g,l hc,0 hc+g,l hc+s,l hc+s,y w,y w,h 0,h Z
+
+downArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.64977
+a = pin(0,adj2,w/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,h/ss)
+y = h*pin(0,adj4,1-l/h)
+text 0,0,w,y
+M 0,0 L w,0 w,y hc+s,y hc+s,h-l hc+g,h-l hc,h hc-g,h-l hc-s,h-l hc-s,y 0,y Z
+
+leftRightArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.48123
+a = pin(0,adj2,h/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,w/ss/2)
+x = hc-hc*pin(0,adj4,1-l/hc)
+text x,0,w-x,h
+M 0,vc L l,vc-g l,vc-s x,vc-s x,0 w-x,0 w-x,vc-s w-l,vc-s w-l,vc-g w,vc w-l,vc+g w-l,vc+s w-x,vc+s w-x,h x,h x,vc+s l,vc+s l,vc+g Z
+
+upDownArrowCallout adj1=.25 adj2=.25 adj3=.25 adj4=.48123
+a = pin(0,adj2,w/ss/2)
+s = ss*pin(0,adj1,a*2)/2
+g = ss*a
+l = ss*pin(0,adj3,h/ss/2)
+y = vc-vc*pin(0,adj4,1-l/vc)
+text 0,y,w,h-y
+M 0,y L hc-s,y hc-s,l hc-g,l hc,0 hc+g,l hc+s,l hc+s,y w,y w,h-y hc+s,h-y hc+s,h-l hc+g,h-l hc,h hc-g,h-l hc-s,h-l hc-s,h-y 0,h-y Z
+
+quadArrowCallout adj1=.18515 adj2=.18515 adj3=.18515 adj4=.48123
+a = pin(0,adj2,.5)
+b = pin(0,adj1,a*2)
+c = pin(0,adj3,.5-a)
+e = pin(b,adj4,1-c*2)
+s = ss*b/2
+g = ss*a
+l = ss*c
+x = hc-hc*e
+y = vc-vc*e
+text x,y,w-x,h-y
+M 0,vc L l,vc-g l,vc-s x,vc-s x,y hc-s,y hc-s,l hc-g,l hc,0 hc+g,l hc+s,l hc+s,y w-x,y w-x,vc-s w-l,vc-s w-l,vc-g w,vc w-l,vc+g w-l,vc+s w-x,vc+s w-x,h-y hc+s,h-y hc+s,h-l hc+g,h-l hc,h hc-g,h-l hc-s,h-l hc-s,h-y x,h-y x,vc+s l,vc+s l,vc+g Z
+
+circularArrow adj1=.125 adj2=19.03865deg adj3=340.96135deg adj4=180deg adj5=.125
+b = pin(0,adj5,.25)
+t = ss*pin(0,adj1,b*2)
+g = ss*b
+e = pin(0,adj3,359.99999)
+a = pin(0,adj4,359.99999)
+u = hc+t/2-g
+v = vc+t/2-g
+x = arcx(u-t/2,v-t/2,e)
+y = arcy(u-t/2,v-t/2,e)
+r = min(u-t,v-t)
+m = wrap(atan((1+sqrt(1-(x*x-r*r)*(y*y-r*r)/(x*x*y*y)))*x*y/(x*x-r*r))-e)
+p = e+pin(0,adj2,abs(if(m-180,m-360,m)))
+c = cos(p)
+s = sin(p)
+j = c*c/(u*u)+s*s/(v*v)
+k = x*c/(u*u)+y*s/(v*v)
+f = nearest(g,j,k,x*x/(u*u)+y*y/(v*v)-1)
+n = c*c/((u-t)*(u-t))+s*s/((v-t)*(v-t))
+o = x*c/((u-t)*(u-t))+y*s/((v-t)*(v-t))
+i = nearest(-g,n,o,x*x/((u-t)*(u-t))+y*y/((v-t)*(v-t))-1)
+q = atan2(y+i*s,x+i*c)
+text hc-u*.70711,vc-v*.70711,hc+u*.70711,vc+v*.70711
+M hc+arcx(u,v,a),vc+arcy(u,v,a) A u,v,a,wrap(atan2(y+f*s,x+f*c)-a) L hc+x+g*c,vc+y+g*s hc+arcx(u-t/2,v-t/2,p),vc+arcy(u-t/2,v-t/2,p) hc+x-g*c,vc+y-g*s hc+x+i*c,vc+y+i*s A u-t,v-t,q,-wrap(q-a) Z
+
+leftCircularArrow adj1=.125 adj2=-19.03865deg adj3=19.03865deg adj4=180deg adj5=.125
+b = pin(0,adj5,.25)
+t = ss*pin(0,adj1,b*2)
+g = ss*b
+e = wrap(-adj3)
+a = wrap(-adj4)
+u = hc+t/2-g
+v = vc+t/2-g
+x = arcx(u-t/2,v-t/2,e)
+y = arcy(u-t/2,v-t/2,e)
+r = min(u-t,v-t)
+m = wrap(atan((1+sqrt(1-(x*x-r*r)*(y*y-r*r)/(x*x*y*y)))*x*y/(x*x-r*r))-e)
+p = e+pin(0,-adj2,abs(if(m-180,m-360,m)))
+c = cos(p)
+s = sin(p)
+j = c*c/(u*u)+s*s/(v*v)
+k = x*c/(u*u)+y*s/(v*v)
+f = nearest(g,j,k,x*x/(u*u)+y*y/(v*v)-1)
+n = c*c/((u-t)*(u-t))+s*s/((v-t)*(v-t))
+o = x*c/((u-t)*(u-t))+y*s/((v-t)*(v-t))
+i = nearest(-g,n,o,x*x/((u-t)*(u-t))+y*y/((v-t)*(v-t))-1)
+q = atan2(y+i*s,x+i*c)
+text hc-u*.70711,vc-v*.70711,hc+u*.70711,vc+v*.70711
+M hc+arcx(u,v,a),vc-arcy(u,v,a) A u,v,-a,-wrap(atan2(y+f*s,x+f*c)-a) L hc+x+g*c,vc-y-g*s hc+arcx(u-t/2,v-t/2,p),vc-arcy(u-t/2,v-t/2,p) hc+x-g*c,vc-y+g*s hc+x+i*c,vc-y-i*s A u-t,v-t,-q,wrap(q-a) Z
+
+leftRightCircularArrow adj1=.125 adj2=19.03865deg adj3=340.96135deg adj4=199.03865deg adj5=.125
+b = pin(0,adj5,.25)
+t = ss*pin(0,adj1,b*2)
+g = ss*b
+e = pin(0,adj3,359.99999)
+a = wrap(-adj4)
+u = hc+t/2-g
+v = vc+t/2-g
+x = arcx(u-t/2,v-t/2,e)
+y = arcy(u-t/2,v-t/2,e)
+r = min(u-t,v-t)
+x2 = arcx(u-t/2,v-t/2,a)
+y2 = arcy(u-t/2,v-t/2,a)
+m = wrap(atan((1+sqrt(1-(x*x-r*r)*(y*y-r*r)/(x*x*y*y)))*x*y/(x*x-r*r))-e)
+p = e+pin(0,adj2,abs(if(m-180,m-360,m)))
+c = cos(p)
+s = sin(p)
+j = c*c/(u*u)+s*s/(v*v)
+k = x*c/(u*u)+y*s/(v*v)
+f = nearest(g,j,k,x*x/(u*u)+y*y/(v*v)-1)
+n = c*c/((u-t)*(u-t))+s*s/((v-t)*(v-t))
+o = x*c/((u-t)*(u-t))+y*s/((v-t)*(v-t))
+i = nearest(-g,n,o,x*x/((u-t)*(u-t))+y*y/((v-t)*(v-t))-1)
+q = atan2(y+i*s,x+i*c)
+p2 = a+p-e
+c2 = cos(p2)
+s2 = sin(p2)
+j2 = c2*c2/(u*u)+s2*s2/(v*v)
+k2 = x2*c2/(u*u)+y2*s2/(v*v)
+f2 = nearest(g,j2,k2,x2*x2/(u*u)+y2*y2/(v*v)-1)
+n2 = c2*c2/((u-t)*(u-t))+s2*s2/((v-t)*(v-t))
+o2 = x2*c2/((u-t)*(u-t))+y2*s2/((v-t)*(v-t))
+i2 = nearest(-g,n2,o2,x2*x2/((u-t)*(u-t))+y2*y2/((v-t)*(v-t))-1)
+q2 = atan2(y2+i2*s2,x2+i2*c2)
+z = -atan2(y2+f2*s2,x2+f2*c2)
+text hc-u*.70711,vc-v*.70711,hc+u*.70711,vc+v*.70711
+M hc+x2+i2*c2,vc-y2-i2*s2 L hc+x2-g*c2,vc-y2+g*s2 hc+arcx(u-t/2,v-t/2,p2),vc-arcy(u-t/2,v-t/2,p2) hc+x2+g*c2,vc-y2-g*s2 hc+x2+f2*c2,vc-y2-f2*s2 A u,v,z,wrap(atan2(y+f*s,x+f*c)-z) L hc+x+g*c,vc+y+g*s hc+arcx(u-t/2,v-t/2,p),vc+arcy(u-t/2,v-t/2,p) hc+x-g*c,vc+y-g*s hc+x+i*c,vc+y+i*s A u-t,v-t,q,-wrap(q+q2) Z
+
+swooshArrow adj1=.25 adj2=.16667
+a = h*pin(.01,adj1,.75)
+l = ss*pin(0,adj2,w/ss*.7)
+k = tan(90/14)
+x = w-l
+y = ss/8
+e = x+k*(a+y)
+f = y+a+y
+M 0,h Q w/6,h/3 x,y L x-y*k,0 w,f/2-h/20 e,f x+k*a,y+a Q w/4,y+a+h/12 0,h Z
+
+mathPlus adj1=.23520
+x = hc-w*.36745
+y = vc-h*.36745
+s = ss*pin(0,adj1,.73490)/2
+text x,vc-s,w-x,vc+s
+M x,vc-s L hc-s,vc-s hc-s,y hc+s,y hc+s,vc-s w-x,vc-s w-x,vc+s hc+s,vc+s hc+s,h-y hc-s,h-y hc-s,vc+s x,vc+s Z
+
+mathMinus adj1=.23520
+x = hc-w*.36745
+s = h*pin(0,adj1,1)/2
+text x,vc-s,w-x,vc+s
+M x,vc-s L w-x,vc-s w-x,vc+s x,vc+s Z
+
+mathMultiply adj1=.23520
+s = ss*pin(0,adj1,.51965)
+a = atan2(h,w)
+d = sqrt(w*w+h*h)*.48035/2
+x = cos(a)*d-sin(a)*s/2
+y = sin(a)*d+cos(a)*s/2
+u = cos(a)*d+sin(a)*s/2
+v = sin(a)*d-cos(a)*s/2
+n = v+(hc-u)*tan(a)
+m = x+(vc-y)/tan(a)
+text x,v,w-x,h-v
+M x,y L u,v hc,n w-u,v w-x,y w-m,vc w-x,h-y w-u,h-v hc,h-n u,h-v x,h-y m,vc Z
+
+mathDivide adj1=.23520 adj2=.05880 adj3=.11760
+a = pin(.01,adj1,.36745)
+c = pin(.01,adj3,min((.73490-a)/4,.36745*w/h))
+b = pin(0,adj2,.73490-4*c-a)
+r = h*c
+x = hc-w*.36745
+s = h*a/2
+y = vc-s-h*b-r
+text x,vc-s,w-x,vc+s
+E hc,y,r,r E hc,h-y,r,r M x,vc-s L w-x,vc-s w-x,vc+s x,vc+s Z
+
+mathEqual adj1=.23520 adj2=.11760
+a = pin(0,adj1,.36745)
+y = h*pin(0,adj2,1-2*a)/2
+s = h*a
+x = hc-w*.36745
+text x,vc-y-s,w-x,vc+y+s
+M x,vc-y-s L w-x,vc-y-s w-x,vc-y x,vc-y Z M x,vc+y L w-x,vc+y w-x,vc+y+s x,vc+y+s Z
+
+mathNotEqual adj1=.23520 adj2=110deg adj3=.11760
+a = pin(0,adj1,.5)
+s = h*a
+g = h*pin(0,adj3,1-2*a)/2
+x = hc-w*.36745
+c = pin(70,adj2,110)-90
+k = tan(c)
+j = s/cos(c)/2
+p = hc+vc*k-j
+m = if(c,p,p+2*j-s*cos(c))
+n = if(c,0,-s*sin(c))
+u = if(c,p+s*cos(c),p+2*j)
+v = if(c,s*sin(c),0)
+text x,vc-g-s,w-x,vc+g+s
+M x,vc-g-s L hc+(g+s)*k-j,vc-g-s m,n u,v hc+(g+s)*k+j,vc-g-s w-x,vc-g-s w-x,vc-g hc+g*k+j,vc-g hc-g*k+j,vc+g w-x,vc+g w-x,vc+g+s hc-(g+s)*k+j,vc+g+s w-m,h-n w-u,h-v hc-(g+s)*k-j,vc+g+s x,vc+g+s x,vc+g hc-g*k-j,vc+g hc+g*k-j,vc-g x,vc-g Z
+
+flowChartProcess
+M 0,0 L w,0 w,h 0,h Z
+
+flowChartAlternateProcess
+r = ss/6
+i = r*.29289
+text i,i,w-i,h-i
+M 0,r A r,r,180,90 L w-r,0 A r,r,270,90 L w,h-r A r,r,0,90 L r,h A r,r,90,90 Z
+
+flowChartDecision
+text w/4,h/4,w*3/4,h*3/4
+M 0,vc L hc,0 w,vc hc,h Z
+
+flowChartInputOutput
+text w/5,0,w*4/5,h
+[5x5] M 0,5 L 1,0 5,0 4,5 Z
+
+flowChartPredefinedProcess
+text w/8,0,w*7/8,h
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w/8,0 L w/8,h M w*7/8,0 L w*7/8,h
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+flowChartInternalStorage
+text w/8,h/8,w,h
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w/8,0 L w/8,h M 0,h/8 L w,h/8
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+flowChartDocument
+text 0,0,w,h*17322/21600
+[21600x21600] M 0,0 L 21600,0 21600,17322 C 10800,17322 10800,23922 0,20172 Z
+
+flowChartMultidocument
+text 0,h*3675/21600,w*18595/21600,h*20782/21600
+[21600x21600 nostroke] M 0,20782 C 9298,23542 9298,18022 18595,18022 L 18595,3675 0,3675 Z M 1532,3675 L 1532,1815 20000,1815 20000,16252 C 19298,16252 18595,16352 18595,16352 L 18595,3675 Z M 2972,1815 L 2972,0 21600,0 21600,14392 C 20800,14392 20000,14467 20000,14467 L 20000,1815 Z
+[21600x21600 nofill] M 0,3675 L 18595,3675 18595,18022 C 9298,18022 9298,23542 0,20782 Z M 1532,3675 L 1532,1815 20000,1815 20000,16252 C 19298,16252 18595,16352 18595,16352 M 2972,1815 L 2972,0 21600,0 21600,14392 C 20800,14392 20000,14467 20000,14467
+
+flowChartTerminator
+text w*1018/21600,h*3163/21600,w*20582/21600,h*18437/21600
+[21600x21600] M 3475,0 L 18125,0 A 3475,10800,270,180 L 3475,21600 A 3475,10800,90,180 Z
+
+flowChartPreparation
+text w/5,0,w*4/5,h
+[10x10] M 0,5 L 2,0 8,0 10,5 8,10 2,10 Z
+
+flowChartManualInput
+text 0,h/5,w,h
+[5x5] M 0,1 L 5,0 5,5 0,5 Z
+
+flowChartManualOperation
+text w/5,0,w*4/5,h
+[5x5] M 0,0 L 5,0 4,5 1,5 Z
+
+flowChartConnector
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+E hc,vc,hc,vc
+
+flowChartOffpageConnector
+text 0,0,w,h*4/5
+[10x10] M 0,0 L 10,0 10,8 5,10 0,8 Z
+
+flowChartPunchedCard
+text 0,h/5,w,h
+[5x5] M 0,1 L 1,0 5,0 5,5 0,5 Z
+
+flowChartPunchedTape
+text 0,h/5,w,h*4/5
+[20x20] M 0,2 A 5,2,180,-180 A 5,2,180,180 L 20,18 A 5,2,0,-180 A 5,2,0,180 Z
+
+flowChartSummingJunction
+x = hc*.29289
+y = vc*.29289
+text x,y,w-x,h-y
+[nostroke] E hc,vc,hc,vc
+[nofill] M x,y L w-x,h-y M w-x,y L x,h-y
+[nofill] E hc,vc,hc,vc
+
+flowChartOr
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+[nostroke] E hc,vc,hc,vc
+[nofill] M hc,0 L hc,h M 0,vc L w,vc
+[nofill] E hc,vc,hc,vc
+
+flowChartCollate
+text w/4,h/4,w*3/4,h*3/4
+M 0,0 L w,0 hc,vc w,h 0,h hc,vc Z
+
+flowChartSort
+text w/4,h/4,w*3/4,h*3/4
+[nostroke] M 0,vc L hc,0 w,vc hc,h Z
+[nofill] M 0,vc L w,vc
+[nofill] M 0,vc L hc,0 w,vc hc,h Z
+
+flowChartExtract
+text w/4,vc,w*3/4,h
+M 0,h L hc,0 w,h Z
+
+flowChartMerge
+text w/4,0,w*3/4,vc
+M 0,0 L w,0 hc,h Z
+
+flowChartOfflineStorage
+text w/4,0,w*3/4,vc
+[nostroke] M 0,0 L w,0 hc,h Z
+[nofill] M w*2/5,h*4/5 L w*3/5,h*4/5
+[nofill] M 0,0 L w,0 hc,h Z
+
+flowChartOnlineStorage
+text w/6,0,w*5/6,h
+[6x6] M 1,0 L 6,0 A 1,3,270,-180 L 1,6 A 1,3,90,180 Z
+
+flowChartDelay
+text 0,vc*.29289,w-hc*.29289,h-vc*.29289
+M 0,0 L hc,0 A hc,vc,270,180 L 0,h Z
+
+flowChartMagneticTape
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+M hc,h A hc,vc,90,270+atan2(h,w) L w,vc+vc*.70711 w,h Z
+
+flowChartMagneticDisk
+text 0,h/3,w,h*5/6
+[6x6 nostroke] M 0,1 A 3,1,180,180 L 6,5 A 3,1,0,180 Z
+[6x6 nofill] M 6,1 A 3,1,0,180
+[6x6 nofill] M 0,1 A 3,1,180,180 L 6,5 A 3,1,0,180 Z
+
+flowChartMagneticDrum
+text w/6,0,w*2/3,h
+[6x6 nostroke] M 1,0 L 5,0 A 1,3,270,180 L 1,6 A 1,3,90,180 Z
+[6x6 nofill] M 5,6 A 1,3,90,180
+[6x6 nofill] M 1,0 L 5,0 A 1,3,270,180 L 1,6 A 1,3,90,180 Z
+
+flowChartDisplay
+text w/6,0,w*5/6,h
+[6x6] M 0,3 L 1,0 5,0 A 1,3,270,180 L 1,6 Z
+
+irregularSeal1
+text w*4627/21600,h*6320/21600,w*16702/21600,h*13937/21600
+[21600x21600] M 10800,5800 L 14522,0 14155,5325 18380,4457 16702,7315 21097,8137 17607,10475 21600,13290 16837,12942 18145,18095 14020,14457 13247,19737 10532,14935 8485,21600 7715,15627 4762,17617 5667,13937 135,14587 3722,11775 0,8615 4627,7617 370,2295 7312,6320 8352,2295 Z
+
+irregularSeal2
+text w*5372/21600,h*6382/21600,w*14640/21600,h*15935/21600
+[21600x21600] M 11462,4342 L 14790,0 14525,5777 18007,3172 16380,6532 21600,6645 16985,9402 18270,11290 16380,12310 18877,15632 14640,14350 14942,17370 12180,15935 11612,18842 9872,17370 8700,19712 7527,18125 4917,21600 4805,18240 1285,17825 3330,15370 0,12877 3935,11592 1172,8270 5372,7817 4502,3625 8550,6382 9722,1887 Z
+
+star4 adj=.125
+k = pin(0,adj,.5)*2
+i = k*.70711
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 4,hc,vc,hc,vc,k
+
+star5 adj=.19098 hf=1.05146 vf=1.10557
+k = pin(0,adj,.5)*2
+rx = hc*hf
+ry = vc*vf
+text hc-rx*k*cos(18),ry-ry*k*sin(54),hc+rx*k*cos(18),ry+ry*k
+S 5,hc,ry,rx,ry,k
+
+star6 adj=.28868 hf=1.15470
+k = pin(0,adj,.5)*2
+rx = hc*hf
+text hc-rx*k,vc-vc*k*sin(60),hc+rx*k,vc+vc*k*sin(60)
+S 6,hc,vc,rx,vc,k
+
+star7 adj=.34601 hf=1.02572 vf=1.05210
+k = pin(0,adj,.5)*2
+rx = hc*hf
+ry = vc*vf
+text hc-rx*k*.78183,ry-ry*k*.90097,hc+rx*k*.78183,ry+ry*k*.62349
+S 7,hc,ry,rx,ry,k
+
+star8 adj=.375
+k = pin(0,adj,.5)*2
+i = k*.92388
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 8,hc,vc,hc,vc,k
+
+star10 adj=.42533 hf=1.05146
+k = pin(0,adj,.5)*2
+rx = hc*hf
+text hc-rx*k*cos(36),vc-vc*k*sin(36),hc+rx*k*cos(36),vc+vc*k*sin(36)
+S 10,hc,vc,rx,vc,k
+
+star12 adj=.375
+k = pin(0,adj,.5)*2
+i = k*.70711
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 12,hc,vc,hc,vc,k
+
+star16 adj=.375
+k = pin(0,adj,.5)*2
+i = k*.70711
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 16,hc,vc,hc,vc,k
+
+star24 adj=.375
+k = pin(0,adj,.5)*2
+i = k*.70711
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 24,hc,vc,hc,vc,k
+
+star32 adj=.375
+k = pin(0,adj,.5)*2
+i = k*.70711
+text hc-hc*i,vc-vc*i,hc+hc*i,vc+vc*i
+S 32,hc,vc,hc,vc,k
+
+ribbon2 adj1=.16667 adj2=.5
+f = h*pin(0,adj1,.33333)
+r = f/4
+u = w/32
+x = hc-w*pin(.25,adj2,.75)/2
+y = w-x
+text x,0,y,h-f
+[nostroke] M 0,h L w/8,(h+f)/2 0,f x,f x,r A u,r,180,90 L y-u,0 A u,r,270,90 L y,f w,f w*7/8,(h+f)/2 w,h y-3*u,h A u,r,90,180 L y-u,h-f/2 A u,r,90,-180 L x+u,h-f A u,r,270,-180 L x+3*u,h-f/2 A u,r,270,180 Z
+[nostroke darkenLess] M x+4*u,h-r A u,r,0,-90 L x+u,h-f/2 A u,r,90,180 L x+4*u,h-f Z M y-4*u,h-r A u,r,180,90 L y-u,h-f/2 A u,r,90,-180 L y-4*u,h-f Z
+[nofill] M 0,h L w/8,(h+f)/2 0,f x,f x,r A u,r,180,90 L y-u,0 A u,r,270,90 L y,f w,f w*7/8,(h+f)/2 w,h y-3*u,h A u,r,90,180 L y-u,h-f/2 A u,r,90,-180 L x+u,h-f A u,r,270,-180 L x+3*u,h-f/2 A u,r,270,180 Z M x+4*u,h-f L x+4*u,h-r M y-4*u,h-r L y-4*u,h-f M x,h-f/2-r L x,f M y,f L y,h-f/2-r
+
+ribbon adj1=.16667 adj2=.5
+f = h*pin(0,adj1,.33333)
+r = f/4
+u = w/32
+x = hc-w*pin(.25,adj2,.75)/2
+y = w-x
+text x,f,y,h
+[nostroke] M 0,0 L x+3*u,0 A u,r,270,180 L x+u,f/2 A u,r,270,-180 L y-u,f A u,r,90,-180 L y-3*u,f/2 A u,r,90,180 L w,0 w*7/8,(h-f)/2 w,h-f y,h-f y,h-r A u,r,0,90 L x+u,h A u,r,90,90 L x,h-f 0,h-f w/8,(h-f)/2 Z
+[nostroke darkenLess] M x+4*u,r A u,r,0,90 L x+u,f/2 A u,r,270,-180 L x+4*u,f Z M y-4*u,r A u,r,180,-90 L y-u,f/2 A u,r,270,180 L y-4*u,f Z
+[nofill] M 0,0 L x+3*u,0 A u,r,270,180 L x+u,f/2 A u,r,270,-180 L y-u,f A u,r,90,-180 L y-3*u,f/2 A u,r,90,180 L w,0 w*7/8,(h-f)/2 w,h-f y,h-f y,h-r A u,r,0,90 L x+u,h A u,r,90,90 L x,h-f 0,h-f w/8,(h-f)/2 Z M x+4*u,r L x+4*u,f M y-4*u,f L y-4*u,r M x,h-f L x,f/2+r M y,f/2+r L y,h-f
+
+ellipseRibbon adj1=.25 adj2=.5 adj3=.125
+a = pin(0,adj1,1)
+b = pin(.25,adj2,.75)
+c = pin(max(0,a-(1-a)/2),adj3,a)
+x = hc-w*b/2
+u = x+w/8
+d = h*c
+f = h*a
+k = 4*d/w
+p = k*(u-u*u/w)
+q = k*(x-x*x/w)
+g = f-d
+y = q+g
+m = d+g-y+d+g
+n = h-f
+text x,f,w-x,y+n
+[nostroke] M 0,0 Q u/2,k*u/2 u,p L x,y Q hc,m w-x,y L w-u,p Q w-u/2,k*u/2 w,0 L w*7/8,(d*7/8+n)/2 w,n Q w-x/2,k*x/2+n w-x,q+n L w-x,y+n Q hc,m+n x,y+n L x,q+n Q x/2,k*x/2+n 0,n L w/8,(d*7/8+n)/2 Z
+[nostroke darkenLess] M u,p+g L u,p x,y Q hc,m w-x,y L w-u,p w-u,p+g Q hc,2*f-p-g u,p+g Z
+[nofill] M 0,0 Q u/2,k*u/2 u,p L x,y Q hc,m w-x,y L w-u,p Q w-u/2,k*u/2 w,0 L w*7/8,(d*7/8+n)/2 w,n Q w-x/2,k*x/2+n w-x,q+n L w-x,y+n Q hc,m+n x,y+n L x,q+n Q x/2,k*x/2+n 0,n L w/8,(d*7/8+n)/2 Z M x,q+n L x,y M w-x,y L w-x,q+n M u,p L u,p+g M w-u,p+g L w-u,p
+
+ellipseRibbon2 adj1=.25 adj2=.5 adj3=.125
+a = pin(0,adj1,1)
+b = pin(.25,adj2,.75)
+c = pin(max(0,a-(1-a)/2),adj3,a)
+x = hc-w*b/2
+u = x+w/8
+d = h*c
+f = h*a
+k = 4*d/w
+p = k*(u-u*u/w)
+q = k*(x-x*x/w)
+g = f-d
+y = q+g
+m = d+g-y+d+g
+n = h-f
+text x,h-y-n,w-x,h-f
+[nostroke] M 0,h Q u/2,h-k*u/2 u,h-p L x,h-y Q hc,h-m w-x,h-y L w-u,h-p Q w-u/2,h-k*u/2 w,h L w*7/8,h-(d*7/8+n)/2 w,f Q w-x/2,f-k*x/2 w-x,f-q L w-x,f-y Q hc,f-m x,f-y L x,f-q Q x/2,f-k*x/2 0,f L w/8,h-(d*7/8+n)/2 Z
+[nostroke darkenLess] M u,h-p-g L u,h-p x,h-y Q hc,h-m w-x,h-y L w-u,h-p w-u,h-p-g Q hc,h-2*f+p+g u,h-p-g Z
+[nofill] M 0,h Q u/2,h-k*u/2 u,h-p L x,h-y Q hc,h-m w-x,h-y L w-u,h-p Q w-u/2,h-k*u/2 w,h L w*7/8,h-(d*7/8+n)/2 w,f Q w-x/2,f-k*x/2 w-x,f-q L w-x,f-y Q hc,f-m x,f-y L x,f-q Q x/2,f-k*x/2 0,f L w/8,h-(d*7/8+n)/2 Z M x,f-q L x,h-y M w-x,h-y L w-x,f-q M u,h-p L u,h-p-g M w-u,h-p-g L w-u,h-p
+
+leftRightRibbon adj1=.5 adj2=.5 adj3=.16667
+c = pin(0,adj3,.33333)
+a = pin(0,adj1,1-c)
+u = w/32
+x = ss*pin(0,adj2,(hc-u)/ss)
+s = h*a/2
+o = h*c/2
+r = h*c/4
+m = vc-o
+y = m-s
+text x,y,w-x,h-y
+[nostroke] M 0,m L x,0 x,y hc,y A u,r,270,180 A u,r,270,-180 L w-x,h-2*m+y w-x,h-2*m w,h-m w-x,h w-x,h-y hc,h-y A u,r,90,90 L hc-u,2*m-y x,2*m-y x,2*m Z
+[nostroke darkenLess] M hc+u,y+r A u,r,0,90 A u,r,270,-180 L hc+u,h-2*m+y Z
+[nofill] M 0,m L x,0 x,y hc,y A u,r,270,180 A u,r,270,-180 L w-x,h-2*m+y w-x,h-2*m w,h-m w-x,h w-x,h-y hc,h-y A u,r,90,90 L hc-u,2*m-y x,2*m-y x,2*m Z M hc+u,y+r L hc+u,h-2*m+y M hc-u,y+3*r L hc-u,2*m-y
+
+verticalScroll adj=.125
+c = ss*pin(0,adj,.25)
+r = c/2
+q = c/4
+text c,c,w-c,h-r
+[nostroke] M r,h A r,r,90,-90 L r,h-r A q,q,90,-180 L c,h-c c,r A r,r,180,90 L w-r,0 A r,r,270,180 L w-c,c w-c,h-r A r,r,0,90 Z M 2*c,r A r,r,0,90 A q,q,90,180 Z
+[nostroke darkenLess] M 2*c,r A r,r,0,90 A q,q,90,180 Z M c,h-r A r,r,0,270 A q,q,270,180 Z
+[nofill] M c,h-c L c,r A r,r,180,90 L w-r,0 A r,r,270,180 L w-c,c w-c,h-r A r,r,0,90 L r,h A r,r,90,180 Z M c+r,0 A r,r,270,180 A q,q,90,180 L 2*c,r M w-c,c L c+r,c M r,h-c A q,q,270,180 L c,h-r M r,h A r,r,90,-90 L c,h-c
+
+horizontalScroll adj=.125
+c = ss*pin(0,adj,.25)
+r = c/2
+q = c/4
+text c,c,w-r,h-c
+[nostroke] M w,r A r,r,0,90 L w-r,r A q,q,0,180 L w-c,c r,c A r,r,270,-90 L 0,h-r A r,r,180,-180 L c,h-c w-r,h-c A r,r,90,-90 Z M r,2*c A r,r,90,-90 A q,q,0,-180 Z
+[nostroke darkenLess] M r,2*c A r,r,90,-90 A q,q,0,-180 Z M w-r,c A r,r,90,-270 A q,q,180,-180 Z
+[nofill] M 0,c+r A r,r,180,90 L w-c,c w-c,r A r,r,180,180 L w,h-c-r A r,r,0,90 L c,h-c c,h-r A r,r,0,180 Z M w-c,c L w-r,c A r,r,90,-90 M w-r,c L w-r,r A q,q,0,180 M r,2*c L r,c+r A q,q,180,180 A r,r,0,180 M c,c+r L c,h-c
+
+wave adj1=.125 adj2=0
+y = h*pin(0,adj1,.2)
+d = y*10/3
+o = w*pin(-.1,adj2,.1)*2
+p = if(o,0,-o)
+q = if(o,o,0)
+s = (w-p-q)/3
+text max(p,q),2*y,min(w-q,w-p),h-2*y
+M p,y C p+s,y-d p+2*s,y+d w-q,y L w-p,h-y C w-p-s,h-y+d q+s,h-y-d q,h-y Z
+
+doubleWave adj1=.0625 adj2=0
+y = h*pin(0,adj1,.125)
+d = y*10/3
+o = w*pin(-.1,adj2,.1)*2
+p = if(o,0,-o)
+q = if(o,o,0)
+s = (w-p-q)/6
+text max(p,q),2*y,min(w-q,w-p),h-2*y
+M p,y C p+s,y-d p+2*s,y+d p+3*s,y C p+4*s,y-d p+5*s,y+d w-q,y L w-p,h-y C w-p-s,h-y+d w-p-2*s,h-y-d w-p-3*s,h-y C w-p-4*s,h-y+d q+s,h-y-d q,h-y Z
+
+wedgeRectCallout adj1=-.20833 adj2=.625
+z = abs(adj2)-abs(adj1)
+a = w*if(adj1,7,2)/12
+b = w*if(adj1,10,5)/12
+c = h*if(adj2,7,2)/12
+d = h*if(adj2,10,5)/12
+o = max(abs(adj1),abs(adj2))-.5
+x = if(o,hc+w*adj1,if(z,a,if(adj1,w,0)))
+y = if(o,vc+h*adj2,if(z,if(adj2,h,0),c))
+M 0,0 L a,0 if(z,if(adj2,a,x),a),if(z,if(adj2,0,y),0) b,0 w,0 w,c if(z,w,if(adj1,x,w)),if(z,c,if(adj1,y,c)) w,d w,h b,h if(z,if(adj2,x,a),a),if(z,if(adj2,y,h),h) a,h 0,h 0,d if(z,0,if(adj1,0,x)),if(z,c,if(adj1,c,y)) 0,c Z
+
+wedgeRoundRectCallout adj1=-.20833 adj2=.625 adj3=.16667
+z = abs(adj2)-abs(adj1)
+a = w*if(adj1,7,2)/12
+b = w*if(adj1,10,5)/12
+c = h*if(adj2,7,2)/12
+d = h*if(adj2,10,5)/12
+o = max(abs(adj1),abs(adj2))-.5
+x = if(o,hc+w*adj1,if(z,a,if(adj1,w,0)))
+y = if(o,vc+h*adj2,if(z,if(adj2,h,0),c))
+r = ss*pin(0,adj3,.5)
+i = r*.29289
+text i,i,w-i,h-i
+M 0,r A r,r,180,90 L a,0 if(z,if(adj2,a,x),a),if(z,if(adj2,0,y),0) b,0 w-r,0 A r,r,270,90 L w,c if(z,w,if(adj1,x,w)),if(z,c,if(adj1,y,c)) w,d w,h-r A r,r,0,90 L b,h if(z,if(adj2,x,a),a),if(z,if(adj2,y,h),h) a,h r,h A r,r,90,90 L 0,d if(z,0,if(adj1,0,x)),if(z,c,if(adj1,c,y)) 0,c Z
+
+wedgeEllipseCallout adj1=-.20833 adj2=.625
+x = w*adj1
+y = h*adj2
+p = atan2(y*w,x*h)
+a = atan2(vc*sin(p+11),hc*cos(p+11))
+b = atan2(vc*sin(p-11),hc*cos(p-11))
+o = adj1*adj1+adj2*adj2-.25
+text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
+M hc+if(o,x,hc*cos(p+11)),vc+if(o,y,vc*sin(p+11)) L hc+hc*cos(p+11),vc+vc*sin(p+11) A hc,vc,a,if(o,wrap(b-a),360) Z
+
+cloudCallout adj1=-.20833 adj2=.625
+x = w*adj1
+y = h*adj2
+a = atan2(y,x)
+p = arcx(hc,vc,a)
+q = arcy(hc,vc,a)
+d = sqrt((p-x)*(p-x)+(q-y)*(q-y))
+g = (d-ss*6600/21600)/3
+m = (g+ss*1800/21600)/d
+n = (g*2+ss*4800/21600)/d
+text w*2977/21600,h*3262/21600,w*17087/21600,h*17337/21600
+[43200x43200] M 3900,14370 A 6753,9190,-11429249/60000,7426832/60000 A 5333,7267,-8646143/60000,5396714/60000 A 4365,5945,-8748475/60000,5983381/60000 A 4857,6595,-7859164/60000,7034504/60000 A 5333,7273,-4722533/60000,6541615/60000 A 6775,9220,-2776035/60000,7816140/60000 A 5785,7867,37501/60000,6842000/60000 A 6752,9215,1347096/60000,6910353/60000 A 7720,10543,3974558/60000,4542661/60000 A 4360,5918,-16496525/60000,8804134/60000 A 4345,5945,-14809710/60000,9151131/60000 Z
+E hc+x,vc+y,ss/36,ss/36 E hc+x+(p-x)*m,vc+y+(q-y)*m,ss/18,ss/18 E hc+x+(p-x)*n,vc+y+(q-y)*n,ss/12,ss/12
+[43200x43200 nofill] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
+
+borderCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+
+borderCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+
+borderCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+
+accentCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+
+accentCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+
+accentCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+
+callout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+
+callout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+
+callout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+
+accentBorderCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+
+accentBorderCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+
+accentBorderCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
+M 0,0 L w,0 w,h 0,h Z
+[nofill] M w*adj2,0 L w*adj2,h
+[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+
+actionButtonBlank
+M 0,0 L w,0 w,h 0,h Z
+
+actionButtonBackPrevious
+r = ss*3/8
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M hc-r,vc L hc+r,vc-r hc+r,vc+r Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonForwardNext
+r = ss*3/8
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M hc+r,vc L hc-r,vc-r hc-r,vc+r Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonBeginning
+r = ss*3/8
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M hc-r/2,vc L hc+r,vc-r hc+r,vc+r Z M hc-r*3/4,vc-r L hc-r,vc-r hc-r,vc+r hc-r*3/4,vc+r Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonEnd
+r = ss*3/8
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M hc+r/2,vc L hc-r,vc-r hc-r,vc+r Z M hc+r*3/4,vc-r L hc+r,vc-r hc+r,vc+r hc+r*3/4,vc+r Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonHome
+r = ss*3/8
+u = r/8
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nostroke darkenLess] M x+13*u,y+5*u L x+13*u,y+u x+11*u,y+u x+11*u,y+3*u Z M x+2*u,vc L x+2*u,vc+r x+7*u,vc+r x+7*u,y+12*u x+9*u,y+12*u x+9*u,vc+r x+14*u,vc+r x+14*u,vc Z
+[nostroke darken] M hc,y L x,vc hc+r,vc Z M x+7*u,y+12*u L x+9*u,y+12*u x+9*u,vc+r x+7*u,vc+r Z
+[nofill] M hc,y L x+11*u,y+3*u x+11*u,y+u x+13*u,y+u x+13*u,y+5*u hc+r,vc x+14*u,vc x+14*u,vc+r x+2*u,vc+r x+2*u,vc x,vc Z M x+11*u,y+3*u L x+13*u,y+5*u M x+14*u,vc L x+2*u,vc M x+7*u,vc+r L x+7*u,y+12*u x+9*u,y+12*u x+9*u,vc+r
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonInformation
+r = ss*3/8
+u = r/16
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nostroke darken] E hc,vc,r,r
+[nostroke lighten] E hc,y+4*u,3*u,3*u M x+10*u,y+10*u L x+10*u,y+12*u x+13*u,y+12*u x+13*u,y+26*u x+10*u,y+26*u x+10*u,y+28*u x+22*u,y+28*u x+22*u,y+26*u x+19*u,y+26*u x+19*u,y+10*u Z
+[nofill] E hc,vc,r,r E hc,y+4*u,3*u,3*u M x+10*u,y+10*u L x+10*u,y+12*u x+13*u,y+12*u x+13*u,y+26*u x+10*u,y+26*u x+10*u,y+28*u x+22*u,y+28*u x+22*u,y+26*u x+19*u,y+26*u x+19*u,y+10*u Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonHelp
+r = ss*3/8
+u = r/14
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M x+6*u,y+8*u A 8*u,8*u,180,180 A 4*u,6*u,0,90 A 2*u,3*u,270,-90 L x+16*u,y+21*u x+12*u,y+21*u x+12*u,y+17*u A 4*u,6*u,180,90 A 2*u,3*u,90,-90 A 4*u,4*u,0,-180 Z E hc,y+25*u,3*u,3*u
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonReturn
+r = ss*3/8
+u = r/8
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M x+16*u,y+4*u L x+12*u,y hc,y+4*u x+10*u,y+4*u x+10*u,y+10*u A 2*u,2*u,0,90 L x+6*u,y+12*u A 2*u,2*u,90,90 L x+4*u,y+4*u x,y+4*u x,y+10*u A 6*u,6*u,180,-90 L hc,vc+r A 6*u,6*u,90,-90 L x+14*u,y+4*u Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonDocument
+r = ss*3/8
+x = hc-ss*9/32
+y = vc-r
+f = ss*3/16
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nostroke darkenLess] M x,y L w-x-f,y w-x-f,y+f w-x,y+f w-x,vc+r x,vc+r Z
+[nostroke darken] M w-x-f,y L w-x-f,y+f w-x,y+f Z
+[nofill] M x,y L w-x-f,y w-x,y+f w-x,vc+r x,vc+r Z M w-x,y+f L w-x-f,y+f w-x-f,y
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonSound
+r = ss*3/8
+u = r/8
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nostroke darken] M x,y+5*u L x+5*u,y+5*u x+10*u,y x+10*u,y+16*u x+5*u,y+11*u x,y+11*u Z
+[nofill] M x,y+5*u L x+5*u,y+5*u x+10*u,y x+10*u,y+16*u x+5*u,y+11*u x,y+11*u Z M x+11*u,y+5*u L x+16*u,y+2*u M x+12*u,vc L x+16*u,vc M x+11*u,y+11*u L x+16*u,y+14*u
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+actionButtonMovie
+r = ss*3/8
+u = r/10800
+x = hc-r
+y = vc-r
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[darken] M x,y+5280*u L x,y+9555*u x+1455*u,y+9555*u x+1905*u,y+9067*u x+2325*u,y+9067*u x+2325*u,y+15592*u x+17010*u,y+15592*u x+17010*u,y+13342*u x+19335*u,y+13342*u x+20595*u,y+14580*u x+21600*u,y+14580*u x+21600*u,y+6630*u x+20595*u,y+6630*u x+19725*u,y+7492*u x+17010*u,y+7492*u x+17010*u,y+6630*u x+16155*u,y+5730*u x+1905*u,y+5730*u x+1455*u,y+5280*u Z
+[nofill] M 0,0 L w,0 w,h 0,h Z
+
+gear6 adj1=.15 adj2=.03526
+d = ss*pin(0,adj1,.2)
+text hc-(hc-d)*.7092,vc-(vc-d)*.7051,hc+(hc-d)*.7092,vc+(vc-d)*.7051
+G 6,d,ss*pin(0,adj2,.05358)
+
+gear9 adj1=.10 adj2=.01763
+d = ss*pin(0,adj1,.2)
+text hc-(hc-d)*.7474,vc-(vc-d)*.6643,hc+(hc-d)*.7474,vc+(vc-d)*.6206
+G 9,d,ss*pin(0,adj2,.02679)
+
+funnel
+d = ss/20
+a = atan2(h/4*sin(8),hc*cos(8))
+M hc-arcx(hc,h/4,a),h/4+arcy(hc,h/4,a) A hc,h/4,180-a,180+2*a L hc+arcx(w/8,h/16,a),h-h/16+arcy(w/8,h/16,a) A w/8,h/16,a,180-2*a Z M d,h/4 A hc-d,h/4-d,180,-360 Z
+
+pieWedge
+text w*.29289,h*.29289,w,h
+M 0,h A w,h,180,90 L w,h Z
+
+squareTabs
+d = sqrt(w*w+h*h)/20
+text d,d,w-d,h-d
+M 0,0 L d,0 d,d 0,d Z M 0,h-d L d,h-d d,h 0,h Z M w-d,0 L w,0 w,d w-d,d Z M w-d,h-d L w,h-d w,h w-d,h Z
+
+cornerTabs
+d = sqrt(w*w+h*h)/20
+text d,d,w-d,h-d
+M 0,0 L d,0 0,d Z M 0,h-d L d,h 0,h Z M w-d,0 L w,0 w,d Z M w,h-d L w,h w-d,h Z
+
+plaqueTabs
+d = sqrt(w*w+h*h)/20
+text d,d,w-d,h-d
+M 0,0 L d,0 A d,d,0,90 Z M 0,h-d A d,d,270,90 L 0,h Z M w,0 L w,d A d,d,90,90 Z M w-d,h A d,d,180,90 L w,h Z
+
+chartPlus
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M hc,0 L hc,h M 0,vc L w,vc
+
+chartX
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M 0,0 L w,h M w,0 L 0,h
+
+chartStar
+[nostroke] M 0,0 L w,0 w,h 0,h Z
+[nofill] M 0,0 L w,h M w,0 L 0,h M hc,0 L hc,h
+
+lineInv
+[nofill] M 0,h L w,0
+
+bentConnector2
+[nofill] M 0,0 L w,0 w,h
+
+bentConnector3 adj1=.5
+[nofill] M 0,0 L w*adj1,0 w*adj1,h w,h
+
+bentConnector4 adj1=.5 adj2=.5
+[nofill] M 0,0 L w*adj1,0 w*adj1,h*adj2 w,h*adj2 w,h
+
+bentConnector5 adj1=.5 adj2=.5 adj3=.5
+[nofill] M 0,0 L w*adj1,0 w*adj1,h*adj2 w*adj3,h*adj2 w*adj3,h w,h
+
+curvedConnector2
+[nofill] M 0,0 C hc,0 w,vc w,h
+
+curvedConnector3 adj1=.5
+x = w*adj1
+[nofill] M 0,0 C x/2,0 x,h/4 x,vc C x,h*3/4 (w+x)/2,h w,h
+
+curvedConnector4 adj1=.5 adj2=.5
+x = w*adj1
+y = h*adj2
+m = (w+x)/2
+[nofill] M 0,0 C x/2,0 x,y/4 x,y/2 C x,y*3/4 (x+m)/2,y m,y C (m+w)/2,y w,(h+y)/2 w,h
+
+curvedConnector5 adj1=.5 adj2=.5 adj3=.5
+x = w*adj1
+y = h*adj2
+z = w*adj3
+m = (x+z)/2
+n = (h+y)/2
+[nofill] M 0,0 C x/2,0 x,y/4 x,y/2 C x,y*3/4 (x+m)/2,y m,y C (m+z)/2,y z,(y+n)/2 z,n C z,(n+h)/2 (z+w)/2,h w,h

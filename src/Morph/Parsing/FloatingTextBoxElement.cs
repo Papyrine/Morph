@@ -94,6 +94,14 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public CellVerticalAlignment VerticalAlignment { get; init; } = CellVerticalAlignment.Top;
 
+    /// <summary>
+    /// Text too tall for the box still stands by <see cref="VerticalAlignment"/>: centred text hangs over both
+    /// ends of the box and bottom text over its top, as PowerPoint 16 draws them (probed 2026-12-24) and Excel
+    /// does (the 23pt labels of inventory-list-accessibility-guide's buttons). Not read for a Word text box,
+    /// whose text then starts at the top.
+    /// </summary>
+    public bool AnchorsOverflow { get; init; }
+
     /// <summary>Background color (hex). Null for transparent.</summary>
     public string? BackgroundColorHex { get; init; }
 
@@ -132,14 +140,17 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Subpaths { get; init; }
 
+    /// <summary>What the box is painted in when one outline cannot say it, as <see cref="FloatingShapeElement.Layers"/>.</summary>
+    public IReadOnlyList<ShapeLayer>? Layers { get; init; }
+
     /// <summary>Rotation in degrees (clockwise). 0 = no rotation.</summary>
     public double RotationDegrees { get; init; }
 
     /// <summary>
     /// The text rect's insets from the box (<c>wps:bodyPr</c>'s <c>lIns</c> / <c>tIns</c> / <c>rIns</c> /
     /// <c>bIns</c>), and what its geometry and its line keep clear besides
-    /// (<c>PresetShapeGeometry.TextInsets</c>). Read only by <c>ParseTextBox</c>, the path a Word text box in
-    /// no group takes; every other text box still lays its content out on the box edge, so zero is the default.
+    /// (<c>PresetShapeGeometry.TextInsets</c>). Zero, the default, sets the content on the box's edge, as a Word
+    /// text box in a group still is.
     /// </summary>
     public WordArtInsets Insets { get; init; }
 
@@ -202,6 +213,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             LineDashPattern = LineDashPattern,
             RoundCap = RoundCap,
             Subpaths = Subpaths,
+            Layers = Layers,
             RotationDegrees = RotationDegrees
         };
     }
@@ -244,11 +256,13 @@ sealed class FloatingTextBoxElement : DocumentElement
             LineDashPattern = LineDashPattern,
             RoundCap = RoundCap,
             Subpaths = Subpaths,
+            Layers = Layers,
             RotationDegrees = RotationDegrees,
             Insets = Insets,
             Columns = Columns,
             ColumnSpacingPoints = ColumnSpacingPoints,
             VerticalAlignment = VerticalAlignment,
+            AnchorsOverflow = AnchorsOverflow
         };
 
     /// <summary>This box holding other content: the same, its page fields read (<c>Fragmenter.Flow.MapPageFields</c>).</summary>
@@ -274,6 +288,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             VerticalPositionPercent = VerticalPositionPercent,
             VerticalStrip = VerticalStrip,
             CellAnchorParagraphIndex = CellAnchorParagraphIndex,
+            AnchorsOverflow = AnchorsOverflow,
             HidesOverflow = HidesOverflow,
             FitsText = FitsText,
             NoWrap = NoWrap,
@@ -296,6 +311,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             LineDashPattern = LineDashPattern,
             RoundCap = RoundCap,
             Subpaths = Subpaths,
+            Layers = Layers,
             RotationDegrees = RotationDegrees,
             Insets = Insets,
             Columns = Columns,

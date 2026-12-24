@@ -163,12 +163,6 @@ sealed class FloatingShapeElement : DocumentElement
     public MarginStrip? VerticalStrip { get; init; }
 
     /// <summary>
-    /// Copy re-anchored at an absolute page position — used by the table renderer to place
-    /// a cell-attached float against its cell's resolved rectangle (layoutInCell semantics).
-    /// Percent positioning is cleared (the absolute coordinates already resolved it); every
-    /// other member is preserved.
-    /// </summary>
-    /// <summary>
     /// Stroke dash pattern as alternating on/off lengths in MULTIPLES of the line width
     /// (DrawingML's preset-dash convention), or null for a solid stroke.
     /// </summary>
@@ -180,42 +174,115 @@ sealed class FloatingShapeElement : DocumentElement
     /// </summary>
     public bool RoundCap { get; init; }
 
-    public FloatingShapeElement WithAbsolutePosition(double x, double y) =>
-        new()
+    /// <summary>
+    /// What the shape is painted in when one outline cannot say it (a can, a cube, a pair of brackets):
+    /// bottom first, over which <see cref="Subpaths"/> stays the outline of the whole, which is what clips a
+    /// picture. Null for a shape of one outline.
+    /// </summary>
+    public IReadOnlyList<ShapeLayer>? Layers { get; init; }
+
+    public FloatingShapeElement()
+    {
+    }
+
+    [SetsRequiredMembers]
+    FloatingShapeElement(FloatingShapeElement other)
+    {
+        AnchorParagraph = other.AnchorParagraph;
+        WidthPoints = other.WidthPoints;
+        HeightPoints = other.HeightPoints;
+        HorizontalPositionPoints = other.HorizontalPositionPoints;
+        VerticalPositionPoints = other.VerticalPositionPoints;
+        HorizontalAnchor = other.HorizontalAnchor;
+        VerticalAnchor = other.VerticalAnchor;
+        BehindText = other.BehindText;
+        RelativeHeight = other.RelativeHeight;
+        LayoutInCell = other.LayoutInCell;
+        CellAnchorParagraphIndex = other.CellAnchorParagraphIndex;
+        FillColorHex = other.FillColorHex;
+        FillAlpha = other.FillAlpha;
+        Gradient = other.Gradient;
+        ImageData = other.ImageData;
+        ImageContentType = other.ImageContentType;
+        ImageOpacity = other.ImageOpacity;
+        ImageCrop = other.ImageCrop;
+        ImageTile = other.ImageTile;
+        LineColorHex = other.LineColorHex;
+        LineWidthPoints = other.LineWidthPoints;
+        LineAlpha = other.LineAlpha;
+        Preset = other.Preset;
+        Subpaths = other.Subpaths;
+        EvenOdd = other.EvenOdd;
+        OpenOutline = other.OpenOutline;
+        RotationDegrees = other.RotationDegrees;
+        FlipHorizontal = other.FlipHorizontal;
+        FlipVertical = other.FlipVertical;
+        WidthPercent = other.WidthPercent;
+        WidthRelativeFrom = other.WidthRelativeFrom;
+        HeightPercent = other.HeightPercent;
+        HeightRelativeFrom = other.HeightRelativeFrom;
+        HorizontalPositionPercent = other.HorizontalPositionPercent;
+        VerticalPositionPercent = other.VerticalPositionPercent;
+        VerticalStrip = other.VerticalStrip;
+        LineDashPattern = other.LineDashPattern;
+        RoundCap = other.RoundCap;
+        Layers = other.Layers;
+        NotPrinted = other.NotPrinted;
+    }
+
+    /// <summary>
+    /// The shapes that are painted for this one, bottom first: itself, or one for each of its
+    /// <see cref="Layers"/> that its fill or its line shows.
+    /// </summary>
+    public IReadOnlyList<FloatingShapeElement> Parts()
+    {
+        if (Layers == null)
         {
+            return [this];
+        }
+
+        var parts = new List<FloatingShapeElement>(Layers.Count);
+        foreach (var layer in Layers)
+        {
+            var filled = layer.Filled && (FillColorHex != null || Gradient != null);
+            var stroked = layer.Stroked && LineColorHex != null;
+            if (!filled &&
+                !stroked)
+            {
+                continue;
+            }
+
+            parts.Add(new(this)
+            {
+                Layers = null,
+                Subpaths = layer.Subpaths,
+                OpenOutline = layer.Open,
+                FillColorHex = filled ? FillColorHex?.Shaded(layer.Shade) : null,
+                Gradient = filled ? Gradient?.Shaded(layer.Shade) : null,
+                LineColorHex = stroked ? LineColorHex : null
+            });
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Copy re-anchored at an absolute page position — used by the table renderer to place
+    /// a cell-attached float against its cell's resolved rectangle (layoutInCell semantics).
+    /// Percent positioning is cleared (the absolute coordinates already resolved it); every
+    /// other member is preserved.
+    /// </summary>
+    public FloatingShapeElement WithAbsolutePosition(double x, double y) =>
+        new(this)
+        {
+            AnchorParagraph = null,
             HorizontalAnchor = HorizontalAnchor.Page,
             HorizontalPositionPoints = x,
+            HorizontalPositionPercent = null,
             VerticalAnchor = VerticalAnchor.Page,
             VerticalPositionPoints = y,
-            CellAnchorParagraphIndex = CellAnchorParagraphIndex,
-            WidthPoints = WidthPoints,
-            HeightPoints = HeightPoints,
-            BehindText = BehindText,
-            RelativeHeight = RelativeHeight,
-            LayoutInCell = LayoutInCell,
-            FillColorHex = FillColorHex,
-            FillAlpha = FillAlpha,
-            Gradient = Gradient,
-            ImageData = ImageData,
-            ImageContentType = ImageContentType,
-            ImageOpacity = ImageOpacity,
-            ImageCrop = ImageCrop,
-            ImageTile = ImageTile,
-            LineColorHex = LineColorHex,
-            LineWidthPoints = LineWidthPoints,
-            LineAlpha = LineAlpha,
-            LineDashPattern = LineDashPattern,
-            RoundCap = RoundCap,
-            Preset = Preset,
-            Subpaths = Subpaths,
-            EvenOdd = EvenOdd,
-            RotationDegrees = RotationDegrees,
-            FlipHorizontal = FlipHorizontal,
-            FlipVertical = FlipVertical,
-            WidthPercent = WidthPercent,
-            WidthRelativeFrom = WidthRelativeFrom,
-            HeightPercent = HeightPercent,
-            HeightRelativeFrom = HeightRelativeFrom,
+            VerticalPositionPercent = null,
+            VerticalStrip = null
         };
 }
 

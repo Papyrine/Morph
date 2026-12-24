@@ -35,7 +35,7 @@ static class ImageSharpShapeDrawing
         var polygons = new List<IPath>();
         foreach (var contour in shape.Subpaths)
         {
-            if (contour.Count < 3)
+            if (contour.Count < (close ? 3 : 2))
             {
                 continue;
             }

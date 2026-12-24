@@ -414,26 +414,36 @@ sealed partial class DocumentParser
                 var blipImage = wspBlipFill != null ? ReadBlipImage(wspBlipFill, hostPart) : null;
 
                 var geometry = MapGroupGeometry(shapeProps);
-                var member = PlaceGroupMember(
-                    wsp,
-                    shapeXfrm,
-                    geometry,
-                    ShapeParser.ExtractSubpaths(shapeProps)
-                    ?? PresetShapeGeometry.TryBuild(
-                        shapeProps.GetFirstChild<A.PresetGeometry>(),
-                        shapeXfrm.Extents.Cx ?? 0,
-                        shapeXfrm.Extents.Cy ?? 0),
-                    turnable: blipImage == null);
+                if (blipImage == null &&
+                    ShapeParser.Layers(shapeProps, shapeXfrm.Extents.Cx ?? 0, shapeXfrm.Extents.Cy ?? 0) is { } layers)
+                {
+                    foreach (var layer in layers)
+                    {
+                        shapes.Add(Member(layer.Subpaths, layer));
+                    }
+                }
+                else
+                {
+                    shapes.Add(Member(
+                        ShapeParser.ExtractSubpaths(shapeProps)
+                        ?? PresetShapeGeometry.TryBuild(
+                            shapeProps.GetFirstChild<A.PresetGeometry>(),
+                            shapeXfrm.Extents.Cx ?? 0,
+                            shapeXfrm.Extents.Cy ?? 0),
+                        null));
+                }
 
-                shapes.Add(
-                    new()
+                GroupShape Member(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, ShapeLayer? layer)
+                {
+                    var member = PlaceGroupMember(wsp, shapeXfrm, geometry, subpaths, turnable: blipImage == null);
+                    return new()
                     {
                         X = member.X - chOffX + paddingX,
                         Y = member.Y - chOffY + paddingY,
                         Width = member.Width,
                         Height = member.Height,
                         ColorHex = stroke.ColorHex,
-                        LineWidthEmu = stroke.WidthEmu,
+                        LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                         LineAlpha = stroke.Alpha,
                         LineDashPattern = stroke.DashPattern,
                         RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
@@ -442,14 +452,16 @@ sealed partial class DocumentParser
                         FlipHorizontal = member.FlipHorizontal,
                         Geometry = geometry,
                         Subpaths = member.Subpaths,
-                        FillColorHex = fill != null ? ExtractFirstFillColor(fill) : null,
+                        OpenOutline = layer is {Open: true},
+                        FillColorHex = fill != null && layer is not {Filled: false} ? ExtractFirstFillColor(fill)?.Shaded(layer?.Shade ?? 0) : null,
                         FillAlpha = fill != null ? ShapeParser.ExtractSolidFillAlpha(fill) : 1,
                         Shadow = ReadOuterShadow(shapeProps),
                         ImageData = blipImage?.Data,
                         ImageContentType = blipImage?.ContentType,
                         ImageRasterFallbackData = blipImage?.RasterFallbackData,
                         ImageCrop = wspBlipFill != null ? BlipReader.ReadCrop(wspBlipFill) : null
-                    });
+                    };
+                }
             }
             else if (child is PIC.Picture picture)
             {

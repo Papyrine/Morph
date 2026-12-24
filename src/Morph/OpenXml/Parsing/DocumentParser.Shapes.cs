@@ -642,8 +642,31 @@ sealed partial class DocumentParser
         }
 
         var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
-        List<GroupShape> shapes =
-        [
+        List<GroupShape> shapes = [];
+        if (image == null &&
+            ShapeParser.Layers(shapeProps, childExtentX, childExtentY) is { } layers)
+        {
+            foreach (var layer in layers)
+            {
+                shapes.Add(Member(layer.Subpaths, layer));
+            }
+        }
+        else
+        {
+            // Contours drive the SOLID fill's silhouette (custGeom logo art). Picture
+            // fills keep them null so the ellipse clip stays the smooth geometric path.
+            shapes.Add(Member(
+                image == null
+                    ? ShapeParser.ExtractSubpaths(shapeProps)
+                      ?? PresetShapeGeometry.TryBuild(
+                          shapeProps.GetFirstChild<A.PresetGeometry>(),
+                          shapeXfrm.Extents.Cx ?? 0,
+                          shapeXfrm.Extents.Cy ?? 0)
+                    : null,
+                null));
+        }
+
+        GroupShape Member(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, ShapeLayer? layer) =>
             new()
             {
                 X = 0,
@@ -651,24 +674,17 @@ sealed partial class DocumentParser
                 Width = shapeXfrm.Extents.Cx ?? 0,
                 Height = shapeXfrm.Extents.Cy ?? 0,
                 ColorHex = stroke.ColorHex,
-                LineWidthEmu = stroke.WidthEmu,
+                LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                 LineAlpha = stroke.Alpha,
                 LineDashPattern = stroke.DashPattern,
-                OpenOutline = custGeom != null &&
-                              !custGeom.Descendants<A.CloseShapePath>().Any(),
+                OpenOutline = layer?.Open ??
+                              (custGeom != null &&
+                               !custGeom.Descendants<A.CloseShapePath>().Any()),
                 RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
                 SquareCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
                 Geometry = MapGroupGeometry(shapeProps),
-                // Contours drive the SOLID fill's silhouette (custGeom logo art). Picture
-                // fills keep them null so the ellipse clip stays the smooth geometric path.
-                Subpaths = image == null
-                    ? ShapeParser.ExtractSubpaths(shapeProps)
-                      ?? PresetShapeGeometry.TryBuild(
-                          shapeProps.GetFirstChild<A.PresetGeometry>(),
-                          shapeXfrm.Extents.Cx ?? 0,
-                          shapeXfrm.Extents.Cy ?? 0)
-                    : null,
-                FillColorHex = image == null ? fillColorHex : null,
+                Subpaths = subpaths,
+                FillColorHex = image != null || layer is {Filled: false} ? null : fillColorHex?.Shaded(layer?.Shade ?? 0),
                 FillAlpha = solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
                 Shadow = ReadOuterShadow(shapeProps),
                 ImageData = image?.Data,
@@ -678,8 +694,7 @@ sealed partial class DocumentParser
                             image != null
                     ? BlipReader.ReadCrop(blipFill)
                     : null
-            }
-        ];
+            };
 
         return new()
         {
@@ -889,6 +904,7 @@ sealed partial class DocumentParser
             LineAlpha = lineAlpha,
             Subpaths = ShapeParser.TextBoxOutline(spPr, widthPoints, heightPoints),
             Insets = insets,
+            Layers = ShapeParser.Layers(spPr, widthPoints, heightPoints),
             NoWrap = bodyPr?.Wrap?.Value == A.TextWrappingValues.None,
             VerticalAlignment = ShapeParser.TextAnchor(bodyPr?.Anchor?.Value)
         };
@@ -1403,6 +1419,8 @@ sealed partial class DocumentParser
                 shapeProps.GetFirstChild<A.PresetGeometry>(), widthPt, heightPt);
         }
 
+        var layers = ShapeParser.Layers(shapeProps, widthPt, heightPt);
+
         // A stroke-only shape whose geometry produced no contours can only stroke faithfully
         // when it is a plain rect/ellipse preset (business/06's LOGO frame, labels/02's label
         // borders); a custGeom (menus/04's arc-path doodles) or an unbuilt preset would stroke
@@ -1449,6 +1467,7 @@ sealed partial class DocumentParser
             if (!ReferenceEquals(clipped, contours))
             {
                 subpaths = clipped;
+                layers = null;
             }
         }
 
@@ -1483,6 +1502,7 @@ sealed partial class DocumentParser
             LineDashPattern = strokeDashPattern,
             Preset = ShapeParser.ExtractPresetShape(shapeProps),
             Subpaths = subpaths,
+            Layers = layers,
             RotationDegrees = rotationDegrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical
@@ -1896,6 +1916,7 @@ sealed partial class DocumentParser
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
             Subpaths = subpaths,
+            Layers = ShapeParser.Layers(shapeProps, widthPt, heightPt),
             RotationDegrees = rotationDegrees,
             VerticalAlignment = ShapeParser.TextAnchor(bodyPr?.Anchor?.Value)
         };
@@ -2143,6 +2164,7 @@ sealed partial class DocumentParser
         double boxLineAlpha = 1;
         string? boxFillColor = null;
         IReadOnlyList<IReadOnlyList<(double X, double Y)>>? boxSubpaths = null;
+        IReadOnlyList<ShapeLayer>? boxLayers = null;
         var boxIsEllipse = false;
         var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
         if (spPr != null)
@@ -2163,6 +2185,7 @@ sealed partial class DocumentParser
                 boxSubpaths = ShapeParser.ExtractSubpaths(spPr)
                               ?? PresetShapeGeometry.TryBuild(
                                   spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
+                boxLayers = ShapeParser.Layers(spPr, widthPoints, heightPoints);
                 boxIsEllipse = spPr.GetFirstChild<A.PresetGeometry>()?.Preset?.Value ==
                                A.ShapeTypeValues.Ellipse;
             }
@@ -2317,6 +2340,7 @@ sealed partial class DocumentParser
             BoxLineAlpha = boxLineAlpha,
             BoxFillColorHex = boxFillColor,
             BoxSubpaths = boxSubpaths,
+            BoxLayers = boxLayers,
             BoxIsEllipse = boxIsEllipse,
             Alignment = alignment,
             SpacingBeforePoints = spacingBefore,

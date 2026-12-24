@@ -2,10 +2,10 @@
 
 SDK element types catalogued: 1727
 SDK attribute names catalogued: 394
-Tags mentioned in docs: 751
+Tags mentioned in docs: 761
 SDK namespaces seen: a, a14, a15, c, cdr, cx, dgm, m, o, pic, v, w, w10, w14, w15, w16cur, wp, wp14, wpc, wpg, wps
 
-## SDK tags missing from both word-features.md and missingTags.md (1071)
+## SDK tags missing from both word-features.md and missingTags.md (1061)
 
 These elements are recognised by the OpenXml SDK but not documented anywhere — either coverage gaps to add to `missingTags.md`, or genuinely uninteresting plumbing tags. Triage and either document or explicitly accept.
 
@@ -126,7 +126,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:extraClrScheme`
 - `a:extrusionClr`
 - `a:fgClr`
-- `a:fill`
 - `a:fillOverlay`
 - `a:fillStyleLst`
 - `a:firstCol`
@@ -145,11 +144,8 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:gridCol`
 - `a:grpSp`
 - `a:grpSpPr`
-- `a:highlight`
 - `a:hlink`
-- `a:hlinkClick`
 - `a:hlinkHover`
-- `a:hlinkMouseOver`
 - `a:hsl`
 - `a:hslClr`
 - `a:hue`
@@ -194,12 +190,10 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:p`
 - `a:pPr`
 - `a:pathLst`
-- `a:pattFill`
 - `a:pic`
 - `a:prstShdw`
 - `a:quickTimeFile`
 - `a:r`
-- `a:rPr`
 - `a:red`
 - `a:redMod`
 - `a:redOff`
@@ -223,14 +217,10 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:sy`
 - `a:tab`
 - `a:tableStyle`
-- `a:tableStyleId`
 - `a:tbl`
-- `a:tblBg`
 - `a:tblGrid`
 - `a:tblPr`
 - `a:tblStyle`
-- `a:tblStyleLst`
-- `a:tc`
 - `a:tcBdr`
 - `a:tcPr`
 - `a:tcStyle`

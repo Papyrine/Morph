@@ -476,6 +476,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
     // and of run probed (Flow.RevisionRules).
     const float pictureStrike = 1.8f;
 
+    static IEnumerable<PlacedShape> PlaceShape(FloatingShapeElement shape, float x, float y) =>
+        shape.Parts().Select(_ => new PlacedShape(x, y, (float) _.WidthPoints, (float) _.HeightPoints, _));
+
     // A picture-filled shape paints as the picture cut to the shape: the part of it the fill shows
     // (a:srcRect and a:stretch/a:fillRect, folded by the parser) stretched over the box, and the
     // shape's own outline - its contours, or its ellipse - as the clip. brochures/04's brick wall is
@@ -2868,7 +2871,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     break;
 
                 case FloatingShapeElement shape:
-                    AddBodyFloat(new PlacedShape(FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent), (float) shape.WidthPoints, (float) shape.HeightPoints, shape), shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
+                    foreach (var item in PlaceShape(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent)))
+                    {
+                        AddBodyFloat(item, shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
+                    }
+
                     break;
 
                 case FloatingTextBoxElement declaredBox:
@@ -3227,7 +3234,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             if (textBox.Chrome() is { } chrome)
             {
-                AddBodyFloat(new PlacedShape(boxX, boxY, boxWidth, boxHeight, chrome), textBox.BehindText, absoluteY);
+                foreach (var item in PlaceShape(chrome, boxX, boxY))
+                {
+                    AddBodyFloat(item, textBox.BehindText, absoluteY);
+                }
             }
 
             var content = LayoutTextBoxContent(textBox, boxX, boxY);
@@ -3328,7 +3338,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var content = LayoutCellContent(
                 new()
                 {
-                    Content = textBox.Content
+                    Content = textBox.Content,
+                    Properties = new()
+                    {
+                        ClipOverflow = textBox.AnchorsOverflow
+                    }
                 },
                 boxX + (float) insets.Left,
                 boxY + (float) insets.Top,
@@ -3557,13 +3571,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // The box chrome of an unwarped WordArt shape (business/06's frame, wedding/08's ellipse badge): its
-        // fill and outline painted as a shape, or null when the WordArt has no box. Floating WordArt has none.
-        static PlacedShape? WordArtBoxShape(WordArtElement wordArt, float boxX, float boxY)
+        // fill and outline painted as a shape, or nothing when the WordArt has no box. Floating WordArt has none.
+        static IEnumerable<PlacedShape> WordArtBoxShape(WordArtElement wordArt, float boxX, float boxY)
         {
             if (wordArt.BoxFillColorHex == null &&
                 wordArt.BoxLineColorHex == null)
             {
-                return null;
+                return [];
             }
 
             var boxShape = new FloatingShapeElement
@@ -3575,9 +3589,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 LineWidthPoints = wordArt.BoxLineWidthPoints > 0 ? wordArt.BoxLineWidthPoints : null,
                 LineAlpha = wordArt.BoxLineAlpha,
                 Subpaths = wordArt.BoxSubpaths,
+                Layers = wordArt.BoxLayers,
                 Preset = wordArt.BoxIsEllipse ? PresetShape.Ellipse : PresetShape.Rect
             };
-            return new(boxX, boxY, (float) wordArt.WidthPoints, (float) wordArt.HeightPoints, boxShape);
+            return PlaceShape(boxShape, boxX, boxY);
         }
 
         // A block-level unwarped WordArt takes flow space (its declared height) at the current cursor, aligned
@@ -3650,12 +3665,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return [new PlacedWordArt(boxX, boxY, boxWidth, height, wordArt)];
             }
 
-            var result = new List<PlacedItem>();
-            if (WordArtBoxShape(wordArt, boxX, boxY) is { } boxItem)
-            {
-                result.Add(boxItem);
-            }
-
+            List<PlacedItem> result = [..WordArtBoxShape(wordArt, boxX, boxY)];
             result.AddRange(LayoutWordArtText(wordArt.Text, wordArt.FieldParagraph, wordArt.FontFamily, wordArt.FontSizePoints, wordArt.Bold, wordArt.Italic, wordArt.FillColorHex, wordArt.TextAlignment, wordArt.Insets, boxX, boxY, boxWidth, height));
             return result;
         }
@@ -6193,7 +6203,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         }
                         else if (shape.ImageData == null)
                         {
-                            items.Add(new PlacedShape(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, shape));
+                            items.AddRange(PlaceShape(shape, x, y));
                         }
 
                         break;
@@ -7706,7 +7716,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                               shape.FillColorHex != null ||
                               shape.LineColorHex != null))
                     {
-                        items.Add(new PlacedShape(shapeX, shapeY, (float) shape.WidthPoints, (float) shape.HeightPoints, shape));
+                        items.AddRange(PlaceShape(shape, shapeX, shapeY));
                     }
                 }
                 // A band's floating WordArt — a warped title, a watermark — is placed as PlaceFloatingWordArt
@@ -7760,7 +7770,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var boxHeight = (float) textBox.HeightPoints;
             if (textBox.Chrome() is { } chrome)
             {
-                items.Add(new PlacedShape(boxX, boxY, boxWidth, boxHeight, chrome));
+                items.AddRange(PlaceShape(chrome, boxX, boxY));
             }
 
             var content = LayoutTextBoxContent(textBox, boxX, boxY);

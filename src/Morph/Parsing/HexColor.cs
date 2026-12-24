@@ -44,6 +44,24 @@ static class HexColor
     }
 
     /// <summary>
+    /// The colour taken a share of the way to white, or by a negative share to black, its opacity kept: what
+    /// a preset shape's lighter and darker sides are filled with.
+    /// </summary>
+    public static string Shaded(this string hex, double shade)
+    {
+        if (shade == 0 ||
+            !TryParseArgb(hex, out _, out var r, out var g, out var b))
+        {
+            return hex;
+        }
+
+        return hex[..^6] + ToHex(Channel(r), Channel(g), Channel(b));
+
+        byte Channel(byte value) =>
+            ToByte((shade > 0 ? value + (255 - value) * shade : value * (1 + shade)) / 255);
+    }
+
+    /// <summary>
     /// Parses a colour as the rendering backends receive it: six-digit <c>RRGGBB</c>, which is
     /// opaque, or eight-digit <c>AARRGGBB</c>. Returns <c>false</c> for null, empty, <c>auto</c> and
     /// anything unrecognised, leaving the caller to supply its own default — every backend's is

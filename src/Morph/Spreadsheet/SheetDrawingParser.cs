@@ -292,11 +292,12 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 // Text no run colours takes its style's fontRef colour: basic-business-invoice's
                 // "LOGO GOES HERE" is lt1, white on its blue square, where it drew black
                 Content = textParser.Parse(body, new([]), sheetScale, fontReferenceColor: ShapeParser.ExtractFontReferenceColor(shape.ShapeStyle?.FontReference, themeColors)),
-                Insets = new(
-                    Inset(bodyProperties?.LeftInset?.Value, 91440),
-                    Inset(bodyProperties?.TopInset?.Value, 45720),
-                    Inset(bodyProperties?.RightInset?.Value, 91440),
-                    Inset(bodyProperties?.BottomInset?.Value, 45720)),
+                Insets = new WordArtInsets(
+                             Inset(bodyProperties?.LeftInset?.Value, 91440),
+                             Inset(bodyProperties?.TopInset?.Value, 45720),
+                             Inset(bodyProperties?.RightInset?.Value, 91440),
+                             Inset(bodyProperties?.BottomInset?.Value, 45720)) +
+                         PresetShapeGeometry.TextInsets(properties?.GetFirstChild<A.PresetGeometry>(), placed.Width, placed.Height),
                 WidthPoints = placed.Width,
                 HeightPoints = placed.Height,
                 HorizontalPositionPoints = placed.X,
@@ -309,8 +310,10 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 RelativeHeight = ordinal,
                 NotPrinted = notPrinted,
                 Subpaths = ShapeParser.TextBoxOutline(properties, placed.Width, placed.Height),
+                Layers = ShapeParser.Layers(properties, placed.Width, placed.Height),
                 RotationDegrees = rotation,
-                VerticalAlignment = ShapeParser.TextAnchor(body.BodyProperties?.Anchor?.Value)
+                VerticalAlignment = ShapeParser.TextAnchor(body.BodyProperties?.Anchor?.Value),
+                AnchorsOverflow = true
             };
         }
 
@@ -339,6 +342,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 : PresetShape.Rect,
             Subpaths = ShapeParser.ExtractSubpaths(properties!) ??
                        PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), placed.Width, placed.Height),
+            Layers = ShapeParser.Layers(properties, placed.Width, placed.Height),
             RotationDegrees = rotation,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,

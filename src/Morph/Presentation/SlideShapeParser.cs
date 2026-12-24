@@ -434,6 +434,7 @@ sealed class SlideShapeParser(
         {
             var chain = BuildChain(shape, placeholders, defaultTextStyle, master);
             var scale = FontScale(shape.TextBody);
+            var (mirrored, rotation) = TextBoxTurn(box);
             return new FloatingTextBoxElement
             {
                 Content = textParser.Parse(shape.TextBody!, chain, scale, TitleStyle(SlidePlaceholders.Placeholder(shape)), host: hostPart),
@@ -450,15 +451,22 @@ sealed class SlideShapeParser(
                 LineWidthPoints = outline.WidthPoints ?? 0,
                 LineDashPattern = dashes,
                 RoundCap = roundCap,
-                Subpaths = ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height),
-                RotationDegrees = box.RotationDegrees,
+                Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
+                Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height)?
+                    .Select(_ => _ with
+                    {
+                        Subpaths = Mirror(_.Subpaths, mirrored)
+                    })
+                    .ToList(),
+                RotationDegrees = rotation,
                 RelativeHeight = ordinal,
                 VerticalAlignment = ShapeParser.TextAnchor(placeholders.ResolveTextAnchor(shape)),
-                Insets = new(
+                AnchorsOverflow = true,
+                Insets = WithinShape(shapeProperties, box, mirrored, new(
                     Inset(placeholders.ResolveBody(shape, _ => _.LeftInset?.Value), defaultSideInsetEmu),
                     Inset(placeholders.ResolveBody(shape, _ => _.TopInset?.Value), defaultEndInsetEmu),
                     Inset(placeholders.ResolveBody(shape, _ => _.RightInset?.Value), defaultSideInsetEmu),
-                    Inset(placeholders.ResolveBody(shape, _ => _.BottomInset?.Value), defaultEndInsetEmu)),
+                    Inset(placeholders.ResolveBody(shape, _ => _.BottomInset?.Value), defaultEndInsetEmu))),
                 Columns = Math.Clamp(placeholders.ResolveBody(shape, _ => _.ColumnCount?.Value) ?? 1, 1, 16),
                 ColumnSpacingPoints = (placeholders.ResolveBody(shape, _ => _.ColumnSpacing?.Value) ?? 0) / OoxmlUnits.EmusPerPoint
             };
@@ -490,6 +498,7 @@ sealed class SlideShapeParser(
             RoundCap = roundCap,
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
+            Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
             OpenOutline = OpenCustomGeometry(shapeProperties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
@@ -550,7 +559,7 @@ sealed class SlideShapeParser(
     }
 
     /// <summary>
-    /// A straight line, then the decoration at each end that has one: the line is stroked and a
+    /// A line or a connector, then the decoration at each end that has one: the line is stroked and a
     /// decoration is filled, so they are separate elements.
     /// </summary>
     IEnumerable<DocumentElement> ParseLine(P.ShapeProperties? shapeProperties, P.ShapeStyle? style, SlideTransform transform, uint ordinal)
@@ -567,13 +576,21 @@ sealed class SlideShapeParser(
             yield break;
         }
 
-        // A straight connector runs corner to corner of its box; the flips choose WHICH diagonal.
-        // The contour is emitted already mirrored rather than leaving the flip flags set, so the
-        // result does not depend on how a painter chooses to apply flips to a subpath.
-        var startX = box.FlipHorizontal ? 1d : 0d;
-        var startY = box.FlipVertical ? 1d : 0d;
-        (double X, double Y) start = (startX, startY);
-        (double X, double Y) end = (1 - startX, 1 - startY);
+        // A straight connector runs corner to corner of its box, and a bent or curved one takes its preset's
+        // path between them; the flips choose WHICH diagonal. The contour is emitted already mirrored rather
+        // than leaving the flip flags set, so the result does not depend on how a painter chooses to apply
+        // flips to a subpath.
+        var drawn = ShapeParser.Layers(shapeProperties, box.Width, box.Height) is [{Filled: false, Open: true, Subpaths: [var bent]}]
+            ? bent
+            : [(0, 0), (1, 1)];
+        List<(double X, double Y)> path =
+        [
+            .. drawn.Select(_ => (
+                box.FlipHorizontal ? 1 - _.X : _.X,
+                box.FlipVertical ? 1 - _.Y : _.Y))
+        ];
+        var start = path[0];
+        var end = path[^1];
 
         var declared = shapeProperties?.GetFirstChild<A.Outline>();
         var lineWidth = outline.WidthPoints ?? 1;
@@ -581,10 +598,18 @@ sealed class SlideShapeParser(
         var tail = SlideLineEnd.Read(declared?.GetFirstChild<A.TailEnd>(), lineWidth);
 
         // Each end stops short under its decoration, the two meeting where the line is too short for both
-        var length = Math.Sqrt(box.Width * box.Width + box.Height * box.Height);
-        var headTrim = (head?.Trim ?? 0) / length;
-        var tailTrim = (tail?.Trim ?? 0) / length;
-        var shrink = Math.Max(1, headTrim + tailTrim);
+        var headTrim = head?.Trim ?? 0;
+        var tailTrim = tail?.Trim ?? 0;
+        var length = path.Zip(path.Skip(1), (from, to) => Distance(from, to, box)).Sum();
+        var shrink = Math.Max(1, (headTrim + tailTrim) / length);
+        var afterStart = Beyond(path, headTrim / shrink, box);
+        path.Reverse();
+        var beforeEnd = Beyond(path, tailTrim / shrink, box);
+        path.Reverse();
+        CutBack(path, headTrim / shrink, box);
+        path.Reverse();
+        CutBack(path, tailTrim / shrink, box);
+        path.Reverse();
 
         yield return new FloatingShapeElement
         {
@@ -599,7 +624,8 @@ sealed class SlideShapeParser(
             // A connector's a:prstDash and a:ln/@cap: offset's frame of dashed rules drew solid
             LineDashPattern = DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
             RoundCap = declared?.CapType?.Value == A.LineCapValues.Round,
-            Subpaths = [[Between(start, end, headTrim / shrink), Between(end, start, tailTrim / shrink)]],
+            Subpaths = [path],
+            OpenOutline = path.Count > 2,
             RotationDegrees = box.RotationDegrees,
             RelativeHeight = ordinal
         };
@@ -607,15 +633,53 @@ sealed class SlideShapeParser(
         if (head != null)
         {
             ordinal++;
-            yield return Decoration(head, start, end, box, outline.ColorHex, ordinal);
+            yield return Decoration(head, start, afterStart, box, outline.ColorHex, ordinal);
         }
 
         if (tail != null)
         {
             ordinal++;
-            yield return Decoration(tail, end, start, box, outline.ColorHex, ordinal);
+            yield return Decoration(tail, end, beforeEnd, box, outline.ColorHex, ordinal);
         }
     }
+
+    // The first point of a path farther along it than a length in points: what stands on its beginning, as
+    // long as that, faces away from there.
+    static (double X, double Y) Beyond(List<(double X, double Y)> path, double length, ResolvedBox box)
+    {
+        var point = 1;
+        while (point < path.Count - 1 &&
+               Distance(path[point - 1], path[point], box) is var piece &&
+               piece <= length)
+        {
+            length -= piece;
+            point++;
+        }
+
+        return path[point];
+    }
+
+    // Takes a length in points off the beginning of a path
+    static void CutBack(List<(double X, double Y)> path, double length, ResolvedBox box)
+    {
+        while (path.Count > 2 &&
+               Distance(path[0], path[1], box) is var piece &&
+               piece <= length)
+        {
+            length -= piece;
+            path.RemoveAt(0);
+        }
+
+        var last = Distance(path[0], path[1], box);
+        if (length > 0 &&
+            last > 0)
+        {
+            path[0] = Between(path[0], path[1], Math.Min(1, length / last));
+        }
+    }
+
+    static double Distance((double X, double Y) from, (double X, double Y) to, ResolvedBox box) =>
+        Math.Sqrt(Math.Pow((to.X - from.X) * box.Width, 2) + Math.Pow((to.Y - from.Y) * box.Height, 2));
 
     static (double X, double Y) Between((double X, double Y) from, (double X, double Y) to, double fraction) =>
         (from.X + (to.X - from.X) * fraction, from.Y + (to.Y - from.Y) * fraction);
@@ -1255,6 +1319,7 @@ sealed class SlideShapeParser(
         if (HasVisibleText(textBody))
         {
             // A diagram node's text carries its own a:pPr/a:rPr in full, so the cascade is empty.
+            var (mirrored, rotation) = TextBoxTurn(box);
             return new FloatingTextBoxElement
             {
                 Content = textParser.Parse(textBody!, new([])),
@@ -1269,15 +1334,22 @@ sealed class SlideShapeParser(
                 Gradient = fill.Gradient,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
-                Subpaths = ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height),
-                RotationDegrees = box.RotationDegrees,
+                Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
+                Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height)?
+                    .Select(_ => _ with
+                    {
+                        Subpaths = Mirror(_.Subpaths, mirrored)
+                    })
+                    .ToList(),
+                RotationDegrees = rotation,
                 RelativeHeight = ordinal,
                 VerticalAlignment = ShapeParser.TextAnchor(textBody?.GetFirstChild<A.BodyProperties>()?.Anchor?.Value),
-                Insets = new(
+                AnchorsOverflow = true,
+                Insets = WithinShape(shapeProperties, box, mirrored, new(
                     Inset(textBody?.GetFirstChild<A.BodyProperties>()?.LeftInset?.Value, defaultSideInsetEmu),
                     Inset(textBody?.GetFirstChild<A.BodyProperties>()?.TopInset?.Value, defaultEndInsetEmu),
                     Inset(textBody?.GetFirstChild<A.BodyProperties>()?.RightInset?.Value, defaultSideInsetEmu),
-                    Inset(textBody?.GetFirstChild<A.BodyProperties>()?.BottomInset?.Value, defaultEndInsetEmu))
+                    Inset(textBody?.GetFirstChild<A.BodyProperties>()?.BottomInset?.Value, defaultEndInsetEmu)))
             };
         }
 
@@ -1303,6 +1375,7 @@ sealed class SlideShapeParser(
             LineWidthPoints = outline.WidthPoints,
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
+            Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
             OpenOutline = OpenCustomGeometry(shapeProperties),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
@@ -1523,10 +1596,36 @@ sealed class SlideShapeParser(
     static double Inset(int? declaredEmu, int defaultEmu) =>
         (declaredEmu ?? defaultEmu) / OoxmlUnits.EmusPerPoint;
 
+    /// <summary>
+    /// The insets of a shape's text from its box: the body's own, taken from the text rectangle of the shape's
+    /// preset, which is mirrored with the shape.
+    /// </summary>
+    static WordArtInsets WithinShape(OpenXmlElement? shapeProperties, ResolvedBox box, bool mirrored, WordArtInsets insets)
+    {
+        var rectangle = PresetShapeGeometry.TextInsets(shapeProperties?.GetFirstChild<A.PresetGeometry>(), box.Width, box.Height);
+        return insets + (mirrored ? new(rectangle.Right, rectangle.Top, rectangle.Left, rectangle.Bottom) : rectangle);
+    }
+
     /// <summary>Whether the shape's custom geometry never closes its outline (no <c>a:close</c>).</summary>
     static bool OpenCustomGeometry(OpenXmlElement? properties) =>
         properties?.GetFirstChild<A.CustomGeometry>() is { } geometry &&
         !geometry.Descendants<A.CloseShapePath>().Any();
+
+    /// <summary>
+    /// How a flipped shape that holds text is drawn: PowerPoint mirrors the shape and never the text, but one
+    /// flipped upside down it turns over with its text (probed 2026-12-24), which leaves the shape mirrored
+    /// left to right.
+    /// </summary>
+    static (bool Mirrored, double Rotation) TextBoxTurn(ResolvedBox box) =>
+        box.FlipVertical
+            ? (!box.FlipHorizontal, (box.RotationDegrees + 180) % 360)
+            : (box.FlipHorizontal, box.RotationDegrees);
+
+    [return: NotNullIfNotNull(nameof(contours))]
+    static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Mirror(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, bool mirrored) =>
+        mirrored && contours != null
+            ? [.. contours.Select(_ => (IReadOnlyList<(double X, double Y)>) [.. _.Select(point => (1 - point.X, point.Y))])]
+            : contours;
 
     static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ResolveSubpaths(OpenXmlElement? properties, double width, double height)
     {
