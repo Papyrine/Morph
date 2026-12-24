@@ -1994,14 +1994,23 @@ sealed partial class ChartComposer(
         chart.VaryColors &&
         (chart.Kind is ChartKind.Pie or ChartKind.Doughnut || SplitByPoint(chart));
 
+    // Whether a legend lists a plot's series last to first, as they stand in it from the top down: bars across a
+    // chart side by side, whose first is lowest in each category unless that axis is reversed, wherever the
+    // legend is; and what is stacked, but for bars across, in a legend beside the plot. Each plot of a
+    // combination is listed so on its own. PowerPoint 16 (2026-12-25), 58 charts.
+    static bool ListedBackwards(ChartModel plot, ChartLegend legend) =>
+        plot is {Kind: ChartKind.Bar, Horizontal: true}
+            ? !Stacked(plot) && plot.CategoryAxis is not {Reversed: true}
+            : Stacked(plot) && legend.Beside;
+
     // Lays the legend out and returns what is left of the chart beside it.
     (float X, float Y, float Width, float Height) Legend(ChartModel chart, ChartLegend legend, (float X, float Y, float Width, float Height) room, List<PlacedItem> items)
     {
         var byCategory = KeysCategories(chart);
 
-        // Each entry keys a category of a pie, a band of a surface (the highest first), or a series of
-        // whichever plot it belongs to, in the plots' order: a combination chart lists its columns, then
-        // its lines.
+        // Each entry keys a category of a pie, a band of a surface (the highest first where they are one over
+        // another), or a series of whichever plot it belongs to, in the plots' order: a combination chart lists
+        // its columns, then its lines.
         List<(string Text, ChartPaint? Fill, ChartStroke? Line, ChartSeries? Series, ChartModel Plot)> entries;
         if (chart.Kind == ChartKind.Surface)
         {
@@ -2011,8 +2020,11 @@ sealed partial class ChartComposer(
             [
                 .. Bands(chart, SurfaceScale(chart, categoryCount))
                     .Select(_ => (Text: $"{TickText(chart, chart.ValueAxis, _.Low, format)}-{TickText(chart, chart.ValueAxis, _.High, format)}", (ChartPaint?) new ChartPaint(_.Color), (ChartStroke?) null, (ChartSeries?) null, chart))
-                    .Reverse()
             ];
+            if (legend.Beside)
+            {
+                entries.Reverse();
+            }
         }
         else if (byCategory)
         {
@@ -2040,28 +2052,18 @@ sealed partial class ChartComposer(
                         chart
                     }
                     .Concat(chart.Overlays)
-                    .SelectMany(plot => plot.Series.Select((_, index) => (
-                        Text: _.Name ?? $"Series{(_.PaletteIndex ?? index) + 1}",
-                        // A series told to paint no fill is named without a key, and the key's place kept
-                        KeyPaint(plot, _, index),
-                        _.Line,
-                        (ChartSeries?) _,
-                        plot)))
+                    .SelectMany(plot =>
+                    {
+                        var listed = plot.Series.Select((_, index) => (
+                            Text: _.Name ?? $"Series{(_.PaletteIndex ?? index) + 1}",
+                            // A series told to paint no fill is named without a key, and the key's place kept
+                            KeyPaint(plot, _, index),
+                            _.Line,
+                            (ChartSeries?) _,
+                            plot));
+                        return ListedBackwards(plot, legend) ? listed.Reverse() : listed;
+                    })
             ];
-        }
-
-        // Horizontal bars stack their series upwards, the first at the bottom of each category, and the
-        // legend lists them the same way round: chart_anchored's North and South bars are keyed
-        // "South, North" in Word's render. A legend lists them by series everywhere else.
-        if (!byCategory &&
-            chart is
-            {
-                Kind: ChartKind.Bar,
-                Horizontal: true,
-                Overlays.Count: 0
-            })
-        {
-            entries.Reverse();
         }
 
         if (entries.Count == 0)

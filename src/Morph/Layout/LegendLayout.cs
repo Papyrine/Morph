@@ -56,7 +56,7 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         (float X, float Y, float Width, float Height) chart,
         (float X, float Y, float Width, float Height) room)
     {
-        var across = legend.Position is ChartLegendPosition.Top or ChartLegendPosition.Bottom;
+        var across = !legend.Beside;
         var (size, remaining) = across
             ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
             : Down(texts, legend.Position, room);

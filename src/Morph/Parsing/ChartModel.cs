@@ -415,6 +415,9 @@ sealed record ChartAxis
 /// </summary>
 sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, ChartTextStyle Text)
 {
+    /// <summary>It stands beside the plot, one entry over another, and not over it or under it.</summary>
+    public bool Beside => Position is not (ChartLegendPosition.Top or ChartLegendPosition.Bottom);
+
     /// <summary>
     /// The layout gives a width and a height for the entries to share, and not only a place for a legend of
     /// its own size.
