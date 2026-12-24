@@ -4,7 +4,7 @@ How HTML becomes a `ParsedDocument`, and the rules that were established by meas
 
 Two entry points share one parser:
 
-- **AltChunk** — a DOCX embeds an HTML part via `w:altChunk`. `DocumentParser.ParseAltChunk` resolves the part by relationship id and hands the markup to `HtmlParser`, wherever the chunk stands (`docs/word-features.md`, Embedded HTML; the spacing around it is under *A chunk in its document*).
+- **AltChunk** — a DOCX embeds an HTML part via `w:altChunk`. `DocumentParser.ParseAltChunk` resolves the part by relationship id and hands the markup to `HtmlParser`, wherever the chunk stands (`docs/word-features.md`, Embedded Files, which has the other kinds of file as well; the spacing around it is under *A chunk in its document*).
 - **HTML input converters** — `HtmlConverter` / `SkiaHtmlConverter` / `ImageSharpHtmlConverter` / `PdfHtmlConverter` parse the same way.
 
 Everything below therefore applies to both. Parsing is AngleSharp-based and async; the output is the ordinary `DocumentElement` tree, so all four exporters and both raster backends see HTML-sourced content as though it came from OOXML.

@@ -209,7 +209,7 @@ static class DocumentExportHelpers
 
     /// <summary>Whether a paragraph is in Word's Code or HTML Preformatted style, or a <c>CodeLang_</c> one.</summary>
     public static bool IsCodeStyle(ParagraphProperties properties) =>
-        (properties.ResolvedStyleId ?? properties.StyleId) is { } styleId &&
+        (properties.StyleId ?? properties.ResolvedStyleId) is { } styleId &&
         (styleId.Equals("Code", StringComparison.OrdinalIgnoreCase) ||
          styleId.Equals("HTMLPreformatted", StringComparison.OrdinalIgnoreCase) ||
          styleId.StartsWith("CodeLang_", StringComparison.Ordinal));
@@ -228,7 +228,7 @@ static class DocumentExportHelpers
     /// </summary>
     public static bool IsContentsEntry(DocumentElement element) =>
         element is ParagraphElement paragraph &&
-        (paragraph.Properties.ResolvedStyleId ?? paragraph.Properties.StyleId) is {Length: 4} styleId &&
+        (paragraph.Properties.StyleId ?? paragraph.Properties.ResolvedStyleId) is {Length: 4} styleId &&
         styleId.StartsWith("TOC", StringComparison.OrdinalIgnoreCase) &&
         styleId[3] is >= '1' and <= '9';
 
@@ -301,7 +301,7 @@ static class DocumentExportHelpers
     public static bool IsCaption(DocumentElement element) =>
         element is ParagraphElement paragraph &&
         !IsListItem(paragraph) &&
-        (paragraph.Properties.ResolvedStyleId ?? paragraph.Properties.StyleId) is { } styleId &&
+        (paragraph.Properties.StyleId ?? paragraph.Properties.ResolvedStyleId) is { } styleId &&
         styleId.Equals("Caption", StringComparison.OrdinalIgnoreCase) &&
         paragraph.Runs.Any(_ => !string.IsNullOrWhiteSpace(_.Text));
 

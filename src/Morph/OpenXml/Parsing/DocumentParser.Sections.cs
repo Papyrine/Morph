@@ -235,7 +235,17 @@ sealed partial class DocumentParser
                 continue;
             }
 
-            var id = idLong.ToString();
+            var id = NoteId(idLong);
+
+            // A note an embedded file never cites would take a number of the document's
+            if (host != null &&
+                !citations.ContainsKey(id) &&
+                !customMarkFootnotes.Contains(id) &&
+                !customMarkEndnotes.Contains(id))
+            {
+                continue;
+            }
+
             result.Add(make(id, NoteText(note), ParseNoteBody(note, mainPart, CitationNumber(citations, id), format)));
         }
 
@@ -935,7 +945,23 @@ sealed partial class DocumentParser
     // an explicit "nothing" (null) that later sections inherit. Even parts are dropped when the document
     // does not set w:evenAndOddHeaders — Word ignores them then (_probe_sect_c). A part shared by
     // several sections is parsed once, so the engine's paragraph-keyed caches see one instance.
-    List<SectionBands> ExtractSectionBands(IReadOnlyList<SectionProperties> sectionPropsList, MainDocumentPart mainPart, bool evenAndOddHeaders)
+    static List<SectionBands> InheritBands(IReadOnlyList<DeclaredBands> sections, bool evenAndOddHeaders)
+    {
+        var result = new List<SectionBands>(sections.Count);
+        var previous = new SectionBands
+        {
+            EvenAndOddHeaders = evenAndOddHeaders
+        };
+        foreach (var section in sections)
+        {
+            previous = section.Over(previous);
+            result.Add(previous);
+        }
+
+        return result;
+    }
+
+    List<DeclaredBands> ExtractDeclaredBands(IReadOnlyList<SectionProperties> sectionPropsList, MainDocumentPart mainPart, bool evenAndOddHeaders)
     {
         var parsedParts = new Dictionary<string, HeaderFooterContent?>();
 
@@ -951,47 +977,41 @@ sealed partial class DocumentParser
             return content;
         }
 
-        var result = new List<SectionBands>(sectionPropsList.Count);
-        var previous = new SectionBands
-        {
-            EvenAndOddHeaders = evenAndOddHeaders
-        };
+        var result = new List<DeclaredBands>(sectionPropsList.Count);
         foreach (var sectionProps in sectionPropsList)
         {
-            HeaderFooterContent? Header(HeaderFooterValues type, HeaderFooterContent? inherited)
+            DeclaredBands.Band? Header(HeaderFooterValues type)
             {
                 var reference = sectionProps.Elements<HeaderReference>().FirstOrDefault(_ => _.Type?.Value == type);
                 if (reference?.Id?.Value is { } id)
                 {
-                    return Part(id);
+                    return new(Part(id));
                 }
 
-                return inherited;
+                return null;
             }
 
-            HeaderFooterContent? Footer(HeaderFooterValues type, HeaderFooterContent? inherited)
+            DeclaredBands.Band? Footer(HeaderFooterValues type)
             {
                 var reference = sectionProps.Elements<FooterReference>().FirstOrDefault(_ => _.Type?.Value == type);
                 if (reference?.Id?.Value is { } id)
                 {
-                    return Part(id);
+                    return new(Part(id));
                 }
 
-                return inherited;
+                return null;
             }
 
-            var bands = new SectionBands
-            {
-                Header = Header(HeaderFooterValues.Default, previous.Header),
-                Footer = Footer(HeaderFooterValues.Default, previous.Footer),
-                FirstPageHeader = Header(HeaderFooterValues.First, previous.FirstPageHeader),
-                FirstPageFooter = Footer(HeaderFooterValues.First, previous.FirstPageFooter),
-                EvenPageHeader = evenAndOddHeaders ? Header(HeaderFooterValues.Even, previous.EvenPageHeader) : null,
-                EvenPageFooter = evenAndOddHeaders ? Footer(HeaderFooterValues.Even, previous.EvenPageFooter) : null,
-                EvenAndOddHeaders = evenAndOddHeaders
-            };
-            result.Add(bands);
-            previous = bands;
+            result.Add(
+                new()
+                {
+                    Header = Header(HeaderFooterValues.Default),
+                    Footer = Footer(HeaderFooterValues.Default),
+                    FirstPageHeader = Header(HeaderFooterValues.First),
+                    FirstPageFooter = Footer(HeaderFooterValues.First),
+                    EvenPageHeader = evenAndOddHeaders ? Header(HeaderFooterValues.Even) : null,
+                    EvenPageFooter = evenAndOddHeaders ? Footer(HeaderFooterValues.Even) : null
+                });
         }
 
         return result;
@@ -1051,6 +1071,33 @@ sealed partial class DocumentParser
         }
     }
 
+    // Where a section starts, which its own w:type says: on a new page unless it says otherwise.
+    static SectionBreakType StartOf(SectionProperties section)
+    {
+        var type = section.GetFirstChild<SectionType>()?.Val?.Value;
+        if (type == SectionMarkValues.Continuous)
+        {
+            return SectionBreakType.Continuous;
+        }
+
+        if (type == SectionMarkValues.EvenPage)
+        {
+            return SectionBreakType.EvenPage;
+        }
+
+        if (type == SectionMarkValues.OddPage)
+        {
+            return SectionBreakType.OddPage;
+        }
+
+        if (type == SectionMarkValues.NextColumn)
+        {
+            return SectionBreakType.NextColumn;
+        }
+
+        return SectionBreakType.NextPage;
+    }
+
     SectionBreakElement ParseSectionBreak(SectionProperties sectionProps)
     {
         // w:type describes how the section it belongs to is placed relative to the PREVIOUS section
@@ -1078,31 +1125,7 @@ sealed partial class DocumentParser
             endnotesInSection = 0;
         }
 
-        var typeElement = typeSource.GetFirstChild<SectionType>();
-        // Default
-        var breakType = SectionBreakType.NextPage;
-
-        if (typeElement?.Val?.HasValue == true)
-        {
-            var val = typeElement.Val.Value;
-            if (val == SectionMarkValues.Continuous)
-            {
-                breakType = SectionBreakType.Continuous;
-            }
-            else if (val == SectionMarkValues.EvenPage)
-            {
-                breakType = SectionBreakType.EvenPage;
-            }
-            else if (val == SectionMarkValues.OddPage)
-            {
-                breakType = SectionBreakType.OddPage;
-            }
-            else if (val == SectionMarkValues.NextColumn)
-            {
-                breakType = SectionBreakType.NextColumn;
-            }
-            // else NextPage (default)
-        }
+        var breakType = StartOf(typeSource);
 
         // SectionProperties (sectPr) describes the section it belongs to.
         // For a section break, the following section's properties are stored in the next sectPr in the document.

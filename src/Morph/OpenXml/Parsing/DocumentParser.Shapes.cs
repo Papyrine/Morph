@@ -1286,7 +1286,7 @@ sealed partial class DocumentParser
                     }
 
                     // No transforms, or ResolveColor failed.
-                    fillColorHex ??= ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, mainPart.ThemePart);
+                    fillColorHex ??= ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, themePart);
                 }
             }
         }
@@ -1315,7 +1315,7 @@ sealed partial class DocumentParser
                 var schemeClr = fillRef.GetFirstChild<A.SchemeColor>();
                 if (schemeClr?.Val?.HasValue == true)
                 {
-                    fillColorHex = ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, mainPart.ThemePart);
+                    fillColorHex = ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, themePart);
                 }
             }
         }

@@ -34,7 +34,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     string? StylelessThemeFont(MainDocumentPart mainPart)
     {
         if (mainPart.StyleDefinitionsPart == null &&
-            mainPart.ThemePart != null &&
+            themePart != null &&
             currentThemeFonts?.MinorFont is {Length: > 0} minor)
         {
             return minor;
@@ -147,9 +147,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // Citation-order numbering for note reference marks: Word displays the ordinal of the
     // citation (1, 2, 3...), not the footnotes.xml id (which starts at 2 - ids 0/-1 are the
     // separator stubs). First citation of an id assigns the next number; repeats reuse it.
-    readonly Dictionary<string, int> footnoteCitationNumbers = [];
+    Dictionary<string, int> footnoteCitationNumbers = [];
 
-    readonly Dictionary<string, int> endnoteCitationNumbers = [];
+    Dictionary<string, int> endnoteCitationNumbers = [];
 
     // The notes cited with a mark of the author's own (w:customMarkFollows): the text after the
     // reference is the mark, so the reference draws no number and takes none from the sequence.
@@ -187,9 +187,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // indent with the numbering. business-plans/08's Title is basedOn a numbered Heading 1 whose
     // w:ind left=720 hanging=720 is the level's; Title sets numId=0 and Word sets both title lines
     // flush at the margin (XPS: x=60.05 on the cell's 60.05 edge), not the second at 36pt.
-    readonly HashSet<string> styleIndentBound = new(StringComparer.OrdinalIgnoreCase);
+    HashSet<string> styleIndentBound = new(StringComparer.OrdinalIgnoreCase);
 
-    readonly Dictionary<string, (double Left, double FirstLine, double Hanging, double Right)> styleUnboundIndents = new(StringComparer.OrdinalIgnoreCase);
+    Dictionary<string, (double Left, double FirstLine, double Hanging, double Right)> styleUnboundIndents = new(StringComparer.OrdinalIgnoreCase);
 
     // Numbering definitions: numId -> ilvl -> NumberingLevelDefinition
     Dictionary<int, Dictionary<int, NumberingLevelDefinition>>? numberingDefinitions;
@@ -236,7 +236,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     string unnamedEastAsiaFontFamily = "";
 
     // The East Asian face each style names, or one it is based on does: kept as they are asked for.
-    readonly Dictionary<string, string?> styleEastAsiaFonts = new(StringComparer.Ordinal);
+    Dictionary<string, string?> styleEastAsiaFonts = new(StringComparer.Ordinal);
 
     // w:compatSetting compatibilityMode, read before the body is parsed because table placement
     // depends on it (see ResolveTableIndent). 12 is what Word assumes for a document that declares
@@ -350,7 +350,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // emptied once a parse has read those, before its first paragraph.
     RunProperties? plainRun;
     Dictionary<RunProperties, RunProperties> recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
-    readonly Dictionary<(string? Style, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun, bool OnGrid), ParagraphProperties> plainParagraphs = [];
+    Dictionary<(string? Style, string? FormatStyle, string? MarkStyle, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun, bool OnGrid), ParagraphProperties> plainParagraphs = [];
 
     // Document-default font family resolved from docDefaults; falls back to the constructor's
     // defaultFont when the document doesn't specify one. Used by every run that doesn't carry an explicit font.
@@ -484,18 +484,22 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             outline = readOutline!;
         }
 
+        // A file embedded in a document is set by the document's theme and settings, its own unread
+        settingsPart = host == null ? mainPart.DocumentSettingsPart : host.settingsPart;
+        themePart = host == null ? mainPart.ThemePart : host.themePart;
+
         var scan = new BodyScan(cancel);
-        commentedRuns = scan.CommentedRuns;
-        lastRenderedPageBreakCount = outline.LastRenderedPageBreaks;
+        commentedRuns = host == null ? scan.CommentedRuns : null;
+        lastRenderedPageBreakCount = host == null ? outline.LastRenderedPageBreaks : 0;
 
         DropRedefinedStyles(mainPart, restore);
 
         // Extract and store theme colors early (needed for background color and other theme-resolved values)
-        currentThemeColors = ThemeParser.ExtractThemeColors(mainPart.ThemePart);
+        currentThemeColors = ThemeParser.ExtractThemeColors(themePart);
 
         currentThemeFonts = ThemeParser.ExtractThemeFonts(
-            mainPart.ThemePart,
-            mainPart.DocumentSettingsPart?.Settings?.GetFirstChild<ThemeFontLanguages>()?.EastAsia?.Value);
+            themePart,
+            settingsPart?.Settings?.GetFirstChild<ThemeFontLanguages>()?.EastAsia?.Value);
 
         // Resolve the document's default font from docDefaults (w:rPrDefault/w:rFonts). Every run
         // that doesn't carry an explicit font inherits this. Falls back to the theme's minor font
@@ -509,32 +513,36 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             mainPart.StyleDefinitionsPart?.Styles?.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle);
 
         // Before any paragraph is read: each one carries the rule unless it suppresses it.
-        documentHyphenation = ExtractHyphenationSettings(mainPart);
+        documentHyphenation = ExtractHyphenationSettings();
 
         // Extract document-level background color (w:background element)
-        documentBackgroundColor = ExtractDocumentBackgroundColor(outline.Background);
-        automaticRunColorHex = ComputeAutomaticRunColor(documentBackgroundColor);
+        documentBackgroundColor = host == null ? ExtractDocumentBackgroundColor(outline.Background) : host.documentBackgroundColor;
+        automaticRunColorHex = host == null ? ComputeAutomaticRunColor(documentBackgroundColor) : host.automaticRunColorHex;
 
         // The document grid, before anything resolves a spacing counted in lines.
-        documentGridPitchPoints = outline.BodySection is { } bodySection ? GridLinePitchPoints(bodySection) : 0;
-        adjustLineHeightInTable = mainPart.DocumentSettingsPart?.Settings?
+        if (host == null)
+        {
+            documentGridPitchPoints = outline.BodySection is { } bodySection ? GridLinePitchPoints(bodySection) : 0;
+        }
+
+        adjustLineHeightInTable = settingsPart?.Settings?
             .GetFirstChild<Compatibility>()?.GetFirstChild<AdjustLineHeightInTable>().IsOn() ?? false;
 
         ExtractDefaultParagraphProperties(mainPart);
 
-        ExtractDefaultTabStop(mainPart);
+        ExtractDefaultTabStop();
 
         // Extract gutterAtTop setting (so ExtractPageSettings can apply gutter to the right margin).
-        gutterAtTopSetting = mainPart.DocumentSettingsPart?.Settings?
+        gutterAtTopSetting = settingsPart?.Settings?
             .GetFirstChild<GutterAtTop>().IsOn() ?? false;
 
         // Note reference-mark number formats (w:footnotePr / w:endnotePr in settings.xml). Word's
         // defaults differ: footnotes count decimal, endnotes lowercase roman — an endnote mark with
         // no declared w:numFmt is "i", not "1" (document_capture/01's reference reads that way).
-        footnoteNumberFormat = mainPart.DocumentSettingsPart?.Settings?
+        footnoteNumberFormat = settingsPart?.Settings?
             .GetFirstChild<FootnoteDocumentWideProperties>()?
             .GetFirstChild<NumberingFormat>()?.Val?.Value ?? NumberFormatValues.Decimal;
-        endnoteNumberFormat = mainPart.DocumentSettingsPart?.Settings?
+        endnoteNumberFormat = settingsPart?.Settings?
             .GetFirstChild<EndnoteDocumentWideProperties>()?
             .GetFirstChild<NumberingFormat>()?.Val?.Value ?? NumberFormatValues.LowerRoman;
 
@@ -559,6 +567,10 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var pageSettings = sectionPropsList.Count > 0
             ? ExtractPageSettings(sectionPropsList[0])
             : new();
+        if (host != null)
+        {
+            pageSettings = FirstPageOf(outline);
+        }
 
         // First section's metrics, used to fold wp:align anchor alignment into positions at
         // parse (see ParsePositioning). Later sections with different page boxes would fold
@@ -568,7 +580,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var firstSectionPage = pageSettings;
 
         // Before the styles are read: some of what they say is minded in one mode and not in another.
-        var compatibility = ExtractCompatibilitySettings(mainPart);
+        var compatibility = ExtractCompatibilitySettings();
         compatibilityMode = compatibility.CompatibilityMode;
         usesFixedAutoSpacing = compatibility.UsesFixedAutoSpacing;
 
@@ -577,11 +589,18 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         styleParagraphProperties = ExtractStyleParagraphProperties(mainPart);
         tableStyleSpacing = ExtractDeclaredSpacing(mainPart, StyleValues.Table);
         paragraphStyleDeclaredSpacing = ExtractDeclaredSpacing(mainPart, StyleValues.Paragraph);
-        numberingCounters.Clear();
-        numberingRestarts.Clear();
-        numberingStartOverrides.Clear();
-        appliedStartOverrides.Clear();
-        numberingDefinitions = NumberingParser.ExtractNumberingDefinitions(mainPart, numberingAbstractIds, numberingStartOverrides);
+        if (host == null)
+        {
+            numberingCounters.Clear();
+            numberingRestarts.Clear();
+            numberingStartOverrides.Clear();
+            appliedStartOverrides.Clear();
+            numberingDefinitions = NumberingParser.ExtractNumberingDefinitions(mainPart, numberingAbstractIds, numberingStartOverrides);
+        }
+        else
+        {
+            JoinLists(mainPart);
+        }
 
         (styleNumbering, styleNumberingOwners) = ExtractStyleNumbering(mainPart);
         styleOwnIndents = ExtractStyleOwnIndents(mainPart);
@@ -590,18 +609,29 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
         // Every document setting the plain formatting is made from has been read by here, and nothing
         // has been parsed yet; a parser given a second document makes its own (plainRun).
-        plainRun = null;
-        recolouredStyleRuns.Clear();
-        plainParagraphs.Clear();
+        ForgetPlainFormatting();
+        if (host != null)
+        {
+            JoinHost(mainPart);
+        }
 
         // Each section's header/footer set, inheritance applied, folded into the section settings the
         // section breaks will carry — so it has to exist before the body parses (ParseSectionBreak reads
         // nextSectionSettings), and after the styles the band paragraphs resolve against.
         // w:settings/w:evenAndOddHeaders opts the document into separate even-page parts.
-        var evenAndOddHeaders = mainPart.DocumentSettingsPart?.Settings?
+        var evenAndOddHeaders = settingsPart?.Settings?
             .GetFirstChild<EvenAndOddHeaders>().IsOn() ?? false;
-        var sectionBands = ExtractSectionBands(sectionPropsList, mainPart, evenAndOddHeaders);
-        for (var i = 0; i + 1 < sectionPropsList.Count; i++)
+        if (host == null)
+        {
+            sectionChain = ExtractDeclaredBands(sectionPropsList, mainPart, evenAndOddHeaders);
+        }
+        else if (ReadsBands(outline))
+        {
+            sectionChain = ExtractEmbeddedBands(sectionPropsList, mainPart, evenAndOddHeaders);
+        }
+
+        var sectionBands = InheritBands(sectionChain, evenAndOddHeaders);
+        for (var i = 0; i + 1 < sectionBands.Count; i++)
         {
             if (nextSectionSettings[sectionPropsList[i]] is { } nextSettings)
             {
@@ -622,14 +652,21 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
         bookmarkParagraphs = null;
         var elements = ParseElements(body, mainPart, reader, outline, scan, firstSectionPage);
+        if (embeddedSections)
+        {
+            sectionBands = InheritBands(sectionChain, evenAndOddHeaders);
+            pageSettings = SetBands(elements, firstSectionSettings ?? pageSettings, sectionBands);
+        }
 
         // A page break that ends the document makes no page: Word keeps the final paragraph's mark on
         // the page before it. Word 16.0.20527's own page count over COM (2026-11-08, compatibility
         // modes 12, 14 and 15 alike): a break alone in the last paragraph, or ending its text, leaves
         // one page; text after it, an empty paragraph after it, or a paragraph of text, two; two breaks
         // there, two — only the last goes. The paragraph holding nothing but the break leaves only the
-        // break here, so a break that ends the list is exactly that one.
-        if (elements.Count > 0 &&
+        // break here, so a break that ends the list is exactly that one. One that ends an embedded file
+        // has the rest of the document after it.
+        if (host == null &&
+            elements.Count > 0 &&
             elements[^1] is PageBreakElement)
         {
             elements.RemoveAt(elements.Count - 1);
@@ -656,18 +693,46 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var firstPageFooter = pageSettings.DifferentFirstPage ? firstSection.FirstPageFooter : null;
         var evenPageHeader = firstSection.EvenPageHeader;
         var evenPageFooter = firstSection.EvenPageFooter;
-        var hyphenation = ExtractHyphenationSettings(mainPart);
+        var hyphenation = ExtractHyphenationSettings();
 
         var bookmarks = ExtractBookmarks(scan);
         var comments = ExtractComments(mainPart, scan);
         var trackedChanges = ExtractTrackedChanges(scan);
-        var protection = ExtractDocumentProtection(mainPart);
+        var protection = ExtractDocumentProtection();
         var fieldCodes = FieldParser.ExtractFieldCodes(scan);
+        if (host != null)
+        {
+            SetNotesAsHost(mainPart);
+        }
+
         var (footnotes, footnoteSeparator, footnoteContinuation) = ExtractFootnotes(mainPart);
         var (endnotes, endnoteSeparator, endnoteContinuation) = ExtractEndnotes(mainPart);
+        if (embeddedFootnotes.Count > 0)
+        {
+            footnotes = InCitedOrder([.. footnotes, .. embeddedFootnotes], _ => _.Id, footnoteCitationNumbers);
+            footnoteSeparator ??= ParseSeparatorParagraph(null, mainPart);
+            footnoteContinuation ??= ParseSeparatorParagraph(null, mainPart);
+        }
+
+        if (embeddedEndnotes.Count > 0)
+        {
+            endnotes = InCitedOrder([.. endnotes, .. embeddedEndnotes], _ => _.Id, endnoteCitationNumbers);
+            endnoteSeparator ??= ParseSeparatorParagraph(null, mainPart);
+            endnoteContinuation ??= ParseSeparatorParagraph(null, mainPart);
+        }
+
         var embeddedObjects = ExtractEmbeddedObjects(scan);
         var watermarks = ExtractWatermarks(mainPart);
         var features = scan.Features(watermarks.Count > 0);
+        if (embeddedMath)
+        {
+            features = features with
+            {
+                HasMath = true
+            };
+        }
+
+        AddEmbeddedBookmarks(bookmarks);
 
         return new()
         {
@@ -696,7 +761,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             Footnotes = footnotes,
             Endnotes = endnotes,
             EndnoteNumberFormat = NumberingParser.MapNumberFormat(endnoteNumberFormat),
-            EndnotesAtSectionEnd = mainPart.DocumentSettingsPart?.Settings?
+            EndnotesAtSectionEnd = settingsPart?.Settings?
                 .GetFirstChild<EndnoteDocumentWideProperties>()?
                 .GetFirstChild<EndnotePosition>()?.Val?.Value == EndnotePositionValues.SectionEnd,
             EmbeddedObjects = embeddedObjects,
@@ -762,9 +827,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         return defaultValue;
     }
 
-    static DocumentProtectionSettings ExtractDocumentProtection(MainDocumentPart mainPart)
+    DocumentProtectionSettings ExtractDocumentProtection()
     {
-        var settings = mainPart.DocumentSettingsPart?.Settings;
+        var settings = settingsPart?.Settings;
         var protection = settings?.GetFirstChild<DocumentProtection>();
         if (protection?.Edit?.Value is not { } editValue)
         {
@@ -852,9 +917,8 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         return documentHyphenation;
     }
 
-    static HyphenationSettings ExtractHyphenationSettings(MainDocumentPart mainPart)
+    HyphenationSettings ExtractHyphenationSettings()
     {
-        var settingsPart = mainPart.DocumentSettingsPart;
         if (settingsPart?.Settings == null)
         {
             return new();
@@ -897,17 +961,16 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         };
     }
 
-    void ExtractDefaultTabStop(MainDocumentPart mainPart)
+    void ExtractDefaultTabStop()
     {
-        var settings = mainPart.DocumentSettingsPart?.Settings;
+        var settings = settingsPart?.Settings;
         defaultTabStopPoints = settings?.GetFirstChild<DefaultTabStop>()?.Val.TwipsToPoints() ?? defaultTabStopPoints;
     }
 
-    static CompatibilitySettings ExtractCompatibilitySettings(MainDocumentPart mainPart)
+    CompatibilitySettings ExtractCompatibilitySettings()
     {
         // Word treats a document that declares no compatibilityMode as mode 12 (ECMA-376 /
         // Word 2007 rules) — not as a modern document.
-        var settingsPart = mainPart.DocumentSettingsPart;
         var compat = settingsPart?.Settings?.GetFirstChild<Compatibility>();
         if (compat == null)
         {

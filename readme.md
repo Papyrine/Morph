@@ -110,7 +110,7 @@ There is one package that isn't about an output format: [`Morph.Blazor`](https:/
 - Compatibility modes (Word 2007 and later)
 - [Font resolution](docs/fonts.md) — name-table-driven, deterministic across platforms
 - Hyphenation
-- HTML content via AltChunk
+- Embedded files via AltChunk: Word documents, HTML and text
 
 
 ### Export fidelity (HTML / Markdown / PDF)

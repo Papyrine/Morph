@@ -4169,18 +4169,37 @@ Mathematical equations using Office Math Markup Language.
 ### 12.2 Embedded Files
 
 
-#### Embedded HTML (AltChunk) `PARTIAL`
+#### Embedded Files (AltChunk) `PARTIAL`
 
-An HTML or text file embedded in the document, printed as if its content stood in its place.
+Another Word document, an HTML page or a text file embedded in the document, printed as if its content stood in its place.
 
-- **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them. `w:altChunkPr` is not read.
-- **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in and reads it with `HtmlParser`
+- **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them; `w:altChunkPr/w:matchSrc`, which keeps a Word file's own look
+- **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in, reads its bytes within the document's `EmbeddedBudget` and goes by its content type (`EmbeddedKinds`): HTML and text go to `HtmlParser`, a Word file to `ParseEmbeddedWord` (`DocumentParser.Embedded.cs`), which reads it with a `DocumentParser` of its own and joins its styles, lists, notes and sections to the document's. `src/Morph/OpenXml/Embedding/` has the rest: `EmbeddedWordFile` opens a file (Flat OPC through `FlatPackage`), `EmbeddedStyles` and `StyleLook` say what a style of it looks like here
 - **Model**: ordinary paragraphs and tables. `HtmlTextDefaults` is what the document gives them: its Normal style for text in no paragraph, list items and table cells
-- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlNestedTableTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`, `HtmlFontSizeTests`, `HtmlLineHeightTests`, `HtmlTableWidthTests`, `HtmlTableFillTests`, `HtmlCaptionTests`, `HtmlListMarkerTests`, `HtmlStyleTests`, `HtmlMarginTests`, `HtmlTableLookTests`, `HtmlFontElementTests`, `HtmlStyleSheetTests`, `HtmlStyleScaleTests`
+- **Test**: the `html_*` scenarios, spec tests `EmbeddedWordTests`, `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlNestedTableTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`, `HtmlFontSizeTests`, `HtmlLineHeightTests`, `HtmlTableWidthTests`, `HtmlTableFillTests`, `HtmlCaptionTests`, `HtmlListMarkerTests`, `HtmlStyleTests`, `HtmlMarginTests`, `HtmlTableLookTests`, `HtmlFontElementTests`, `HtmlStyleSheetTests`, `HtmlStyleScaleTests`
 
-> **Contributors**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
+> **Contributors — an embedded Word file (`DocumentParser.Embedded.cs`; probed over COM and read off Word's XPS, Word 16, 2026-12-24).** Its content goes in as a paste that uses the destination's styles does:
 >
-> Still short of Word: only `text/html`, `application/xhtml+xml` and `text/plain` files are read. Word also reads embedded Word, RTF and MHT files, which are left out here. A plain text file is read as HTML, so its `<b>` is markup where Word prints it, and a file in an encoding other than UTF-8 or UTF-16 loses its accented letters.
+> | what | rule |
+> |---|---|
+> | A style both files define | the document's. Styles are paired by name, as written but for the built-in ones, never by id. Normal is always the document's |
+> | A style the file alone defines | the file's, whole: what it bases itself on in the file goes with it, and the file's document defaults with that where the document's differ. The file read first that defines it says it for those after |
+> | The theme, the default tab stops, the compatibility settings | the document's |
+> | A table | its own style as above, over the document's Normal Table: the cell margins that say nothing are the document's |
+> | A paragraph in a list, by itself or by its style | the file's own paragraph format, indents with it; its text as the rules above say |
+> | A list | numbered by itself, from its own start, unless its definition has the `w:nsid` of one of the document's: then it goes on from that one, with the document's labels and the file's indents |
+> | A list that a style both files define numbers | the document's, or none where the document's style is in no list |
+> | Footnotes and endnotes | numbered on with the document's, in the document's look |
+> | A file of one section | the page, the headers and the footers are the document's, and the file's are dropped |
+> | A file of more sections | the document's section ends at the file's first break, on Word's default page (A4 with an inch round it) under the document's header and the file's together; the sections between keep their own; what is left goes on in the document's |
+>
+> With `w:matchSrc` a style both files define keeps the file's look as well, written into the text as formatting of its own over the document's Normal. The file's last paragraph does not: it takes the document's, but for one in a list. Notes, headers and footers are set as without it, and so are a table's borders and shading where the document defines its style.
+>
+> Word opens a host whose part is `…wordprocessingml.document` or its `.main+xml`, or Flat OPC as `application/xml`, and calls the host corrupt for the template and macro kinds and for a file that is not what its type says. Morph reads the template and macro kinds too, and leaves a file it cannot read out of the document. An empty file leaves an empty paragraph, as in Word. Files in files are read 16 deep (Word read the 12 it was given), all of a document's together to 256 MB unpacked (`EmbeddedBudget`), so that one that embeds itself ends.
+>
+> **Contributors — an embedded HTML file**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
+>
+> Still short of Word: RTF and MHT files are left out, and so are a Word 2003 XML file and any other XML under `application/xml`. A section break in a file embedded in a table cell is dropped, and the comments of an embedded file are not taken. The last line of a `w:matchSrc` file that is a list item on a 1.5 line is about 3pt taller than in Word. A plain text file is read as HTML, so its `<b>` is markup where Word prints it, and a file in an encoding other than UTF-8 or UTF-16 loses its accented letters.
 >
 > Of CSS an element's own `style` and the page's `<style>` elements are read, with the selectors Word knows and the class selectors it does not (probed 2026-12-24). A linked style sheet is never fetched. Word also reads `text-transform`, `letter-spacing`, `vertical-align: super` and `sub`, `page-break-before`, `<basefont>`, the `text` of a `<body>`, and the looks of `<tt>`, `<kbd>`, `<samp>`, `<var>`, `<cite>` and `<dfn>`, which are not read here.
 

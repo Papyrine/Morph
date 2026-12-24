@@ -1066,20 +1066,20 @@ sealed partial class DocumentParser
                 // exporters can emit a reference and a trailing notes section.
                 case FootnoteReference {Id.Value: var footnoteId, CustomMarkFollows.Value: true}:
                     FlushText();
-                    customMarkFootnotes.Add(footnoteId.ToString());
+                    customMarkFootnotes.Add(NoteId(footnoteId));
                     result.Add(
                         new()
                         {
                             Text = "",
                             Properties = GetProperties(),
                             HyperlinkUrl = hyperlinkUrl,
-                            FootnoteReferenceId = footnoteId.ToString(),
+                            FootnoteReferenceId = NoteId(footnoteId),
                             Source = SourceAt(position, atomic: true)
                         });
                     break;
                 case FootnoteReference {Id.Value: var footnoteId}:
                     FlushText();
-                    var footnoteKey = footnoteId.ToString();
+                    var footnoteKey = NoteId(footnoteId);
                     if (!footnoteCitationNumbers.TryGetValue(footnoteKey, out var footnoteNumber))
                     {
                         footnoteNumber = ++footnotesInSection;
@@ -1105,20 +1105,20 @@ sealed partial class DocumentParser
                     break;
                 case EndnoteReference {Id.Value: var endnoteId, CustomMarkFollows.Value: true}:
                     FlushText();
-                    customMarkEndnotes.Add(endnoteId.ToString());
+                    customMarkEndnotes.Add(NoteId(endnoteId));
                     result.Add(
                         new()
                         {
                             Text = "",
                             Properties = GetProperties(),
                             HyperlinkUrl = hyperlinkUrl,
-                            EndnoteReferenceId = endnoteId.ToString(),
+                            EndnoteReferenceId = NoteId(endnoteId),
                             Source = SourceAt(position, atomic: true)
                         });
                     break;
                 case EndnoteReference {Id.Value: var endnoteId}:
                     FlushText();
-                    var endnoteKey = endnoteId.ToString();
+                    var endnoteKey = NoteId(endnoteId);
                     if (!endnoteCitationNumbers.TryGetValue(endnoteKey, out var endnoteNumber))
                     {
                         endnoteNumber = ++endnotesInSection;

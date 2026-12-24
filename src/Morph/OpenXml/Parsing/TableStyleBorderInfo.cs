@@ -33,4 +33,26 @@ sealed record TableStyleBorderInfo(
     DeclaredRunProperties? RunProperties = null,
     double? IndentPoints = null,
     bool CannotSplit = false,
-    TableCellMargin? CellMargin = null);
+    TableCellMargin? CellMargin = null)
+{
+    /// <summary>
+    /// This style's text on the edges, shading and margins of <paramref name="other"/>.
+    /// </summary>
+    public TableStyleBorderInfo DrawnAs(TableStyleBorderInfo other)
+    {
+        Dictionary<TableStyleOverrideValues, ConditionalFormat>? conditionals = null;
+        foreach (var region in (other.Conditionals?.Keys.ToList() ?? []).Union(Conditionals?.Keys.ToList() ?? []))
+        {
+            var drawn = other.Conditionals?.GetValueOrDefault(region);
+            var text = Conditionals?.GetValueOrDefault(region);
+            conditionals ??= [];
+            conditionals[region] = new(drawn?.Borders, drawn?.BackgroundColorHex, text?.RunColorHex, text?.RunProperties);
+        }
+
+        return other with
+        {
+            Conditionals = conditionals,
+            RunProperties = RunProperties
+        };
+    }
+}

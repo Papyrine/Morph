@@ -28,7 +28,7 @@ sealed partial class DocumentParser
         var numPr = paraProps?.GetFirstChild<NumberingProperties>();
         if (numPr != null)
         {
-            numId = numPr.NumberingId?.Val?.Value ?? 0;
+            numId = NumberingIdOf(numPr);
             ilvl = numPr.NumberingLevelReference?.Val?.Value ?? 0;
         }
         // Fall back to style numbering
@@ -311,6 +311,7 @@ sealed partial class DocumentParser
     List<DocumentElement> ParseElements(Body body, MainDocumentPart mainPart, BodyReader? reader, BodyOutline outline, BodyScan scan, PageSettings firstSectionPage)
     {
         var elements = new List<DocumentElement>();
+        bodyElements = elements;
 
         // The section properties met so far. They are the outline's, in order, which a section break
         // looks up the next section's settings by (nextSectionSettings).
@@ -320,6 +321,7 @@ sealed partial class DocumentParser
         // percentage-sized anchors in it take their size from.
         var blockSectionsMet = 0;
         var sectionPages = new Dictionary<int, PageSettings>();
+        sectionPage = SectionPage;
 
         var bookmarksMet = 0;
 
@@ -419,7 +421,17 @@ sealed partial class DocumentParser
         {
             if (!sectionPages.TryGetValue(blockSectionsMet, out var page))
             {
-                if (blockSectionsMet < outline.BlockSections.Count)
+                if (host != null &&
+                    blockSectionsMet >= outline.BlockSections.Count)
+                {
+                    page = hostPage;
+                }
+                else if (host != null &&
+                         blockSectionsMet == 0)
+                {
+                    page = firstSectionPage;
+                }
+                else if (blockSectionsMet < outline.BlockSections.Count)
                 {
                     page = ExtractPageSettings(outline.BlockSections[blockSectionsMet]);
                 }
@@ -468,38 +480,58 @@ sealed partial class DocumentParser
             // The SDK knows a w:altChunk as one only where the schema has it: not in a content control or custom
             // XML markup of a cell, where Word reads it all the same.
             case {LocalName: "altChunk"} altChunk:
-                elements.AddRange(ParseAltChunk(altChunk, mainPart, underBlock: elements is [.., not (PageBreakElement or ColumnBreakElement)]));
+                elements.AddRange(ParseAltChunk(altChunk, mainPart, elements));
                 break;
         }
     }
 
-    // An embedded HTML file (w:altChunk), read where it stands. The part that holds the chunk holds its
+    // An embedded file (w:altChunk), read where it stands. The part that holds the chunk holds its
     // relationship too: a header's chunk is the header part's, not the document's.
     //
-    // underBlock: whether something stands above it that its first paragraph keeps its distance from.
-    List<DocumentElement> ParseAltChunk(OpenXmlElement altChunk, MainDocumentPart mainPart, bool underBlock)
+    // above: what the story holds so far.
+    List<DocumentElement> ParseAltChunk(OpenXmlElement altChunk, MainDocumentPart mainPart, List<DocumentElement> above)
     {
         var id = altChunk is AltChunk known ? known.Id?.Value : altChunk.AttributeValue("id");
-        if (ResolveHostPart(altChunk, mainPart).PartOrNull(id) is not AlternativeFormatImportPart part ||
-            !IsEmbeddedHtml(part.ContentType))
+        if (ResolveHostPart(altChunk, mainPart).PartOrNull(id) is not AlternativeFormatImportPart part)
         {
             return [];
         }
 
-        using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-
         // A cell that ends in the chunk, as no cell should but Word lets it, ends in its last paragraph.
         var endsCell = altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
                        altChunk.NextSibling() == null;
-        var elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock, endsCell);
-        if (endsCell)
+        var kind = EmbeddedKinds.Of(part.ContentType);
+        if (kind == EmbeddedKind.None ||
+            EmbeddedBytes.Read(part, embeddedBudget) is not { } file)
         {
-            return elements;
+            return [];
         }
 
-        // Word ends every chunk in a paragraph, an empty one where the HTML has none: under a table that
-        // ends it, and in place of HTML with nothing in it.
+        List<DocumentElement> elements = [];
+        if (kind == EmbeddedKind.Html)
+        {
+            using var reader = new StreamReader(new MemoryStream(file), Encoding.UTF8);
+
+            // Whether something stands above it that its first paragraph keeps its distance from.
+            var underBlock = above is [.., not (PageBreakElement or ColumnBreakElement)];
+            elements = HtmlParser.Parse(reader.ReadToEnd(), HtmlDefaults(mainPart), underBlock, endsCell);
+            if (endsCell)
+            {
+                return elements;
+            }
+        }
+        else if (file.Length > 0)
+        {
+            if (ParseEmbeddedWord(altChunk, file, mainPart, above) is not { } read)
+            {
+                return [];
+            }
+
+            elements = read;
+        }
+
+        // Word ends every chunk in a paragraph, an empty one where the file has none: under a table that
+        // ends it, and in place of a file with nothing in it.
         if (elements is [] or [.., TableElement])
         {
             elements.AddRange(ParseParagraph(new(), mainPart));
@@ -544,15 +576,6 @@ sealed partial class DocumentParser
             currentTableStyleId = tableStyleId;
         }
     }
-
-    // Whether an embedded file is one HtmlParser reads: HTML, XHTML or plain text. The rest that Word
-    // embeds (a Word document, RTF, MHTML, Word's XML) are left out, where reading them as HTML printed
-    // their bytes. The type says which: Word itself refuses a document whose embedded file is not what its
-    // type says.
-    static bool IsEmbeddedHtml(string contentType) =>
-        contentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) ||
-        contentType.StartsWith("text/plain", StringComparison.OrdinalIgnoreCase) ||
-        contentType.StartsWith("application/xhtml+xml", StringComparison.OrdinalIgnoreCase);
 
     static void SortFloatingBatchesByZ(List<DocumentElement> elements)
     {
@@ -785,11 +808,13 @@ sealed partial class DocumentParser
 
         var runs = new List<Run>();
 
-        var paragraphStyleId = paraProps?.ParagraphStyleId?.Val?.Value;
-        var inScopedPart = para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any() ||
+        var paragraphStyleId = DefinedStyle(paraProps?.ParagraphStyleId?.Val?.Value);
+        var inScopedPart = standsInScopedPart ||
+                           para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any() ||
                            para.Ancestors<Header>().Any() ||
                            para.Ancestors<Footer>().Any();
-        var props = ParseParagraphProperties(paraProps, mainPart, paragraphStyleId, omitParagraphMark: inScopedPart, paragraph: para);
+        var (formatStyleId, markStyleId) = EmbeddedFormatOf(para, paragraphStyleId);
+        var props = ParseParagraphProperties(paraProps, mainPart, paragraphStyleId, omitParagraphMark: inScopedPart, paragraph: para, formatStyleId, markStyleId);
 
         // The link (w:hyperlink) being read, whose address each of the runs in it carries.
         string? linkUrl = null;
@@ -1043,6 +1068,12 @@ sealed partial class DocumentParser
 
         // Check for numbering (direct on paragraph or from style)
         var numberingInfo = GetNumberingInfo(paraProps, paragraphStyleId);
+        var label = numberingInfo;
+        if (host != null)
+        {
+            (label, numberingInfo) = EmbeddedLabelOf(label, paraProps, mainPart, paragraphStyleId, markStyleId);
+        }
+
         if (numberingInfo != null)
         {
             // OOXML indent cascade for a numbered paragraph. Each component (left / hanging)
@@ -1057,10 +1088,10 @@ sealed partial class DocumentParser
             //     (agendas-minutes/17: the Bullets style tightens the level's 1800 to 360).
             // Direct paragraph <w:ind> wins over both.
             ParagraphProperties? styleDefaults = null;
-            if (paragraphStyleId != null &&
+            if ((formatStyleId ?? paragraphStyleId) is { } indentStyleId &&
                 styleParagraphProperties != null)
             {
-                styleParagraphProperties.TryGetValue(paragraphStyleId, out styleDefaults);
+                styleParagraphProperties.TryGetValue(indentStyleId, out styleDefaults);
             }
 
             var directInd = paraProps?.GetFirstChild<Indentation>();
@@ -1078,7 +1109,7 @@ sealed partial class DocumentParser
             // A layer "has" the value when it's non-zero - we can't distinguish "explicitly 0"
             // from "default 0" without re-parsing, but in practice any zero indent means the
             // layer didn't set one and the next should fill in.
-            var (styleIndentsLeft, styleIndentsHanging, styleStatesFirstLine) = paragraphStyleId == null ? (true, true, false) : StyleIndentBeforeList(paragraphStyleId);
+            var (styleIndentsLeft, styleIndentsHanging, styleStatesFirstLine) = (formatStyleId ?? paragraphStyleId) is { } listed ? StyleIndentBeforeList(listed) : (true, true, false);
             var styleHasLeft = styleIndentsLeft && (styleDefaults?.LeftIndentPoints ?? 0) > 0;
             var styleHasHanging = styleIndentsHanging && (styleDefaults?.HangingIndentPoints ?? 0) > 0;
             var numberingHasLeft = numberingInfo.IndentPoints > 0;
@@ -1112,7 +1143,7 @@ sealed partial class DocumentParser
 
             props = props with
             {
-                Numbering = numberingInfo,
+                Numbering = label,
                 LeftIndentPoints = leftIndent,
                 HangingIndentPoints = hangingIndent
             };
@@ -2123,17 +2154,17 @@ sealed partial class DocumentParser
         int? ListOf(Paragraph paragraph)
         {
             var properties = paragraph.ParagraphProperties;
-            if (properties?.NumberingProperties?.NumberingId?.Val?.Value is { } direct)
+            if (properties?.NumberingProperties is {NumberingId.Val.Value: var direct} numbering)
             {
                 if (direct == 0)
                 {
                     return null;
                 }
 
-                return direct;
+                return NumberingIdOf(numbering);
             }
 
-            var style = properties?.ParagraphStyleId?.Val?.Value ?? defaultParagraphStyleId;
+            var style = DefinedStyle(properties?.ParagraphStyleId?.Val?.Value) ?? defaultParagraphStyleId;
             if (style != null &&
                 styleNumbering != null &&
                 styleNumbering.TryGetValue(style, out var inherited) &&
@@ -2146,13 +2177,15 @@ sealed partial class DocumentParser
         }
     }
 
-    ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, MainDocumentPart mainPart, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null)
+    // formatStyleId, markStyleId: the styles the paragraph's own format and its mark's look come from, where
+    // they are not the one its runs take (EmbeddedFormatOf).
+    ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, MainDocumentPart mainPart, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null, string? formatStyleId = null, string? markStyleId = null)
     {
         // A paragraph with no w:pPr resolves from its style, whether its mark is left out, the table it is
         // in and whether that is a place on the document grid, the same for every paragraph that shares
         // those (plainParagraphs).
         var onGrid = SnapsToGrid(paragraph);
-        var plainKey = (styleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults, onGrid);
+        var plainKey = (styleId, formatStyleId, markStyleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults, onGrid);
         if (props == null &&
             plainParagraphs.TryGetValue(plainKey, out var plain))
         {
@@ -2165,10 +2198,11 @@ sealed partial class DocumentParser
         // override the indent inherited from pPrDefault.
         ParagraphProperties? styleDefaults = null;
         var effectiveStyleId = styleId ?? defaultParagraphStyleId;
+        var formatStyle = formatStyleId ?? effectiveStyleId;
         if (styleParagraphProperties != null &&
-            effectiveStyleId != null)
+            formatStyle != null)
         {
-            styleParagraphProperties.TryGetValue(effectiveStyleId, out styleDefaults);
+            styleParagraphProperties.TryGetValue(formatStyle, out styleDefaults);
         }
 
         // Resolve the paragraph mark's run formatting (w:pPr/w:rPr over the paragraph style
@@ -2180,7 +2214,7 @@ sealed partial class DocumentParser
         // (see page_counts.md, pass 4).
         var paragraphMark = omitParagraphMark
             ? null
-            : ParseRunProperties(props?.ParagraphMarkRunProperties, mainPart, styleId);
+            : ParseRunProperties(props?.ParagraphMarkRunProperties, mainPart, markStyleId ?? styleId);
 
         // Start with style defaults or document defaults (pPrDefault)
         var alignment = styleDefaults?.Alignment ?? defaultAlignment;
@@ -2208,9 +2242,9 @@ sealed partial class DocumentParser
         var directNumbering = props?.GetFirstChild<NumberingProperties>();
         if (directNumbering != null &&
             (directNumbering.NumberingId?.Val?.Value ?? 0) == 0 &&
-            effectiveStyleId != null &&
-            styleIndentBound.Contains(effectiveStyleId) &&
-            styleUnboundIndents.TryGetValue(effectiveStyleId, out var unboundIndent))
+            formatStyle != null &&
+            styleIndentBound.Contains(formatStyle) &&
+            styleUnboundIndents.TryGetValue(formatStyle, out var unboundIndent))
         {
             (leftIndent, firstLineIndent, hangingIndent, rightIndent) = unboundIndent;
         }
@@ -2223,16 +2257,16 @@ sealed partial class DocumentParser
         // resumes/07, whose TableGrid declares w:after="0" w:line="240": sweeping the document's
         // w:after leaves its cell rows untouched (see docs/word-features.md, Table Style
         // Paragraph Properties).
-        if (currentTableStyleId is { } tableStyleId &&
+        if (TableStyleOf(formatStyleId) is { } tableStyleId &&
             tableStyleSpacing.TryGetValue(tableStyleId, out var fromTableStyle) &&
             fromTableStyle.DeclaresAnything)
         {
-            // effectiveStyleId, not styleId: a paragraph with no explicit w:pStyle still uses the
+            // formatStyle, not styleId: a paragraph with no explicit w:pStyle still uses the
             // document's default paragraph style, and that style's own declarations outrank the
             // table style. business-plans/02 is the case — its Normal declares w:line="336" (1.4),
             // which Word keeps inside TableGrid tables even though the table style says 240.
-            var declared = effectiveStyleId != null &&
-                           paragraphStyleDeclaredSpacing.TryGetValue(effectiveStyleId, out var d)
+            var declared = formatStyle != null &&
+                           paragraphStyleDeclaredSpacing.TryGetValue(formatStyle, out var d)
                 ? d
                 : new();
 
@@ -2283,7 +2317,7 @@ sealed partial class DocumentParser
         // resolved mark (the cell path omits it) and no run (letters/13's Posterama 11 spacers).
         if (props == null)
         {
-            var bareMark = ParseRunProperties(null, mainPart, styleId);
+            var bareMark = ParseRunProperties(null, mainPart, markStyleId ?? styleId);
             return plainParagraphs[plainKey] = shared.Share(new ParagraphProperties
             {
                 Alignment = alignment,
@@ -2312,7 +2346,7 @@ sealed partial class DocumentParser
                 ParagraphMarkRunProperties = paragraphMark,
                 BackgroundColorHex = backgroundColor,
                 StyleId = styleId,
-                ResolvedStyleId = effectiveStyleId,
+                ResolvedStyleId = NamedStyleOf(effectiveStyleId),
                 InDefaultStyle = effectiveStyleId == defaultParagraphStyleId,
                 Borders = styleDefaults?.Borders,
                 BorderTopSpacePoints = styleDefaults?.BorderTopSpacePoints ?? 0,
@@ -2570,7 +2604,7 @@ sealed partial class DocumentParser
                 ? null
                 : new DocumentFormat.OpenXml.Wordprocessing.RunProperties(markStyle.CloneNode(true)),
             mainPart,
-            styleId);
+            markStyleId ?? styleId);
         if (paragraphMarkRunProps != null)
         {
             var fontSize = paragraphMarkRunProps.GetFirstChild<FontSize>();
@@ -2680,7 +2714,7 @@ sealed partial class DocumentParser
             ParagraphMarkRunProperties = paragraphMark,
             BackgroundColorHex = backgroundColor,
             StyleId = styleId,
-            ResolvedStyleId = effectiveStyleId,
+            ResolvedStyleId = NamedStyleOf(effectiveStyleId),
             InDefaultStyle = effectiveStyleId == defaultParagraphStyleId,
             Borders = borders,
             BorderTopSpacePoints = borderTopSpace,
@@ -2706,15 +2740,15 @@ sealed partial class DocumentParser
     // Whether a paragraph in this place snaps to the document grid. Word-probed (_probe_grid_table /
     // _probe_grid_table_adjust, 2026-10-21, 36pt grid): body paragraphs do, a header's do not, and a
     // table cell's do only under w:adjustLineHeightInTable.
-    bool SnapsToGrid(Paragraph? paragraph)
+    bool SnapsToGrid(OpenXmlElement? block)
     {
         if (documentGridPitchPoints <= 0 ||
-            paragraph == null)
+            block == null)
         {
             return false;
         }
 
-        foreach (var ancestor in paragraph.Ancestors())
+        foreach (var ancestor in block.Ancestors())
         {
             switch (ancestor)
             {
