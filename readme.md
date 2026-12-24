@@ -667,7 +667,7 @@ The biggest single contributor is the Explorer preview picture Word writes when 
 | `CustomXml` | `customXml/` | Custom XML data islands and their properties. |
 | `RevisionAuthors` | `word/people.xml` | Display names for tracked-change author IDs. |
 
-None of these are reachable from `word/document.xml` content, so removing them cannot change what any of Morph's exporters produce. Parts that survive are copied across verbatim — only the package relationships and `[Content_Types].xml` are rewritten, and only to drop entries that would otherwise dangle.
+None of these are reachable from `word/document.xml` content but by a bound content control (below), so removing them cannot change what Morph's exporters produce of a document without one. Parts that survive are copied across verbatim — only the package relationships and `[Content_Types].xml` are rewritten, and only to drop entries that would otherwise dangle.
 
 <!-- snippet: ShrinkDocx -->
 <a id='snippet-ShrinkDocx'></a>
@@ -705,7 +705,7 @@ DocumentCleaner.Remove(source, target, DocumentParts.Thumbnail | DocumentParts.G
 <sup><a href='/src/Tests/ReadmeSamples.cs#L341-L358' title='Snippet source file'>snippet source</a> | <a href='#snippet-ShrinkDocxSelectively' title='Start of snippet'>anchor</a></sup>
 <!-- endSnippet -->
 
-One caveat on `CustomXml`: a content control can carry a `w:dataBinding` into a data island. The bound value is also cached inline in `word/document.xml` — which is what Morph, and Word until it refreshes, actually reads — but if the island and the cache have drifted apart, removing the island changes what Word eventually shows.
+One caveat on `CustomXml` and `Glossary`: a content control can carry a `w:dataBinding` into a data island. Morph, as Word, shows what the island says, and what is cached inline in `word/document.xml` once the island is gone. Where the two have drifted apart, removing the island changes what both show. A control whose bound value is blank shows its placeholder, which is in the glossary unless the document already shows it.
 
 
 ### Recompressing images

@@ -1,4 +1,5 @@
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 static class OpenXmlExtensions
 {
@@ -153,6 +154,14 @@ static class OpenXmlExtensions
     public static bool IsOn(this OnOffOnlyType? element) =>
         element != null &&
         element.Val?.InnerText?.ToLowerInvariant() is not ("off" or "0" or "false");
+
+    /// <summary>
+    /// Whether a checkbox content control is checked. w14:checked/@w14:val is ST_OnOff; read as written,
+    /// since a malformed value is unchecked rather than a parse failure, as reading it through the enum
+    /// would make it.
+    /// </summary>
+    public static bool IsChecked(this W14.SdtContentCheckBox checkBox) =>
+        checkBox.Checked?.Val?.InnerText is "1" or "true";
 
     /// <summary>
     /// The border of the side a line starts at, among a table's or a cell's: <c>w:left</c>, or

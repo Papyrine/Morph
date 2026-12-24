@@ -81,10 +81,9 @@ Implementation notes:
 | Tag | Notes |
 |-----|-------|
 | `w:sdtEndPr` | Terminating run properties for SDT content (formatting applied to text appended after the control). |
-| `w:dataBinding` | XPath binding to custom XML — for rendering, treat bound value in `w:sdtContent` as authoritative. |
 | `w:tag` | Programmatic tag string — cosmetic, ignore. |
 | `w:alias` / `w:aliases` | Display label — partial handling exists (`w:sdtAlias`), verify both forms resolve. |
-| `w:docPart`, `w:docParts`, `w:docPartBody`, `w:docPartPr`, `w:docPartUnique` | Glossary/building-block document entries. Usually only relevant if SDT references them; safe to skip body parts in most flows. |
+| `w:docPart`, `w:docParts`, `w:docPartBody`, `w:docPartPr`, `w:docPartUnique` | Glossary/building-block document entries. Read for the placeholder of a bound control whose XML is blank (`PlaceholderParts`); nothing else shows them. |
 
 ### Web / HTML-origin paragraphs (rare but present)
 
@@ -204,10 +203,9 @@ Implementation notes: if fonts aren't resolving well, reading `w:altName` (subst
 
 Updated after the audit + recent feature work (see `docs/word-features.md` for the canonical status).
 
-1. **Custom-XML data binding** (`w:dataBinding`) — populates SDT content from bound data islands.
-2. **Image adjustments** (`a14:brightnessContrast`, `a14:saturation`, etc.) — Word's "Picture Format → Adjustments" filters.
-3. **Percentage *position* offsets** (`wp14:pctPosHOffset`/`pctPosVOffset`) — sizing is in; positioning is still EMU-only.
-4. **Chart rendering beyond placeholder** — currently renders as empty space matching the drawing extent; either ship a minimal renderer or surface an `mc:Fallback` thumbnail.
+1. **Image adjustments** (`a14:brightnessContrast`, `a14:saturation`, etc.) — Word's "Picture Format → Adjustments" filters.
+2. **Percentage *position* offsets** (`wp14:pctPosHOffset`/`pctPosVOffset`) — sizing is in; positioning is still EMU-only.
+3. **Chart rendering beyond placeholder** — currently renders as empty space matching the drawing extent; either ship a minimal renderer or surface an `mc:Fallback` thumbnail.
 
 (Legacy VML — `v:shape`, `v:rect`, `v:imagedata`, etc. — is intentionally not on this list; see the dedicated section above.)
 

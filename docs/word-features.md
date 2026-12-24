@@ -3373,7 +3373,7 @@ Single-line plain text input.
 - **OOXML**: `w:sdt` with `w:sdtPr` > `w:text`
 - **Model**: `ContentControlElement` with `ContentControlType.PlainText`
 
-> **Contributors — a FILLED run-level control stays inline, whatever its type.** Once `w:sdtContent` holds runs, those runs ARE the value and Word's print output lays them out inline with the rest of the paragraph — plain "☒ Yes", "Medium", "2025-06-15" with no box chrome (`content_control_inline`'s reference), and `labels/07`'s `[Name]` centred in its cell through the paragraph's own style. Routing a filled control through the block path emitted a `ContentControlElement` widget and split the paragraph around it, which cost three things: the value vanished from any header or footer (the band renders paragraphs and tables only, so a `COMPASS | <Title>` footer lost its title and stranded its page number on a second line — and the HTML cell path dropped it outright, losing all eight `[Name]`s), a centred label sat at the margin instead of inside its box, and an inline `Name: John Doe` came out as two paragraphs. This landed first for plain text (net corpus AE −0.058) and was widened 2026-08-19 to checkbox/combo/dropdown/date: `IsContentControlType` returns true only for picture controls and for controls whose cached content is EMPTY — the checkbox glyph from its checked state, a date formatted from `w:fullDate`, or the grayed placeholder are the things the cached content genuinely cannot supply.
+> **Contributors — a FILLED run-level control stays inline, whatever its type.** Once `w:sdtContent` holds runs, those runs ARE the value and Word's print output lays them out inline with the rest of the paragraph — plain "☒ Yes", "Medium", "2025-06-15" with no box chrome (`content_control_inline`'s reference), and `labels/07`'s `[Name]` centred in its cell through the paragraph's own style. Routing a filled control through the block path emitted a `ContentControlElement` widget and split the paragraph around it, which cost three things: the value vanished from any header or footer (the band renders paragraphs and tables only, so a `COMPASS | <Title>` footer lost its title and stranded its page number on a second line — and the HTML cell path dropped it outright, losing all eight `[Name]`s), a centred label sat at the margin instead of inside its box, and an inline `Name: John Doe` came out as two paragraphs. This landed first for plain text (net corpus AE −0.058) and was widened 2026-08-19 to checkbox/combo/dropdown/date: `IsContentControlType` returns true only for controls whose cached content is EMPTY, a picture control without a picture among them — the checkbox glyph from its checked state, a date formatted from `w:fullDate`, or the grayed placeholder are the things the cached content genuinely cannot supply.
 
 
 #### Checkbox Content Control `DONE`
@@ -3418,17 +3418,33 @@ Image placeholder that users can click to insert a picture.
 
 - **OOXML**: `w:picture` within `w:sdtPr`
 - **Model**: `ContentControlElement` with `ContentControlType.Picture`
+- **Test**: `DataBindingTests` (one in a line keeps its picture there: it stood on a line of its own, without the picture, and split its paragraph in two)
 
 
-#### Custom XML Data Binding `TODO`
+#### Custom XML Data Binding `DONE`
 
-XPath binding that wires an SDT to a custom-XML data island. The bound value is what should display in the control's content slot.
+An XPath that ties a content control to XML the file carries. Word shows what the XML says when it opens the file; the text in the markup is only what it showed when the file was last saved, and a program that fills in a template's XML leaves it stale.
 
-- **OOXML**: `w:dataBinding` within `w:sdtPr` (with `w:xpath`, `w:storeItemID`, `w:prefixMappings`)
+- **OOXML**: `w:dataBinding` and `w15:dataBinding` within `w:sdtPr` (`w:xpath`, `w:storeItemID`, `w:prefixMappings`); `w:placeholder`, `w:showingPlcHdr`; `w15:repeatingSection`, `w15:repeatingSectionItem`
+- **Parse**: `ContentBindings` (`src/Morph/OpenXml/Binding/`) fills the controls in the document's tree before the parser reads it, in the body, headers, footers, notes, comments and text boxes; `DataStores` finds the node, `BoundDate` writes a date, `PlaceholderParts` reads the glossary, `BoundPicture` a picture
+- **Render**: every output, since the model already says it
+- **Editing**: an edit of a bound control's text is written to its XML as well (`BoundEdits`, `DataStoreWriter`), or the next parse would put the old text back. The runs put in have no `Run.Source`, so what the page shows of a stale control is not taken for the text in the markup; opened for typing, the paragraph reads as the markup has it
 - **Spec**: [DataBinding](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.databinding)
-- **Source**: identified via scan in `src/missingTags.md`
+- **Test**: `DataBindingTests`, `BoundControlEditTests`
 
-> **AI**: For rendering, evaluate the XPath against the `customXml/item*.xml` data parts and substitute the result into `w:sdtContent`. If the binding can't be resolved, fall back to whatever's already inside `w:sdtContent` (Word caches the last bound value there).
+> **Contributors — what Word shows (Word 16, mode 15, read off its XPS, 2026-12-25).**
+>
+> - **The node** is the first the XPath finds, and counts only when it is an attribute or an element with nothing in it but one text (a CDATA section too). One that holds an element, a comment or an instruction, a `text()` node, a function's result, an XPath that finds nothing or is none, or a prefix with no namespace leaves the control as it is.
+> - **The text** replaces what the control holds wherever the two differ, in the control's own `w:sdtPr/w:rPr` over the paragraph's style, whatever look the old text had; where they are alike the content and its look stay. White space is kept. A line break is one in a `w:text` with `w:multiLine` and under `w15:dataBinding`; in any other control the lines run together. A control of one paragraph, or in a cell, keeps the paragraph's properties.
+> - **A blank node** shows the placeholder: the text held, when `w:showingPlcHdr` says that is it, or else the glossary's building block that `w:placeholder` names, in the block's own look, or else five spaces.
+> - **A list** shows the item whose value the node is (exactly), or the node's text. **A date** is read from `yyyy`, `yyyy-MM`, `yyyyMMdd`, `yyyy-MM-dd` and that with `THH:mm`, seconds and a zone, and written in `w:dateFormat` and `w:lid`; one before 1900 is 1 January 1900, its seconds are always 0, and anything else is shown as it stands. **A checkbox** is checked by `true` and `1` alone, and shows the mark of its state. **A picture** is base64, fitted in the box of the one held at its own proportions.
+> - **The store** is the one `w:storeItemID` names. With no id, or one the file does not have, every store is asked. Three are always there with these elements, blank when the file has no value: the core properties (`{6C3C8BC8-…}`: title, subject, creator, keywords, description, category, contentStatus), the extended ones (`{6668398D-…}`: Company, Manager) and the cover page (`{55AF091B-…}`: PublishDate, Abstract, CompanyAddress, CompanyPhone, CompanyFax, CompanyEmail).
+> - **A repeating section** has an item for each node its XPath finds: those over the number go, and a missing one is a copy of the last, bound to its own node. An XPath that finds none leaves it alone.
+> - **Formatted text** (`w15:dataBinding`) is a whole file as Flat OPC in the node, whose blocks take the control's place.
+>
+> Where Morph differs: a time in a zone is shown in UTC, not in the machine's own; a blank or unreadable picture node leaves the picture held, where Word draws a picture of its own; formatted text with a picture or a list in it, and formatted text of several paragraphs in a line, leave the control as Word last showed it. Of the corpus only `business/01` has a bound control, its title's, which is blank and shows its placeholder either way.
+
+> **Contributors — the XML and the XPath come from the file.** A part is read with no document type and no resolver, `System.Xml.XPath` has no function that opens anything, and `BindingBudget` bounds what one document may cost: the XML read (32 MB), the moves an XPath makes (`BudgetedNavigator`; `//*[count(//*) = 0]` over 20,000 nodes would make 400 million), the text and elements put in. What is left over keeps the text it holds.
 
 
 ### 7.2 Legacy Form Fields
@@ -4321,30 +4337,29 @@ Read-only mode, form protection, and editing restrictions.
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
 | 5. Page Layout & Sections | 20 | 0 | 0 | 0 | 20 |
 | 6. Graphics & Media | 25 | 1 | 1 | 1 | 28 |
-| 7. Form Controls | 10 | 0 | 1 | 0 | 11 |
+| 7. Form Controls | 11 | 0 | 0 | 0 | 11 |
 | 8. Themes & Styles | 4 | 0 | 0 | 0 | 4 |
 | 9. Typography | 8 | 0 | 0 | 0 | 8 |
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **177** | **4** | **2** | **1** | **184** |
+| **Total** | **178** | **4** | **1** | **1** | **184** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 177
+    "Done" : 178
     "Partial" : 4
-    "Todo" : 2
+    "Todo" : 1
     "Wontfix" : 1
 ```
 
-**Overall coverage: ~96% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
+**Overall coverage: ~97% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
 
 
 Priority areas for future implementation:
-1. **Custom-XML data binding (`w:dataBinding`)** — populates SDT content from bound data islands.
-2. **Image adjustments (`a14:brightnessContrast`/`saturation`/…)** — picture-format filters from Word's "Adjustments" panel.
+1. **Image adjustments (`a14:brightnessContrast`/`saturation`/…)** — picture-format filters from Word's "Adjustments" panel.
 
 Not planned (see `src/missingTags.md` for rationale): legacy VML shape family, East-Asian line-break heuristics.

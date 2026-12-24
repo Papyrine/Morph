@@ -87,12 +87,14 @@ static class KeyedMerge
 
     /// <summary>
     /// Merges the roots of a part. <paramref name="base"/> is null for a part both edits made, which is
-    /// merged against an empty root of its kind.
+    /// merged against an empty root of its kind. <paramref name="isData"/> says the part is data, the XML
+    /// bound content controls show, whose elements no table names: each that holds elements alone is then a
+    /// container, so that two edits of two controls are two edits.
     /// </summary>
-    public static XElement Merge(XElement? @base, XElement mine, XElement theirs) =>
-        Element(@base ?? new XElement(mine.Name), mine, theirs);
+    public static XElement Merge(XElement? @base, XElement mine, XElement theirs, bool isData = false) =>
+        Element(@base ?? new XElement(mine.Name), mine, theirs, isData);
 
-    static XElement Element(XElement @base, XElement mine, XElement theirs)
+    static XElement Element(XElement @base, XElement mine, XElement theirs, bool isData)
     {
         if (XNode.DeepEquals(mine, @base))
         {
@@ -105,19 +107,19 @@ static class KeyedMerge
             return mine;
         }
 
-        if (!IsContainer(mine) ||
-            !IsContainer(theirs) ||
-            !IsContainer(@base))
+        if (!IsContainer(mine, isData) ||
+            !IsContainer(theirs, isData) ||
+            !IsContainer(@base, isData))
         {
             throw Conflict(mine);
         }
 
-        return new(mine.Name, Attributes(@base, mine, theirs), Children(@base, mine, theirs));
+        return new(mine.Name, Attributes(@base, mine, theirs), Children(@base, mine, theirs, isData));
     }
 
     // A container holds elements, and text only as the whitespace between them.
-    static bool IsContainer(XElement element) =>
-        containers.Contains(element.Name) &&
+    static bool IsContainer(XElement element, bool isData) =>
+        (isData ? element.HasElements : containers.Contains(element.Name)) &&
         element.Nodes().All(_ => _ is XElement || _ is XText text && string.IsNullOrWhiteSpace(text.Value));
 
     static MergeConflict Conflict(XElement element)
@@ -172,7 +174,7 @@ static class KeyedMerge
         return merged;
     }
 
-    static List<XElement> Children(XElement @base, XElement mine, XElement theirs)
+    static List<XElement> Children(XElement @base, XElement mine, XElement theirs, bool isData)
     {
         var baseKeys = Keys(@base, null, "b");
         var mineKeys = Keys(mine, baseKeys, "m");
@@ -197,7 +199,7 @@ static class KeyedMerge
                     continue;
                 }
 
-                merged.Add((key, Element(new(ours.Name), ours, other)));
+                merged.Add((key, Element(new(ours.Name), ours, other, isData)));
                 continue;
             }
 
@@ -212,7 +214,7 @@ static class KeyedMerge
                 throw Conflict(other);
             }
 
-            merged.Add((key, Element(original, ours, other)));
+            merged.Add((key, Element(original, ours, other, isData)));
         }
 
         // Deleted by theirs: gone, unless mine changed it.

@@ -20,7 +20,8 @@ static class EmbeddedBytes
         }
     }
 
-    static byte[]? Read(Stream content, long limit)
+    /// <summary>All a stream holds, or null where that is more than <paramref name="limit"/> bytes.</summary>
+    public static byte[]? Read(Stream content, long limit)
     {
         var bytes = new MemoryStream();
         var buffer = ArrayPool<byte>.Shared.Rent(32 << 10);

@@ -3,7 +3,8 @@ namespace Morph;
 /// <summary>
 /// Parts of a DOCX package that hold no information Morph renders, selectable for removal
 /// by <see cref="DocumentCleaner"/>. None of these are reachable from <c>word/document.xml</c>
-/// content, so dropping them cannot change the rendered output of any format.
+/// content but by a content control bound to custom XML, so dropping them cannot change the rendered
+/// output of a document that has none.
 /// </summary>
 [Flags]
 public enum DocumentParts
@@ -20,16 +21,16 @@ public enum DocumentParts
 
     /// <summary>
     /// The glossary document (<c>word/glossary/</c>), which stores building blocks and Quick Parts.
-    /// Only consumed by Word's insert-a-building-block UI, never by document body content.
+    /// Only consumed by Word's insert-a-building-block UI, and for the placeholder of a content control
+    /// bound to XML that is blank, where the document does not already show it.
     /// </summary>
     Glossary = 1 << 1,
 
     /// <summary>
     /// Custom XML data islands (<c>customXml/</c>) and their property parts. Content controls may
-    /// carry a <c>w:dataBinding</c> to one of these, but the bound value is also cached inline in
-    /// <c>word/document.xml</c>, which is what every reader — including Word, until it refreshes —
-    /// displays. Removing them can therefore change what Word shows if the island and the cache
-    /// have drifted apart.
+    /// carry a <c>w:dataBinding</c> to one of these, and shows what it says. The value is also cached
+    /// inline in <c>word/document.xml</c>, which is what is shown once the island is gone, so removing
+    /// them changes the output where the two have drifted apart.
     /// </summary>
     CustomXml = 1 << 2,
 

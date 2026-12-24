@@ -123,24 +123,22 @@ static class DocumentReading
         }
     }
 
-    // A text box's fallback copy made the copy of what the edit left (TextBoxFallbacks), and under
-    // ParagraphIds.Stamping, the parts the edit loaded given their paragraph ids, before they are saved.
+    // The XML of bound content controls made to say what the edit left in them (BoundEdits), a text box's
+    // fallback copy made the copy of it (TextBoxFallbacks), and under ParagraphIds.Stamping, the parts the
+    // edit loaded given their paragraph ids, before they are saved.
     static Action<WordprocessingDocument> Stamped(Action<WordprocessingDocument> edit)
     {
-        if (!ParagraphIds.IsStamping)
-        {
-            return _ =>
-            {
-                edit(_);
-                TextBoxFallbacks.Follow(_);
-            };
-        }
-
+        var stamps = ParagraphIds.IsStamping;
         return _ =>
         {
+            var bound = BoundEdits.Before(_);
             edit(_);
+            bound?.Follow();
             TextBoxFallbacks.Follow(_);
-            ParagraphIds.Stamp(_);
+            if (stamps)
+            {
+                ParagraphIds.Stamp(_);
+            }
         };
     }
 

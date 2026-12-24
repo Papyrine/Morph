@@ -139,7 +139,12 @@ static class DocumentMerge
             throw new MergeConflict($"Both edits changed {name}.");
         }
 
-        var merged = KeyedMerge.Merge(@base.Root(name), mineRoot, theirsRoot);
+        var merged = KeyedMerge.Merge(
+            @base.Root(name),
+            mineRoot,
+            theirsRoot,
+            isData: name.StartsWith("customXml/", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("docProps/", StringComparison.OrdinalIgnoreCase));
         return PackageParts.Serialize(new(xml.Declaration, merged));
     }
 

@@ -202,10 +202,11 @@ sealed partial class DocumentParser
             return false;
         }
 
-        // A picture control renders an image the cached runs cannot carry — always the control path.
+        // A picture control's picture stands in the line like any other (Word 16, 2026-12-25). One that holds
+        // none has nothing to stand there.
         if (props.GetFirstChild<SdtContentPicture>() != null)
         {
-            return true;
+            return sdtRun.SdtContentRun?.Descendants().Any(_ => _ is Drawing or Picture) != true;
         }
 
         // Every other inline control — checkbox (w14:checkbox), combo box, dropdown, date, plain
@@ -227,11 +228,6 @@ sealed partial class DocumentParser
         return false;
     }
 
-    // w14:checked/@w14:val is ST_OnOff; read as written, since a malformed value is unchecked rather
-    // than a parse failure, as reading it through the enum would make it.
-    static bool IsChecked(W14.SdtContentCheckBox checkBox) =>
-        checkBox.Checked?.Val?.InnerText is "1" or "true";
-
     /// <summary>
     /// The form control an inline content control is, for the runs that show its value, or null for
     /// one that is not a checkbox, drop-down, combo box or date.
@@ -249,7 +245,7 @@ sealed partial class DocumentParser
             return new()
             {
                 Kind = FormControlKind.CheckBox,
-                Checked = IsChecked(checkBox),
+                Checked = checkBox.IsChecked(),
                 Value = value,
                 Title = title
             };
@@ -332,7 +328,7 @@ sealed partial class DocumentParser
         if (props.GetFirstChild<W14.SdtContentCheckBox>() is { } checkbox14)
         {
             controlType = ContentControlType.CheckBox;
-            isChecked = IsChecked(checkbox14);
+            isChecked = checkbox14.IsChecked();
         }
         else if (props.GetFirstChild<SdtContentComboBox>() != null)
         {

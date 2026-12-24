@@ -417,12 +417,16 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // Set while a borrowed package is parsed: how to undo each change parsing makes to its tree.
     List<Action>? restore;
 
+    // What the document's bound content controls show, and the pictures some of them do (ReadBlipImage).
+    ContentBindings? bindings;
+
     /// <summary>
     /// Parses a package another owner keeps open — the editor's live one (<c>DocumentReading.Borrow</c>),
     /// whose tree is the file it just saved — and leaves it as it was found. Parsing changes the tree in
-    /// three places, dropping a style defined twice, folding relative sizes into anchors' extents and
-    /// taking smart tags out from around their text (<see cref="SmartTags"/>), and all are undone, in
-    /// reverse order, once the document is read; left in, the next save would write them into the file.
+    /// four places, dropping a style defined twice, folding relative sizes into anchors' extents, taking
+    /// smart tags out from around their text (<see cref="SmartTags"/>) and filling bound content controls
+    /// (<see cref="ContentBindings"/>), and all are undone, in reverse order, once the document is read;
+    /// left in, the next save would write them into the file.
     /// </summary>
     public ParsedDocument Parse(WordprocessingDocument document)
     {
@@ -455,9 +459,12 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
         var mainPart = doc.MainDocumentPart
                        ?? throw new InvalidOperationException("Document has no main part");
 
+        using var bound = bindings = new(doc, host?.bindings?.Budget ?? new());
         using var loader = streamed ? new PartLoader() : null;
         var readOutline = loader == null ? null : BodyOutline.Read(mainPart, loader, cancel);
-        using var reader = loader == null ? null : new BodyReader(mainPart, loader, BodyStretchBytes);
+        using var reader = loader == null
+            ? null
+            : new BodyReader(mainPart, loader, BodyStretchBytes, _ => bound.Fill(_, mainPart, null));
 
         // Sources are counted across the body, the headers and footers, and the notes, the body first,
         // so that what an editor opens anywhere on a page can be found again in the markup. They are
@@ -474,6 +481,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
             body = document?.Body
                    ?? throw new InvalidOperationException("Document has no body");
             SmartTags.Unwrap(body, restore);
+            bindings.Fill(body, mainPart, restore);
             outline = BodyOutline.Of(document, body);
         }
         else

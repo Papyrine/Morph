@@ -23,6 +23,7 @@ sealed class BodyReader : IDisposable
     };
 
     readonly PartLoader loader;
+    readonly Action<OpenXmlElement>? fill;
     readonly int stretchBytes;
     readonly Stream stream;
     readonly XmlReader reader;
@@ -36,9 +37,13 @@ sealed class BodyReader : IDisposable
     /// <summary>Whether the part has a body.</summary>
     public bool HasBody => body != null;
 
-    public BodyReader(MainDocumentPart part, PartLoader loader, int stretchBytes = StretchBytes)
+    /// <param name="fill">
+    /// Fills the bound content controls of a stretch that has any, before its blocks are handed on.
+    /// </param>
+    public BodyReader(MainDocumentPart part, PartLoader loader, int stretchBytes = StretchBytes, Action<OpenXmlElement>? fill = null)
     {
         this.loader = loader;
+        this.fill = fill;
         this.stretchBytes = stretchBytes;
         stream = part.GetStream(FileMode.Open, FileAccess.Read);
         reader = XmlReader.Create(stream, readerSettings);
@@ -118,6 +123,12 @@ sealed class BodyReader : IDisposable
         var added = false;
         if (loaded.Body is { } stretch)
         {
+            if (fill != null &&
+                loader.Holds("dataBinding"u8))
+            {
+                fill(stretch);
+            }
+
             while (stretch.FirstChild is { } child)
             {
                 child.Remove();

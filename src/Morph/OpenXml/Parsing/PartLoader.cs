@@ -36,6 +36,10 @@ sealed class PartLoader : IDisposable
     /// <summary>The bytes of XML the current load has written so far.</summary>
     public long Written => xml.Length;
 
+    /// <summary>Whether the XML last loaded holds a name anywhere: what says a part has nothing of a kind.</summary>
+    public bool Holds(ReadOnlySpan<byte> name) =>
+        xml.GetBuffer().AsSpan(0, (int) xml.Length).IndexOf(name) >= 0;
+
     /// <summary>
     /// Loads a document whose element is <paramref name="root"/>, holding what <paramref name="write"/> writes.
     /// The document's tree is the loader's until the next load.

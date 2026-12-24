@@ -210,6 +210,7 @@ sealed partial class DocumentParser
         }
 
         SmartTags.Unwrap(notes, restore);
+        bindings?.Fill(notes, notes.OpenXmlPart ?? mainPart, restore);
         var result = new List<TNote>();
         ParagraphElement? separator = null;
         ParagraphElement? continuation = null;
@@ -340,6 +341,7 @@ sealed partial class DocumentParser
         }
 
         SmartTags.Unwrap(commentsPart.Comments, restore);
+        bindings?.Fill(commentsPart.Comments, commentsPart, restore);
 
         // Map each w:commentRangeStart's id → the ordinal of the paragraph it stands in, which the
         // scan numbered as it met it.
@@ -1034,6 +1036,7 @@ sealed partial class DocumentParser
         }
 
         SmartTags.Unwrap(rootElement, restore);
+        bindings?.Fill(rootElement, part!, restore);
 
         // A band's part is shared by the sections that show it; its percentage-sized art takes the
         // first section's page, as its aligned art does.

@@ -264,6 +264,12 @@ sealed partial class DocumentParser
         ReadBlipImage(OpenXmlElement blipFill, OpenXmlPart hostPart)
     {
         var blip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
+        if (blip != null &&
+            bindings?.PictureOf(blip) is { } bound)
+        {
+            return (bound.Data, bound.ContentType, null, null);
+        }
+
         if (blip?.AttributeValue("embed") is not { } embed)
         {
             return null;
