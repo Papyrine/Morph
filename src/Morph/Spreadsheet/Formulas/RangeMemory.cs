@@ -16,8 +16,20 @@ sealed class RangeMemory(FormulaWorkbook book)
     // column never starts twice at one place, and nothing would be had for what remembering it costs.
     const int seldom = 2;
 
+    // To put a range's rows in order takes about as long as to go through them this many times.
+    const int often = 16;
+
+    // How many rows may be kept in order, some fifty bytes each: as many as a sheet has. Where two amounts are
+    // different in every formula, and decimals added up, each of the one could otherwise come to keep the
+    // whole column in the order of the other.
+    const int room = 1 << 20;
+    int held;
+
     readonly Dictionary<RangeStart, (int Asked, RangeRun? Run)> runs = [];
     readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
+    readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
+    readonly Dictionary<OrderedKey, (int Asked, OrderedPairs? Known)> pairs = [];
+    readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> terms = [];
     readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
 
@@ -25,6 +37,10 @@ sealed class RangeMemory(FormulaWorkbook book)
     {
         runs.Clear();
         conditionals.Clear();
+        ordered.Clear();
+        pairs.Clear();
+        terms.Clear();
+        held = 0;
         foreach (var column in columns)
         {
             column.Forget();
@@ -115,6 +131,52 @@ sealed class RangeMemory(FormulaWorkbook book)
 
         ref var run = ref CollectionsMarshal.GetValueRefOrAddDefault(conditionals, key, out _);
         return run ??= new();
+    }
+
+    /// <summary>
+    /// The rows a set of conditions holds for in the order of the range whose amounts are left out of it, or
+    /// null while they are better gone through (<see cref="OrderedConditions"/>).
+    /// </summary>
+    public OrderedRows? Ordered(OrderedKey key, Func<OrderedRows?> order) =>
+        Learnt(ordered, key, often, order, _ => _.Count);
+
+    /// <summary>The same in the order of two ranges at once.</summary>
+    public OrderedPairs? Pairs(OrderedKey key, Func<OrderedPairs?> order) =>
+        Learnt(pairs, key, often, order, _ => _.First.Count * 4);
+
+    /// <summary>
+    /// What a SUMPRODUCT adds up for each row where its conditions hold, one number where it is the same for
+    /// all; null as well when it cannot be worked out in numbers.
+    /// </summary>
+    public double[]? Terms(OrderedKey key, Func<double[]?> work) =>
+        Learnt(terms, key, seldom, work, _ => _.Length / 8);
+
+    // What a formula is given of what it asks for, which is learnt once it has been asked for more than so many
+    // times. What could not be learnt, or found no room, is not tried again.
+    TKnown? Learnt<TKnown>(Dictionary<OrderedKey, (int Asked, TKnown? Known)> all, OrderedKey key, int least, Func<TKnown?> learn, Func<TKnown, int> size)
+        where TKnown : class
+    {
+        if (!book.Remembers)
+        {
+            return null;
+        }
+
+        all.TryGetValue(key, out var known);
+        if (known.Asked > least)
+        {
+            return known.Known;
+        }
+
+        known.Asked++;
+        if (known.Asked > least &&
+            held < room)
+        {
+            known.Known = learn();
+            held += known.Known is { } learnt ? size(learnt) : 0;
+        }
+
+        all[key] = known;
+        return known.Known;
     }
 
     bool IsShort(FormulaArea area) =>

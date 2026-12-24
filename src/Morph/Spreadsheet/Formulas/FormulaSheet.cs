@@ -102,7 +102,17 @@ sealed class FormulaSheet(string name, int index)
         filter != RangeFilter.None &&
         (cell.Subtotal || (filter == RangeFilter.SubtotalsAndHidden && HiddenRows.Contains(cell.Row)));
 
+    /// <summary>
+    /// How many rows of ranges formulas have gone through in it, with what is as much work beside. Only the
+    /// tests ask: whether four times the rows take four times as much is counted, where a clock would say
+    /// something else on another day.
+    /// </summary>
+    public long RowsRead { get; set; }
+
     /// <summary>The cells there are within an area, row by row.</summary>
-    public AreaCells In(int firstRow, int firstColumn, int lastRow, int lastColumn) =>
-        new(this, firstRow, firstColumn, lastRow, lastColumn);
+    public AreaCells In(int firstRow, int firstColumn, int lastRow, int lastColumn)
+    {
+        RowsRead += Math.Max(0, Math.Min(lastRow, MaxRow) - firstRow + 1);
+        return new(this, firstRow, firstColumn, lastRow, lastColumn);
+    }
 }

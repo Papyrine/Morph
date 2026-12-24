@@ -4,9 +4,11 @@
 /// has to have been worked out (<see cref="FormulaWorkbook.Settle"/>).
 ///
 /// A criterion that asks for one number or text says itself which rows to look at, once its column has an
-/// index; and one set of criteria asked for again goes on from what it came to (<see cref="ConditionalRun"/>).
+/// index; one that asks for more or less than an amount holds for one run of the rows once they are in order
+/// (<see cref="OrderedRows"/>); and one set of criteria asked for again goes on from what it came to
+/// (<see cref="ConditionalRun"/>).
 /// </summary>
-sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea Area, FormulaCriterion Criterion)> ranges, FormulaArea? values, int columns)
+sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea Area, FormulaCriterion Criterion)> ranges, FormulaArea? values, int columns, ConditionalKind kind)
 {
     readonly ColumnIndex?[] indexes = new ColumnIndex?[ranges.Count];
 
@@ -71,23 +73,130 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             return tally;
         }
 
-        var least = rows;
-        for (var index = 0; index < ranges.Count; index++)
+        var least = Fewest(0, rows, out var matching) < 0 ? rows : matching.Count;
+        if (least > RangeRun.Short)
         {
-            if (Matching(index, 0, rows, out var matching))
+            if (Ordered(rows) is { } ordered)
             {
-                least = Math.Min(least, matching.Count);
+                return ordered;
             }
-        }
 
-        if (least > RangeRun.Short &&
-            evaluator.Book.Memory.Conditional(Key) is { } run)
-        {
-            return run.Tally(this, rows);
+            if (evaluator.Book.Memory.Conditional(Key) is { } run)
+            {
+                return run.Tally(this, rows);
+            }
         }
 
         Add(0, rows, ref tally);
         return tally;
+    }
+
+    // The same from the rows in the order of a range that is asked for more or less than an amount: of the
+    // ranges as they are, or as far down as they go on where they are others in every row.
+    ConditionalTally? Ordered(int rows)
+    {
+        if (ranges.All(_ => _.Criterion.Limit == null))
+        {
+            return null;
+        }
+
+        if (Ordered(rows, null) is { } ordered)
+        {
+            return ordered;
+        }
+
+        var settled = int.MaxValue;
+        foreach (var (area, _) in ranges)
+        {
+            settled = Math.Min(settled, Settled(area));
+        }
+
+        if (values is { } added)
+        {
+            settled = Math.Min(settled, Settled(added));
+        }
+
+        return settled > rows ? Ordered(settled, rows * columns) : null;
+    }
+
+    // How many rows of an area and what is under it have been worked out.
+    int Settled(FormulaArea area) =>
+        evaluator.Book.SettledTo(Within(area, 1)) - area.FirstRow + 1;
+
+    ConditionalTally? Ordered(int rows, int? running)
+    {
+        var conditions = new List<OrderedCondition>(ranges.Count);
+        for (var index = 0; index < ranges.Count; index++)
+        {
+            var criterion = ranges[index].Criterion;
+            var area = Within(ranges[index].Area, rows);
+            conditions.Add(new(
+                area,
+                criterion.Test,
+                criterion.Limit,
+                new(criterion.Test.ToString(), area, (int) criterion.Kind, criterion.Number, criterion.Text),
+                criterion.Matches,
+                (cell, limit) => cell.Kind == limit.Kind ? cell : null));
+        }
+
+        if (values is not { } added)
+        {
+            return new OrderedConditions(evaluator, conditions, [], () => Places(rows), null, running).Tally(kind);
+        }
+
+        var beside = Within(added, rows);
+        return new OrderedConditions(
+            evaluator,
+            conditions,
+            [new("values", beside)],
+            () => Places(rows),
+            _ => OrderedConditions.Value(evaluator.Book, beside, _),
+            running).Tally(kind);
+    }
+
+    FormulaArea Within(FormulaArea area, int rows) =>
+        area with
+        {
+            LastRow = area.FirstRow + rows - 1,
+            LastColumn = area.FirstColumn + columns - 1
+        };
+
+    // The rows some criterion says itself it holds in, counted from 0; null when none does.
+    int[]? Places(int rows)
+    {
+        var driver = Fewest(0, rows, out var matching);
+        if (driver < 0)
+        {
+            return null;
+        }
+
+        var places = new int[matching.Count];
+        var count = 0;
+        foreach (var row in matching)
+        {
+            places[count++] = row - ranges[driver].Area.FirstRow;
+        }
+
+        return places;
+    }
+
+    // The range whose criterion says itself in which of some rows it holds, the fewest where several do; -1
+    // when none does.
+    int Fewest(int from, int to, out MatchingRows rows)
+    {
+        var fewest = -1;
+        rows = default;
+        for (var index = 0; index < ranges.Count; index++)
+        {
+            if (Matching(index, from, to, out var matching) &&
+                (fewest < 0 || matching.Count < rows.Count))
+            {
+                fewest = index;
+                rows = matching;
+            }
+        }
+
+        return fewest;
     }
 
     // Some of the rows of a range, counted from 0 and short of the last.
@@ -185,20 +294,10 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
     /// <summary>Goes on with a tally from one row of the ranges, counted from 0, until another.</summary>
     public void Add(int from, int to, ref ConditionalTally tally)
     {
-        var driver = -1;
-        var rows = default(MatchingRows);
-        for (var index = 0; index < ranges.Count; index++)
-        {
-            if (Matching(index, from, to, out var matching) &&
-                (driver < 0 || matching.Count < rows.Count))
-            {
-                driver = index;
-                rows = matching;
-            }
-        }
-
+        var driver = Fewest(from, to, out var rows);
         if (driver >= 0)
         {
+            evaluator.WentThrough(rows.Count);
             foreach (var row in rows)
             {
                 Add(row - ranges[driver].Area.FirstRow, 0, driver, ref tally);

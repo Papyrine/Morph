@@ -30,16 +30,7 @@ static partial class FormulaFunctions
         // Every cell of the range as it is written, down to the last of a whole column, counts where the
         // criterion matches blank.
         var (rows, columns) = Declared(raw);
-        return Number(Matching(args.Evaluator, [raw], [wanted], null, rows, columns).Matched);
-    }
-
-    enum ConditionalKind
-    {
-        Count,
-        Sum,
-        Average,
-        Min,
-        Max
+        return Number(Matching(args.Evaluator, [raw], [wanted], null, rows, columns, ConditionalKind.Count).Matched);
     }
 
     // COUNTIFS, SUMIFS and the rest: pairs of a range and its criterion from `first`, every range the
@@ -99,7 +90,7 @@ static partial class FormulaFunctions
             filledColumns = Math.Max(filledColumns, size.Columns);
         }
 
-        return Result(kind, Matching(evaluator, ranges, criteria, values, Math.Min(rows, filledRows), Math.Min(columns, filledColumns)));
+        return Result(kind, Matching(evaluator, ranges, criteria, values, Math.Min(rows, filledRows), Math.Min(columns, filledColumns), kind));
     }
 
     // What stands where every criterion holds, in the first rows and columns of ranges that have as many.
@@ -109,13 +100,14 @@ static partial class FormulaFunctions
         IReadOnlyList<FormulaCriterion> criteria,
         FormulaValue? values,
         int rows,
-        int columns)
+        int columns,
+        ConditionalKind kind)
     {
         if (ranges.All(_ => Settled(evaluator, _)) &&
             (values is not { } wanted || Settled(evaluator, wanted)))
         {
             var pairs = ranges.Zip(criteria, (range, criterion) => (range.Area, criterion)).ToList();
-            return new Conditions(evaluator, pairs, values?.Area, columns).Tally(rows);
+            return new Conditions(evaluator, pairs, values?.Area, columns, kind).Tally(rows);
         }
 
         // An array, or cells that are only worked out as they are come to.
@@ -228,6 +220,6 @@ static partial class FormulaFunctions
         }
 
         var (rows, columns) = Size(args.Evaluator, range);
-        return Result(kind, Matching(args.Evaluator, [range], [wanted], values, rows, columns));
+        return Result(kind, Matching(args.Evaluator, [range], [wanted], values, rows, columns, kind));
     }
 }

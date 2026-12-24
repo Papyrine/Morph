@@ -25,6 +25,10 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     /// <summary>Whether the result rests on TODAY, NOW, RAND or the like.</summary>
     public bool Volatile { get; set; }
 
+    /// <summary>Counts rows gone through without the sheet knowing of it (<see cref="FormulaSheet.RowsRead"/>).</summary>
+    public void WentThrough(long rows) =>
+        Book.Sheets[Sheet].RowsRead += rows;
+
     bool ArrayMode => ArrayFormula || arrays > 0;
 
     public FormulaValue Evaluate(FormulaNode node)

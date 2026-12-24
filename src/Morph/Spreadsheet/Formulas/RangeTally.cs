@@ -41,6 +41,23 @@ struct RangeTally
     double before;
     double last;
 
+    /// <summary>What so many numbers are known to come to already, as far as it is wanted.</summary>
+    public static RangeTally Of(int numbers, double sum = 0, double least = 0, double most = 0) =>
+        new()
+        {
+            Numbers = numbers,
+            Sum = sum,
+            Least = least,
+            Most = most
+        };
+
+    /// <summary>What values come to of which this is the first error.</summary>
+    public static RangeTally Failed(FormulaError error) =>
+        new()
+        {
+            Error = error
+        };
+
     /// <summary>
     /// The sum as SUM gives it, its last addition 0 where it all but cancels
     /// (<see cref="FormulaEvaluator.Cancelled"/>), wherever the SUM stands: SUM(0.1, 0.2, -0.3) is 0, and

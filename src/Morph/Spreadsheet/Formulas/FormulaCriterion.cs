@@ -33,6 +33,29 @@ sealed class FormulaCriterion
     /// <summary>The text asked for, wildcards and all.</summary>
     public string Text { get; }
 
+    /// <summary>
+    /// The value it asks for more or less than, or null when it asks for something else. It holds for cells of
+    /// the value's own kind alone, and for those as <see cref="FormulaCoercion.Compare"/> orders them.
+    /// </summary>
+    public FormulaValue? Limit
+    {
+        get
+        {
+            if (Test is CriterionTest.Equal or CriterionTest.NotEqual)
+            {
+                return null;
+            }
+
+            return Kind switch
+            {
+                CriterionKind.Number => FormulaValue.FromNumber(Number),
+                CriterionKind.Text => FormulaValue.FromText(Text),
+                CriterionKind.Boolean => FormulaValue.FromBoolean(Number != 0),
+                _ => null
+            };
+        }
+    }
+
     public static FormulaCriterion Parse(FormulaValue criterion, DateSystem dateSystem)
     {
         FormulaCriterion Make(CriterionKind kind, CriterionTest test, double number = 0, string text = "") =>
@@ -165,7 +188,11 @@ sealed class FormulaCriterion
     }
 
     bool Holds(int order) =>
-        Test switch
+        Holds(Test, order);
+
+    /// <summary>Whether a comparison holds for a value that comes before another, after it or with it.</summary>
+    public static bool Holds(CriterionTest test, int order) =>
+        test switch
         {
             CriterionTest.Greater => order > 0,
             CriterionTest.Less => order < 0,

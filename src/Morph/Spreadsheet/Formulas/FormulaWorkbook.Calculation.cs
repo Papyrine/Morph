@@ -218,25 +218,8 @@ sealed partial class FormulaWorkbook
             return true;
         }
 
-        var columns = sheets[area.Sheet].FormulaColumns;
-        var first = FormulaSheet.From(columns, area.FirstColumn);
-        while (true)
+        while (ToDo(area) is { } next)
         {
-            FormulaCell? next = null;
-            for (var index = first; index < columns.Count && columns[index].Number <= area.LastColumn; index++)
-            {
-                if (columns[index].ToDo(area.FirstRow, area.LastRow) is { } cell &&
-                    (next == null || cell.Row < next.Row))
-                {
-                    next = cell;
-                }
-            }
-
-            if (next == null)
-            {
-                return true;
-            }
-
             if (next.State != CellState.Pending ||
                 depth >= onDemandDepth)
             {
@@ -245,7 +228,49 @@ sealed partial class FormulaWorkbook
 
             Compute(next);
         }
+
+        return true;
     }
+
+    // The highest formula in an area that is still to be worked out.
+    FormulaCell? ToDo(FormulaArea area)
+    {
+        var columns = sheets[area.Sheet].FormulaColumns;
+        FormulaCell? next = null;
+        for (var index = FormulaSheet.From(columns, area.FirstColumn); index < columns.Count && columns[index].Number <= area.LastColumn; index++)
+        {
+            if (columns[index].ToDo(area.FirstRow, area.LastRow) is { } cell &&
+                (next == null || cell.Row < next.Row))
+            {
+                next = cell;
+            }
+        }
+
+        return next;
+    }
+
+    /// <summary>
+    /// The last row until which an area is worked out already, were it to go on down to the last row there is.
+    /// Nothing is worked out for it, as <see cref="Settle"/> does: which formula comes first says what formulas
+    /// that read one another come to.
+    /// </summary>
+    public int SettledTo(FormulaArea area)
+    {
+        if (area.Sheet < 0 ||
+            area.Sheet >= sheets.Count)
+        {
+            return 0;
+        }
+
+        var last = sheets[area.Sheet].MaxRow;
+        return ToDo(area with {LastRow = last})?.Row - 1 ?? last;
+    }
+
+    /// <summary>Whether an area is worked out already.</summary>
+    public bool IsSettled(FormulaArea area) =>
+        area.Sheet >= 0 &&
+        area.Sheet < sheets.Count &&
+        ToDo(area) == null;
 
     void Compute(FormulaCell cell)
     {
