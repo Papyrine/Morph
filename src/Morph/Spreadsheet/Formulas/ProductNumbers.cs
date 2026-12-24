@@ -13,35 +13,22 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
 {
     readonly List<double[]> rented = [];
 
+    // What the parts that are not operations have been found to be, so that a formula looked at in more than
+    // one way works none of them out twice; and while its terms are worked out, a 1 for each condition.
+    readonly Dictionary<FormulaNode, ProductOperand?> worked = new(ReferenceEqualityComparer.Instance);
+
     public double? Sum(FunctionArguments args)
     {
         try
         {
-            var product = default(ProductOperand);
-            for (var index = 0; index < args.Count; index++)
+            if (new OrderedProduct(evaluator, this, args).Sum() is { } ordered)
             {
-                // Anything but an operation is worked out as an argument is, once.
-                var worked = args.Node(index) is UnaryNode or PercentNode or BinaryNode
-                    ? Work(args.Node(index))
-                    : Operand(args.Raw(index));
-                if (worked is not {IsSingle: false} factor ||
-                    Factors(factor) is not { } factors)
-                {
-                    return null;
-                }
+                return ordered;
+            }
 
-                if (index == 0)
-                {
-                    product = factors;
-                    continue;
-                }
-
-                if (Combine("*", product, factors) is not { } next)
-                {
-                    return null;
-                }
-
-                product = next;
+            if (Product(args, false) is not { } product)
+            {
+                return null;
             }
 
             var total = 0d;
@@ -61,9 +48,108 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
         }
     }
 
+    /// <summary>
+    /// What the arguments multiplied come to for each cell where some comparisons in them hold, or one number
+    /// where that is the same for all; null when they cannot be worked out in numbers, or are of another size.
+    /// Every range is taken so many rows further down than it is written.
+    /// </summary>
+    public double[]? Terms(FunctionArguments args, IReadOnlyList<ProductCondition> conditions, int further)
+    {
+        var written = worked.ToList();
+        foreach (var (node, operand) in written)
+        {
+            if (operand is {Area: { } range})
+            {
+                worked[node] = ProductOperand.Of(Further(range, further));
+            }
+        }
+
+        foreach (var condition in conditions)
+        {
+            worked[condition.Node] = ProductOperand.Of(FormulaValue.FromNumber(1));
+        }
+
+        var isVolatile = evaluator.Volatile;
+        try
+        {
+            var area = Further(conditions[0].Area, further);
+            if (Product(args, true) is not { } product ||
+                (!product.IsSingle && (product.Rows != area.Rows || product.Columns != area.Columns)))
+            {
+                return null;
+            }
+
+            return Numbers(product)?.ToArray();
+        }
+        finally
+        {
+            foreach (var condition in conditions)
+            {
+                worked.Remove(condition.Node);
+            }
+
+            foreach (var (node, operand) in written)
+            {
+                worked[node] = operand;
+            }
+
+            // What rests on TODAY and the like further down than the formula reads does not make it do so.
+            evaluator.Volatile = isVolatile;
+        }
+    }
+
+    public static FormulaArea Further(FormulaArea area, int rows) =>
+        area with {LastRow = area.LastRow + rows};
+
+    // The arguments multiplied together. One that is a single value is not of the size of the others, unless it
+    // is only for having a 1 in the place of its conditions.
+    ProductOperand? Product(FunctionArguments args, bool held)
+    {
+        var product = default(ProductOperand?);
+        for (var index = 0; index < args.Count; index++)
+        {
+            if (Argument(args, index) is not { } argument ||
+                (argument.IsSingle && !held) ||
+                Factors(argument) is not { } factors)
+            {
+                return null;
+            }
+
+            product = index == 0 ? factors : Combine("*", product, factors);
+            if (product == null)
+            {
+                return null;
+            }
+        }
+
+        return product;
+    }
+
+    /// <summary>What an argument is. Anything but an operation is worked out as an argument is, once.</summary>
+    public ProductOperand? Argument(FunctionArguments args, int index)
+    {
+        var node = args.Node(index);
+        if (IsOperation(node))
+        {
+            return Work(node);
+        }
+
+        if (!worked.TryGetValue(node, out var operand))
+        {
+            operand = Operand(args.Raw(index));
+            worked[node] = operand;
+        }
+
+        return operand;
+    }
+
+    public static bool IsOperation(FormulaNode node) =>
+        node is UnaryNode or PercentNode or BinaryNode;
+
     Memory<double> Rent(int count)
     {
         var array = ArrayPool<double>.Shared.Rent(count);
+        evaluator.WentThrough(count);
         rented.Add(array);
         return array.AsMemory(0, count);
     }
@@ -89,8 +175,14 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
         return operand.With(Read(area));
     }
 
-    ProductOperand? Work(FormulaNode node)
+    /// <summary>What a part of the formula is; null where it is more than numbers.</summary>
+    public ProductOperand? Work(FormulaNode node)
     {
+        if (worked.TryGetValue(node, out var known))
+        {
+            return known;
+        }
+
         switch (node)
         {
             case UnaryNode {Operator: "+"} plus:
@@ -107,7 +199,9 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
 
                 return Combine(binary.Operator, left, Work(binary.Right));
             default:
-                return Operand(evaluator.Evaluate(node));
+                var operand = Operand(evaluator.Evaluate(node));
+                worked[node] = operand;
+                return operand;
         }
     }
 

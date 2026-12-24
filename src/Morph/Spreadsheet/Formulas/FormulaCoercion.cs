@@ -551,7 +551,8 @@ static class FormulaCoercion
         return left.CompareTo(right);
     }
 
-    static FormulaValue Fill(FormulaValue value, FormulaValue other)
+    /// <summary>A blank as what it is taken for beside another value: 0, "" or FALSE.</summary>
+    public static FormulaValue Fill(FormulaValue value, FormulaValue other)
     {
         if (!value.IsBlank)
         {
