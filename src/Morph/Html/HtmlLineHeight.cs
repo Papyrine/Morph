@@ -23,24 +23,26 @@ sealed record HtmlLineHeight
     /// What an element's style makes of the line height around it. <paramref name="fontSizePoints"/> is the size
     /// of the element's own text, which an <c>em</c> is of.
     /// </summary>
-    public static HtmlLineHeight? Read(InlineStyle? style, double fontSizePoints, HtmlLineHeight? around)
+    public static HtmlLineHeight? Read(HtmlStyle style, double fontSizePoints, HtmlLineHeight? around)
     {
-        if (style == null ||
-            style is {LineHeight: null, LineHeightRule: null})
+        var declared = style[HtmlProperty.LineHeight];
+        var rule = style[HtmlProperty.LineHeightRule];
+        if (declared == null &&
+            rule == null)
         {
             return around;
         }
 
         var height = around ?? new HtmlLineHeight();
-        if (style.LineHeightRule is { } rule)
+        if (rule != null)
         {
             height = height with
             {
-                AsksExact = rule.Equals("exactly", StringComparison.OrdinalIgnoreCase)
+                AsksExact = rule == "exactly"
             };
         }
 
-        if (style.LineHeight is not { } declared)
+        if (declared == null)
         {
             return height;
         }
@@ -52,11 +54,10 @@ sealed record HtmlLineHeight
 
         if ((HtmlLength.Number(declared) ?? HtmlLength.Fraction(declared)) is { } multiplier)
         {
-            return multiplier < 0 ? height : height.Times(multiplier);
+            return height.Times(multiplier);
         }
 
-        if (!HtmlLength.TryParse(declared, fontSizePoints, out var points) ||
-            points < 0)
+        if (!HtmlLength.TryParse(declared, fontSizePoints, out var points))
         {
             return height;
         }
@@ -68,6 +69,12 @@ sealed record HtmlLineHeight
             IsExact = height.AsksExact
         };
     }
+
+    /// <summary>Whether a CSS value is a line height: <c>normal</c>, or a number, a percentage or a length of 0 or more.</summary>
+    public static bool IsHeight(CharSpan value) =>
+        value.Equals("normal", StringComparison.OrdinalIgnoreCase) ||
+        (HtmlLength.Number(value) ?? HtmlLength.Fraction(value)) >= 0 ||
+        (HtmlLength.TryParse(value, HtmlTextDefaults.FontSizePoints, out var points) && points >= 0);
 
     /// <summary>A paragraph with its lines this high.</summary>
     public ParagraphProperties Over(ParagraphProperties paragraph)

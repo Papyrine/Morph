@@ -177,16 +177,15 @@ sealed partial class HtmlParser
     {
         EndLine(flow, blocks);
         var first = blocks.Read.Count;
-        var style = ParseInlineStyle(element);
+        var style = StyleOf(element);
         ReadBlock(element, ContainerFlow(element, style, flow), flow, blocks);
-        if (style == null ||
-            blocks.Read.Count <= first)
+        if (blocks.Read.Count <= first)
         {
             return;
         }
 
-        blocks.Read[first].Top = Margin(style.MarginTopPoints, blocks.Read[first].Top);
-        blocks.Read[^1].Bottom = Margin(style.MarginBottomPoints, blocks.Read[^1].Bottom);
+        blocks.Read[first].Top = Margin(style.Margin(HtmlSide.Top), blocks.Read[first].Top);
+        blocks.Read[^1].Bottom = Margin(style.Margin(HtmlSide.Bottom), blocks.Read[^1].Bottom);
 
         // It collapses with the spacing of the block it is outside of: the larger of them stands, a div with no
         // margin leaving a paragraph's automatic 14pt as it is.
@@ -201,20 +200,20 @@ sealed partial class HtmlParser
         }
     }
 
-    static HtmlFlow ContainerFlow(IElement element, InlineStyle? style, HtmlFlow flow)
+    HtmlFlow ContainerFlow(IElement element, HtmlStyle style, HtmlFlow flow)
     {
-        flow = InlineFlow(element, flow, keepsShading: false) with
+        flow = InlineFlow(element, flow, isBlock: true) with
         {
             Alignment = AlignmentOf(element, style) ?? flow.Alignment,
-            Indent = flow.Indent + (style?.MarginLeftPoints ?? 0),
-            RightIndent = flow.RightIndent + (style?.MarginRightPoints ?? 0),
-            Shading = style?.BackgroundColor ?? flow.Shading,
-            Box = style?.Borders == null ? flow.Box : style
+            Indent = flow.Indent + (style.Margin(HtmlSide.Left) ?? 0),
+            RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right) ?? 0),
+            Shading = style.Fill ?? flow.Shading,
+            Box = HtmlBox.Of(style) ?? flow.Box
         };
         flow = flow with
         {
             LineHeight = HtmlLineHeight.Read(style, flow.Text.FontSizePoints, flow.LineHeight),
-            Bullet = BulletBelow(StyleMarker(element), flow.Bullet)
+            Bullet = BulletBelow(StyleMarker(style), flow.Bullet)
         };
 
         // A quotation is set in on both sides, and a definition's description on its left. That and its term keep
@@ -259,38 +258,35 @@ sealed partial class HtmlParser
     // A paragraph or a heading: its own size and weight, then the element's OWN inline character styles
     // (font-size, font-family, font-weight/style, text-decoration, color) over them, its background a full-width
     // paragraph shading rather than a glyph-tight highlight painted on top of the band.
-    static HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look)
+    HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look)
     {
-        var style = ParseInlineStyle(element);
+        var style = StyleOf(element);
         // An em of its font-size is of the text around it, whatever size a heading starts from.
-        look = ParseSpanStyle(element, look, flow.Block.FontSizePoints) with
-        {
-            BackgroundColorHex = look.BackgroundColorHex
-        };
+        look = Sized(style.Over(look), style.FontSize(flow.Block.FontSizePoints));
         return flow with
         {
             Text = look,
             Block = look,
             Line = BlockProperties with
             {
-                FirstLineIndentPoints = HtmlLength.TryParse(style?.TextIndent, look.FontSizePoints, out var indent) ? indent : 0
+                FirstLineIndentPoints = HtmlLength.TryParse(style[HtmlProperty.TextIndent], look.FontSizePoints, out var indent) ? indent : 0
             },
             LineHeight = HtmlLineHeight.Read(style, look.FontSizePoints, flow.LineHeight),
             // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
             // tight, exactly as Word's import zeroes their w:spacing).
-            Top = style?.MarginTopPoints,
-            Bottom = style?.MarginBottomPoints,
+            Top = style.Margin(HtmlSide.Top),
+            Bottom = style.Margin(HtmlSide.Bottom),
             IsLoose = false,
             Alignment = AlignmentOf(element, style) ?? flow.Alignment,
-            Indent = flow.Indent + (style?.MarginLeftPoints ?? 0),
-            RightIndent = flow.RightIndent + (style?.MarginRightPoints ?? 0),
-            Shading = style?.BackgroundColor ?? flow.Shading,
-            Box = style?.Borders == null ? flow.Box : style,
-            KeepsWhitespace = KeepsWhitespace(element) ?? flow.KeepsWhitespace
+            Indent = flow.Indent + (style.Margin(HtmlSide.Left) ?? 0),
+            RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right) ?? 0),
+            Shading = style.Fill ?? flow.Shading,
+            Box = HtmlBox.Of(style) ?? flow.Box,
+            KeepsWhitespace = style.KeepsWhitespace ?? flow.KeepsWhitespace
         };
     }
 
-    static HtmlFlow HeadingFlow(IElement element, HtmlFlow flow)
+    HtmlFlow HeadingFlow(IElement element, HtmlFlow flow)
     {
         var level = element.LocalName[1] - '0';
         return BodyFlow(
@@ -307,7 +303,7 @@ sealed partial class HtmlParser
     }
 
     // Word's HTML Preformatted: 10pt Courier New on a single line, with no space around it.
-    static HtmlFlow PreformattedFlow(IElement element, HtmlFlow flow)
+    HtmlFlow PreformattedFlow(IElement element, HtmlFlow flow)
     {
         var body = BodyFlow(
             element,
@@ -326,7 +322,7 @@ sealed partial class HtmlParser
         };
     }
 
-    static HtmlFlow CaptionFlow(IElement element, HtmlFlow flow)
+    HtmlFlow CaptionFlow(IElement element, HtmlFlow flow)
     {
         var body = BodyFlow(
             element,
@@ -344,101 +340,91 @@ sealed partial class HtmlParser
 
     // An inline element changes the look of what is in it, blocks included: Word sets all of
     // `<b>one<p>two</p>three</b>` in bold.
-    static HtmlFlow InlineFlow(IElement element, HtmlFlow flow, bool keepsShading = true)
+    HtmlFlow InlineFlow(IElement element, HtmlFlow flow, bool isBlock = false)
     {
-        var text = InlineLook(element, flow.Text, keepsShading);
-        var block = ReferenceEquals(flow.Text, flow.Block) ? text : InlineLook(element, flow.Block, keepsShading);
+        var style = StyleOf(element);
+        var text = InlineLook(element, style, flow.Text, isBlock);
+        var block = ReferenceEquals(flow.Text, flow.Block) ? text : InlineLook(element, style, flow.Block, isBlock);
         return flow with
         {
             Text = text,
             Block = block,
             Link = element.LocalName == "a" ? LinkTarget(element) ?? flow.Link : flow.Link,
-            KeepsWhitespace = KeepsWhitespace(element) ?? flow.KeepsWhitespace
+            KeepsWhitespace = style.KeepsWhitespace ?? (element.LocalName == "textarea" || flow.KeepsWhitespace)
         };
     }
 
-    static RunProperties InlineLook(IElement element, RunProperties look, bool keepsShading)
+    static RunProperties InlineLook(IElement element, HtmlStyle style, RunProperties look, bool isBlock)
     {
-        if (element.LocalName == "a")
-        {
-            return AnchorLook(element, look);
-        }
-
-        var shading = look.BackgroundColorHex;
         var around = look.FontSizePoints;
-        look = ParseSpanStyle(
-            element,
-            element.LocalName switch
+        look = element.LocalName switch
+        {
+            "a" => AnchorLook(element, look),
+            "b" or "strong" => look with
             {
-                "b" or "strong" => look with
-                {
-                    Bold = true
-                },
-                "i" or "em" => look with
-                {
-                    Italic = true
-                },
-                "u" => look with
-                {
-                    Underline = true
-                },
-                "s" or "strike" or "del" => look with
-                {
-                    Strikethrough = true
-                },
-                "font" => ParseFontElement(element, look),
-                // Render sub/sup as smaller text
-                "sub" or "sup" => look with
-                {
-                    FontSizePoints = look.FontSizePoints * 0.7
-                },
-                "mark" => look with
-                {
-                    BackgroundColorHex = "FFFF00"
-                },
-                "small" => look with
-                {
-                    FontSizePoints = look.FontSizePoints * 0.8
-                },
-                "code" => look with
-                {
-                    FontFamily = "Courier New"
-                },
-                _ => look
+                Bold = true
             },
-            around);
-        if (keepsShading)
+            "i" or "em" => look with
+            {
+                Italic = true
+            },
+            "u" => look with
+            {
+                Underline = true
+            },
+            "s" or "strike" or "del" => look with
+            {
+                Strikethrough = true
+            },
+            "font" => ParseFontElement(element, look),
+            // Render sub/sup as smaller text
+            "sub" or "sup" => look with
+            {
+                FontSizePoints = look.FontSizePoints * 0.7
+            },
+            "mark" => look with
+            {
+                BackgroundColorHex = "FFFF00"
+            },
+            "small" => look with
+            {
+                FontSizePoints = look.FontSizePoints * 0.8
+            },
+            "code" => look with
+            {
+                FontFamily = "Courier New"
+            },
+            _ => look
+        };
+        look = Sized(style.Over(look), style.FontSize(around));
+        if (isBlock ||
+            style[HtmlProperty.BackgroundColor] == null)
         {
             return look;
         }
 
         return look with
         {
-            BackgroundColorHex = shading
+            BackgroundColorHex = style.Fill
         };
     }
 
-    // Whether an element keeps the white space in it as typed; null when it does not say.
-    static bool? KeepsWhitespace(IElement element)
+    static RunProperties Sized(RunProperties look, double? size)
     {
-        if (element.LocalName == "textarea")
+        if (size is not { } points)
         {
-            return true;
+            return look;
         }
 
-        if (element.GetAttribute("style") is { } style &&
-            style.Contains("white-space", StringComparison.OrdinalIgnoreCase) &&
-            ParseStyleAttribute(style).TryGetValue("white-space", out var value))
+        return look with
         {
-            return value.Contains("pre", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return null;
+            FontSizePoints = points
+        };
     }
 
-    static TextAlignment? AlignmentOf(IElement element, InlineStyle? style)
+    static TextAlignment? AlignmentOf(IElement element, HtmlStyle style)
     {
-        if (style?.Alignment is { } declared)
+        if (style.Alignment is { } declared)
         {
             return declared;
         }
@@ -599,17 +585,7 @@ sealed partial class HtmlParser
             BackgroundColorHex = flow.Shading ?? line.BackgroundColorHex,
             StyleId = flow.StyleId ?? line.StyleId
         };
-        if (flow.Box is { } box)
-        {
-            properties = properties with
-            {
-                Borders = box.Borders,
-                BorderTopSpacePoints = box.BorderTopSpacePoints,
-                BorderBottomSpacePoints = box.BorderBottomSpacePoints,
-                BorderLeftSpacePoints = box.BorderLeftSpacePoints,
-                BorderRightSpacePoints = box.BorderRightSpacePoints
-            };
-        }
+        properties = flow.Box?.Round(properties) ?? properties;
 
         var top = flow.Top;
         var bottom = flow.Bottom;

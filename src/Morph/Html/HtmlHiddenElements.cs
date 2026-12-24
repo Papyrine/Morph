@@ -27,21 +27,8 @@ static class HtmlHiddenElements
 
     // Word hides text by either of these (mso-hide is its own, which mail puts beside display:none on the
     // preview line it opens with), and prints what is visibility:hidden.
-    static bool IsHidden(string style)
-    {
-        if (!style.Contains("none", StringComparison.OrdinalIgnoreCase) &&
-            !style.Contains("mso-hide", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var styles = HtmlParser.ParseStyleAttribute(style);
-        return Says("display", "none") ||
-               Says("mso-hide", "all");
-
-        // A value may go on to !important.
-        bool Says(string property, string value) =>
-            styles.TryGetValue(property, out var said) &&
-            said.StartsWith(value, StringComparison.OrdinalIgnoreCase);
-    }
+    static bool IsHidden(string style) =>
+        (style.Contains("none", StringComparison.OrdinalIgnoreCase) ||
+         style.Contains("mso-hide", StringComparison.OrdinalIgnoreCase)) &&
+        HtmlDeclarations.Read(style).IsHidden;
 }

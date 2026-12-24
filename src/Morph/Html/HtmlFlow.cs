@@ -47,7 +47,7 @@ sealed record HtmlFlow
     public string? Shading { get; init; }
 
     /// <summary>The nearest element around with borders, whose paragraphs share the one box.</summary>
-    public InlineStyle? Box { get; init; }
+    public HtmlBox? Box { get; init; }
 
     /// <summary>What <c>line-height</c> the elements around say, null when none does.</summary>
     public HtmlLineHeight? LineHeight { get; init; }

@@ -1,0 +1,48 @@
+/// <summary>
+/// The properties of CSS that are read. A shorthand is none of them: <see cref="HtmlDeclarations"/> takes it apart
+/// into these. The four sides of a box stand together in CSS's order, so that a side is its first and a number.
+/// </summary>
+enum HtmlProperty
+{
+    Color,
+    BackgroundColor,
+    FontFamily,
+    FontSize,
+    FontWeight,
+    FontStyle,
+    FontVariant,
+    TextDecoration,
+    TextAlign,
+    TextIndent,
+    LineHeight,
+    LineHeightRule,
+    WhiteSpace,
+    Display,
+    Hide,
+    ListStyleType,
+    VerticalAlign,
+    Width,
+    Height,
+    BorderCollapse,
+    CaptionSide,
+    MarginTop,
+    MarginRight,
+    MarginBottom,
+    MarginLeft,
+    PaddingTop,
+    PaddingRight,
+    PaddingBottom,
+    PaddingLeft,
+    BorderTopWidth,
+    BorderRightWidth,
+    BorderBottomWidth,
+    BorderLeftWidth,
+    BorderTopStyle,
+    BorderRightStyle,
+    BorderBottomStyle,
+    BorderLeftStyle,
+    BorderTopColor,
+    BorderRightColor,
+    BorderBottomColor,
+    BorderLeftColor
+}

@@ -17,10 +17,11 @@ sealed partial class HtmlParser
         EndLine(flow, blocks);
         MarkItem(flow, blocks);
         var level = flow.List == null ? 0 : flow.List.Level + 1;
-        var own = StyleMarker(element) ?? TypeMarker(element);
+        var style = StyleOf(element);
+        var own = StyleMarker(style) ?? TypeMarker(element);
         ReadBlock(
             element,
-            ContainerFlow(element, ParseInlineStyle(element), flow) with
+            ContainerFlow(element, style, flow) with
             {
                 // Its own margins are none of Word's: only its place in other lists sets it in.
                 Indent = flow.Indent + listIndentPoints,
@@ -50,31 +51,12 @@ sealed partial class HtmlParser
             _ => around
         };
 
-    // What an element's `list-style-type`, or the type in its `list-style`, marks items with; null for one that says
-    // none, or a way of numbering that Word has none of and an <ol> then numbers in decimal.
-    static HtmlListMarker? StyleMarker(IElement element)
-    {
-        if (element.GetAttribute("style") is not { } style ||
-            !style.Contains("list-style", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
+    // What an element's style marks items with; null for one that says nothing, or a way of numbering that Word has
+    // none of and an <ol> then numbers in decimal.
+    static HtmlListMarker? StyleMarker(HtmlStyle style) =>
+        style[HtmlProperty.ListStyleType] is { } name ? MarkerNamed(name) : null;
 
-        var styles = ParseStyleAttribute(style);
-        if (styles.TryGetValue("list-style-type", out var type) &&
-            MarkerNamed(type) is { } declared)
-        {
-            return declared;
-        }
-
-        return styles
-            .GetValueOrDefault("list-style")?
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(MarkerNamed)
-            .FirstOrDefault(_ => _ != null);
-    }
-
-    static HtmlListMarker? MarkerNamed(string name) =>
+    public static HtmlListMarker? MarkerNamed(string name) =>
         name.ToLowerInvariant() switch
         {
             "none" => HtmlListMarker.None,
@@ -148,7 +130,7 @@ sealed partial class HtmlParser
         // Its number goes on from there, and its type too: the items after a <li type="a"> have letters in Word.
         list.Number = AttributeInteger(element, "value") ?? list.Number;
         list.Marker = TypeMarker(element) ?? list.Marker;
-        var style = ParseInlineStyle(element);
+        var style = StyleOf(element);
         var inner = ContainerFlow(element, style, flow) with
         {
             // Text in an item is loose text spaced as an HTML paragraph is.
@@ -159,9 +141,9 @@ sealed partial class HtmlParser
             {
                 List = list,
                 Number = list.Number,
-                Marker = StyleMarker(element) ?? list.Marker,
-                Top = style?.MarginTopPoints,
-                Bottom = style?.MarginBottomPoints
+                Marker = StyleMarker(style) ?? list.Marker,
+                Top = style.Margin(HtmlSide.Top),
+                Bottom = style.Margin(HtmlSide.Bottom)
             }
         };
         list.Number++;

@@ -45,6 +45,11 @@ static class HtmlLength
         return TryConvert(number, unit, out points);
     }
 
+    /// <summary>Whether a CSS value is a length or a percentage.</summary>
+    public static bool IsLength(CharSpan value) =>
+        TryParse(value, HtmlTextDefaults.FontSizePoints, out _) ||
+        Fraction(value) != null;
+
     /// <summary>
     /// The size a CSS <c>font-size</c> sets text at within text of another, in half-points as Word stores it, or
     /// null when it says none.

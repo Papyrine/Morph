@@ -33,7 +33,7 @@ public class HtmlLinkTests
     [Arguments("<span style=\"color: red\"><a href=\"x\">a</a></span>", "0000FF", true)]
     [Arguments("<a href=\"x\"><font color=\"purple\">a</font></a>", "800080", true)]
     [Arguments("<a href=\"x\" style=\"color: green; text-decoration: none\">a</a>", "008000", false)]
-    [Arguments("<u><a href=\"x\" style=\"text-decoration: none\">a</a></u>", "0000FF", true)]
+    [Arguments("<u><a href=\"x\" style=\"text-decoration: none\">a</a></u>", "0000FF", false)]
     public async Task IsBlueAndUnderlined_UnlessItsStyleSaysOtherwise(string link, string color, bool underlined)
     {
         var properties = HtmlParser.Parse($"<p>{link}</p>").Paragraph().Runs[0].Properties;

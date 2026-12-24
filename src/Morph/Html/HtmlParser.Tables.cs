@@ -4,23 +4,10 @@
 /// </summary>
 sealed partial class HtmlParser
 {
-    static readonly Dictionary<string, string> noStyles = [];
-
-    static Dictionary<string, string> StylesOf(IElement element)
-    {
-        var style = element.GetAttribute("style");
-        if (string.IsNullOrEmpty(style))
-        {
-            return noStyles;
-        }
-
-        return ParseStyleAttribute(style);
-    }
-
     // A table's or a cell's width, its style over its attribute as in Word and every browser.
-    static (double? Points, double? Fraction) DeclaredWidth(IElement element, Dictionary<string, string> styles)
+    static (double? Points, double? Fraction) DeclaredWidth(IElement element, HtmlStyle style)
     {
-        if (styles.TryGetValue("width", out var declared))
+        if (style[HtmlProperty.Width] is { } declared)
         {
             if (HtmlLength.Fraction(declared) is { } fraction and > 0)
             {
@@ -38,43 +25,8 @@ sealed partial class HtmlParser
     }
 
     // What a table, a row or a cell is filled with, its style over its bgcolor; null where the fill behind it shows.
-    static string? FillOf(IElement element, Dictionary<string, string> styles)
-    {
-        if (styles.TryGetValue("background-color", out var color))
-        {
-            if (NormalizeColor(color) is { } declared)
-            {
-                return declared;
-            }
-
-            if (color.Equals("transparent", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-        }
-
-        if (styles.TryGetValue("background", out var background) &&
-            BackgroundColor(background) is { } shorthand)
-        {
-            return shorthand;
-        }
-
-        return AttributeColor(element.GetAttribute("bgcolor"));
-    }
-
-    // The colour among the values of a `background`, wherever in it that stands.
-    static string? BackgroundColor(string background)
-    {
-        if (NormalizeColor(background) is { } alone)
-        {
-            return alone;
-        }
-
-        return background
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(_ => NormalizeColor(_))
-            .FirstOrDefault(_ => _ != null);
-    }
+    static string? FillOf(IElement element, HtmlStyle style) =>
+        style[HtmlProperty.BackgroundColor] == null ? AttributeColor(element.GetAttribute("bgcolor")) : style.Fill;
 
     // A colour attribute's six digits count without their #, as in Word and every browser.
     static string? AttributeColor(string? value)
@@ -153,22 +105,21 @@ sealed partial class HtmlParser
     /// A table's captions, each with whether it stands under the rows. Word goes by <c>align="bottom"</c> alone,
     /// where every browser goes by <c>caption-side</c> too, the table's as well as the caption's own.
     /// </summary>
-    List<(List<DocumentElement> Content, bool IsBelow)> ReadCaptions(IElement tableElement, Dictionary<string, string> tableStyles, HtmlLineHeight? lineHeight, HtmlFlow around)
+    List<(List<DocumentElement> Content, bool IsBelow)> ReadCaptions(IElement tableElement, HtmlStyle tableStyle, HtmlLineHeight? lineHeight, HtmlFlow around)
     {
         var captions = new List<(List<DocumentElement> Content, bool IsBelow)>();
         foreach (var caption in tableElement.Children.Where(_ => _.LocalName == "caption"))
         {
-            var styles = StylesOf(caption);
-            var style = ParseInlineStyle(caption);
+            var style = StyleOf(caption);
             var flow = CellFlow(
-                caption,
+                style,
                 isHeader: false,
-                styles.TryGetValue("color", out var color) ? NormalizeColor(color) : null,
-                style?.Alignment ?? TextAlignment.Center,
+                color: null,
+                style.Alignment ?? TextAlignment.Center,
                 lineHeight,
                 around) with
             {
-                Shading = style?.BackgroundColor
+                Shading = style.Fill
             };
             var content = ReadContent(caption, flow, underBlock: false, endsCell: true);
             if (content.Count == 0)
@@ -176,9 +127,9 @@ sealed partial class HtmlParser
                 continue;
             }
 
-            var side = styles.GetValueOrDefault("caption-side") ??
+            var side = style[HtmlProperty.CaptionSide] ??
                        caption.GetAttribute("align") ??
-                       tableStyles.GetValueOrDefault("caption-side");
+                       tableStyle[HtmlProperty.CaptionSide];
             captions.Add((content, side.AsSpan().Trim().Equals("bottom", StringComparison.OrdinalIgnoreCase)));
         }
 

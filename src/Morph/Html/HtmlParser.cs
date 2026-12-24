@@ -54,12 +54,33 @@ sealed partial class HtmlParser
 
         HtmlHiddenElements.Remove(body);
         var instance = new HtmlParser(defaults);
-        var flow = InlineFlow(body, instance.LooseFlow());
+        var flow = instance.InlineFlow(body, instance.LooseFlow());
         flow = flow with
         {
-            LineHeight = HtmlLineHeight.Read(ParseInlineStyle(body), flow.Text.FontSizePoints, null)
+            LineHeight = HtmlLineHeight.Read(instance.StyleOf(body), flow.Text.FontSizePoints, null)
         };
         return instance.ReadContent(body, flow, underBlock, endsCell);
+    }
+
+    // The styles read so far, by how they are written: a page says the same ones over and over.
+    readonly Dictionary<string, HtmlStyle> styles = [];
+
+    // What CSS says of an element.
+    HtmlStyle StyleOf(IElement element)
+    {
+        var text = element.GetAttribute("style");
+        if (string.IsNullOrEmpty(text))
+        {
+            return HtmlStyle.None;
+        }
+
+        if (!styles.TryGetValue(text, out var style))
+        {
+            style = HtmlDeclarations.Read(text);
+            styles.Add(text, style);
+        }
+
+        return style;
     }
 
     /// <summary>
@@ -82,27 +103,14 @@ sealed partial class HtmlParser
     {
         if (!anchor.HasAttribute("href"))
         {
-            return ParseSpanStyle(anchor, outer);
+            return outer;
         }
 
-        var look = ParseSpanStyle(
-            anchor,
-            outer with
-            {
-                ColorHex = "0000FF",
-                Underline = true
-            });
-        if (anchor.GetAttribute("style") is { } style &&
-            ParseStyleAttribute(style).TryGetValue("text-decoration", out var decoration) &&
-            decoration.Contains("none", StringComparison.OrdinalIgnoreCase))
+        return outer with
         {
-            return look with
-            {
-                Underline = outer.Underline
-            };
-        }
-
-        return look;
+            ColorHex = "0000FF",
+            Underline = true
+        };
     }
 
     // Where a link goes, null for one the exporters would not write (javascript: and the like). White space
@@ -156,268 +164,6 @@ sealed partial class HtmlParser
         return props;
     }
 
-    static RunProperties ParseSpanStyle(IElement element, RunProperties baseProps) =>
-        ParseSpanStyle(element, baseProps, baseProps.FontSizePoints);
-
-    // around: the size of the text around the element, which an em or a percentage of its font-size is of.
-    static RunProperties ParseSpanStyle(IElement element, RunProperties baseProps, double around)
-    {
-        var style = element.GetAttribute("style");
-        if (string.IsNullOrEmpty(style))
-        {
-            return baseProps;
-        }
-
-        return ApplyStyleToRunProps(style, baseProps, around);
-    }
-
-    // CSS font-family is a comma-separated fallback list whose names may be quoted, e.g.
-    // 'Times New Roman', serif. Take the first family and strip the quotes — handing the whole
-    // list to the font loader throws (it treats "Times New Roman', serif" as one missing name).
-    static string FirstFontFamily(string value)
-    {
-        var first = value.AsSpan();
-        var comma = first.IndexOf(',');
-        if (comma >= 0)
-        {
-            first = first[..comma];
-        }
-
-        return first.Trim().Trim("'\"").Trim().ToString();
-    }
-
-    static RunProperties ApplyStyleToRunProps(string style, RunProperties props, double around)
-    {
-        var styles = ParseStyleAttribute(style);
-
-        if (styles.TryGetValue("color", out var color))
-        {
-            props = props with
-            {
-                ColorHex = NormalizeColor(color)
-            };
-        }
-
-        if (styles.TryGetValue("font-family", out var fontFamily))
-        {
-            props = props with
-            {
-                FontFamily = FirstFontFamily(fontFamily)
-            };
-        }
-
-        if (styles.TryGetValue("font-size", out var fontSize) &&
-            HtmlLength.FontSize(fontSize, around) is { } size)
-        {
-            props = props with
-            {
-                FontSizePoints = size
-            };
-        }
-
-        if (styles.TryGetValue("font-weight", out var fontWeight))
-        {
-            if (fontWeight.Contains("bold", StringComparison.OrdinalIgnoreCase) || fontWeight == "700")
-            {
-                props = props with
-                {
-                    Bold = true
-                };
-            }
-        }
-
-        if (styles.TryGetValue("font-style", out var fontStyle))
-        {
-            if (fontStyle.Contains("italic", StringComparison.OrdinalIgnoreCase))
-            {
-                props = props with
-                {
-                    Italic = true
-                };
-            }
-        }
-
-        if (styles.TryGetValue("text-decoration", out var textDecoration))
-        {
-            if (textDecoration.Contains("underline", StringComparison.OrdinalIgnoreCase))
-            {
-                props = props with
-                {
-                    Underline = true
-                };
-            }
-
-            if (textDecoration.Contains("line-through", StringComparison.OrdinalIgnoreCase))
-            {
-                props = props with
-                {
-                    Strikethrough = true
-                };
-            }
-        }
-
-        if (styles.TryGetValue("background-color", out var bgColor))
-        {
-            props = props with
-            {
-                BackgroundColorHex = NormalizeColor(bgColor)
-            };
-        }
-
-        return props;
-    }
-
-    // What an element's style says of a block, null when it has none.
-    static InlineStyle? ParseInlineStyle(IElement element)
-    {
-        var style = element.GetAttribute("style");
-        if (string.IsNullOrEmpty(style))
-        {
-            return null;
-        }
-
-        var styles = ParseStyleAttribute(style);
-        var result = new InlineStyle();
-
-        if (styles.TryGetValue("text-align", out var textAlign))
-        {
-            result.Alignment = ParseAlignment(textAlign);
-        }
-
-        // A block element's background-color (e.g. <p style="background-color:#FFFFCC">) is
-        // Word's paragraph shading (w:shd) — a full-width band behind the whole paragraph, not
-        // the glyph-tight run highlight a <span> background produces.
-        if (styles.TryGetValue("background-color", out var backgroundColor))
-        {
-            result.BackgroundColor = NormalizeColor(backgroundColor);
-        }
-
-        result.TextIndent = styles.GetValueOrDefault("text-indent");
-        result.LineHeight = styles.GetValueOrDefault("line-height");
-        result.LineHeightRule = styles.GetValueOrDefault("mso-line-height-rule");
-
-        // Margins map exactly as Word imports them (probed by round-tripping a fixture through
-        // Word, 2026-08-24: `margin: 60px` → w:ind left/right 900tw plus w:spacing before/after
-        // 900tw): the horizontal margins indent the paragraph at the 0.75pt/px rule the image and
-        // width attributes use — a 50px left margin renders 37.5pt in (measured 78px at 150 DPI) —
-        // and the vertical margins become spacing before/after, replacing the NormalWeb-style
-        // defaults only where declared.
-        var margins = ParseCssBoxLengths(styles, "margin");
-        result.MarginLeftPoints = margins.Left;
-        result.MarginRightPoints = margins.Right;
-        result.MarginTopPoints = margins.Top;
-        result.MarginBottomPoints = margins.Bottom;
-
-        // The border box, following Word's own HTML import (probed the same way): the box is the
-        // w:pBdr model — the text stays at the margin and each border outdents by its space +
-        // width — with the CSS padding becoming each bordered edge's w:space in whole points
-        // (20px → w:space 15, 5px → 4). Padding on a borderless edge is dropped entirely: Word
-        // renders a padded, borderless <p> or <div> as a plain unpadded band.
-        var top = default(BorderEdge);
-        var right = default(BorderEdge);
-        var bottom = default(BorderEdge);
-        var left = default(BorderEdge);
-        if (styles.TryGetValue("border", out var borderShorthand))
-        {
-            top = right = bottom = left = ParseCssBorderEdge(borderShorthand);
-        }
-
-        if (styles.TryGetValue("border-top", out var borderTop))
-        {
-            top = ParseCssBorderEdge(borderTop);
-        }
-
-        if (styles.TryGetValue("border-right", out var borderRight))
-        {
-            right = ParseCssBorderEdge(borderRight);
-        }
-
-        if (styles.TryGetValue("border-bottom", out var borderBottom))
-        {
-            bottom = ParseCssBorderEdge(borderBottom);
-        }
-
-        if (styles.TryGetValue("border-left", out var borderLeft))
-        {
-            left = ParseCssBorderEdge(borderLeft);
-        }
-
-        if (top != null || right != null || bottom != null || left != null)
-        {
-            result.Borders = new()
-            {
-                Top = top ?? BorderEdge.None,
-                Right = right ?? BorderEdge.None,
-                Bottom = bottom ?? BorderEdge.None,
-                Left = left ?? BorderEdge.None
-            };
-
-            var padding = ParseCssBoxLengths(styles, "padding");
-            if (top != null &&
-                padding.Top is { } paddingTop)
-            {
-                result.BorderTopSpacePoints = Math.Round(paddingTop);
-            }
-
-            if (right != null &&
-                padding.Right is { } paddingRight)
-            {
-                result.BorderRightSpacePoints = Math.Round(paddingRight);
-            }
-
-            if (bottom != null &&
-                padding.Bottom is { } paddingBottom)
-            {
-                result.BorderBottomSpacePoints = Math.Round(paddingBottom);
-            }
-
-            if (left != null &&
-                padding.Left is { } paddingLeft)
-            {
-                result.BorderLeftSpacePoints = Math.Round(paddingLeft);
-            }
-        }
-
-        return result;
-    }
-
-    internal static Dictionary<string, string> ParseStyleAttribute(string style)
-    {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var remaining = style.AsSpan();
-
-        while (!remaining.IsEmpty)
-        {
-            CharSpan declaration;
-            var semicolon = remaining.IndexOf(';');
-            if (semicolon < 0)
-            {
-                declaration = remaining;
-                remaining = default;
-            }
-            else
-            {
-                declaration = remaining[..semicolon];
-                remaining = remaining[(semicolon + 1)..];
-            }
-
-            var colonIndex = declaration.IndexOf(':');
-            if (colonIndex > 0)
-            {
-                var property = declaration[..colonIndex].Trim();
-                var value = declaration[(colonIndex + 1)..].Trim();
-                if (value.EndsWith("!important", StringComparison.OrdinalIgnoreCase))
-                {
-                    value = value[..^"!important".Length].TrimEnd();
-                }
-
-                result[property.ToString()] = value.ToString();
-            }
-        }
-
-        return result;
-    }
-
     void ReadTable(IElement tableElement, HtmlFlow flow, HtmlBlocks blocks)
     {
         // A table past the depth is read as the lines its cells hold.
@@ -462,7 +208,7 @@ sealed partial class HtmlParser
     /// 1.414 of the size, which is Aptos's 1.2207 line at 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row
     /// whose bottom margin a cell's CSS margin deepens takes it out of that, in ParseTable.)
     /// </summary>
-    HtmlFlow CellFlow(IElement cell, bool isHeader, string? color, TextAlignment? alignment, HtmlLineHeight? lineHeight, HtmlFlow around)
+    HtmlFlow CellFlow(HtmlStyle style, bool isHeader, string? color, TextAlignment? alignment, HtmlLineHeight? lineHeight, HtmlFlow around)
     {
         var text = Look(defaults.Cell);
         return new()
@@ -481,9 +227,9 @@ sealed partial class HtmlParser
             Bottom = defaults.CellParagraph.SpacingAfterPoints,
             IsLoose = true,
             Alignment = alignment,
-            LineHeight = HtmlLineHeight.Read(ParseInlineStyle(cell), text.FontSizePoints, lineHeight),
+            LineHeight = HtmlLineHeight.Read(style, text.FontSizePoints, lineHeight),
             Link = around.Link,
-            KeepsWhitespace = KeepsWhitespace(cell) ?? around.KeepsWhitespace
+            KeepsWhitespace = style.KeepsWhitespace ?? around.KeepsWhitespace
         };
 
         RunProperties Look(RunProperties look)
@@ -492,11 +238,15 @@ sealed partial class HtmlParser
             {
                 Bold = isHeader || look.Bold
             };
-            return ParseSpanStyle(cell, look) with
+            if (color != null)
             {
-                BackgroundColorHex = look.BackgroundColorHex,
-                ColorHex = color ?? look.ColorHex
-            };
+                look = look with
+                {
+                    ColorHex = color
+                };
+            }
+
+            return Sized(style.Over(look), style.FontSize(look.FontSizePoints));
         }
     }
 
@@ -504,13 +254,13 @@ sealed partial class HtmlParser
     {
         var rows = new List<TableRow>();
 
-        var tableStyles = StylesOf(tableElement);
+        var tableStyle = StyleOf(tableElement);
 
         // A table's width, by attribute or CSS alike, is its whole box, whatever its cells are padded by and
         // however far they stand apart: Word draws one of 400 pixels 300pt wide. A share is of the text column
         // and what the table hangs out by at each end (WidthOverhangPoints): 100%, 80% and 50% on a 451.3pt
         // column are 457.3, 365.9 and 228.7pt.
-        var (preferredWidthPoints, widthFraction) = DeclaredWidth(tableElement, tableStyles);
+        var (preferredWidthPoints, widthFraction) = DeclaredWidth(tableElement, tableStyle);
 
         // The cellpadding attribute counts CSS pixels, at a rate of its own: 0.6pt a pixel, a side, not the 0.75
         // every other pixel takes. Read off Word's XPS (_probe_cellpad, two-row bordered tables at cellpadding
@@ -545,12 +295,11 @@ sealed partial class HtmlParser
 
         var verticalPadding = cellPaddingPixels * tableAttributePixelsToPoints ?? pixelsToPoints;
         var sidePadding = widthFraction is 1 ? cellPaddingPixels ?? pixelsToPoints : verticalPadding;
-        var cssPadding = ParseCssBoxLengths(tableStyles, "padding");
         var defaultCellPadding = new CellSpacing(
-            cssPadding.Top ?? verticalPadding,
-            cssPadding.Right ?? sidePadding,
-            cssPadding.Bottom ?? verticalPadding,
-            cssPadding.Left ?? sidePadding);
+            tableStyle.Padding(HtmlSide.Top) ?? verticalPadding,
+            tableStyle.Padding(HtmlSide.Right) ?? sidePadding,
+            tableStyle.Padding(HtmlSide.Bottom) ?? verticalPadding,
+            tableStyle.Padding(HtmlSide.Left) ?? sidePadding);
 
         // No border attribute means NO rules — an HTML table is borderless unless it asks for
         // borders, and Word honours that. Probed with a filled table carrying no `border`: the cell
@@ -609,18 +358,14 @@ sealed partial class HtmlParser
             cellSpacingDeclared = true;
         }
 
-        if (tableStyles.TryGetValue("border", out var cssBorder))
+        // A side its style says nothing of keeps the attribute's.
+        if (tableStyle.Borders() is { } styledBorders)
         {
-            var parsed = ParseCssBorderShorthand(cssBorder);
-            if (parsed != null)
-            {
-                defaultBorders = parsed;
-                borderWidthPoints = parsed.Left.WidthPoints;
-            }
+            defaultBorders = styledBorders.Over(defaultBorders);
+            borderWidthPoints = defaultBorders.Left.IsVisible ? defaultBorders.Left.WidthPoints : 0;
         }
 
-        if (tableStyles.TryGetValue("border-collapse", out var borderCollapse) &&
-            borderCollapse.AsSpan().Trim().Equals("collapse", StringComparison.OrdinalIgnoreCase))
+        if (tableStyle[HtmlProperty.BorderCollapse] == "collapse")
         {
             cellSpacingPixels = 0;
         }
@@ -662,6 +407,8 @@ sealed partial class HtmlParser
             ? new CellBorders()
             : null;
 
+        var cellChrome = cellBoxBorders ?? frameOnlyCellBorders;
+
         // Track active rowspans: column index -> remaining rows
         var activeRowspans = new Dictionary<int, int>();
 
@@ -670,13 +417,13 @@ sealed partial class HtmlParser
         var firstRow = true;
 
         // The table's own fill is behind its cells and shows between them too, out to its frame.
-        var tableFill = FillOf(tableElement, tableStyles);
+        var tableFill = FillOf(tableElement, tableStyle);
         var gapFill = cellSpacingPoints > 0 ? tableFill : null;
         // A line-height around the table stops at it, as the rest of the look does: a cell of a table in a <div> of
         // 60px lines is on Normal's line in Word. (On a single one where loose text with a line-height is the last
         // thing before the cell, inside the <div> or not, which is no rule of what holds what and is not followed.)
-        var tableLineHeight = HtmlLineHeight.Read(ParseInlineStyle(tableElement), defaults.Cell.FontSizePoints, null);
-        var captions = ReadCaptions(tableElement, tableStyles, tableLineHeight, flow);
+        var tableLineHeight = HtmlLineHeight.Read(tableStyle, defaults.Cell.FontSizePoints, null);
+        var captions = ReadCaptions(tableElement, tableStyle, tableLineHeight, flow);
 
         foreach (var tr in DirectRows(tableElement))
         {
@@ -689,17 +436,13 @@ sealed partial class HtmlParser
             // Row-level style cascades onto the row's cells: <tr style="background-color: ...;
             // color: ..."> is how HTML tables paint header fills and zebra striping. A fill on the group the row
             // is in, a <tbody>'s, Word takes no notice of; every browser paints it.
-            var rowStyles = StylesOf(tr);
+            var rowStyle = StyleOf(tr);
             var group = tr.ParentElement is {LocalName: not "table"} parent ? parent : null;
-            var rowBackgroundColor = FillOf(tr, rowStyles) ?? (group == null ? null : FillOf(group, StylesOf(group))) ?? tableFill;
-            string? rowTextColor = null;
-            var rowLineHeight = tableLineHeight;
-            if (group != null)
-            {
-                rowLineHeight = HtmlLineHeight.Read(ParseInlineStyle(group), defaults.Cell.FontSizePoints, rowLineHeight);
-            }
-
-            rowLineHeight = HtmlLineHeight.Read(ParseInlineStyle(tr), defaults.Cell.FontSizePoints, rowLineHeight);
+            var groupStyle = group == null ? HtmlStyle.None : StyleOf(group);
+            var rowBackgroundColor = FillOf(tr, rowStyle) ?? (group == null ? null : FillOf(group, groupStyle)) ?? tableFill;
+            var rowTextColor = rowStyle[HtmlProperty.Color];
+            var rowLineHeight = HtmlLineHeight.Read(groupStyle, defaults.Cell.FontSizePoints, tableLineHeight);
+            rowLineHeight = HtmlLineHeight.Read(rowStyle, defaults.Cell.FontSizePoints, rowLineHeight);
 
             // A cell stands its text where its own vertical-align or valign says, else where its row's
             // does, else in the middle, as a browser does: Word's import keeps all three
@@ -709,19 +452,9 @@ sealed partial class HtmlParser
             // stood 76.3 and 226.6pt at 100 and 300px through `style`, 61.4 and 181.4pt through
             // `height`). The fill is the height and 1.3pt more, where the engine sets the spacing's
             // gaps inside a row: the row is the height and four of the half-spacings Word keeps.
-            var rowVerticalAlignment = VerticalAlignmentOf(tr.GetAttribute("valign"));
-            var rowHeight = AttributeHeight(tr);
-            var rowAlignment = DeclaredAlignment(tr) ?? DeclaredAlignment(tr.ParentElement);
-            if (rowStyles.TryGetValue("vertical-align", out var rowAlign))
-            {
-                rowVerticalAlignment = VerticalAlignmentOf(rowAlign) ?? rowVerticalAlignment;
-            }
-
-            rowHeight = Taller(rowHeight, CssHeight(rowStyles));
-            if (rowStyles.TryGetValue("color", out var rowFg))
-            {
-                rowTextColor = NormalizeColor(rowFg);
-            }
+            var rowVerticalAlignment = VerticalAlignmentOf(rowStyle[HtmlProperty.VerticalAlign] ?? tr.GetAttribute("valign"));
+            var rowHeight = Taller(AttributeHeight(tr), CssHeight(rowStyle));
+            var rowAlignment = AlignmentOf(tr, rowStyle) ?? (group == null ? null : AlignmentOf(group, groupStyle));
 
             foreach (var cell in tr.Children)
             {
@@ -748,78 +481,47 @@ sealed partial class HtmlParser
 
                 var isHeader = cell.TagName.Equals("th", StringComparison.OrdinalIgnoreCase);
 
-                CellSpacing? cellPadding = null;
-                CellBorders? cellCssBorders = null;
-                var cellStyles = StylesOf(cell);
-                var cellBgColor = FillOf(cell, cellStyles) ?? rowBackgroundColor;
-                var cellTextColor = rowTextColor;
+                var cellStyle = StyleOf(cell);
+                var cellBgColor = FillOf(cell, cellStyle) ?? rowBackgroundColor;
                 // A cell's text stands where its own style or align says, else where its row's or its row
                 // group's does. A header cell that is told nothing centres it, as a browser's does:
                 // html_table's three <th>s each stand 18px in from where a left-aligned cell starts
-                var cellAlignment = AttributeAlignment(cell) ?? rowAlignment ?? (isHeader ? TextAlignment.Center : null);
-                var cellVerticalAlignment = VerticalAlignmentOf(cell.GetAttribute("valign"));
-                rowHeight = Taller(rowHeight, AttributeHeight(cell));
-                if (cellStyles.Count > 0)
+                var cellAlignment = AlignmentOf(cell, cellStyle) ?? rowAlignment ?? (isHeader ? TextAlignment.Center : null);
+                var cellVerticalAlignment = VerticalAlignmentOf(cellStyle[HtmlProperty.VerticalAlign] ?? cell.GetAttribute("valign"));
+                rowHeight = Taller(rowHeight, Taller(AttributeHeight(cell), CssHeight(cellStyle)));
+
+                // CSS cell padding becomes the cell's margins at 0.75pt a pixel (_probe_pad: 40px of
+                // top padding dropped the text 30pt, 80px 60pt), unlike the table's cellpadding, which
+                // the sides it says nothing of keep.
+                var cellPadding = cellStyle.CellPadding(defaultCellPadding);
+                if (firstRow &&
+                    cells.Count == 0)
                 {
-                    // CSS cell padding becomes the cell's margins at 0.75pt a pixel (_probe_pad: 40px of
-                    // top padding dropped the text 30pt, 80px 60pt), unlike the table's cellpadding.
-                    cellPadding = ParseCssSpacingPoints(cellStyles, "padding");
-
-                    if (firstRow &&
-                        cells.Count == 0)
-                    {
-                        firstCellPaddingLeft = cellPadding?.Left;
-                    }
-
-                    // A cell's CSS margin is more of its margins, at 0.75pt a pixel: Word sets the
-                    // text in by the margin and the padding together and leaves the cell's box where
-                    // its neighbours' are, and a row's cells share the top and bottom as they share
-                    // any cell margin (TableLayout.GetEffectivePadding). html_table_cell_margin_css's
-                    // `margin: 10px; padding: 5px` cell has its text 25px in from its border at 150
-                    // dpi, its `margin-left: 20px` cell 35px, and both cells of its `margin-top: 15px`
-                    // row their text 40px under the row's top. Read as a gap outside the border, in
-                    // pixels as points, the boxes stood apart and the text 1px in.
-                    if (ParseCssSpacingPoints(cellStyles, "margin") is { } margin)
-                    {
-                        var below = cellPadding ?? defaultCellPadding;
-                        cellPadding = below with
-                        {
-                            Top = below.Top + margin.Top,
-                            Right = below.Right + margin.Right,
-                            Bottom = below.Bottom + margin.Bottom,
-                            Left = below.Left + margin.Left
-                        };
-                        rowMarginBottom = Math.Max(rowMarginBottom, cellPadding.Bottom);
-                    }
-
-                    // A cell's own CSS border becomes its w:tcBorders, overriding the table
-                    // chrome for that cell — Word's import maps it with the same width law as
-                    // paragraph borders (probed 2026-08-24: 8px → w:sz 48, 2px gray → w:sz 12
-                    // color 808080).
-                    if (cellStyles.TryGetValue("border", out var cellBorder))
-                    {
-                        cellCssBorders = ParseCssBorderShorthand(cellBorder);
-                    }
-
-                    if (cellStyles.TryGetValue("color", out var fg))
-                    {
-                        cellTextColor = NormalizeColor(fg);
-                    }
-
-                    if (cellStyles.TryGetValue("vertical-align", out var verticalAlign))
-                    {
-                        cellVerticalAlignment = VerticalAlignmentOf(verticalAlign) ?? cellVerticalAlignment;
-                    }
-
-                    rowHeight = Taller(rowHeight, CssHeight(cellStyles));
-
-                    if (cellStyles.TryGetValue("text-align", out var textAlign))
-                    {
-                        cellAlignment = ParseAlignment(textAlign);
-                    }
+                    firstCellPaddingLeft = cellPadding?.Left;
                 }
 
-                var (cellWidthPoints, cellWidthFraction) = DeclaredWidth(cell, cellStyles);
+                // A cell's CSS margin is more of its margins, at 0.75pt a pixel: Word sets the
+                // text in by the margin and the padding together and leaves the cell's box where
+                // its neighbours' are, and a row's cells share the top and bottom as they share
+                // any cell margin (TableLayout.GetEffectivePadding). html_table_cell_margin_css's
+                // `margin: 10px; padding: 5px` cell has its text 25px in from its border at 150
+                // dpi, its `margin-left: 20px` cell 35px, and both cells of its `margin-top: 15px`
+                // row their text 40px under the row's top. Read as a gap outside the border, in
+                // pixels as points, the boxes stood apart and the text 1px in.
+                if (cellStyle.CellMargin() is { } margin)
+                {
+                    var below = cellPadding ?? defaultCellPadding;
+                    cellPadding = below with
+                    {
+                        Top = below.Top + margin.Top,
+                        Right = below.Right + margin.Right,
+                        Bottom = below.Bottom + margin.Bottom,
+                        Left = below.Left + margin.Left
+                    };
+                    rowMarginBottom = Math.Max(rowMarginBottom, cellPadding.Bottom);
+                }
+
+                var (cellWidthPoints, cellWidthFraction) = DeclaredWidth(cell, cellStyle);
 
                 // Handle colspan
                 var gridSpan = 1;
@@ -847,7 +549,7 @@ sealed partial class HtmlParser
 
                 var cellElements = ReadContent(
                     cell,
-                    CellFlow(cell, isHeader, cellTextColor, cellAlignment, rowLineHeight, flow),
+                    CellFlow(cellStyle, isHeader, rowTextColor, cellAlignment, rowLineHeight, flow),
                     underBlock: false,
                     endsCell: true);
                 rowContents.Add(cellElements);
@@ -865,7 +567,11 @@ sealed partial class HtmlParser
                             VerticalMerge = verticalMerge,
                             WidthPoints = cellWidthPoints,
                             WidthFraction = cellWidthFraction,
-                            Borders = cellCssBorders ?? cellBoxBorders ?? frameOnlyCellBorders,
+                            // A cell's own CSS border becomes its w:tcBorders, over the table's chrome a side
+                            // at a time — Word's import maps it with the same width law as paragraph borders
+                            // (probed 2026-08-24: 8px → w:sz 48, 2px gray → w:sz 12 color 808080), and writes
+                            // the sides it says nothing of not at all (2026-12-24).
+                            Borders = cellStyle.Borders()?.Over(cellChrome) ?? cellChrome,
                             VerticalAlignment = cellVerticalAlignment ?? rowVerticalAlignment ?? CellVerticalAlignment.Center
                         }
                     });
@@ -985,7 +691,7 @@ sealed partial class HtmlParser
                 DefaultBorders = defaultBorders,
                 DefaultCellPadding = defaultCellPadding,
                 Alignment = TableAlignment(tableElement, flow),
-                IndentPoints = flow.Indent + (ParseInlineStyle(tableElement)?.MarginLeftPoints ?? 0) - leftInset,
+                IndentPoints = flow.Indent + (tableStyle.Margin(HtmlSide.Left) ?? 0) - leftInset,
                 WidthOverhangPoints = widthFraction == null ? 0 : 2 * leftInset,
                 PreferredWidthPoints = preferredWidthPoints,
                 FillContainer = widthFraction != null,
@@ -1009,17 +715,6 @@ sealed partial class HtmlParser
             _ => TextAlignment.Left
         };
 
-    // What a row, or the group of rows it is in, says of its cells' text. A table's align is its own place.
-    static TextAlignment? DeclaredAlignment(IElement? element)
-    {
-        if (element is null or {LocalName: "table"})
-        {
-            return null;
-        }
-
-        return AlignmentOf(element, ParseInlineStyle(element));
-    }
-
     // Direct structural rows only: QuerySelectorAll("tr") also matched the rows of NESTED
     // tables, duplicating their content into the outer table. Rows sit either directly under
     // the table element or under its thead/tbody/tfoot sections.
@@ -1042,59 +737,6 @@ sealed partial class HtmlParser
                 }
             }
         }
-    }
-
-    // A box of CSS lengths in points.
-    static CellSpacing? ParseCssSpacingPoints(Dictionary<string, string> styles, string property)
-    {
-        double? Side(string name)
-        {
-            if (styles.TryGetValue(name, out var value) &&
-                HtmlLength.TryParse(value, out var points))
-            {
-                return points;
-            }
-
-            return null;
-        }
-
-        if (styles.TryGetValue(property, out var all))
-        {
-            var parts = all.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            var values = new List<double>();
-            foreach (var part in parts)
-            {
-                if (!HtmlLength.TryParse(part, out var points))
-                {
-                    return null;
-                }
-
-                values.Add(points);
-            }
-
-            switch (values.Count)
-            {
-                case 1:
-                    return new(values[0]);
-                case 2:
-                    return new(values[0], values[1], values[0], values[1]);
-                case 3:
-                    return new(values[0], values[1], values[2], values[1]);
-                case 4:
-                    return new(values[0], values[1], values[2], values[3]);
-            }
-        }
-
-        var top = Side($"{property}-top");
-        var right = Side($"{property}-right");
-        var bottom = Side($"{property}-bottom");
-        var left = Side($"{property}-left");
-        if (top.HasValue || right.HasValue || bottom.HasValue || left.HasValue)
-        {
-            return new(top ?? 0, right ?? 0, bottom ?? 0, left ?? 0);
-        }
-
-        return null;
     }
 
     // Word's own heading sizes for HTML, not a browser's em multiples: an h3 that fits the measure
@@ -1267,6 +909,8 @@ sealed partial class HtmlParser
         ["yellowgreen"] = "9ACD32"
     };
 
+    static readonly System.Buffers.SearchValues<char> hexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+
     static readonly Dictionary<string, string>.AlternateLookup<CharSpan> namedColorsBySpan =
         namedColors.GetAlternateLookup<CharSpan>();
 
@@ -1285,18 +929,20 @@ sealed partial class HtmlParser
 
         if (color.StartsWith('#'))
         {
-            var hexValue = color[1..];
-            if (hexValue.Length == 3)
+            var digits = color[1..];
+            if (digits.Length is not (3 or 6) ||
+                digits.ContainsAnyExcept(hexDigits))
             {
-                return $"{hexValue[0]}{hexValue[0]}{hexValue[1]}{hexValue[1]}{hexValue[2]}{hexValue[2]}";
+                return null;
             }
 
-            if (hexValue.Length == 6)
+            Span<char> upper = stackalloc char[6];
+            for (var i = 0; i < upper.Length; i++)
             {
-                Span<char> upper = stackalloc char[6];
-                hexValue.ToUpperInvariant(upper);
-                return new(upper);
+                upper[i] = char.ToUpperInvariant(digits[digits.Length == 3 ? i / 2 : i]);
             }
+
+            return new(upper);
         }
 
         // rgb(r, g, b)
@@ -1310,7 +956,7 @@ sealed partial class HtmlParser
                 int.TryParse(inner[ranges[1]].Trim(), out var g) &&
                 int.TryParse(inner[ranges[2]].Trim(), out var b))
             {
-                return $"{r:X2}{g:X2}{b:X2}";
+                return $"{Math.Clamp(r, 0, 255):X2}{Math.Clamp(g, 0, 255):X2}{Math.Clamp(b, 0, 255):X2}";
             }
         }
 
@@ -1451,10 +1097,9 @@ sealed partial class HtmlParser
         return null;
     }
 
-    static double? CssHeight(Dictionary<string, string> styles)
+    static double? CssHeight(HtmlStyle style)
     {
-        if (styles.TryGetValue("height", out var height) &&
-            HtmlLength.TryParse(height, out var points) &&
+        if (HtmlLength.TryParse(style[HtmlProperty.Height], out var points) &&
             points > 0)
         {
             return points;
@@ -1471,179 +1116,5 @@ sealed partial class HtmlParser
         }
 
         return first ?? second;
-    }
-
-    static CellBorders? ParseCssBorderShorthand(string value)
-    {
-        if (value.AsSpan().Trim().IsEmpty)
-        {
-            return null;
-        }
-
-        var edge = ParseCssBorderEdge(value);
-        if (edge == null)
-        {
-            return new();
-        }
-
-        return CellBorders.Uniform(edge);
-    }
-
-    // A CSS border declaration, mapped onto the OOXML border Word's own HTML import produces.
-    // Probed by round-tripping amplified fixtures through Word and reading the w:pBdr/w:tcBorders
-    // back out (2026-08-24): the width is the CSS length capped at Word's 6pt border maximum and
-    // stored in whole eighth-points; `double` divides the declared width across its three bands
-    // (12px → w:sz 24, 3pt per line) and the 3-D pairs across their two (8px groove → w:sz 24);
-    // and the style tokens land on dashed/dotted/double/threeDEngrave/threeDEmboss/inset/outset.
-    // Returns null for `none`/`hidden` — no edge at all.
-    static BorderEdge? ParseCssBorderEdge(string value)
-    {
-        var trimmed = value.AsSpan().Trim();
-        if (trimmed.IsEmpty)
-        {
-            return null;
-        }
-
-        var widthPt = 0.75;
-        var color = "000000";
-        var style = BorderLineStyle.Single;
-
-        foreach (var partRange in trimmed.Split(' '))
-        {
-            var part = trimmed[partRange];
-            if (part.IsEmpty)
-            {
-                continue;
-            }
-
-            if (part.EndsWith("px", StringComparison.OrdinalIgnoreCase) ||
-                part.EndsWith("pt", StringComparison.OrdinalIgnoreCase))
-            {
-                if (HtmlLength.TryParse(part, out var pt))
-                {
-                    widthPt = pt;
-                }
-            }
-            else if (part is "solid")
-            {
-                style = BorderLineStyle.Single;
-            }
-            else if (part is "dashed")
-            {
-                style = BorderLineStyle.Dashed;
-            }
-            else if (part is "dotted")
-            {
-                style = BorderLineStyle.Dotted;
-            }
-            else if (part is "double")
-            {
-                style = BorderLineStyle.Double;
-            }
-            else if (part is "groove")
-            {
-                style = BorderLineStyle.ThreeDEngrave;
-            }
-            else if (part is "ridge")
-            {
-                style = BorderLineStyle.ThreeDEmboss;
-            }
-            else if (part is "inset")
-            {
-                style = BorderLineStyle.Inset;
-            }
-            else if (part is "outset")
-            {
-                style = BorderLineStyle.Outset;
-            }
-            else if (part is "none" or "hidden")
-            {
-                return null;
-            }
-            else
-            {
-                var normalized = NormalizeColor(part);
-                if (normalized != null)
-                {
-                    color = normalized;
-                }
-            }
-        }
-
-        widthPt = style switch
-        {
-            BorderLineStyle.Double => widthPt / 3,
-            BorderLineStyle.ThreeDEngrave or BorderLineStyle.ThreeDEmboss => widthPt / 2,
-            _ => widthPt
-        };
-
-        return new()
-        {
-            IsVisible = true,
-            WidthPoints = Math.Min(6.0, Math.Round(widthPt * 8) / 8),
-            ColorHex = color,
-            Style = style
-        };
-    }
-
-    // The four components of a CSS box shorthand (margin/padding) merged with its per-edge
-    // longhands, in points. Null where neither form declared the edge, so callers can keep
-    // their defaults for unspecified edges. Non-length values ("auto") parse to null.
-    static (double? Top, double? Right, double? Bottom, double? Left) ParseCssBoxLengths(Dictionary<string, string> styles, string property)
-    {
-        double? top = null, right = null, bottom = null, left = null;
-
-        if (styles.TryGetValue(property, out var shorthand))
-        {
-            var values = shorthand.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            // CSS shorthand: 1 value = all edges, 2 = vertical horizontal, 3 = top horizontal
-            // bottom, 4 = top right bottom left.
-            var (t, r, b, l) = values.Length switch
-            {
-                1 => (values[0], values[0], values[0], values[0]),
-                2 => (values[0], values[1], values[0], values[1]),
-                3 => (values[0], values[1], values[2], values[1]),
-                4 => (values[0], values[1], values[2], values[3]),
-                _ => (null, null, null, null)
-            };
-
-            top = ParseEdge(t);
-            right = ParseEdge(r);
-            bottom = ParseEdge(b);
-            left = ParseEdge(l);
-        }
-
-        if (styles.TryGetValue($"{property}-top", out var topValue))
-        {
-            top = ParseEdge(topValue) ?? top;
-        }
-
-        if (styles.TryGetValue($"{property}-right", out var rightValue))
-        {
-            right = ParseEdge(rightValue) ?? right;
-        }
-
-        if (styles.TryGetValue($"{property}-bottom", out var bottomValue))
-        {
-            bottom = ParseEdge(bottomValue) ?? bottom;
-        }
-
-        if (styles.TryGetValue($"{property}-left", out var leftValue))
-        {
-            left = ParseEdge(leftValue) ?? left;
-        }
-
-        return (top, right, bottom, left);
-
-        static double? ParseEdge(string? value)
-        {
-            if (value != null &&
-                HtmlLength.TryParse(value, out var points))
-            {
-                return points;
-            }
-
-            return null;
-        }
     }
 }
