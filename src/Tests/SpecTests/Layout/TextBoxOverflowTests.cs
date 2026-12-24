@@ -147,6 +147,24 @@ public class TextBoxOverflowTests
     }
 
     [Test]
+    [Arguments("ctr", "center")]
+    [Arguments("b", "flex-end")]
+    public async Task Html_starts_it_at_the_top_too(string anchor, string alignment)
+    {
+        var body = $"""<wps:bodyPr anchor="{anchor}"/>""";
+        foreach (var box in new[] {Box(five, 200, 36, framed, body: body), Inline(five, 200, 36, framed, body: body)})
+        {
+            var html = HtmlExporter.Export(Parse(Paragraph(box)), new());
+            await Assert.That(html).Contains("height: 36pt; overflow: hidden; box-sizing: border-box; padding: ");
+            await Assert.That(html).Contains($"justify-content: safe {alignment}");
+        }
+
+        // One that fits its text has none left over, and hides none
+        var fitted = HtmlExporter.Export(Parse(Paragraph(Box(five, 200, 36, framed, body: $"""<wps:bodyPr anchor="{anchor}"><a:spAutoFit/></wps:bodyPr>"""))), new());
+        await Assert.That(fitted).Contains($"justify-content: {alignment}");
+    }
+
+    [Test]
     public async Task Every_painter_cuts_it()
     {
         // Capitals 34pt high from about 9pt under the text's top, in 32pt of room: the box ends 40pt down.

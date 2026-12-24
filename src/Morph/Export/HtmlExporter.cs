@@ -2914,7 +2914,11 @@ static class HtmlExporter
             style.Append(TextBoxPadding(textBox, border));
             if (textBox.VerticalAlignment != CellVerticalAlignment.Top)
             {
-                style.Append($"display: flex; flex-direction: column; justify-content: {(textBox.VerticalAlignment == CellVerticalAlignment.Center ? "center" : "flex-end")}; ");
+                // Text too deep for a Word box starts at its top wherever it is anchored, and is cut at its foot
+                // (FloatingTextBoxElement.AnchorsOverflow), which is what a safe alignment comes to. Without it
+                // the text would be cut at the top: business/06's LOGO, whose 12pt after does not fit.
+                var safe = textBox.HidesOverflow ? "safe " : "";
+                style.Append($"display: flex; flex-direction: column; justify-content: {safe}{(textBox.VerticalAlignment == CellVerticalAlignment.Center ? "center" : "flex-end")}; ");
             }
 
             style.Append(TextBoxTurn(textBox));

@@ -247,7 +247,7 @@ public class InlineTextBoxTests
 
         await Assert.That(html).Contains("""<svg style="width: 200pt; height: 60pt; overflow: visible" viewBox="0 0 266.67 80" """);
         await Assert.That(html).Contains("""<foreignObject x="0" y="0" width="266.67" height="80" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" """);
-        await Assert.That(html).Contains("justify-content: center");
+        await Assert.That(html).Contains("justify-content: safe center");
 
         // between the two runs of its paragraph
         string[] parts = ["aa </span><svg", "Hx one", "Hx two", "</foreignObject></svg><span", " bb</span></p>"];
