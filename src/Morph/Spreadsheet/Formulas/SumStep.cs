@@ -36,6 +36,9 @@ readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long 
     /// <summary>What no numbers do, which is nothing to any sum.</summary>
     public static SumStep Nothing { get; } = new(nothing, 0, 0, 0, 0);
 
+    /// <summary>Whether there are sums it holds for.</summary>
+    public bool IsKnown => Scale != unknown;
+
     /// <summary>The scale of a sum, or <see cref="unknown"/> for 0 and the like, which have to be added to.</summary>
     public static int ScaleOf(double sum)
     {
@@ -52,7 +55,8 @@ readonly record struct SumStep(int Scale, long Even, long Odd, long Least, long 
     {
         if (scale == unknown)
         {
-            return default;
+            // Nothing but 0s does nothing to a sum of any scale.
+            return numbers.ContainsAnyExcept(0d) ? default : Nothing;
         }
 
         var units = PowerOfTwo(1075 - scale);

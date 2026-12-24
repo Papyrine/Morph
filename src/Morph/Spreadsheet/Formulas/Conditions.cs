@@ -233,10 +233,10 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         switch (criterion.Kind)
         {
             case CriterionKind.Blank:
-                var filled = evaluator.Tally(area).Filled;
+                var filled = evaluator.Tally(area, RangePart.Counts).Filled;
                 return differs ? filled : all - filled;
             case CriterionKind.Empty:
-                return all - evaluator.Tally(area).Written;
+                return all - evaluator.Tally(area, RangePart.Counts).Written;
             case CriterionKind.Number when indexes[0] is { } numbers && differs:
                 // The text that reads as the number is not the number, so it is other than it.
                 return all - numbers.Rounded(criterion.Number, area.FirstRow, area.LastRow).Length;

@@ -27,7 +27,8 @@ public class RowOrderSumTests
         }
     }
 
-    static Func<Random, double> Of(string kind) =>
+    /// <summary>Numbers of one of the kinds, made at random.</summary>
+    internal static Func<Random, double> Of(string kind) =>
         kind switch
         {
             nameof(Money) => Money,

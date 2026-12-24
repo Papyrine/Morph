@@ -28,7 +28,17 @@ sealed class RangeMemory(FormulaWorkbook book)
     const int room = 1 << 20;
     int held;
 
+    // A range of so few rows is as well read through wherever it starts.
+    const int shortest = 128;
+
+    // How many times over the rows of some columns may be kept for ranges that start in different places. Three
+    // formulas that each read what is left of a column, in every row, would otherwise come to keep it from
+    // every row on.
+    const int starts = 64;
+
     readonly Dictionary<RangeStart, (int Asked, RangeRun? Run)> runs = [];
+    readonly Dictionary<RangeStart, long> kept = [];
+    readonly Dictionary<RangeStart, (int Asked, Stretches? Known)> stretches = [];
     readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedPairs? Known)> pairs = [];
@@ -39,6 +49,8 @@ sealed class RangeMemory(FormulaWorkbook book)
     public void Forget()
     {
         runs.Clear();
+        kept.Clear();
+        stretches.Clear();
         conditionals.Clear();
         ordered.Clear();
         pairs.Clear();
@@ -72,7 +84,69 @@ sealed class RangeMemory(FormulaWorkbook book)
             return null;
         }
 
-        return known.Run ??= new(sheet, start);
+        if (known.Run == null)
+        {
+            ref var rows = ref CollectionsMarshal.GetValueRefOrAddDefault(kept, start with {FirstRow = 0}, out _);
+            if (rows > (long) starts * sheet.MaxRow)
+            {
+                return null;
+            }
+
+            rows += Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow;
+            known.Run = new(sheet, start);
+        }
+
+        return known.Run;
+    }
+
+    /// <summary>
+    /// What there is to know of the ranges in the columns of an area, wherever they start, or null while it is
+    /// better read through, or is one of those that start in one place (<see cref="Run"/>). A place in it is a
+    /// row, and the area's cells have to have been worked out.
+    /// </summary>
+    public Stretches? Stretches(FormulaArea area, RangeFilter filter)
+    {
+        if (IsShort(area))
+        {
+            return null;
+        }
+
+        var sheet = book.Sheets[area.Sheet];
+        var lastColumn = Math.Min(area.LastColumn, sheet.MaxColumn);
+        var start = new RangeStart(area.Sheet, area.FirstRow, area.FirstColumn, lastColumn, filter);
+        if (Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow < shortest ||
+            (runs.TryGetValue(start, out var running) && running.Run != null))
+        {
+            return null;
+        }
+
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(stretches, start with {FirstRow = 0}, out _);
+        if (known.Asked < often)
+        {
+            known.Asked++;
+            return null;
+        }
+
+        return known.Known ??= new(sheet.MaxRow + 1, (int from, int to, ref RangeTally tally, List<double>? numbers) =>
+        {
+            var last = -1;
+            foreach (var cell in sheet.In(from, area.FirstColumn, to - 1, lastColumn))
+            {
+                if (sheet.LeavesOut(cell, filter))
+                {
+                    continue;
+                }
+
+                tally.Add(cell);
+                if (cell.Value.IsNumber)
+                {
+                    last = cell.Row;
+                    numbers?.Add(cell.Value.Number);
+                }
+            }
+
+            return last;
+        });
     }
 
     /// <summary>

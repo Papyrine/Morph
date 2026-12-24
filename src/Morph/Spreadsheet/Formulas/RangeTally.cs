@@ -117,6 +117,56 @@ struct RangeTally
         Add(cell.Value);
     }
 
+    /// <summary>
+    /// Goes on through a stretch of values as far as a part of the tally is wanted, the others being of no use
+    /// from there on. False, with nothing done, where its numbers have to be added one by one.
+    /// </summary>
+    public bool TryAdd(in Stretch stretch, RangePart part)
+    {
+        switch (part)
+        {
+            case RangePart.Sum:
+                var sum = Sum;
+                if (!stretch.Sum.TryAdd(ref sum))
+                {
+                    return false;
+                }
+
+                Sum = sum;
+                break;
+            case RangePart.Squares:
+                var squares = Squares;
+                if (!stretch.Squares.TryAdd(ref squares))
+                {
+                    return false;
+                }
+
+                Squares = squares;
+                break;
+        }
+
+        Join(stretch.Tally);
+        return true;
+    }
+
+    /// <summary>The same with what it adds up, one number after the other.</summary>
+    public void Add(in Stretch stretch, RangePart part, ReadOnlySpan<double> added)
+    {
+        foreach (var number in added)
+        {
+            if (part == RangePart.Squares)
+            {
+                Squares += number;
+            }
+            else
+            {
+                Sum += number;
+            }
+        }
+
+        Join(stretch.Tally);
+    }
+
     /// <summary>An argument that is an error, or cannot be read as a number.</summary>
     public void Fail(FormulaError error) =>
         Error ??= error;

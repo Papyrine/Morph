@@ -264,6 +264,55 @@ public class RangeMemoryTests
         await Assert.That(Allocated(formula, 4000, true) / (double) Allocated(formula, 1000, true)).IsLessThan(6);
     }
 
+    // A range that starts somewhere else in every row, what is left of a column or a long window that slides
+    // down it, and a second range in one sum. A window grows with the rows here, as a year's does with the
+    // years there are.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUM(FROW#:F$ROWS#)")]
+    [Arguments("SUM(FROW#:G$ROWS#)")]
+    [Arguments("SUM(OFFSET(F$1,ROW#-1,0,ROWS#-ROW#+1,1))")]
+    [Arguments("SUM(INDEX(F:F,ROW#):F$ROWS#)")]
+    [Arguments("MAX(FROW#:F$ROWS#)-MIN(FROW#:F$ROWS#)")]
+    [Arguments("AVERAGE(FROW#:F$ROWS#)-COUNT(FROW#:F$ROWS#)-COUNTA(BROW#:B$ROWS#)")]
+    [Arguments("SUM(FROW#:F$ROWS#)/COUNT(FROW#:F$ROWS#)-AVERAGE(FROW#:F$ROWS#)")]
+    [Arguments("SUBTOTAL(109,FROW#:F$ROWS#)")]
+    [Arguments("SUMSQ(GROW#:G$ROWS#)")]
+    [Arguments("AVERAGE(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)")]
+    [Arguments("SUM(F$1:FROW#,G$1:GROW#)")]
+    [Arguments("COUNTIF(BROW#:B$ROWS#,\"<>\")")]
+    public async Task ARangeThatStartsInEveryRow_IsNotReadThroughInEachRow(string formula)
+    {
+        await Assert.That(Read(formula, 8000) / (double) Read(formula, 2000)).IsLessThan(7);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, 4000) / (double) Allocated(formula, 1000)).IsLessThan(6);
+    }
+
+    // The same over rows enough for them to be taken in stretches, of numbers that cancel, text and blanks, and
+    // in K with an error that the ranges come to and go past.
+    [Test]
+    [Arguments("SUM(JROW#:J$ROWS#)")]
+    [Arguments("SUM(FROW#:K$ROWS#)")]
+    [Arguments("SUMSQ(KROW#:K$ROWS#)")]
+    [Arguments("PRODUCT(JROW#:J$ROWS#)")]
+    [Arguments("MAX(JROW#:J$ROWS#)-MIN(JROW#:K$ROWS#)")]
+    [Arguments("AVERAGE(JROW#:J$ROWS#)-COUNT(JROW#:J$ROWS#)-COUNTA(JROW#:J$ROWS#)-COUNTBLANK(JROW#:J$ROWS#)")]
+    [Arguments("SUBTOTAL(9,JROW#:J$ROWS#)-SUBTOTAL(104,JROW#:J$ROWS#)")]
+    [Arguments("AVERAGE(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)")]
+    [Arguments("SUM(INDEX(J:J,MAX(1,ROW#-QUARTER#)):JROW#)")]
+    [Arguments("SUM(J$1:JROW#,G$1:GROW#,JROW#:J$ROWS#)")]
+    [Arguments("SUM(0.1,J$1:JROW#,-0.1)")]
+    public async Task ARangeThatStartsInEveryRow_ComesToWhatReadingItThroughDoes(string formula) =>
+        await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
+
+    static string Described(string formula, int rows, bool remembers)
+    {
+        var book = FilledDown(formula, rows, remembers);
+        book.Sheets[0].HiddenRows.UnionWith(Enumerable.Range(1, rows).Where(_ => _ % 7 == 3));
+        book.Recalculate();
+        return RandomWorkbook.Describe(book.Sheets[0]);
+    }
+
     static long Read(string formula, int rows, bool arrays = false)
     {
         var book = FilledDown(formula, rows, arrays: arrays);
@@ -288,8 +337,17 @@ public class RangeMemoryTests
             sheet.Add(row, 6).Value = FormulaValue.FromNumber(row * 7919 % 99_991 / 100d);
             sheet.Add(row, 7).Value = FormulaValue.FromNumber((row * 6151 % 99_989 - 40_000) / 100d);
             sheet.Add(row, 8).Value = FormulaValue.FromText($"part{row % 3}");
+            if (OddsAndEnds(row) is { } odd)
+            {
+                sheet.Add(row, 10).Value = odd;
+                sheet.Add(row, 11).Value = row == rows / 8 ? FormulaValue.FromError(FormulaError.DivideByZero) : odd;
+            }
+
             var cell = sheet.Add(row, 9);
-            cell.Formula = formula.Replace("ROWS#", $"{rows}").Replace("ROW#", $"{row}");
+            cell.Formula = formula
+                .Replace("QUARTER#", $"{rows / 4}")
+                .Replace("ROWS#", $"{rows}")
+                .Replace("ROW#", $"{row}");
             if (arrays)
             {
                 cell.ArrayRange = new SheetRange(row, 9, row, 9);
@@ -298,4 +356,19 @@ public class RangeMemoryTests
 
         return book;
     }
+
+    static FormulaValue? OddsAndEnds(int row) =>
+        (row * 31 % 101) switch
+        {
+            < 10 => null,
+            < 15 => FormulaValue.FromText(""),
+            < 20 => FormulaValue.FromText("k3"),
+            < 25 => FormulaValue.FromBoolean(row % 2 == 0),
+            < 40 => FormulaValue.FromNumber(-0d),
+            < 45 => FormulaValue.FromNumber(1e15 + 0.125),
+            < 50 => FormulaValue.FromNumber(-1e15),
+            < 60 => FormulaValue.FromNumber(0.1 + 0.2),
+            < 70 => FormulaValue.FromNumber(-0.3),
+            _ => FormulaValue.FromNumber(row * 6151 % 9973 / 100d)
+        };
 }

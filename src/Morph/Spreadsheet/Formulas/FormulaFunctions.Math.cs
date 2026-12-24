@@ -2,9 +2,9 @@ static partial class FormulaFunctions
 {
     static void RegisterMath(Action<FormulaFunction> add)
     {
-        add(new("SUM", 1, 255, _ => Added(_, tally => tally.Total)));
-        add(new("PRODUCT", 1, 255, _ => Added(_, tally => tally.Product)));
-        add(new("SUMSQ", 1, 255, _ => Added(_, tally => tally.Squares)));
+        add(new("SUM", 1, 255, _ => Added(_, RangePart.Sum)));
+        add(new("PRODUCT", 1, 255, _ => Added(_, RangePart.Product)));
+        add(new("SUMSQ", 1, 255, _ => Added(_, RangePart.Squares)));
         add(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
         add(new("INT", 1, 1, _ => Unary(_, Int)));
         add(new("SIGN", 1, 1, _ => Unary(_, Sign)));
@@ -40,15 +40,20 @@ static partial class FormulaFunctions
     }
 
     // Of no numbers every one of these is 0, PRODUCT too: not the 1 an empty product is elsewhere.
-    static FormulaValue Added(FunctionArguments args, Func<RangeTally, double> result)
+    static FormulaValue Added(FunctionArguments args, RangePart part)
     {
-        var tally = Tally(args, true);
+        var tally = Tally(args, part);
         if (tally.Error is { } error)
         {
             return Error(error);
         }
 
-        return Number(result(tally));
+        return Number(part switch
+        {
+            RangePart.Product => tally.Product,
+            RangePart.Squares => tally.Squares,
+            _ => tally.Total
+        });
     }
 
     static FormulaValue Unary(FunctionArguments args, Func<double, double> map) =>

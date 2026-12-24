@@ -588,8 +588,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return index;
     }
 
-    /// <summary>What a range comes to.</summary>
-    public RangeTally Tally(FormulaArea area, RangeFilter filter = RangeFilter.None)
+    /// <summary>What a range comes to, as far as a part of it is wanted.</summary>
+    public RangeTally Tally(FormulaArea area, RangePart part, RangeFilter filter = RangeFilter.None)
     {
         if (Run(area, filter) is { } run)
         {
@@ -597,7 +597,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         }
 
         var tally = new RangeTally();
-        Add(area, filter, ref tally);
+        Add(area, part, filter, ref tally);
         return tally;
     }
 
@@ -632,8 +632,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return null;
     }
 
-    /// <summary>Goes on with a tally through a range.</summary>
-    public void Add(FormulaArea area, RangeFilter filter, ref RangeTally tally)
+    /// <summary>Goes on with a tally through a range, as far as a part of it is wanted.</summary>
+    public void Add(FormulaArea area, RangePart part, RangeFilter filter, ref RangeTally tally)
     {
         if (area.Sheet < 0 ||
             area.Sheet >= Book.Sheets.Count)
@@ -652,6 +652,16 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
                 }
             }
 
+            return;
+        }
+
+        if (part != RangePart.Product &&
+            Book.Memory.Stretches(area, filter) is { } stretches)
+        {
+            var before = stretches.Work;
+            stretches.Add(area.FirstRow, Math.Min(area.LastRow, cells.MaxRow) + 1, part, ref tally);
+            WentThrough(stretches.Work - before);
+            Volatile |= tally.Volatile;
             return;
         }
 

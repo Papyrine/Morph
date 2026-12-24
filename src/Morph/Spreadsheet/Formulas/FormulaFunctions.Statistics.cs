@@ -43,7 +43,7 @@ static partial class FormulaFunctions
 
     static FormulaValue Average(FunctionArguments args)
     {
-        var tally = Tally(args, true);
+        var tally = Tally(args, RangePart.Sum);
         if (tally.Error is { } error)
         {
             return Error(error);
@@ -64,7 +64,7 @@ static partial class FormulaFunctions
 
     static FormulaValue Extreme(FunctionArguments args, bool largest)
     {
-        var tally = Tally(args, false);
+        var tally = Tally(args, RangePart.Counts);
         if (tally.Error is { } error)
         {
             return Error(error);
@@ -89,7 +89,7 @@ static partial class FormulaFunctions
             var raw = args.Raw(index);
             if (raw.IsReference)
             {
-                count += args.Evaluator.Tally(raw.Area).Numbers;
+                count += args.Evaluator.Tally(raw.Area, RangePart.Counts).Numbers;
                 continue;
             }
 
@@ -126,7 +126,7 @@ static partial class FormulaFunctions
             var raw = args.Raw(index);
             if (raw.IsReference)
             {
-                count += args.Evaluator.Tally(raw.Area).Filled;
+                count += args.Evaluator.Tally(raw.Area, RangePart.Counts).Filled;
                 continue;
             }
 
@@ -157,7 +157,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        return Number((double) area.Rows * area.Columns - args.Evaluator.Tally(area).Written);
+        return Number((double) area.Rows * area.Columns - args.Evaluator.Tally(area, RangePart.Counts).Written);
     }
 
     // Of numbers in order of size.
@@ -425,11 +425,16 @@ static partial class FormulaFunctions
                 return Subtotal(args, filter, PopulationVariance);
         }
 
-        var ordered = code is 1 or 6 or 9;
+        var part = code switch
+        {
+            1 or 9 => RangePart.Sum,
+            6 => RangePart.Product,
+            _ => RangePart.Counts
+        };
         var tally = new RangeTally();
         for (var index = 1; index < args.Count; index++)
         {
-            Tally(args.Evaluator, args.Raw(index).Area, filter, ordered && index > 1, ref tally);
+            Tally(args.Evaluator, args.Raw(index).Area, part, filter, index == 1, ref tally);
         }
 
         // The two that count do not mind an error.

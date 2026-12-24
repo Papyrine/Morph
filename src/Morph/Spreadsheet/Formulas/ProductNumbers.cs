@@ -167,7 +167,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
             return operand;
         }
 
-        if (evaluator.Tally(area).Error != null)
+        if (evaluator.Tally(area, RangePart.Counts).Error != null)
         {
             return null;
         }
@@ -362,7 +362,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
     // Whether there is nothing in some cells but numbers.
     bool IsPlain(FormulaArea area)
     {
-        var tally = evaluator.Tally(area);
+        var tally = evaluator.Tally(area, RangePart.Counts);
         return tally.Numbers == tally.Filled;
     }
 
@@ -474,7 +474,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
     ProductOperand? Comparison(string op, ProductOperand operand, FormulaArea area, FormulaValue single)
     {
         if (single.IsError ||
-            evaluator.Tally(area).Error != null)
+            evaluator.Tally(area, RangePart.Counts).Error != null)
         {
             return null;
         }

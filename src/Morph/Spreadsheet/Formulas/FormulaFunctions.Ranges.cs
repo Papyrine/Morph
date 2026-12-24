@@ -6,10 +6,10 @@ static partial class FormulaFunctions
     /// <summary>
     /// The arguments added up as SUM reads them: in ranges and arrays only the numbers, typed as arguments
     /// the logicals and the text that reads as a number too. An error anywhere is the result.
-    /// <paramref name="ordered"/> is for what depends on the order it is added in, a sum or a product,
-    /// where only the first range can be one remembered: what comes after is added to it cell by cell.
+    /// What depends on the order it is added in, a sum or a product, goes on from the first range through the
+    /// others.
     /// </summary>
-    static RangeTally Tally(FunctionArguments args, bool ordered)
+    static RangeTally Tally(FunctionArguments args, RangePart part)
     {
         var tally = new RangeTally();
         for (var index = 0; index < args.Count && tally.Error == null; index++)
@@ -23,7 +23,7 @@ static partial class FormulaFunctions
             var raw = args.Raw(index);
             if (raw.IsReference)
             {
-                Tally(args.Evaluator, raw.Area, RangeFilter.None, ordered && index > 0, ref tally);
+                Tally(args.Evaluator, raw.Area, part, RangeFilter.None, index == 0, ref tally);
                 continue;
             }
 
@@ -50,21 +50,21 @@ static partial class FormulaFunctions
         return tally;
     }
 
-    static void Tally(FormulaEvaluator evaluator, FormulaArea area, RangeFilter filter, bool goOn, ref RangeTally tally)
+    static void Tally(FormulaEvaluator evaluator, FormulaArea area, RangePart part, RangeFilter filter, bool first, ref RangeTally tally)
     {
-        if (goOn)
+        if (first)
         {
-            evaluator.Add(area, filter, ref tally);
+            tally = evaluator.Tally(area, part, filter);
             return;
         }
 
-        if (tally.IsEmpty)
+        if (part == RangePart.Counts)
         {
-            tally = evaluator.Tally(area, filter);
+            tally.Join(evaluator.Tally(area, part, filter));
             return;
         }
 
-        tally.Join(evaluator.Tally(area, filter));
+        evaluator.Add(area, part, filter, ref tally);
     }
 
     // What a function makes of the numbers of its arguments, which it asks for in order of size or as

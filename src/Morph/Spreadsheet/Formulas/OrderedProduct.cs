@@ -200,7 +200,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             if (condition.Area.Rows != first.Rows ||
                 condition.Area.Columns != first.Columns ||
                 condition.Value.IsError ||
-                evaluator.Tally(condition.Area).Error != null)
+                evaluator.Tally(condition.Area, RangePart.Counts).Error != null)
             {
                 return false;
             }
@@ -210,7 +210,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
         {
             if (part.Role == cells)
             {
-                evaluator.Tally(part.Area);
+                evaluator.Tally(part.Area, RangePart.Counts);
             }
         }
 
@@ -234,7 +234,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             return condition.Value;
         }
 
-        var tally = evaluator.Tally(condition.Area);
+        var tally = evaluator.Tally(condition.Area, RangePart.Counts);
         if (tally.Numbers == tally.Filled)
         {
             return FormulaValue.FromNumber(0);
