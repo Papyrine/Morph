@@ -302,13 +302,15 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Resolves the colour a shape's <c>wps:style/a:fillRef</c> names, or null when it has none.
+    /// Resolves the colour a shape's <c>wps:style/a:fillRef</c> names, or null when it has none, as one of
+    /// index 0 says whatever colour it carries (Word 16, 2026-12-24).
     /// Same shape as the <c>lnRef</c> resolution in <see cref="ExtractLineStyle"/>.
     /// </summary>
-    static string? ResolveFillReferenceColor(WPS.WordprocessingShape wsp, ThemeColors? themeColors)
+    public static string? ResolveFillReferenceColor(WPS.WordprocessingShape wsp, ThemeColors? themeColors)
     {
         var fillRef = wsp.GetFirstChild<WPS.ShapeStyle>()?.FillReference;
-        if (fillRef == null)
+        if (fillRef == null ||
+            fillRef.Index?.Value == 0)
         {
             return null;
         }

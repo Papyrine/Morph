@@ -971,6 +971,20 @@ sealed partial class DocumentParser
         };
     }
 
+    // Whether a shape without a text box is drawn though its own properties fill it with nothing: by the line
+    // round it, its own or its style's, or by its style's fill.
+    bool IsOutlinedOrStyled(WPS.WordprocessingShape wsp, WPS.ShapeProperties shapeProperties)
+    {
+        if (wsp.GetFirstChild<WPS.TextBoxInfo2>() != null)
+        {
+            return false;
+        }
+
+        var (lineColorHex, lineWidthPoints, _) = ShapeParser.ExtractLineStyle(wsp, shapeProperties, currentThemeColors);
+        return lineColorHex != null && lineWidthPoints is > 0 ||
+               shapeProperties.GetFirstChild<A.NoFill>() == null && ShapeParser.ResolveFillReferenceColor(wsp, currentThemeColors) != null;
+    }
+
     // True when the shape carries no renderable text: no txbx at all, or only Word's empty
     // placeholder paragraph (whitespace).
     static bool TextBoxHasNoText(WPS.WordprocessingShape wsp)
@@ -1301,17 +1315,7 @@ sealed partial class DocumentParser
         if (fillColorHex == null &&
             !explicitNoFill)
         {
-            var shapeStyle = wsp.GetFirstChild<WPS.ShapeStyle>();
-            var fillRef = shapeStyle?.FillReference;
-            if (fillRef != null)
-            {
-                // fillRef idx="1" with a scheme color means solid fill with that color
-                var schemeClr = fillRef.GetFirstChild<A.SchemeColor>();
-                if (schemeClr?.Val?.HasValue == true)
-                {
-                    fillColorHex = ThemeParser.ResolveSchemeColor(schemeClr.Val.Value, themePart);
-                }
-            }
+            fillColorHex = ShapeParser.ResolveFillReferenceColor(wsp, currentThemeColors);
         }
 
         // Resolve the outline once. A shape can be stroke-only (no fill) — e.g. the thin accent

@@ -2842,6 +2842,8 @@ group-frame clipping and the attempted-and-reverted decision log — is document
 
 > **Contributors — a line runs corner to corner, and an oval end is a disc (2026-11-28).** A `prst="line"` or `straightConnector1` shape whose box has both extents is one segment from corner to corner, flips choosing the corners (`ParseLineShape` gives it an open `Subpaths` segment): it had been stroked as its box, so wedding/04's spine, 1.6pt wide and 914pt tall, drew as two rules 1.6pt apart where Word draws one leaning across the box. An `a:headEnd` / `a:tailEnd` of type `oval` is a disc of the line's colour on the end point, DrawingML's sm / med / lg making it 2 / 3 / 5 line widths across (`w`) and along (`len`), the box grown to hold it: wedding/04's 2pt section rules end in Word's 6pt dots. The other end types (arrows, stealth, diamond) are not drawn yet; no corpus line uses one. `LineShapeTests`.
 
+> **Contributors — a shape that is only a line, or has only its style's fill (2026-12-24).** Word 16 draws an anchored shape in front of the text whose own properties name no fill: the line round it, and the fill its `wps:style/a:fillRef` names. Morph drew one behind the text alone, and left one in front of it out. A `fillRef` or `lnRef` of `idx` 0 is no fill or no line whatever colour it carries, where Morph filled such a shape with that colour. An index of 2 or 3 is a gradient of the theme's in Word (Office's own theme) and one colour here. No corpus page has such a shape. `WordShapeStyleTests`.
+
 #### Floating Shapes (Image Fill) `DONE`
 
 Positioned shapes with an image texture fill — including Word's "fill a shape with a picture" (a circle-cropped profile photo is an ellipse `wps:wsp` whose fill is the photo).

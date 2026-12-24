@@ -1243,8 +1243,9 @@ sealed partial class DocumentParser
             // A FRONT-of-text anchored drawing whose art is a blip-filled, painted or line
             // text-free wsp reaches neither ShapeParser (behindDoc-only) nor the
             // pic-based image path, so it goes through the walk (newsletters/08's cover
-            // photo, resumes/10's accent circle, cards/01's dashed fold guides). For
-            // behindDoc standalones ShapeParser already emitted a copy and the
+            // photo, resumes/10's accent circle, cards/01's dashed fold guides), and so does
+            // one that is only a line, or is filled by its style alone: Word draws all three
+            // (2026-12-24). For behindDoc standalones ShapeParser already emitted a copy and the
             // position/size dedup below eats the walk's twin. Text-CARRYING solid shapes
             // stay on the ParseTextBox path further down.
             var hasAnchoredFillShape =
@@ -1256,7 +1257,8 @@ sealed partial class DocumentParser
                        shapeProperties.GetFirstChild<A.GradientFill>() != null ||
                        shapeProperties.GetFirstChild<A.PatternFill>() != null ||
                        ShapeParser.IsLineShape(shapeProperties)) &&
-                      TextBoxHasNoText(shape))));
+                      TextBoxHasNoText(shape)) ||
+                     IsOutlinedOrStyled(shape, shapeProperties)));
 
             if ((shapeElements.Count > 0 || hasGroup || hasAnchoredFillShape) &&
                 !isInlineGroup)

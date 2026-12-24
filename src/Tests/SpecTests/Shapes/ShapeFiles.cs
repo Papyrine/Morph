@@ -68,7 +68,11 @@ static class ShapeFiles
     public static FloatingShapeElement WordGroupShape(string properties) =>
         ParseWord(transform + properties, "", grouped: true).Elements.OfType<FloatingShapeElement>().Single();
 
-    static ParsedDocument ParseWord(string properties, string text, bool grouped = false)
+    /// <summary>The elements of a Word document whose one shape has this <c>wps:style</c>.</summary>
+    public static ParsedDocument ParseWordStyled(string properties, string style, bool behind = false) =>
+        ParseWord(transform + properties, "", style: style, behind: behind);
+
+    static ParsedDocument ParseWord(string properties, string text, bool grouped = false, string style = "", bool behind = false)
     {
         const string namespaces =
             $"""{drawing} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" """;
@@ -77,7 +81,7 @@ static class ShapeFiles
             ? ""
             : $"<wps:txbx><w:txbxContent><w:p><w:r><w:t>{text}</w:t></w:r></w:p><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:txbxContent></wps:txbx>";
         var kind = "wordprocessingShape";
-        var graphic = $"""<wps:wsp><wps:cNvSpPr/><wps:spPr>{properties}</wps:spPr>{content}<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp>""";
+        var graphic = $"""<wps:wsp><wps:cNvSpPr/><wps:spPr>{properties}</wps:spPr>{style}{content}<wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp>""";
         if (grouped)
         {
             kind = "wordprocessingGroup";
@@ -91,7 +95,7 @@ static class ShapeFiles
             [
                 with($"""
                       <w:document {namespaces}><w:body><w:p><w:r><w:drawing>
-                      <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>
+                      <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="{(behind ? 1 : 0)}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>
                       <wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>
                       <wp:extent cx="2540000" cy="1270000"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="1" name="Shape"/><wp:cNvGraphicFramePr/>
                       <a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/{kind}">{graphic}</a:graphicData></a:graphic>
