@@ -1102,6 +1102,19 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return metrics.KernPairs;
     }
 
+    // Whether Word draws a run of compatibility mode 15 at its font's hinted widths, or at the plain
+    // advances rounded to the pixel, which is how it draws one it sets by the font's OpenType tables: one
+    // that asks for a typographic feature, whatever comes of it, or is kerned by GPOS. A run of the bold
+    // simulation is drawn at the hinted widths all the same. Read off Word's XPS (Word 16, 2026-12-24):
+    // Century Gothic's 10pt i is 4px and 3 where the run asks; Verdana's 9pt g 10px and 9 where it kerns;
+    // Rockwell's 12pt h 12px kerned or not, by a kern table; Franklin Gothic Demi's 12pt s 10px, 9 where it
+    // asks, and 11 in the bold simulation asking or not. The plain advance is rounded as it stands and the
+    // hinted one by way of its 64ths: Verdana's 9pt h, 9.492px, is 9px kerned and 10 otherwise.
+    static bool IsDrawnAtHintedWidths(RunProperties properties, PairKerning? kerning) =>
+        properties.SyntheticBold == SyntheticBold.Simulated ||
+        !properties.HasTypographicFeatures &&
+        kerning is not { IsOpenType: true };
+
     /// <summary>
     /// The glyphs a run's font makes of a text for the features the run asks for (<see cref="PlacedRun.Glyphs"/>);
     /// null where each character is drawn by its own.
@@ -3064,9 +3077,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // - In modes 12 and 14 a glyph is the 26.6 scaled advance round(units x ppem x 64 / upm) rounded up
     //   from 30/64px; in mode 15 rounded to the nearest pixel, and for a face whose hinting moves its
     //   advances (Century Gothic, Arial, Georgia) the width the hinting gives (NaturalWidths), unless the run
-    //   asks for a typographic feature, which Word shapes another way: Century Gothic's 10pt i draws 4px,
-    //   and 3 with any of w14:ligatures, numForm, numSpacing, stylisticSets or cntxtAlts on, whether or not
-    //   it changes a glyph (Word 16, 2026-12-24). A run that kerns adds the pair's kern: in
+    //   is set by the font's OpenType tables (IsDrawnAtHintedWidths). A run that kerns adds the pair's kern: in
     //   modes 12 and 14 rounded to a whole pixel at the unrounded em and added to that pixel (1360 of
     //   1360 Aptos advances, 1364 of 1364 Calibri); in mode 15 joined to the advance before rounding
     //   (94% at 12pt). A run that does not kern draws the plain pixel (99-100% in the templates).
@@ -3125,6 +3136,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                         (properties.SyntheticBold == SyntheticBold.Simulated ? BoldSimulation.AdvancePoints : 0);
             var pieces = DrawnPieces(metrics, segment);
             var kerning = Kerning(metrics, properties);
+            var hinted = IsDrawnAtHintedWidths(properties, kerning);
             // Where each character is drawn, for the painters to put it there. Not for a run stretched by
             // w:w: its painters scale the canvas about the run's start, so it keeps its glyphs spread.
             var positions = scale == 1 ? new float[segment.Text.Length] : null;
@@ -3159,14 +3171,19 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                     {
                         // The kern belongs to the piece's last glyph, the one before the next piece.
                         var withKern = advance + (glyphIndex == glyphs - 1 ? kern : 0);
+                        if (!hinted)
+                        {
+                            pixels += (long) Math.Floor(withKern * ppem / metrics.UnitsPerEm + 0.5);
+                            continue;
+                        }
+
                         var scaled = (long) Math.Round(withKern * ppem * 64 / metrics.UnitsPerEm, MidpointRounding.AwayFromZero);
                         // A face whose hinting moves its advances is drawn at the hinted width
                         // (NaturalWidths): the rounded advance and what the hinting adds to it.
                         pixels += (scaled + 32) / 64;
-                        if (drawnCharacter is { } hinted &&
-                            !properties.HasTypographicFeatures)
+                        if (drawnCharacter is { } character)
                         {
-                            pixels += metrics.NaturalWidths?.Adjustment((int) ppem, hinted) ?? 0;
+                            pixels += metrics.NaturalWidths?.Adjustment((int) ppem, character) ?? 0;
                         }
                     }
                     else

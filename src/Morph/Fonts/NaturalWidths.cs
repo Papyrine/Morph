@@ -7,7 +7,8 @@
 /// Word's XPS (2026-11-29): of the glyphs where the two differ, Word drew the hinted width 91 of 91
 /// times in agendas-minutes/08 and 92 of 109 in resumes/13, the rounded advance 0 and 17 times. Mode 12
 /// does not: agendas-minutes/05 drew the rounded advance 6 times to 3, and the rule there stays
-/// (<c>CanonicalParagraphMeasurer.DrawAtWordPixels</c>).
+/// (<c>CanonicalParagraphMeasurer.DrawAtWordPixels</c>). Nor does a run that Word sets by the font's
+/// OpenType tables (<c>CanonicalParagraphMeasurer.IsDrawnAtHintedWidths</c>).
 ///
 /// <para>The table (<c>Fonts/NaturalWidths.txt.gz</c>) is GDI's, generated on Windows by
 /// <c>scripts/word-natural-widths/build.py</c> for every bundled face installed there as the same

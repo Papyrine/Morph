@@ -178,9 +178,12 @@ sealed record RunProperties
     /// an old <c>kern</c> table, where the same run without one has them: eight <c>AV</c> in 24pt Garamond
     /// are 259.8pt wide with any of these and 221.4pt with none or in mode 14, while Calibri, whose
     /// <c>GPOS</c> kerns, stays at 204.0pt (Word 16, 2026-12-24). <c>w14:ligatures</c> of <c>none</c> asks
-    /// for nothing, and neither does a run that names no feature, though it has standard ligatures.
+    /// for nothing. Tracked text has no ligatures, and asking for them alone there asks for nothing either:
+    /// the eight <c>AV</c> tracked by a point are 237.6pt wide with <c>standard</c> or <c>all</c> as with
+    /// nothing, and 276.0pt with old-style figures.
     /// </summary>
-    public bool HasTypographicFeatures => Typography != TypographicFeatures.None;
+    public bool HasTypographicFeatures =>
+        (CharacterSpacingPoints == 0 ? Typography : Typography & ~TypographicFeatures.Ligatures) != TypographicFeatures.None;
 
     /// <summary>
     /// The typographic features the run asks for, each taken down the style ladder by itself; none below

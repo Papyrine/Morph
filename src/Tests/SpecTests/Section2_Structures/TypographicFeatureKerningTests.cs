@@ -129,6 +129,19 @@ public class TypographicFeatureKerningTests
         noLigatures + "<w14:cntxtAlts/>"
     ];
 
+    // Tracked text has no ligatures, and asking for them there asks for nothing. The tracking of the sixteen
+    // letters is not in the width measured.
+    [Test]
+    [Arguments(ligatures, 20, 237.6)]
+    [Arguments(ligatures, 1, 222.6)]
+    [Arguments(ligatures, -10, 213.6)]
+    [Arguments("""<w14:ligatures w14:val="all"/>""", 20, 237.6)]
+    [Arguments("", 20, 237.6)]
+    [Arguments(figures, 20, 276)]
+    [Arguments(ligatures + figures, 20, 276)]
+    public async Task A_tracked_run_that_asks_for_ligatures_alone_is_kerned_as_one_that_does_not(string feature, int twentieths, double word) =>
+        await AssertWidth(Parse(Paragraph(runProperties: $"""<w:spacing w:val="{twentieths}"/>{feature}""")), word - text.Length * twentieths / 20d);
+
     // Any feature will do, but only in mode 15, and a font whose GPOS kerns the text goes on being kerned
     // by that.
     [Test]

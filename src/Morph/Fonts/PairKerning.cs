@@ -72,6 +72,12 @@ sealed class PairKerning
     public PairKerning OpenTypeOnly { get; private init; }
 
     /// <summary>
+    /// Whether Latin text is kerned by the font's <c>GPOS</c>, which Word then sets by the font's OpenType
+    /// tables altogether, rather than by its <c>kern</c> table.
+    /// </summary>
+    public bool IsOpenType { get; private init; }
+
+    /// <summary>
     /// What the pair adjusts the advance of <paramref name="first"/> by, in design units: 0 when it does
     /// not kern.
     /// </summary>
@@ -153,14 +159,22 @@ sealed class PairKerning
             return null;
         }
 
+        var isOpenType = latinLookups != null;
         if (table.Length == 0)
         {
-            return new(latin, others);
+            return new(latin, others)
+            {
+                IsOpenType = isOpenType
+            };
         }
 
         return new(latin, others)
         {
+            IsOpenType = isOpenType,
             OpenTypeOnly = new(latin, others, leftOut: table)
+            {
+                IsOpenType = isOpenType
+            }
         };
     }
 
