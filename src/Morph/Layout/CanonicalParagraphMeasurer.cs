@@ -217,6 +217,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
         var props = paragraph.Properties;
         var wrapped = Wrap(paragraph, maxWidth);
+
+        // Where a lowered picture's foot comes below its line depends on where the baseline lands in it.
+        if (wrapped.Any(_ => Hang(_.Images, props.LineSpacingRule) > 0))
+        {
+            return [.. LayoutLineContents(paragraph, maxWidth).Select(_ => new MeasuredLine(_.Width, _.Height))];
+        }
+
         var result = new MeasuredLine[wrapped.Count];
         for (var i = 0; i < wrapped.Count; i++)
         {
@@ -234,7 +241,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var tallestImage = 0f;
             foreach (var image in wrapped[i].Images)
             {
-                tallestImage = Math.Max(tallestImage, image.BoxHeight);
+                tallestImage = Math.Max(tallestImage, Reach(image, props.LineSpacingRule));
             }
 
             if (tallestImage > 0)
@@ -376,7 +383,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var maxImageHeight = 0f;
             foreach (var image in images)
             {
-                maxImageHeight = Math.Max(maxImageHeight, image.BoxHeight);
+                maxImageHeight = Math.Max(maxImageHeight, Reach(image, props.LineSpacingRule));
             }
 
             var hasText = HasText(wrapped[i]);
@@ -401,6 +408,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             {
                 var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch;
                 overhang = Math.Clamp(leading, 0f, Math.Max(0f, lineHeight - ascent));
+            }
+
+            // The foot of a lowered picture takes the place of the text's descent, over the leading.
+            if (Hang(images, props.LineSpacingRule) is > 0 and var hang)
+            {
+                lineHeight = Math.Max(lineHeight, ascent + hang + overhang);
             }
 
             lineHeight = Math.Max(lineHeight, ascent + FractionBelow(images));
@@ -642,6 +655,29 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             Width(denominator),
             MathFractionLayout.NumeratorBaseline + numeratorAscent,
             MathFractionLayout.DenominatorBaseline(fraction.SizePoints) + denominatorDescent);
+    }
+
+    // How far a picture's box reaches above its line's baseline. w:position moves a picture as it moves
+    // text (PositionGrowth), on an exact line without a word in the line's height. Word-probed
+    // (2026-12-24, PDF-read, a 40pt picture beside 11pt Calibri, alone, at single and double spacing and
+    // on an exact 50pt line): raised 24pt it stood 24pt above the text's baseline and pushed its line
+    // down by as much, and lowered 24pt the next line's.
+    static float Reach(LaidOutImage image, LineSpacingRule rule) =>
+        rule == LineSpacingRule.Exactly ? image.BoxHeight : image.BoxHeight + image.Raised;
+
+    // How far the pictures w:position lowers hang under their line's baseline.
+    static float Hang(IReadOnlyList<LaidOutImage> images, LineSpacingRule rule)
+    {
+        var hang = 0f;
+        if (rule != LineSpacingRule.Exactly)
+        {
+            foreach (var image in images)
+            {
+                hang = Math.Max(hang, -image.Raised);
+            }
+        }
+
+        return hang;
     }
 
     // How far a line's fractions reach under its baseline: a line holding one keeps that much below it.
@@ -1189,13 +1225,6 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         return ascent;
     }
 
-    // How far w:position raises or lowers a run, in points; nought the other way.
-    static float Raise(RunProperties properties) =>
-        (float) Math.Max(0, properties.BaselineShiftPoints);
-
-    static float Lower(RunProperties properties) =>
-        (float) Math.Max(0, -properties.BaselineShiftPoints);
-
     /// <summary>
     /// How far a line's runs that w:position moves reach past the rest: a raised run's top above the
     /// tallest top where they stand, and a lowered run's foot below the deepest foot. The line takes both
@@ -1205,6 +1234,11 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     /// line above, and lowered put the next line that much further down — at single, 1.5 and double
     /// spacing and at least 18 and 40pt alike, where growing the box the rule scales put the line under a
     /// raised double one 1.9pt too far down; an exact line kept its height, the word still drawn 24pt off.
+    ///
+    /// <para>Where every word of the line is moved, as a style's w:position moves them, nothing is left
+    /// where they stood, and the line gives up what they left on the other side, down to its baseline.
+    /// Word-probed (2026-12-24, PDF-read, 11pt Calibri, 10.3pt over the baseline and 3 under it): raised 2,
+    /// 6 and 24pt the line took 13.4, 16.3 and 34.3pt, and lowered as much 13.4, 13.4 and 27.</para>
     /// </summary>
     (float Raised, float Lowered) PositionGrowth(IReadOnlyList<WrapSegment> segments)
     {
@@ -1236,24 +1270,23 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var ascent = AscentPoints(segment.Properties);
             var below = RunPitch(metrics, segment.Properties) + ShadowReach(segment.Properties) - ascent;
             top = Math.Max(top, ascent);
-            raisedTop = Math.Max(raisedTop, ascent + Raise(segment.Properties));
+            raisedTop = Math.Max(raisedTop, ascent + (float) segment.Properties.BaselineShiftPoints);
             foot = Math.Max(foot, below);
-            loweredFoot = Math.Max(loweredFoot, below + Lower(segment.Properties));
+            loweredFoot = Math.Max(loweredFoot, below - (float) segment.Properties.BaselineShiftPoints);
         }
 
         return (raisedTop - top, loweredFoot - foot);
     }
 
-    // What w:position adds to the line above and below its baseline: nothing on an exact line.
-    static (float Raised, float Lowered) PositionGrown(WrapLine line, ParagraphProperties props)
-    {
-        if (props.LineSpacingRule == LineSpacingRule.Exactly)
+    // What w:position adds to the line above and below its baseline: nothing on an exact line, and an
+    // at-least one, whose box is not the text's, gives nothing up.
+    static (float Raised, float Lowered) PositionGrown(WrapLine line, ParagraphProperties props) =>
+        props.LineSpacingRule switch
         {
-            return (0, 0);
-        }
-
-        return (line.Raised, line.Lowered);
-    }
+            LineSpacingRule.Exactly => (0, 0),
+            LineSpacingRule.AtLeast => (Math.Max(0, line.Raised), Math.Max(0, line.Lowered)),
+            _ => (line.Raised, line.Lowered)
+        };
 
     // Spaces and tabs set no line's height or baseline: Word sizes a line on what it shows. XPS-read on
     // _probe_blanks (2026-11-25, 12pt Times New Roman lines with 48pt blanks, in compatibility modes 12
@@ -2597,7 +2630,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
                     // The line reserves the picture's layout box — the extent plus its wp:effectExtent on
                     // every side (ImageEffectExtent) — and the picture draws inside it.
-                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: ImageRecolor.For(run.InlineImageColorEffect, run.InlineImageDuotoneColorHex, run.InlineImageDuotoneLightColorHex), Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile, ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, Revision: Revised(run));
+                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: ImageRecolor.For(run.InlineImageColorEffect, run.InlineImageDuotoneColorHex, run.InlineImageDuotoneLightColorHex), Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile, ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints);
                     pieces.Add(new(false, CanonicalTextMeasurer.PixelsFromPoints(image.BoxWidth), 0, "", run.Properties, image, false, false));
                 }
 
@@ -2626,7 +2659,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 var sized = run.InlineImageWidthPoints > 0 || run.InlineImageHeightPoints > 0;
                 var groupWidth = (float) (sized ? run.InlineImageWidthPoints : 12);
                 var groupHeight = (float) (sized ? run.InlineImageHeightPoints : 12);
-                var group = new LaidOutImage(0, groupWidth, groupHeight, null, ShapeGroup: run.InlineShapeGroup, EffectExtent: run.InlineImageEffectExtent, Chart: run.InlineChart, Revision: Revised(run));
+                var group = new LaidOutImage(0, groupWidth, groupHeight, null, ShapeGroup: run.InlineShapeGroup, EffectExtent: run.InlineImageEffectExtent, Chart: run.InlineChart, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints);
                 pieces.Add(new(false, CanonicalTextMeasurer.PixelsFromPoints(group.BoxWidth), 0, "", run.Properties, group, false, false));
                 continue;
             }

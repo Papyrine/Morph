@@ -8607,7 +8607,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var effectLeft = (float) (image.EffectExtent?.Left ?? 0) + (float) (image.ShapeGroup?.DrawOffsetXPoints ?? 0);
                 var effectBottom = (float) (image.EffectExtent?.Bottom ?? 0) - (float) (image.ShapeGroup?.DrawOffsetYPoints ?? 0);
                 var x = lineLeft + image.X + effectLeft;
-                var y = baseline - effectBottom - image.Height;
+                var y = baseline - image.Raised - effectBottom - image.Height;
                 if (image.Fraction is { } fraction)
                 {
                     images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: ComposeFraction(fraction, x, baseline, image.Width));
