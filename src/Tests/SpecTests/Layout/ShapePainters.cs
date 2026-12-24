@@ -72,12 +72,16 @@ static class ShapePainters
     }
 
     /// <summary>The page as <see cref="SvgPainter"/> writes it.</summary>
-    public static string Svg(ParsedDocument document)
+    public static string Svg(ParsedDocument document) =>
+        SvgPage(document).Markup;
+
+    /// <summary><see cref="Svg"/> with the pictures it shows.</summary>
+    public static SvgPage SvgPage(ParsedDocument document)
     {
         var options = Options(96);
         var laidOut = ImageSharpDocumentConverter.Layout(document, options);
         using var context = ImageSharpDocumentConverter.CreateContext(document, options);
-        return SvgPainter.PaintPage(laidOut.Pages[0], context, "Morph Text").Markup;
+        return SvgPainter.PaintPage(laidOut.Pages[0], context, "Morph Text");
     }
 
     static ImageExportOptions Options(int dpi) =>

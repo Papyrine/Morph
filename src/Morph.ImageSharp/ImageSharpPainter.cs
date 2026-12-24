@@ -603,22 +603,27 @@ static class ImageSharpPainter
 
         var width = (int) Math.Round(P(context, image.Width));
         var height = (int) Math.Round(P(context, image.Height));
+
+        // The outline the picture is cut to (see SkiaPainter.PaintImage) is its box's, so one that is cut is
+        // turned after it.
+        var cut = image.ClipToEllipse || image.ClipSubpaths != null;
+        var rotation = cut ? 0 : (float) image.RotationDegrees;
         Image<Rgba32>? processed = null;
         if (image.Vector is { } vector)
         {
             // A picture stored as SVG is rasterised from the drawing the reader made of it, at this
             // box's own size, and its raster fallback is never decoded (see SkiaPainter.PaintImage).
-            processed = context.GetVectorImage(vector, width, height, image.Crop, image.Recolor, (float) image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.Opacity);
+            processed = context.GetVectorImage(vector, width, height, image.Crop, image.Recolor, rotation, image.FlipHorizontal, image.FlipVertical, image.Opacity);
         }
         else if (image.Data is { } data)
         {
             // A tiled fill is composed into a picture of the box's size first (see SkiaPainter.DrawPicture);
             // one too finely tiled to compose falls back to the stretch.
             processed = image.Tile is { } tile &&
-                        Math.Abs(image.RotationDegrees) <= 0.01
+                        Math.Abs(rotation) <= 0.01
                 ? context.GetTiledImage(data, width, height, tile, image.Width, image.Height, image.Recolor, image.Opacity)
                 : null;
-            processed ??= context.GetProcessedImage(data, width, height, image.Crop, image.Recolor, (float) image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.Opacity);
+            processed ??= context.GetProcessedImage(data, width, height, image.Crop, image.Recolor, rotation, image.FlipHorizontal, image.FlipVertical, image.Opacity);
         }
 
         if (processed == null)
@@ -626,13 +631,9 @@ static class ImageSharpPainter
             return;
         }
 
-        // The outline the picture is cut to (see SkiaPainter.PaintImage). A turned picture's bitmap is
-        // its turned bounds, which the outline no longer fits, so it is left uncut.
-        var cut = (image.ClipToEllipse || image.ClipSubpaths != null) &&
-                  Math.Abs(image.RotationDegrees) <= 0.01;
         if (cut)
         {
-            processed = context.GetClippedImage(processed, image.ClipSubpaths, image.FlipHorizontal, image.FlipVertical) ?? processed;
+            processed = context.GetClippedImage(processed, image.ClipSubpaths, image.FlipHorizontal, image.FlipVertical, (float) image.RotationDegrees) ?? processed;
         }
 
         var left = (int) Math.Round(P(context, image.X));
@@ -651,16 +652,19 @@ static class ImageSharpPainter
 
         canvas.DrawImage(processed, new(left, top));
 
-        // The picture's a:ln (see SkiaPainter.PaintImageOutline): a band around the unrotated box,
-        // outside it, or for a bevelled picture centred on its edge or inside it.
-        if (image.Outline is { } outline &&
-            !cut)
+        // The picture's a:ln (see SkiaPainter.PaintImageOutline): a band around the box, outside it, or for a
+        // bevelled picture centred on its edge or inside it.
+        if (image.Outline is { } outline)
         {
             var strokeWidth = P(context, (float) outline.WidthPoints);
             var offset = P(context, (float) outline.PathOffset);
-            canvas.Draw(
-                context.GetPen(ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha), strokeWidth),
-                new RectanglePolygon(P(context, image.X) - offset, P(context, image.Y) - offset, P(context, image.Width) + 2 * offset, P(context, image.Height) + 2 * offset));
+            IPath band = new RectanglePolygon(P(context, image.X) - offset, P(context, image.Y) - offset, P(context, image.Width) + 2 * offset, P(context, image.Height) + 2 * offset);
+            if (Math.Abs(image.RotationDegrees) > 0.01)
+            {
+                band = band.RotateDegree((float) image.RotationDegrees);
+            }
+
+            canvas.Draw(context.GetPen(ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha), strokeWidth), band);
         }
     }
 

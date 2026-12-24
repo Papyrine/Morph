@@ -620,19 +620,20 @@ sealed class ImageSharpRenderContext : RenderContextBase,
     }
 
     // Keyed by the picture and the model's own contour list (null for an ellipse), both by reference.
-    readonly Dictionary<(Image<Rgba32> Source, object? Contours, bool FlipHorizontal, bool FlipVertical), Image<Rgba32>?> outlineClippedCache = [];
+    readonly Dictionary<(Image<Rgba32> Source, object? Contours, bool FlipHorizontal, bool FlipVertical, float Rotation), Image<Rgba32>?> outlineClippedCache = [];
 
     /// <summary>
     /// A copy of a picture <see cref="GetProcessedImage"/> made, with everything outside an outline
     /// transparent: the unit-square <paramref name="contours"/> of the shape the picture fills,
     /// mirrored as the picture was, or the ellipse inscribed in it when there are none. A floating
     /// picture cut to a shape draws from this — the cut is made in the pixels, so it lands where the
-    /// outline says whatever the canvas makes of a clip. Cached and disposed with the context;
-    /// callers must not mutate or dispose the result.
+    /// outline says whatever the canvas makes of a clip. The outline is the unturned box's, so a turned
+    /// picture is turned here, once it is cut. Cached and disposed with the context; callers must not
+    /// mutate or dispose the result.
     /// </summary>
-    public Image<Rgba32>? GetClippedImage(Image<Rgba32> source, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, bool flipHorizontal, bool flipVertical)
+    public Image<Rgba32>? GetClippedImage(Image<Rgba32> source, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, bool flipHorizontal, bool flipVertical, float rotationDegrees = 0)
     {
-        var key = (source, (object?) contours, flipHorizontal, flipVertical);
+        var key = (source, (object?) contours, flipHorizontal, flipVertical, rotationDegrees);
         if (outlineClippedCache.TryGetValue(key, out var cached))
         {
             return cached;
@@ -683,6 +684,10 @@ sealed class ImageSharpRenderContext : RenderContextBase,
                         }
                     }
                 });
+            if (rotationDegrees != 0)
+            {
+                clipped.Mutate(_ => _.Rotate(rotationDegrees));
+            }
         }
         catch
         {

@@ -850,6 +850,7 @@ sealed class SlideShapeParser(
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
             Crop = BlipReader.OverOutline(ReadCrop(picture.BlipFill), clipSubpaths),
+            Outline = PictureOutline(picture, placeholder, placeholders),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
             ColorEffect = colorEffect,
@@ -1559,6 +1560,23 @@ sealed class SlideShapeParser(
         }
 
         return ShapeFill.None;
+    }
+
+    // The line round a picture, its own or its slot's. It lies wholly outside the picture, as Word's does
+    // (PowerPoint 16, lines of 6, 12 and 20pt, 2026-12-24).
+    ImageOutline? PictureOutline(P.Picture picture, P.PlaceholderShape? placeholder, SlidePlaceholders placeholders)
+    {
+        var properties = placeholders.Matches(placeholder)
+            .Select(_ => (OpenXmlElement?) _.ShapeProperties)
+            .Prepend(picture.ShapeProperties)
+            .FirstOrDefault(_ => _?.GetFirstChild<A.Outline>() != null);
+        if (ResolveOutline(properties, picture.ShapeStyle) is not ({ } color, { } width and > 0))
+        {
+            return null;
+        }
+
+        var solid = properties?.GetFirstChild<A.Outline>()?.GetFirstChild<A.SolidFill>();
+        return new(width, color, solid == null ? 1 : ShapeParser.ExtractSolidFillAlpha(solid));
     }
 
     // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).

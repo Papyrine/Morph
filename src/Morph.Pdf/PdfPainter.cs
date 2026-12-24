@@ -660,80 +660,52 @@ static class PdfPainter
             return;
         }
 
-        // a:xfrm transforms happen about the box centre, then draw; an ellipse/freeform clip is an
-        // alternative (Word does not combine the two).
-        if (Math.Abs(image.RotationDegrees) > 0.01 || image.FlipHorizontal || image.FlipVertical)
+        // a:xfrm transforms happen about the box centre, and the outline the picture is cut to is its box's, so
+        // it is turned and mirrored with the picture.
+        var centerX = image.X + image.Width / 2;
+        var centerY = image.Y + image.Height / 2;
+        using Layer? rotated = Math.Abs(image.RotationDegrees) > 0.01
+            ? PdfShapeDrawing.RotateAt(surface, image.RotationDegrees, centerX, centerY)
+            : null;
+        using Layer? flipped = image.FlipHorizontal || image.FlipVertical
+            ? surface.PushTransform(Matrix3x2.CreateScale(image.FlipHorizontal ? -1 : 1, image.FlipVertical ? -1 : 1, new(centerX, centerY)))
+            : null;
+        using (CutTo(surface, image))
         {
-            var centerX = image.X + image.Width / 2;
-            var centerY = image.Y + image.Height / 2;
-            Layer? rotated = null;
-            if (Math.Abs(image.RotationDegrees) > 0.01)
-            {
-                rotated = PdfShapeDrawing.RotateAt(surface, image.RotationDegrees, centerX, centerY);
-            }
-
-            Layer? flipped = null;
-            if (image.FlipHorizontal || image.FlipVertical)
-            {
-                flipped = surface.PushTransform(Matrix3x2.CreateScale(image.FlipHorizontal ? -1 : 1, image.FlipVertical ? -1 : 1, new(centerX, centerY)));
-            }
-
             DrawIntoBox(surface, picture, image);
-            PaintImageOutline(context, surface, image);
-            flipped?.Dispose();
-            rotated?.Dispose();
         }
-        else if (image.ClipToEllipse ||
-                 image.ClipSubpaths != null)
+
+        PaintImageOutline(context, surface, image);
+    }
+
+    // The outline a picture is cut to (see SkiaPainter.ImageClip), or null for one that fills its box.
+    static Layer? CutTo(Surface surface, PlacedImage image)
+    {
+        if (image is {ClipToEllipse: false, ClipSubpaths: null})
         {
-            using (var builder = new PathBuilder())
+            return null;
+        }
+
+        using var builder = new PathBuilder();
+        if (image.ClipSubpaths is { } contours)
+        {
+            foreach (var contour in contours)
             {
-                if (image.ClipToEllipse)
+                if (contour.Count == 0)
                 {
-                    PdfShapeDrawing.AddEllipse(builder, image.X, image.Y, image.Width, image.Height);
-                }
-                else
-                {
-                    foreach (var contour in image.ClipSubpaths!)
-                    {
-                        if (contour.Count == 0)
-                        {
-                            continue;
-                        }
-
-                        for (var pointIndex = 0; pointIndex < contour.Count; pointIndex++)
-                        {
-                            var (unitX, unitY) = contour[pointIndex];
-                            var x = (float) (image.X + unitX * image.Width);
-                            var y = (float) (image.Y + unitY * image.Height);
-                            if (pointIndex == 0)
-                            {
-                                builder.MoveTo(x, y);
-                            }
-                            else
-                            {
-                                builder.LineTo(x, y);
-                            }
-                        }
-
-                        builder.Close();
-                    }
+                    continue;
                 }
 
-                using var clipPath = builder.Build();
-                using (surface.PushClip(clipPath))
-                {
-                    DrawIntoBox(surface, picture, image);
-                }
+                PdfShapeDrawing.AddContour(builder, [.. contour.Select(_ => (image.X + _.X * image.Width, image.Y + _.Y * image.Height))], close: true);
             }
-
-            PaintImageOutline(context, surface, image);
         }
         else
         {
-            DrawIntoBox(surface, picture, image);
-            PaintImageOutline(context, surface, image);
+            PdfShapeDrawing.AddEllipse(builder, image.X, image.Y, image.Width, image.Height);
         }
+
+        using var path = builder.Build();
+        return surface.PushClip(path);
     }
 
     // The picture's a:ln (see SkiaPainter.PaintImageOutline).

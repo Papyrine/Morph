@@ -2797,7 +2797,7 @@ static class HtmlExporter
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
 
-            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths);
+            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline);
 
             Indent(depth);
             AppendImageTag(
@@ -2825,7 +2825,7 @@ static class HtmlExporter
                 PageTop(image.VerticalAnchor, image.VerticalPositionPoints),
                 image.VerticalAnchor);
             var wrapper = FloatWrapper(image, ref top);
-            var style = $"position: absolute; left: {Length(left)}; top: {Length(top)}; z-index: {(image.BehindText ? "-1" : "1")}{PictureClip(image.ClipToEllipse, image.ClipSubpaths)}";
+            var style = $"position: absolute; left: {Length(left)}; top: {Length(top)}; z-index: {(image.BehindText ? "-1" : "1")}{PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline)}";
 
             Indent(depth).Append(wrapper);
             AppendImageTag(
@@ -2932,17 +2932,23 @@ static class HtmlExporter
         // beginning and back, and what is walked both ways encloses nothing.
         // brochures/03's round portrait photo is cut by a custGeom circle, and came out square;
         // its inline photo on page 2 is cut by an ellipse.
-        static string PictureClip(bool clipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths)
+        // The line round a picture is a CSS outline, which lies outside the box, goes round its corners and
+        // takes no room, as the line does. A polygon cuts off whatever is outside it, that line too.
+        static string PictureClip(bool clipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths, ImageOutline? line)
         {
-            if (clipToEllipse)
-            {
-                return "; border-radius: 50%";
-            }
-
             var contours = clipSubpaths?.Where(_ => _.Count > 2).ToList() ?? [];
-            if (contours.Count == 0)
+            if (clipToEllipse ||
+                contours.Count == 0)
             {
-                return "";
+                var edge = "";
+                if (line != null &&
+                    DocumentExportHelpers.NormalizeColor(line.ColorHex) is { } color)
+                {
+                    var inwards = line.PathOffset - line.WidthPoints / 2;
+                    edge = $"; outline: {Length(line.WidthPoints)} solid {Translucent(color, (int) Math.Round(line.Alpha * 100))}{(inwards < 0 ? $"; outline-offset: {Length(inwards)}" : "")}";
+                }
+
+                return clipToEllipse ? $"; border-radius: 50%{edge}" : edge;
             }
 
             var points = contours.Count == 1
@@ -4645,7 +4651,7 @@ static class HtmlExporter
                             floatingImage.ImageData, floatingImage.ContentType, floatingImage.WidthPoints, floatingImage.HeightPoints, floatingImage.Description,
                             floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical,
                             ImageRecolor.For(floatingImage.ColorEffect, floatingImage.DuotoneColorHex, floatingImage.DuotoneLightColorHex), floatingImage.Opacity,
-                            PictureClip(floatingImage.ClipToEllipse, floatingImage.ClipSubpaths));
+                            PictureClip(floatingImage.ClipToEllipse, floatingImage.ClipSubpaths, floatingImage.Outline));
                         separatorPending = true;
                         break;
                     case ContentControlElement contentControl:
@@ -4807,7 +4813,7 @@ static class HtmlExporter
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
 
-            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths);
+            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline);
             AppendImageTag(
                 source, image.WidthPoints, image.HeightPoints, image.Description, style,
                 image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
@@ -4826,7 +4832,7 @@ static class HtmlExporter
                         continue;
                     }
 
-                    var style = $"position: absolute; left: {Length(image.HorizontalPositionPoints)}; top: {Length(image.VerticalPositionPoints)}; z-index: {(image.BehindText ? "-1" : "1")}";
+                    var style = $"position: absolute; left: {Length(image.HorizontalPositionPoints)}; top: {Length(image.VerticalPositionPoints)}; z-index: {(image.BehindText ? "-1" : "1")}{PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline)}";
                     AppendImageTag(
                         source, image.WidthPoints, image.HeightPoints, image.Description, style,
                         image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
@@ -5280,7 +5286,7 @@ static class HtmlExporter
                     imageData, run.InlineImageContentType, run.InlineImageWidthPoints, run.InlineImageHeightPoints, run.InlineImageDescription,
                     run.InlineImageCrop, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical,
                     ImageRecolor.For(run.InlineImageColorEffect, run.InlineImageDuotoneColorHex, run.InlineImageDuotoneLightColorHex), run.InlineImageOpacity,
-                    PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths));
+                    PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageOutline));
                 return;
             }
 

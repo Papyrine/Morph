@@ -391,11 +391,12 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
   engine painters lost this in the flip — only `PdfPainter` read the two fields, so Skia and
   ImageSharp drew every cut picture as its whole rectangle until 2026-10-11 (newsletters/13's
   arch, newsletters/08's cover). Now Skia clips the canvas to the outline inside the picture's
-  own turn and mirror (`SkiaPainter.ImageClip`), PDF clips via `IntersectClip`, and ImageSharp
-  masks the processed bitmap's alpha with the outline (`ImageSharpRenderContext.GetClippedImage`
-  — its canvas clip rebases coordinates on the path's bounds, so the cut is made in the pixels).
-  PDF and ImageSharp leave a rotated picture uncut: the outline sits in page space while the
-  bitmap turns inside the draw.
+  own turn and mirror (`SkiaPainter.ImageClip`), PDF clips inside them as well
+  (`PdfPainter.CutTo`), and ImageSharp masks the processed bitmap's alpha with the outline and
+  then turns it (`ImageSharpRenderContext.GetClippedImage` — its canvas clip rebases coordinates
+  on the path's bounds, so the cut is made in the pixels). PDF and ImageSharp had left a turned
+  picture whole until 2026-12-24. The line round a cut picture is a shape the layout places under
+  it (`Fragmenter.PlacePicture`), not the painters'.
 - **A picture-FILLED shape is a cut picture too.** `Fragmenter.ShapeImage` builds its
   `PlacedImage` with the shape's contours (or its ellipse) as the cut and the fill's crop
   (`FloatingShapeElement.ImageCrop`: `a:srcRect` folded with `a:stretch/a:fillRect`, see

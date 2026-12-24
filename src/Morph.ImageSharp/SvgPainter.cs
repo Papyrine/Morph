@@ -800,10 +800,8 @@ static class SvgPainter
                 svg.Append(")\">");
             }
 
-            // The outline the picture is cut to, inside the flips so it mirrors with the picture — the
-            // raster painter mirrors the outline to the mirrored pixels. A turned picture is left uncut.
-            var cut = (image.ClipToEllipse || image.ClipSubpaths != null) &&
-                      !rotated;
+            // The outline the picture is cut to, inside the turn and the flips so it goes with the picture.
+            var cut = image.ClipToEllipse || image.ClipSubpaths != null;
             if (cut)
             {
                 var id = NextId();
@@ -855,12 +853,11 @@ static class SvgPainter
                 svg.Append("</g>");
             }
 
+            Outline(image);
             if (transformed)
             {
                 svg.Append("</g>");
             }
-
-            Outline(image, cut);
         }
 
         // A raster picture the browser cannot be handed as it is — a tiled or recoloured one, a format no
@@ -870,14 +867,16 @@ static class SvgPainter
         {
             var width = (int) Math.Round(Pixels(image.Width));
             var height = (int) Math.Round(Pixels(image.Height));
+            var cut = image.ClipToEllipse || image.ClipSubpaths != null;
+            var rotation = cut ? 0 : (float) image.RotationDegrees;
             Image<Rgba32>? processed = null;
             if (image.Data is { } data)
             {
                 processed = image.Tile is { } tile &&
-                            Math.Abs(image.RotationDegrees) <= 0.01
+                            Math.Abs(rotation) <= 0.01
                     ? context.GetTiledImage(data, width, height, tile, image.Width, image.Height, image.Recolor, image.Opacity)
                     : null;
-                processed ??= context.GetProcessedImage(data, width, height, image.Crop, image.Recolor, (float) image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.Opacity);
+                processed ??= context.GetProcessedImage(data, width, height, image.Crop, image.Recolor, rotation, image.FlipHorizontal, image.FlipVertical, image.Opacity);
             }
 
             if (processed == null)
@@ -885,11 +884,9 @@ static class SvgPainter
                 return;
             }
 
-            var cut = (image.ClipToEllipse || image.ClipSubpaths != null) &&
-                      Math.Abs(image.RotationDegrees) <= 0.01;
             if (cut)
             {
-                processed = context.GetClippedImage(processed, image.ClipSubpaths, image.FlipHorizontal, image.FlipVertical) ?? processed;
+                processed = context.GetClippedImage(processed, image.ClipSubpaths, image.FlipHorizontal, image.FlipVertical, (float) image.RotationDegrees) ?? processed;
             }
 
             var left = (int) Math.Round(Pixels(image.X));
@@ -905,23 +902,33 @@ static class SvgPainter
             using var png = new MemoryStream();
             PngWriter.Write(png, pixels, processed.Width, processed.Height, processed.Width * 4);
             ImageElement(AddImage(png.ToArray()), Points(left), Points(top), Points(processed.Width), Points(processed.Height), 1);
-            Outline(image, cut);
+            Outline(image, image.RotationDegrees);
         }
 
         double Pixels(double points) => points * context.Dpi / 72.0;
 
         double Points(double pixels) => pixels * 72.0 / context.Dpi;
 
-        void Outline(PlacedImage image, bool cut)
+        void Outline(PlacedImage image, double rotationDegrees = 0)
         {
-            // The picture's a:ln: a band around the unrotated box, outside it, or for a bevelled
-            // picture centred on its edge or inside it (ImageSharpPainter.PaintImage).
-            if (image.Outline is { } outline &&
-                !cut)
+            // The picture's a:ln: a band around its box, outside it, or for a bevelled picture centred on
+            // its edge or inside it (ImageSharpPainter.PaintImage).
+            if (image.Outline is { } outline)
             {
                 var strokeWidth = outline.WidthPoints;
                 var offset = outline.PathOffset;
                 svg.Append("<rect");
+                if (Math.Abs(rotationDegrees) > 0.01)
+                {
+                    svg.Append(" transform=\"rotate(");
+                    Number(rotationDegrees);
+                    svg.Append(' ');
+                    Number(image.X + image.Width / 2);
+                    svg.Append(' ');
+                    Number(image.Y + image.Height / 2);
+                    svg.Append(")\"");
+                }
+
                 Attribute("x", image.X - offset);
                 Attribute("y", image.Y - offset);
                 Attribute("width", image.Width + 2 * offset);

@@ -712,11 +712,8 @@ static class SkiaPainter
         }
         else
         {
-            canvas.Save();
             canvas.ClipPath(clip, antialias: true);
             DrawPicture(context, canvas, bitmap, box, image, paint);
-            canvas.Restore();
-            PaintImageOutline(context, canvas, image, clip);
         }
 
         canvas.Restore();
@@ -795,27 +792,9 @@ static class SkiaPainter
         return null;
     }
 
-    // A cut picture's a:ln follows the cut, centred on its edge.
-    static void PaintImageOutline(SkiaRenderContext context, SKCanvas canvas, PlacedImage image, SKPath clip)
-    {
-        if (image.Outline is not { } outline)
-        {
-            return;
-        }
-
-        using var strokePaint = new SKPaint
-        {
-            Color = SkiaShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha),
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = P(context, (float) outline.WidthPoints),
-            IsAntialias = true
-        };
-        canvas.DrawPath(clip, strokePaint);
-    }
-
     // The picture's a:ln, stroked after the bitmap (PlacedImage.Outline) around the picture's box: a
     // band from its edge to the line width beyond it, or for a bevelled picture centred on the edge or
-    // inside it, over the picture (ImageOutline).
+    // inside it, over the picture (ImageOutline). A picture that is cut has none here (Fragmenter.PlacePicture).
     static void PaintImageOutline(SkiaRenderContext context, SKCanvas canvas, PlacedImage image, SKRect box)
     {
         if (image.Outline is not { } outline)

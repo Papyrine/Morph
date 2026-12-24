@@ -502,6 +502,58 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             Opacity: shape.ImageOpacity,
             Tile: shape.ImageTile);
 
+    // A picture-filled shape: the picture, and over it the shape's own line, centred on the outline as any
+    // shape's is (Word 16, lines of 6 and 12pt round a box, an ellipse and a freeform, 2026-12-24).
+    static IEnumerable<PlacedItem> PlacePictureShape(FloatingShapeElement shape, float x, float y, byte[] data)
+    {
+        yield return ShapeImage(shape, x, y, data);
+        if (shape.LineColorHex == null)
+        {
+            yield break;
+        }
+
+        foreach (var line in PlaceShape(shape.Unfilled(), x, y))
+        {
+            yield return line;
+        }
+    }
+
+    // A picture, and the line round one that is cut to an outline: Office lays it from the cut outwards (PowerPoint
+    // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
+    // is a line twice as wide under the picture, which covers the inner half. A bevelled picture's is centred on
+    // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut.
+    static IReadOnlyList<PlacedItem> PlacePicture(PlacedImage picture)
+    {
+        if (picture.Outline is not { } outline ||
+            picture is {ClipToEllipse: false, ClipSubpaths: null})
+        {
+            return [picture];
+        }
+
+        var outside = outline.Placement == ImageOutlinePlacement.Outside;
+        var line = PlaceShape(
+            new()
+            {
+                WidthPoints = picture.Width,
+                HeightPoints = picture.Height,
+                Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
+                Subpaths = picture.ClipSubpaths,
+                LineColorHex = outline.ColorHex,
+                LineAlpha = outline.Alpha,
+                LineWidthPoints = outside ? 2 * outline.WidthPoints : outline.WidthPoints,
+                RotationDegrees = picture.RotationDegrees,
+                FlipHorizontal = picture.FlipHorizontal,
+                FlipVertical = picture.FlipVertical
+            },
+            picture.X,
+            picture.Y);
+        var cut = picture with
+        {
+            Outline = null
+        };
+        return outside ? [.. line, cut] : [cut, .. line];
+    }
+
     // What fills a slide's table or one of its cells (TableCellProperties.Fill), over the box that has come to.
     // A picture's tiles are laid from the table's corner, for a cell as well: each is where its alignment has it
     // in a box of the cell's size, but from there (PowerPoint 16, tiles aligned to the corner, the centre and
@@ -2887,7 +2939,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 case FloatingShapeElement {ImageData: {Length: > 0} shapeImage} shape when shape.ImageContentType != "image/svg+xml":
-                    AddBodyFloat(ShapeImage(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent), shapeImage), shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
+                    foreach (var item in PlacePictureShape(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent), shapeImage))
+                    {
+                        AddBodyFloat(item, shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
+                    }
+
                     break;
 
                 case FloatingShapeElement shape:
@@ -3781,7 +3837,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return MetafileComposer.Compose(metafile, x, y, (float) image.WidthPoints, (float) image.HeightPoints, LayoutText);
             }
 
-            return [PlaceImage(image, x, y)];
+            return PlacePicture(PlaceImage(image, x, y));
         }
 
         // Text laid out in a box, as a chart's labels and a metafile's text are.
@@ -6289,7 +6345,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         if (shape.ImageData is {Length: > 0} shapeImage &&
                             shape.ImageContentType != "image/svg+xml")
                         {
-                            items.Add(ShapeImage(shape, x, y, shapeImage));
+                            items.AddRange(PlacePictureShape(shape, x, y, shapeImage));
                         }
                         else if (shape.ImageData == null)
                         {
@@ -7820,7 +7876,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (shape.ImageData is {Length: > 0} shapeImage &&
                         shape.ImageContentType != "image/svg+xml")
                     {
-                        items.Add(ShapeImage(shape, shapeX, shapeY, shapeImage));
+                        items.AddRange(PlacePictureShape(shape, shapeX, shapeY, shapeImage));
                     }
                     else if (shape.ImageData == null &&
                              (shape.HasFill || shape.LineColorHex != null))
@@ -8843,7 +8899,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
-                images[imageIndex] = new(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector);
+                var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector);
+                var drawn = PlacePicture(picture);
+                images[imageIndex] = drawn.Count == 1 ? picture : new(x, y, image.Width, image.Height, null, Composed: drawn);
             }
 
             return images;

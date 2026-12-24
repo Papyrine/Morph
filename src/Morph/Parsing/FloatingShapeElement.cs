@@ -300,6 +300,17 @@ sealed class FloatingShapeElement : DocumentElement
         return parts;
     }
 
+    /// <summary>The shape with its line alone, as it is drawn over the picture that fills it.</summary>
+    public FloatingShapeElement Unfilled() =>
+        new(this)
+        {
+            FillColorHex = null,
+            Gradient = null,
+            Pattern = null,
+            ImageData = null,
+            ImageTile = null
+        };
+
     /// <summary>
     /// The shape over a box of this size, whose picture's tiles are laid from the point
     /// <paramref name="across"/> to the left of it and <paramref name="down"/> above.
