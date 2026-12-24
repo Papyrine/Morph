@@ -159,6 +159,25 @@ public class PictureRecolorPaintTests
         await Assert.That(PicturePainters.Svg(document).Images.Count).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task A_picture_that_cannot_be_read_is_left_out_and_the_page_is_drawn()
+    {
+        // Recoloured or half clear, one threw where Skia found no picture in it, and nothing was written
+        foreach (var data in new byte[][] {[1, 2, 3], [0x89, 0x50, 0x4E, 0x47]})
+        {
+            foreach (var damaged in new[] {Picture(data, transparent), Picture(data, null, 0.5)})
+            {
+                var document = PicturePainters.Document(damaged, Picture(Halves, null, crop: new() {Right = 0.5}));
+                foreach (var (painter, page) in PicturePainters.Draw(document))
+                {
+                    await AssertColor(page[100, 80], keyed, painter);
+                }
+
+                await Assert.That(HtmlExporter.Export(document, new())).Contains(Convert.ToBase64String(Halves));
+            }
+        }
+    }
+
     static async Task AssertColor(Rgba32 pixel, Rgba32 expected, string painter, int within = 2)
     {
         await Assert.That((int) pixel.R).IsEqualTo(expected.R).Within(within).Because($"{painter} drew {pixel}");

@@ -334,7 +334,8 @@ sealed class SkiaRenderContext(
         return bitmap;
     }
 
-    static SKBitmap? Decode(byte[] data)
+    /// <summary>The bitmap decoded, or null for bytes that are none Skia decodes.</summary>
+    public static SKBitmap? Decode(byte[] data)
     {
         using var skData = SKData.CreateCopy(data);
         using var codec = SKCodec.Create(skData);

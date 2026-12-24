@@ -119,7 +119,7 @@ sealed class SkiaImageEffects : IImageEffects
             return png?.ToArray();
         }
 
-        using var source = SKBitmap.Decode(data);
+        using var source = SkiaRenderContext.Decode(data);
         if (source is null)
         {
             return null;
