@@ -175,7 +175,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.DivideByZero);
         }
 
-        return Number(Math.Pow(x.Number, y.Number));
+        return Number(FormulaPower.Of(x.Number, y.Number));
     }
 
     static FormulaValue Mod(FunctionArguments args)

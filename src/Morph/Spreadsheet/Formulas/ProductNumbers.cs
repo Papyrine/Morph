@@ -361,6 +361,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             "-" => Work<Subtraction>(first.Span, second.Span, result.Span),
             "*" => Work<Multiplication>(first.Span, second.Span, result.Span),
             "/" => Work<Division>(first.Span, second.Span, result.Span),
+            "^" when second.Length == 1 && second.Span[0] == 2 => Work<Multiplication>(first.Span, first.Span, result.Span),
             _ => Work<Power>(first.Span, second.Span, result.Span)
         };
         if (!worked)
@@ -646,7 +647,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     {
         // 0 to the power of 0 is an error in Excel, where it is 1 here.
         public static double Work(double left, double right) =>
-            left == 0 && right <= 0 ? double.NaN : Math.Pow(left, right);
+            left == 0 && right <= 0 ? double.NaN : FormulaPower.Of(left, right);
     }
 
     readonly struct Same : IOperation

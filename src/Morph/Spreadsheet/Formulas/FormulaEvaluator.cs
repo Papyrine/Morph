@@ -930,7 +930,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
                     return FormulaValue.FromError(FormulaError.DivideByZero);
                 }
 
-                return FormulaValue.FromNumber(Math.Pow(x, y));
+                return FormulaValue.FromNumber(FormulaPower.Of(x, y));
             default:
                 return FormulaValue.FromError(FormulaError.Value);
         }
