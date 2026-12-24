@@ -116,11 +116,7 @@ sealed partial class ChartComposer(
         if (chart.Kind is ChartKind.Pie or ChartKind.Doughnut)
         {
             var box = PlotBox(chart, inner);
-            if (chart is {Kind: ChartKind.Pie, View3D: not null})
-            {
-                Pie3D(chart, box, items);
-            }
-            else if (chart.OfPie is {SecondPlot.Count: > 0} split)
+            if (chart.OfPie is {SecondPlot.Count: > 0} split)
             {
                 OfPie(chart, split, box, items);
             }
@@ -133,7 +129,14 @@ sealed partial class ChartComposer(
                     box = (box.X + across, box.Y + down, box.Width - 2 * across, box.Height - 2 * down);
                 }
 
-                Pie(chart, box, x, y, width, height, items);
+                if (chart.View3D != null)
+                {
+                    Pie3D(chart, box, items);
+                }
+                else
+                {
+                    Pie(chart, box, x, y, width, height, items);
+                }
             }
 
             items.AddRange(titleItems);
@@ -1279,27 +1282,33 @@ sealed partial class ChartComposer(
             var middles = Enumerable.Range(0, categoryCount)
                 .Select(category => ((float X, float Y)?) (along(category), valueAt(((stacked ? below[category] : baseline) + top[category]) / 2)))
                 .ToList();
-            if (series.Labels is {NameAlone: true} named &&
-                categoryCount > 0)
-            {
-                // An area's name is its own and not its points': one label, in the middle of it
-                var (before, after) = (middles[(categoryCount - 1) / 2]!.Value, middles[categoryCount / 2]!.Value);
-                if (named.Points.Count == 0 &&
-                    PointText(chart, series, 0, 0, 0) is var (look, text))
-                {
-                    LabelAt(SetLabel(series, -1, look, text), series, -1, (before.X + after.X) / 2, (before.Y + after.Y) / 2, 0, "ctr", labels);
-                }
-
-                middles = [.. middles.Select((at, category) => named.Points.ContainsKey(category) ? at : null)];
-            }
-
-            PointLabels(chart, series, middles, "ctr", labels);
+            AreaLabels(chart, series, middles, labels);
 
             if (stacked)
             {
                 below = top;
             }
         }
+    }
+
+    // An area's labels, each on the middle of the area at its point
+    void AreaLabels(ChartModel chart, ChartSeries series, List<(float X, float Y)?> middles, List<PlacedItem> labels)
+    {
+        if (series.Labels is {NameAlone: true} named &&
+            middles.Count > 0)
+        {
+            // An area's name is its own and not its points': one label, in the middle of it
+            var (before, after) = (middles[(middles.Count - 1) / 2]!.Value, middles[middles.Count / 2]!.Value);
+            if (named.Points.Count == 0 &&
+                PointText(chart, series, 0, 0, 0) is var (look, text))
+            {
+                LabelAt(SetLabel(series, -1, look, text), series, -1, (before.X + after.X) / 2, (before.Y + after.Y) / 2, 0, "ctr", labels);
+            }
+
+            middles = [.. middles.Select((at, category) => named.Points.ContainsKey(category) ? at : null)];
+        }
+
+        PointLabels(chart, series, middles, "ctr", labels);
     }
 
     // A scatter or bubble chart: both axes are value axes, scaled as the value axis of any other chart is,

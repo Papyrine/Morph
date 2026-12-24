@@ -10,9 +10,6 @@
 /// </summary>
 sealed partial class ChartComposer
 {
-    // How much darker than its top a pie's rim is
-    const double sideShade = -0.4;
-
     // A surface's pieces are outlined in their own colour, this wide, so the antialiased edges where two
     // meet do not show the page through as a hairline.
     const double seam = 0.5;
@@ -271,12 +268,11 @@ sealed partial class ChartComposer
             AddRule(stage.At(1, level, 0), stage.At(1, level, 1), categoryLine, items);
         }
 
-        // A point's data label, set after every shape so none is drawn over (chart-3d-labels, PowerPoint-
-        // referenced): a column's centred on its top, a bar's just past its end, a
-        // line's just right of its point on the ribbon's front edge.
+        // The data labels, set after every shape so none is drawn over, whatever is behind them (PowerPoint 16,
+        // 2026-12-25, 39 charts at 9 and 18pt, at right angles and in perspective at five turns: within 1.4pt).
         List<PlacedItem> pointLabels = [];
 
-        void PointLabel(int index, int point, double value, (float X, float Y) front, (float X, float Y) back)
+        void PointLabel(int index, int point, double value, string place, (float X, float Y) at)
         {
             var series = chart.Series[index];
             if (PointText(chart, series, point, value, 0) is not var (look, text))
@@ -284,15 +280,7 @@ sealed partial class ChartComposer
                 return;
             }
 
-            // The text of a label that stands to the right is labelGap from what it is for, and its box a little less
-            var block = SetLabel(series, point, look, text);
-            var clear = labelGap - look.Insets.Left * shrunk;
-            var (x, y) = chart.Kind != ChartKind.Bar
-                ? front
-                : horizontal
-                    ? (back.X, front.Y)
-                    : (front.X, (front.Y + back.Y) / 2);
-            LabelAt(block, series, point, x, y, clear, chart.Kind == ChartKind.Bar && !horizontal ? "ctr" : "r", pointLabels);
+            LabelAt(SetLabel(series, point, look, text), series, point, at.X, at.Y, labelClearance * shrunk, place, pointLabels);
         }
 
         switch (chart.Kind)
@@ -301,7 +289,7 @@ sealed partial class ChartComposer
                 Bars3D(chart, stage, categoryCount, rows, percent, Up, values.Crossing(categoryAxis), items, PointLabel);
                 break;
             case ChartKind.Area:
-                Areas3D(chart, stage, categoryCount, rows, percent, Along, Up, values.Crossing(categoryAxis), items);
+                Areas3D(chart, stage, categoryCount, rows, percent, Along, Up, values.Crossing(categoryAxis), items, pointLabels);
                 break;
             case ChartKind.Surface:
                 Surface3D(chart, stage, categoryCount, Along, Deep, Up, values, items);
@@ -509,7 +497,7 @@ sealed partial class ChartComposer
         Func<double, double> up,
         double baseline,
         List<PlacedItem> items,
-        Action<int, int, double, (float X, float Y), (float X, float Y)> label)
+        Action<int, int, double, string, (float X, float Y)> label)
     {
         var bars = new List<(Vector3 Low, Vector3 High, string Color, ChartStroke? Line)>();
         var stacked = Stacked(chart);
@@ -543,7 +531,26 @@ sealed partial class ChartComposer
                     bars.Add((Vector3.Min(one, other), Vector3.Max(one, other), fill, series.Outline(category)));
                 }
 
-                label(index, category, raw, stage.At((left + right) / 2, up(to), front), stage.At((left + right) / 2, up(to), back));
+                // Its label is in the middle of its front face where it is one of a stack. Any other is over that
+                // middle, or under or beside it, clear of the bar's end where the face's first corner is.
+                var end = stage.At(left, up(to), front);
+                List<(float X, float Y)> face = [end, stage.At(left, up(from), front), stage.At(right, up(to), front), stage.At(right, up(from), front)];
+                var middle = (X: (face.Min(_ => _.X) + face.Max(_ => _.X)) / 2, Y: (face.Min(_ => _.Y) + face.Max(_ => _.Y)) / 2);
+                var falls = to < from;
+                if (stacked)
+                {
+                    label(index, category, raw, "ctr", middle);
+                }
+                else if (stage.Horizontal)
+                {
+                    // Seen from behind, its values run to the left
+                    var turned = stage.At(left, 1, front).X < stage.At(left, 0, front).X;
+                    label(index, category, raw, falls == turned ? "r" : "l", (end.X, middle.Y));
+                }
+                else
+                {
+                    label(index, category, raw, falls ? "b" : "outEnd", (middle.X, end.Y));
+                }
             }
         }
 
@@ -583,7 +590,7 @@ sealed partial class ChartComposer
 
     // A 3-D line chart's series as ribbons, each lying in its row and a little thick. They are filled as its bars
     // would be, not in the colour of its line, which outlines them.
-    static void Lines3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, Func<int, double> along, Func<double, double> up, List<PlacedItem> items, Action<int, int, double, (float X, float Y), (float X, float Y)> label)
+    static void Lines3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, Func<int, double> along, Func<double, double> up, List<PlacedItem> items, Action<int, int, double, string, (float X, float Y)> label)
     {
         var levels = Levels(chart, categoryCount);
         foreach (var row in FromTheBack(stage, rows))
@@ -602,7 +609,7 @@ sealed partial class ChartComposer
                         runs[^1].Add((along(category), up(at)));
                         if (Drawn(chart, series, category) is { } value)
                         {
-                            label(index, category, value, stage.At(along(category), up(at), front), stage.At(along(category), up(at), back));
+                            label(index, category, value, "r", stage.At(along(category), up(at), (front + back) / 2));
                         }
                     }
                     else if (!Passed(chart, series, category))
@@ -666,7 +673,7 @@ sealed partial class ChartComposer
     }
 
     // A 3-D area chart's series as slabs. Stacked series share a row, each standing on the one before.
-    static void Areas3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, bool percent, Func<int, double> along, Func<double, double> up, double baseline, List<PlacedItem> items)
+    void Areas3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, bool percent, Func<int, double> along, Func<double, double> up, double baseline, List<PlacedItem> items, List<PlacedItem> labels)
     {
         var stacked = Stacked(chart);
         var below = new double[categoryCount];
@@ -704,6 +711,7 @@ sealed partial class ChartComposer
                 {
                     var (front, back) = stage.Row(row);
                     Slab(slabs[index].Bottom, slabs[index].Top, front, back, SeriesFill(chart, series, index), series.Line);
+                    AreaLabels(chart, series, [.. Enumerable.Range(0, categoryCount).Select(_ => stage.At(along(_), (up(slabs[index].Bottom[_]) + up(slabs[index].Top[_])) / 2, (front + back) / 2))], labels);
                 }
             }
         }
@@ -942,41 +950,38 @@ sealed partial class ChartComposer
         return Keep(above, _ => _ <= high, high);
     }
 
-    // A 3-D pie: the top an ellipse squashed by the tilt, standing on a rim as deep as an eighth of its
-    // width foreshortened by cos rotX. The rim shows only on the near half, each slice's part of it shaded
-    // as a box's side. The top is a little flatter than sin rotX, as it is drawn in perspective, and the
-    // whole 0.972 of what the box allows: probed in PowerPoint 16 and Word 16 (2026-12-24) on
-    // chart-3d-pie's slide tilted by 15 to 80 degrees in boxes of 818 by 438 and 278 by 438, its width
-    // and its height within 2% of both.
-    //
-    // Slices pulled out of it move across its tilted top. It shrinks for the one pulled out furthest, where a
-    // flat pie shrinks only for the series' own percent, and the sides of a cut that turn to the viewer show.
+    // How thick a 3-D pie is, for every 1 it is across, before c:hPercent has its say
+    const float pieThickness = 0.12f;
+
+    // How much of its width the outline of a 3-D pie's slice is drawn with, in a pie as wide as its plot: the lines
+    // between two slices are 3.0, 3.3, 3.3, 3.1, 2.0, 2.0 and 1.4pt of 8 in pies 731, 391, 275, 799, 471, 428 and
+    // 347pt across, in plots of 818, 398, 278, 818, 818, 818 and 818 (PowerPoint 16, 2026-12-25)
+    const double pieOutline = 0.41;
+
+    // A 3-D pie: a disc 0.12 of its width thick, by c:hPercent, tilted and in perspective as any other 3-D chart but
+    // fitted to its own rims, and lit from over the viewer's left shoulder. It is never drawn at right angles, a turn
+    // only starts its first slice elsewhere, and its depth percent counts for nothing. One with slices pulled out is
+    // fitted to the disc that would hold all of them pulled out as far as the furthest. Read off PowerPoint 16's
+    // pictures (2026-12-25) of 36 pies tilted by 5 to 90 degrees in boxes of three shapes: their extents within 0.7pt.
     void Pie3D(ChartModel chart, (float X, float Y, float Width, float Height) box, List<PlacedItem> items)
     {
         var view = chart.View3D!;
         var series = chart.Series[0];
         var values = series.Values.Select(_ => _ is > 0 ? _.Value : 0).ToList();
         var total = values.Sum();
-        var tilt = view.RotateX * Math.PI / 180;
-        var squash = (float) Math.Max(0.1, Math.Sin(tilt) - 0.046 * Math.Pow(Math.Cos(tilt), 3));
-        var rim = 0.128f * (float) Math.Cos(tilt) * (float) (view.DepthPercent / 100);
-
-        // The pie's width as the box allows: its height is the squashed top plus the rim.
-        var width = 0.972f * Math.Min(box.Width, box.Height / (squash + rim));
-        if (total <= 0 || width <= 0)
+        if (total <= 0 || box.Width <= 0 || box.Height <= 0)
         {
             return;
         }
 
         var furthest = Enumerable.Range(0, values.Count).Where(_ => values[_] > 0).Max(series.Explosion);
-        width = (float) PieExplosion.Shrink(width, furthest);
-        var height = width * squash;
-        var depth = width * rim;
-        var pieLeft = box.X + (box.Width - width) / 2;
-        var pieTop = box.Y + (box.Height - height - depth) / 2;
-        var angle = chart.FirstSliceDegrees;
-        var sides = new List<PlacedItem>();
-        var tops = new List<PlacedItem>();
+        var thickness = pieThickness * (float) ((view.HeightPercent ?? 100) / 100);
+        var camera = ChartCamera.Of(view, 0.5 * (1 + furthest / 100), thickness, box);
+        var across = camera.At(new(0.5f, 0, 0)).X - camera.At(new(-0.5f, 0, 0)).X;
+        var light = ChartLight.OnPie(camera);
+        var angle = view.RotateY;
+        var under = new List<PlacedItem>();
+        var over = new List<PlacedItem>();
         var apart = new List<(double Near, List<PlacedItem> Items)>();
         var labels = new List<PlacedItem>();
         for (var point = 0; point < values.Count; point++)
@@ -987,90 +992,132 @@ sealed partial class ChartComposer
             }
 
             var sweep = values[point] / total * 360;
-            var fill = PointColor(chart, series, 0, point);
-            var halfway = (angle + sweep / 2) * Math.PI / 180;
-            var pulled = series.Explosion(point) / 100 / 2;
-            var left = pieLeft + width * (float) (pulled * Math.Sin(halfway));
-            var top = pieTop - height * (float) (pulled * Math.Cos(halfway));
+            var halfway = angle + sweep / 2;
+            var pulled = Around(halfway) * (float) (series.Explosion(point) / 200);
 
-            (float X, float Y) Rim(double degrees, float drop)
-            {
-                var radians = degrees * Math.PI / 180;
-                return (left + width * (float) (0.5 + 0.5 * Math.Sin(radians)), top + drop + height * (float) (0.5 - 0.5 * Math.Cos(radians)));
-            }
-
-            // Pulled apart, the slices are drawn whole from the back, each with the cut sides that face the
-            // viewer: the one it starts at on the left half of the pie, the one it ends at on the right
+            // Pulled apart, the slices are drawn whole from the furthest, each with its cut sides
+            var (sides, tops) = (under, over);
             if (furthest > 0)
             {
                 sides = [];
-                tops = [];
-                apart.Add((-Math.Cos(halfway), sides));
-                foreach (var (cut, faces) in new[]
-                         {
-                             (angle, Math.Sin(angle * Math.PI / 180) < -1e-6),
-                             (angle + sweep, Math.Sin((angle + sweep) * Math.PI / 180) > 1e-6)
-                         })
-                {
-                    if (faces && fill != null)
-                    {
-                        var centre = (X: left + width / 2, Y: top + height / 2);
-                        AddShape(sides, Polygon([centre, Rim(cut, 0), Rim(cut, depth), (centre.X, centre.Y + depth)], Shade(fill, sideShade), null));
-                    }
-                }
+                tops = sides;
+                apart.Add((pulled.Z + Around(halfway).Z / 1000, sides));
             }
 
-            // The near half of the rim runs from three o'clock round through six to nine, on the slice's
-            // first turn of the circle or, for a slice that started past twelve, its second.
-            for (var turn = 0; turn <= 360; turn += 360)
+            var line = series.Outline(point) is { } outlined
+                ? outlined with
+                {
+                    WidthPoints = outlined.WidthPoints * pieOutline * across / box.Width
+                }
+                : null;
+            if (PointColor(chart, series, 0, point) is { } fill)
             {
-                var start = Math.Max(angle, 90 + turn);
-                var end = Math.Min(angle + sweep, 270 + turn);
-                if (end <= start)
+                if (furthest > 0 && sweep < 360)
                 {
-                    continue;
+                    Cut(angle, -1);
+                    Cut(angle + sweep, 1);
                 }
 
-                var steps = Math.Max(2, (int) Math.Ceiling((end - start) / 2));
-                var outline = new List<(float X, float Y)>();
-                for (var step = 0; step <= steps; step++)
-                {
-                    outline.Add(Rim(start + (end - start) * step / steps, 0));
-                }
+                Rim(angle, sweep, fill);
+            }
 
-                for (var step = steps; step >= 0; step--)
+            // The end that is seen, its middle left out where it is all the pie
+            var steps = Math.Max(2, (int) Math.Ceiling(sweep / 2));
+            foreach (var way in new[] {1, -1})
+            {
+                var end = way * upwards;
+                if (camera.Sees(end, pulled + end * thickness / 2) &&
+                    PointPaint(chart, series, 0, point) is var paint &&
+                    (paint != null || line != null))
                 {
-                    outline.Add(Rim(start + (end - start) * step / steps, depth));
-                }
+                    List<(float X, float Y)> outline = [.. Enumerable.Range(0, steps + 1).Select(_ => Edge(angle + sweep * _ / steps, way))];
+                    if (sweep < 360 - 1e-6)
+                    {
+                        outline.Add(camera.At(pulled + end * thickness / 2));
+                    }
 
-                if (fill != null)
-                {
-                    AddShape(sides, Polygon(outline, Shade(fill, sideShade), null));
+                    if (paint is {Picture: null, Gradient: null, Pattern: null, ColorHex: { } color})
+                    {
+                        paint = paint with
+                        {
+                            ColorHex = light.Lit(color, end)
+                        };
+                    }
+
+                    AddShape(tops, Polygon(outline, paint, line));
                 }
             }
 
-            var outlineStroke = series.Outline(point);
-            AddShape(furthest > 0 ? sides : tops, Slice(left, top, width, height, PointPaint(chart, series, 0, point), outlineStroke, SliceContour(angle, sweep, 0)));
-
-            // A label stands mid-slice on the top, nine tenths of the way out (chart-3d-labels-pie,
-            // PowerPoint-referenced: 8.2 on the right rim, 3.2 on the left, 1.2 at the back).
             if (PointText(chart, series, point, values[point], total) is var (look, text))
             {
-                var centreX = left + width * (float) (0.5 + 0.45 * Math.Sin(halfway));
-                var centreY = top + height * (float) (0.5 - 0.45 * Math.Cos(halfway));
-                LabelAt(SetLabel(series, point, look, text), series, point, centreX, centreY, 0, "ctr", labels);
+                var (block, x, y) = TiltedPieLabel(series, point, look, text, camera, pulled, thickness, angle, sweep);
+                LabelAt(block, series, point, x, y, 0, "ctr", labels);
             }
 
             angle += sweep;
+
+            (float X, float Y) Edge(double degrees, int way) =>
+                camera.At(pulled + Around(degrees) / 2 + upwards * way * thickness / 2);
+
+            // The side of a cut, from the pie's middle to its rim. PowerPoint lights it as if it faced into its slice.
+            void Cut(double degrees, int way)
+            {
+                var outwards = Around(degrees);
+                var front = new Vector3(outwards.Z, 0, -outwards.X) * way;
+                if (camera.Sees(front, pulled))
+                {
+                    AddShape(sides, Polygon([camera.At(pulled + upwards * thickness / 2), Edge(degrees, 1), Edge(degrees, -1), camera.At(pulled - upwards * thickness / 2)], new ChartPaint(light.Lit(fill, -front)), line));
+                }
+            }
+
+            // The rim as far as it is seen, its shade changing across it
+            void Rim(double start, double round, string color)
+            {
+                var parts = Math.Max(2, (int) Math.Ceiling(round / 2));
+                var seen = new List<double>();
+                for (var part = 0; part <= parts; part++)
+                {
+                    var degrees = start + round * part / parts;
+                    if (camera.Sees(Around(degrees), pulled + Around(degrees) / 2))
+                    {
+                        seen.Add(degrees);
+                    }
+
+                    if ((part == parts || seen.Count > 0 && seen[^1] < degrees) && seen.Count > 1)
+                    {
+                        AddShape(sides, Polygon([.. seen.Select(_ => Edge(_, 1)), .. Enumerable.Reverse(seen).Select(_ => Edge(_, -1))], Shaded(seen), line));
+                    }
+
+                    if (seen.Count > 0 && seen[^1] < degrees)
+                    {
+                        seen = [];
+                    }
+                }
+
+                ChartPaint Shaded(List<double> across)
+                {
+                    var from = Math.Min(Edge(across[0], 1).X, Edge(across[^1], 1).X);
+                    var width = Math.Abs(Edge(across[^1], 1).X - Edge(across[0], 1).X);
+                    var stops = across
+                        .Select(_ => new GradientStop(width > 0 ? Math.Clamp((Edge(_, 1).X - from) / width, 0, 1) : 0, light.Lit(color, Around(_)), 1))
+                        .OrderBy(_ => _.Position)
+                        .ToList();
+                    return new(light.Lit(color, Around((across[0] + across[^1]) / 2)))
+                    {
+                        Gradient = new()
+                        {
+                            StartColorHex = stops[0].ColorHex,
+                            EndColorHex = stops[^1].ColorHex,
+                            Stops = [new(0, stops[0].ColorHex, 1), .. stops.Where(_ => _.Position is > 0 and < 1), new(1, stops[^1].ColorHex, 1)],
+                            DirectionDegrees = 0
+                        }
+                    };
+                }
+            }
         }
 
-        if (furthest > 0)
-        {
-            sides = [.. apart.OrderBy(_ => _.Near).SelectMany(_ => _.Items)];
-        }
-
-        items.AddRange(sides);
-        items.AddRange(tops);
+        items.AddRange(furthest > 0 ? apart.OrderByDescending(_ => _.Near).SelectMany(_ => _.Items) : under);
+        items.AddRange(over);
         items.AddRange(labels);
     }
 

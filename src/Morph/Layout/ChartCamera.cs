@@ -163,6 +163,24 @@ sealed class ChartCamera
         return ((float) (page.X + size * (at.X - middle.X)), (float) (page.Y - size * (at.Y - middle.Y)));
     }
 
+    /// <summary>
+    /// The point so high up that has a place on the page, of a chart that is not at right angles. Null where the
+    /// viewer sees that height edge on, or not at all there.
+    /// </summary>
+    public Vector3? At(float x, float y, float height)
+    {
+        var (aside, up) = ((x - page.X) / scale, (page.Y - y) / scale);
+        var from = perspective ? Eye : Unturned(new((float) (middle.X + aside), (float) (middle.Y + up), 0));
+        var way = perspective ? Unturned(new((float) aside, (float) up, 1)) : Unturned(new(0, 0, 1));
+        if (Math.Abs(way.Y) < 1e-4)
+        {
+            return null;
+        }
+
+        var far = (height - from.Y) / way.Y;
+        return perspective && far <= 0 ? null : from + far * way;
+    }
+
     /// <summary>Whether a face through a point, its front so turned, has that front to the viewer.</summary>
     public bool Sees(Vector3 front, Vector3 point) =>
         Vector3.Dot(front, Eye - point) > 0;

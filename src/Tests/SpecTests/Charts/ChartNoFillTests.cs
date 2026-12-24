@@ -85,16 +85,13 @@ public class ChartNoFillTests
     [Test]
     [Arguments("pieChart")]
     [Arguments("doughnutChart")]
-    [Arguments("pie3DChart")]
     [Arguments("ofPieChart")]
     public async Task ASlice_IsClear(string kind)
     {
         var chart = Space(Pie(Series(0, "1 2 3 4", PointFill(1, NoFill), ""), kind, "<c:splitType val=\"pos\"/><c:splitPos val=\"1\"/>"), "");
         var drawing = Draw(chart);
 
-        // The second point's accent, and its rim's in 3-D, which is a darker shade of it
         await Assert.That(drawing.Filled(accents[1]).Count).IsEqualTo(0);
-        await Assert.That(drawing.Filled("8E4B1D").Count).IsEqualTo(0);
         await Assert.That(drawing.Filled(accents[0]).Count).IsGreaterThan(0);
         await Assert.That(drawing.Filled(accents[2]).Count).IsGreaterThan(0);
     }

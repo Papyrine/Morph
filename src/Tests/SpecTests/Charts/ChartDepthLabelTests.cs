@@ -53,4 +53,57 @@ public class ChartDepthLabelTests
         await Assert.That(Missing(axes, Lines(drawing), 1.3)).IsEqualTo("");
         await Assert.That(Missing(labels, Texts(drawing, 12), 1.7)).IsEqualTo("");
     }
+
+    // Data labels: past a bar's front face, or under it where the bar goes down, on the middle of one that is stacked,
+    // beside a ribbon half way through it, and in the middle of an area
+    [Test]
+    [Arguments("across clustered bar", "2 1 3", "15 20 30 1 - 100", 9, "2 416.2 373.7, 1 230.1 240.7, 3 602.4 107.7")]
+    [Arguments("across clustered bar", "2 1 3", "15 20 30 1 - 400", 18, "2 395.9 367.1, 1 245.2 259.5, 3 546.6 151.9")]
+    [Arguments("across clustered bar", "2 1 3", "15 20 30 0 - 100", 9, "2 404.8 320.1, 1 254.4 203.2, 3 567.3 102.9")]
+    [Arguments("clustered bar", "2 1 3", "15 20 30 1 - 100", 9, "2 168.8 235.8, 1 401.2 329.2, 3 633.6 142.4")]
+    [Arguments("clustered bar", "2 1 3", "15 20 30 1 - 400", 18, "2 205.2 255.8, 1 369.9 321.9, 3 534.5 189.6")]
+    [Arguments("clustered bar", "2 1 3", "15 20 30 0 - 100", 9, "2 213.5 191.9, 1 401.7 289.8, 3 606.4 141.8")]
+    [Arguments("clustered bar", "2 1 3", "15 20 30 0 - 400", 18, "2 275.9 191.5, 1 423.8 267.6, 3 582.0 153.3")]
+    [Arguments("line", "2 1 3", "15 20 30 1 - 100", 9, "2 182.1 233.8, 1 425.4 299.0, 3 668.6 168.7")]
+    [Arguments("line", "2 1 3", "15 20 30 1 - 400", 18, "2 239.0 237.2, 1 425.4 287.1, 3 611.9 187.2")]
+    [Arguments("line", "2 1 3", "15 20 30 0 - 100", 9, "2 202.9 187.2, 1 423.7 270.2, 3 669.8 160.6")]
+    [Arguments("line", "2 1 3", "15 20 30 0 - 400", 18, "2 315.1 169.1, 1 486.3 231.6, 3 673.7 147.3")]
+    [Arguments("clustered bar", "2 -1 -3", "15 20 30 1 - 100", 9, "2 168.8 142.4, -1 400.0 302.5, -3 632.4 395.9")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 20 30 1 - 100", 9, "2 602.4 373.7, -1 304.0 240.7, -3 117.8 107.7")]
+    [Arguments("stacked bar", "2 1 3|1 1.5 0.5", "15 20 30 1 - 100", 9, "2 168.8 339.2, 1 401.2 385.9, 3 633.6 292.5, 1 168.8 199.2, 1.5 398.2 269.2, 0.5 630.6 129.1")]
+    [Arguments("across stacked bar", "2 1 3|1 1.5 0.5", "15 20 30 1 - 100", 9, "2 221.8 373.7, 1 128.7 240.7, 3 314.9 107.7, 1 501.0 373.7, 1.5 358.4 240.7, 0.5 637.7 107.7")]
+    [Arguments("bar", "2 1 3|3 2.5 1.5", "15 20 30 1 - 100", 9, "2 143.4 263.8, 1 364.3 322.9, 3 585.1 204.7, 3 218.9 147.4, 2.5 436.8 177.0, 1.5 657.6 236.2")]
+    [Arguments("area", "2 1 3|3 2.5 1.5", "15 20 30 1 - 100", 9, "2 158.5 321.5, 1 379.4 351.1, 3 600.2 291.9, 3 234.1 234.8, 2.5 451.9 249.6, 1.5 672.8 279.1")]
+    [Arguments("stacked area", "2 1 3|1 1.5 0.5", "15 20 30 1 - 100", 9, "2 184.7 327.2, 1 417.1 373.9, 3 649.5 280.5, 1 184.7 187.1, 1.5 414.1 257.1, 0.5 646.5 117.1")]
+    [Arguments("clustered bar", "2 -1 -3", "15 20 30 0 - 100", 9, "2 209.8 112.3, -1 400.6 269.7, -3 605.9 372.8")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 20 30 0 - 100", 9, "2 562.0 345.7, -1 309.0 219.6, -3 159.4 98.1")]
+    [Arguments("stacked bar", "2 1 3|1 1.5 0.5", "15 20 30 0 - 100", 9, "2 213.5 283.1, 1 401.7 343.9, 3 606.4 282.9, 1 209.8 165.5, 1.5 398.3 243.2, 0.5 608.7 133.2")]
+    [Arguments("across stacked bar", "2 1 3|1 1.5 0.5", "15 20 30 0 - 100", 9, "2 252.5 320.1, 1 174.6 203.2, 3 328.3 102.9, 1 475.0 345.7, 1.5 356.9 220.6, 0.5 599.6 120.6")]
+    [Arguments("bar", "2 1 3|3 2.5 1.5", "15 20 30 0 - 100", 9, "2 169.8 199.6, 1 385.0 281.6, 3 621.8 176.0, 3 266.6 98.4, 2.5 458.4 140.3, 1.5 669.0 214.4")]
+    [Arguments("area", "2 1 3|3 2.5 1.5", "15 20 30 0 - 100", 9, "2 191.3 261.3, 1 401.6 313.4, 3 633.5 276.1, 3 283.9 183.5, 2.5 471.8 213.5, 1.5 677.7 260.0")]
+    [Arguments("stacked area", "2 1 3|1 1.5 0.5", "15 20 30 0 - 100", 9, "2 231.5 272.8, 1 415.9 331.5, 3 617.1 272.8, 1 228.0 157.2, 1.5 412.8 233.1, 0.5 618.9 124.7")]
+    // Seen from behind, bars that run across run to the left
+    [Arguments("clustered bar", "2 -1 -3", "15 340 30 0 - 100", 9, "2 225.6 148.4, -1 433.1 277.7, -3 621.6 336.1")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 340 30 0 - 100", 9, "2 595.0 327.3, -1 350.0 227.2, -3 179.9 115.4")]
+    [Arguments("clustered bar", "2 -1 -3", "15 160 30 0 - 100", 9, "2 590.3 98.0, -1 404.5 249.2, -3 207.6 347.1")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 160 30 0 - 100", 9, "2 261.2 331.6, -1 506.4 208.8, -3 652.6 90.3")]
+    [Arguments("clustered bar", "2 -1 -3", "15 200 30 0 - 100", 9, "2 630.3 130.9, -1 428.6 256.4, -3 246.8 313.4")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 200 30 0 - 100", 9, "2 259.9 314.1, -1 497.9 216.0, -3 664.2 106.7")]
+    [Arguments("clustered bar", "2 -1 -3", "15 60 30 0 - 100", 9, "2 262.6 89.8, -1 339.9 244.1, -3 432.8 363.0")]
+    [Arguments("across clustered bar", "2 -1 -3", "15 60 30 0 - 100", 9, "2 427.2 322.3, -1 306.7 199.3, -3 247.6 91.6")]
+    public async Task OfItsValues(string kind, string series, string view, int size, string labels)
+    {
+        var shown =
+            $"""
+             <c:dLbls>
+               <c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="{size * 100}"><a:latin typeface="Calibri"/></a:defRPr></a:pPr></a:p></c:txPr>
+               <c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>
+             </c:dLbls>
+             """;
+        var plot = Plot(kind, series.Split('|')).Replace("<c:cat>", $"{shown}<c:cat>");
+        var bounds = series.Contains('-') ? "-4 4" : "0 4";
+        var drawing = Draw(Space(plot, Axes(kind, bounds: bounds), view: View(view), automaticLayout: true), 840, 460);
+
+        await Assert.That(Missing(labels, Texts(drawing, size), 2)).IsEqualTo("");
+    }
 }

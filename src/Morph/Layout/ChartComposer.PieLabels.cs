@@ -1,4 +1,6 @@
-// Where the labels of a flat pie's slices stand. Read off PowerPoint 16's PDFs of 200 pies of 54 to 250pt of radius,
+using System.Numerics;
+
+// Where the labels of a pie's slices stand. Read off PowerPoint 16's PDFs of 200 pies of 54 to 250pt of radius,
 // labels at 12, 24 and 48pt (2026-12-25): the places a file names are exact to a tenth of a point, and those bestFit
 // finds in a slice are within a point where the label has one line or two.
 sealed partial class ChartComposer
@@ -22,8 +24,8 @@ sealed partial class ChartComposer
         var (x, y) = look.Position switch
         {
             "ctr" => (sine * radius / 2, cosine * radius / 2),
-            "inEnd" => InsideEnd(),
-            "outEnd" => Outside(1.0508, 1.04),
+            "inEnd" => InsideEnd(block, sine, cosine, radius),
+            "outEnd" => Outside(block, sine, cosine, radius, 1.0508, 1.04),
             _ => Best()
         };
         return (block, centreX + (float) x, centreY - (float) y);
@@ -39,27 +41,7 @@ sealed partial class ChartComposer
                 }
             }
 
-            return Beside(Outside(1.02, 1.02));
-        }
-
-        // Out along the slice's middle until its box ends short of the rim there
-        (double X, double Y) InsideEnd()
-        {
-            var ends = Math.Min(
-                Math.Abs(sine) < 1e-6 ? double.MaxValue : block.Across / 2 / Math.Abs(sine),
-                Math.Abs(cosine) < 1e-6 ? double.MaxValue : block.Down / 2 / Math.Abs(cosine));
-            var at = radius * 26 / 27 - ends;
-            return (sine * at, cosine * at);
-        }
-
-        // Past the rim, over the middle of its slice at the top and the foot of the pie and beside it at the sides
-        (double X, double Y) Outside(double beside, double over)
-        {
-            var aside = Math.Abs(cosine) <= 3 * Math.Abs(sine) ? 1 : 3 * Math.Abs(sine / cosine);
-            var above = Math.Abs(sine) <= Math.Abs(cosine) ? 1 : Math.Abs(cosine / sine);
-            return (
-                beside * radius * sine + Math.Sign(sine) * aside * 0.51 * block.Across,
-                over * radius * cosine + Math.Sign(cosine) * above * block.Down / 2);
+            return Beside(Outside(block, sine, cosine, radius, 1.02, 1.02));
         }
 
         // Kept in the chart, and where that takes it down over the pie, to the side of it. PowerPoint also moves apart
@@ -109,6 +91,139 @@ sealed partial class ChartComposer
         }
 
         static int Towards(double side) => Math.Abs(side) < 1e-6 ? 0 : Math.Sign(side);
+    }
+
+    // Out along the slice's middle until its box ends short of the rim there
+    static (double X, double Y) InsideEnd(DataLabelBlock block, double sine, double cosine, double radius)
+    {
+        var ends = Math.Min(
+            Math.Abs(sine) < 1e-6 ? double.MaxValue : block.Across / 2 / Math.Abs(sine),
+            Math.Abs(cosine) < 1e-6 ? double.MaxValue : block.Down / 2 / Math.Abs(cosine));
+        var at = radius * 26 / 27 - ends;
+        return (sine * at, cosine * at);
+    }
+
+    // Past the rim, over the middle of its slice at the top and the foot of the pie and beside it at the sides
+    static (double X, double Y) Outside(DataLabelBlock block, double sine, double cosine, double radius, double beside, double over)
+    {
+        var aside = Math.Abs(cosine) <= 3 * Math.Abs(sine) ? 1 : 3 * Math.Abs(sine / cosine);
+        var above = Math.Abs(sine) <= Math.Abs(cosine) ? 1 : Math.Abs(cosine / sine);
+        return (
+            beside * radius * sine + Math.Sign(sine) * aside * 0.51 * block.Across,
+            over * radius * cosine + Math.Sign(cosine) * above * block.Down / 2);
+    }
+
+    // How far out on a 3-D pie's top the furthest corner of a label in its slice is, and how many times a place is
+    // bettered
+    const float labelReach = 0.495f;
+    const int labelSteps = 20;
+
+    /// <summary>
+    /// A 3-D pie's label and the middle of its box: the flat pie's places on the disc's top as the page shows it, which
+    /// is the end that has them whether it is seen or not. One past the rim stands off the pie's outline, and so off
+    /// the other rim where the slice's own wall is seen. Read off PowerPoint 16's PDFs of 22 pies tilted by -30 to 90
+    /// degrees, labels at 9 and 18pt (2026-12-25): the places a file names within 2pt, those in a slice within 3, and
+    /// those past one too narrow within 8.
+    /// </summary>
+    (DataLabelBlock Block, float X, float Y) TiltedPieLabel(ChartSeries series, int point, ChartDataLabels look, string text, ChartCamera camera, Vector3 pulled, float thickness, double start, double sweep)
+    {
+        var middle = Around(start + sweep / 2);
+        var top = pulled + upwards * thickness / 2;
+        var block = SetLabel(series, point, look, text);
+        var (x, y) = look.Position switch
+        {
+            "ctr" => camera.At(top + middle / 4),
+            "inEnd" => Off(top, (sine, cosine, radius) => InsideEnd(block, sine, cosine, radius)),
+            "outEnd" => PastRim(1.0508, 1.04),
+            _ => Best()
+        };
+        return (block, x, y);
+
+        // By a flat pie's rule for the way from the middle of an end of the disc to its rim there
+        (float X, float Y) Off(Vector3 end, Func<double, double, double, (double X, double Y)> place)
+        {
+            var from = camera.At(end);
+            var rim = camera.At(end + middle / 2);
+            var radius = double.Hypot(rim.X - from.X, rim.Y - from.Y);
+            if (radius < 1e-6)
+            {
+                return rim;
+            }
+
+            var at = place((rim.X - from.X) / radius, (from.Y - rim.Y) / radius, radius);
+            return (from.X + (float) at.X, from.Y - (float) at.Y);
+        }
+
+        (float X, float Y) PastRim(double beside, double over)
+        {
+            var above = camera.Viewer.Y >= 0;
+            var near = camera.Sees(middle, pulled + middle / 2);
+            return Off(above == near ? pulled - upwards * thickness / 2 : top, (sine, cosine, radius) => Outside(block, sine, cosine, radius, beside, over));
+        }
+
+        (float X, float Y) Best()
+        {
+            foreach (var broken in Broken(series, point, look, text, block))
+            {
+                if (InSlice(broken.Across / 2, broken.Down / 2) is { } place)
+                {
+                    block = broken;
+                    return place;
+                }
+            }
+
+            return PastRim(1.02, 1.02);
+        }
+
+        // Its box as far from the one side of its slice as from the other, and its furthest corner so far out, all as
+        // they are on the disc. Null where it is too big for the slice, or the disc is seen edge on.
+        (float X, float Y)? InSlice(float across, float down)
+        {
+            var half = Math.Min(sweep * Math.PI / 360, Math.PI / 2);
+            var (first, last) = (Around(start), Around(start + sweep));
+            var aside = new Vector3(middle.Z, 0, -middle.X);
+            var place = middle * labelReach / 2;
+            var page = camera.At(top + place);
+            var least = 0f;
+            for (var step = 0; step < labelSteps; step++)
+            {
+                page = camera.At(top + place);
+                var (fromFirst, fromLast, furthest) = (float.MaxValue, float.MaxValue, 0f);
+                for (var corner = 0; corner < 4; corner++)
+                {
+                    var x = page.X + ((corner & 1) == 0 ? across : -across);
+                    var y = page.Y + (corner < 2 ? down : -down);
+                    if (camera.At(x, y, thickness / 2) is not { } seen)
+                    {
+                        return null;
+                    }
+
+                    seen -= pulled;
+                    fromFirst = Math.Min(fromFirst, seen.X * first.Z - seen.Z * first.X);
+                    fromLast = Math.Min(fromLast, seen.Z * last.X - seen.X * last.Z);
+                    furthest = Math.Max(furthest, new Vector2(seen.X, seen.Z).Length());
+                }
+
+                // A slice of half the pie or more has no corner to keep out of
+                least = 0;
+                if (sweep < 179.99)
+                {
+                    least = Math.Min(fromFirst, fromLast);
+                    place += aside * (fromLast - fromFirst) / 2 / (float) Math.Max(Math.Cos(half), 0.2);
+                }
+
+                place += middle * (labelReach - furthest);
+            }
+
+            return least >= 0 && place.Length() <= labelReach && Vector3.Dot(place, middle) >= 0 ? page : null;
+        }
+    }
+
+    // From the middle of a 3-D pie towards its rim, so many degrees past twelve
+    static Vector3 Around(double degrees)
+    {
+        var (across, back) = Math.SinCos(degrees * Math.PI / 180);
+        return new((float) across, 0, (float) back);
     }
 
     // A label as it is, and then in lines each time narrower, no word broken and nothing left out
