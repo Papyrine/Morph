@@ -694,7 +694,7 @@ sealed partial class DocumentParser
     string? EastAsiaFontOf(OpenXmlElement? runProperties, MainDocumentPart mainPart, string? paragraphStyleId) =>
         EastAsiaFontFamily(DeclaredFonts(runProperties)) ??
         StyleEastAsiaFont(mainPart, runProperties?.GetFirstChild<RunStyle>()?.Val?.Value) ??
-        StyleEastAsiaFont(mainPart, paragraphStyleId ?? "Normal") ??
+        StyleEastAsiaFont(mainPart, paragraphStyleId ?? defaultParagraphStyleId ?? "Normal") ??
         defaultEastAsiaFontFamily;
 
     string? StyleEastAsiaFont(MainDocumentPart mainPart, string? styleId)
@@ -1217,11 +1217,12 @@ sealed partial class DocumentParser
     RunProperties ParseRunProperties(OpenXmlElement? props, MainDocumentPart mainPart, string? paragraphStyleId = null)
     {
         // Start with defaults from paragraph style if available
-        // If no explicit style, default to "Normal" which is the implicit default style in Word
+        // With no explicit style it is the one marked w:default, whose id is its name in the language of the
+        // Word that made it ("Standard" in German)
         RunProperties? styleDefaults = null;
         if (styleRunProperties != null)
         {
-            var styleId = paragraphStyleId ?? "Normal";
+            var styleId = paragraphStyleId ?? defaultParagraphStyleId ?? "Normal";
             styleRunProperties.TryGetValue(styleId, out styleDefaults);
         }
 
@@ -1324,7 +1325,7 @@ sealed partial class DocumentParser
         if (tableStyleRunDefaults is { } tableRun)
         {
             DeclaredRunProperties? paragraphDeclared = null;
-            styleDeclaredRunProperties?.TryGetValue(paragraphStyleId ?? "Normal", out paragraphDeclared);
+            styleDeclaredRunProperties?.TryGetValue(paragraphStyleId ?? defaultParagraphStyleId ?? "Normal", out paragraphDeclared);
 
             fontFamily = paragraphDeclared?.FontFamily ?? tableRun.FontFamily ?? fontFamily;
             fontSize = paragraphDeclared?.FontSizePoints ?? tableRun.FontSizePoints ?? fontSize;
@@ -1570,7 +1571,7 @@ sealed partial class DocumentParser
         // nothing says anything about (Word 16, 2026-12-24: 26 runs under document defaults that say
         // nothing, standardContextual and none; in mode 14 the letters every time).
         var typography = (tableStyleRunDefaults?.Typography ?? default)
-            .Layer(DeclaredTypographyOf(paragraphStyleId ?? "Normal"))
+            .Layer(DeclaredTypographyOf(paragraphStyleId ?? defaultParagraphStyleId ?? "Normal"))
             .Layer(DeclaredTypographyOf(runStyleElement?.Val?.Value))
             .Layer(DeclaredTypography.Read(props));
 
@@ -1824,7 +1825,7 @@ sealed partial class DocumentParser
             color,
             DeclaredRunProperties.TextFillOf(props),
             DeclaredOf(runStyleElement?.Val?.Value)?.TextFill,
-            DeclaredOf(paragraphStyleId ?? "Normal")?.TextFill,
+            DeclaredOf(paragraphStyleId ?? defaultParagraphStyleId ?? "Normal")?.TextFill,
             tableStyleRunDefaults?.TextFill,
             documentRun?.TextFill);
 
@@ -1868,7 +1869,7 @@ sealed partial class DocumentParser
             DoubleStrikethrough = doubleStrikethrough,
             EmphasisMark = DeclaredRunProperties.EmphasisMarkOf(props) ??
                            DeclaredOf(runStyleElement?.Val?.Value)?.EmphasisMark ??
-                           DeclaredOf(paragraphStyleId ?? "Normal")?.EmphasisMark ??
+                           DeclaredOf(paragraphStyleId ?? defaultParagraphStyleId ?? "Normal")?.EmphasisMark ??
                            tableStyleRunDefaults?.EmphasisMark ??
                            documentRun?.EmphasisMark ??
                            EmphasisMark.None,
