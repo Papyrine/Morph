@@ -441,7 +441,7 @@ static class PdfPainter
         if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
             var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
-            surface.SetFill(context.GetFill(PdfRenderContext.ParseColor(shadow.ColorHex)));
+            surface.SetFill(context.GetFill(PdfRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255.0)));
             surface.SetStroke(null);
             surface.DrawGlyphs(new((float) (penX + offsetX), (float) (baseline + offsetY)), face.Font, (float) glyphSize, text, glyphs);
         }

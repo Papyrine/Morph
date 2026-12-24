@@ -1999,13 +1999,14 @@ sealed partial class DocumentParser
         return (null, null);
     }
 
+    // How opaque a colour is, 0-100. w14:alpha says how clear, in 1000ths of a percent, where DrawingML's
+    // a:alpha says how opaque: Word 16 draws no shadow at 100000 (2026-12-24).
     static int? ReadW14Alpha(OpenXmlElement parent)
     {
         var alpha = parent.GetFirstChild<W14.Alpha>();
         if (alpha?.Val?.HasValue == true)
         {
-            // w14:alpha is in 1000ths of a percent (100000 = 100%).
-            return alpha.Val.Value / 1000;
+            return 100 - (int) Math.Round(Math.Clamp(alpha.Val.Value, 0, 100000) / 1000.0);
         }
 
         return null;
