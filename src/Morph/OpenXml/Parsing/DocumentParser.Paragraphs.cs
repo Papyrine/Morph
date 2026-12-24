@@ -540,7 +540,7 @@ sealed partial class DocumentParser
         }
         else if (file.Length > 0)
         {
-            if (ParseEmbeddedWord(altChunk, file, mainPart, above) is not { } read)
+            if (ParseEmbeddedWord(altChunk, file, contentType, mainPart, above) is not { } read)
             {
                 return [];
             }

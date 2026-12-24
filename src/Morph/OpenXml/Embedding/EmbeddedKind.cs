@@ -15,5 +15,8 @@ enum EmbeddedKind
     /// <summary>
     /// A Word file (<see cref="EmbeddedWordFile"/>), zipped or in one XML file (<see cref="FlatPackage"/>).
     /// </summary>
-    Word
+    Word,
+
+    /// <summary>Rich text, which is made a Word file of (<see cref="RtfImport"/>).</summary>
+    Rtf
 }

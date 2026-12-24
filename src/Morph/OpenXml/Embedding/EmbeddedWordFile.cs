@@ -1,15 +1,22 @@
 namespace Morph;
 
-/// <summary>Opens a Word file embedded in a document (<c>w:altChunk</c>), held in memory.</summary>
+/// <summary>
+/// Opens a Word file embedded in a document (<c>w:altChunk</c>), held in memory, or one of a kind that is made a
+/// Word file of.
+/// </summary>
 static class EmbeddedWordFile
 {
     /// <summary>
-    /// The file's package, or null when what is embedded is no Word file, or is larger than
+    /// The file's package, or null when what is embedded is no file of the kind its type says, or is larger than
     /// <paramref name="budget"/> has room for.
     /// </summary>
-    public static WordprocessingDocument? Open(byte[] file, EmbeddedBudget budget)
+    public static WordprocessingDocument? Open(byte[] file, MimeHeader contentType, EmbeddedBudget budget)
     {
-        var package = file.IsZip() ? new(file) : FlatPackage.Read(file, budget.Left);
+        var package = EmbeddedKinds.Of(contentType) switch
+        {
+            EmbeddedKind.Rtf => budget.Take(file.Length) && RtfImport.ToWord(file) is { } made ? new(made) : null,
+            _ => file.IsZip() ? new(file) : FlatPackage.Read(file, budget.Left)
+        };
         if (package == null ||
             !budget.Take(UnpackedLength(package)))
         {

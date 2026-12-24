@@ -70,9 +70,10 @@ sealed partial class DocumentParser
     readonly List<Bookmark> embeddedBookmarks = [];
     bool embeddedMath;
 
-    // The blocks of an embedded Word file, or null for one that is damaged, no Word file at all, or past what
-    // is read of files in files. Word calls the whole document corrupt then; the rest of it is still read.
-    List<DocumentElement>? ParseEmbeddedWord(OpenXmlElement altChunk, byte[] file, MainDocumentPart mainPart, List<DocumentElement> above)
+    // The blocks of an embedded Word file, or of one of a kind that is made a Word file of, or null for one that is
+    // damaged, nothing of its kind, or past what is read of files in files. Word calls the whole document corrupt then;
+    // the rest of it is still read.
+    List<DocumentElement>? ParseEmbeddedWord(OpenXmlElement altChunk, byte[] file, MimeHeader contentType, MainDocumentPart mainPart, List<DocumentElement> above)
     {
         var markupDepth = embeddedMarkupDepth + altChunk.Ancestors().Count();
         if (embeddedDepth >= EmbeddedBudget.MaxDepth ||
@@ -83,7 +84,7 @@ sealed partial class DocumentParser
 
         try
         {
-            using var package = EmbeddedWordFile.Open(file, embeddedBudget);
+            using var package = EmbeddedWordFile.Open(file, contentType, embeddedBudget);
             if (package == null)
             {
                 return null;
