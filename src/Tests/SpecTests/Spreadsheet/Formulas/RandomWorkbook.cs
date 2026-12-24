@@ -420,7 +420,7 @@ sealed class RandomWorkbook
         var otherComparison = random.Next(2) == 0 ? "=" : operators[random.Next(operators.Length)];
         string[] functions = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "MEDIAN", "STDEV", "SUMSQ"];
         var function = functions[random.Next(functions.Length)];
-        var kind = random.Next(18);
+        var kind = random.Next(20);
         var number = random.Next(1, 5);
         var search = random.Next(2) == 0 ? 1 : -1;
         var table = Table(column, RandomRangeShape.Fixed);
@@ -453,6 +453,9 @@ sealed class RandomWorkbook
                 14 => $"XLOOKUP({one}&{two},{cells}&{beside},{further},\"none\",{number % 2},{search})",
                 15 => $"{function}((A$1:A${rows}{comparison}{one})*({heads}{otherComparison}{head})*{under})",
                 16 => $"{function}((A$1:A${rows}={one})*{under})",
+                // Cut short, or texts of texts of texts come to more than there is memory for.
+                17 => $"RIGHT(TEXTJOIN(\",\",{(number > 1 ? "TRUE" : "FALSE")},IF({cells}{comparison}{one},{beside},\"\")),40)",
+                18 => $"{function}(IF(({cells}>{one}-{number})*({cells}<={one}),{beside}))",
                 _ => $"{function}(IF({cells}{comparison}{one},{beside}*{further}))"
             };
         }

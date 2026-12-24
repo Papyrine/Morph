@@ -16,6 +16,9 @@ sealed class PickedValues : IConditionalRows
     // Whether a 0 stands in the other places, or something no function takes for a number; null until it is known.
     bool? zeros;
 
+    // Whether that is no more than an empty text.
+    bool isEmpty = true;
+
     PickedValues(FormulaEvaluator evaluator, ProductNumbers numbers)
     {
         this.evaluator = evaluator;
@@ -72,6 +75,7 @@ sealed class PickedValues : IConditionalRows
         }
 
         zeros = isZero;
+        isEmpty &= node is TextNode {Value: ""};
         return true;
     }
 
@@ -147,11 +151,17 @@ sealed class PickedValues : IConditionalRows
     public RangeTally? Tally(ConditionalKind kind)
     {
         var last = comparisons.Places - 1;
-        var held = comparisons.HasOrder && kind is ConditionalKind.Min or ConditionalKind.Max
-            ? comparisons.Conditions(0, parts, Beside, null).Tally(kind)
+        var held = comparisons.HasOrder
+            // To count is to count the rows there, and not the numbers in them.
+            ? comparisons.Conditions(0, parts, Beside, null).Tally(kind == ConditionalKind.Count ? ConditionalKind.Average : kind)
             : null;
-        held ??= evaluator.Book.Memory.Product(Key(true)).Tally(this, comparisons.Places);
-        var tally = held.Value.Values;
+        if (held is not {Values: var tally} ||
+            !IsAll(ref tally, kind))
+        {
+            held = evaluator.Book.Memory.Product(Key(true)).Tally(this, comparisons.Places);
+            tally = held.Value.Values;
+        }
+
         if (zeros == true)
         {
             var isLast = !comparisons.Hold(last);
@@ -166,6 +176,42 @@ sealed class PickedValues : IConditionalRows
         }
 
         return tally;
+    }
+
+    // Whether what was found of the rows in order is all a function wants to know: COUNT goes past an error, and SUM
+    // goes by the last number.
+    bool IsAll(ref RangeTally tally, ConditionalKind kind) =>
+        kind switch
+        {
+            ConditionalKind.Count => tally.Error == null,
+            ConditionalKind.Sum or ConditionalKind.Average => tally.TryRound(Largest()),
+            _ => true
+        };
+
+    // The size of the largest number there is to pick, or null where it is not known.
+    double? Largest()
+    {
+        if (values.IsReference)
+        {
+            var all = evaluator.Tally(values.Area, RangePart.Counts);
+            return Math.Max(Math.Abs(all.Least), Math.Abs(all.Most));
+        }
+
+        return values.IsArray ? null : Math.Abs(values.Number);
+    }
+
+    /// <summary>
+    /// What is picked, from the first place to the last, for a function that takes no notice of an empty text; null
+    /// where something else stands in the other places.
+    /// </summary>
+    public IEnumerable<FormulaValue>? Filled()
+    {
+        if (!isEmpty)
+        {
+            return null;
+        }
+
+        return comparisons.Holding(0, comparisons.Places).Select(Beside);
     }
 
     /// <summary>The numbers themselves, or null where a 0 stands in the other places.</summary>

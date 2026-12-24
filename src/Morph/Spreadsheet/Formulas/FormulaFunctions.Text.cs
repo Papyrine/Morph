@@ -80,7 +80,7 @@ static partial class FormulaFunctions
         }
 
         var parts = new List<string>();
-        foreach (var value in Values(args, 2))
+        foreach (var value in (ignoreEmpty.Boolean ? Filled(args, 2) : null) ?? Values(args, 2))
         {
             var text = FormulaCoercion.ToText(value);
             if (text.IsError)
@@ -98,6 +98,27 @@ static partial class FormulaFunctions
         }
 
         return FormulaValue.FromText(string.Join(delimiter.Text, parts));
+    }
+
+    // What there is but for empty texts in one argument that picks its rows, TEXTJOIN(",",TRUE,IF(A2:A9=A2,B2:B9,"")),
+    // which would have an array made of all the others.
+    static IEnumerable<FormulaValue>? Filled(FunctionArguments args, int only)
+    {
+        if (args.Count != only + 1)
+        {
+            return null;
+        }
+
+        var evaluator = args.Evaluator;
+        var unsupported = evaluator.Unsupported;
+        var filled = PickedValues.Read(evaluator, args.Node(only))?.Filled();
+        if (filled == null)
+        {
+            // It may be reached only past an error.
+            evaluator.Unsupported = unsupported;
+        }
+
+        return filled;
     }
 
     static FormulaValue TextMap(FunctionArguments args, Func<string, FormulaValue> map) =>

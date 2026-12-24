@@ -190,6 +190,24 @@ struct RangeTally
         }
     }
 
+    /// <summary>
+    /// Takes the sum as it is where it is known that <see cref="Total"/> is that, whatever the last number was: it
+    /// is not all but nothing beside the largest there could be. False where it might be, or that is not known.
+    /// </summary>
+    public bool TryRound(double? largest)
+    {
+        if (Error == null &&
+            Sum != 0 &&
+            !(Math.Abs(Sum) >= largest * 1e-14))
+        {
+            return false;
+        }
+
+        before = Sum;
+        last = 0;
+        return true;
+    }
+
     /// <summary>An argument that is an error, or cannot be read as a number.</summary>
     public void Fail(FormulaError error) =>
         Error ??= error;
