@@ -1172,9 +1172,34 @@ sealed class SlideShapeParser(
                 yield break;
             }
 
-            foreach (var element in MetafileElements.For(drawing, box.X, box.Y, box.Width, box.Height, ordinal))
+            foreach (var (clip, part) in drawing.Parts())
             {
-                yield return element;
+                if (clip == null)
+                {
+                    foreach (var element in MetafileElements.For(part, box.X, box.Y, box.Width, box.Height, ordinal))
+                    {
+                        yield return element;
+                    }
+                }
+                else if (MetafileSvg.Write(part, box.Width, box.Height) is { } svg)
+                {
+                    // No shape or text box is cut to an outline of another's, so what the metafile clips is a
+                    // picture of its own.
+                    yield return new FloatingImageElement
+                    {
+                        ImageData = Encoding.UTF8.GetBytes(svg),
+                        ContentType = SvgDrawing.ContentType,
+                        Metafile = part,
+                        WidthPoints = box.Width,
+                        HeightPoints = box.Height,
+                        HorizontalPositionPoints = box.X,
+                        VerticalPositionPoints = box.Y,
+                        HorizontalAnchor = HorizontalAnchor.Page,
+                        VerticalAnchor = VerticalAnchor.Paragraph,
+                        WrapType = WrapType.None,
+                        RelativeHeight = ordinal
+                    };
+                }
             }
 
             yield break;

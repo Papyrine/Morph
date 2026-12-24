@@ -188,7 +188,9 @@ static class PdfPainter
     // See SkiaPainter.PaintClipGroup.
     static void PaintClipGroup(PdfRenderContext context, Surface surface, PlacedClipGroup clip, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
-        using var layer = PdfShapeDrawing.ClipRectangle(surface, clip.X, clip.Y, clip.Width, clip.Height);
+        using var layer = clip.Figures is { } figures
+            ? PdfShapeDrawing.ClipFigures(surface, figures, clip.X, clip.Y)
+            : PdfShapeDrawing.ClipRectangle(surface, clip.X, clip.Y, clip.Width, clip.Height);
         foreach (var item in clip.Items)
         {
             PaintItem(context, surface, item, rasterizeWordArt, onWarning);

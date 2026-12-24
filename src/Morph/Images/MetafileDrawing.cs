@@ -7,9 +7,40 @@
 /// MS Graph chart only as such a picture — and is drawn by turning each item into an ordinary floating
 /// shape or text box (<c>SlideShapeParser.ParseOle</c>), so no painter needs to know about metafiles.
 /// </summary>
-sealed record MetafileDrawing(IReadOnlyList<MetafileItem> Items);
+sealed record MetafileDrawing(IReadOnlyList<MetafileItem> Items)
+{
+    /// <summary>
+    /// The drawing in stretches of items cut to the same clip, or to none, in the order they are drawn: a
+    /// clip is set once for all that follows it.
+    /// </summary>
+    public IEnumerable<(MetafileClip? Clip, MetafileDrawing Part)> Parts()
+    {
+        var start = 0;
+        for (var index = 1; index <= Items.Count; index++)
+        {
+            if (index < Items.Count &&
+                ReferenceEquals(Items[index].Clip, Items[start].Clip))
+            {
+                continue;
+            }
 
-abstract record MetafileItem;
+            yield return (Items[start].Clip, new([.. Items.Skip(start).Take(index - start)]));
+            start = index;
+        }
+    }
+}
+
+/// <summary>
+/// What an item is cut to, in the unit square of the frame: a box, and the figures inside it where it is not
+/// the whole box, none of which lies over another. The items a clip was in force for share the one object.
+/// </summary>
+sealed record MetafileClip(double Left, double Top, double Right, double Bottom, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? Figures = null);
+
+abstract record MetafileItem
+{
+    /// <summary>The clip it is drawn under, null when it is drawn whole.</summary>
+    public MetafileClip? Clip { get; init; }
+}
 
 /// <summary>
 /// One or more figures drawn together (a polygon, a polyline, a rectangle, a polypolygon's parts): each

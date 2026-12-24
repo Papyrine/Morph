@@ -155,11 +155,25 @@ static class SkiaPainter
     }
 
     // Items drawn only inside the group's box (PlacedClipGroup): the part of a sheet's drawings that
-    // falls on the rows one page holds.
+    // falls on the rows one page holds. A metafile's clip may be other figures than the box.
     static void PaintClipGroup(SkiaRenderContext context, SKCanvas canvas, PlacedClipGroup clip)
     {
         canvas.Save();
-        canvas.ClipRect(new(P(context, clip.X), P(context, clip.Y), P(context, clip.X + clip.Width), P(context, clip.Y + clip.Height)));
+        if (clip.Figures is { } figures)
+        {
+            using var outline = new SKPath();
+            foreach (var figure in figures)
+            {
+                outline.AddPoly([.. figure.Select(_ => new SKPoint(P(context, clip.X + _.X), P(context, clip.Y + _.Y)))]);
+            }
+
+            canvas.ClipPath(outline, SKClipOperation.Intersect, true);
+        }
+        else
+        {
+            canvas.ClipRect(new(P(context, clip.X), P(context, clip.Y), P(context, clip.X + clip.Width), P(context, clip.Y + clip.Height)));
+        }
+
         foreach (var item in clip.Items)
         {
             PaintItem(context, canvas, item);

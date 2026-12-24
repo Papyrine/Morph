@@ -178,8 +178,8 @@ public class MetafilePlaybackTests
         await Assert.That(watch.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
     }
 
-    // What CorelDraw, Illustrator and cairo write around each object they clip. The clip itself is not
-    // applied, but what is drawn under it and after it is there.
+    // What CorelDraw, Illustrator and cairo write around each object they clip. The path is not drawn, and
+    // what is drawn after the clip is lifted is there.
     [Test]
     public async Task A_clip_path_hides_nothing_drawn_after_it()
     {

@@ -49,6 +49,21 @@ static class PictureFiles
              <p:spPr>{Frame}<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>{properties}</p:spPr></p:sp>
              """);
 
+    /// <summary>A slide of one embedded object, 200pt square in the corner, over the EMF it is previewed by.</summary>
+    public static List<DocumentElement> SlideObject(byte[] emf) =>
+        TestDeck.Parse(new TestSlide(
+            $"""
+             <p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Object"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>
+             <p:xfrm><a:off x="0" y="0"/><a:ext cx="{200 * emu}" cy="{200 * emu}"/></p:xfrm>
+             <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><p:oleObj name="Chart" progId="MSGraph.Chart.8"><p:embed/>
+             <p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdPicture"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr/></p:pic>
+             </p:oleObj></a:graphicData></a:graphic></p:graphicFrame>
+             """)
+        {
+            Picture = emf,
+            PictureType = "image/x-emf"
+        })[0];
+
     static List<DocumentElement> Slide(byte[] png, string shape) =>
         TestDeck.Parse(new TestSlide(shape)
         {

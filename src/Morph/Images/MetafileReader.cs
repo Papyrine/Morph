@@ -2,9 +2,9 @@
 /// Reads a Windows metafile — an EMF ([MS-EMF]) or a WMF ([MS-WMF], with or without its placeable
 /// header) — into a <see cref="MetafileDrawing"/>. It plays the records a chart or a diagram is drawn
 /// with: polygons, polylines, Béziers, rectangles and ellipses, paths, the pens, brushes and fonts they
-/// are drawn with, and text. What it does not play — bitmaps (<c>StretchDIBits</c>), raster operations,
-/// EMF+ records — it skips, so a picture made of them comes out with them missing rather than wrong. It
-/// does not clip either: what a clip would have cut off is drawn whole.
+/// are drawn with, text, and the clips they are cut to. What it does not play — bitmaps
+/// (<c>StretchDIBits</c>), raster operations, EMF+ records — it skips, so a picture made of them comes out
+/// with them missing rather than wrong.
 ///
 /// Points are mapped as GDI maps them: the world transform (EMF), then the window to the viewport for
 /// the map mode, to device units; then the frame the header gives the picture (EMF <c>rclFrame</c> in
@@ -12,6 +12,17 @@
 /// is played as it is into a box: the frame is its viewport, and each window it sets is stretched over
 /// it. MS Graph's charts, which a legacy PowerPoint OLE object keeps only as such a preview, are an
 /// anisotropic window onto device units, drawn in polygons, polylines and <c>ExtTextOutW</c>.
+///
+/// Word 16 and PowerPoint 16 cut the picture at its frame, and clip as GDI does but for four things, which
+/// are done here as they do them (147 metafiles drawn by both as pictures and as the previews of embedded
+/// objects, 2026-12-24): <c>IntersectClipRect</c> passes over a rectangle whose
+/// right is not past its left, or whose bottom is not past its top, as the record states them;
+/// <c>ExcludeClipRect</c> takes its rectangle in device units, whatever the window and the world transform
+/// make of a point; a clip on a path that was never made, or has nothing in it, is passed over; and one on a
+/// path still open leaves it open, with all that is drawn after going into it. Word alone passes over
+/// <c>SetMetaRgn</c>, and so does this. Word exports the preview of an embedded object through another player,
+/// whose clip starts out empty rather than whole: with nothing clipped to before it an
+/// <c>ExcludeClipRect</c> there leaves none of the drawing, and that is not done here.
 ///
 /// A damaged file gives what was drawn before the damage, and never throws.
 /// </summary>
@@ -30,6 +41,29 @@ static class MetafileReader
     // How far off a point can be, in device units, and still be drawn: GDI draws a shape that runs to 2^28
     // and not one that runs to 2^30 (probed 2026-12-24).
     const double reach = 1 << 28;
+
+    // How many edges working out the clips of a file may pass, going down each region a level at a time.
+    // One that would take more is passed over, and what it would have cut off is drawn.
+    const int mostClipWork = 5_000_000;
+
+    // How many figures the clips of a drawing may hold between them, counted again each time it goes from
+    // one clip to another. Past that, a clip is the box it stands in.
+    const int mostClipFigures = 100_000;
+
+    // The part of the frame's longer side an item may run out of it by and be left whole: a rule along its
+    // edge has half its width outside.
+    const double slack = 1 / 500.0;
+
+    // SelectClipPath's and ExtSelectClipRgn's modes that are not worked out by MetafileRegion.Combine, which
+    // takes the others: 1 for both, 3 for either alone, 4 for the clip without the region.
+    const uint either = 2;
+    const uint instead = 5;
+
+    // ExtTextOut's ETO_CLIPPED.
+    const uint clipped = 4;
+
+    // The pixels to the inch a WMF's regions are measured in (see Player.Pixels).
+    const double screenDpi = 96;
 
     // A LOGFONT's character set whose bytes are the places of a symbol font's glyphs.
     const byte symbolCharacterSet = 2;
@@ -118,6 +152,9 @@ static class MetafileReader
         public Transform World { get; init; } = Transform.Identity;
 
         public (double X, double Y) Position { get; init; }
+
+        /// <summary>What is clipped to within the frame, null when nothing is.</summary>
+        public MetafileRegion? Clip { get; init; }
     }
 
     sealed class Player
@@ -125,7 +162,8 @@ static class MetafileReader
         State state = new();
         readonly Stack<State> saved = new();
         readonly Dictionary<uint, object> objects = [];
-        readonly List<MetafileItem> items = [];
+        readonly List<(MetafileItem Item, MetafileRegion? Clip)> items = [];
+        int clipWork = mostClipWork;
 
         // A WMF names no slot when it makes an object, so which slots are free is kept track of here.
         readonly PriorityQueue<uint, uint> freedSlots = new();
@@ -151,6 +189,10 @@ static class MetafileReader
         bool wmfFramed;
         bool windowIsBox;
 
+        // How many of a WMF's units a pixel of the screen is, and where its box starts in them.
+        double unitsPerPixel = 1;
+        (double X, double Y) boxOrigin;
+
         public MetafileDrawing? Finish()
         {
             if (frameWidth <= 0 ||
@@ -159,13 +201,138 @@ static class MetafileReader
                 return null;
             }
 
-            List<MetafileItem> drawn = [.. items.Where(WithinReach).Select(Normalize)];
+            var drawn = new List<MetafileItem>();
+            var cuts = new Dictionary<MetafileRegion, (MetafileRegion? Region, MetafileClip Clip)>(ReferenceEqualityComparer.Instance);
+            var frame = MetafileRegion.Rectangle(frameLeft, frameTop, frameLeft + frameWidth, frameTop + frameHeight);
+            var frameClip = Normalize(frame);
+            var margin = Math.Max(frameWidth, frameHeight) * slack;
+            MetafileClip? previous = null;
+            var figures = 0;
+            foreach (var (item, region) in items)
+            {
+                if (!WithinReach(item))
+                {
+                    continue;
+                }
+
+                var (left, top, right, bottom) = Extent(item);
+                MetafileClip? clip = null;
+                if (region != null &&
+                    Cut(region) is {Region: { } cut} known)
+                {
+                    if (cut.Count == 0 ||
+                        (item is MetafilePath && (left > cut.Right || right < cut.Left || top > cut.Bottom || bottom < cut.Top)))
+                    {
+                        continue;
+                    }
+
+                    clip = cut.Contains(left, top, right, bottom) ? null : known.Clip;
+                }
+                else if (item is MetafilePath && (left > frame.Right || right < frame.Left || top > frame.Bottom || bottom < frame.Top))
+                {
+                    continue;
+                }
+                else if (left < frame.Left - margin || right > frame.Right + margin || top < frame.Top - margin || bottom > frame.Bottom + margin)
+                {
+                    clip = frameClip;
+                }
+
+                if (clip is {Figures: { } parts} &&
+                    !ReferenceEquals(clip, previous))
+                {
+                    figures += parts.Count;
+                    if (figures > mostClipFigures)
+                    {
+                        clip = clip with
+                        {
+                            Figures = null
+                        };
+                    }
+                }
+
+                previous = clip;
+                drawn.Add(Normalize(item) with
+                {
+                    Clip = clip
+                });
+            }
+
             if (drawn.Count == 0)
             {
                 return null;
             }
 
             return new(drawn);
+
+            // What a region leaves of the frame: null for one that leaves all of it.
+            (MetafileRegion? Region, MetafileClip Clip) Cut(MetafileRegion region)
+            {
+                if (cuts.TryGetValue(region, out var known))
+                {
+                    return known;
+                }
+
+                if (region.Contains(frame.Left + margin, frame.Top + margin, frame.Right - margin, frame.Bottom - margin))
+                {
+                    known = (null, frameClip);
+                }
+                else
+                {
+                    var inside = region;
+                    if (region.Left < frame.Left || region.Right > frame.Right || region.Top < frame.Top || region.Bottom > frame.Bottom)
+                    {
+                        inside = region.Combine(frame, 1, ref clipWork) ??
+                                 MetafileRegion.Rectangle(Math.Max(region.Left, frame.Left), Math.Max(region.Top, frame.Top), Math.Min(region.Right, frame.Right), Math.Min(region.Bottom, frame.Bottom));
+                    }
+
+                    known = (inside, Normalize(inside));
+                }
+
+                cuts[region] = known;
+                return known;
+            }
+        }
+
+        // The box an item is drawn in, in device units. How far a text runs is not known here: about six
+        // tenths of its size to a letter, and from eight tenths above its baseline to two below.
+        static (double Left, double Top, double Right, double Bottom) Extent(MetafileItem item)
+        {
+            if (item is MetafilePath path)
+            {
+                var points = path.Figures.SelectMany(_ => _).ToList();
+                var around = path.LineHex == null ? 0 : path.LineWidth / 2;
+                return (points.Min(_ => _.X) - around, points.Min(_ => _.Y) - around, points.Max(_ => _.X) + around, points.Max(_ => _.Y) + around);
+            }
+
+            var text = (MetafileText) item;
+            var length = text.Text.Length * text.Size * 0.6;
+            var start = text.Horizontal switch
+            {
+                MetafileTextAlign.Centre => -length / 2,
+                MetafileTextAlign.Right => -length,
+                _ => 0
+            };
+            var baseline = text.Vertical switch
+            {
+                MetafileTextBaseline.Top => text.Size * 0.9,
+                MetafileTextBaseline.Bottom => -text.Size * 0.25,
+                _ => 0
+            };
+            var (above, below) = (baseline - text.Size * 0.8, baseline + text.Size * 0.2);
+
+            // Turned anticlockwise about its point, down a page whose y runs down.
+            var (sine, cosine) = Math.SinCos(text.Degrees * Math.PI / 180);
+            (double X, double Y)[] corners =
+            [
+                .. new[]
+                {
+                    (Along: start, Down: above),
+                    (Along: start + length, Down: above),
+                    (Along: start, Down: below),
+                    (Along: start + length, Down: below)
+                }.Select(_ => (text.X + _.Along * cosine + _.Down * sine, text.Y - _.Along * sine + _.Down * cosine))
+            ];
+            return (corners.Min(_ => _.X), corners.Min(_ => _.Y), corners.Max(_ => _.X), corners.Max(_ => _.Y));
         }
 
         static bool WithinReach(MetafileItem item) =>
@@ -181,13 +348,19 @@ static class MetafileReader
         static bool WithinReach(double value) =>
             Math.Abs(value) <= reach;
 
-        // Device units to the unit square; sizes and widths to fractions of the frame's height.
-        MetafileItem Normalize(MetafileItem item)
-        {
-            (double X, double Y) Unit((double X, double Y) point) =>
-                ((point.X - frameLeft) / frameWidth, (point.Y - frameTop) / frameHeight);
+        (double X, double Y) Unit((double X, double Y) point) =>
+            ((point.X - frameLeft) / frameWidth, (point.Y - frameTop) / frameHeight);
 
-            return item switch
+        MetafileClip Normalize(MetafileRegion region)
+        {
+            var (left, top) = Unit((region.Left, region.Top));
+            var (right, bottom) = Unit((region.Right, region.Bottom));
+            return new(left, top, right, bottom, region.IsBox() ? null : [.. region.Figures().Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(Unit)])]);
+        }
+
+        // Device units to the unit square; sizes and widths to fractions of the frame's height.
+        MetafileItem Normalize(MetafileItem item) =>
+            item switch
             {
                 MetafilePath path => path with
                 {
@@ -202,7 +375,6 @@ static class MetafileReader
                 },
                 _ => item
             };
-        }
 
         // A logical point in device units: the world transform, then the window onto the viewport.
         (double X, double Y) Device(double x, double y)
@@ -342,11 +514,79 @@ static class MetafileReader
 
             // A zero-width pen is a cosmetic one, a single device pixel wide.
             var width = state.Pen.Width > 0 ? DeviceLength(state.Pen.Width) : 1;
-            items.Add(new MetafilePath(drawn, closed, fillHex, lineHex, width, fillHex != null && state.EvenOdd));
+            items.Add((new MetafilePath(drawn, closed, fillHex, lineHex, width, fillHex != null && state.EvenOdd), state.Clip));
         }
 
-        // The path a record fills, strokes or clips to, which uses it up. One whose bracket was never ended
-        // is ended by the record.
+        // Clips to a region too, by one of the modes of ExtSelectClipRgn and SelectClipPath. A null region is
+        // one that takes too much to work out, and is passed over.
+        void Clip(MetafileRegion? region, uint mode)
+        {
+            if (region == null ||
+                mode is < 1 or > instead ||
+                (mode == either && state.Clip == null))
+            {
+                return;
+            }
+
+            var clip = region;
+            if (mode != instead &&
+                (mode != 1 || state.Clip != null))
+            {
+                clip = (state.Clip ?? MetafileRegion.Rectangle(-reach, -reach, reach, reach)).Combine(region, mode, ref clipWork);
+            }
+
+            if (clip != null)
+            {
+                state = state with
+                {
+                    Clip = clip
+                };
+            }
+        }
+
+        // The inside of figures in device units, null for one GDI could not reach.
+        MetafileRegion? Region(IReadOnlyList<IReadOnlyList<(double X, double Y)>> figures, bool evenOdd) =>
+            figures.All(_ => _.All(point => WithinReach(point.X) && WithinReach(point.Y)))
+                ? MetafileRegion.Inside(figures, evenOdd, ref clipWork)
+                : null;
+
+        // A logical rectangle as the transforms put it on the device, null for one with no inside.
+        MetafileRegion? LogicalBox(double left, double top, double right, double bottom) =>
+            left < right && top < bottom ? Region([DeviceFigure([(left, top), (right, top), (right, bottom), (left, bottom)])], true) : null;
+
+        // A rectangle in the units of the device itself, whichever way round it is given.
+        static MetafileRegion DeviceBox((double X, double Y) from, (double X, double Y) to) =>
+            MetafileRegion.Rectangle(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y), Math.Max(from.X, to.X), Math.Max(from.Y, to.Y));
+
+        // OffsetClipRgn, by a logical distance.
+        void OffsetClip(double across, double down)
+        {
+            var origin = Device(0, 0);
+            var to = Device(across, down);
+            if (state.Clip?.Moved(to.X - origin.X, to.Y - origin.Y, ref clipWork) is { } clip)
+            {
+                state = state with
+                {
+                    Clip = clip
+                };
+            }
+        }
+
+        // SelectClipPath, which uses up the path, unless that is still open or was never made.
+        void ClipToPath(uint mode)
+        {
+            if (path != null ||
+                endedPath is not {Count: > 0} figures)
+            {
+                return;
+            }
+
+            endedPath = null;
+            Clip(Region(figures, state.EvenOdd), mode);
+        }
+
+        // The path a record fills or strokes, which uses it up. One whose bracket was never ended is ended by
+        // the record.
         List<List<(double X, double Y)>> TakePath()
         {
             var taken = path ?? endedPath ?? [];
@@ -355,7 +595,8 @@ static class MetafileReader
             return taken;
         }
 
-        void Text(double x, double y, string text)
+        // The rectangle is what ETO_CLIPPED cuts it to, in logical units.
+        void Text(double x, double y, string text, (double Left, double Top, double Right, double Bottom)? within = null)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -387,7 +628,14 @@ static class MetafileReader
 
             // A y axis that runs up (a fixed map mode, a flipped viewport) turns the escapement round.
             var degrees = PageScale().Y < 0 ? -font.Degrees : font.Degrees;
-            items.Add(new MetafileText(text, deviceX, deviceY, font.Family, size, font.Bold, font.Italic, font.Underline, state.TextColor, horizontal, vertical, degrees));
+            var clip = state.Clip;
+            if (within is { } rectangle &&
+                LogicalBox(rectangle.Left, rectangle.Top, rectangle.Right, rectangle.Bottom) is { } box)
+            {
+                clip = clip == null ? box : clip.Combine(box, 1, ref clipWork) ?? clip;
+            }
+
+            items.Add((new MetafileText(text, deviceX, deviceY, font.Family, size, font.Bold, font.Italic, font.Underline, state.TextColor, horizontal, vertical, degrees), clip));
         }
 
         static Font ReadFont(double height, double escapement, int weight, bool italic, bool underline, byte characterSet, string face) =>
@@ -847,10 +1095,45 @@ static class MetafileReader
                 case 62 or 63 or 64:
                     Draw(TakePath(), type != 64 || pathClosed, fill: type != 64, stroke: type != 62);
                     break;
-                case 67 or 68:
-                    // SelectClipPath, whose clip is not applied, and AbortPath.
+                case 67:
+                    ClipToPath(U32(8));
+                    break;
+                case 68:
+                    // AbortPath.
                     TakePath();
                     break;
+                case 26:
+                    OffsetClip(I32(8), I32(12));
+                    break;
+                case 29:
+                    Clip(DeviceBox((I32(8), I32(12)), (I32(16), I32(20))), 4);
+                    break;
+                case 30:
+                    Clip(LogicalBox(I32(8), I32(12), I32(16), I32(20)), 1);
+                    break;
+                case 75:
+                {
+                    // ExtSelectClipRgn: the size of the region's data, the mode, then the data, whose 32 bytes
+                    // of header hold the count of the rectangles after it, in device units whatever the
+                    // transforms. With none, what was clipped to is given up.
+                    var mode = U32(12);
+                    if (U32(8) == 0)
+                    {
+                        if (mode == instead)
+                        {
+                            state = state with
+                            {
+                                Clip = null
+                            };
+                        }
+
+                        break;
+                    }
+
+                    var corners = Points(48, checked(I32(24) * 2), false);
+                    Clip(Region([.. corners.Chunk(2).Select(_ => Box(_[0], _[1]))], false), mode);
+                    break;
+                }
                 case 84 or 83:
                 {
                     // EMRTEXT: the reference point, then the string, UTF-16 or 8-bit.
@@ -863,7 +1146,7 @@ static class MetafileReader
                     var text = type == 84
                         ? Encoding.Unicode.GetString(Bytes(I32(48), count, 2))
                         : EightBit(Bytes(I32(48), count));
-                    Text(I32(36), I32(40), text);
+                    Text(I32(36), I32(40), text, (U32(52) & clipped) != 0 ? (I32(56), I32(60), I32(64), I32(68)) : null);
                     break;
                 }
             }
@@ -893,6 +1176,12 @@ static class MetafileReader
                         WindowExtent = (Math.Abs(right - left), Math.Abs(bottom - top))
                     };
                     windowIsBox = true;
+                    boxOrigin = state.WindowOrigin;
+                    if (BitConverter.ToUInt16(data, 14) is var perInch and > 0)
+                    {
+                        unitsPerPixel = perInch / screenDpi;
+                    }
+
                     FrameWmf();
                 }
 
@@ -938,6 +1227,14 @@ static class MetafileReader
             };
             wmfFramed = true;
         }
+
+        // Where a pixel of the screen falls in a WMF's frame. Word and PowerPoint take its regions, and the
+        // rectangle of ExcludeClipRect, for pixels from the corner its units start at, at the size its header
+        // gives the picture (its box, and how many units there are to the inch) on the screen they run on: 109
+        // pixels to the inch of the screen's own width on the one probed, for which 96 stands here. Without a
+        // header a pixel is a unit.
+        (double X, double Y) Pixel(double x, double y) =>
+            (x * unitsPerPixel - boxOrigin.X, y * unitsPerPixel - boxOrigin.Y);
 
         // The lowest free slot in a WMF's object table, where the next object it creates goes: one an object
         // was deleted from, else the one after the last ever used.
@@ -1048,8 +1345,23 @@ static class MetafileReader
                     objects[FreeSlot()] = ReadFont(I16(0), I16(4), I16(8), data[at + 10] != 0, data[at + 11] != 0, data[at + 13], face);
                     break;
                 }
-                case 0x00F7 or 0x01F9 or 0x0142 or 0x06FF:
-                    // Palettes, pattern brushes and regions take a slot too, though nothing here uses them.
+                case 0x06FF:
+                    objects[FreeSlot()] = (object?) ReadRegion() ?? new Brush(null);
+                    break;
+                case 0x012C when length >= 2:
+                    Clip(objects.GetValueOrDefault(U16(0)) as MetafileRegion, instead);
+                    break;
+                case 0x0220 when length >= 4:
+                    OffsetClip(I16(2), I16(0));
+                    break;
+                case 0x0415 when length >= 8:
+                    Clip(DeviceBox(Pixel(I16(6), I16(4)), Pixel(I16(2), I16(0))), 4);
+                    break;
+                case 0x0416 when length >= 8:
+                    Clip(LogicalBox(I16(6), I16(4), I16(2), I16(0)), 1);
+                    break;
+                case 0x00F7 or 0x01F9 or 0x0142:
+                    // Palettes and pattern brushes take a slot too, though nothing here uses them.
                     objects[FreeSlot()] = new Brush(null);
                     break;
                 case 0x012D when length >= 2:
@@ -1121,12 +1433,45 @@ static class MetafileReader
                     var textAt = 8 + ((options & 0x6) != 0 ? 8 : 0);
                     if (count > 0 && textAt + count <= length)
                     {
-                        Text(x, y, EightBit(data.AsSpan(at + textAt, count)));
+                        Text(x, y, EightBit(data.AsSpan(at + textAt, count)), (options & clipped) != 0 ? (I16(8), I16(10), I16(12), I16(14)) : null);
                     }
 
                     break;
                 }
             }
+
+            // META_CREATEREGION: after 22 bytes that count and bound them, the scans, each a count of numbers,
+            // a top and a bottom, that many numbers, a left and a right for each stretch, and the count again.
+            MetafileRegion? ReadRegion()
+            {
+                if (length < 22)
+                {
+                    return null;
+                }
+
+                var boxes = new List<IReadOnlyList<(double X, double Y)>>();
+                var scan = 22;
+                for (var left = U16(10); left > 0; left--)
+                {
+                    if (scan + 6 > length ||
+                        scan + 8 + U16(scan) * 2 > length)
+                    {
+                        return null;
+                    }
+
+                    for (var index = 0; index + 1 < U16(scan); index += 2)
+                    {
+                        boxes.Add(Box(Pixel(U16(scan + 6 + index * 2), U16(scan + 2)), Pixel(U16(scan + 8 + index * 2), U16(scan + 4))));
+                    }
+
+                    scan += 8 + U16(scan) * 2;
+                }
+
+                return Region(boxes, false);
+            }
         }
+
+        static IReadOnlyList<(double X, double Y)> Box((double X, double Y) from, (double X, double Y) to) =>
+            [from, (to.X, from.Y), to, (from.X, to.Y)];
     }
 }

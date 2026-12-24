@@ -11,11 +11,14 @@ static class MetafileSvg
 
     /// <summary>The SVG for <paramref name="data"/> drawn at the frame's size, or null when the
     /// reader takes nothing from it.</summary>
-    public static string? Write(byte[] data, double widthPoints, double heightPoints)
+    public static string? Write(byte[] data, double widthPoints, double heightPoints) =>
+        MetafileReader.Read(data) is {Items.Count: > 0} drawing ? Write(drawing, widthPoints, heightPoints) : null;
+
+    /// <summary>The SVG for a drawing that has been read, or null for a frame of no size.</summary>
+    public static string? Write(MetafileDrawing drawing, double widthPoints, double heightPoints)
     {
         if (widthPoints <= 0 ||
-            heightPoints <= 0 ||
-            MetafileReader.Read(data) is not {Items.Count: > 0} drawing)
+            heightPoints <= 0)
         {
             return null;
         }
@@ -25,16 +28,36 @@ static class MetafileSvg
             .Append(Number(widthPoints)).Append(' ').Append(Number(heightPoints))
             .Append("\" preserveAspectRatio=\"none\" width=\"").Append(Number(widthPoints)).Append("pt\" height=\"")
             .Append(Number(heightPoints)).Append("pt\">");
-        foreach (var item in drawing.Items)
+        var clips = 0;
+        foreach (var (clip, part) in drawing.Parts())
         {
-            switch (item)
+            if (clip != null)
             {
-                case MetafilePath path:
-                    AppendPath(builder, path, widthPoints, heightPoints);
-                    break;
-                case MetafileText text:
-                    AppendText(builder, text, widthPoints, heightPoints);
-                    break;
+                builder.Append("<clipPath id=\"c").Append(++clips).Append("\"><path d=\"");
+                foreach (var figure in clip.Figures ?? [[(clip.Left, clip.Top), (clip.Right, clip.Top), (clip.Right, clip.Bottom), (clip.Left, clip.Bottom)]])
+                {
+                    AppendFigure(builder, figure, widthPoints, heightPoints, true);
+                }
+
+                builder.Append("\"/></clipPath><g clip-path=\"url(#c").Append(clips).Append(")\">");
+            }
+
+            foreach (var item in part.Items)
+            {
+                switch (item)
+                {
+                    case MetafilePath path:
+                        AppendPath(builder, path, widthPoints, heightPoints);
+                        break;
+                    case MetafileText text:
+                        AppendText(builder, text, widthPoints, heightPoints);
+                        break;
+                }
+            }
+
+            if (clip != null)
+            {
+                builder.Append("</g>");
             }
         }
 
@@ -42,22 +65,27 @@ static class MetafileSvg
         return builder.ToString();
     }
 
+    static void AppendFigure(StringBuilder builder, IReadOnlyList<(double X, double Y)> figure, double width, double height, bool closed)
+    {
+        for (var index = 0; index < figure.Count; index++)
+        {
+            builder.Append(index == 0 ? 'M' : 'L')
+                .Append(Number(figure[index].X * width)).Append(' ')
+                .Append(Number(figure[index].Y * height)).Append(' ');
+        }
+
+        if (closed)
+        {
+            builder.Append("Z ");
+        }
+    }
+
     static void AppendPath(StringBuilder builder, MetafilePath path, double width, double height)
     {
         builder.Append("<path d=\"");
         foreach (var figure in path.Figures)
         {
-            for (var index = 0; index < figure.Count; index++)
-            {
-                builder.Append(index == 0 ? 'M' : 'L')
-                    .Append(Number(figure[index].X * width)).Append(' ')
-                    .Append(Number(figure[index].Y * height)).Append(' ');
-            }
-
-            if (path.Closed)
-            {
-                builder.Append("Z ");
-            }
+            AppendFigure(builder, figure, width, height, path.Closed);
         }
 
         builder.Append("\" fill=\"").Append(path.FillHex is { } fill ? $"#{fill}" : "none").Append('"');

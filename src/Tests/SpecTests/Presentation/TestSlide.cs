@@ -15,6 +15,9 @@ sealed record TestSlide(string Shapes)
     /// <summary>The deck's picture part, embedded on the slide as <c>rIdPicture</c>.</summary>
     public byte[]? Picture { get; init; }
 
+    /// <summary>The type of <see cref="Picture"/>.</summary>
+    public string PictureType { get; init; } = "image/png";
+
     /// <summary>An address the slide's shapes can link to, as <c>rIdLink</c>.</summary>
     public string? Link { get; init; }
 

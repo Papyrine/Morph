@@ -25,14 +25,16 @@ sealed class WmfBuilder
     public WmfBuilder Rectangle(int left, int top, int right, int bottom) =>
         Record(0x041B, bottom, right, top, left);
 
-    public byte[] Build((int Left, int Top, int Right, int Bottom)? box = null)
+    /// <param name="box">The placeable header's box; there is no such header without one.</param>
+    /// <param name="perInch">How many of the box's units there are to the inch.</param>
+    public byte[] Build((int Left, int Top, int Right, int Bottom)? box = null, int perInch = 1440)
     {
         Record(0);
         List<byte> file = [];
         if (box is { } frame)
         {
             file.AddRange(BitConverter.GetBytes(0x9AC6CDD7u));
-            file.AddRange(Words(0, frame.Left, frame.Top, frame.Right, frame.Bottom, 1440, 0, 0, 0));
+            file.AddRange(Words(0, frame.Left, frame.Top, frame.Right, frame.Bottom, perInch, 0, 0, 0));
         }
 
         file.AddRange(Words(1, 9, 0x0300));

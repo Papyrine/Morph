@@ -118,6 +118,33 @@ static class PdfShapeDrawing
         return surface.PushClip(path);
     }
 
+    /// <summary>Clips to figures, each a list of points from the given corner.</summary>
+    public static Layer ClipFigures(Surface surface, IReadOnlyList<IReadOnlyList<(double X, double Y)>> figures, double x, double y)
+    {
+        using var builder = new PathBuilder();
+        foreach (var figure in figures)
+        {
+            for (var index = 0; index < figure.Count; index++)
+            {
+                var across = (float) (x + figure[index].X);
+                var down = (float) (y + figure[index].Y);
+                if (index == 0)
+                {
+                    builder.MoveTo(across, down);
+                }
+                else
+                {
+                    builder.LineTo(across, down);
+                }
+            }
+
+            builder.Close();
+        }
+
+        using var path = builder.Build();
+        return surface.PushClip(path);
+    }
+
     public static Layer RotateAt(Surface surface, double degrees, double centerX, double centerY) =>
         surface.PushTransform(Matrix3x2.CreateRotation((float) (degrees * Math.PI / 180), new((float) centerX, (float) centerY)));
 

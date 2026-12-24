@@ -164,6 +164,26 @@ static class SvgPainter
 
                     svg.Append("</g>");
                     break;
+                case PlacedClipGroup {Figures: { } figures} clip:
+                    var id = NextId();
+                    svg.Append("<clipPath id=\"");
+                    svg.Append(id);
+                    svg.Append("\"><path d=\"");
+                    foreach (var figure in figures)
+                    {
+                        Contour(figure.Select(_ => (clip.X + _.X, clip.Y + _.Y)));
+                    }
+
+                    svg.Append("\"/></clipPath><g clip-path=\"url(#");
+                    svg.Append(id);
+                    svg.Append(")\">");
+                    foreach (var child in clip.Items)
+                    {
+                        Item(child);
+                    }
+
+                    svg.Append("</g>");
+                    break;
                 case PlacedClipGroup clip:
                     OpenClip(clip.X, clip.Y, clip.Width, clip.Height);
                     foreach (var child in clip.Items)

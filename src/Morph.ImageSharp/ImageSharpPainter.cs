@@ -168,7 +168,13 @@ static class ImageSharpPainter
     static void PaintClipGroup(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedClipGroup clip)
     {
         canvas.Save();
-        canvas.Clip(new RectanglePolygon(P(context, clip.X), P(context, clip.Y), P(context, clip.Width), P(context, clip.Height)));
+        IPath outline = new RectanglePolygon(P(context, clip.X), P(context, clip.Y), P(context, clip.Width), P(context, clip.Height));
+        if (clip.Figures is { } figures)
+        {
+            outline = new ComplexPolygon([.. figures.Select(IPath (figure) => new Polygon(new LinearLineSegment([.. figure.Select(_ => new PointF(P(context, clip.X + _.X), P(context, clip.Y + _.Y)))])))]);
+        }
+
+        canvas.Clip(outline);
         foreach (var item in clip.Items)
         {
             PaintItem(context, canvas, item);

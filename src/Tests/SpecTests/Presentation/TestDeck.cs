@@ -73,7 +73,7 @@ static class TestDeck
 
         if (slide.Picture is { } picture)
         {
-            var image = part.AddNewPart<ImagePart>("image/png", "rIdPicture");
+            var image = part.AddNewPart<ImagePart>(slide.PictureType, "rIdPicture");
             using var data = new MemoryStream(picture);
             image.FeedData(data);
         }
