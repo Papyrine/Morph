@@ -140,16 +140,9 @@ sealed partial class ChartComposer(
             return items;
         }
 
-        if (chart is {Kind: ChartKind.Surface, View3D: null})
-        {
-            Contour(chart, inner, x, y, width, height, items);
-            items.AddRange(titleItems);
-            return items;
-        }
-
         if (chart.View3D != null)
         {
-            Plot3D(chart, inner, x, y, width, height, items);
+            Plot3D(chart, inner, items);
             items.AddRange(titleItems);
             return items;
         }
@@ -694,21 +687,23 @@ sealed partial class ChartComposer(
     // The labels under a plot, or over it, each hung under the middle of its category or stood on it, a gap
     // from its axis. An upright one is centred in the box its category gives it, or else in one of its own width.
     IEnumerable<PlacedItem> LabelItems(CategoryLabels labels, ChartTextStyle style, Func<int, float> middle, float edge, Func<int, (float X, float Width)>? box = null) =>
-        labels.Drawn.SelectMany(label =>
-        {
-            var centre = middle(label.Category);
-            if (labels.Rotation == 0)
-            {
-                var width = Math.Min(label.Width + 2, labels.Room);
-                var (left, across) = box?.Invoke(label.Category) ?? (centre - width / 2, width);
-                return Label(label.Text, style, left, labels.Over ? edge - label.Height : edge, across, label.Height, TextAlignment.Center);
-            }
+        labels.Drawn.SelectMany(_ => LabelItem(labels, _, style, middle(_.Category), edge, box?.Invoke(_.Category)));
 
-            var (x, y) = labels.Middle(label, centre, edge);
-            x -= label.Width / 2;
-            y -= label.Height / 2;
-            return [new PlacedRotatedGroup(x, y, label.Width, label.Height, Label(label.Text, style, x, y, label.Width, label.Height, TextAlignment.Center), labels.Rotation)];
-        });
+    // One of them, its middle here
+    IReadOnlyList<PlacedItem> LabelItem(CategoryLabels labels, CategoryLabel label, ChartTextStyle style, float centre, float edge, (float X, float Width)? box = null)
+    {
+        if (labels.Rotation == 0)
+        {
+            var width = Math.Min(label.Width + 2, labels.Room);
+            var (left, across) = box ?? (centre - width / 2, width);
+            return Label(label.Text, style, left, labels.Over ? edge - label.Height : edge, across, label.Height, TextAlignment.Center);
+        }
+
+        var (x, y) = labels.Middle(label, centre, edge);
+        x -= label.Width / 2;
+        y -= label.Height / 2;
+        return [new PlacedRotatedGroup(x, y, label.Width, label.Height, Label(label.Text, style, x, y, label.Width, label.Height, TextAlignment.Center), labels.Rotation)];
+    }
 
     // How many categories there are to a label where they run up the side of a plot: as many as keep a line
     // clear of the next, unless the axis says.
@@ -2149,7 +2144,7 @@ sealed partial class ChartComposer(
     static ChartScale SurfaceScale(ChartModel chart, int categoryCount)
     {
         var reached = Reached(chart, categoryCount).DefaultIfEmpty(0).ToList();
-        return ChartScale.Automatic(reached.Min(), reached.Max(), chart.ValueAxis, chart.View3D == null ? 0.999 * ChartScale.MostSteps : ChartScale.MostSteps, ChartPadding.None);
+        return ChartScale.Automatic(reached.Min(), reached.Max(), chart.ValueAxis, chart.View3D is {RotateX: 90} ? 0.999 * ChartScale.MostSteps : ChartScale.MostSteps, ChartPadding.None);
     }
 
     // Every value a plot reaches: its points', or where they stack the totals each series takes them to, those

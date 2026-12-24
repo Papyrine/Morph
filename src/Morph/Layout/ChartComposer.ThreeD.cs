@@ -1,54 +1,44 @@
-﻿/// <summary>
-/// 3-D charts and surface charts. A 3-D bar, line, area or surface chart is drawn in an oblique frame:
-/// its front face is upright and undistorted, and its depth recedes up and to the right. PowerPoint's
-/// 3-D clustered column (rotX 15, rotY 20) moves its depth sin(rotY) across and sin(rotX) up for each
-/// unit of depth, a unit being one category's width: its 125px-deep floor recedes 43px across and 32px
-/// up, against 45 and 30 measured, and its bars' 50px-deep tops 17 and 13 against 16 and 13
-/// (chart-3d-column). A chart that turns its axes off right angles (c:rAngAx 0) PowerPoint draws in
-/// perspective; it is drawn in the same oblique frame here, which keeps its front face square.
+﻿using System.Numerics;
+
+/// <summary>
+/// 3-D charts and surface charts. A 3-D bar, line, area or surface chart stands in a box (<see cref="ChartStage"/>)
+/// that is drawn as PowerPoint 16 draws it: in perspective or with its axes at right angles
+/// (<see cref="ChartCamera"/>), each face shaded by the way it is turned to the light (<see cref="ChartLight"/>), what
+/// is further from the viewer under what is nearer. A 2-D surface chart is the same box seen from straight above.
 ///
-/// Faces are shaded as if lit from the front and above: a box's top a quarter darker than its front,
-/// its side two fifths. A surface is split by value into bands at the value axis's major unit, each in
-/// its band's colour, and a 2-D surface chart is the same bands seen from above as a contour plot.
+/// A surface is split by value into bands at the value axis's major unit, each in its band's colour.
 /// </summary>
 sealed partial class ChartComposer
 {
-    const double topShade = -0.25;
+    // How much darker than its top a pie's rim is
     const double sideShade = -0.4;
 
     // A surface's pieces are outlined in their own colour, this wide, so the antialiased edges where two
     // meet do not show the page through as a hairline.
     const double seam = 0.5;
 
-    /// <summary>
-    /// The oblique frame: the front face's bottom-left corner, the width of one category, the length the
-    /// value axis runs, and how far the depth moves across and up for each category's width of depth.
-    /// A horizontal bar chart runs its categories up the front face and its values across it.
-    /// </summary>
-    readonly record struct Frame(float Left, float Bottom, float Band, float Length, double DepthX, double DepthY, bool Horizontal)
-    {
-        /// <summary>
-        /// The page point of a place in the chart: so many categories across, a fraction of the way up the
-        /// value axis, and so many categories' widths back.
-        /// </summary>
-        public (float X, float Y) At(double across, double up, double back)
-        {
-            var depthX = back * Band * DepthX;
-            var depthY = back * Band * DepthY;
-            if (Horizontal)
-            {
-                return ((float) (Left + up * Length + depthX), (float) (Bottom - across * Band - depthY));
-            }
+    // How thick a 3-D line's ribbon is, for every 1 the chart is across (PowerPoint 16, 2026-12-25: 2pt in a chart
+    // 760pt across, 1 in one of 367 and a half in one of 255)
+    const double ribbon = 0.0025;
 
-            return ((float) (Left + across * Band + depthX), (float) (Bottom - up * Length - depthY));
-        }
-    }
+    // The most pieces a surface is cut into. One of more cells than that has every second, third and so on
+    // of its points drawn.
+    const int mostPieces = 50_000;
+
+    // How steep the foot of the depth axis, or of the categories', has to be on the page for its labels to stand
+    // beside it and not under it: as steep as this, or as the other where a line of them fits between two.
+    const double steep = 40;
+    const double steepEnough = 34;
+
+    static readonly Vector3 rightwards = new(1, 0, 0);
+    static readonly Vector3 upwards = new(0, 1, 0);
+    static readonly Vector3 backwards = new(0, 0, 1);
 
     /// <summary>
     /// A 3-D bar, line, area or surface chart. Clustered bars stand in one row; a standard 3-D chart, and
     /// every 3-D line, area or surface, stands each series in a row of its own, the first at the front.
     /// </summary>
-    void Plot3D(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
+    void Plot3D(ChartModel chart, (float X, float Y, float Width, float Height) inner, List<PlacedItem> items)
     {
         var view = chart.View3D!;
         var surface = chart.Kind == ChartKind.Surface;
@@ -63,7 +53,6 @@ sealed partial class ChartComposer
         }
 
         var rows = view.SeriesInRows ? chart.Series.Count : 1;
-        var stacked = Stacked(chart);
         var percent = Percent(chart);
         var valueStyle = valueAxis?.Text ?? chart.Text;
         var valueFormat = AxisFormat(valueAxis, percent ? "0%" : chart.Series[0].FormatCode);
@@ -83,137 +72,203 @@ sealed partial class ChartComposer
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
         var seriesAxis = chart.SeriesAxis;
         var seriesStyle = seriesAxis?.Text ?? chart.Text;
-        var showValueLabels = valueAxis is {Deleted: false, ShowLabels: true};
-        var showCategoryLabels = categoryAxis is not {Deleted: true} &&
-                                 categoryAxis?.ShowLabels != false &&
-                                 chart.AxisCategories.Count > 0;
-        var showSeriesLabels = rows > 1 &&
-                               seriesAxis is {Deleted: false, ShowLabels: true};
         var horizontal = chart is
         {
             Kind: ChartKind.Bar,
             Horizontal: true
         };
+        var showValueLabels = valueAxis is {Deleted: false, ShowLabels: true};
+        var showCategoryLabels = categoryAxis is not {Deleted: true} &&
+                                 categoryAxis?.ShowLabels != false &&
+                                 chart.AxisCategories.Count > 0 &&
+                                 (view.RotateX >= 0 || horizontal);
+        var showSeriesLabels = view.SeriesInRows &&
+                               seriesAxis is {Deleted: false, ShowLabels: true} &&
+                               view.RotateX >= 0;
 
-        // Points on the category ticks (an area's, a surface's) span one category fewer than bands do.
-        var onTicks = (chart.PointsOnTicks || surface) &&
-                      categoryCount > 1;
+        // Points on the category ticks (an area's, a surface's) span one category fewer than bands do, and
+        // a surface's rows stand on the ticks of the depth axis always.
+        var onTicks = chart.PointsOnTicks && categoryCount > 1;
         var span = onTicks ? categoryCount - 1 : categoryCount;
+        var rowSpan = surface && rows > 1 ? rows - 1 : rows;
 
-        double Across(int category)
-        {
-            if (onTicks)
-            {
-                return category;
-            }
+        double Along(int category) =>
+            onTicks ? category / (double) span : (category + 0.5) / span;
 
-            return category + 0.5;
-        }
-
-        // How deep each row is, in categories' widths: a bar as deep as it is wide with the gap depth
-        // behind it, a line's ribbon or an area's slab a whole category.
-        var gap = Math.Max(0, chart.GapWidthPercent / 100);
-        var slots = rows > 1 || stacked ? 1 : chart.Series.Count;
-        var overlap = slots == 1 ? 1 : Math.Clamp(chart.OverlapPercent / 100, -1, 1);
-        var barWidth = 1 / (slots - (slots - 1) * overlap + gap);
-        var gapDepth = Math.Max(0, view.GapDepthPercent / 100);
-        var rowDepth = chart.Kind == ChartKind.Bar ? barWidth * (1 + gapDepth) : 1;
-        var thickness = chart.Kind == ChartKind.Bar ? barWidth : 1 / (1 + gapDepth);
-        var depthScale = Math.Max(0.2, view.DepthPercent / 100);
-        var depth = (surface ? Math.Max(1, rows - 1) : rows * rowDepth) * depthScale;
-        var depthX = Math.Sin(view.RotateY * Math.PI / 180);
-        var depthY = Math.Sin(view.RotateX * Math.PI / 180);
-
-        var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
-        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.AxisCategories : [], categoryAxis, categoryStyle);
-
-        // The plot's width in categories: its front face's, and what its depth moves across
-        var across = span + depth * depthX;
-        var plot = PlotBox(chart, inner);
-        if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
-        {
-            var valueWidth = showValueLabels ? valueLabels.Max(_ => TextWidth(_, valueStyle)) + labelGap : 0;
-            var valueHeight = showValueLabels ? LineHeight("0", valueStyle) : 0;
-            var seriesWidth = showSeriesLabels ? seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap * 2 : 0;
-            if (horizontal)
-            {
-                var categoryWidth = showCategoryLabels ? chart.AxisCategories.Max(_ => TextWidth(_, categoryStyle)) + labelGap : 0;
-                plot = (plot.X + categoryWidth, plot.Y, plot.Width - categoryWidth - seriesWidth, plot.Height - valueHeight - labelGap);
-            }
-            else
-            {
-                var (left, right) = Settle(categoryLabels, plot.Width, valueWidth, seriesWidth, HalfUnder(plot.Y + plot.Height, labelGap), across, _ => Across(_) / across);
-                var categoryHeight = showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + labelGap : 0;
-                plot = (plot.X + left, plot.Y + valueHeight / 2, plot.Width - left - right, plot.Height - categoryHeight - valueHeight / 2);
-            }
-        }
-        else
-        {
-            plot.Height -= FitUnder(categoryLabels, (float) (plot.Width / across), plot, labelGap);
-        }
-
-        if (plot.Width <= 0 || plot.Height <= 0)
-        {
-            return;
-        }
-
-        // The front face takes what the depth leaves of the plot.
-        Frame frame;
-        if (horizontal)
-        {
-            var band = (float) (plot.Height / (span + depth * depthY));
-            var length = (float) (plot.Width - depth * band * depthX);
-            frame = new(plot.X, plot.Y + plot.Height, band, length, depthX, depthY, true);
-        }
-        else
-        {
-            var band = (float) (plot.Width / across);
-            var length = (float) (plot.Height - depth * band * depthY);
-            frame = new(plot.X, plot.Y + plot.Height, band, length, depthX, depthY, false);
-        }
-
-        if (frame.Length <= 0 || frame.Band <= 0)
-        {
-            return;
-        }
-
-        // The axis takes one step fewer than the lines of its labels that would fill it: PowerPoint 16
-        // (2026-12-24), under axes 54, 130 and 228pt tall
-        ScaleValues(horizontal ? StepsAcross(frame.Length, valueStyle) : Steps(frame.Length / LineHeight("0", valueStyle) - 1));
+        double Deep(int row) =>
+            surface && rows > 1 ? row / (double) rowSpan : (row + 0.5) / rowSpan;
 
         double Up(double value) =>
             Math.Clamp(values.Fraction(value), 0, 1);
 
-        // The walls and floor behind it all, then the value axis's gridlines across them.
-        if (view.Walls.FillHex != null || view.Walls.Line != null)
+        // How high the categories' labels stand: at the level their axis crosses the values
+        double Level() =>
+            categoryAxis?.LabelPlace == ChartLabelPlace.Low ? 0 : Up(values.Crossing(categoryAxis));
+
+        var categoryLabels = Labels(showCategoryLabels ? chart.AxisCategories : [], categoryAxis, categoryStyle);
+        var seriesLabels = Labels(showSeriesLabels ? [.. chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}")] : [], seriesAxis, seriesStyle);
+        var valueLine = LineHeight("0", valueStyle);
+
+        // The labels take their room from the box, but not from one that the chart's layout gives as the axes' own.
+        // How the box stands depends on what is left, and whether the depth axis's labels stand beside it or under it on that.
+        var room = PlotBox(chart, inner);
+        var margins = LabelMargins(chart);
+        var boxed = chart is {PlotLayoutIsInner: true, PlotLayout: not null};
+        var plot = room;
+        var categorySide = 0;
+        var seriesSide = 1;
+        ChartStage stage;
+        for (var pass = 0;; pass++)
         {
-            AddShape(items, Polygon([frame.At(0, 0, depth), frame.At(span, 0, depth), frame.At(span, 1, depth), frame.At(0, 1, depth)], view.Walls.FillHex, view.Walls.Line));
-            AddShape(items, Polygon([frame.At(0, 0, 0), frame.At(0, 0, depth), frame.At(0, 1, depth), frame.At(0, 1, 0)], view.Walls.FillHex, view.Walls.Line));
+            if (plot.Width <= 0 || plot.Height <= 0)
+            {
+                return;
+            }
+
+            stage = new(chart, view, categoryCount, rows, shrunk, plot);
+            var foot = stage.At(0, 0, stage.UprightBack);
+            var head = stage.At(0, 1, stage.UprightBack);
+
+            // The axis takes one step fewer than the lines of its labels that would fill it: PowerPoint 16
+            // (2026-12-24), under axes 54, 130 and 228pt tall
+            ScaleValues(horizontal
+                ? StepsAcross(Math.Abs(stage.At(0, 1, stage.AcrossBack).X - stage.At(0, 0, stage.AcrossBack).X), valueStyle)
+                : Steps(Math.Abs(head.Y - foot.Y) / valueLine - 1));
+            if (pass == 4)
+            {
+                break;
+            }
+
+            categorySide = horizontal ? -1 : Side(stage, stage.At(0, Level(), stage.AcrossBack), stage.At(1, Level(), stage.AcrossBack), categoryCount, categoryStyle);
+            var ends = Ends(stage);
+            seriesSide = Side(stage, ends.Near, ends.Far, rows, seriesStyle);
+            var fitted = Fitted();
+            if (Math.Abs(fitted.X - plot.X) + Math.Abs(fitted.Y - plot.Y) + Math.Abs(fitted.Width - plot.Width) + Math.Abs(fitted.Height - plot.Height) < 0.05 * shrunk)
+            {
+                break;
+            }
+
+            plot = fitted;
         }
 
-        if (view.Floor.FillHex != null || view.Floor.Line != null)
+        // The foot of the depth axis, from its front to its back
+        ((float X, float Y) Near, (float X, float Y) Far) Ends(ChartStage at)
         {
-            AddShape(items, Polygon([frame.At(0, 0, 0), frame.At(span, 0, 0), frame.At(span, 0, depth), frame.At(0, 0, depth)], view.Floor.FillHex, view.Floor.Line));
+            var side = at.Turned ? 0 : 1;
+            return (at.Camera.At(at.Space(side, 0, 0)), at.Camera.At(at.Space(side, 0, 1)));
         }
 
+        // What the labels leave of the room
+        (float X, float Y, float Width, float Height) Fitted()
+        {
+            var bottom = room.Y + room.Height + margins.Under;
+            var hanging = 0f;
+            if (categorySide == 0 && showCategoryLabels)
+            {
+                var (from, to) = (stage.At(0, Level(), stage.AcrossBack), stage.At(1, Level(), stage.AcrossBack));
+                categoryLabels.Fit(Math.Abs(to.X - from.X) / span, HalfUnder(bottom, Under(categoryStyle)));
+
+                // Those of an axis that crosses higher up hang inside the chart
+                var above = stage.At(0, 0, stage.AcrossBack).Y - from.Y;
+                hanging = categoryLabels.Depth + Under(categoryStyle) - above;
+            }
+
+            if (seriesSide == 0 && showSeriesLabels)
+            {
+                var (from, to) = Ends(stage);
+                seriesLabels.Fit(Math.Abs(to.X - from.X) / rowSpan, HalfUnder(bottom, Under(seriesStyle)));
+                hanging = Math.Max(hanging, seriesLabels.Depth + Under(seriesStyle));
+            }
+
+            if (boxed)
+            {
+                // Long names push the foot up until they are inside the chart
+                var lost = Math.Clamp(hanging - (bounds.Y + bounds.Height - room.Y - room.Height), 0, room.Height / 2);
+                return (room.X, room.Y, room.Width, room.Height - (categoryLabels.Wrapped ? lost : 0));
+            }
+
+            float left = 0, top = 0, right = 0;
+            if (showValueLabels && horizontal)
+            {
+                hanging = Math.Max(hanging, valueLine + Under(valueStyle));
+
+                // The first of them and the last hang over the ends, and not in the margin (PowerPoint 16, 2026-12-25)
+                left = TextWidth(valueLabels[0], valueStyle) / 2;
+                right = TextWidth(valueLabels[^1], valueStyle) / 2;
+            }
+            else if (showValueLabels)
+            {
+                top = Math.Max(0, valueLine / 2 - margins.Over);
+                hanging = Math.Max(hanging, valueLine / 2 - margins.Over + margins.Under);
+
+                // Those on the right, of a chart turned half round, are given none and are cut off
+                if (stage.At(0, 0, stage.UprightBack).X <= stage.At(1, 0, stage.UprightBack).X)
+                {
+                    left = Math.Max(0, valueLabels.Max(_ => TextWidth(_, valueStyle)) + Beside(valueStyle) - margins.Beside);
+                }
+            }
+
+            if (showCategoryLabels && horizontal && stage.At(0, Level(), stage.UprightBack).X is var axis)
+            {
+                var names = chart.AxisCategories.Max(_ => TextWidth(_, categoryStyle)) + Beside(categoryStyle);
+                left = Math.Max(left, names - (axis - stage.At(0, 0, stage.UprightBack).X) - margins.Beside);
+            }
+
+            // Names beside an axis along the foot come out of the margin only where they are the series'
+            Spare(seriesLabels, seriesStyle, seriesSide, margins.Beside);
+            if (!horizontal)
+            {
+                Spare(categoryLabels, categoryStyle, categorySide, 0);
+            }
+
+            void Spare(CategoryLabels names, ChartTextStyle style, int side, float margin)
+            {
+                if (side == 0 || names.Count == 0)
+                {
+                    return;
+                }
+
+                var taken = Enumerable.Range(0, names.Count).Max(_ => TextWidth(names[_], style)) + 0.61f * (float) style.SizePoints - margin;
+                left = side < 0 ? Math.Max(left, taken) : left;
+                right = side > 0 ? Math.Max(right, taken) : right;
+            }
+
+            // Those that reach out past the first category or the last are given their room as if the axis went the
+            // whole way across (PowerPoint 16, 2026-12-25: chart-3d-area's first date, and chart-surface's name)
+            if (categorySide == 0 && showCategoryLabels)
+            {
+                (left, right) = categoryLabels.Overhang(room.Width, left, right, Along);
+            }
+
+            return (room.X + left, room.Y + top, room.Width - left - right, room.Height - top - Math.Max(0, hanging - margins.Under));
+        }
+
+        Walls(view, stage, items);
         if (valueAxis?.MajorGridlines is { } gridlines)
         {
-            foreach (var tick in ticks)
+            var side = stage.Turned ? 1 : 0;
+            foreach (var up in ticks.Select(Up))
             {
-                var up = Up(tick);
-                var front = frame.At(0, up, 0);
-                var corner = frame.At(0, up, depth);
-                var back = frame.At(span, up, depth);
-                items.Add(Rule(front.X, front.Y, corner.X, corner.Y, gridlines));
-                items.Add(Rule(corner.X, corner.Y, back.X, back.Y, gridlines));
+                var points = horizontal
+                    ? new[] {stage.Space(up, 0, 1 - stage.WallBack), stage.Space(up, 0, stage.WallBack), stage.Space(up, 1, stage.WallBack)}
+                    : [stage.Space(side, up, 1 - stage.WallBack), stage.Space(side, up, stage.WallBack), stage.Space(1 - side, up, stage.WallBack)];
+                for (var part = horizontal && !stage.FromAbove ? 1 : 0; part < 2; part++)
+                {
+                    AddRule(stage.Camera.At(points[part]), stage.Camera.At(points[part + 1]), gridlines, items);
+                }
             }
         }
 
-        if (categoryAxis is {Deleted: false, Line: { } categoryLine})
+        // The category axis's line goes round the chart at the level it crosses the values, its far sides under
+        // everything and its near one over it
+        var level = Up(values.Crossing(categoryAxis));
+        var acrossBack = horizontal ? stage.UprightBack : stage.AcrossBack;
+        var categoryLine = categoryAxis is {Deleted: false} && (stage.FromAbove || horizontal) ? categoryAxis.Line : null;
+        if (categoryLine != null && level > 0)
         {
-            var from = frame.At(0, Up(values.Origin), 0);
-            var to = frame.At(span, Up(values.Origin), 0);
-            items.Add(Rule(from.X, from.Y, to.X, to.Y, categoryLine));
+            AddRule(stage.At(0, level, 1 - acrossBack), stage.At(1, level, 1 - acrossBack), categoryLine, items);
+            AddRule(stage.At(0, level, 0), stage.At(0, level, 1), categoryLine, items);
+            AddRule(stage.At(1, level, 0), stage.At(1, level, 1), categoryLine, items);
         }
 
         // A point's data label, set after every shape so none is drawn over (chart-3d-labels, PowerPoint-
@@ -234,198 +289,390 @@ sealed partial class ChartComposer
             var clear = labelGap - look.Insets.Left * shrunk;
             var (x, y) = chart.Kind != ChartKind.Bar
                 ? front
-                : frame.Horizontal
+                : horizontal
                     ? (back.X, front.Y)
                     : (front.X, (front.Y + back.Y) / 2);
-            LabelAt(block, series, point, x, y, clear, chart.Kind == ChartKind.Bar && !frame.Horizontal ? "ctr" : "r", pointLabels);
+            LabelAt(block, series, point, x, y, clear, chart.Kind == ChartKind.Bar && !horizontal ? "ctr" : "r", pointLabels);
         }
 
         switch (chart.Kind)
         {
             case ChartKind.Bar:
-                Bars3D(chart, frame, categoryCount, rows, barWidth, rowDepth * depthScale, thickness * depthScale, gapDepth, gap, slots, overlap, stacked, percent, Up, values.Origin, items, PointLabel);
+                Bars3D(chart, stage, categoryCount, rows, percent, Up, values.Crossing(categoryAxis), items, PointLabel);
                 break;
             case ChartKind.Area:
-                Areas3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, stacked, percent, Across, Up, values.Origin, items);
+                Areas3D(chart, stage, categoryCount, rows, percent, Along, Up, values.Crossing(categoryAxis), items);
                 break;
             case ChartKind.Surface:
-                Surface3D(chart, frame, categoryCount, depth, Up, values, items);
+                Surface3D(chart, stage, categoryCount, Along, Deep, Up, values, items);
                 break;
             default:
-                Lines3D(chart, frame, categoryCount, rows, rowDepth * depthScale, thickness * depthScale, Across, Up, items, PointLabel);
+                Lines3D(chart, stage, categoryCount, rows, Along, Up, items, PointLabel);
                 break;
         }
 
-        if (showValueLabels)
+        // The axes. The marks of one along the foot go straight down where its labels are under it, and out
+        // where they are beside it.
+        var valueBack = horizontal ? stage.AcrossBack : stage.UprightBack;
+        if (!horizontal || stage.FromAbove)
         {
-            var labelHeight = LineHeight("0", valueStyle);
-            for (var index = 0; index < ticks.Count; index++)
+            EdgeLine(valueAxis, Marks(valueAxis, values, ticks), _ => stage.At(0, _, valueBack), horizontal ? 0 : Aside(stage, stage.At(0, 0.5, valueBack)), items);
+        }
+
+        if (categoryLine != null)
+        {
+            if (level > 0 && stage.FromAbove)
             {
-                var at = frame.At(0, Up(ticks[index]), 0);
-                var labelWidth = TextWidth(valueLabels[index], valueStyle) + 2;
-                items.AddRange(horizontal
-                    ? Label(valueLabels[index], valueStyle, at.X - labelWidth / 2, at.Y + labelGap, labelWidth, labelHeight, TextAlignment.Center)
-                    : Label(valueLabels[index], valueStyle, at.X - labelGap - labelWidth, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Right));
+                AddRule(stage.At(0, 0, valueBack), horizontal ? stage.At(1, 0, valueBack) : stage.At(1, 0, acrossBack), categoryLine, items);
+            }
+
+            EdgeLine(categoryAxis, Marks(categoryAxis, span), _ => stage.At(_, level, acrossBack), categorySide, items);
+        }
+
+        if (stage.FromAbove && view.SeriesInRows)
+        {
+            var side = stage.Turned ? 0 : 1;
+            EdgeLine(seriesAxis, Marks(seriesAxis, rowSpan), _ => stage.Camera.At(stage.Space(side, 0, _)), seriesSide, items);
+        }
+
+        if (showValueLabels && horizontal)
+        {
+            foreach (var (tick, text) in ticks.Zip(valueLabels))
+            {
+                var at = stage.At(0, Up(tick), stage.AcrossBack);
+                LabelsAlong([(text, at.X)], valueStyle, at.Y, false, items);
+            }
+        }
+        else if (showValueLabels)
+        {
+            foreach (var (tick, text) in ticks.Zip(valueLabels))
+            {
+                var at = stage.At(0, Up(tick), stage.UprightBack);
+                var side = Aside(stage, at);
+                LabelFrom(text, valueStyle, at.X + side * Beside(valueStyle), at.Y, side, items);
             }
         }
 
         if (showCategoryLabels && horizontal)
         {
-            var labelHeight = LineHeight("0", categoryStyle);
-            var step = LabelStep(categoryAxis, labelHeight, frame.Band, categoryCount);
+            var line = LineHeight("0", categoryStyle);
+            var band = Math.Abs(stage.At(1, 0, stage.UprightBack).Y - stage.At(0, 0, stage.UprightBack).Y) / span;
+            var step = LabelStep(categoryAxis, line, band, categoryCount);
             for (var category = 0; category < Math.Min(categoryCount, chart.AxisCategories.Count); category += step)
             {
                 var text = chart.AxisCategories[category];
-                var at = frame.At(Across(category), 0, 0);
-                var labelWidth = TextWidth(text, categoryStyle) + 2;
-                var height = labelHeight * (text.Count(_ => _ == '\n') + 1);
-                items.AddRange(Label(text, categoryStyle, at.X - labelGap - labelWidth, at.Y - height / 2, labelWidth, height, TextAlignment.Right));
+                var at = stage.At(Along(category), Level(), stage.UprightBack);
+                LabelFrom(text, categoryStyle, at.X - Beside(categoryStyle), at.Y, -1, items);
             }
         }
-
-        items.AddRange(LabelItems(categoryLabels, categoryStyle, _ => frame.At(Across(_), 0, 0).X, frame.Bottom + labelGap));
-
-        if (showSeriesLabels)
+        else
         {
-            // The depth axis's labels run back along the floor's right edge, one beside each row.
-            var labelHeight = LineHeight("0", seriesStyle);
-            for (var row = 0; row < rows; row++)
-            {
-                var back = surface ? row * depth / Math.Max(1, rows - 1) : (row + 0.5) * rowDepth * depthScale;
-                var at = frame.At(span, 0, back);
-                var labelWidth = TextWidth(seriesLabels[row], seriesStyle) + 2;
-                items.AddRange(Label(seriesLabels[row], seriesStyle, at.X + labelGap * 2, at.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left));
-            }
+            FootLabels(categoryLabels, categoryStyle, _ => stage.At(Along(_), Level(), stage.AcrossBack), stage.At(0, Level(), stage.AcrossBack), stage.At(1, Level(), stage.AcrossBack), categorySide, items);
         }
 
+        var depthAxis = Ends(stage);
+        FootLabels(seriesLabels, seriesStyle, _ => stage.Camera.At(stage.Space(stage.Turned ? 0 : 1, 0, Deep(_))), depthAxis.Near, depthAxis.Far, seriesSide, items);
         items.AddRange(pointLabels);
     }
 
-    // A 3-D chart's bars as boxes: front, top and side, the rows from the back and the categories from the
-    // left (or from the bottom, running across), so each box is drawn over the ones behind it.
+    // Which side of the box a place on its edge is: right (1) or left (-1)
+    static int Aside(ChartStage stage, (float X, float Y) place) =>
+        place.X > stage.Camera.At(stage.Space(0.5, 0.5, 0.5)).X ? 1 : -1;
+
+    // Which side of an axis along the foot of the box its labels stand: right of it, left, or (0) under it. They
+    // stand beside one that is steep on the page (PowerPoint 16, 2026-12-25, 75 charts tilted by 0 to 90 degrees and
+    // turned all round: under every axis up to 33 degrees, beside those of 34 with a line to a label
+    // and all from 43).
+    int Side(ChartStage stage, (float X, float Y) from, (float X, float Y) to, int count, ChartTextStyle style)
+    {
+        var (across, down) = (Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y));
+        var slope = Math.Atan2(down, across) * 180 / Math.PI;
+        return slope >= steep || slope >= steepEnough && (stage.RightAngled || down / count >= LineHeight("0", style))
+            ? Aside(stage, ((from.X + to.X) / 2, 0))
+            : 0;
+    }
+
+    // The labels of an axis along the foot of the box, each hung under its place or stood beside it. Under a slanted
+    // axis an upright one hangs so much lower that its corner is as clear of it as its middle would be of a level
+    // one. Beside the axis they are 0.73 of their size away, and more the less steep it is, so as to be clear of it
+    // (PowerPoint 16, 2026-12-25, at 9 to 36pt within a point).
+    void FootLabels(CategoryLabels labels, ChartTextStyle style, Func<int, (float X, float Y)> place, (float X, float Y) from, (float X, float Y) to, int side, List<PlacedItem> items)
+    {
+        if (side == 0)
+        {
+            var slope = Math.Abs((to.Y - from.Y) / Math.Max(Math.Abs(to.X - from.X), 1e-3f));
+            foreach (var label in labels.Drawn)
+            {
+                var (x, y) = place(label.Category);
+                var lower = labels.Rotation == 0 ? label.Width / 2 * slope : 0;
+                items.AddRange(LabelItem(labels, label, style, x, y + Under(style) + lower));
+            }
+
+            return;
+        }
+
+        if (labels.Count == 0)
+        {
+            return;
+        }
+
+        var line = LineHeight("0", style);
+        var step = LabelStep(null, line, Math.Abs(to.Y - from.Y) / labels.Count, labels.Count);
+        var away = 0.73 * style.SizePoints + 0.355 * style.SizePoints * Math.Abs((to.X - from.X) / (to.Y - from.Y));
+        for (var index = 0; index < labels.Count; index += step)
+        {
+            var (x, y) = place(index);
+            LabelFrom(labels[index], style, x + side * (float) away, y, side, items);
+        }
+    }
+
+    // A label that starts at a place, or ends there, its lines about the middle of it: a flat chart's stand a little
+    // higher (PowerPoint 16, 2026-12-25, at 9 to 36pt)
+    void LabelFrom(string text, ChartTextStyle style, float x, float y, int side, List<PlacedItem> items)
+    {
+        var line = LineHeight("0", style);
+        var width = TextWidth(text, style) + 2;
+        var height = line * (text.Count(_ => _ == '\n') + 1);
+        var top = y + (Cell(style) - line - height) / 2;
+        items.AddRange(Label(text, style, side > 0 ? x : x - width, top, width, height, side > 0 ? TextAlignment.Left : TextAlignment.Right));
+    }
+
+    // An axis's line along an edge of the box, and its marks: level where its labels are to a side of it, and
+    // otherwise straight down, as long as those of a flat chart's axis.
+    void EdgeLine(ChartAxis? axis, AxisMarks marks, Func<double, (float X, float Y)> at, int side, List<PlacedItem> items)
+    {
+        if (axis is not {Deleted: false, Line: { } line})
+        {
+            return;
+        }
+
+        AddRule(at(0), at(1), line, items);
+        var ascent = measurer.ExtentPoints(axis.Text.FontFamily, axis.Text.SizePoints, axis.Text.Bold, axis.Text.Italic).Ascent;
+        var strokes = new List<(float, float, float, float)>();
+        Add(marks.Minor, axis.MinorTicks, ascent / 4);
+        Add(marks.Major, axis.MajorTicks, ascent / 3);
+        AddRules(strokes, line, items);
+
+        void Add(IReadOnlyList<double> places, ChartTickMark mark, float length)
+        {
+            if (mark == ChartTickMark.None)
+            {
+                return;
+            }
+
+            var before = mark == ChartTickMark.Outside ? 0 : length;
+            var after = mark == ChartTickMark.Inside ? 0 : length;
+            foreach (var place in places)
+            {
+                var (x, y) = at(place);
+                strokes.Add(side == 0 ? (x, y - before, x, y + after) : (x - side * before, y, x + side * after, y));
+            }
+        }
+    }
+
+    static void AddRule((float X, float Y) from, (float X, float Y) to, ChartStroke stroke, List<PlacedItem> items) =>
+        items.Add(Rule(from.X, from.Y, to.X, to.Y, stroke));
+
+    // The two walls behind the chart and the floor under it, lit as its bars are
+    static void Walls(ChartView3D view, ChartStage stage, List<PlacedItem> items)
+    {
+        var side = stage.Turned ? 1 : 0;
+        var back = stage.WallBack;
+        Face(stage, [stage.Space(0, 0, back), stage.Space(1, 0, back), stage.Space(1, 1, back), stage.Space(0, 1, back)], back > 0 ? -backwards : backwards, view.Walls.FillHex, view.Walls.Line, items);
+        Face(stage, [stage.Space(side, 0, 0), stage.Space(side, 0, 1), stage.Space(side, 1, 1), stage.Space(side, 1, 0)], side > 0 ? -rightwards : rightwards, view.Walls.FillHex, view.Walls.Line, items);
+        if (stage.FromAbove)
+        {
+            Face(stage, [stage.Space(0, 0, 0), stage.Space(1, 0, 0), stage.Space(1, 0, 1), stage.Space(0, 0, 1)], upwards, view.Floor.FillHex, view.Floor.Line, items);
+        }
+    }
+
+    // One flat face, lit, where its front is to the viewer
+    static void Face(ChartStage stage, IReadOnlyList<Vector3> points, Vector3 front, string? color, ChartStroke? line, List<PlacedItem> items)
+    {
+        if (color == null && line == null ||
+            !stage.Camera.Sees(front, points[0]))
+        {
+            return;
+        }
+
+        var fill = color == null ? null : new ChartPaint(stage.Light.Lit(color, front));
+        AddShape(items, Polygon([.. points.Select(stage.Camera.At)], fill, line));
+    }
+
+    // A 3-D chart's bars as boxes, those further from the viewer under those nearer
     static void Bars3D(
         ChartModel chart,
-        Frame frame,
+        ChartStage stage,
         int categoryCount,
         int rows,
-        double barWidth,
-        double rowDepth,
-        double thickness,
-        double gapDepth,
-        double gap,
-        int slots,
-        double overlap,
-        bool stacked,
         bool percent,
         Func<double, double> up,
         double baseline,
         List<PlacedItem> items,
-        Action<int, int, double, (float X, float Y), (float X, float Y)>? label = null)
+        Action<int, int, double, (float X, float Y), (float X, float Y)> label)
     {
-        for (var row = rows - 1; row >= 0; row--)
+        var bars = new List<(Vector3 Low, Vector3 High, string Color, ChartStroke? Line)>();
+        var stacked = Stacked(chart);
+        var apart = rows == 1 && !stacked ? stage.BarWidth : 0;
+        for (var category = 0; category < categoryCount; category++)
         {
-            var front = row * rowDepth + thickness * gapDepth / 2;
-            var back = front + thickness;
-            for (var category = 0; category < categoryCount; category++)
+            var total = percent ? chart.Series.Sum(_ => Math.Abs(At(_, category))) : 1;
+            double below = 0;
+            for (var index = 0; index < chart.Series.Count; index++)
             {
-                var total = percent ? chart.Series.Sum(_ => Math.Abs(At(_, category))) : 1;
-                double below = 0;
-                for (var index = 0; index < chart.Series.Count; index++)
-                {
-                    if (rows > 1 && index != row)
-                    {
-                        continue;
-                    }
-
-                    var series = chart.Series[index];
-                    if (Drawn(chart, series, category) is not { } raw)
-                    {
-                        continue;
-                    }
-
-                    var value = percent && total > 0 ? raw / total : raw;
-                    var from = stacked ? below : baseline;
-                    var to = stacked ? below + value : value;
-                    if (stacked)
-                    {
-                        below = to;
-                    }
-
-                    var slot = slots == 1 ? 0 : index;
-                    var left = category + barWidth * gap / 2 + slot * barWidth * (1 - overlap);
-                    if (PointColor(chart, series, index, category) is { } fill)
-                    {
-                        Box(frame, left, left + barWidth, up(Math.Min(from, to)), up(Math.Max(from, to)), front, back, fill, items);
-                    }
-
-                    label?.Invoke(index, category, raw, frame.At(left + barWidth / 2, up(to), front), frame.At(left + barWidth / 2, up(to), back));
-                }
-            }
-        }
-    }
-
-    // A box's three faces that face the viewer: its front, its top, and its right side.
-    static void Box(Frame frame, double left, double right, double bottom, double top, double front, double back, string color, List<PlacedItem> items)
-    {
-        AddShape(items, Polygon([frame.At(right, bottom, front), frame.At(right, bottom, back), frame.At(right, top, back), frame.At(right, top, front)], Shade(color, sideShade), null));
-        AddShape(items, Polygon([frame.At(left, top, front), frame.At(right, top, front), frame.At(right, top, back), frame.At(left, top, back)], Shade(color, topShade), null));
-        AddShape(items, Polygon([frame.At(left, bottom, front), frame.At(right, bottom, front), frame.At(right, top, front), frame.At(left, top, front)], color, null));
-    }
-
-    // A 3-D line chart's series as ribbons, each lying in its row: a rising stretch faces away from the
-    // light and is shaded as a box's top, a falling one faces it and keeps the series' colour.
-    static void Lines3D(ChartModel chart, Frame frame, int categoryCount, int rows, double rowDepth, double thickness, Func<int, double> across, Func<double, double> up, List<PlacedItem> items, Action<int, int, double, (float X, float Y), (float X, float Y)>? label = null)
-    {
-        var levels = Levels(chart, categoryCount);
-        for (var index = chart.Series.Count - 1; index >= 0; index--)
-        {
-            var series = chart.Series[index];
-            var level = levels[index];
-            var row = rows > 1 ? index : 0;
-            var front = row * rowDepth + (rowDepth - thickness) / 2;
-            var back = front + thickness;
-            var color = SeriesColor(chart, series, index);
-            var stretch = Enumerable.Range(0, categoryCount)
-                .Where(_ => level[_] != null || !Passed(chart, series, _))
-                .ToList();
-            foreach (var (previous, category) in stretch.Zip(stretch.Skip(1)))
-            {
-                if (level[previous] is not { } from ||
-                    level[category] is not { } to)
+                var series = chart.Series[index];
+                if (Drawn(chart, series, category) is not { } raw)
                 {
                     continue;
                 }
 
-                var x0 = across(previous);
-                var x1 = across(category);
-                var fill = to > from ? Shade(color, topShade) : color;
-                AddShape(items, Polygon([frame.At(x0, up(from), front), frame.At(x1, up(to), front), frame.At(x1, up(to), back), frame.At(x0, up(from), back)], fill, null));
-            }
-
-            for (var category = 0; category < categoryCount; category++)
-            {
-                if (Drawn(chart, series, category) is { } value &&
-                    level[category] is { } at)
+                var value = percent && total > 0 ? raw / total : raw;
+                var from = stacked ? below : baseline;
+                var to = stacked ? below + value : value;
+                if (stacked)
                 {
-                    label?.Invoke(index, category, value, frame.At(across(category), up(at), front), frame.At(across(category), up(at), back));
+                    below = to;
+                }
+
+                var (front, back) = stage.Row(rows > 1 ? index : 0);
+                var first = category + (1 - stage.BarWidth - apart * (chart.Series.Count - 1)) / 2 + apart * index;
+                var (left, right) = (first / categoryCount, (first + stage.BarWidth) / categoryCount);
+                if (PointColor(chart, series, index, category) is { } fill)
+                {
+                    var (one, other) = (stage.Place(left, up(from), front), stage.Place(right, up(to), back));
+                    bars.Add((Vector3.Min(one, other), Vector3.Max(one, other), fill, series.Outline(category)));
+                }
+
+                label(index, category, raw, stage.At((left + right) / 2, up(to), front), stage.At((left + right) / 2, up(to), back));
+            }
+        }
+
+        // They stand clear of each other in rows, in each row side by side, and in each place over one another
+        var eye = stage.Camera.Eye;
+        foreach (var bar in bars
+                     .OrderByDescending(_ => ChartStage.Gap(_.Low.Z, _.High.Z, eye.Z))
+                     .ThenByDescending(_ => stage.Horizontal ? ChartStage.Gap(_.Low.Y, _.High.Y, eye.Y) : ChartStage.Gap(_.Low.X, _.High.X, eye.X))
+                     .ThenByDescending(_ => stage.Horizontal ? ChartStage.Gap(_.Low.X, _.High.X, eye.X) : ChartStage.Gap(_.Low.Y, _.High.Y, eye.Y)))
+        {
+            Box(stage, bar.Low, bar.High, bar.Color, bar.Line, items);
+        }
+    }
+
+    // The faces of a box that are seen: three of them at most
+    static void Box(ChartStage stage, Vector3 low, Vector3 high, string color, ChartStroke? line, List<PlacedItem> items)
+    {
+        Vector3 Corner(int right, int top, int back) =>
+            new(right > 0 ? high.X : low.X, top > 0 ? high.Y : low.Y, back > 0 ? high.Z : low.Z);
+
+        for (var far = 0; far <= 1; far++)
+        {
+            var way = far > 0 ? 1 : -1;
+            Face(stage, [Corner(far, 0, 0), Corner(far, 0, 1), Corner(far, 1, 1), Corner(far, 1, 0)], way * rightwards, color, line, items);
+            Face(stage, [Corner(0, far, 0), Corner(1, far, 0), Corner(1, far, 1), Corner(0, far, 1)], way * upwards, color, line, items);
+            Face(stage, [Corner(0, 0, far), Corner(1, 0, far), Corner(1, 1, far), Corner(0, 1, far)], way * backwards, color, line, items);
+        }
+    }
+
+    // The rows of a chart, those further from the viewer first
+    static IEnumerable<int> FromTheBack(ChartStage stage, int rows) =>
+        Enumerable.Range(0, rows).OrderByDescending(_ =>
+        {
+            var (front, back) = stage.Row(_);
+            return ChartStage.Gap(stage.Space(0, 0, front).Z, stage.Space(0, 0, back).Z, stage.Camera.Eye.Z);
+        });
+
+    // A 3-D line chart's series as ribbons, each lying in its row and a little thick. They are filled as its bars
+    // would be, not in the colour of its line, which outlines them.
+    static void Lines3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, Func<int, double> along, Func<double, double> up, List<PlacedItem> items, Action<int, int, double, (float X, float Y), (float X, float Y)> label)
+    {
+        var levels = Levels(chart, categoryCount);
+        foreach (var row in FromTheBack(stage, rows))
+        {
+            // Those that stack share the one row
+            foreach (var index in rows > 1 ? [row] : Enumerable.Range(0, chart.Series.Count))
+            {
+                var series = chart.Series[index];
+                var level = levels[index];
+                var (front, back) = stage.Row(row);
+                List<List<(double Along, double Up)>> runs = [[]];
+                for (var category = 0; category < categoryCount; category++)
+                {
+                    if (level[category] is { } at)
+                    {
+                        runs[^1].Add((along(category), up(at)));
+                        if (Drawn(chart, series, category) is { } value)
+                        {
+                            label(index, category, value, stage.At(along(category), up(at), front), stage.At(along(category), up(at), back));
+                        }
+                    }
+                    else if (!Passed(chart, series, category))
+                    {
+                        runs.Add([]);
+                    }
+                }
+
+                if (SeriesPaint(chart, series, index) is null)
+                {
+                    continue;
+                }
+
+                var color = SeriesFill(chart, series, index);
+                foreach (var run in runs.Where(_ => _.Count > 1))
+                {
+                    Ribbon(stage, run, front, back, color, series.Line, items);
                 }
             }
         }
     }
 
-    // A 3-D area chart's series as slabs: the top of each slab, then its right end, then its front face,
-    // the rows from the back. Stacked series share a row, each standing on the one before.
-    static void Areas3D(ChartModel chart, Frame frame, int categoryCount, int rows, double rowDepth, double thickness, bool stacked, bool percent, Func<int, double> across, Func<double, double> up, double baseline, List<PlacedItem> items)
+    // A thin band through points in a row, its stretches from the furthest
+    static void Ribbon(ChartStage stage, List<(double Along, double Up)> run, double front, double back, string color, ChartStroke? line, List<PlacedItem> items)
     {
-        var below = new double[categoryCount];
-        var order = rows > 1 ? Enumerable.Range(0, chart.Series.Count).Reverse() : Enumerable.Range(0, chart.Series.Count);
-        foreach (var index in order)
+        var points = run.ConvertAll(_ => stage.Space(_.Along, _.Up, 0));
+        var tops = new List<Vector3>();
+        for (var index = 1; index < points.Count; index++)
         {
-            var series = chart.Series[index];
-            var row = rows > 1 ? index : 0;
-            var front = row * rowDepth + (rowDepth - thickness) / 2;
-            var back = front + thickness;
-            var color = SeriesColor(chart, series, index);
+            var way = Vector3.Normalize(points[index] - points[index - 1]);
+            tops.Add(new(-way.Y, way.X, 0));
+        }
+
+        // Half its thickness off a point, where the edges of the stretches on both sides of it meet
+        Vector3 Off(int point)
+        {
+            var before = tops[Math.Max(point - 1, 0)];
+            var after = tops[Math.Min(point, tops.Count - 1)];
+            var both = before + after;
+            return both / Math.Max(Vector3.Dot(both, before), 0.25f) * (float) (ribbon / 2);
+        }
+
+        Vector3 At(int point, int side, double depth) =>
+            points[point] with {Z = stage.Space(0, 0, depth).Z} + side * Off(point);
+
+        var eye = stage.Camera.Eye.X;
+        foreach (var index in Enumerable.Range(1, points.Count - 1).OrderByDescending(_ => ChartStage.Gap(points[_ - 1].X, points[_].X, eye)))
+        {
+            var before = index - 1;
+            Face(stage, [At(before, 1, front), At(index, 1, front), At(index, 1, back), At(before, 1, back)], tops[before], color, line, items);
+            Face(stage, [At(before, -1, front), At(index, -1, front), At(index, -1, back), At(before, -1, back)], -tops[before], color, line, items);
+            Face(stage, [At(before, -1, front), At(index, -1, front), At(index, 1, front), At(before, 1, front)], -backwards, color, line, items);
+            Face(stage, [At(before, -1, back), At(index, -1, back), At(index, 1, back), At(before, 1, back)], backwards, color, line, items);
+        }
+
+        End(0, -rightwards);
+        End(points.Count - 1, rightwards);
+
+        void End(int point, Vector3 way) =>
+            Face(stage, [At(point, -1, front), At(point, 1, front), At(point, 1, back), At(point, -1, back)], way, color, line, items);
+    }
+
+    // A 3-D area chart's series as slabs. Stacked series share a row, each standing on the one before.
+    static void Areas3D(ChartModel chart, ChartStage stage, int categoryCount, int rows, bool percent, Func<int, double> along, Func<double, double> up, double baseline, List<PlacedItem> items)
+    {
+        var stacked = Stacked(chart);
+        var below = new double[categoryCount];
+        var slabs = new List<(double[] Bottom, double[] Top)>();
+        foreach (var series in chart.Series)
+        {
             var top = new double[categoryCount];
             for (var category = 0; category < categoryCount; category++)
             {
@@ -439,160 +686,177 @@ sealed partial class ChartComposer
                 top[category] = stacked ? below[category] + value : value;
             }
 
-            var bottom = stacked ? below : Enumerable.Repeat(baseline, categoryCount).ToArray();
+            slabs.Add((stacked ? below : Enumerable.Repeat(baseline, categoryCount).ToArray(), top));
             if (stacked)
             {
                 below = top;
             }
+        }
 
-            if (series.NoFill)
+        foreach (var row in FromTheBack(stage, rows))
+        {
+            // From above the lowest of those that stack is furthest off, and from below the highest
+            var shared = Enumerable.Range(0, chart.Series.Count);
+            foreach (var index in rows > 1 ? [row] : stage.FromAbove ? shared : shared.Reverse())
             {
-                continue;
+                var series = chart.Series[index];
+                if (SeriesPaint(chart, series, index) != null)
+                {
+                    var (front, back) = stage.Row(row);
+                    Slab(slabs[index].Bottom, slabs[index].Top, front, back, SeriesFill(chart, series, index), series.Line);
+                }
             }
+        }
 
-            for (var category = 1; category < categoryCount; category++)
-            {
-                AddShape(items, Polygon([frame.At(across(category - 1), up(top[category - 1]), front), frame.At(across(category), up(top[category]), front), frame.At(across(category), up(top[category]), back), frame.At(across(category - 1), up(top[category - 1]), back)], Shade(color, topShade), null));
-            }
-
+        void Slab(double[] bottom, double[] top, double front, double back, string color, ChartStroke? line)
+        {
             var last = categoryCount - 1;
-            AddShape(items, Polygon([frame.At(across(last), up(bottom[last]), front), frame.At(across(last), up(bottom[last]), back), frame.At(across(last), up(top[last]), back), frame.At(across(last), up(top[last]), front)], Shade(color, sideShade), null));
-
-            var face = new List<(float X, float Y)>();
-            for (var category = 0; category < categoryCount; category++)
+            var eye = stage.Camera.Eye.X;
+            foreach (var category in Enumerable.Range(1, last).OrderByDescending(_ => ChartStage.Gap(stage.Space(along(_ - 1), 0, 0).X, stage.Space(along(_), 0, 0).X, eye)))
             {
-                face.Add(frame.At(across(category), up(top[category]), front));
+                foreach (var (edge, side) in new[] {(bottom, -1), (top, 1)})
+                {
+                    var from = stage.Space(along(category - 1), up(edge[category - 1]), front);
+                    var to = stage.Space(along(category), up(edge[category]), front);
+                    var way = Vector3.Normalize(to - from);
+                    Face(stage, [from, to, stage.Space(along(category), up(edge[category]), back), stage.Space(along(category - 1), up(edge[category - 1]), back)], side * new Vector3(-way.Y, way.X, 0), color, line, items);
+                }
             }
 
-            for (var category = last; category >= 0; category--)
+            foreach (var (category, way) in new[] {(0, -rightwards), (last, rightwards)})
             {
-                face.Add(frame.At(across(category), up(bottom[category]), front));
+                Face(stage, [stage.Space(along(category), up(bottom[category]), front), stage.Space(along(category), up(bottom[category]), back), stage.Space(along(category), up(top[category]), back), stage.Space(along(category), up(top[category]), front)], way, color, line, items);
             }
 
-            AddShape(items, Polygon(face, color, null));
+            foreach (var (depth, way) in new[] {(back, backwards), (front, -backwards)})
+            {
+                List<Vector3> face =
+                [
+                    .. Enumerable.Range(0, categoryCount).Select(_ => stage.Space(along(_), up(top[_]), depth)),
+                    .. Enumerable.Range(0, categoryCount).Reverse().Select(_ => stage.Space(along(_), up(bottom[_]), depth))
+                ];
+                Face(stage, face, way, color, line, items);
+            }
         }
     }
+
+    // The one colour a 3-D series is filled with: its own, or its turn in the accents, but not its line's
+    static string SeriesFill(ChartModel chart, ChartSeries series, int index) =>
+        series.Fill?.ColorHex ?? chart.Palette[(series.PaletteIndex ?? index) % chart.Palette.Count];
 
     // A 3-D surface: each cell of the grid of categories and series split into two triangles, and each
-    // triangle into the parts of it in each band, the cells from the back.
-    static void Surface3D(ChartModel chart, Frame frame, int categoryCount, double depth, Func<double, double> up, ChartScale scale, List<PlacedItem> items)
+    // triangle into the parts of it in each band, the cells from the furthest.
+    void Surface3D(ChartModel chart, ChartStage stage, int categoryCount, Func<int, double> along, Func<int, double> deep, Func<double, double> up, ChartScale scale, List<PlacedItem> items)
     {
-        var rows = chart.Series.Count;
-        var back = rows > 1 ? depth / (rows - 1) : depth;
         var bands = Bands(chart, scale);
-        for (var row = rows - 2; row >= 0; row--)
+        var (across, back) = (new List<int>(), new List<int>());
+        for (var step = 1;; step++)
         {
-            for (var category = 0; category + 1 < categoryCount; category++)
+            across = Every(categoryCount, step);
+            back = Every(chart.Series.Count, step);
+            if (Pieces(chart, across, back, bands) <= mostPieces || step > Math.Max(categoryCount, chart.Series.Count))
             {
-                foreach (var triangle in CellTriangles(chart, row, category))
+                break;
+            }
+        }
+
+        var eye = stage.Camera.Eye;
+        var columns = Enumerable.Range(1, Math.Max(0, across.Count - 1))
+            .OrderByDescending(_ => ChartStage.Gap((float) along(across[_ - 1]) - 0.5f, (float) along(across[_]) - 0.5f, eye.X))
+            .ToList();
+        foreach (var row in Enumerable.Range(1, Math.Max(0, back.Count - 1))
+                     .OrderByDescending(_ => ChartStage.Gap(stage.Space(0, 0, deep(back[_ - 1])).Z, stage.Space(0, 0, deep(back[_])).Z, eye.Z)))
+        {
+            foreach (var column in columns)
+            {
+                foreach (var triangle in CellTriangles(chart, (across[column - 1], across[column]), (back[row - 1], back[row]))
+                             .Select(_ => _.ConvertAll(corner => (Point: stage.Space(along(corner.Category), up(corner.Value), deep(corner.Row)), corner.Value)))
+                             .OrderByDescending(Away))
                 {
-                    foreach (var (low, high, color) in bands)
+                    var front = Vector3.Normalize(Vector3.Cross(triangle[1].Point - triangle[0].Point, triangle[2].Point - triangle[0].Point));
+                    if (float.IsNaN(front.X))
+                    {
+                        continue;
+                    }
+
+                    // It is lit on whichever side is seen
+                    front = stage.Camera.Sees(front, triangle[0].Point) ? front : -front;
+                    foreach (var (low, high, color) in Spanned(bands, triangle.Min(_ => _.Value), triangle.Max(_ => _.Value)))
                     {
                         var piece = Clip(triangle, low, high);
                         if (piece.Count >= 3)
                         {
-                            var polygon = Polygon(
-                                [.. piece.Select(_ => frame.At(_.Across, up(_.Value), _.Row * back))],
-                                chart.Wireframe ? null : color, new(color, chart.Wireframe ? 0.75 : seam, 1));
-                            AddShape(items, polygon);
+                            var lit = stage.Light.Lit(color, front);
+                            AddShape(items, Polygon([.. piece.Select(_ => stage.Camera.At(_.Point))], chart.Wireframe ? null : lit, new(chart.Wireframe ? color : lit, (chart.Wireframe ? 0.75 : seam) * shrunk, 1)));
                         }
                     }
                 }
             }
+        }
+
+        // How far a cell's triangle is on the other side of the upright through its longest edge, which it shares
+        // with the other: the one the viewer is not on is under it
+        float Away(List<(Vector3 Point, double Value)> triangle)
+        {
+            var edge = triangle[2].Point - triangle[0].Point;
+            var outwards = Vector3.Cross(edge, upwards);
+            var own = Vector3.Dot(triangle[1].Point - triangle[0].Point, outwards);
+            return -Math.Sign(own) * Math.Sign(Vector3.Dot(eye - triangle[0].Point, outwards));
+        }
+
+        // The points of so many that are drawn, always the last with them
+        static List<int> Every(int count, int step)
+        {
+            var kept = Enumerable.Range(0, (count - 1) / step + 1).Select(_ => _ * step).ToList();
+            if (kept[^1] != count - 1)
+            {
+                kept.Add(count - 1);
+            }
+
+            return kept;
         }
     }
 
-    // A 2-D surface chart: the same bands seen from straight above, as a contour plot, with the categories
-    // along the bottom and the series up the right.
-    void Contour(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
+    // How many pieces a surface of these points comes to
+    static long Pieces(ChartModel chart, List<int> across, List<int> back, List<(double Low, double High, string Color)> bands)
     {
-        var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
-        var rows = chart.Series.Count;
-        if (categoryCount < 2 || rows < 2)
+        var pieces = 0L;
+        for (var row = 1; row < back.Count; row++)
         {
-            return;
-        }
-
-        var scale = SurfaceScale(chart, categoryCount);
-        var categoryStyle = chart.CategoryAxis?.Text ?? chart.Text;
-        var seriesStyle = chart.SeriesAxis?.Text ?? chart.Text;
-        var seriesLabels = chart.Series.Select((_, index) => _.Name ?? $"Series {index + 1}").ToList();
-        var categoryLabels = Labels(chart.CategoryAxis is {Deleted: true} ? [] : chart.AxisCategories, chart.CategoryAxis, categoryStyle);
-        var plot = PlotBox(chart, inner);
-        if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
-        {
-            var seriesWidth = seriesLabels.Max(_ => TextWidth(_, seriesStyle)) + labelGap;
-            var seriesHeight = LineHeight("0", seriesStyle);
-            var (left, right) = Settle(categoryLabels, plot.Width, 0, seriesWidth, HalfUnder(plot.Y + plot.Height, labelGap), categoryCount - 1, _ => (double) _ / (categoryCount - 1));
-            var categoryHeight = Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth);
-            plot = (plot.X + left, plot.Y + seriesHeight / 2, plot.Width - left - right, plot.Height - categoryHeight - labelGap - seriesHeight / 2);
-        }
-        else
-        {
-            plot.Height -= FitUnder(categoryLabels, plot.Width / (categoryCount - 1), plot, labelGap);
-        }
-
-        if (plot.Width <= 0 || plot.Height <= 0)
-        {
-            return;
-        }
-
-        (float X, float Y) At(double across, double row) =>
-            ((float) (plot.X + across / (categoryCount - 1) * plot.Width), (float) (plot.Y + plot.Height - row / (rows - 1) * plot.Height));
-
-        var bands = Bands(chart, scale);
-        for (var row = 0; row + 1 < rows; row++)
-        {
-            for (var category = 0; category + 1 < categoryCount; category++)
+            for (var column = 1; column < across.Count; column++)
             {
-                foreach (var triangle in CellTriangles(chart, row, category))
+                foreach (var triangle in CellTriangles(chart, (across[column - 1], across[column]), (back[row - 1], back[row])))
                 {
-                    foreach (var (low, high, color) in bands)
-                    {
-                        var piece = Clip(triangle, low, high);
-                        if (piece.Count >= 3)
-                        {
-                            AddShape(items, Polygon([.. piece.Select(_ => At(_.Across, _.Row))], color, new(color, seam, 1)));
-                        }
-                    }
+                    pieces += Spanned(bands, triangle.Min(_ => _.Value), triangle.Max(_ => _.Value)).Count();
+                }
+
+                if (pieces > mostPieces)
+                {
+                    return pieces;
                 }
             }
         }
 
-        var gridlines = chart.ValueAxis?.MajorGridlines ?? chart.CategoryAxis?.Line;
-        if (gridlines != null)
-        {
-            for (var category = 0; category < categoryCount; category++)
-            {
-                var (x, _) = At(category, 0);
-                items.Add(Rule(x, plot.Y, x, plot.Y + plot.Height, gridlines));
-            }
+        return pieces;
+    }
 
-            for (var row = 0; row < rows; row++)
-            {
-                var (_, y) = At(0, row);
-                items.Add(Rule(plot.X, y, plot.X + plot.Width, y, gridlines));
-            }
+    // The bands that reach between two values
+    static IEnumerable<(double Low, double High, string Color)> Spanned(List<(double Low, double High, string Color)> bands, double least, double most)
+    {
+        if (bands.Count == 0)
+        {
+            return [];
         }
 
-        AxisLine(chart.CategoryAxis, false, false, 0, Marks(chart.CategoryAxis, categoryCount - 1), plot, items);
-        AxisLine(chart.SeriesAxis, true, true, 1, Marks(chart.SeriesAxis, rows - 1), plot, items);
-        items.AddRange(LabelItems(categoryLabels, categoryStyle, _ => At(_, 0).X, plot.Y + plot.Height + labelGap));
-        if (chart.SeriesAxis is not {Deleted: true})
-        {
-            var labelHeight = LineHeight("0", seriesStyle);
-            for (var row = 0; row < rows; row++)
-            {
-                var (_, y) = At(0, row);
-                var labelWidth = TextWidth(seriesLabels[row], seriesStyle) + 2;
-                items.AddRange(Label(seriesLabels[row], seriesStyle, plot.X + plot.Width + labelGap, y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left));
-            }
-        }
+        var step = bands[0].High - bands[0].Low;
+        var first = (int) Math.Clamp(Math.Floor((least - bands[0].Low) / step - 1e-6), 0, bands.Count);
+        var last = (int) Math.Clamp(Math.Ceiling((most - bands[0].Low) / step + 1e-6), 0, bands.Count);
+        return bands.Skip(first).Take(last - first);
     }
 
     /// <summary>
     /// A surface chart's bands: one for each major unit of its value axis, from the lowest, each in its
-    /// <c>c:bandFmt</c> colour or else the theme's accents in turn, darker on each pass through them.
+    /// <c>c:bandFmt</c> colour or else the theme's accents in turn, darker on each pass through them to the fourth.
     /// </summary>
     internal static List<(double Low, double High, string Color)> Bands(ChartModel chart, ChartScale scale)
     {
@@ -602,46 +866,54 @@ sealed partial class ChartComposer
         {
             var color = chart.BandFills.TryGetValue(index, out var fill)
                 ? fill
-                : Shade(chart.Palette[index % chart.Palette.Count], -0.25 * (index / chart.Palette.Count));
+                : Shade(chart.Palette[index % chart.Palette.Count], -0.25 * Math.Min(3, index / chart.Palette.Count));
             bands.Add((low, low + scale.Step, color));
         }
 
         return bands;
     }
 
-    // The two triangles a cell of a surface splits into, between two categories and two series; a cell
-    // with a missing corner draws nothing.
-    static IEnumerable<List<(double Across, double Row, double Value)>> CellTriangles(ChartModel chart, int row, int category)
+    // The two triangles a cell of a surface splits into, between two categories and two series: along the diagonal
+    // whose ends stand higher together (PowerPoint 16, 2026-12-25, in all of 232 cells). Each has that diagonal
+    // from its first corner to its last. A cell with a missing corner draws nothing.
+    static IEnumerable<List<(int Category, int Row, double Value)>> CellTriangles(ChartModel chart, (int From, int To) categories, (int From, int To) rows)
     {
-        double? Corner(int r, int c)
+        double? Corner(int row, int category)
         {
-            if (c < chart.Series[r].Values.Count)
-            {
-                return chart.Series[r].Values[c];
-            }
-
-            return null;
+            var points = chart.Series[row].Values;
+            return category < points.Count ? points[category] : null;
         }
 
-        if (Corner(row, category) is not { } a ||
-            Corner(row, category + 1) is not { } b ||
-            Corner(row + 1, category + 1) is not { } c ||
-            Corner(row + 1, category) is not { } d)
+        if (Corner(rows.From, categories.From) is not { } first ||
+            Corner(rows.From, categories.To) is not { } second ||
+            Corner(rows.To, categories.To) is not { } third ||
+            Corner(rows.To, categories.From) is not { } fourth)
         {
             yield break;
         }
 
-        yield return [(category, row, a), (category + 1, row, b), (category + 1, row + 1, c)];
-        yield return [(category, row, a), (category + 1, row + 1, c), (category, row + 1, d)];
+        var a = (categories.From, rows.From, first);
+        var b = (categories.To, rows.From, second);
+        var c = (categories.To, rows.To, third);
+        var d = (categories.From, rows.To, fourth);
+        if (first + third >= second + fourth)
+        {
+            yield return [a, b, c];
+            yield return [a, d, c];
+            yield break;
+        }
+
+        yield return [b, a, d];
+        yield return [b, c, d];
     }
 
     // The part of a triangle whose value lies between low and high, the value varying linearly across it:
     // clipped against each bound in turn (Sutherland-Hodgman).
-    static List<(double Across, double Row, double Value)> Clip(List<(double Across, double Row, double Value)> polygon, double low, double high)
+    static List<(Vector3 Point, double Value)> Clip(List<(Vector3 Point, double Value)> polygon, double low, double high)
     {
-        static List<(double Across, double Row, double Value)> Keep(List<(double Across, double Row, double Value)> points, Func<double, bool> inside, double bound)
+        static List<(Vector3 Point, double Value)> Keep(List<(Vector3 Point, double Value)> points, Func<double, bool> inside, double bound)
         {
-            var kept = new List<(double Across, double Row, double Value)>();
+            var kept = new List<(Vector3 Point, double Value)>();
             for (var index = 0; index < points.Count; index++)
             {
                 var current = points[index];
@@ -653,8 +925,8 @@ sealed partial class ChartComposer
 
                 if (inside(current.Value) != inside(next.Value))
                 {
-                    var t = (bound - current.Value) / (next.Value - current.Value);
-                    kept.Add((current.Across + t * (next.Across - current.Across), current.Row + t * (next.Row - current.Row), bound));
+                    var share = (bound - current.Value) / (next.Value - current.Value);
+                    kept.Add((Vector3.Lerp(current.Point, next.Point, (float) share), bound));
                 }
             }
 

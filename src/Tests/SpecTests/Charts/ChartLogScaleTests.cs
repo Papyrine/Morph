@@ -190,10 +190,19 @@ public class ChartLogScaleTests
     public async Task A3DColumn()
     {
         var plot = Bars(Series(0, "10 100")).Replace("barChart", "bar3DChart");
-        var fronts = Draw(Space(plot, CategoryAxis() + Log())).Filled(Colors[0]);
+
+
+        // Each bar's top and side are drawn before its front
+        var faces = Draw(Space(plot, CategoryAxis() + Log())).Faces(Colors[0]);
+        PlacedShape[] fronts = [Front(faces[..3]), Front(faces[3..])];
 
         await Assert.That(fronts[0].Height / fronts[1].Height).IsEqualTo(0.5f).Within(0.01f);
     }
+
+    // The one of a bar's faces that is upright on the page
+    static PlacedShape Front(List<PlacedShape> faces) =>
+        faces.Single(_ => ChartDrawing.Outline(_).DistinctBy(point => (Math.Round(point.X, 1), 0)).Count() == 2 &&
+                          ChartDrawing.Outline(_).DistinctBy(point => (Math.Round(point.Y, 1), 0)).Count() == 2);
 
     // A base under 2 is a damaged file's, and the axis is an ordinary one
     [Test]

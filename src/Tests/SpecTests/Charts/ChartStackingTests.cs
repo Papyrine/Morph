@@ -83,11 +83,11 @@ public class ChartStackingTests
 
         // With the ribbons turned a little the points still stand at their heights at the front
         var stacked = Draw(Space(Ribbons("stacked"), view: view.Replace("rotX val=\"0\"", "rotX val=\"1\"")));
-        var bottom = stacked.Filled(Colors[0]).Single();
-        var top = stacked.Shapes.Except([bottom]).Single();
+        var bottom = stacked.Faces(Colors[0]);
+        var top = stacked.Faces(Colors[1]);
 
-        await Assert.That(450 - bottom.Y - bottom.Height).IsEqualTo(100f).Within(4f);
-        await Assert.That(450 - top.Y - top.Height).IsEqualTo(200f).Within(4f);
-        await Assert.That(450 - top.Y).IsEqualTo(300f).Within(8f);
+        await Assert.That(450 - bottom.Max(_ => _.Y + _.Height)).IsEqualTo(100f).Within(4f);
+        await Assert.That(450 - top.Max(_ => _.Y + _.Height)).IsEqualTo(200f).Within(4f);
+        await Assert.That(450 - top.Min(_ => _.Y)).IsEqualTo(300f).Within(8f);
     }
 }

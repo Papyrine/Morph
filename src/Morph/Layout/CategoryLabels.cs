@@ -16,6 +16,11 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     float uprightLimit;
     float? longestWord;
 
+    /// <summary>How many there are, those left out counted.</summary>
+    public int Count => texts.Count;
+
+    public string this[int index] => texts[index];
+
     /// <summary>The labels that are drawn, and the box each takes before it is turned.</summary>
     public IReadOnlyList<CategoryLabel> Drawn => drawn;
 

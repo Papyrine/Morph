@@ -19,6 +19,17 @@ sealed class ChartDrawing
     public List<PlacedShape> Filled(string color) =>
         [.. Shapes.Where(_ => _.Shape.FillColorHex == color)];
 
+    /// <summary>
+    /// The faces of a 3-D chart in one of the test colours, a full red, green or blue, whatever the light on them, in
+    /// the order they are drawn.
+    /// </summary>
+    public List<PlacedShape> Faces(string color) =>
+        [.. Shapes.Where(_ => _.Shape.FillColorHex is { } fill && Hue(fill) == Hue(color))];
+
+    /// <summary>Which of a colour's channels is the greatest: red (0), green or blue.</summary>
+    public static int Hue(string color) =>
+        Enumerable.Range(0, 3).MaxBy(_ => Convert.ToInt32(color.Substring(_ * 2, 2), 16));
+
     /// <summary>The straight strokes in a colour, from each one's start to its end.</summary>
     public List<((float X, float Y) From, (float X, float Y) To)> Strokes(string color) =>
     [

@@ -261,7 +261,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                      Child(categoryAxisElement, "noMultiLvlLbl") is { } together &&
                      !On(together);
 
-        var is3D = plot.LocalName.Contains("3D", StringComparison.Ordinal);
+        // A surface that is not a 3-D one is that seen from above, as a contour plot
+        var is3D = kind == ChartKind.Surface || plot.LocalName.Contains("3D", StringComparison.Ordinal);
         var bubble3D = series.Count > 0 &&
                        plot.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_));
 
@@ -289,7 +290,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Series = series,
             Secondary = secondary,
             PointsOnTicks = !tiered &&
-                            kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock &&
+                            kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock or ChartKind.Surface &&
                             Attribute(Child(valueAxisElement, "crossBetween"), "val") == "midCat",
             RadarFilled = Attribute(Child(plot, "radarStyle"), "val") == "filled",
             CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, text) : null,
@@ -317,25 +318,27 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     }
 
     // A 3-D chart's view, with Office's defaults for what it leaves out: a pie tilts back 30 degrees and
-    // turns not at all, anything else 15 and 20; axes stay at right angles unless rAngAx says otherwise.
+    // turns not at all, a contour plot is seen from straight above, anything else tilts 15 and turns 20; axes stay
+    // at right angles unless rAngAx says otherwise.
     ChartView3D View3D(OpenXmlElement chart, OpenXmlElement plot, ChartKind kind, ChartGrouping grouping)
     {
         var view = Child(chart, "view3D");
         var pie = kind == ChartKind.Pie;
+        var contour = plot.LocalName == "surfaceChart";
         var rows = plot.LocalName switch
         {
             "bar3DChart" => Attribute(Child(plot, "grouping"), "val") == "standard",
             "area3DChart" or "line3DChart" => grouping == ChartGrouping.Clustered,
-            "surface3DChart" => true,
+            "surface3DChart" or "surfaceChart" => true,
             _ => false
         };
 
         return new()
         {
-            RotateX = Within(Child(view, "rotX"), -90, 90) ?? (pie ? 30 : 15),
-            RotateY = Within(Child(view, "rotY"), -360, 360) ?? (pie ? 0 : 20),
-            Perspective = Within(Child(view, "perspective"), 0, 240) ?? 30,
-            RightAngleAxes = Child(view, "rAngAx") is { } rightAngles ? On(rightAngles) : !pie,
+            RotateX = Within(Child(view, "rotX"), -90, 90) ?? (pie ? 30 : contour ? 90 : 15),
+            RotateY = Within(Child(view, "rotY"), -360, 360) ?? (pie || contour ? 0 : 20),
+            Perspective = Within(Child(view, "perspective"), 0, 240) ?? (contour ? 0 : 30),
+            RightAngleAxes = Child(view, "rAngAx") is { } rightAngles ? On(rightAngles) : !pie && !contour,
             DepthPercent = Within(Child(view, "depthPercent"), 20, 2000) ?? 100,
             HeightPercent = Within(Child(view, "hPercent"), 5, 500),
             GapDepthPercent = Within(Child(plot, "gapDepth"), 0, 500) ?? 150,

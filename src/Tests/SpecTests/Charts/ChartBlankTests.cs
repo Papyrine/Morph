@@ -163,6 +163,7 @@ public class ChartBlankTests
         await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo(texts);
     }
 
+    // Each stretch shows its top and its front, and the ribbon one of its ends
     [Test]
     [Arguments("gap", 1)]
     [Arguments("span", 2)]
@@ -172,6 +173,6 @@ public class ChartBlankTests
         var plot = Lines(Series(0, "1 2 - 3")).Replace("lineChart", "line3DChart");
         var drawing = Draw(Space(plot, chart: Blanks(setting)));
 
-        await Assert.That(drawing.Shapes.Count).IsEqualTo(stretches);
+        await Assert.That(drawing.Shapes.Count).IsEqualTo(2 * stretches + 1);
     }
 }
