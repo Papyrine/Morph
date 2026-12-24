@@ -61,6 +61,10 @@ Implementation notes:
 
 **Decision: not implementing.** VML is the pre-DrawingML vector format from Word 2007, kept around as a fallback inside `mc:Fallback` blocks and inside legacy `w:pict` content. Modern Word always emits a DrawingML version in the matching `mc:Choice`, which Morph already consumes, so the `mc:Fallback` VML is redundant for any document round-tripped through a 2010+ build of Word. The remaining bare-VML cases are old documents and a handful of form-control rendering details that are out of Morph's scope. Re-implementing a parallel VML pipeline (CSS-style positioning, `o:spt`-driven preset geometries, separate fill/stroke/shadow vocabulary) is a substantial effort with diminishing returns.
 
+Read all the same are the pictures of a `w:pict` (`v:imagedata`), its text boxes, WordArt and watermarks: `docs/word-features.md`, Legacy VML Shapes.
+
+Read all the same are the pictures of a `w:pict` (`v:imagedata`), its text boxes, WordArt and watermarks: `docs/word-features.md`, Legacy VML Shapes.
+
 If a real document surfaces that needs VML rendering, the contained shape can be wrapped in a synthesized DrawingML representation upstream rather than teaching the renderer a second drawing language.
 
 ### Floating drawing extensions

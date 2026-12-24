@@ -9173,7 +9173,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // picture in a 20pt line to its lowest 16pt, where a shape or a text box is drawn whole over the lines
         // above. The line round a picture is cut at the line's bottom too and runs past the picture's sides, 6pt
         // of it round a box and round an ellipse (XPS-read, 2026-12-24 and 25). A turned picture is cut to its
-        // paragraph (ClipRotatedPictures).
+        // paragraph (ClipRotatedPictures). One that VML holds is cut to neither (LaidOutImage.Uncut), and a turned
+        // one hangs from its line's top: the middle of a 200 by 100pt one turned 30 degrees was 50pt under it in
+        // a line 30pt exactly and in one 250pt tall for another picture (Word 16's PDF, 2026-12-25).
         PlacedImage[] MapImages(ParagraphElement paragraph, LaidOutLine line, float lineLeft, float baseline)
         {
             if (line.Images.Count == 0)
@@ -9193,6 +9195,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var effectBottom = (float) (image.EffectExtent?.Bottom ?? 0) - (float) (image.ShapeGroup?.DrawOffsetYPoints ?? 0);
                 var x = lineLeft + image.X + effectLeft;
                 var y = baseline - image.Raised - effectBottom - image.Height;
+                if (image.Uncut && image.RotationDegrees % 180 != 0)
+                {
+                    y = baseline - line.Ascent + (float) (image.EffectExtent?.Top ?? 0);
+                }
+
                 if (image.Fraction is { } fraction)
                 {
                     images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: ComposeFraction(fraction, x, baseline, image.Width));
@@ -9215,11 +9222,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector, Softening: image.Softening);
                 var drawn = PlacePicture(Playing(picture, image.Metafile));
 
-                // One made of several says how it is turned all the same, for what it is cut to
-                var placed = drawn is [PlacedImage alone]
+                // One made of several says how it is turned all the same, for what it is cut to, and one that is
+                // not cut says nothing of its turn
+                var placed = drawn is [PlacedImage alone] && !(image.Uncut && image.RotationDegrees != 0)
                     ? alone
-                    : new(x, y, image.Width, image.Height, null, image.RotationDegrees, Composed: drawn);
-                images[imageIndex] = exact && image is {ShapeGroup: null, RotationDegrees: 0}
+                    : new(x, y, image.Width, image.Height, null, image.Uncut ? 0 : image.RotationDegrees, Composed: drawn);
+                images[imageIndex] = exact && image is {ShapeGroup: null, RotationDegrees: 0, Uncut: false}
                     ? CutToLine(placed, image.Outline)
                     : placed;
             }

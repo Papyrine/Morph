@@ -71,6 +71,13 @@ public class VmlTextBoxTests
         await Assert.That(box.BackgroundColorHex).IsNotNull();
     }
 
+    [Test]
+    [Arguments("NaNpt")]
+    [Arguments("Infinitypt")]
+    [Arguments("-20pt")]
+    public async Task A_box_whose_width_is_none_is_not_read(string width) =>
+        await Assert.That(TextBoxes($"<w:p><w:r><w:pict>{Box($"position:absolute;width:{width};height:60pt", "Inside")}</w:pict></w:r></w:p>")).IsEmpty();
+
     // Without position:absolute the box stands in the flow, as an inline DrawingML text box does.
     [Test]
     public async Task A_box_without_absolute_position_stands_in_the_flow()

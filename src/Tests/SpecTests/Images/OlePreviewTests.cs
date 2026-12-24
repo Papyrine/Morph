@@ -92,6 +92,24 @@ public class OlePreviewTests
     }
 
     [Test]
+    public async Task What_its_shape_does_to_the_picture_is_done()
+    {
+        var chart = Floats(Parse((_, xml) => xml
+            .Replace("z-index:1;", "z-index:1;rotation:30;flip:x;")
+            .Replace(" filled=\"t\">", " filled=\"t\" stroked=\"t\" strokecolor=\"red\" strokeweight=\"4pt\">")
+            .Replace("<v:imagedata ", "<v:imagedata cropleft=\"16384f\" grayscale=\"t\" "))).Single();
+
+        await Assert.That((chart.RotationDegrees, chart.FlipHorizontal, chart.FlipVertical)).IsEqualTo((-30, true, false));
+        await Assert.That(chart.Crop!.Left).IsEqualTo(0.25);
+        await Assert.That(chart.Recolor).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Grayscale));
+        await Assert.That((chart.Outline!.WidthPoints, chart.Outline.ColorHex.ToUpperInvariant())).IsEqualTo((4, "FF0000"));
+
+        // The white of the shape fills what the crop leaves
+        var ground = (MetafilePath) chart.Metafile!.Items[0];
+        await Assert.That(ground.Figures[0].Min(_ => _.X)).IsEqualTo(0.25);
+    }
+
+    [Test]
     public async Task An_object_not_absolutely_positioned_stands_in_the_line()
     {
         var document = Parse((_, xml) => xml.Replace(placement, ""));

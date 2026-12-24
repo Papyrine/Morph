@@ -1,4 +1,5 @@
 ﻿using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
 using W14 = DocumentFormat.OpenXml.Office2010.Word;
 
 /// <summary>
@@ -1160,7 +1161,7 @@ sealed partial class DocumentParser
                     break;
                 // The run's drawings are the caller's to draw, and its fields the caller's to follow, each at
                 // its place in the text.
-                case Drawing or AlternateContent or Picture or FieldChar when placesAt != null:
+                case Drawing or AlternateContent or Picture or OoxmlEmbeddedObject or FieldChar when placesAt != null:
                     FlushText();
                     placesAt[child] = result.Count;
                     break;

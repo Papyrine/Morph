@@ -42,6 +42,7 @@ sealed class Run
         public bool InlineImageClipToEllipse;
         public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? InlineImageClipSubpaths;
         public ImageEffectExtent? InlineImageEffectExtent;
+        public bool InlineImageUncut;
         public PositionalTab? PositionalTab;
         public RunSymbol? Symbol;
         public RubyGuide? Ruby;
@@ -199,6 +200,16 @@ sealed class Run
     {
         get => rare?.InlineImageEffectExtent;
         init => Set(value, null, static (_, given) => _.InlineImageEffectExtent = given);
+    }
+
+    /// <summary>
+    /// Whether the picture is drawn whole in a line of an exact height, and, turned, past its paragraph. Word cuts
+    /// a DrawingML picture to both, and one that VML holds to neither (Word 16's PDF, 2026-12-25).
+    /// </summary>
+    public bool InlineImageUncut
+    {
+        get => rare?.InlineImageUncut ?? false;
+        init => Set(value, false, static (_, given) => _.InlineImageUncut = given);
     }
 
     /// <summary>

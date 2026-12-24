@@ -50,6 +50,43 @@ struct AccumulatedTransform
     }
 
     /// <summary>
+    /// This transform and then a group's round it: the group's child space, from its origin there and at its
+    /// scales, is put in the group's box, and the box is mirrored and then turned about its centre.
+    /// </summary>
+    public readonly AccumulatedTransform Within(double x, double y, double width, double height, double childX, double childY, double scaleX, double scaleY, double radians, bool flipHorizontal, bool flipVertical)
+    {
+        var mirrorX = flipHorizontal ? -1d : 1d;
+        var mirrorY = flipVertical ? -1d : 1d;
+        var cos = Math.Cos(radians);
+        var sin = Math.Sin(radians);
+        var rf11 = cos * mirrorX;
+        var rf12 = -sin * mirrorY;
+        var rf21 = sin * mirrorX;
+        var rf22 = cos * mirrorY;
+        var localM11 = rf11 * scaleX;
+        var localM12 = rf12 * scaleY;
+        var localM21 = rf21 * scaleX;
+        var localM22 = rf22 * scaleY;
+        var centerX = x + width / 2.0;
+        var centerY = y + height / 2.0;
+        var baseX = x - childX * scaleX - centerX;
+        var baseY = y - childY * scaleY - centerY;
+        var localOffsetX = centerX + rf11 * baseX + rf12 * baseY;
+        var localOffsetY = centerY + rf21 * baseX + rf22 * baseY;
+
+        // new = local ∘ accumulated
+        return new()
+        {
+            M11 = localM11 * M11 + localM12 * M21,
+            M12 = localM11 * M12 + localM12 * M22,
+            M21 = localM21 * M11 + localM22 * M21,
+            M22 = localM21 * M12 + localM22 * M22,
+            OffsetX = localM11 * OffsetX + localM12 * OffsetY + localOffsetX,
+            OffsetY = localM21 * OffsetX + localM22 * OffsetY + localOffsetY
+        };
+    }
+
+    /// <summary>
     /// Calculates the accumulated transform for an element by walking up through ancestor grpSp
     /// groups. Each group maps a child point p to c + R·(off + (p − chOff)·scale − c): the child
     /// space is scaled into the group's box, then the box rotates about its own centre c by the
@@ -145,41 +182,10 @@ struct AccumulatedTransform
                     // never the text itself.
                     var xfrmAttributes = xfrm.GetAttributes();
                     var mirrorX = composeFlips &&
-                                  xfrmAttributes.AttributeValue("flipH") is "1" or "true"
-                        ? -1d
-                        : 1d;
+                                  xfrmAttributes.AttributeValue("flipH") is "1" or "true";
                     var mirrorY = composeFlips &&
-                                  xfrmAttributes.AttributeValue("flipV") is "1" or "true"
-                        ? -1d
-                        : 1d;
-
-                    var cos = Math.Cos(rotation);
-                    var sin = Math.Sin(rotation);
-                    var rf11 = cos * mirrorX;
-                    var rf12 = -sin * mirrorY;
-                    var rf21 = sin * mirrorX;
-                    var rf22 = cos * mirrorY;
-                    var localM11 = rf11 * scaleX;
-                    var localM12 = rf12 * scaleY;
-                    var localM21 = rf21 * scaleX;
-                    var localM22 = rf22 * scaleY;
-                    var centerX = offX + extCx / 2.0;
-                    var centerY = offY + extCy / 2.0;
-                    var baseX = offX - chOffX * scaleX - centerX;
-                    var baseY = offY - chOffY * scaleY - centerY;
-                    var localOffsetX = centerX + rf11 * baseX + rf12 * baseY;
-                    var localOffsetY = centerY + rf21 * baseX + rf22 * baseY;
-
-                    // This ancestor wraps everything accumulated so far: new = local ∘ accumulated.
-                    transform = new()
-                    {
-                        M11 = localM11 * transform.M11 + localM12 * transform.M21,
-                        M12 = localM11 * transform.M12 + localM12 * transform.M22,
-                        M21 = localM21 * transform.M11 + localM22 * transform.M21,
-                        M22 = localM21 * transform.M12 + localM22 * transform.M22,
-                        OffsetX = localM11 * transform.OffsetX + localM12 * transform.OffsetY + localOffsetX,
-                        OffsetY = localM21 * transform.OffsetX + localM22 * transform.OffsetY + localOffsetY
-                    };
+                                  xfrmAttributes.AttributeValue("flipV") is "1" or "true";
+                    transform = transform.Within(offX, offY, extCx, extCy, chOffX, chOffY, scaleX, scaleY, rotation, mirrorX, mirrorY);
                 }
             }
             else if (current.LocalName == "wgp")

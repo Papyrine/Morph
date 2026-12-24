@@ -102,6 +102,7 @@ static class MeasuredAlike
         "Run.InlineImageSoftening",
         "Run.InlineImageClipToEllipse",
         "Run.InlineImageEffectExtent",
+        "Run.InlineImageUncut",
         "TableRow.IsCaption"
     };
 

@@ -1,5 +1,6 @@
 ﻿using A = DocumentFormat.OpenXml.Drawing;
 using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
 using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
 using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
 using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
@@ -1486,7 +1487,7 @@ sealed partial class DocumentParser
             Dictionary<OpenXmlElement, int>? placesAt = null;
             foreach (var descendant in run.Descendants())
             {
-                if (descendant is Drawing or FieldChar ||
+                if (descendant is Drawing or Picture or OoxmlEmbeddedObject or FieldChar ||
                     (descendant is Break {Type: { } type} &&
                      (type.Value == BreakValues.Page || type.Value == BreakValues.Column)))
                 {
@@ -1543,6 +1544,10 @@ sealed partial class DocumentParser
                         {
                             AddDrawing(nested, run);
                         }
+
+                        // What VML draws: an OLE object from the preview picture it stores, and a w:pict's
+                        // pictures, in the line or floating as its shape says.
+                        AddVmlPictures(runChild, run, mainPart, paragraphStyleId, linkUrl, runs, result, AddWrap);
                     }
                 }
 
@@ -1752,57 +1757,6 @@ sealed partial class DocumentParser
                     {
                         AddRun(run);
                         break;
-                    }
-
-                    // An embedded OLE object (w:object) is drawn from the preview picture it stores, in
-                    // the line or floating as its VML shape says (OlePreviewParser).
-                    foreach (var oleObject in OlePreviewParser.Objects(run))
-                    {
-                        if (OlePreviewParser.Read(oleObject, ResolveHostPart(oleObject, mainPart), GetPartBytes, anchorAlignmentPage) is not { } preview)
-                        {
-                            continue;
-                        }
-
-                        if (preview.Float is { } placement)
-                        {
-                            var floated = new FloatingImageElement
-                            {
-                                ImageData = preview.Data,
-                                ContentType = preview.ContentType,
-                                Metafile = preview.Metafile,
-                                Description = preview.Description,
-                                WidthPoints = preview.WidthPoints,
-                                HeightPoints = preview.HeightPoints,
-                                HorizontalPositionPoints = placement.HorizontalPositionPoints,
-                                VerticalPositionPoints = placement.VerticalPositionPoints,
-                                HorizontalAnchor = placement.HorizontalAnchor,
-                                VerticalAnchor = placement.VerticalAnchor,
-                                BehindText = placement.BehindText,
-                                RelativeHeight = placement.RelativeHeight,
-                                WrapType = placement.WrapType,
-                                WrapTextSide = placement.WrapTextSide,
-                                WrapDistanceLeftPoints = placement.WrapDistanceLeftPoints,
-                                WrapDistanceTopPoints = placement.WrapDistanceTopPoints,
-                                WrapDistanceRightPoints = placement.WrapDistanceRightPoints,
-                                WrapDistanceBottomPoints = placement.WrapDistanceBottomPoints
-                            };
-                            result.Add(floated);
-                            AddWrap(WrapArea.Of(floated));
-                            continue;
-                        }
-
-                        runs.Add(
-                            new()
-                            {
-                                Text = "",
-                                Properties = ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId),
-                                InlineImageData = preview.Data,
-                                InlineImageContentType = preview.ContentType,
-                                InlineMetafile = preview.Metafile,
-                                InlineImageDescription = preview.Description,
-                                InlineImageWidthPoints = preview.WidthPoints,
-                                InlineImageHeightPoints = preview.HeightPoints
-                            });
                     }
 
                     // A legacy VML text box (w:pict with no DrawingML twin): its text, in a box.

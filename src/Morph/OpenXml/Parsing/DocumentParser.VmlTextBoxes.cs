@@ -3,8 +3,8 @@ using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
 /// <summary>
 /// Legacy VML text boxes. Word 2007, and later Words saving in Word 97-2003 compatibility mode,
 /// write a text box as a <c>w:pict</c> holding a <c>v:shape</c> with a <c>v:textbox</c>, without the
-/// DrawingML twin a 2010+ document carries in an <c>mc:AlternateContent</c>. Morph draws no VML, so the
-/// box's text was lost; here it is read as a <see cref="FloatingTextBoxElement"/>, placed as the shape's
+/// DrawingML twin a 2010+ document carries in an <c>mc:AlternateContent</c>. Morph draws no VML but its
+/// pictures, so the box's text was lost; here it is read as a <see cref="FloatingTextBoxElement"/>, placed as the shape's
 /// CSS style says (<see cref="OlePreviewParser.Float"/>), framed and filled as VML says. Only the box and
 /// its text: the shape's geometry, gradients, shadows and the like are not drawn.
 /// </summary>
@@ -74,17 +74,17 @@ sealed partial class DocumentParser
         if (shape.Parent is {LocalName: "group", NamespaceUri: vmlNamespace})
         {
             (placedWidth, placedHeight) = (0, 0);
-            (x, y, width, height) = (Number(style, "left"), Number(style, "top"), Number(style, "width"), Number(style, "height"));
+            (x, y, width, height) = (GroupLength(style, "left"), GroupLength(style, "top"), GroupLength(style, "width"), GroupLength(style, "height"));
             for (var group = shape.Parent; group is {LocalName: "group", NamespaceUri: vmlNamespace}; group = group.Parent)
             {
                 var groupStyle = OlePreviewParser.Style(group.AttributeValue("style"));
-                var (originX, originY) = Pair(group.AttributeValue("coordorigin"), 0);
-                var (sizeX, sizeY) = Pair(group.AttributeValue("coordsize"), 1000);
+                var (originX, originY) = GroupPair(group.AttributeValue("coordorigin"), 0);
+                var (sizeX, sizeY) = GroupPair(group.AttributeValue("coordsize"), 1000);
                 var outer = group.Parent is {LocalName: "group", NamespaceUri: vmlNamespace};
-                var groupWidth = outer ? Number(groupStyle, "width") : OlePreviewParser.Length(groupStyle, "width") ?? 0;
-                var groupHeight = outer ? Number(groupStyle, "height") : OlePreviewParser.Length(groupStyle, "height") ?? 0;
-                var groupLeft = outer ? Number(groupStyle, "left") : 0;
-                var groupTop = outer ? Number(groupStyle, "top") : 0;
+                var groupWidth = outer ? GroupLength(groupStyle, "width") : OlePreviewParser.Length(groupStyle, "width") ?? 0;
+                var groupHeight = outer ? GroupLength(groupStyle, "height") : OlePreviewParser.Length(groupStyle, "height") ?? 0;
+                var groupLeft = outer ? GroupLength(groupStyle, "left") : 0;
+                var groupTop = outer ? GroupLength(groupStyle, "top") : 0;
                 var scaleX = sizeX == 0 ? 0 : groupWidth / sizeX;
                 var scaleY = sizeY == 0 ? 0 : groupHeight / sizeY;
                 (x, y, width, height) = (groupLeft + (x - originX) * scaleX, groupTop + (y - originY) * scaleY, width * scaleX, height * scaleY);
@@ -101,26 +101,15 @@ sealed partial class DocumentParser
             (placedWidth, placedHeight) = (width, height);
         }
 
-        if (width <= 0 ||
-            height <= 0)
+        if (!OlePreviewParser.IsBox(x, y, width, height))
         {
             return null;
         }
 
         var textBoxStyle = OlePreviewParser.Style(textBox.AttributeValue("style"));
 
-        // The outline: the shape's v:stroke, else its own attributes, else its v:shapetype's, else VML's
-        // defaults of a black line 0.75pt wide, as Fill resolves the fill.
-        var shapeType = OlePreviewParser.ShapeType(shape);
-        var stroke = shape.Elements().FirstOrDefault(_ => _ is {LocalName: "stroke", NamespaceUri: vmlNamespace});
-        var stroked = (shape.AttributeValue("stroked") ?? shapeType?.AttributeValue("stroked")) is not ("f" or "false") &&
-                      stroke?.AttributeValue("on") is not ("f" or "false");
-        var strokeColor = (stroke?.AttributeValue("color") ?? shape.AttributeValue("strokecolor") ?? shapeType?.AttributeValue("strokecolor"))?
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "black";
-        var strokeWeightText = stroke?.AttributeValue("weight") ?? shape.AttributeValue("strokeweight") ?? shapeType?.AttributeValue("strokeweight") ?? "0.75pt";
-        var strokeWeight = OlePreviewParser.Length(new(StringComparer.Ordinal) {["w"] = strokeWeightText}, "w") ?? 0.75;
-
-        var halfLine = stroked ? strokeWeight / 2 : 0;
+        var stroke = OlePreviewParser.Stroke(shape);
+        var halfLine = (stroke?.Weight ?? 0) / 2;
 
         // Not absolutely positioned, the box stands in the line as an inline DrawingML box does: at its
         // paragraph, in the column, with the text after it below it.
@@ -151,8 +140,8 @@ sealed partial class DocumentParser
             BehindText = floating?.BehindText ?? false,
             RelativeHeight = floating?.RelativeHeight ?? 0,
             BackgroundColorHex = OlePreviewParser.Fill(shape),
-            LineColorHex = stroked ? HtmlParser.NormalizeColor(strokeColor) : null,
-            LineWidthPoints = stroked ? strokeWeight : 0,
+            LineColorHex = stroke?.Color,
+            LineWidthPoints = stroke?.Weight ?? 0,
             // The half of the line inside the box counts, as for a DrawingML one: a 12pt line moved the text
             // 6pt, and one that is not stroked nothing (Word-probed 2026-12-24).
             Insets = VmlInsets(textBox.AttributeValue("inset")) + new WordArtInsets(halfLine, halfLine, halfLine, halfLine),
@@ -164,34 +153,6 @@ sealed partial class DocumentParser
                 _ => CellVerticalAlignment.Top
             }
         };
-
-        // A length in a group's coordinate space: a bare number.
-        static double Number(Dictionary<string, string> style, string name)
-        {
-            if (style.TryGetValue(name, out var value) &&
-                double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-            {
-                return number;
-            }
-
-            return 0;
-        }
-
-        static (double, double) Pair(string? value, double fallback)
-        {
-            var parts = (value ?? "").Split(',');
-            return (Parse(parts.ElementAtOrDefault(0)), Parse(parts.ElementAtOrDefault(1)));
-
-            double Parse(string? part)
-            {
-                if (double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
-                {
-                    return number;
-                }
-
-                return fallback;
-            }
-        }
     }
 
     // Whether a VML shape is hidden (visibility:hidden), itself or in a group that is: Word draws neither
