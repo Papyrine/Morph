@@ -3000,7 +3000,7 @@ A shape filled with one of the 54 preset patterns in two colours: dots, lines, c
 > **AI**: A slide's table cell and its table take a pattern as a shape does (Slide table fills, above). A lone Word shape or text box set in a line of text (`wp:inline`) takes neither a pattern nor a gradient. Excel is unprobed and takes PowerPoint's cells and size. The size Word prints a pattern at is unmeasured: its metafile draws a hatch in the device's pixels.
 
 
-#### Complex Shapes (Bezier/Path) `PARTIAL`
+#### Complex Shapes (Bezier/Path) `DONE`
 
 Shapes defined by custom geometry paths with curves and arcs.
 
@@ -4275,22 +4275,22 @@ Read-only mode, form protection, and editing restrictions.
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
 | 5. Page Layout & Sections | 20 | 0 | 0 | 0 | 20 |
-| 6. Graphics & Media | 24 | 2 | 1 | 1 | 28 |
+| 6. Graphics & Media | 25 | 1 | 1 | 1 | 28 |
 | 7. Form Controls | 10 | 0 | 1 | 0 | 11 |
 | 8. Themes & Styles | 4 | 0 | 0 | 0 | 4 |
 | 9. Typography | 8 | 0 | 0 | 0 | 8 |
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **176** | **5** | **2** | **1** | **184** |
+| **Total** | **177** | **4** | **2** | **1** | **184** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 176
-    "Partial" : 5
+    "Done" : 177
+    "Partial" : 4
     "Todo" : 2
     "Wontfix" : 1
 ```
