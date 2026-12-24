@@ -316,16 +316,22 @@ The engine reserves the same box, so the rotated art overlapping text is Word's 
   (`ParseInlineShapeGroupRun`) resolve it — brochures/06's accent stripes and balloon line-art are
   inline `wpg:wgp` clusters whose every rect defers via `grpFill` (outline `a:noFill` too), so
   before the inline path resolved it they drew as nothing on p1 in every backend.
-- Linear `a:gradFill` parses in BOTH group paths (SP's grouped branch and the walk) — every
+- `a:gradFill` parses in BOTH group paths (SP's grouped branch and the walk) — every
   corpus gradient sits on a group child (labels/04's 90° accent bars, cover-letters/06's
   banner wash + page-bottom band), and until 2026-07-20 only SP's unused STANDALONE branch
   read it; the walk flattened gradients to the `wps:style` fillRef colour. A direct gradFill
-  suppresses the fillRef fallback (the direct property wins; unmodelled radial/path gradients
-  still fall through). GUARDED to faithful geometry — parsed contours or a plain rect/ellipse
-  preset — because `FillShape` paints an unbuilt preset's BOUNDING BOX: the unguarded first
-  attempt drew labels/04's soft hexagon accents as saturated gradient boxes (+0.004, visibly
-  worse than absent). Word-side softness on such accents also involves gradient-stop alpha,
-  which `GradientFill` doesn't model.
+  suppresses the fillRef fallback (the direct property wins). GUARDED to faithful geometry —
+  parsed contours or a plain rect/ellipse preset — because `FillShape` paints an unbuilt
+  preset's BOUNDING BOX: the unguarded first attempt drew labels/04's soft hexagon accents as
+  saturated gradient boxes (+0.004, visibly worse than absent). Such accents are soft through
+  their stops' alpha (`GradientFill.StartAlpha` / `EndAlpha`).
+- A gradient along a path (`a:path`) and a pattern (`a:pattFill`) go the same way since
+  2026-12-24 (`ShapeParser.ExtractPaintedFill`), as do the fills of text boxes and of shapes in
+  front of the text, where either kind had drawn nothing. business/04's washes are circles about
+  the corner of their shapes and menus/02's fireworks run out from their middles; both had been
+  drawn from left to right. Where each stands on its shape is `docs/word-features.md`, Gradients
+  and Pattern Fills. A shape cut at its group's frame (`FloatingShapeElement.FillOutline`) keeps
+  the gradient of the whole.
 - A shape with an explicit `<a:noFill/>` and no stroke is dropped; stroke-only shapes with real
   path geometry render their contours, honouring `a:prstDash` through `LineDashPattern`
   (letters/05's teal dashed rules; labels/03's tear lines are 90°-rotated sysDot connectors).
