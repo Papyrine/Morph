@@ -4103,11 +4103,13 @@ An HTML or text file embedded in the document, printed as if its content stood i
 - **OOXML**: `w:altChunk` with `r:id`, wherever a paragraph can stand: the body, a table cell, a header, a footer, a note or a text box, and in a content control or custom XML markup in any of them. `w:altChunkPr` is not read.
 - **Parse**: `DocumentParser.AddBlock`, the one reader of the blocks of every story, hands a chunk to `ParseAltChunk`, which finds the file among the relationships of the part the chunk is in and reads it with `HtmlParser`
 - **Model**: ordinary paragraphs and tables. `HtmlTextDefaults` is what the document gives them: its Normal style for text in no paragraph, list items and table cells
-- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlNestedTableTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`, `HtmlFontSizeTests`, `HtmlLineHeightTests`, `HtmlTableWidthTests`, `HtmlTableFillTests`, `HtmlCaptionTests`, `HtmlListMarkerTests`
+- **Test**: the `html_*` scenarios, spec tests `EmbeddedHtmlTests`, `HtmlParserTests`, `HtmlLooseTextTests`, `HtmlListTests`, `HtmlNestedTableTests`, `HtmlLinkTests`, `HtmlHiddenElementTests`, `HtmlFontSizeTests`, `HtmlLineHeightTests`, `HtmlTableWidthTests`, `HtmlTableFillTests`, `HtmlCaptionTests`, `HtmlListMarkerTests`, `HtmlStyleTests`, `HtmlMarginTests`, `HtmlTableLookTests`, `HtmlFontElementTests`, `HtmlStyleSheetTests`, `HtmlStyleScaleTests`
 
 > **Contributors**: The spacing around a chunk and the look of its text are Word's, probed 2026-12-24; `docs/html-import.md` has the rules and the numbers. A chunk in a cell, a header, a note or a text box was dropped without a trace before that. In a content control or custom XML markup of a cell the Open XML SDK loads the element as unknown, so it is matched by name.
 >
-> Still short of Word: only `text/html`, `application/xhtml+xml` and `text/plain` files are read. Word also reads embedded Word, RTF and MHT files, which are left out here. A plain text file is read as HTML, so its `<b>` is markup where Word prints it, and a file in an encoding other than UTF-8 or UTF-16 loses its accented letters. Of CSS only an element's own `style` is read, no style sheet, and there not the `font` shorthand or a margin in `em`s or percent.
+> Still short of Word: only `text/html`, `application/xhtml+xml` and `text/plain` files are read. Word also reads embedded Word, RTF and MHT files, which are left out here. A plain text file is read as HTML, so its `<b>` is markup where Word prints it, and a file in an encoding other than UTF-8 or UTF-16 loses its accented letters.
+>
+> Of CSS an element's own `style` and the page's `<style>` elements are read, with the selectors Word knows and the class selectors it does not (probed 2026-12-24). A linked style sheet is never fetched. Word also reads `text-transform`, `letter-spacing`, `vertical-align: super` and `sub`, `page-break-before`, `<basefont>`, the `text` of a `<body>`, and the looks of `<tt>`, `<kbd>`, `<samp>`, `<var>`, `<cite>` and `<dfn>`, which are not read here.
 
 
 ### 12.3 Document Protection

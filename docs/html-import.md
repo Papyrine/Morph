@@ -13,26 +13,75 @@ The reference for "correct" is Word's own AltChunk import, captured as `expected
 
 ## What is never shown
 
-`HtmlHiddenElements` takes an element that is never shown out of the page before it is read: `<script>`, `<style>`, `<template>`, `<head>`, `<title>`, `<datalist>`, `<noembed>`, `<noframes>`, `<iframe>`, anything `hidden`, and anything whose style says `display: none` or Word's own `mso-hide: all`. `<noscript>` is shown, as no script is run.
+`HtmlHiddenElements` takes an element that is never shown out of the page before it is read: `<script>`, `<style>`, `<template>`, `<head>`, `<title>`, `<datalist>`, `<noembed>`, `<noframes>`, `<iframe>`, anything `hidden`, and anything whose style, its own or a style sheet's, says `display: none` or Word's own `mso-hide: all`. `<noscript>` is shown, as no script is run.
 
 Of these Word 16 (2026-12-24) leaves out `<script>`, `<style>` and `display: none`, and prints the text of the rest, `hidden` included. Morph follows the HTML standard there: that text was never meant for a reader. What is `visibility: hidden` both print.
 
-## Block elements carry character CSS
+## An element's style
 
-`<p>`, `<div>` and `<h1>`–`<h6>` are block elements, so their inline `style` never reaches the character path — that path (`ParseSpanStyle` → `ApplyStyleToRunProps`) originally fired only for `<span>` and `<font>`. A block's own `font-size`, `font-family`, `font-weight`, `font-style`, `text-decoration` and `color` were silently dropped.
+`HtmlStyle` is what CSS says of one element: its own `style`, over the rules of the page's style sheets (below). `HtmlDeclarations` reads the declarations into it, a value to each property of `HtmlProperty`, and takes the shorthands apart: `font`, `background`, `border` and its parts, `margin`, `padding` and `list-style`. `HtmlParser.CharacterFlow` lays what it says of characters over the text around the element, and `BodyFlow` does for a `<p>` and a heading, whose own `style` had been dropped once.
 
-`HtmlParser.BodyFlow` runs the block element through `ParseSpanStyle` to build its base run properties, so `<p style="font-size:18pt">` sizes its text. Two rules ride along:
+Word-probed 2026-12-24, in the same host as loose text, each value in a paragraph, a heading, a line's text and a cell:
 
-- **`background-color` becomes full-width paragraph shading**, not a run highlight — Word paints the band across the content width. The base run properties clear `BackgroundColorHex` afterwards so a glyph-tight highlight is not painted on top of the band. A `<div>`'s background is each of its paragraphs' (`ContainerFlow`).
-- **`font-family` takes only the first family.** CSS gives a comma-separated fallback list with optionally-quoted names; handing the whole string to the font loader throws, because `Times New Roman', serif` reads as one missing family. `FirstFontFamily` splits, trims and unquotes.
+| what | rule |
+|---|---|
+| A value that is none of its property's (`color:junk`), and `inherit` | leaves what was said before it |
+| `!important` | over what comes after it without one, in any case and with white space after the `!` |
+| `font` | any of `italic`, `oblique`, `small-caps`, `normal` and a weight, then the size, with or without a line height (`30pt/200%`), then the family. The family may be left out, which no browser allows, and `font:italic` is italic. With any other word in it (`Arial 30pt`, `caption`) it says nothing |
+| What a `font` does not name | stays as it was, where a browser puts it back |
+| `font-weight` | bold for `bold`, `bolder` and 600 on, and not for `normal`, `lighter` and up to 500, in a heading, a `<b>` and a `<th>` too |
+| `font-style`, `font-variant`, `text-decoration` | `normal` and `none` take off what the text around has. `line-through` in underlined text is both |
+| `background`, `background-color` on a block | a band across the column, which is paragraph shading and no highlight. A `<div>`'s and a list's is behind each of their paragraphs (`ContainerFlow`) |
+| `background`, `background-color` on text within a line | behind that text |
+| The colour in a `background` | wherever among the rest it stands: `yellow url(a.png) no-repeat`. One with no colour (`none`, a picture, a gradient) leaves what was there |
 
-Named colours resolve through the full CSS Color Level 4 set (147 entries in `namedColors`, up from an initial 10). `transparent` is deliberately absent — it must mean "no fill", not a colour.
+Named colours resolve through the full CSS Color Level 4 set (147 entries in `namedColors`). `transparent` is not one of them: it means "no fill", not a colour.
+
+Where Morph parts from Word: of a `font-family`'s list Word takes the first that is installed, which is not known here. Morph takes the first that is a font's name, passing over those by which a browser is asked for the system's own (`-apple-system`, `BlinkMacSystemFont`, `system-ui`), and `serif`, `sans-serif` and `monospace` are Times New Roman, Arial and Courier New. A `font-size:` with nothing after it is Word's 12pt again, and here says nothing.
+
+## Style sheets
+
+`HtmlStyleSheet` reads the page's `<style>` elements, and `HtmlStyles` finds what they say of each element. AngleSharp reads no style sheet without another package, and the selectors it does have know more than Word's and are asked about one element at a time, so both readers are Morph's own. Word-probed 2026-12-24, in the same host as loose text:
+
+| what | Word |
+|---|---|
+| Where a `<style>` stands | in the head or anywhere in the body, and it is of the whole page, what is above it included |
+| The selectors that are read | a type, `.class`, `type.class`, `#id`, `type#id`, one standing in another (`.report td`), `:link`, and lists of them. No case is told apart in the names |
+| `:hover`, `:active`, `:visited`, `:first-letter` | known, and of nothing |
+| `*`, `>`, `+`, `~`, `[title]`, `:first-child`, `:nth-child`, `:root`, `:focus`, `::before`, `::first-line` | not known, and **the whole rule is left out**, the selectors beside it in a list too |
+| Which of two rules counts | the one that names the element the closest, by ids, then classes, then types; of two alike the later. The element's own `style` is over them both, and `!important` over all that is not |
+| `@media` | none of the rules in it, whether for `print`, `screen` or `all` |
+| `@page`, `@font-face`, `@charset`, `@import` | passed over |
+| `<style media="print">`, `<style media="screen">` | both are read |
+| `<!-- -->`, `/* */`, a brace that closes nothing, a declaration that is none | do no harm |
+| `display: none` and `mso-hide: all` | hide the element, unless its own style has a `display` that shows it |
+| `html { }` | is of all text but that in tables, as a `<body>`'s own style is |
+| `body { }` | is of all text, **that in tables too**, a table in a cell included. `body.report { }` and `#main { }` are of the body's as its own style is |
+| A `<p>` or a heading named by its type alone as standing in another: `.report p { }`, `td p { }`, `.report h1 { }` | is **the document's Normal** and not HTML's paragraph: its font, size, colour and line, with what the rule says over them. A heading keeps its size and is bold. The 14pt round it stay, and a margin of 0 leaves Normal's space: 5pt in a host whose Normal has 5pt after it, 3pt for `margin: 3pt 0`. A `<p>` that a rule names by a class too stays HTML's |
+
+Nothing a page links to is ever fetched, by a `<link rel="stylesheet">` or an `@import`.
+
+Where Morph parts from Word:
+
+- Every class of an element counts, and two names of one element are read (`.a.b`, `p.a#b`). Word has only an element's first class, and leaves such a rule out.
+- A `<style>` of another type (`text/less`), and one of a `media` that is not `all`, `print` or `screen` (`speech`, `only screen and (max-width: 480px)`), is left out. Word reads any.
+- A last rule that is never closed counts, as CSS has it. Word shows nothing at all of such a page.
+- A list with nothing before its first comma (`, p { }`) is left out. Word reads the rest of it.
+- `.report h4 { }` keeps the 12pt of an `<h4>`, where Word has Normal's size, and an `<address>` or a `<pre>` named so stays HTML's.
+- A `<p class="MsoNormal">` is what the sheet says of it. In Word it is the document's Normal whatever the sheet says. Pages that Word writes say all of it in their sheets, and so come out with the look they were saved with.
+- What stands in `<!--[if gte mso 9]>` is a comment, and what stands in `<![if !mso]>` is read, as in a browser. Word has it the other way round.
+
+The page is gone through once. Each selector is kept by the element it is looking for next, and how far it has got is noted as elements open and close, so that an element costs what the rules that could be its own do, and not what the page's do. `HtmlStyleScaleTests` holds it to that: a page four times as long takes four times the steps and the memory. A page made to have every rule be of every element is read without its sheets from 50 million steps on, which takes a few seconds at the most, and no more than 10,000 combined styles are kept to be used again.
+
+### Not read
+
+Word reads these, and Morph does not: `text-transform`; `letter-spacing`; `vertical-align: super` and `sub` on text; `page-break-before`; `<basefont>`; the `text` of a `<body>`, which is of its `<p>`s alone; the Courier New at 10pt of `<tt>`, `<kbd>` and `<samp>`; the italic of `<var>`, `<cite>` and `<dfn>`.
 
 ## Lengths, text sizes and line heights
 
 `HtmlLength` reads the lengths of CSS and of HTML's size attributes, `HtmlLineHeight` a `line-height`. All of it was Word-probed 2026-12-24, in the same host as loose text, each property at two or more values, off the document Word made and off its XPS.
 
-A **length** is a number with its unit written up against it: `px`, or no unit, at 0.75pt, `pt`, `pc` (12pt), `in`, `cm` and `mm`. `40 px`, `40foo` and a number that is not finite are no length, and what declares one is as if it said nothing. An `em` is the text's size and an `ex` half of it. `!important` counts for nothing more than the declaration.
+A **length** is a number with its unit written up against it: `px`, or no unit, at 0.75pt, `pt`, `pc` (12pt), `in`, `cm` and `mm`. `40 px`, `40foo` and a number that is not finite are no length, and what declares one is as if it said nothing. An `em` is the text's size and an `ex` half of it.
 
 ### `font-size`
 
@@ -49,7 +98,21 @@ A pixel had been a point, so that `16px` text, the commonest size there is, was 
 | `0` | 1pt |
 | less than 0, or no size at all | as if it were not there |
 
-A `rem` Word takes no notice of. Morph takes it of 12pt, the size of unsized text, as a browser takes it of the page's. A `text-indent` is read the same way; Word takes its `em` of 12pt text whatever the element's size, and Morph, as every browser, of the element's own.
+A `rem` Word takes no notice of. Morph takes it of 12pt, the size of unsized text, as a browser takes it of the page's. A `text-indent` is read the same way; Word takes its `em` of 12pt text whatever the element's size, and Morph, as every browser, of the element's own. In percent it is of 612pt: 61.2pt for `10%`.
+
+### `<font size>`, `<big>` and `<small>`
+
+They had stood at 8 and 14pt for 1 and 4, and at a share of the text around for the other two.
+
+| what | Word |
+|---|---|
+| `<font size>` 1 to 7 | 7.5, 10, 12, 13.5, 18, 24, 36pt, the sizes of `font-size`'s words |
+| `+1`, `+2`, `-1` | so many on from the third, 13.5, 18 and 10pt, **whatever the text around is**: in 24pt text, an `<h1>` and another `<font>` too |
+| 0, 8, `+9`, `-9` | the first or the last |
+| `4.9`, ` 5 ` | 4 and 5 |
+| `<big>`, `<small>` | the next of those sizes from the text around: 13.5 and 10pt in 12pt text, 36 and 18 in 24pt |
+
+A `color` needs no `#`, a `face` is read as a `font-family` is, and the element's CSS is over all three. Where Morph parts from Word: `size="5px"` is 5, as HTML says, where Word takes no notice of it.
 
 ### `line-height`
 
@@ -71,10 +134,6 @@ Where Morph parts from Word:
 - Word drops a number's fraction, setting `1.5` on single lines and `2.9` on double. Every browser keeps it, and so does Morph: `1.5` is what most pages that say anything say.
 - An `em` Word takes of 12pt text whatever the element's size is; Morph of the element's.
 - Where loose text with a `line-height` is the last thing before a cell, Word sets that cell's own text on a single line in place of Normal's, whether or not the table is in the same element, and does not where a `<p>` or nothing comes between. Something left over from the paragraph before, by the look of it, and not followed.
-
-### Not read
-
-The `font` shorthand, which Word reads, and `background` on anything but a table's parts; a `margin` in `em`s or percent (Word: 24pt for `2em`, 59.5pt for `10%`); a `<table>`'s own `font-size` and the rest of its look, which in Word its cells' text takes. `<font size>` is read, at sizes that are not all Word's: it sets 1 at 7.5pt and 4 at 13.5pt, and Morph at 8 and 14.
 
 ## Links
 
@@ -101,10 +160,10 @@ Word-probed 2026-12-24 with some 150 fragments, each a chunk between marked para
 | Between a loose line and a `<p>`, a heading or a list, either way round | the larger of Normal's space and the 14pt |
 | Above a loose line that opens a chunk, or that follows a table | nothing of its own |
 | A `<div>`'s vertical margins | the larger of them and the space of the block they are outside of: `margin:0` leaves Normal's space, and a `<p>`'s 14pt, as they are; `margin:60px` makes 45pt of either |
-| A `<div>`'s side margins | set in all that is in it, over its paragraphs' own |
-| What a `<div>`, a `<center>` or the `<body>` says of its text (font, size, colour, `text-align`, `align`) | reaches loose lines, `<p>`s, headings (not their size or weight) and list items, but no table cell |
-| `<blockquote>` | 36pt in on both sides, `<p>`s and loose lines alike |
-| `<dt>`, `<dd>` | loose lines, the term not bold, the description 36pt in with the `<p>`s in it |
+| A `<div>`'s side margins | set in all that is in it, over its paragraphs' own; the `<body>`'s do the same, whose background and border do nothing |
+| What a `<div>`, a `<center>` or the `<body>` says of its text (font, size, colour, `text-align`, `align`) | reaches loose lines, `<p>`s, headings (not their size or weight) and list items, but no table cell. A style sheet's `body { }` does (Style sheets) |
+| `<blockquote>` | 36pt in on both sides, `<p>`s and loose lines alike; a `margin` of its own is in place of that, a side at a time |
+| `<dt>`, `<dd>` | loose lines, the term not bold, the description 36pt in with the `<p>`s in it, whatever its own side margins say |
 | `<pre>` | HTML Preformatted: 10pt Courier New, single, no space round it, its inline elements kept |
 | `<address>` | HTML Address: the serif in italic, single, no space round it |
 
@@ -197,7 +256,7 @@ Word-probed 2026-12-24, in the same host as loose text:
 | The end of a cell that ends in a table | no height, the `<br>`s after the table included |
 | A table in a `<blockquote>`, a list item, a `<dd>` or a `<div>` with a left margin | set in as far as the text there is, and by its own `margin-left` |
 | A table in a `<center>`, or in an element whose text is centred or set right by `align` or `text-align`, a cell included | stands there itself, its own `align` first; its cells' text does not |
-| `align` on a `<td>`, `<tr>` or `<tbody>` | where the text of their cells stands: the nearest first, a `text-align` over an `align`. A `<th>` centres its text only when none says anything. |
+| `align` on a `<td>`, `<tr>` or `<tbody>` | where the text of their cells stands: the nearest first, a `text-align` over an `align`. A `<th>`'s is centred unless it says other itself. |
 | The column of a cell with a table in it | as wide as that table's columns together, or the width it declares |
 | The column of a cell with indented text | holds the indents with the text, a list item's with its marker's room once more: Word's column for a 16pt "a" is 13.0pt, and 67.7pt for it in a list |
 
@@ -212,7 +271,7 @@ A `<caption>` was dropped. In Word it is **a row of the table**, over its others
 | what | rule |
 |---|---|
 | `align="bottom"` | the row stands under the others; `top`, `left` and `right` change nothing |
-| `text-align`, `color`, `font-size`, `font-weight`, `line-height` | as on a cell |
+| `text-align`, `color`, `font-size`, `font-weight`, `line-height` | as on a cell. The table's look is its too, but for `text-align`: it is centred unless its own says other |
 | `background-color` | shades its paragraph |
 | An empty one | none |
 | One in a table with no rows | a table of the caption alone |
@@ -233,6 +292,21 @@ Word-probed 2026-12-24 with red, green and blue tables, the boxes read off the X
 What shows between the cells is `TableCellProperties.GapColorHex`, which only an HTML table with a fill and a spacing has. The layout puts a box of it over the whole place of each cell in its row (`PlacedTableRow.Gaps`), and the painters lay those down before any cell. A row too tall for one page is set without its spacing, and so without gaps.
 
 Where Morph parts from Word, each time with the browsers: `#F00`, `rgb()` and the names past HTML's first sixteen are read as colours; a row group's fill (`<tbody bgcolor>`) is behind its rows; a cell that is `transparent` shows the table's fill, where Word leaves a white hole.
+
+### The look of a table's text
+
+What a table, a group of its rows, a row or a cell says of its text (Word-probed 2026-12-24; only a cell's own had been read):
+
+| what | rule |
+|---|---|
+| `font-size`, `font-family`, `color`, weight, slant, `text-decoration`, `font`, `text-align`, `line-height`, `text-indent`, `white-space` | of all the text in the cells, loose text, `<p>`s and lists alike, the nearest over the rest: cell, row, group, table |
+| A size in percent or in `em`s | of the part around, and a table's of 12pt whatever Normal's size is: 200% on a table and on its row, with 50% on a cell, is 24pt |
+| Headings and `<pre>` | keep their own size, and a `<pre>` its Courier New |
+| `text-indent` | of every paragraph but a list's items |
+| A table in a cell | takes none of it, as no table takes anything of the elements around it |
+| `<th>` | bold and centred, whatever the table and the row say. Its own style changes both, its `align` the second |
+
+`HtmlParser.TableFlow` is what a table's cells start from, and `PartFlow` lays each part's style over it.
 
 ### Borders, fills and cell spacing
 
@@ -286,6 +360,15 @@ style token; both probe packages re-rendered through RenderHelper for the drawn 
 - **Margins:** horizontal → `w:ind` left/right, vertical → `w:spacing` before/after, all at
   0.75pt/px (60px → 900 twips each way). A declared vertical margin replaces the NormalWeb-style
   auto spacing outright — `margin: 0` converts to explicit `w:spacing` 0.
+- **A side at a time** (2026-12-24): `border:6pt solid red;border-top:none` has no line at the top, and a cell's border
+  and padding are over its table's by the side. A border with no style is none (`border:0`, `border:1px`, `border:3pt red`),
+  and one of no width is `medium`: `border:solid` is 3pt, `thin` 0.75 and `thick` 4.5, black where no colour is named.
+  Padding holds a paragraph's border off its text by 31pt at the most.
+- **In `em`s and in percent** (2026-12-24): an `em` is 12pt in Word whatever the element's size, and here the element's
+  own. A percentage is of 595.3pt, the width of an A4 page whatever the page is, at the sides of a `<p>`, a heading, a list
+  and an item (`10%` is 59.5pt), and of next to nothing over and under them and at every side of a `<div>`, a
+  `<blockquote>` and a table (0.5pt). Padding in percent is of 612pt, as a `text-indent` is. `auto` is the space there is
+  when nothing is said, and less than 0 sets out at the sides and is 0 over and under.
 - **Margin collapsing:** Word spaces adjacent paragraphs by the LARGER of the facing margins, an
   undeclared margin counting as the ~14pt auto (a `margin: 0` paragraph before an unstyled one
   still gets the full auto gap; two `margin: 0` paragraphs pack tight). The engine's
@@ -338,6 +421,7 @@ Word-probed 2026-12-24, in the same host as loose text:
 | What follows the first paragraph in an item | set in where the item's text is, without a marker: a `<p>` as one elsewhere, loose text on Normal's own line |
 | Between two paragraphs with a marker, of one list and those in it | nothing, `<li><p>`s too |
 | Between any other two, and at the list's ends | 14pt. An item's own vertical `margin` replaces it, a list's does nothing. |
+| A list's side `margin` | is more than the 36pt its place sets it in by; `padding` does nothing |
 | The marker's look | the item's, not that of the text after it: the bullet of `<li><b>a</b> b</li>` is not bold. The painters draw a marker as the first run is, so an empty run holds the item's look where the two part (`WithMarkerLook`). |
 | An item with nothing in it, or that opens with a list or a table | has its marker by itself, and counts |
 | What is in a list and in no item | set in as the items are, without a marker, the list in one a level down |
@@ -397,7 +481,7 @@ size (11pt against Word's 12, Measured constants), and at 12pt the intro wraps w
 
 ### Cell alignment and row heights (2026-11-01)
 
-A header cell (`<th>`) centres its text unless its style sets `text-align`, as a browser's does and as Word imports it: html_table's three header cells each stood 18px left of Word's (`HtmlParser`, `Table_HeaderCellsCentreTheirText`).
+A header cell (`<th>`) centres its text unless its own `text-align` or `align` says other, as a browser's does and as Word imports it: html_table's three header cells each stood 18px left of Word's (`HtmlParser`, `Table_HeaderCellsCentreTheirText`). What its row or its table says does not move it, in Word (2026-12-24).
 
 `_probe_valign` set one word per cell beside a six-line cell. Word keeps a cell's `vertical-align`
 or `valign` (top, middle, bottom; `baseline` stands at the top), else its row's (`<tr valign>` or
@@ -419,7 +503,7 @@ half-spacings) to it, which puts all four fills on Word's to the pixel.
 
 ### Block children of a cell (2026-11-01)
 
-A cell's content is read as a page's is (Loose text; `CellFlow` says what its text is set in), so that
+A cell's content is read as a page's is (Loose text; `TableFlow` says what its text is set in), so that
 headings, lists, quotations, preformatted text and rules in it are their own. The rules were first read off cells of
 `<p>`s and `<div>`s (`_probe_cellblocks`, 24pt text, cellpadding and cellspacing 0, off the XPS). A `<div>` is a cell
 paragraph like the cell's own text: the cell's Aptos, 278/240 lines and 8pt after (two `<div>`s: 42.0pt
