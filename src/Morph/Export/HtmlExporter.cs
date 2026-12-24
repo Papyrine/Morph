@@ -6745,7 +6745,7 @@ static class HtmlExporter
             {
                 var color = DocumentExportHelpers.NormalizeColor(stop.ColorHex) ?? "#000000";
                 var opacity = stop.Alpha < 1 ? $" stop-opacity=\"{Number(stop.Alpha)}\"" : "";
-                builder.Append($"""<stop offset="{Number(stop.Position)}" stop-color="{color}"{opacity} />""");
+                builder.Append($"""<stop offset="{Fine(stop.Position)}" stop-color="{color}"{opacity} />""");
             }
         }
 

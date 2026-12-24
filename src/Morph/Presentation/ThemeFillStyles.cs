@@ -30,7 +30,7 @@ sealed class ThemeFillStyles(ThemePart? themePart, ThemeColors? themeColors)
             A.SolidFill solid when ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } shaded =>
                 new(shaded, ShapeParser.ExtractSolidFillAlpha(solid)),
             A.GradientFill gradient when ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend =>
-                new(null, Gradient: SlideGradient.AsDrawn(blend)),
+                new(null, Gradient: blend),
             A.PatternFill pattern => new(null, Pattern: ShapeParser.ExtractPatternFill(pattern, themeColors)),
             _ => new(color)
         };

@@ -183,7 +183,7 @@ public class SlideFidelityTests
     // at its midpoint, where an sRGB blend gives (150, 100, 148).
     [Test]
     public async Task Gradients_blend_in_gamma_two_point_two() =>
-        await Assert.That(SlideGradient.Midpoint("2D3BFF", "FF8C2A")).IsEqualTo("BC6DBC");
+        await Assert.That(GradientBlend.Midpoint("2D3BFF", "FF8C2A")).IsEqualTo("BC6DBC");
 
     // A gradient of more than two stops keeps them all.
     [Test]

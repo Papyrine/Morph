@@ -369,7 +369,7 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
             if (source.GetFirstChild<A.GradientFill>() is { } gradientFill &&
                 ShapeParser.ExtractGradientFill(gradientFill, themeColors) is { } gradient)
             {
-                return SlideGradient.Midpoint(gradient.StartColorHex, gradient.EndColorHex);
+                return GradientBlend.Midpoint(gradient.StartColorHex, gradient.EndColorHex);
             }
         }
 

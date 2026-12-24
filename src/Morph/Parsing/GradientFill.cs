@@ -5,8 +5,9 @@
 sealed record GradientFill
 {
     /// <summary>
-    /// Every stop, in order, where there are more than two or they do not sit at the ends; null for
-    /// a plain two-stop gradient from <see cref="StartColorHex"/> to <see cref="EndColorHex"/>.
+    /// Every stop, in order, where there are more than two or they do not sit at the ends, those
+    /// <see cref="GradientBlend"/> lays between two colours included; null for a plain two-stop gradient
+    /// from <see cref="StartColorHex"/> to <see cref="EndColorHex"/>.
     /// gradient's frames run blue, pink, orange: from the first stop to the last alone they ran
     /// blue to orange through a muddy brown.
     /// </summary>

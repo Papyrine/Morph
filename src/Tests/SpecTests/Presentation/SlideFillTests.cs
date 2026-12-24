@@ -78,18 +78,18 @@ public class SlideFillTests
         await Assert.That(Fill(1001)!.FillColorHex).IsEqualTo("203864");
     }
 
-    // Only two opaque stops at the ends blend in gamma 2.2 (SlideGradient); the rest blend plainly.
+    // Only two opaque stops at the ends blend in gamma 2.2 (GradientBlend); the rest blend plainly.
     [Test]
-    [Arguments("100000", 0, 100000, 17)]
-    [Arguments("100000", 20000, 100000, 2)]
-    [Arguments("50000", 0, 100000, 2)]
-    public async Task Gradient_blend_depends_on_its_stops(string alpha, int first, int last, int stops)
+    [Arguments("100000", 0, 100000, true)]
+    [Arguments("100000", 20000, 100000, false)]
+    [Arguments("50000", 0, 100000, false)]
+    public async Task Gradient_blend_depends_on_its_stops(string alpha, int first, int last, bool eased)
     {
         var fill = $"""<a:gradFill><a:gsLst><a:gs pos="{first}"><a:srgbClr val="FF0000"><a:alpha val="{alpha}"/></a:srgbClr></a:gs><a:gs pos="{last}"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>""";
 
         var shape = (FloatingShapeElement) TestDeck.Parse(TestDeck.Shape(fill)).Single();
 
-        await Assert.That(shape.Gradient!.AllStops.Count).IsEqualTo(stops);
+        await Assert.That(shape.Gradient!.AllStops.Any(_ => _ is {Position: 0.5, ColorHex: "BA00BA"})).IsEqualTo(eased);
     }
 
     [Test]

@@ -25,5 +25,5 @@ readonly record struct ShapeFill(string? ColorHex, double Alpha = 1, GradientFil
     public string? OneColor() =>
         ColorHex?.WithOpacity(Alpha) ??
         Pattern?.Average() ??
-        SlideGradient.Average(Gradient);
+        GradientBlend.Average(Gradient);
 }

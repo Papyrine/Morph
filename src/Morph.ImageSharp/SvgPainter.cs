@@ -1125,7 +1125,7 @@ static class SvgPainter
             foreach (var stop in gradient.Stops)
             {
                 svg.Append("<stop");
-                Attribute("offset", stop.Position);
+                Attribute3("offset", stop.Position);
                 Paint("stop-color", ImageSharpShapeDrawing.ParseColor(stop.ColorHex, stop.Alpha));
                 svg.Append("/>");
             }

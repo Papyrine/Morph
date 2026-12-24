@@ -1550,7 +1550,7 @@ sealed class SlideShapeParser(
 
         if (properties?.GetFirstChild<A.GradientFill>() is { } gradient)
         {
-            return new(null, Gradient: SlideGradient.AsDrawn(ShapeParser.ExtractGradientFill(gradient, themeColors)));
+            return new(null, Gradient: ShapeParser.ExtractGradientFill(gradient, themeColors));
         }
 
         if (properties?.GetFirstChild<A.PatternFill>() is { } pattern)

@@ -1216,8 +1216,9 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Extracts the gradient of an a:gradFill: its stops, and its angle or its path. Without either Office
-    /// runs it from left to right. Null where its first or last colour cannot be read.
+    /// Extracts the gradient of an a:gradFill: its stops, laid out as Office blends them
+    /// (<see cref="GradientBlend"/>), and its angle or its path. Without either Office runs it from left to
+    /// right. Null where its first or last colour cannot be read.
     /// <paramref name="shapeProperties"/> are the shape's, where the caller has them to hand, whose geometry
     /// a gradient along the shape's outline goes by (<see cref="ShapeGradientPath.In"/>).
     /// </summary>
@@ -1279,7 +1280,7 @@ static class ShapeParser
             EndAlpha = lastAlpha,
             Stops = all
         };
-        return ShapeGradientPath.In(ShapeGradientPath.Read(gradient, gradFill), shapeProperties);
+        return ShapeGradientPath.In(GradientBlend.AsDrawn(ShapeGradientPath.Read(gradient, gradFill)), shapeProperties);
     }
 
     // a:alpha under the stop colour, in 1/1000 of a percent (100000 = opaque); absent means opaque.

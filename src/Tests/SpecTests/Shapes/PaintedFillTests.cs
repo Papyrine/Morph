@@ -2,14 +2,22 @@ using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 using S = DocumentFormat.OpenXml.Spreadsheet;
 
 /// <summary>
-/// Pattern fills and gradients along a path in Word's and Excel's shapes. Word 16's own page of them has the
-/// same cells, level in a turned shape, and the same focuses as PowerPoint (2026-12-24).
+/// Pattern fills and gradients in Word's and Excel's shapes. Word 16's own page of them has the same cells,
+/// level in a turned shape, the same focuses and, as Excel's pictures have, the same blend as PowerPoint
+/// (2026-12-24).
 /// </summary>
 public class PaintedFillTests
 {
     const string pattern = """<a:pattFill prst="lgGrid"><a:fgClr><a:srgbClr val="FF0000"/></a:fgClr><a:bgClr><a:srgbClr val="0000FF"/></a:bgClr></a:pattFill>""";
 
     const string gradient = """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:path path="circle"><a:fillToRect l="30000" t="20000" r="70000" b="80000"/></a:path></a:gradFill>""";
+
+    // Black to white from left to right
+    const string ramp = """<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs><a:gs pos="100000"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>""";
+
+    const string wordText = "<wps:txbx><w:txbxContent><w:p><w:r><w:t>One</w:t></w:r></w:p></w:txbxContent></wps:txbx>";
+
+    const string excelText = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>One</a:t></a:r></a:p></xdr:txBody>";
 
     const string line = "<a:ln><a:noFill/></a:ln>";
 
@@ -107,9 +115,7 @@ public class PaintedFillTests
     [Arguments(false)]
     public async Task A_word_text_box_has_its_fill(bool patterned)
     {
-        const string text = "<wps:txbx><w:txbxContent><w:p><w:r><w:t>One</w:t></w:r></w:p></w:txbxContent></wps:txbx>";
-
-        var box = Word(patterned ? pattern : gradient, false, text).Elements.OfType<FloatingTextBoxElement>().Single();
+        var box = Word(patterned ? pattern : gradient, false, wordText).Elements.OfType<FloatingTextBoxElement>().Single();
 
         await IsPainted(box.Pattern, box.Gradient, patterned);
     }
@@ -130,10 +136,47 @@ public class PaintedFillTests
     [Arguments(false)]
     public async Task An_excel_text_box_has_its_fill(bool patterned)
     {
-        const string text = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>One</a:t></a:r></a:p></xdr:txBody>";
-
-        var box = Excel(patterned ? pattern : gradient, text).Elements.OfType<FloatingTextBoxElement>().Single();
+        var box = Excel(patterned ? pattern : gradient, excelText).Elements.OfType<FloatingTextBoxElement>().Single();
 
         await IsPainted(box.Pattern, box.Gradient, patterned);
+    }
+
+    // Halfway from black to white is 186 in all three programs, where a plain blend is 128
+    [Test]
+    public async Task A_gradient_of_two_colours_is_blended_as_office_does()
+    {
+        GradientFill?[] gradients =
+        [
+            Word(ramp, true).Elements.OfType<FloatingShapeElement>().Single().Gradient,
+            Word(ramp, false).Elements.OfType<FloatingShapeElement>().Single().Gradient,
+            Word(ramp, false, wordText).Elements.OfType<FloatingTextBoxElement>().Single().Gradient,
+            Excel(ramp).Elements.OfType<FloatingShapeElement>().Single().Gradient,
+            Excel(ramp, excelText).Elements.OfType<FloatingTextBoxElement>().Single().Gradient
+        ];
+
+        foreach (var drawn in gradients)
+        {
+            await Assert.That(drawn!.AllStops.Single(_ => _.Position is 0.5).ColorHex).IsEqualTo("BABABA");
+        }
+    }
+
+    // The box is 200pt by 100pt from the page's corner
+    [Test]
+    public async Task Every_output_draws_the_blend()
+    {
+        var document = Word(ramp, true);
+
+        foreach (var (painter, page) in ShapePainters.Draw(document, 72))
+        {
+            using (page)
+            {
+                await Assert.That((double) page.GetPixel(50, 60).Red).IsEqualTo(106).Within(3).Because(painter);
+                await Assert.That((double) page.GetPixel(100, 60).Red).IsEqualTo(186).Within(3).Because(painter);
+                await Assert.That((double) page.GetPixel(150, 60).Red).IsEqualTo(238).Within(3).Because(painter);
+            }
+        }
+
+        await Assert.That(ShapePainters.Svg(document)).Contains("""<stop offset="0.375" stop-color="#939393"/>""");
+        await Assert.That(HtmlExporter.Export(document, new())).Contains("""<stop offset="0.375" stop-color="#939393" />""");
     }
 }
