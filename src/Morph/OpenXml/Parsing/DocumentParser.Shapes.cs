@@ -1230,7 +1230,7 @@ sealed partial class DocumentParser
         {
             if (element is ParagraphElement para)
             {
-                if (para.Runs.Any(_ => !string.IsNullOrEmpty(_.Text)))
+                if (para.Runs.Any(_ => _ is not {Text: null or "", InlineImageData: null, InlineShapeGroup: null, InlineChart: null}))
                 {
                     return true;
                 }

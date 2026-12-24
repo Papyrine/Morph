@@ -36,6 +36,31 @@ public class TextBoxPictureTests
     }
 
     [Test]
+    public async Task A_box_that_holds_nothing_else_draws_it()
+    {
+        // Word: a 50pt picture alone in a box at (172, 183.5) is drawn at (179.2, 187.1), over the box's fill
+        var only = Paragraph(InlinePicture());
+        var cream = Solid("FFFFCC");
+        foreach (var drawing in new[]
+                 {
+                     Box(only, 200, 60, cream),
+                     Box(only, 200, 60, cream, behind: true),
+                     Float(Group(Shape(only, 200, 60, cream), 200, 60), 200, 60),
+                     Inline(only, 200, 60, cream),
+                     InLine(Group(Shape(only, 200, 60, cream), 200, 60), 200, 60)
+                 })
+        {
+            var page = Layout(Paragraph(drawing))[0];
+            var box = Shapes(page).OfType<PlacedShape>().Single();
+            var picture = AllLines(page.Items).SelectMany(_ => _.Images).Single(_ => _.Data != null);
+
+            await Assert.That(box.Shape.FillColorHex).IsEqualTo("FFFFCC");
+            await Assert.That(picture.X - box.X).IsEqualTo(7.2f).Within(0.1f);
+            await Assert.That(picture.Y - box.Y).IsEqualTo(3.6f).Within(0.7f);
+        }
+    }
+
+    [Test]
     public async Task One_in_a_box_of_a_file_with_a_fallback_is_drawn_once()
     {
         var drawing = Box(Held(InlinePicture()), 200, 60).Trim()["<w:r>".Length..^"</w:r>".Length];
@@ -61,7 +86,7 @@ public class TextBoxPictureTests
     static IEnumerable<PlacedLine> AllLines(IEnumerable<PlacedItem> items) =>
         items.SelectMany(item => item switch
         {
-            PlacedLine line => [line],
+            PlacedLine line => [line, .. AllLines(line.BoxedItems)],
             PlacedRotatedGroup group => AllLines(group.Items),
             PlacedClipGroup clip => AllLines(clip.Items),
             _ => Enumerable.Empty<PlacedLine>()
