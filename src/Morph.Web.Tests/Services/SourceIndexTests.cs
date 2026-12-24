@@ -204,6 +204,27 @@ public class SourceIndexTests
         await Assert.That(Describe(layer)).IsEqualTo("'First item'@0+0");
     }
 
+    // Text is drawn on a whole pixel, up to 1.4pt left of where its line starts, and is no marker for that.
+    [Test]
+    [Arguments("left")]
+    [Arguments("center")]
+    [Arguments("right")]
+    public async Task TextOnThePixelLeftOfItsLine_IsFollowed(string alignment)
+    {
+        // Margins and indents of parts of a pixel (12 twips), which add up to each part of one
+        var paragraphs = Enumerable.Range(1, 80).Select(_ => EditFixtures.P(
+            $"<w:ind w:left=\"{_ * 7}\" w:right=\"{_ * 5}\"/><w:jc w:val=\"{alignment}\"/>",
+            EditFixtures.R($"Paragraph{new string('i', _ % 9)}")));
+        var bytes = EditFixtures.Build(
+            string.Concat(paragraphs) +
+            "<w:sectPr><w:pgMar w:top=\"1440\" w:right=\"858\" w:bottom=\"1440\" w:left=\"858\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr>");
+        using var document = PagedDocument.Open(bytes, InputFormat.Docx, Sample.FontDirectory, traceSources: true);
+        var layers = Enumerable.Range(0, document.PageCount).Select(document.TextLayer).ToList();
+
+        await Assert.That(layers.Sum(_ => _.Sources.Sum(source => source.Length)))
+            .IsEqualTo(layers.Sum(_ => _.Text.Count(character => character != '\n')));
+    }
+
     // A note's reference is drawn as its number — two characters here — and is one position in the source.
     [Test]
     public async Task ANoteReference_IsOnePosition()

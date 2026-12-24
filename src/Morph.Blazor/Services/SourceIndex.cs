@@ -16,8 +16,11 @@
 /// </summary>
 sealed class SourceIndex
 {
-    // Float noise only: a marker stands a hanging indent left of its line, a line number further still.
-    const float outdentTolerance = 0.05f;
+    // How far left of its line's start a line's own text can stand: the edge its paragraph is in and its
+    // indent are each drawn on the nearest pixel, and so is the room an alignment shares out, whose last part
+    // of a pixel is left off (Fragmenter.LineStart). A marker stands a hanging indent left of its line, a line
+    // number further still.
+    const float outdentTolerance = 2.5f * (float) WordPixel.Points;
 
     readonly Dictionary<PlacedLine, IReadOnlyList<RunPiece>?[]> lines = new(ReferenceEqualityComparer.Instance);
 
