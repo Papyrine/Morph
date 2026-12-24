@@ -1,6 +1,6 @@
 ﻿|  |  |  |  |  |  |  |  |  |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-|  | Thanks and Dedication <br>We would like to express thanks to our parents, family, and friends for all their love and support. Thank you all for sharing this special day with us.  |  |  | BRIDE’S FULL NAME <br>Groom’S FULL NAME  |  |  |  |  |
+|  | Thanks and Dedication <br>We would like to express thanks to our parents, family, and friends for all their love and support. Thank you all for sharing this special day with us.  |  |  | BRIDE’S FULL NAME <br>&<br>Groom’S FULL NAME  |  |  |  |  |
 |  |  |  |  |  |  |  |  |  |
 |  |  |  |  |  | 00:00 PM <br>YEAR <br>VENUE/PLACE  | MONTH <br>01 |  |  |
 |  |  |  |  |  |  |  |  |  |
