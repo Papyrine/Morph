@@ -11,18 +11,18 @@ sealed class PlaceholderParts(WordprocessingDocument document, BindingBudget bud
 {
     const string main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    Dictionary<string, List<OpenXmlElement>>? parts;
+    Dictionary<string, PlaceholderPart>? parts;
 
-    /// <summary>The blocks a building block holds, to be copied, or null when there is none of that name.</summary>
-    public IReadOnlyList<OpenXmlElement>? Named(string name)
+    /// <summary>The building block of a name, or null when there is none.</summary>
+    public PlaceholderPart? Named(string name)
     {
         parts ??= Read();
         return parts.GetValueOrDefault(name);
     }
 
-    Dictionary<string, List<OpenXmlElement>> Read()
+    Dictionary<string, PlaceholderPart> Read()
     {
-        var read = new Dictionary<string, List<OpenXmlElement>>(StringComparer.Ordinal);
+        var read = new Dictionary<string, PlaceholderPart>(StringComparer.Ordinal);
         if (document.MainDocumentPart?.GlossaryDocumentPart is not { } glossary)
         {
             return read;
@@ -67,7 +67,7 @@ sealed class PlaceholderParts(WordprocessingDocument document, BindingBudget bud
                         ForeignMarkup.Remove(block);
                     }
 
-                    read.TryAdd(names[index], blocks);
+                    read.TryAdd(names[index], new(blocks, blocks.Sum(budget.SizeOf)));
                 }
             }
         }

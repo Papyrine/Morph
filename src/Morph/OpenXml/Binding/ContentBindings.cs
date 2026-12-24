@@ -239,10 +239,10 @@ sealed class ContentBindings(WordprocessingDocument document, BindingBudget budg
         }
 
         var name = properties.GetFirstChild<SdtPlaceholder>()?.DocPartReference?.Val?.Value;
-        var held = string.IsNullOrEmpty(name) ? null : placeholders.Named(name);
-        if (held is [.., Paragraph last] &&
+        var part = string.IsNullOrEmpty(name) ? null : placeholders.Named(name);
+        if (part?.Blocks is [.., Paragraph last] held &&
             (control is not SdtRun || held.Count == 1) &&
-            budget.TakeElements(held.Sum(Size)))
+            budget.TakeElements(part.Size))
         {
             // Those before its last paragraph stand as they are, and the last one's text goes in the
             // control's own paragraph.
@@ -256,9 +256,6 @@ sealed class ContentBindings(WordprocessingDocument document, BindingBudget budg
 
         return Put(control, content, [], [TextRun("     ", LookOf(properties))], changes);
     }
-
-    static long Size(OpenXmlElement element) =>
-        element.Descendants().LongCount() + 1;
 
     static IEnumerable<OpenXmlElement> Inlines(Paragraph paragraph) =>
         paragraph.ChildElements.Where(_ => _ is not OoxmlParagraphProperties);
@@ -421,7 +418,7 @@ sealed class ContentBindings(WordprocessingDocument document, BindingBudget budg
             loader ??= new();
             var body = loader.Load(root, _ => _.WriteNode(reader, true)).Body;
             var blocks = body?.ChildElements.Where(_ => _.IsBlock()).ToList();
-            return blocks is {Count: > 0} && budget.TakeElements(blocks.Sum(Size)) ? blocks : null;
+            return blocks is {Count: > 0} && budget.TakeElements(blocks.Sum(budget.SizeOf)) ? blocks : null;
         }
         catch (Exception exception) when (exception is XmlException or InvalidOperationException)
         {
@@ -642,8 +639,13 @@ sealed class ContentBindings(WordprocessingDocument document, BindingBudget budg
             }
         }
 
+        if (count <= items.Count)
+        {
+            return;
+        }
+
         var last = items[^1];
-        var size = Size(last);
+        var size = budget.SizeOf(last);
         OpenXmlElement before = last;
         for (var number = items.Count + 1; number <= count && budget.TakeElements(size); number++)
         {

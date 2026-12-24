@@ -516,6 +516,55 @@ public class DataBindingTests
         await Assert.That(repeated.Elements.Count).IsBetween(100, 500_000);
     }
 
+    // Two hundred copies of a paragraph, or of a control in one, are few elements. A megabyte of text in each,
+    // or an XPath of one, counts as many: about 32 million characters are copied, and no more.
+    [Test]
+    [Arguments("text")]
+    [Arguments("path")]
+    [Arguments("placeholder")]
+    public async Task ACopyOfALongText_CountsItsLength(string kind)
+    {
+        const int copies = 200;
+        var text = new string('x', 1 << 20);
+        var rows = string.Concat(Enumerable.Repeat("<row/>", copies));
+        var docx = kind switch
+        {
+            "text" => Bind(Section(P(R(text))), rows),
+            "path" => Bind(Section(P(Control(R("in"), Binding($"/x:root/x:row[1]/x:{text}") + TextOnly))), rows),
+            _ => Bind(
+                string.Concat(Enumerable.Repeat(P(Control(Held, Binding("/x:root/x:a") + Names("Long") + TextOnly)), copies)),
+                "<a/>",
+                Placeholder("Long", P(R(text))))
+        };
+
+        // Those there is no room for are not there, or show five spaces
+        var shown = Parse(docx).Elements.OfType<ParagraphElement>().Count(_ => _.Runs.Sum(run => run.Text.Length) != 5);
+
+        await Assert.That(shown).IsBetween(15, 33);
+
+        static string Section(string content) =>
+            Control(Control(content, "<w15:repeatingSectionItem/>"), Binding("/x:root/x:row", "w15") + "<w15:repeatingSection/>");
+    }
+
+    // How much a placeholder comes to is worked out once, and not for each control that shows it, nor for each
+    // there is no room for.
+    [Test]
+    public async Task ALongPlaceholder_IsMeasuredOnce()
+    {
+        var docx = Bind(
+            string.Concat(Enumerable.Repeat(P(Control(Held, Binding("/x:root/x:a") + Names("Long") + TextOnly)), 500)),
+            "<a/>",
+            Placeholder("Long", P(R(new string('x', 12 << 20)))));
+        using var stream = new MemoryStream(docx);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var parsed = new DocumentParser().Parse(stream);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        await Assert.That(parsed.Elements.Count).IsEqualTo(500);
+        await Assert.That(allocated).IsLessThan(1L << 30);
+    }
+
     [Test]
     public async Task AStoreThatNestsDeep_IsRead()
     {

@@ -18,6 +18,8 @@ sealed class BindingBudget
 
     long characters = 8 << 20;
     long pictures = 128 << 20;
+
+    // As SizeOf counts them, so 32 million characters of XML at most
     long elements = 500_000;
 
     public bool HasSteps => steps > 0;
@@ -40,9 +42,22 @@ sealed class BindingBudget
     public bool TakePicture(long length) =>
         Take(ref pictures, length);
 
-    /// <summary>The same of elements copied into the document.</summary>
-    public bool TakeElements(long count) =>
-        Take(ref elements, count);
+    /// <summary>The same of elements copied into the document, of the size <see cref="SizeOf"/> gives.</summary>
+    public bool TakeElements(long size) =>
+        Take(ref elements, size);
+
+    /// <summary>
+    /// What a copy of an element takes: one for each element in it, and one for every 64 characters of its
+    /// XML, or a paragraph of one long text would be copied as often as an empty one.
+    /// </summary>
+    public long SizeOf(OpenXmlElement element)
+    {
+        var characters = element.OuterXml.Length;
+
+        // Measuring costs too: repeating sections in one another each have an item that holds all those in it
+        Step(characters / 16);
+        return element.Descendants().LongCount() + 1 + characters / 64;
+    }
 
     static bool Take(ref long left, long count)
     {
