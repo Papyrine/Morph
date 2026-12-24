@@ -3,15 +3,15 @@
 
 # Call to order
 
-**A meeting of** \[Organization or team name\] **was held at** \[Location\] **on** \[Date\]**.**
+**A meeting of** **\[Organization or team name\]** **was held at** **\[Location\]** **on** **\[Date\]****.**
 
 # Attendees
 
-**Attendees included** \[list attendee names\]**.**
+**Attendees included** **\[list attendee names\]****.**
 
 # Members not in attendance
 
-**Members not in attendance included** \[list names\]**.**
+**Members not in attendance included** **\[list names\]****.**
 
 # Approval of minutes
 

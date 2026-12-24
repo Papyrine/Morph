@@ -19,23 +19,23 @@
           "Width": 960.0,
           "Height": 1280.0
         },
-        "Text": "WHO IS\nDISRUPTING\nFASHION?\nSHOWS 2\nSALES\nShows to sales rates in\nthe fashion industry have\nseen a significant rise of\n30% in the last decade.\n32 %\nINCREASE\nin sustainable\nfashion brands over\nthe past five years.\nONLINE\n65% of people shop\nonline for clothing,\nhighlighting the shift\ntowards e-commerce\nin the industry.\n1 IN 3\nfashion companies report\nan increase in sales after\nadopting inclusive sizing.\nSHOWS\ntypically have an average\nattendance of 500 to\n1,000 guests.\n$2Bn\n20YY 20YY\n60%\nEthically sourced\nmaterials\nQ1 20XX\n45%\nEco-friendly\nmaterials\nQ2 20XX\n24%\nCustomer return\nrate\nQ3 20XX\nDisclaimer: The following statement is a\nfictional disclaimer created for the purpose of\nthis exercise and does not represent an\nactual company or its policies\nFabrikam does not guarantee specific results\nor outcomes from the use of its products. The\ninformation provided in this document is\npurely for entertainment purposes and should\nnot be construed as professional advice.\nFabrikam assumes no responsibility for any\nfashion choices made based on the content\npresented here. Any resemblance to real\ncompanies or statistics is purely coincidental.\nwww.fabrikam.com\ninfo@fabrikam.com\n208 555 0100"
+        "Text": "WHO IS\nDISRUPTING\nFASHION?\nSHOWS 2\nSALES\nShows to sales rates in\nthe fashion industry have\nseen a significant rise of\n30% in the last decade.\n32 %\nINCREASE\nin sustainable\nfashion brands over\nthe past five years.\nONLINE\n65% of people shop\nonline for clothing,\nhighlighting the shift\ntowards e-commerce\nin the industry.\n1 IN 3\nfashion companies report\nan increase in sales after\nadopting inclusive sizing.\nSHOWS\ntypically have an average\nattendance of 500 to\n1,000 guests.\n$2Bn\n20YY 20YY\n60\nEthically sourced\n%\nmaterials\nQ1 20XX\n45\nEco-friendly\n%\nmaterials\nQ2 20XX\n24\nCustomer return\n%\nrate\nQ3 20XX\nDisclaimer: The following statement is a\nfictional disclaimer created for the purpose of\nthis exercise and does not represent an\nactual company or its policies\nFabrikam does not guarantee specific results\nor outcomes from the use of its products. The\ninformation provided in this document is\npurely for entertainment purposes and should\nnot be construed as professional advice.\nFabrikam assumes no responsibility for any\nfashion choices made based on the content\npresented here. Any resemblance to real\ncompanies or statistics is purely coincidental.\nwww.fabrikam.com\ninfo@fabrikam.com\n208 555 0100"
       }
     ]
   },
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.3462,
-      "Ssim": 0.8821,
+      "ErrorMetric": 0.3313,
+      "Ssim": 0.9383,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.2378,
-      "Ssim": 0.9027,
+      "ErrorMetric": 0.2225,
+      "Ssim": 0.9512,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"

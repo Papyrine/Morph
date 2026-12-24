@@ -11,7 +11,7 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "FASHION Spring\nAll the newest trends, styles, and inspiration for your hottest\nSpring looks"
+        "Text": "FASHION\nSpring\nAll the newest trends, styles, and inspiration for your hottest\nSpring looks"
       },
       {
         "Number": 2,
@@ -19,23 +19,23 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "LOOKS Fresh\nNo more rules – the most\npopular trend is a unique\nsense of personal style"
+        "Text": "LOOKS\nFresh\nNo more rules – the most\npopular trend is a unique\nsense of personal style"
       }
     ]
   },
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.6435,
-      "Ssim": 0.885,
+      "ErrorMetric": 0.6269,
+      "Ssim": 0.9315,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.4731,
-      "Ssim": 0.9203,
+      "ErrorMetric": 0.4649,
+      "Ssim": 0.9442,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
