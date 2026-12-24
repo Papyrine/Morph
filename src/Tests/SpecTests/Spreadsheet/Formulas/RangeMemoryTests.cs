@@ -429,6 +429,7 @@ public class RangeMemoryTests
     [Arguments("SUMPRODUCT((C$1:CROW#=CROW#)*D$1:GROW#)")]
     [Arguments("SUMPRODUCT((A$1:A$ROWS#<AROW#)*D$1:E$ROWS#)")]
     [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*D$1:G$ROWS#)-IFERROR(SUMPRODUCT((C$1:C$500=CROW#)*D$1:G$ROWS#),0)")]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*1/COUNTIF(J$1:J4ROW#,J$1:J$ROWS#&\"\"))")]
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 

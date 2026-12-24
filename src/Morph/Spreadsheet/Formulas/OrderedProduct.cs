@@ -511,7 +511,9 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             // How many times each value stands in a range, which SUMPRODUCT((A2:A9>A2)/COUNTIF(A2:A9,A2:A9))
             // ranks by without a gap, and every row of it would count again. It goes by its two arguments
             // alone, where many a function goes by the cell it is in as well.
+            // The blank cells past the last one of the sheet are counted, and are not read.
             case CallNode {Name: "COUNTIF", Arguments: [var range, var criteria]} when !comparisons.IsSingle(criteria):
+                rest.Add(new("as written", evaluator.Evaluate(range) is {IsReference: true} written ? written.Area : default));
                 return ReadRest(range) && ReadRest(criteria) && Add(counted);
             default:
                 return ReadRest(numbers.Work(node));
