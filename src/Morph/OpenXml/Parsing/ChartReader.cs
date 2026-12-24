@@ -219,10 +219,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 "span" => ChartBlanks.Span,
                 _ => ChartBlanks.Zero
             },
-            GapWidthPercent = Value(Child(plot, "gapWidth")) ?? 150,
-            OverlapPercent = Value(Child(plot, "overlap")) ?? (grouping == ChartGrouping.Clustered ? 0 : 100),
-            HolePercent = kind == ChartKind.Doughnut ? Value(Child(plot, "holeSize")) ?? 10 : 0,
-            FirstSliceDegrees = Value(Child(plot, "firstSliceAng")) ?? 0,
+            GapWidthPercent = Within(Child(plot, "gapWidth"), 0, 500) ?? 150,
+            OverlapPercent = Within(Child(plot, "overlap"), -100, 100) ?? (grouping == ChartGrouping.Clustered ? 0 : 100),
+            HolePercent = kind == ChartKind.Doughnut ? Within(Child(plot, "holeSize"), 0, 90) ?? 10 : 0,
+            FirstSliceDegrees = Within(Child(plot, "firstSliceAng"), -360, 360) ?? 0,
             OfPie = plot.LocalName == "ofPieChart" ? OfPie(plot, series) : null,
             VaryColors = On(Child(plot, "varyColors")),
             Categories = categories,
@@ -236,7 +236,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             SeriesAxis = is3D && axes.FirstOrDefault(_ => _.LocalName == "serAx") is { } seriesAxis ? Axis(seriesAxis, labelText) : null,
             View3D = is3D ? View3D(chart, plot, kind, grouping) : null,
             Wireframe = On(Child(plot, "wireframe")),
-            BubbleScalePercent = Value(Child(plot, "bubbleScale")) ?? 100,
+            BubbleScalePercent = Within(Child(plot, "bubbleScale"), 0, 300) ?? 100,
             BubbleSizeIsWidth = Attribute(Child(plot, "sizeRepresents"), "val") == "w",
             Bubble3D = bubble3D,
             HighLowLines = Child(plot, "hiLowLines") is { } highLow
@@ -265,13 +265,13 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
         return new()
         {
-            RotateX = Value(Child(view, "rotX")) ?? (pie ? 30 : 15),
-            RotateY = Value(Child(view, "rotY")) ?? (pie ? 0 : 20),
-            Perspective = Value(Child(view, "perspective")) ?? 30,
+            RotateX = Within(Child(view, "rotX"), -90, 90) ?? (pie ? 30 : 15),
+            RotateY = Within(Child(view, "rotY"), -360, 360) ?? (pie ? 0 : 20),
+            Perspective = Within(Child(view, "perspective"), 0, 240) ?? 30,
             RightAngleAxes = Child(view, "rAngAx") is { } rightAngles ? On(rightAngles) : !pie,
-            DepthPercent = Value(Child(view, "depthPercent")) ?? 100,
-            HeightPercent = Value(Child(view, "hPercent")),
-            GapDepthPercent = Value(Child(plot, "gapDepth")) ?? 150,
+            DepthPercent = Within(Child(view, "depthPercent"), 20, 2000) ?? 100,
+            HeightPercent = Within(Child(view, "hPercent"), 5, 500),
+            GapDepthPercent = Within(Child(plot, "gapDepth"), 0, 500) ?? 150,
             SeriesInRows = rows,
             Floor = Fill(Child(Child(chart, "floor"), "spPr"), defaultFill: null, defaultLine: null),
             Walls = Fill(Child(Child(chart, "backWall"), "spPr"), defaultFill: null, defaultLine: null)
@@ -283,7 +283,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var up = Child(Child(upDown, "upBars"), "spPr");
         var down = Child(Child(upDown, "downBars"), "spPr");
         return new(
-            Value(Child(upDown, "gapWidth")) ?? 150,
+            Within(Child(upDown, "gapWidth"), 0, 500) ?? 150,
             up == null ? new("FFFFFF", new("404040", 0.75, 1)) : Fill(up, null, null),
             down == null ? new("404040", new("404040", 0.75, 1)) : Fill(down, null, null));
     }
@@ -342,7 +342,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var properties = Child(marker, "spPr");
         return new(
             symbol is null or "auto" ? automatic!.Symbol : symbol,
-            Value(Child(marker, "size")) ?? 5,
+            Within(Child(marker, "size"), 0, 72) ?? 5,
             SolidColor(properties),
             Stroke(Child(properties, "ln")));
     }
@@ -479,7 +479,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
             if (Child(Child(label, "layout"), "manualLayout") is { } manual)
             {
-                offsets[(int) index] = (Value(Child(manual, "x")) ?? 0, Value(Child(manual, "y")) ?? 0);
+                offsets[(int) index] = (Fraction(Child(manual, "x")) ?? 0, Fraction(Child(manual, "y")) ?? 0);
             }
 
             var sized = Child(label, "extLst")?
@@ -491,8 +491,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                     NamespaceUri: c15Namespace
                 });
             if (Child(sized, "manualLayout") is { } size &&
-                Value(Child(size, "w")) is > 0 and var width &&
-                Value(Child(size, "h")) is > 0 and var height)
+                Fraction(Child(size, "w")) is > 0 and var width &&
+                Fraction(Child(size, "h")) is > 0 and var height)
             {
                 sizes[(int) index] = (width, height);
             }
@@ -658,9 +658,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return inherited;
         }
 
-        var size = Attribute(defaults, "sz") is { } hundredths &&
-                   double.TryParse(hundredths, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            ? parsed / 100
+        // 1 to 4000pt (ST_TextFontSize). An endless size lost a PDF its whole document, and cost
+        // ImageSharp its memory.
+        var size = Number(Attribute(defaults, "sz")) is >= 100 and <= 400_000 and var hundredths
+            ? hundredths / 100
             : inherited.SizePoints;
         var family = Attribute(Child(defaults, "latin"), "typeface") switch
         {
@@ -699,9 +700,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             return null;
         }
 
-        var width = Attribute(line, "w") is { } emus &&
-                    long.TryParse(emus, out var parsed)
-            ? parsed / OoxmlUnits.EmusPerPoint
+        // Up to 1584pt (ST_LineWidth)
+        var width = int.TryParse(Attribute(line, "w"), out var emus) &&
+                    emus is >= 0 and <= 20_116_800
+            ? emus / OoxmlUnits.EmusPerPoint
             : 0.75;
         return new(color, width, ShapeParser.ExtractSolidFillAlpha(solid), Attribute(line, "cap") == "rnd");
     }
@@ -848,15 +850,19 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     static ChartRect? Rect(OpenXmlElement? manual)
     {
         if (manual == null ||
-            Value(Child(manual, "x")) is not { } x ||
-            Value(Child(manual, "y")) is not { } y)
+            Fraction(Child(manual, "x")) is not { } x ||
+            Fraction(Child(manual, "y")) is not { } y)
         {
             return null;
         }
 
-        return new(x, y, Value(Child(manual, "w")) ?? 1 - x, Value(Child(manual, "h")) ?? 1 - y);
+        return new(x, y, Fraction(Child(manual, "w")) ?? 1 - x, Fraction(Child(manual, "h")) ?? 1 - y);
     }
 
+    // A manual layout's fraction of the chart. One a hundred charts away puts nothing in sight, and further
+    // out the place overflows and a PDF refuses the whole document.
+    static double? Fraction(OpenXmlElement? element) =>
+        Value(element) is >= -100 and <= 100 and var fraction ? fraction : null;
 
     // A CT_Boolean: present with no val means on.
     static bool On(OpenXmlElement? element) =>
@@ -896,8 +902,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(
             Attribute(Child(plot, "ofPieType"), "val") == "bar",
             second.Distinct().ToList(),
-            Value(Child(plot, "secondPieSize")) ?? 75,
-            Value(Child(plot, "gapWidth")) ?? 150);
+            Within(Child(plot, "secondPieSize"), 5, 200) ?? 75,
+            Within(Child(plot, "gapWidth"), 0, 500) ?? 150);
     }
 
     static string? Attribute(OpenXmlElement? element, string localName)
@@ -937,6 +943,11 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
         return Number(text);
     }
+
+    // A setting taken no further than the schema lets it go: a bubble scale of 1E299 drew a bubble without
+    // end, and a PDF refuses the whole document.
+    static double? Within(OpenXmlElement? element, double low, double high) =>
+        Value(element) is { } value ? Math.Clamp(value, low, high) : null;
 
     // A number the chart can be drawn from. Not a number, an infinity, and a number so near the end of what
     // a double holds that an axis over it is infinite, are none: each left the axis without ticks, or with

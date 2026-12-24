@@ -11,6 +11,7 @@ public class DamagedChartTests
         "powerpoint/chart-bar-column/input.pptx",
         "powerpoint/chart-3d-column/input.pptx",
         "powerpoint/chart-scatter/input.pptx",
+        "powerpoint/chart-bubble/input.pptx",
         "excel/to-do-list/input.xlsx",
         "word/chart_column_line/input.docx",
         "word/chart_anchored/input.docx"
@@ -23,6 +24,11 @@ public class DamagedChartTests
         ["a point at -1"] = _ => _.Replace("<c:pt idx=\"0\">", "<c:pt idx=\"-1\">"),
         ["a point at two billion"] = _ => _.Replace("<c:pt idx=\"1\">", "<c:pt idx=\"2147483647\">"),
         ["points that are not finite"] = _ => Regex.Replace(_, "<c:v>[\\d.]+</c:v>", "<c:v>1E999</c:v>"),
+        ["text of no end"] = _ => Regex.Replace(_, " sz=\"\\d+\"", " sz=\"Infinity\""),
+        ["text of a size past the schema's"] = _ => Regex.Replace(_, " sz=\"\\d+\"", " sz=\"2147483647\""),
+        ["lines of a width past the schema's"] = _ => Regex.Replace(_, "<a:ln w=\"\\d+\"", "<a:ln w=\"9223372036854775807\""),
+        ["scales past the schema's"] = _ => Regex.Replace(_, "(<c:(?:gapWidth|overlap|bubbleScale|gapDepth|depthPercent|hPercent|rotX|rotY|perspective|size) val)=\"-?\\d+\"", "$1=\"1E299\""),
+        ["a layout past the chart"] = _ => _.Replace("<c:plotArea><c:layout/>", "<c:plotArea><c:layout><c:manualLayout><c:layoutTarget val=\"inner\"/><c:x val=\"1E299\"/><c:y val=\"-1E299\"/><c:w val=\"1E299\"/><c:h val=\"1E299\"/></c:manualLayout></c:layout>"),
         ["a unit that never arrives"] = _ => Regex.Replace(_, "(<c:valAx>.*?)(<c:crossAx )", "$1<c:majorUnit val=\"1E-300\"/>$2", RegexOptions.Singleline),
         ["xml cut short"] = _ => _[..(_.Length * 2 / 3)],
         ["not xml at all"] = _ => "not xml"
@@ -52,6 +58,70 @@ public class DamagedChartTests
             .WaitAsync(TimeSpan.FromSeconds(60));
 
         await Assert.That(pages.Count).IsGreaterThan(0);
+    }
+
+    // Skia passes over an infinite size; Krilla refuses one, and the whole document with it
+    [Test]
+    [MethodDataSource(nameof(Cases))]
+    public async Task ADamagedChart_LeavesItsPdf(string file, string damage)
+    {
+        var bytes = ChartPackage.Change(file, damages[damage]);
+        var options = new PdfExportOptions
+        {
+            FontDirectory = fonts
+        };
+        var pdf = await Task
+            .Run(() => Path.GetExtension(file) switch
+            {
+                ".pptx" => PdfPowerPointConverter.ConvertToPdf(new MemoryStream(bytes), options),
+                ".xlsx" => PdfExcelConverter.ConvertToPdf(new MemoryStream(bytes), options),
+                _ => PdfDocumentConverter.ConvertToPdf(new MemoryStream(bytes), options)
+            })
+            .WaitAsync(TimeSpan.FromSeconds(60));
+
+        await Assert.That(pdf.Length).IsGreaterThan(0);
+    }
+
+    // ST_TextFontSize runs from 1 to 4000 points, ST_LineWidth to 1584
+    [Test]
+    [Arguments("Infinity")]
+    [Arguments("-Infinity")]
+    [Arguments("NaN")]
+    [Arguments("-900")]
+    [Arguments("0")]
+    [Arguments("2147483647")]
+    public async Task ATextSizePastTheSchema_IsNotTaken(string size)
+    {
+        var text = ChartXml.ValueAxis(extra: $"<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz=\"{size}\"/></a:pPr></a:p></c:txPr>");
+        var chart = ChartXml.Read(ChartXml.Space(ChartXml.Bars(ChartXml.Series(0, "1 2 3")), ChartXml.CategoryAxis() + text));
+
+        await Assert.That(chart.ValueAxis!.Text.SizePoints).IsEqualTo(9);
+    }
+
+    [Test]
+    [Arguments("9223372036854775807")]
+    [Arguments("1E-300")]
+    [Arguments("-12700")]
+    [Arguments("20116801")]
+    public async Task ALineWidthPastTheSchema_IsNotTaken(string width)
+    {
+        var line = ChartXml.Series(0, "1 2 3", properties: $"<a:ln w=\"{width}\">{ChartXml.Solid("FF0000")}</a:ln>");
+        var chart = ChartXml.Read(ChartXml.Space(ChartXml.Lines(line)));
+
+        await Assert.That(chart.Series[0].Line!.WidthPoints).IsEqualTo(0.75);
+    }
+
+    [Test]
+    [Arguments("1E299", 500)]
+    [Arguments("-1E299", 0)]
+    [Arguments("Infinity", 150)]
+    [Arguments("80", 80)]
+    public async Task AGapWidthPastTheSchema_StopsAtItsEnd(string gap, double expected)
+    {
+        var chart = ChartXml.Read(ChartXml.Space(ChartXml.Bars(ChartXml.Series(0, "1 2 3")))
+            .Replace("<c:gapWidth val=\"0\"/>", $"<c:gapWidth val=\"{gap}\"/>"));
+
+        await Assert.That(chart.GapWidthPercent).IsEqualTo(expected);
     }
 
     // Measured before the bound: a ptCount of 100 million cost 1.6GB for the values and as much again for
