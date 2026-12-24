@@ -160,7 +160,10 @@ public class VmlPictureTests
         await AssertPixels(PictureFiles.Document(Emf, $"<w:p>{first}</w:p><w:p>{second}{PictureFiles.InlineRun()}</w:p>"), (40, 90, white), (40, 140, red), (100, 90, white));
 
         // Turned a quarter, it reaches down out of its line from the top of that
-        await AssertPixels(PictureFiles.Document(Emf, $"<w:p>{second}{Pict(Shape("rotation:90"))}</w:p>"), (22, 22, red), (78, 68, red), (78, 72, blue), (52, 118, blue), (48, 118, white));
+        foreach (var picture in new[] {Emf, Png})
+        {
+            await AssertPixels(PictureFiles.Document(picture, $"<w:p>{second}{Pict(Shape("rotation:90"))}</w:p>"), (22, 22, red), (78, 68, red), (78, 72, blue), (52, 118, blue), (48, 118, white));
+        }
 
         static string Exact(int twips) =>
             $"""<w:pPr><w:spacing w:before="0" w:after="0" w:line="{twips}" w:lineRule="exact"/></w:pPr>""";
@@ -178,6 +181,7 @@ public class VmlPictureTests
 
         // A contrast above one: channels at either end stay there
         await AssertPixels(Document(Shape(data: "gain=\"2\"")), (40, 50, red));
+        await AssertPixels(Document(Shape(data: "grayscale=\"t\" gain=\"1.2\"")), (40, 50, new(39, 39, 39)), (100, 30, new(0, 0, 0)));
         await Assert.That(Inline(Document(Shape(data: "gain=\"1\" blacklevel=\"0\" grayscale=\"f\""))).InlineImageRecolor).IsNull();
 
         // The colour set to be clear is, but in a metafile, which Word draws all the same
@@ -297,12 +301,12 @@ public class VmlPictureTests
     {
         var picture = $"<w:pict>{frame}{Shape()}</w:pict>";
         var drawing = PictureFiles.InlineRun().Replace("<w:r>", "").Replace("</w:r>", "");
-        var runs = PictureFiles.Document(Emf, $"<w:p><w:r><w:t>one</w:t>{picture}<w:t>two</w:t>{drawing}<w:t>three</w:t>{picture}</w:r></w:p>")
+        var runs = PictureFiles.Document(Emf, $"<w:p><w:r><w:t>one</w:t>{picture}<w:t>two</w:t>{drawing}<w:t>three</w:t>{picture.Replace("w:pict", "w:object")}<w:t>four</w:t></w:r></w:p>")
             .Elements.Paragraphs().Runs()
             .Select(_ => _.InlineImageData == null ? _.Text : _.InlineImageUncut ? "VML" : "DrawingML")
             .Where(_ => _.Length > 0)
             .ToList();
-        await Assert.That(string.Join(' ', runs)).IsEqualTo("one VML two DrawingML three VML");
+        await Assert.That(string.Join(' ', runs)).IsEqualTo("one VML two DrawingML three VML four");
     }
 
     [Test]
@@ -310,6 +314,15 @@ public class VmlPictureTests
     {
         var document = PictureFiles.Document(Emf, $"<w:p><w:hyperlink w:anchor=\"here\">{Pict(Shape())}</w:hyperlink></w:p>");
         await Assert.That(Inline(document).HyperlinkUrl).IsEqualTo("#here");
+    }
+
+    [Test]
+    public async Task One_put_in_as_a_tracked_change_is_marked_as_one()
+    {
+        var document = PictureFiles.Document(Emf, $"<w:p><w:ins w:id=\"1\" w:author=\"A\" w:date=\"2026-01-01T00:00:00Z\">{Pict(Shape())}{Pict(Group("width:200pt;height:100pt", Member(100, 100, 1000, 600)))}</w:ins></w:p>");
+        var pictures = document.Elements.Paragraphs().Runs().Where(_ => _.InlineImageData != null || _.InlineShapeGroup != null).ToList();
+        await Assert.That(pictures.Count).IsEqualTo(2);
+        await Assert.That(pictures.All(_ => _.Properties.Revision == TrackedRevision.Inserted)).IsTrue();
     }
 
     [Test]
@@ -326,6 +339,44 @@ public class VmlPictureTests
         await Assert.That(marked.Header!.Elements.OfType<FloatingImageElement>()).IsEmpty();
         var plain = PictureFiles.Document(Emf, "<w:p/>", $"<w:p>{Pict(Shape(placed))}</w:p>");
         await Assert.That(plain.Header!.Elements.OfType<FloatingImageElement>().Count()).IsEqualTo(1);
+
+        // Under a text box of its own, which is filled
+        const string box = "<v:textbox><w:txbxContent><w:p><w:r><w:t>over</w:t></w:r></w:p></w:txbxContent></v:textbox>";
+        var under = Document(Shape(placed, inside: box)).Elements;
+        await Assert.That(under.OfType<FloatingImageElement>()).IsEmpty();
+        await Assert.That(under.OfType<FloatingTextBoxElement>().Count()).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_group_s_pictures_stand_where_the_group_s_text_boxes_do()
+    {
+        // Such a group is drawn at its paragraph, and takes no room in the line
+        const string size = "width:200pt;height:100pt";
+        var box = """<v:rect style="position:absolute;left:1100;top:600;width:1000;height:500"><v:textbox><w:txbxContent><w:p><w:r><w:t>beside</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect>""";
+        var elements = Document(Group(size, Member(600, 100, 1000, 600) + box)).Elements;
+        var picture = elements.OfType<FloatingImageElement>().Single();
+        await Assert.That((picture.HorizontalPositionPoints, picture.VerticalPositionPoints, picture.WidthPoints, picture.HeightPoints)).IsEqualTo((50, 0, 100, 60));
+        await Assert.That(elements.OfType<FloatingTextBoxElement>().Single().HorizontalPositionPoints).IsEqualTo(100);
+        await Assert.That(elements.Paragraphs().Runs().Any(_ => _.InlineShapeGroup != null)).IsFalse();
+    }
+
+    [Test]
+    public async Task A_hidden_one_of_a_group_is_drawn_only_in_the_line()
+    {
+        const string size = "width:200pt;height:100pt";
+        var members = Member(100, 100, 1000, 600) + Member(1100, 100, 1000, 600, "visibility:hidden");
+        await Assert.That(Document(Group($"position:absolute;{size}", members)).Elements.OfType<FloatingImageElement>().Count()).IsEqualTo(1);
+        await Assert.That(Document(Group(size, members)).Elements.Paragraphs().Runs().Single(_ => _.InlineShapeGroup != null).InlineShapeGroup!.Members.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_turned_group_in_the_line_takes_the_room_of_its_bounds()
+    {
+        // 200 by 100pt on its side
+        var run = Document(Group("width:200pt;height:100pt;rotation:90", Member(100, 100, 2000, 1000))).Elements.Paragraphs().Runs().Single(_ => _.InlineShapeGroup != null);
+        var room = run.InlineImageEffectExtent!;
+        await Assert.That(200 + room.Left + room.Right).IsEqualTo(100).Within(1e-6);
+        await Assert.That(100 + room.Top + room.Bottom).IsEqualTo(200).Within(1e-6);
     }
 
     [Test]
