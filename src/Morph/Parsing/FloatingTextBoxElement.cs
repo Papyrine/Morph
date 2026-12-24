@@ -193,7 +193,7 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// is seen, as wide as it is tall.
     /// </summary>
     public bool IsQuarterTurned =>
-        (RotationDegrees % 180 + 180) % 180 is >= 45 and < 135;
+        WrapArea.IsQuarterTurned(RotationDegrees);
 
     /// <summary>
     /// The box that text goes round, from this one's corner: the one seen, for one turned a quarter, and

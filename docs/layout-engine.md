@@ -170,6 +170,10 @@ A paragraph is normally broken once, at the column's measure, and its lines are 
 line has its own measure, which depends on where the line comes to stand, so breaking and placing have to take
 turns:
 
+- A paragraph says what its floats keep text off (`ParagraphElement.Wraps`, a `WrapArea` for each drawing
+  that wraps, whatever it is drawn as). `Fragmenter.AddWraps` adds them as the paragraph is placed, before its
+  first line. A paragraph that moves to the next column or page before its first line takes them back
+  (`WrapObstacles.ForgetFrom`) and adds them there, where its floats are drawn too.
 - `WrapObstacles` holds the floats of a page, or of a header or footer, as boxes with their clearances, and
   answers which stretches a line's box leaves free (`Stretches`) and how far down the nearest foot is (`Below`).
 - `ParagraphRows` is a paragraph as rows, asked one at a time by the code that places it. While no obstacle is

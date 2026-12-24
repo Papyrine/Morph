@@ -1,3 +1,5 @@
+using static WrapRows;
+
 /// <summary>
 /// Text beside a float, line by line: which lines it narrows and to what, the text on both sides of one in the
 /// middle, and what indents, tabs, lists, breaks, alignment, spacing and shading do there. Every row is the one
@@ -10,35 +12,8 @@ public class TextWrapLayoutTests
     static string Middle => WrapDrawing.Picture(100, 60, x: 150);
     static string AtLeft => WrapDrawing.Picture(100, 60);
 
-    static string Text(string text, string properties = "") =>
-        $"""<w:r><w:rPr>{properties}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>""";
-
     const string tab = "<w:r><w:tab/></w:r>";
     const string lineBreak = "<w:r><w:br/></w:r>";
-
-    // The rows of a page after the paragraph above the text, one string each: where every stretch of the row
-    // starts, with its first and last word. Rows are told apart by their baselines.
-    static List<string> Rows(LaidOutPage page, int skip = 1) =>
-    [
-        .. WrapProbe.TextLines(page)
-            .Skip(skip)
-            .GroupBy(_ => MathF.Round(_.Baseline, 1))
-            .OrderBy(_ => _.Key)
-            .Select(_ => string.Join(" | ", _.OrderBy(line => line.X).Select(Stretch)))
-    ];
-
-    static string Stretch(PlacedLine line)
-    {
-        var words = WrapProbe.TextOf(line).Split(' ');
-        var start = line.Runs[0].X.ToString("0.#", CultureInfo.InvariantCulture);
-        return words.Length == 1 ? $"{start} {words[0]}" : $"{start} {words[0]}-{words[^1]}";
-    }
-
-    static LaidOutPage Page(string content, string properties = "", int mode = 15) =>
-        WrapProbe.Layout(WrapProbe.Paragraph("before") + WrapProbe.Paragraph(content, properties) + WrapProbe.Paragraph("tail"), mode)[0];
-
-    static async Task Reads(List<string> rows, params string[] expected) =>
-        await Assert.That(string.Join('\n', rows.Take(expected.Length))).IsEqualTo(string.Join('\n', expected));
 
     [Test]
     public Task Both_sides_of_a_float_in_the_middle_take_text_and_the_measure_is_whole_below_it() =>

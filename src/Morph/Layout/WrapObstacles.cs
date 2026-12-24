@@ -11,8 +11,10 @@ sealed class WrapObstacles
     /// </summary>
     public const float LeastBesideDrawing = 18;
 
-    // What two positions worked out differently may part by and still be one
-    const float tolerance = 0.01f;
+    // What two positions worked out differently may part by and still be one. Less than the thousandth of a point
+    // by which a float 11.5pt tall reaches past the 11.499pt line of Arial 10 beside it, which has the next line
+    // go round it too where one of 11.49 does not (Word-probed 2026-12-25, and at 2, 3, 4, 7 and 8 lines).
+    const float tolerance = 0.0005f;
 
     // Less than the hundredth of a point that parts what Word takes from what it does not (LeastBesideFrame)
     const float widthTolerance = 0.002f;
@@ -62,6 +64,48 @@ sealed class WrapObstacles
     /// </summary>
     public void AddBeside(float left, float top, float right, float bottom, WrapTextSide side, float leastWidth) =>
         obstacles.Add(new(left, top, right, bottom, FullWidth: false, side, leastWidth));
+
+    /// <summary>What text keeps clear of round a drawing that stands at (<paramref name="left"/>, <paramref name="top"/>).</summary>
+    public void Add(WrapArea area, float left, float top)
+    {
+        var box = area.Box;
+        var boxTop = top + (float) (box.Top - area.DistanceTopPoints);
+        var boxBottom = top + (float) (box.Top + box.Height + area.DistanceBottomPoints);
+
+        // A line without height, or one without width beside the text, is in nothing's way until it has effects
+        // or clearances (Word-probed 2026-12-25: a horizontal line wrapped square or top and bottom, 20pt down)
+        if (area.Wrap is WrapType.Square or WrapType.TopAndBottom &&
+            boxBottom - boxTop <= tolerance)
+        {
+            return;
+        }
+
+        if (area.Wrap == WrapType.TopAndBottom)
+        {
+            AddAcross(boxTop, boxBottom);
+            return;
+        }
+
+        AddBeside(
+            left + (float) (box.Left - area.DistanceLeftPoints),
+            boxTop,
+            left + (float) (box.Left + box.Width + area.DistanceRightPoints),
+            boxBottom,
+            area.Side,
+            LeastBesideDrawing);
+    }
+
+    /// <summary>How many there are, for <see cref="ForgetFrom"/>.</summary>
+    public int Count => obstacles.Count;
+
+    /// <summary>Takes back those added since there were <paramref name="count"/>.</summary>
+    public void ForgetFrom(int count)
+    {
+        if (obstacles.Count > count)
+        {
+            obstacles.RemoveRange(count, obstacles.Count - count);
+        }
+    }
 
     /// <summary>A box with no text beside it, whatever room it leaves.</summary>
     public void AddAcross(float top, float bottom) =>

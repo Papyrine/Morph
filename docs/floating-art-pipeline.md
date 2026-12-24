@@ -195,10 +195,9 @@ anchored in a second column was placed from the page margin, inside the first co
 The column is recorded per paragraph (`paragraphColumns`, beside `paragraphPreSpacingTops`), so
 a float whose drawing follows an anchor paragraph that has run on into the next column still
 takes the column the paragraph started in, and a float deferred to its anchor takes the column
-that paragraph's first line moved to. One case is not modelled: a WRAPPING float of a paragraph
-still ahead is placed before its anchor, so that its exclusion exists when the paragraph
-resolves its band, and takes the flow's current column — an anchor that then breaks to the next
-column leaves the float, and its exclusion, in the column before. Its Y has the same limit.
+that paragraph's first line moved to. One that wraps is no exception since 2026-12-25: the paragraph
+itself says what its text keeps clear of (`ParagraphElement.Wraps`), so the float need not be placed
+ahead of it.
 
 ## Anchor resolution (vertical, shapes)
 
@@ -225,18 +224,18 @@ space-before. Two probes settle both halves. `_probe_anchor_ref`: an offset-0 sh
 with 60pt before sits at the previous paragraph's bottom edge. `_probe_anchorafter`: under a
 paragraph with 48pt after, an offset-0 shape sits 48pt below that edge, at the anchor line's top, in
 DrawingML and VML alike, and stays there when the anchor paragraph asks 24pt before as well (the gap
-being their max). A wrapping float whose anchor is still ahead resolves the same way, from the cursor
-plus the after-spacing `ParagraphGap.Between` will keep: ole_chart_preview's square-wrapped chart
-moved 11.25pt down, its bullet's after-spacing. A bare VML shape (`v:rect` and the like, outside an
+being their max). A bare VML shape (`v:rect` and the like, outside an
 `mc:AlternateContent` and not an OLE preview) is still not drawn; three corpus documents carry them,
 all near-invisible fold guides.
 
-### Rotation keeps the declared footprint
+### Rotation and the footprint text goes round
 
-Word wraps text around a rotated picture's UNROTATED box (`_probe_rotwrap`, 2026-10-30): a 200×40pt
-picture turned 90° and wrapped square keeps four 10pt lines beside a 200pt-wide footprint while the
-rotated bar runs down through the text below, and wrapped top-and-bottom it reserves 40pt, not 200.
-The engine reserves the same box, so the rotated art overlapping text is Word's own rendering.
+In a document of compatibility mode 12 Word wraps text around a rotated picture's UNROTATED box
+(`_probe_rotwrap`, 2026-10-30): a 200×40pt picture turned 90° and wrapped square keeps four 10pt lines
+beside a 200pt-wide footprint while the rotated bar runs down through the text below, and wrapped
+top-and-bottom it reserves 40pt, not 200. The rotated art overlapping text is Word's own rendering.
+From mode 14 on a drawing turned at least 45 and under 135 degrees either way is as wide as it is tall
+(probed 2026-12-25, 100×40pt pictures and shapes: `WrapArea.Box`), and one turned less keeps its box.
 
 ## Z-order and paint order
 

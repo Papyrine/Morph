@@ -1805,11 +1805,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
         // Where a float cuts the line short its tabs find their stops as at the end of the measure: Word 16
         // (its XPS, 2026-12-25) ended the text after a tab to a right stop at 468pt, a centre one at 350 and a
-        // decimal one at 400 alike at 150, the edge of a picture that stood there.
+        // decimal one at 400 alike at 150, the edge of a picture that stood there. In modes 12 and 14, where
+        // no stop is held to the measure, each stood where it is, out past the picture or over it.
         var lineEnd = walk?.Room.Beside?.End;
         var tabWidth = lineEnd ?? maxWidth;
         var tabRightIndent = lineEnd == null ? paragraph.Properties.RightIndentPoints : 0;
-        var tabsClamp = clampsTabStops || lineEnd != null;
 
         // The pen at the end of these pieces set as the current line, as the measure is charged for it. A
         // tab counts nought in its Pixels: where it goes depends on where it stands, so only laying the
@@ -1834,7 +1834,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 tabRightIndent,
                 tabWidth,
                 LineTextStart(),
-                tabsClamp,
+                clampsTabStops,
                 measureOnly: true);
             return (fitPixels, endsAligned, reachPixels);
         }
@@ -2164,7 +2164,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 tabRightIndent,
                 tabWidth,
                 LineTextStart(),
-                tabsClamp);
+                clampsTabStops);
 
             // The notes this line cites, in order — the fragmenter opens their page-bottom area when the
             // line lands. Null for the ordinary line, so nothing allocates.

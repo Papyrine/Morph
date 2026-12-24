@@ -74,13 +74,15 @@ static class MeasuredAlike
     /// <summary>
     /// The properties left out: where the text came from, what is worked out from the rest, what the
     /// exporters alone make of a form control, an equation (its runs carry the text layout draws) or a
-    /// caption's row, and what describes a picture, which no run compared here has.
+    /// caption's row, what describes a picture, which no run compared here has, and the floats text goes
+    /// round, whose lines are never kept (<see cref="ParagraphRows"/>).
     /// </summary>
     public static IReadOnlySet<string> Ignored { get; } = new HashSet<string>
     {
         "ParagraphElement.Source",
         "ParagraphElement.Parsed",
         "ParagraphElement.MarkRevision",
+        "ParagraphElement.Wraps",
         "Run.Source",
         "Run.TextBoxes",
         "Run.FormControl",

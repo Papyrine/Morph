@@ -681,7 +681,8 @@ sealed partial class DocumentParser
         return new()
         {
             Runs = rebuilt,
-            Properties = paragraph.Properties
+            Properties = paragraph.Properties,
+            Wraps = paragraph.Wraps
         };
     }
 
@@ -1222,9 +1223,36 @@ sealed partial class DocumentParser
             EndParagraph();
         }
 
+        // What the text goes round of the paragraph's floats (ParagraphElement.Wraps)
+        List<WrapArea>? wraps = null;
+
+        void AddWrap(WrapArea? area)
+        {
+            if (area != null)
+            {
+                (wraps ??= []).Add(area);
+            }
+        }
+
+        // A run's drawing, and what text keeps clear of round one that floats. A text box that stands alone in
+        // its drawing takes its size from its text, which is what the text goes round.
+        void AddDrawing(Drawing drawing, OoxmlRun run)
+        {
+            var before = result.Count;
+            AddDrawn(drawing, run);
+            if (AnchorOf(drawing) is not { } anchor ||
+                ReadWrapArea(anchor) is not { } area)
+            {
+                return;
+            }
+
+            var boxes = result.Skip(before).OfType<FloatingTextBoxElement>().ToList();
+            AddWrap(boxes is [{InGroup: false} textBox] ? area.Round(textBox) : area);
+        }
+
         // A drawing (an image, an icon, WordArt, ink or shapes) of a run. An inline picture stands among the
         // runs, carrying the link the run is in as text does.
-        void AddDrawing(Drawing drawing, OoxmlRun run)
+        void AddDrawn(Drawing drawing, OoxmlRun run)
         {
             // Try background shapes first (solid fill behind text)
             // May return multiple shapes when a WordprocessingGroup contains multiple non-decorative shapes
@@ -1733,28 +1761,29 @@ sealed partial class DocumentParser
 
                         if (preview.Float is { } placement)
                         {
-                            result.Add(
-                                new FloatingImageElement
-                                {
-                                    ImageData = preview.Data,
-                                    ContentType = preview.ContentType,
-                                    Metafile = preview.Metafile,
-                                    Description = preview.Description,
-                                    WidthPoints = preview.WidthPoints,
-                                    HeightPoints = preview.HeightPoints,
-                                    HorizontalPositionPoints = placement.HorizontalPositionPoints,
-                                    VerticalPositionPoints = placement.VerticalPositionPoints,
-                                    HorizontalAnchor = placement.HorizontalAnchor,
-                                    VerticalAnchor = placement.VerticalAnchor,
-                                    BehindText = placement.BehindText,
-                                    RelativeHeight = placement.RelativeHeight,
-                                    WrapType = placement.WrapType,
-                                    WrapTextSide = placement.WrapTextSide,
-                                    WrapDistanceLeftPoints = placement.WrapDistanceLeftPoints,
-                                    WrapDistanceTopPoints = placement.WrapDistanceTopPoints,
-                                    WrapDistanceRightPoints = placement.WrapDistanceRightPoints,
-                                    WrapDistanceBottomPoints = placement.WrapDistanceBottomPoints
-                                });
+                            var floated = new FloatingImageElement
+                            {
+                                ImageData = preview.Data,
+                                ContentType = preview.ContentType,
+                                Metafile = preview.Metafile,
+                                Description = preview.Description,
+                                WidthPoints = preview.WidthPoints,
+                                HeightPoints = preview.HeightPoints,
+                                HorizontalPositionPoints = placement.HorizontalPositionPoints,
+                                VerticalPositionPoints = placement.VerticalPositionPoints,
+                                HorizontalAnchor = placement.HorizontalAnchor,
+                                VerticalAnchor = placement.VerticalAnchor,
+                                BehindText = placement.BehindText,
+                                RelativeHeight = placement.RelativeHeight,
+                                WrapType = placement.WrapType,
+                                WrapTextSide = placement.WrapTextSide,
+                                WrapDistanceLeftPoints = placement.WrapDistanceLeftPoints,
+                                WrapDistanceTopPoints = placement.WrapDistanceTopPoints,
+                                WrapDistanceRightPoints = placement.WrapDistanceRightPoints,
+                                WrapDistanceBottomPoints = placement.WrapDistanceBottomPoints
+                            };
+                            result.Add(floated);
+                            AddWrap(WrapArea.Of(floated));
                             continue;
                         }
 
@@ -1777,6 +1806,7 @@ sealed partial class DocumentParser
                     {
                         EndParagraphAhead([vmlTextBox]);
                         result.Add(vmlTextBox);
+                        AddWrap(WrapArea.Of(vmlTextBox));
                     }
 
                     // A legacy VML WordArt (w:pict with a v:textpath): Word's text watermark among them.
@@ -1922,6 +1952,12 @@ sealed partial class DocumentParser
             {
                 result[i] = ApplyDefaultRunColorToParagraph(shaded, "FFFFFF");
             }
+        }
+
+        if (wraps != null &&
+            result.OfType<ParagraphElement>().FirstOrDefault() is { } wrapped)
+        {
+            wrapped.Wraps = wraps;
         }
 
         // Where Word's change bars stand for a revision of the w:p itself: its properties' beside its

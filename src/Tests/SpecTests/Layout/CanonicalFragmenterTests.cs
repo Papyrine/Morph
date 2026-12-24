@@ -4005,13 +4005,20 @@ public class CanonicalFragmenterTests
             VerticalAnchor = VerticalAnchor.Paragraph
         };
 
+    // A float and the paragraph it is anchored to, which says what its text keeps clear of
+    static IReadOnlyList<DocumentElement> Anchored(FloatingImageElement image, ParagraphElement paragraph)
+    {
+        paragraph.Wraps = WrapArea.Of(image) is { } area ? [area] : null;
+        return [image, paragraph];
+    }
+
     [Test]
     public async Task A_wrapping_float_narrows_the_paragraphs_beside_it()
     {
         // A 100pt-wide square float at the column's left edge over a 260pt measure. Text beside it must
         // start past the float and wrap to the ~160pt that remains, not the full measure.
         const string text = "The quick brown fox jumps over the lazy dog again and again and again";
-        var withFloat = fragmenter.Layout([Float(WrapType.Square, 100, 60), P(text)], Page(400));
+        var withFloat = fragmenter.Layout(Anchored(Float(WrapType.Square, 100, 60), P(text)), Page(400));
         var without = fragmenter.Layout([P(text)], Page(400));
 
         var banded = withFloat.Pages[0].Items.OfType<PlacedLine>().ToList();
@@ -4027,7 +4034,7 @@ public class CanonicalFragmenterTests
     {
         // wrapNone (and behind-text) floats overlap the text by design: no exclusion, no narrowing.
         const string text = "The quick brown fox jumps over the lazy dog again and again and again";
-        var withFloat = fragmenter.Layout([Float(WrapType.None, 100, 60), P(text)], Page(400));
+        var withFloat = fragmenter.Layout(Anchored(Float(WrapType.None, 100, 60), P(text)), Page(400));
         var without = fragmenter.Layout([P(text)], Page(400));
 
         var banded = withFloat.Pages[0].Items.OfType<PlacedLine>().ToList();
@@ -4040,7 +4047,7 @@ public class CanonicalFragmenterTests
     public async Task A_top_and_bottom_float_pushes_the_text_below_it()
     {
         // wrapTopAndBottom takes the whole measure, so nothing sits beside it — the text starts under it.
-        var document = fragmenter.Layout([Float(WrapType.TopAndBottom, 100, 60), P("Below")], Page(400));
+        var document = fragmenter.Layout(Anchored(Float(WrapType.TopAndBottom, 100, 60), P("Below")), Page(400));
         var line = document.Pages[0].Items.OfType<PlacedLine>().First();
         await Assert.That(line.Y).IsGreaterThanOrEqualTo(60f);
     }

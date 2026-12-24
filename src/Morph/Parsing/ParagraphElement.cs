@@ -77,6 +77,13 @@ sealed class ParagraphElement : DocumentElement
     public TrackedRevision MarkRevision { get; set; }
 
     /// <summary>
+    /// The floating drawings anchored to this paragraph that text goes round, or null for none. Of a
+    /// <c>w:p</c> split around a break, the first paragraph. Settable as <see cref="PropertiesRevised"/> is,
+    /// and read off the paragraph parsed (<see cref="Parsed"/>).
+    /// </summary>
+    public IReadOnlyList<WrapArea>? Wraps { get; set; }
+
+    /// <summary>
     /// The ordinal of the <c>w:p</c> this paragraph was read from, among the main document part's
     /// paragraphs in document order, when the parser was asked to record it (<c>captureSources</c>);
     /// null otherwise. One <c>w:p</c> split around a break is several paragraphs with one ordinal.

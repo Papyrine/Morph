@@ -1572,21 +1572,23 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // A float's exclusion belongs to the page it was anchored on; the new page starts with those
             // of its header and footer alone.
             obstacles.Clear();
-            AddBandFrames(header, isFooter: false);
-            AddBandFrames(footer, isFooter: true);
+            AddBandObstacles(header, isFooter: false);
+            AddBandObstacles(footer, isFooter: true);
         }
 
-        // The body's text goes round a header's or a footer's text frame that reaches into it, as it goes
-        // round one of its own (Word-probed 2026-12-25, a five-line frame in a one-line header).
-        void AddBandFrames(HeaderFooterContent? band, bool isFooter)
+        // The body's text goes round a header's or a footer's text frame, or a picture or shape anchored there
+        // that wraps, where it reaches into the body, as it goes round one of its own (Word-probed 2026-12-25,
+        // a five-line frame and a 100 by 60pt picture in a one-line header, a picture and a shape 70pt above a
+        // footer's line).
+        void AddBandObstacles(HeaderFooterContent? band, bool isFooter)
         {
-            if (band?.Elements.Any(_ => _ is PositionedFrameElement) != true)
+            if (band?.Elements.Any(_ => _ is PositionedFrameElement or ParagraphElement {Wraps: not null}) != true)
             {
                 return;
             }
 
             var top = isFooter ? (float) (current.HeightPoints - current.FooterDistance) - BandHeight(band.Elements, current, isFooter: true) : (float) current.HeaderDistance;
-            LayoutBand(band.Elements, top, current, bodies.Count % 2 == 0, frames: obstacles);
+            LayoutBand(band.Elements, top, current, bodies.Count % 2 == 0, forBody: obstacles);
         }
 
         // Where the body starts. A positive w:top margin is a MINIMUM (ECMA-376 §17.6.11): a header whose
@@ -1669,8 +1671,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
+            // A line under a frame, or beside or under a drawing, stands lower than the lines alone would say.
+            // Word-probed 2026-12-25: a 40pt topAndBottom picture over a header's line put the body under that line.
             height += above.After;
-            if (!elements.Any(_ => _ is PositionedFrameElement))
+            if (!elements.Any(_ => _ is PositionedFrameElement or ParagraphElement {Wraps: not null}))
             {
                 return height;
             }
@@ -2059,8 +2063,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         EmitBodyFloat(shape, shape.VerticalAnchor, shape.AnchorParagraph);
                         break;
 
-                    // A box the text wraps round is placed as one it does not, and carves its exclusion out of
-                    // the measure as a picture does (RegisterFloatExclusion). Until 2026-11-10 only wrap-none
+                    // A box the text wraps round is placed as one it does not. Until 2026-11-10 only wrap-none
                     // boxes were placed — every body text box of the corpus is one — and a square-wrapped box
                     // was dropped whole, its text with it (WordProbe's text-box fixture).
                     case FloatingTextBoxElement textBox:
@@ -2879,12 +2882,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return mirrored;
         }
 
-        // True when EmitBodyFloatAt would register a wrap exclusion for this element — such a float
-        // cannot defer past its anchor paragraph, whose flow band must see the exclusion.
-        static bool RegistersExclusion(DocumentElement element) =>
-            element is FloatingImageElement {BehindText: false, WrapType: WrapType.Square or WrapType.Tight or WrapType.Through or WrapType.TopAndBottom} or
-                FloatingTextBoxElement {BehindText: false, WrapType: WrapType.Square or WrapType.Tight or WrapType.Through or WrapType.TopAndBottom};
-
         // Emits a body float now when its Y is absolute (page/margin) or it has no recorded anchor;
         // defers a paragraph-anchored one until its anchor paragraph's top is known. Resolving from the
         // cursor at emission ran agendas-minutes/05's decorative shapes a paragraph-gap low, and static
@@ -2917,15 +2914,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return;
             }
 
-            // Forward case: the anchor paragraph is still ahead. A non-wrapping float defers to that
-            // paragraph's first-line placement, which pins both the anchor top and the page even when
-            // the paragraph breaks to a new region first. A wrapping float emits here and now — its
-            // exclusion must be registered before the anchor paragraph resolves its flow band — which
-            // keeps the cursor value; that is exact whenever the anchor does not move. Its X is the
-            // cursor's column for the same reason: an anchor paragraph that then breaks to the next column
-            // leaves the float and its exclusion in the column before (not modelled).
-            if (anchor != null &&
-                !RegistersExclusion(element))
+            // Forward case: the anchor paragraph is still ahead. The float defers to that paragraph's
+            // first-line placement, which pins both the anchor top and the page even when the paragraph
+            // breaks to a new region first. What its text keeps clear of the paragraph says itself
+            // (PlaceWraps), so one that wraps need not go ahead of it.
+            if (anchor != null)
             {
                 if (!anchorDeferredFloats.TryGetValue(anchor, out var deferred))
                 {
@@ -2934,18 +2927,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 deferred.Add(element);
-                return;
-            }
-
-            // The wrapping float of a paragraph still ahead resolves from where that paragraph's
-            // reference will be: below the space-after the previous paragraph keeps against it
-            // (paragraphPreSpacingTops). Resolving from the bare cursor ran ole_chart_preview's chart
-            // a bullet's 11.25pt after-spacing high of Word's.
-            if (anchor != null &&
-                !IsAbsoluteY(verticalAnchor) &&
-                !atRegionTop)
-            {
-                EmitBodyFloatAt(element, y + ParagraphGap.Between(lastAfter, lastContextual, lastStyleId, lastIsParagraph, anchor.Properties).After);
                 return;
             }
 
@@ -2959,21 +2940,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             var anchorColumn = column ?? currentColumn;
 
-            float AnchoredY(VerticalAnchor anchor, double offset, double? percent)
-            {
-                var baseY = anchor switch
-                {
-                    VerticalAnchor.Page => 0f,
-                    VerticalAnchor.Margin => contentTop,
-                    _ => anchorTop
-                };
-                if (percent is { } fraction)
-                {
-                    return baseY + (float) (fraction * (anchor == VerticalAnchor.Page ? current.HeightPoints : contentHeight));
-                }
-
-                return baseY + (float) offset;
-            }
+            float AnchoredY(VerticalAnchor anchor, double offset, double? percent) =>
+                FloatY(anchor, offset, percent, anchorTop);
 
             switch (element)
             {
@@ -2986,7 +2954,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         AddBodyFloat(item, image.BehindText, IsAbsoluteY(image.VerticalAnchor));
                     }
 
-                    RegisterFloatExclusion(image, imageX, imageY, (float) image.WidthPoints, (float) image.HeightPoints);
                     break;
                 }
 
@@ -3001,15 +2968,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 case FloatingTextBoxElement declaredBox:
                 {
                     var textBox = TextBoxSize.Of(declaredBox, measurer);
-                    var boxY = AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent);
-                    PlaceTextBox(textBox, boxY, anchorColumn);
-                    if (RegistersExclusion(textBox))
-                    {
-                        var boxX = FloatX(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, anchorColumn);
-                        var frame = textBox.Frame;
-                        RegisterFloatExclusion(textBox.WrapType, textBox.WrapTextSide, boxX + (float) frame.Left, boxY + (float) frame.Top, (float) frame.Width, (float) frame.Height, textBox.WrapDistanceLeftPoints, textBox.WrapDistanceTopPoints, textBox.WrapDistanceRightPoints, textBox.WrapDistanceBottomPoints);
-                    }
-
+                    PlaceTextBox(textBox, AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent), anchorColumn);
                     break;
                 }
 
@@ -3106,16 +3065,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // Absolute Y of a body float: page-anchored from the top edge, margin-anchored from the top margin,
-        // otherwise from the current flow cursor (a paragraph/character anchor, approximated by where the
-        // float was reached). A percentage offset (wp14:pctPosVOffset) resolves as that fraction of the
-        // anchor's reference height (the page for a page anchor, else the content box).
-        float FloatY(VerticalAnchor anchor, double offset, double? percent)
+        // otherwise from anchorTop, its paragraph's top. A percentage offset (wp14:pctPosVOffset) resolves as
+        // that fraction of the anchor's reference height (the page for a page anchor, else the content box).
+        float FloatY(VerticalAnchor anchor, double offset, double? percent, float anchorTop)
         {
             var baseY = anchor switch
             {
                 VerticalAnchor.Page => 0f,
                 VerticalAnchor.Margin => contentTop,
-                _ => y
+                _ => anchorTop
             };
             if (percent is { } fraction)
             {
@@ -3130,35 +3088,25 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // element is reached — a page-2 full-page background is declared before page-1's flow finishes.
         static bool IsAbsoluteY(VerticalAnchor anchor) => anchor is VerticalAnchor.Page or VerticalAnchor.Margin;
 
-        // Records the measure a wrapping float takes away, expanded by its wrap distances. Tight and Through
-        // wrap the image outline in Word; the rectangular extent is the approximation for both. A TopAndBottom float takes the full column width, so no text sits beside it at all.
-        void RegisterFloatExclusion(FloatingImageElement image, float left, float top, float width, float height)
+        // The page's text keeps clear of the floats anchored to a paragraph that starts at paragraphTop in this
+        // column, its own text with it (WrapArea).
+        void AddWraps(ParagraphElement paragraph, float paragraphTop)
         {
-            if (image.BehindText)
+            foreach (var wrap in Wraps(paragraph))
             {
-                return;
+                obstacles.Add(
+                    wrap,
+                    FloatX(wrap.HorizontalAnchor, wrap.HorizontalPositionPoints, wrap.HorizontalPositionPercent, currentColumn),
+                    FloatY(wrap.VerticalAnchor, wrap.VerticalPositionPoints, wrap.VerticalPositionPercent, paragraphTop));
             }
-
-            RegisterFloatExclusion(image.WrapType, image.WrapTextSide, left, top, width, height, image.WrapDistanceLeftPoints, image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints);
         }
 
-        // The same for any float that wraps — a picture, a text box — from its wrap and clearances.
-        void RegisterFloatExclusion(WrapType wrap, WrapTextSide side, float left, float top, float width, float height, double distanceLeft, double distanceTop, double distanceRight, double distanceBottom)
+        // What text keeps clear of round a paragraph's floats, a text box being as large as its text makes it.
+        IEnumerable<WrapArea> Wraps(ParagraphElement paragraph)
         {
-            switch (wrap)
+            foreach (var wrap in paragraph.Parsed.Wraps ?? [])
             {
-                case WrapType.Square or WrapType.Tight or WrapType.Through:
-                    obstacles.AddBeside(
-                        left - (float) distanceLeft,
-                        top - (float) distanceTop,
-                        left + width + (float) distanceRight,
-                        top + height + (float) distanceBottom,
-                        side,
-                        WrapObstacles.LeastBesideDrawing);
-                    break;
-                case WrapType.TopAndBottom:
-                    obstacles.AddAcross(top - (float) distanceTop, top + height + (float) distanceBottom);
-                    break;
+                yield return wrap.TextBox is { } textBox ? wrap.Round(TextBoxSize.Of(textBox, measurer)) : wrap;
             }
         }
 
@@ -3872,7 +3820,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         void PlaceFloatingWordArt(FloatingWordArtElement wordArt)
         {
             var boxX = FloatX(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, currentColumn);
-            var boxY = FloatY(wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent);
+            var boxY = FloatY(wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, y);
             var absoluteY = IsAbsoluteY(wordArt.VerticalAnchor);
             foreach (var item in FloatingWordArtItems(wordArt, boxX, boxY))
             {
@@ -4230,7 +4178,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
-            // Its lines, set beside the floats they come to
+            // Its lines, set beside the floats they come to, those anchored to it among them
+            var obstaclesBefore = obstacles.Count;
+            AddOwnWraps();
             var rows = new ParagraphRows(measurer, paragraph, columnWidth, obstacles, cut);
             rows.Start(0, ColumnLeft, y, y - ownTop);
             float? capBottom = null;
@@ -4389,6 +4339,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 if (fit == 0)
                 {
+                    // A paragraph that has yet to start takes its floats with it
+                    if (lineIndex == 0)
+                    {
+                        obstacles.ForgetFrom(obstaclesBefore);
+                    }
+
                     AdvanceColumnOrPage();
                     if (lineIndex == 0)
                     {
@@ -4397,6 +4353,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         // cursor first sat (spacing-before is dropped at a region top).
                         paragraphPreSpacingTops[paragraph.Parsed] = y;
                         paragraphColumns[paragraph.Parsed] = currentColumn;
+                        obstaclesBefore = obstacles.Count;
+                        AddOwnWraps();
 
                         // A box the paragraph opens moves with it, and keeps its place in the flow: the
                         // top rule starts at the region's top and the text sits its width and w:space
@@ -4415,14 +4373,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 // The first line's region is now final: floats deferred to this anchor emit here, tagged
-                // with the page the paragraph actually starts on.
-                if (lineIndex == 0 &&
-                    anchorDeferredFloats.Remove(paragraph.Parsed, out var deferredFloats))
+                // with the page the paragraph actually starts on. A drop cap's start where its paragraph does.
+                if (lineIndex == 0)
                 {
-                    foreach (var deferred in deferredFloats)
-                    {
-                        EmitBodyFloatAt(deferred, paragraphPreSpacingTops[paragraph.Parsed]);
-                    }
+                    EmitDeferred(dropCap);
+                    EmitDeferred(paragraph);
                 }
 
                 var drawShift = 0f;
@@ -4555,6 +4510,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
+            // A paragraph without a line, one that only ends a section, still has its floats
+            EmitDeferred(dropCap);
+            EmitDeferred(paragraph);
+
             // A paragraph shorter than its drop cap ends below the cap, so what follows starts clear of it.
             // Word wraps the next paragraph round the frame too; that is not modelled.
             if (capBottom is { } dropBottom &&
@@ -4613,6 +4572,23 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             lastStyleId = ParagraphGap.StyleKey(properties);
             lastIsParagraph = true;
             paragraphOpen = false;
+
+            // What the page's text keeps clear of from where this paragraph starts. The floats of a drop cap turn
+            // none, nor do those of any text frame (Word-probed 2026-12-25: 100 by 60pt pictures and shapes).
+            void AddOwnWraps() =>
+                AddWraps(paragraph, paragraphPreSpacingTops[paragraph.Parsed]);
+
+            void EmitDeferred(ParagraphElement? anchor)
+            {
+                if (anchor != null &&
+                    anchorDeferredFloats.Remove(anchor.Parsed, out var deferredFloats))
+                {
+                    foreach (var deferred in deferredFloats)
+                    {
+                        EmitBodyFloatAt(deferred, paragraphPreSpacingTops[paragraph.Parsed]);
+                    }
+                }
+            }
         }
 
         // A rotated inline picture is cut to its paragraph's band — from where the paragraph's spacing
@@ -7358,8 +7334,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // being the body's, and the band's text goes round it. It adds nothing to the band's height. Word-probed
         // 2026-12-25: a page-number frame at the right margin of a footer (w:hAnchor="margin" w:xAlign="right"
         // w:y="1") stood on the footer's own line, and a five-line one in a header left the body where a one-line
-        // header leaves it. `frames` collects them for the body's text, which goes round them too (AddBandFrames).
-        (List<PlacedItem> Items, float Height) LayoutBand(IReadOnlyList<DocumentElement> elements, float top, PageSettings settings, bool isOddPage, Dictionary<ParagraphElement, float>? paragraphTops = null, WrapObstacles? frames = null)
+        // header leaves it.
+        //
+        // The band's text goes round the drawings anchored in it as well. `forBody` collects both for the body's
+        // text, which goes round them too (AddBandObstacles).
+        (List<PlacedItem> Items, float Height) LayoutBand(IReadOnlyList<DocumentElement> elements, float top, PageSettings settings, bool isOddPage, Dictionary<ParagraphElement, float>? paragraphTops = null, WrapObstacles? forBody = null)
         {
             var left = (float) settings.MarginLeft;
             var width = BandWidth(settings);
@@ -7389,9 +7368,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     AddFrame(around ??= new(), frame, frameLeft, frameTop, frameWidth, frameHeight);
-                    if (frames != null)
+                    if (forBody != null)
                     {
-                        AddFrame(frames, frame, frameLeft, frameTop, frameWidth, frameHeight);
+                        AddFrame(forBody, frame, frameLeft, frameTop, frameWidth, frameHeight);
                     }
 
                     continue;
@@ -7440,6 +7419,24 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var spaceTop = bandY + keptAfter;
                 paragraphTops?[paragraph.Parsed] = spaceTop;
                 bandY = spaceTop + keptBefore;
+                foreach (var wrap in Wraps(paragraph))
+                {
+                    var (wrapLeft, wrapTop) = BandPosition(
+                        settings,
+                        (0, (float) settings.MarginTop),
+                        ((float) (settings.HeightPoints - settings.MarginBottom), (float) settings.HeightPoints),
+                        wrap.HorizontalAnchor,
+                        wrap.HorizontalPositionPoints,
+                        wrap.HorizontalPositionPercent,
+                        wrap.VerticalAnchor,
+                        wrap.VerticalPositionPoints,
+                        wrap.VerticalPositionPercent,
+                        wrap.VerticalStrip,
+                        spaceTop);
+                    (around ??= new()).Add(wrap, wrapLeft, wrapTop);
+                    forBody?.Add(wrap, wrapLeft, wrapTop);
+                }
+
                 var rows = new ParagraphRows(measurer, paragraph, width, around);
                 rows.Start(0, left, bandY, keptBefore);
                 var availableWidth = width - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
@@ -7934,6 +7931,56 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // HeaderReservedTop — and where the bottom one starts, and the footer's top (MarginStrip).
         readonly record struct BandFrame(Dictionary<ParagraphElement, float> ParagraphTops, float TopStripBottom, float BottomStripTop, float FooterTop);
 
+        // A band's floating art is anchored like a body float but from the band origin — the page edge, the top
+        // margin, a margin strip, or a paragraph of the band (paragraphTop). Both band images and
+        // band shapes (e.g. cover-letters/10's charcoal banner and its 10%-alpha accent tint) paint behind
+        // the band text and the body. A percentage offset (wp14:pctPosHOffset / pctPosVOffset) is that
+        // fraction of the page for a page anchor and of the margins' box otherwise, as a body float's is:
+        // the fold guides of cards/01, cards/07 and wedding/03 stand at half the page each way.
+        static (float X, float Y) BandPosition(
+            PageSettings settings,
+            (float Top, float Bottom) topStrip,
+            (float Top, float Bottom) bottomStrip,
+            HorizontalAnchor horizontalAnchor,
+            double horizontalOffset,
+            double? horizontalPercent,
+            VerticalAnchor verticalAnchor,
+            double verticalOffset,
+            double? verticalPercent,
+            MarginStrip? strip,
+            float paragraphTop)
+        {
+            var x = horizontalAnchor == HorizontalAnchor.Page ? 0f : (float) settings.MarginLeft;
+            x += horizontalPercent is { } across
+                ? (float) (across * (horizontalAnchor == HorizontalAnchor.Page ? settings.WidthPoints : settings.WidthPoints - settings.MarginLeft - settings.MarginRight))
+                : (float) horizontalOffset;
+
+            // In a margin strip: from its top by the offset, or aligned in it by the anchor's height.
+            if (strip is { } margin)
+            {
+                var (stripTop, stripBottom) = margin.Bottom ? bottomStrip : topStrip;
+                var free = stripBottom - stripTop - (float) margin.AnchorHeightPoints;
+                var aligned = margin.Alignment switch
+                {
+                    StripAlignment.Center => free / 2,
+                    StripAlignment.Bottom => free,
+                    _ => 0f
+                };
+                return (x, stripTop + aligned + (float) verticalOffset);
+            }
+
+            var y = verticalAnchor switch
+            {
+                VerticalAnchor.Page => 0f,
+                VerticalAnchor.Margin => (float) settings.MarginTop,
+                _ => paragraphTop
+            };
+            y += verticalPercent is { } down
+                ? (float) (down * (verticalAnchor == VerticalAnchor.Page ? settings.HeightPoints : settings.HeightPoints - settings.MarginTop - settings.MarginBottom))
+                : (float) verticalOffset;
+            return (x, y);
+        }
+
         List<PlacedItem> ResolveBandImages(HeaderFooterContent? band, PageNumbering numbering, PageSettings settings, bool isFooter, BandFrame frame)
         {
             if (band == null)
@@ -7942,7 +7989,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             var items = new List<PlacedItem>();
-            var marginLeft = (float) settings.MarginLeft;
             // A paragraph-anchored band float positions from its paragraph's top, as a body one does. Word
             // lays a footer out upwards from the footer distance, so a footer's paragraphs start that far up
             // plus the footer's height: Word-probed (_probe_bandmargin, a six-line footer on exact 20pt lines
@@ -7953,45 +7999,19 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 ? frame.FooterTop
                 : (float) settings.HeaderDistance;
 
-            // A band's behind-text floating art is anchored like a body float but from the band origin —
-            // the page edge, the top margin, a margin strip, or a paragraph of the band. Both band images and
-            // band shapes (e.g. cover-letters/10's charcoal banner and its 10%-alpha accent tint) paint behind
-            // the band text and the body. A percentage offset (wp14:pctPosHOffset / pctPosVOffset) is that
-            // fraction of the page for a page anchor and of the margins' box otherwise, as a body float's is:
-            // the fold guides of cards/01, cards/07 and wedding/03 stand at half the page each way.
-            (float X, float Y) Position(HorizontalAnchor horizontalAnchor, double horizontalOffset, double? horizontalPercent, VerticalAnchor verticalAnchor, double verticalOffset, double? verticalPercent, MarginStrip? strip, ParagraphElement? anchor)
-            {
-                var x = horizontalAnchor == HorizontalAnchor.Page ? 0f : marginLeft;
-                x += horizontalPercent is { } across
-                    ? (float) (across * (horizontalAnchor == HorizontalAnchor.Page ? settings.WidthPoints : settings.WidthPoints - settings.MarginLeft - settings.MarginRight))
-                    : (float) horizontalOffset;
-
-                // In a margin strip: from its top by the offset, or aligned in it by the anchor's height.
-                if (strip is { } margin)
-                {
-                    var stripTop = margin.Bottom ? frame.BottomStripTop : 0f;
-                    var stripBottom = margin.Bottom ? (float) settings.HeightPoints : frame.TopStripBottom;
-                    var free = stripBottom - stripTop - (float) margin.AnchorHeightPoints;
-                    var aligned = margin.Alignment switch
-                    {
-                        StripAlignment.Center => free / 2,
-                        StripAlignment.Bottom => free,
-                        _ => 0f
-                    };
-                    return (x, stripTop + aligned + (float) verticalOffset);
-                }
-
-                var y = verticalAnchor switch
-                {
-                    VerticalAnchor.Page => 0f,
-                    VerticalAnchor.Margin => (float) settings.MarginTop,
-                    _ => anchor != null && frame.ParagraphTops.TryGetValue(anchor.Parsed, out var paragraphTop) ? paragraphTop : bandTop
-                };
-                y += verticalPercent is { } down
-                    ? (float) (down * (verticalAnchor == VerticalAnchor.Page ? settings.HeightPoints : settings.HeightPoints - settings.MarginTop - settings.MarginBottom))
-                    : (float) verticalOffset;
-                return (x, y);
-            }
+            (float X, float Y) Position(HorizontalAnchor horizontalAnchor, double horizontalOffset, double? horizontalPercent, VerticalAnchor verticalAnchor, double verticalOffset, double? verticalPercent, MarginStrip? strip, ParagraphElement? anchor) =>
+                BandPosition(
+                    settings,
+                    (0, frame.TopStripBottom),
+                    (frame.BottomStripTop, (float) settings.HeightPoints),
+                    horizontalAnchor,
+                    horizontalOffset,
+                    horizontalPercent,
+                    verticalAnchor,
+                    verticalOffset,
+                    verticalPercent,
+                    strip,
+                    anchor != null && frame.ParagraphTops.TryGetValue(anchor.Parsed, out var paragraphTop) ? paragraphTop : bandTop);
 
             // A text box in a band reads this page's number, as the band's own text does.
             var elements = SubstitutePageFields(band.Elements, numbering, settings.PageNumberFormat);

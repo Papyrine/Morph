@@ -164,7 +164,7 @@ sealed partial class DocumentParser
 
     // wp:effectExtent — the room Word reserves around an inline picture's extent for its outline and
     // effects (ImageEffectExtent). Absent or all-zero reads as null.
-    static ImageEffectExtent? ReadEffectExtent(Drawing drawing)
+    static ImageEffectExtent? ReadEffectExtent(OpenXmlElement drawing)
     {
         var effectExtent = drawing.Descendants<DW.EffectExtent>().FirstOrDefault();
         if (effectExtent == null)
@@ -1016,6 +1016,56 @@ sealed partial class DocumentParser
             VerticalStrip = positioning.VerticalStrip,
             RasterFallbackData = rasterFallbackData,
             RasterFallbackContentType = rasterFallbackContentType
+        };
+    }
+
+    /// <summary>
+    /// What text keeps clear of round an anchored drawing, or null for one it does not go round. Whatever the
+    /// drawing holds counts alike, a picture, a shape, a group or a chart, in front of the text or behind it:
+    /// Word goes by the wrap and not by <c>@behindDoc</c> (Word-probed 2026-12-25).
+    /// </summary>
+    WrapArea? ReadWrapArea(DW.Anchor anchor)
+    {
+        var wrap = ParseWrap(anchor);
+        if (wrap.Type == WrapType.None)
+        {
+            return null;
+        }
+
+        var positioning = anchor.ParsePositioning(page: anchorAlignmentPage);
+
+        // How far the picture, the shape or the whole group is turned. Before mode 14 Word goes round the
+        // drawing unturned at any angle (Word-probed 2026-12-25, at 90 degrees in modes 12, 14 and 15).
+        var rotation = 0d;
+        if (compatibilityMode >= 14 &&
+            anchor.GetFirstChild<A.Graphic>()?.GraphicData?.FirstChild is { } drawn &&
+            drawn.Elements().FirstOrDefault(_ => _.LocalName is "spPr" or "grpSpPr") is { } properties &&
+            properties.Elements().FirstOrDefault(_ => _.LocalName == "xfrm") is { } transform)
+        {
+            rotation = ReadRotationDegrees(transform);
+        }
+
+        return new()
+        {
+            Wrap = wrap.Type,
+            Side = wrap.Side,
+            DistanceLeftPoints = wrap.DistLeft,
+            DistanceTopPoints = wrap.DistTop,
+            DistanceRightPoints = wrap.DistRight,
+            DistanceBottomPoints = wrap.DistBottom,
+            HorizontalAnchor = positioning.HorizontalAnchor,
+            HorizontalPositionPoints = positioning.HorizontalPositionPoints,
+            HorizontalPositionPercent = positioning.HorizontalPositionPercent,
+            VerticalAnchor = positioning.VerticalAnchor,
+            VerticalPositionPoints = positioning.VerticalPositionPoints,
+            VerticalPositionPercent = positioning.VerticalPositionPercent,
+            VerticalStrip = positioning.VerticalStrip,
+            WidthPoints = (anchor.Extent?.Cx?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
+            HeightPoints = (anchor.Extent?.Cy?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
+            RotationDegrees = rotation,
+
+            // A tight wrap follows the drawing's outline, which effects are no part of
+            EffectExtent = wrap.Type is WrapType.Square or WrapType.TopAndBottom ? ReadEffectExtent(anchor) : null
         };
     }
 

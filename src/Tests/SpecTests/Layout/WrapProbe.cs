@@ -81,7 +81,7 @@ static class WrapProbe
         Layout(new DocumentParser().Parse(new MemoryStream(Build(body, mode, header, footer, styles, footnotes, numbering))));
 
     public static IReadOnlyList<LaidOutPage> Layout(ParsedDocument document) =>
-        new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+        new Fragmenter(new(LayoutTestFonts.Resolve, compatibility: document.Compatibility), document.Compatibility)
             .Layout(
                 document.Elements, document.PageSettings, document.Header, document.Footer,
                 document.FirstPageHeader, document.FirstPageFooter, document.EvenPageHeader, document.EvenPageFooter, DocumentNotes.From(document))
