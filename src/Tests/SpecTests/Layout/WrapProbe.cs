@@ -27,7 +27,7 @@ static class WrapProbe
     public static string Framed(string text, string attributes, string properties = "") =>
         Paragraph(text, $"<w:framePr {attributes}/>{properties}");
 
-    public static byte[] Build(string body, int mode = 15, string? header = null, string? footer = null, string styles = "", string? footnotes = null)
+    public static byte[] Build(string body, int mode = 15, string? header = null, string? footer = null, string styles = "", string? footnotes = null, string? numbering = null)
     {
         using var stream = new MemoryStream();
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -51,6 +51,11 @@ static class WrapProbe
                 Write(main.AddNewPart<FootnotesPart>("footnotes"), $"""<w:footnotes {namespaces}><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>{footnotes}</w:footnotes>""");
             }
 
+            if (numbering != null)
+            {
+                Write(main.AddNewPart<NumberingDefinitionsPart>("numbering"), $"<w:numbering {namespaces}>{numbering}</w:numbering>");
+            }
+
             Write(
                 main.AddNewPart<StyleDefinitionsPart>("styles"),
                 $"""
@@ -72,8 +77,8 @@ static class WrapProbe
         return stream.ToArray();
     }
 
-    public static IReadOnlyList<LaidOutPage> Layout(string body, int mode = 15, string? header = null, string? footer = null, string styles = "", string? footnotes = null) =>
-        Layout(new DocumentParser().Parse(new MemoryStream(Build(body, mode, header, footer, styles, footnotes))));
+    public static IReadOnlyList<LaidOutPage> Layout(string body, int mode = 15, string? header = null, string? footer = null, string styles = "", string? footnotes = null, string? numbering = null) =>
+        Layout(new DocumentParser().Parse(new MemoryStream(Build(body, mode, header, footer, styles, footnotes, numbering))));
 
     public static IReadOnlyList<LaidOutPage> Layout(ParsedDocument document) =>
         new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
@@ -101,6 +106,13 @@ static class WrapProbe
 
     static void Write(OpenXmlPart part, string xml)
     {
+        if (xml.Contains($"r:embed=\"{WrapDrawing.PictureId}\"", StringComparison.Ordinal))
+        {
+            var picture = part.AddNewPart<ImagePart>("image/png", WrapDrawing.PictureId);
+            using var image = picture.GetStream(FileMode.Create);
+            image.Write(WrapDrawing.Pixel);
+        }
+
         using var writer = new StreamWriter(part.GetStream(FileMode.Create));
         writer.Write(xml);
     }

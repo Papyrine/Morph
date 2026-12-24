@@ -20,14 +20,13 @@
 /// narrow table, so the row grows to hold the table.</item>
 /// </list>
 /// <para>Not modelled: Word decides each LINE against the box, where a paragraph is given one strip for all
-/// its lines here, as <c>WrapObstacles.Band</c> does in the page flow; and a strip under 36pt is not
-/// used (the page flow's limit) where Word sets even an 8.6pt one, a letter a line ("A / F / T / E", then
+/// its lines here (in the page flow each line is, <c>ParagraphRows</c>); and a strip under 36pt is not
+/// used where Word sets even an 8.6pt one, a letter a line ("A / F / T / E", then
 /// "RA" at the full width under the table).</para>
 /// </summary>
 sealed class CellFloatWrap
 {
-    // Below this a strip is not used and the paragraph goes under the table instead, as in the page flow
-    // (WrapObstacles.Band's minUsableWidth).
+    // Below this a strip is not used and the paragraph goes under the table instead
     const float minStripWidth = 36f;
 
     readonly List<(float Top, float Bottom, float Left, float Right)> boxes = [];

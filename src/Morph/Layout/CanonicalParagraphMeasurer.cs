@@ -311,149 +311,156 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             return [];
         }
 
-        var props = paragraph.Properties;
         var wrapped = Wrap(paragraph, maxWidth, cut);
         var result = new LaidOutLine[wrapped.Count];
         for (var i = 0; i < wrapped.Count; i++)
         {
-            var textHeight = (float) CanonicalTextMeasurer.LineHeightPoints(
-                wrapped[i].Pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
-
-            var segments = wrapped[i].Segments;
-            var runs = new LaidOutRun[segments.Count];
-            var textAscent = 0f;
-            for (var segment = 0; segment < segments.Count; segment++)
-            {
-                runs[segment] = new(segments[segment].X, segments[segment].Width, segments[segment].Text, segments[segment].Properties, segments[segment].Leader, segments[segment].BaselineShift, segments[segment].BorderInside, segments[segment].GlyphX, segments[segment].Glyphs, segments[segment].Ruby?.Guide);
-                if (!segments[segment].Blank)
-                {
-                    textAscent = Math.Max(textAscent, AscentPoints(segments[segment]));
-                }
-            }
-
-            AlignToLargest(runs, props.FontAlignment);
-
-            // An empty mark line has no runs; its baseline still needs the mark's ascent, and its height the
-            // mark font's line pitch, so an image-only line (resumes/18's section rules) keeps the
-            // paragraph's own font-height row rather than collapsing to the image. A line of blanks alone
-            // (a lone leadered tab) is sized by its mark the same way (SetsNoHeight).
-            if (segments.All(_ => _.Blank))
-            {
-                textAscent = AscentPoints(ParagraphFont(paragraph));
-                textHeight = (float) CanonicalTextMeasurer.LineHeightPoints(
-                    MarkPitch(paragraph), props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
-            }
-            else if (i == 0)
-            {
-                // The first line of a list paragraph rises to its label (RaiseForLabel).
-                textAscent = Math.Max(textAscent, LabelAscentPoints(paragraph));
-            }
-
-            // A compressed multiple takes its space off the ascent too, so the baseline rides up with the
-            // box rather than staying at the font's natural ascent; exact boxes hard-set the baseline at
-            // 80% of the declared height, and an at-least box that grows anchors its ink at the bottom —
-            // see LineAscentPoints for the probes.
-            var naturalPitch = segments.Count == 0 ? MarkPitch(paragraph) : wrapped[i].Pitch;
-            if (slideLinePitch)
-            {
-                textAscent = SlideAscent(paragraph, wrapped[i], naturalPitch);
-            }
-
-            var naturalAscent = textAscent;
-            textAscent = (float) LineAscent(textAscent, props, naturalPitch);
-
-            // On the document grid the box is whole grid pitches and the text is centred in it.
-            if (OnGrid(props, naturalPitch) is { } grid)
-            {
-                textHeight = grid.Height;
-                textAscent += grid.AscentShift;
-            }
-            // An at-least line on the grid keeps its text where a single grid line would set it, that
-            // line at the foot of the box and the rest of the box above. XPS-read (_probe_gridleast,
-            // 2026-11-28, Arial on a 36pt grid): a 50pt at-least line of 12pt has its baseline 37.1pt
-            // down, the 36pt grid line's 23.0 under 14pt of the box, and a 70pt one of 24pt 61.4, where
-            // off the grid both stand at their boxes' feet (47.3) as LineAscent sets them.
-            // document_grid_lines' "I0 least1000" stood 23px low. A box shorter than its grid line is
-            // left as it is.
-            else if (props is {GridLinePitchPoints: > 0, LineSpacingRule: LineSpacingRule.AtLeast} &&
-                     CanonicalTextMeasurer.GridLine(naturalPitch, props.GridLinePitchPoints, 1) is var (cellHeight, cellShift) &&
-                     textHeight >= cellHeight)
-            {
-                textAscent = (float) (textHeight - cellHeight + naturalAscent + cellShift);
-            }
-
-            // A run border (w:bdr) reserves its stack plus w:space above the font's line box and 1.3 times
-            // that below it, as LayoutLines charged (BorderStroke.RunBorderReserve, RunBorderBelowScale).
-            var runBorderPad = RunBorderPad(wrapped[i]);
-            var runBorderGrowth = (float) BorderStroke.LineGrowth(runBorderPad);
-            textHeight += runBorderGrowth;
-            textAscent += runBorderPad;
-
-            // A run w:position raises or lowers adds its reach above or below, after the spacing rule
-            // (PositionGrowth), as LayoutLines charged.
-            var (raised, lowered) = PositionGrown(wrapped[i], props);
-            textHeight += raised + lowered;
-            textAscent += raised;
-
-            // So do the marks of w:em (EmphasisGrown).
-            var emphasis = EmphasisGrown(paragraph, wrapped[i], last: i == wrapped.Count - 1);
-            textHeight += emphasis.Height;
-            textAscent += emphasis.Ascent;
-
-            // An inline image sits with its bottom on the baseline: the ascent is the larger of the text's
-            // and the tallest image, and the line keeps the text DESCENT under it (ImageLineHeight).
-            var images = wrapped[i].Images;
-            var maxImageHeight = 0f;
-            foreach (var image in images)
-            {
-                maxImageHeight = Math.Max(maxImageHeight, Reach(image, props.LineSpacingRule));
-            }
-
-            var hasText = HasText(wrapped[i]);
-            var lineHeight = maxImageHeight > 0 ? ImageLineHeight(textHeight, textAscent, maxImageHeight, props.LineSpacingRule, hasText, naturalPitch) : textHeight;
-
-            // A line holding only images puts its baseline on the line BOTTOM — the image sits on the
-            // bottom of a line that is max(mark pitch, image) tall, not on the mark font's baseline.
-            // XPS-read on _probe_r12 (2026-09-05): a 3.6pt inline rectangle alone in a 12pt Calibri
-            // Light paragraph has its baseline 14.8pt under the line top (the full 14.65 pitch), where a
-            // text line's sits 11.4. The leading a multiple adds lies under the image, as under text.
-            var imageOnlyLeading = props.LineSpacingRule == LineSpacingRule.Auto ? Math.Max(0f, textHeight - naturalPitch) : 0f;
-            var ascent = maxImageHeight > 0 &&
-                         !hasText
-                ? lineHeight - imageOnlyLeading
-                : Math.Max(textAscent, maxImageHeight);
-
-            // An exact line's baseline is where its text has it, four fifths of the way down, whatever else
-            // stands in the line and whether or not text does. Word-probed (Word 16's XPS, 2026-12-24): a 60pt
-            // picture, shape, text box or group has its foot 16, 40 and 80pt down lines of 20, 50 and 100pt,
-            // alone in the line and beside text, whose baseline that is.
-            if (props.LineSpacingRule == LineSpacingRule.Exactly &&
-                images.All(_ => _.Fraction == null))
-            {
-                ascent = textAscent;
-            }
-
-            // The leading an expanding multiple adds under the baseline may hang past the bottom margin;
-            // the natural box above it has to fit (see Fragmenter's fit loop for the probe). It never
-            // exceeds what lies under the baseline, which an image-only line does not have.
-            var overhang = 0f;
-            if (props.LineSpacingRule == LineSpacingRule.Auto)
-            {
-                var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch - emphasis.Room;
-                overhang = Math.Clamp(leading, 0f, Math.Max(0f, lineHeight - ascent));
-            }
-
-            // The foot of a lowered picture takes the place of the text's descent, over the leading.
-            if (Hang(images, props.LineSpacingRule) is > 0 and var hang)
-            {
-                lineHeight = Math.Max(lineHeight, ascent + hang + overhang);
-            }
-
-            lineHeight = Math.Max(lineHeight, ascent + FractionBelow(images));
-            result[i] = new(wrapped[i].Width, lineHeight, ascent, runs, images, wrapped[i].FootnoteReferenceIds, wrapped[i].EndnoteReferenceIds, overhang, WrappedInsidePad(wrapped[i]));
+            result[i] = Contents(paragraph, wrapped[i], first: i == 0, last: i == wrapped.Count - 1);
         }
 
         return result;
+    }
+
+    // A wrapped line's height, baseline and what is painted on it. The first line of a list paragraph rises to
+    // its label, and the last carries the paragraph's mark.
+    LaidOutLine Contents(ParagraphElement paragraph, WrapLine line, bool first, bool last)
+    {
+        var props = paragraph.Properties;
+        var textHeight = (float) CanonicalTextMeasurer.LineHeightPoints(
+            line.Pitch, props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
+
+        var segments = line.Segments;
+        var runs = new LaidOutRun[segments.Count];
+        var textAscent = 0f;
+        for (var segment = 0; segment < segments.Count; segment++)
+        {
+            runs[segment] = new(segments[segment].X, segments[segment].Width, segments[segment].Text, segments[segment].Properties, segments[segment].Leader, segments[segment].BaselineShift, segments[segment].BorderInside, segments[segment].GlyphX, segments[segment].Glyphs, segments[segment].Ruby?.Guide);
+            if (!segments[segment].Blank)
+            {
+                textAscent = Math.Max(textAscent, AscentPoints(segments[segment]));
+            }
+        }
+
+        AlignToLargest(runs, props.FontAlignment);
+
+        // An empty mark line has no runs; its baseline still needs the mark's ascent, and its height the
+        // mark font's line pitch, so an image-only line (resumes/18's section rules) keeps the
+        // paragraph's own font-height row rather than collapsing to the image. A line of blanks alone
+        // (a lone leadered tab) is sized by its mark the same way (SetsNoHeight).
+        if (segments.All(_ => _.Blank))
+        {
+            textAscent = AscentPoints(ParagraphFont(paragraph));
+            textHeight = (float) CanonicalTextMeasurer.LineHeightPoints(
+                MarkPitch(paragraph), props.LineSpacingRule, props.LineSpacingMultiplier, props.LineSpacingPoints);
+        }
+        else if (first)
+        {
+            // The first line of a list paragraph rises to its label (RaiseForLabel).
+            textAscent = Math.Max(textAscent, LabelAscentPoints(paragraph));
+        }
+
+        // A compressed multiple takes its space off the ascent too, so the baseline rides up with the
+        // box rather than staying at the font's natural ascent; exact boxes hard-set the baseline at
+        // 80% of the declared height, and an at-least box that grows anchors its ink at the bottom —
+        // see LineAscentPoints for the probes.
+        var naturalPitch = segments.Count == 0 ? MarkPitch(paragraph) : line.Pitch;
+        if (slideLinePitch)
+        {
+            textAscent = SlideAscent(paragraph, line, naturalPitch);
+        }
+
+        var naturalAscent = textAscent;
+        textAscent = (float) LineAscent(textAscent, props, naturalPitch);
+
+        // On the document grid the box is whole grid pitches and the text is centred in it.
+        if (OnGrid(props, naturalPitch) is { } grid)
+        {
+            textHeight = grid.Height;
+            textAscent += grid.AscentShift;
+        }
+        // An at-least line on the grid keeps its text where a single grid line would set it, that
+        // line at the foot of the box and the rest of the box above. XPS-read (_probe_gridleast,
+        // 2026-11-28, Arial on a 36pt grid): a 50pt at-least line of 12pt has its baseline 37.1pt
+        // down, the 36pt grid line's 23.0 under 14pt of the box, and a 70pt one of 24pt 61.4, where
+        // off the grid both stand at their boxes' feet (47.3) as LineAscent sets them.
+        // document_grid_lines' "I0 least1000" stood 23px low. A box shorter than its grid line is
+        // left as it is.
+        else if (props is {GridLinePitchPoints: > 0, LineSpacingRule: LineSpacingRule.AtLeast} &&
+                 CanonicalTextMeasurer.GridLine(naturalPitch, props.GridLinePitchPoints, 1) is var (cellHeight, cellShift) &&
+                 textHeight >= cellHeight)
+        {
+            textAscent = (float) (textHeight - cellHeight + naturalAscent + cellShift);
+        }
+
+        // A run border (w:bdr) reserves its stack plus w:space above the font's line box and 1.3 times
+        // that below it, as LayoutLines charged (BorderStroke.RunBorderReserve, RunBorderBelowScale).
+        var runBorderPad = RunBorderPad(line);
+        var runBorderGrowth = (float) BorderStroke.LineGrowth(runBorderPad);
+        textHeight += runBorderGrowth;
+        textAscent += runBorderPad;
+
+        // A run w:position raises or lowers adds its reach above or below, after the spacing rule
+        // (PositionGrowth), as LayoutLines charged.
+        var (raised, lowered) = PositionGrown(line, props);
+        textHeight += raised + lowered;
+        textAscent += raised;
+
+        // So do the marks of w:em (EmphasisGrown).
+        var emphasis = EmphasisGrown(paragraph, line, last: last);
+        textHeight += emphasis.Height;
+        textAscent += emphasis.Ascent;
+
+        // An inline image sits with its bottom on the baseline: the ascent is the larger of the text's
+        // and the tallest image, and the line keeps the text DESCENT under it (ImageLineHeight).
+        var images = line.Images;
+        var maxImageHeight = 0f;
+        foreach (var image in images)
+        {
+            maxImageHeight = Math.Max(maxImageHeight, Reach(image, props.LineSpacingRule));
+        }
+
+        var hasText = HasText(line);
+        var lineHeight = maxImageHeight > 0 ? ImageLineHeight(textHeight, textAscent, maxImageHeight, props.LineSpacingRule, hasText, naturalPitch) : textHeight;
+
+        // A line holding only images puts its baseline on the line BOTTOM — the image sits on the
+        // bottom of a line that is max(mark pitch, image) tall, not on the mark font's baseline.
+        // XPS-read on _probe_r12 (2026-09-05): a 3.6pt inline rectangle alone in a 12pt Calibri
+        // Light paragraph has its baseline 14.8pt under the line top (the full 14.65 pitch), where a
+        // text line's sits 11.4. The leading a multiple adds lies under the image, as under text.
+        var imageOnlyLeading = props.LineSpacingRule == LineSpacingRule.Auto ? Math.Max(0f, textHeight - naturalPitch) : 0f;
+        var ascent = maxImageHeight > 0 &&
+                     !hasText
+            ? lineHeight - imageOnlyLeading
+            : Math.Max(textAscent, maxImageHeight);
+
+        // An exact line's baseline is where its text has it, four fifths of the way down, whatever else
+        // stands in the line and whether or not text does. Word-probed (Word 16's XPS, 2026-12-24): a 60pt
+        // picture, shape, text box or group has its foot 16, 40 and 80pt down lines of 20, 50 and 100pt,
+        // alone in the line and beside text, whose baseline that is.
+        if (props.LineSpacingRule == LineSpacingRule.Exactly &&
+            images.All(_ => _.Fraction == null))
+        {
+            ascent = textAscent;
+        }
+
+        // The leading an expanding multiple adds under the baseline may hang past the bottom margin;
+        // the natural box above it has to fit (see Fragmenter's fit loop for the probe). It never
+        // exceeds what lies under the baseline, which an image-only line does not have.
+        var overhang = 0f;
+        if (props.LineSpacingRule == LineSpacingRule.Auto)
+        {
+            var leading = textHeight - runBorderGrowth - raised - lowered - naturalPitch - emphasis.Room;
+            overhang = Math.Clamp(leading, 0f, Math.Max(0f, lineHeight - ascent));
+        }
+
+        // The foot of a lowered picture takes the place of the text's descent, over the leading.
+        if (Hang(images, props.LineSpacingRule) is > 0 and var hang)
+        {
+            lineHeight = Math.Max(lineHeight, ascent + hang + overhang);
+        }
+
+        lineHeight = Math.Max(lineHeight, ascent + FractionBelow(images));
+        return new(line.Width, lineHeight, ascent, runs, images, line.FootnoteReferenceIds, line.EndnoteReferenceIds, overhang, WrappedInsidePad(line));
     }
 
     // w:textAlignment: each run moves by a fixed fraction of how much smaller it is than the line's
@@ -1048,8 +1055,13 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// * a space sets the text one space (in the marker's font) after the marker's end;
     /// * nothing sets the text against it.
     /// Custom tab stops are not consulted.
+    ///
+    /// Beside a float the marker starts where the text may, at <paramref name="startAt"/>, and what follows
+    /// it goes on from there: Word (its XPS, 2026-12-25) stood the number of a paragraph indented 36pt and
+    /// hanging as far at the edge of a 100pt picture at the margin and its text at 144pt, the default stop
+    /// past it, and beside a picture of 80pt at 108.
     /// </summary>
-    public (float MarkerOffset, float TextShift) MarkerPlacement(ParagraphElement paragraph)
+    public (float MarkerOffset, float TextShift) MarkerPlacement(ParagraphElement paragraph, float? startAt = null)
     {
         var properties = paragraph.Properties;
         if (properties.Numbering is not {Text.Length: > 0} numbering)
@@ -1061,6 +1073,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         var markerWidth = MeasureRunWidth(numbering.Text, markerProperties);
         var hanging = (float) properties.HangingIndentPoints;
         var start = (float) properties.FirstLineIndentPoints - hanging;
+        if (startAt is { } moved)
+        {
+            start = numbering.MarkerRightAligned ? moved + markerWidth : moved;
+        }
 
         // w:lvlJc="right" anchors the marker's RIGHT edge at the number position, the numeral
         // growing leftward into the margin so the periods of I./VIII./XVIII. line up —
@@ -1745,39 +1761,55 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
     // buildItems false skips BuildLineItems and leaves every line's segments and images empty. A line's
     // WIDTH is the pen pixels quantized in CommitLine, so the widths a caller reads are identical either way.
-    IReadOnlyList<WrapLine> BuildWrap(ParagraphElement paragraph, float maxWidth, bool buildItems, bool splitOverlong = true, DropCapCut cut = default)
+    // With a walk only one line is set, from its place and in its room (NextLine), and the paragraph's words
+    // come from there.
+    IReadOnlyList<WrapLine> BuildWrap(ParagraphElement paragraph, float maxWidth, bool buildItems, bool splitOverlong = true, DropCapCut cut = default, LineWalk? walk = null)
     {
-        var pieces = BreakBesideDrawings(Flatten(paragraph));
         var wrapWidth = maxWidth - (float) paragraph.Properties.LeftIndentPoints - (float) paragraph.Properties.RightIndentPoints;
 
-        // Only the FIRST line is re-sized by paragraph indents: w:firstLine narrows it and w:hanging widens
-        // it. A LIST paragraph's first line is narrowed by its marker instead (its hanging indent only
-        // positions the marker). The Fragmenter shifts the first line's X by the same amount.
-        var firstLineWidth = paragraph.Properties.Numbering is {Text.Length: > 0}
-            ? wrapWidth - MarkerTextShift(paragraph)
-            : wrapWidth
-              - (float) paragraph.Properties.FirstLineIndentPoints
-              + (float) paragraph.Properties.HangingIndentPoints;
+        var firstLineWidth = FirstLineWidth(paragraph, wrapWidth);
 
         // Not for the autofit minimum: Word sizes a column to its longest word whole, never to a piece of it.
-        if (splitOverlong)
-        {
-            pieces = SplitOverlong(pieces, Math.Min(wrapWidth, firstLineWidth) - (cut.Cuts(0) ? cut.Inset : 0));
-        }
+        var pieces = walk?.Window ?? (splitOverlong ? WholeWords(paragraph, maxWidth, cut) : BreakBesideDrawings(Flatten(paragraph)));
 
         var lines = new List<WrapLine>();
 
         // The lines beside a drop cap are its inset narrower (DropCapCut); the Fragmenter moves them in.
         float LineWrapWidth()
         {
-            var width = lines.Count == 0 ? firstLineWidth : wrapWidth;
-            if (cut.Cuts(lines.Count))
+            if (walk?.Room.Beside is { } beside)
+            {
+                return beside.Width;
+            }
+
+            var number = lines.Count + (walk?.Room.Row ?? 0);
+            var width = number == 0 ? firstLineWidth : wrapWidth;
+            if (cut.Cuts(number))
             {
                 return width - cut.Inset;
             }
 
             return width;
         }
+
+        // Where the line's text starts, right of the LeftIndent
+        float LineTextStart()
+        {
+            if (walk == null)
+            {
+                return lines.Count == 0 ? FirstLineTextStart(paragraph) : 0;
+            }
+
+            return walk.Room.Beside?.TextStart ?? (walk.Room.Row == 0 ? FirstLineTextStart(paragraph) : 0);
+        }
+
+        // Where a float cuts the line short its tabs find their stops as at the end of the measure: Word 16
+        // (its XPS, 2026-12-25) ended the text after a tab to a right stop at 468pt, a centre one at 350 and a
+        // decimal one at 400 alike at 150, the edge of a picture that stood there.
+        var lineEnd = walk?.Room.Beside?.End;
+        var tabWidth = lineEnd ?? maxWidth;
+        var tabRightIndent = lineEnd == null ? paragraph.Properties.RightIndentPoints : 0;
+        var tabsClamp = clampsTabStops || lineEnd != null;
 
         // The pen at the end of these pieces set as the current line, as the measure is charged for it. A
         // tab counts nought in its Pixels: where it goes depends on where it stands, so only laying the
@@ -1799,9 +1831,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
-                paragraph.Properties.RightIndentPoints,
-                maxWidth,
-                lines.Count == 0 ? FirstLineTextStart(paragraph) : 0,
+                tabRightIndent,
+                tabWidth,
+                LineTextStart(),
+                tabsClamp,
                 measureOnly: true);
             return (fitPixels, endsAligned, reachPixels);
         }
@@ -2128,9 +2161,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 paragraph.Properties.TabStops,
                 paragraph.Properties.DefaultTabStopPoints,
                 paragraph.Properties.LeftIndentPoints,
-                paragraph.Properties.RightIndentPoints,
-                maxWidth,
-                lines.Count == 0 ? FirstLineTextStart(paragraph) : 0);
+                tabRightIndent,
+                tabWidth,
+                LineTextStart(),
+                tabsClamp);
 
             // The notes this line cites, in order — the fragmenter opens their page-bottom area when the
             // line lands. Null for the ordinary line, so nothing allocates.
@@ -2181,7 +2215,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         // of lines above it already end in one, and never in a word of capitals when the document says
         // not to. One run's word only: a word whose letters straddle runs is left whole.
         var hyphenation = paragraph.Properties.AutoHyphenation;
-        var hyphenatedLines = 0;
+        var hyphenatedLines = walk?.From.HyphenatedLines ?? 0;
 
         (Piece Head, Piece Tail)? Hyphenate(List<Piece> word, double usedPixels)
         {
@@ -2233,6 +2267,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             return null;
         }
 
+        if (walk != null)
+        {
+            gapPieces.AddRange(walk.From.Gap);
+            reopening = walk.From.Reopening;
+        }
+
         var index = 0;
         while (index < pieces.Count)
         {
@@ -2246,10 +2286,16 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 }
 
                 CommitLine(justify: false);
+                index++;
+                if (walk != null)
+                {
+                    walk.Finish(index, reopening: false, afterBreak: true, [], hyphenatedLines);
+                    return lines;
+                }
+
                 StartLine(0, 0, 0, []);
                 lineHasWord = false;
                 ClearGap();
-                index++;
                 continue;
             }
 
@@ -2359,8 +2405,27 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 closingReserve += 2 * (opening.Pixels + opening.FitPixels);
             }
 
+            // What a word is set by reaches past it, to the piece after the next
+            if (walk?.RunsShort(ahead + 1) == true)
+            {
+                return lines;
+            }
+
             var wordStart = index - wordPieces.Count;
-            if (!lineHasWord)
+            if (!lineHasWord &&
+                walk?.Room.MayRefuse == true)
+            {
+                OpenLine(wordPixels, wordFit, wordPitch, wordPieces, wrapped: reopening);
+                if (!FitsLine(linePixels + lineFit + closingReserve, lineReach))
+                {
+                    walk.Refuse();
+                    return lines;
+                }
+
+                reopening = false;
+                lineHasWord = true;
+            }
+            else if (!lineHasWord)
             {
                 // A word with a tab that overflows the line it opens has nowhere further to go, and is broken.
                 if (HasTab(wordPieces) &&
@@ -2368,6 +2433,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 {
                     pieces.RemoveRange(wordStart, wordPieces.Count);
                     pieces.InsertRange(wordStart, broken);
+                    walk?.Replaced(wordStart, wordPieces.Count, broken.Count);
                     index = wordStart;
                     continue;
                 }
@@ -2421,6 +2487,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                     // on the line: what follows it is broken at the margin.
                     pieces.RemoveRange(wordStart, wordPieces.Count);
                     pieces.InsertRange(wordStart, broken);
+                    walk?.Replaced(wordStart, wordPieces.Count, broken.Count);
                     index = wordStart;
                     continue;
                 }
@@ -2432,6 +2499,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                     var start = index - 1;
                     pieces[start] = head;
                     pieces.Insert(start + 1, tail);
+                    walk?.Replaced(start, 1, 2);
                     index = start;
                     hyphenatedLines++;
                     continue;
@@ -2440,6 +2508,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 {
                     hyphenatedLines = 0;
                     CommitLine(justify: true);
+                    if (walk != null)
+                    {
+                        walk.Finish(wordStart, reopening: true, afterBreak: false, gapPieces.FindAll(_ => _.IsInset), hyphenatedLines);
+                        return lines;
+                    }
+
                     if (HasTab(wordPieces))
                     {
                         // Taken again as the first word of the new line, where it may not fit either.
@@ -2457,12 +2531,17 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             ClearGap();
         }
 
+        if (walk?.RunsShort(pieces.Count) == true)
+        {
+            return lines;
+        }
+
+        walk?.Finish(pieces.Count, reopening: false, afterBreak: false, [], hyphenatedLines);
         if (lineHasWord)
         {
             CommitLine(justify: false);
         }
-        else if (pieces.Count > 0 &&
-                 pieces[^1].IsBreak)
+        else if (walk?.From.AfterBreak ?? (pieces.Count > 0 && pieces[^1].IsBreak))
         {
             // A paragraph ENDING in an explicit line break still carries its paragraph mark on the
             // line after it: a cell of seven <w:br/> runs is EIGHT line boxes in Word's render
@@ -2470,13 +2549,39 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             lines.Add(new(0, 0, MarkPitch(paragraph), [], []));
         }
 
-        if (lines.Count == 0)
+        if (lines.Count == 0 &&
+            walk?.From.Started != true)
         {
             // An empty paragraph still occupies one line at its mark's pitch, with no runs to paint.
             lines.Add(new(0, 0, MarkPitch(paragraph), [], []));
         }
 
         return lines;
+    }
+
+    // Only the FIRST line is re-sized by paragraph indents: w:firstLine narrows it and w:hanging widens
+    // it. A LIST paragraph's first line is narrowed by its marker instead (its hanging indent only
+    // positions the marker). The Fragmenter shifts the first line's X by the same amount.
+    float FirstLineWidth(ParagraphElement paragraph, float wrapWidth)
+    {
+        var properties = paragraph.Properties;
+        if (properties.Numbering is {Text.Length: > 0})
+        {
+            return wrapWidth - MarkerTextShift(paragraph);
+        }
+
+        return wrapWidth
+               - (float) properties.FirstLineIndentPoints
+               + (float) properties.HangingIndentPoints;
+    }
+
+    // A paragraph's pieces, with every word too long for its measure cut to it
+    List<Piece> WholeWords(ParagraphElement paragraph, float maxWidth, DropCapCut cut)
+    {
+        var wrapWidth = maxWidth - (float) paragraph.Properties.LeftIndentPoints - (float) paragraph.Properties.RightIndentPoints;
+        return SplitOverlong(
+            BreakBesideDrawings(Flatten(paragraph)),
+            Math.Min(wrapWidth, FirstLineWidth(paragraph, wrapWidth)) - (cut.Cuts(0) ? cut.Inset : 0));
     }
 
     // Where the first line's text starts, in points right of the LeftIndent: Fragmenter.LineRuns puts a
@@ -2544,6 +2649,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         double rightIndentPoints,
         double columnWidthPoints,
         double lineStartPoints,
+        bool clampsStops,
         bool measureOnly = false)
     {
         var segments = new List<WrapSegment>();
@@ -2656,7 +2762,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                         defaultTabStopPoints,
                         leftIndentPoints,
                         decimalPrefixWidth: tabStops.Any(_ => _.Alignment == TabAlignment.Decimal) ? MeasureDecimalPrefix(linePieces, afterTab) : null,
-                        availableEndX: clampsTabStops ? columnWidthPoints : null,
+                        availableEndX: clampsStops ? columnWidthPoints : null,
                         indentEndX: columnWidthPoints - rightIndentPoints);
                     (destinationFromMargin, matchedStop, runsOver) = resolution;
                     reachesMargin |= resolution.ReachesMargin;

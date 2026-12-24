@@ -459,7 +459,10 @@ sealed class EditMap
                 var width = settings.ColumnCount > 1 ? (float) settings.ColumnWidth : (float) settings.ContentWidth;
                 if (near is { } start)
                 {
-                    return (start, start - leftIndent + width - rightIndent);
+                    // Text that starts beside a float still ends where its column does
+                    var measured = start - leftIndent + width - rightIndent;
+                    var margin = settings.ColumnCount > 1 ? float.MaxValue : (float) settings.MarginLeft + width - rightIndent;
+                    return (start, Math.Min(measured, margin));
                 }
 
                 if (far is { } end)

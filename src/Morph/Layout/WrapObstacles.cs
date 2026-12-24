@@ -1,19 +1,58 @@
 /// <summary>
-/// The floats of a page, or of a header or footer, that text is set beside: pictures and text boxes that
-/// wrap, and text frames.
+/// The floats of a page, or of a header or footer, that text is set beside: the pictures, text boxes, shapes,
+/// groups and charts that wrap, and text frames.
 /// </summary>
 sealed class WrapObstacles
 {
     /// <summary>
-    /// Half an inch: narrower than that beside a picture or a text box, the text is set below it.
+    /// The least room beside a drawing that Word sets text in. Word-probed (Word 16, modes 14 and 15,
+    /// 2026-12-25): 17.9pt between a picture and the margin was left empty and 18pt took a letter, as they
+    /// were between two pictures.
     /// </summary>
-    public const float LeastBesideDrawing = 36;
+    public const float LeastBesideDrawing = 18;
+
+    // What two positions worked out differently may part by and still be one
+    const float tolerance = 0.01f;
+
+    // Less than the hundredth of a point that parts what Word takes from what it does not (LeastBesideFrame)
+    const float widthTolerance = 0.002f;
 
     // A box text keeps out of, its clearances taken in. FullWidth keeps text off its whole height.
     // LeastWidth is the narrowest room beside it that text is set in.
-    readonly record struct Obstacle(float Left, float Top, float Right, float Bottom, bool FullWidth, WrapTextSide Side, float LeastWidth);
+    readonly record struct Obstacle(float Left, float Top, float Right, float Bottom, bool FullWidth, WrapTextSide Side, float LeastWidth)
+    {
+        public bool Meets(float left, float right, float top, float bottom) =>
+            bottom > Top + tolerance &&
+            top < Bottom - tolerance &&
+            (FullWidth || (Right > left && Left < right));
+
+        // What it keeps from the text between `left` and `right`: its own width, and with it the side of it
+        // that is not to have text.
+        public (float Left, float Right) Blocks(float left, float right)
+        {
+            if (FullWidth)
+            {
+                return (left, right);
+            }
+
+            var side = Side;
+            if (side == WrapTextSide.Largest)
+            {
+                side = Left - left >= right - Right ? WrapTextSide.Left : WrapTextSide.Right;
+            }
+
+            return side switch
+            {
+                WrapTextSide.Left => (Left, right),
+                WrapTextSide.Right => (left, Right),
+                _ => (Left, Right)
+            };
+        }
+    }
 
     readonly List<Obstacle> obstacles = [];
+
+    public bool Any => obstacles.Count > 0;
 
     public void Clear() =>
         obstacles.Clear();
@@ -29,93 +68,92 @@ sealed class WrapObstacles
         obstacles.Add(new(0, top, 0, bottom, FullWidth: true, WrapTextSide.BothSides, 0));
 
     /// <summary>
-    /// Where a paragraph starting at <paramref name="top"/> is set between <paramref name="left"/> and
-    /// <paramref name="right"/>: the widest free stretch beside the floats. When none is wide enough (a
-    /// float across the whole measure) the top goes below them. Constrained is false when the
-    /// paragraph gets the full measure. The band is per paragraph: Word reflows back to the full measure
-    /// below a float mid-paragraph, which is not modelled.
+    /// Whether anything stands in the way of text from <paramref name="top"/> to <paramref name="bottom"/>
+    /// between <paramref name="left"/> and <paramref name="right"/>.
     /// </summary>
-    public (float X, float Width, float Y, bool Constrained) Band(float left, float right, float top)
+    public bool Meet(float left, float right, float top, float bottom)
     {
-        if (obstacles.Count == 0)
+        foreach (var obstacle in obstacles)
         {
-            return (left, right - left, top, false);
+            if (obstacle.Meets(left, right, top, bottom))
+            {
+                return true;
+            }
         }
 
-        // The paragraph's own first-line height is not known yet, so probe with a nominal line: a
-        // paragraph starting just above a float still wraps beside it.
-        const float probeHeight = 12f;
+        return false;
+    }
 
-        var currentTop = top;
-        for (var guard = 0; guard < 8; guard++)
+    /// <summary>
+    /// The room a line from <paramref name="top"/> to <paramref name="bottom"/> has between
+    /// <paramref name="left"/> and <paramref name="right"/>, from the left on: a stretch on each side of every
+    /// float the line meets, less those too narrow for text. The whole of it, and one stretch, when it meets
+    /// none.
+    /// </summary>
+    public IReadOnlyList<(float Left, float Right)> Stretches(float left, float right, float top, float bottom)
+    {
+        List<(float Left, float Right)>? free = null;
+        var least = 0f;
+        foreach (var obstacle in obstacles)
         {
-            float? clearTo = null;
-            var leastWidth = 0f;
-            List<(float Start, float End)> segments = [(left, right)];
-            foreach (var obstacle in obstacles)
+            if (!obstacle.Meets(left, right, top, bottom))
             {
-                if (currentTop + probeHeight <= obstacle.Top || currentTop >= obstacle.Bottom)
+                continue;
+            }
+
+            free ??= [(left, right)];
+            least = Math.Max(least, obstacle.LeastWidth);
+            var (blockLeft, blockRight) = obstacle.Blocks(left, right);
+            for (var index = free.Count - 1; index >= 0; index--)
+            {
+                var (start, end) = free[index];
+                if (blockRight <= start ||
+                    blockLeft >= end)
                 {
                     continue;
                 }
 
-                clearTo = clearTo is { } clear ? Math.Max(clear, obstacle.Bottom) : obstacle.Bottom;
-                leastWidth = Math.Max(leastWidth, obstacle.LeastWidth);
-                var blockLeft = obstacle.FullWidth ? left : Math.Max(left, obstacle.Left);
-                var blockRight = obstacle.FullWidth ? right : Math.Min(right, obstacle.Right);
-                var remaining = new List<(float Start, float End)>();
-                foreach (var (start, end) in segments)
+                // What is too narrow already is let go of here, so that a page of floats without number leaves
+                // no more stretches than the line has room for
+                free.RemoveAt(index);
+                if (blockRight < end &&
+                    end - blockRight >= least - widthTolerance)
                 {
-                    if (blockRight <= start || blockLeft >= end)
-                    {
-                        remaining.Add((start, end));
-                        continue;
-                    }
-
-                    // An explicit @wrapText side restricts which side of THIS float text may use;
-                    // BothSides/Largest leave both segments available and the widest wins below, since a
-                    // single band cannot carry both sides at once.
-                    if (blockLeft > start &&
-                        obstacle.Side != WrapTextSide.Right)
-                    {
-                        remaining.Add((start, blockLeft));
-                    }
-
-                    if (blockRight < end &&
-                        obstacle.Side != WrapTextSide.Left)
-                    {
-                        remaining.Add((blockRight, end));
-                    }
+                    free.Insert(index, (blockRight, end));
                 }
 
-                segments = remaining;
-            }
-
-            if (clearTo == null)
-            {
-                return (left, right - left, currentTop, false);
-            }
-
-            var bestStart = 0f;
-            var bestWidth = 0f;
-            foreach (var (start, end) in segments)
-            {
-                if (end - start > bestWidth)
+                if (blockLeft > start &&
+                    blockLeft - start >= least - widthTolerance)
                 {
-                    bestStart = start;
-                    bestWidth = end - start;
+                    free.Insert(index, (start, blockLeft));
                 }
             }
-
-            if (bestWidth > 0 &&
-                bestWidth >= leastWidth)
-            {
-                return (bestStart, bestWidth, currentTop, true);
-            }
-
-            currentTop = clearTo.Value;
         }
 
-        return (left, right - left, currentTop, false);
+        if (free == null)
+        {
+            return [(left, right)];
+        }
+
+        free.RemoveAll(_ => _.Right - _.Left < least - widthTolerance);
+        return free;
+    }
+
+    /// <summary>
+    /// Where to try again below a line no float it meets leaves room for: the foot of the one that ends first.
+    /// Null when it meets none.
+    /// </summary>
+    public float? Below(float left, float right, float top, float bottom)
+    {
+        float? below = null;
+        foreach (var obstacle in obstacles)
+        {
+            if (obstacle.Meets(left, right, top, bottom))
+            {
+                below = Math.Min(below ?? float.MaxValue, obstacle.Bottom);
+            }
+        }
+
+        return below;
     }
 }

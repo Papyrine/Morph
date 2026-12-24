@@ -49,6 +49,42 @@ public class EditMapTests
         await Assert.That(map.At(7, second.Left + 1, second.Top + 1)).IsNull();
     }
 
+    // Two inches into the page, as wide as two and an inch tall
+    static string Frame(int left) =>
+        P($"""<w:framePr w:w="2880" w:h="1440" w:hRule="exact" w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:x="{left}" w:y="1"/>""", R("Frame"));
+
+    // Text beside a float ends at the margin, wherever the float has it start: counted from there, the
+    // measure ran past the paper's edge.
+    [Test]
+    public async Task AParagraphBesideAFrame_IsBoxedToTheMargin()
+    {
+        var (document, _, map) = Open(Build(Frame(1) + P("", R("Two"), "<w:r><w:br/></w:r>", R("lines."))));
+        using var disposing = document;
+        var beside = map.Blocks(1).Single();
+
+        await Assert.That((double) beside.Left).IsEqualTo(72 + 144).Within(0.1);
+        await Assert.That((double) beside.Right).IsEqualTo(document.WidthPoints(0) - 72).Within(0.01);
+    }
+
+    // Text on both sides of a float is one paragraph as wide as its column, each side of a row a line of it
+    [Test]
+    public async Task AParagraphRoundAFrame_IsOneBlock()
+    {
+        var text = string.Join(' ', Enumerable.Range(1, 120).Select(_ => $"word{_}"));
+        var (document, _, map) = Open(Build(Frame(2880) + P("", R(text))));
+        using var disposing = document;
+        var round = map.Blocks(1).Single();
+
+        await Assert.That((double) round.Left).IsEqualTo(72).Within(0.01);
+        await Assert.That((double) round.Right).IsEqualTo(document.WidthPoints(0) - 72).Within(0.01);
+        await Assert.That(round.Lines[0].Y).IsEqualTo(round.Lines[1].Y);
+        await Assert.That(document.Sources!.Lost).IsEqualTo(0);
+
+        // Read as they are copied, the sides of a row in turn
+        var layer = document.TextLayer(0);
+        await Assert.That(layer.Text.ReplaceLineEndings(" ")).Contains(text);
+    }
+
     [Test]
     public async Task AParagraphBesideAFloatingTable_IsBoxedToTheStripItWasSetIn()
     {

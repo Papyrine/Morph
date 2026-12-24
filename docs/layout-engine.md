@@ -157,12 +157,32 @@ fills it.
 *Not landed as sketched — this is the one design idea above that did not survive implementation, and it is
 worth knowing that the engine works without it. There is no `Region` type: the Fragmenter tracks a column
 index and an at-region-top flag directly, table cells lay out through a separate `LayoutCellContent`
-sub-layout, header/footer bands through `LayoutBand`, and float exclusions through their own
-register-and-resolve pair (`RegisterFloatExclusion`/`ResolveFlowBand`). So the four mechanisms this section
+sub-layout, header/footer bands through `LayoutBand`, and float exclusions through obstacles that each line
+is broken round (`WrapObstacles`, `ParagraphRows`). So the four mechanisms this section
 proposed to unify are still four, and every payoff it predicted arrived anyway: all four corpus column
 documents match Word including the continuous mid-page switch anchored at the break Y, and
 `image_wrap_square` matches Word once the exclusions landed. Unifying them remains a plausible refactor
 rather than a described reality — and one with no known defect waiting on it.*
+
+### Lines beside a float
+
+A paragraph is normally broken once, at the column's measure, and its lines are placed. Beside a float each
+line has its own measure, which depends on where the line comes to stand, so breaking and placing have to take
+turns:
+
+- `WrapObstacles` holds the floats of a page, or of a header or footer, as boxes with their clearances, and
+  answers which stretches a line's box leaves free (`Stretches`) and how far down the nearest foot is (`Below`).
+- `ParagraphRows` is a paragraph as rows, asked one at a time by the code that places it. While no obstacle is
+  met it hands out the cached lines, so a page without floats costs nothing more and `MeasureMemory` and
+  `Carry` work as before. From the first row that meets one it breaks lines itself.
+- `CanonicalParagraphMeasurer.NextLine` breaks one line from a given place in the text (`LinePlace`) into a given
+  room (`LineRoom`: the measure, and beside a float where the stretch starts and ends in the column). It is
+  `BuildWrap` run over a window of the paragraph's pieces that widens when a line needs more, so a long
+  paragraph beside a float is not flattened afresh for every line, and the rules of breaking are in one place.
+  `LineWalkTests` walk paragraphs line by line and expect the lines `BuildWrap` makes in one go.
+
+A row may be several lines on one baseline (`RowStretch`), one in each stretch. A row that turns out taller than
+it was asked for is set again for its height.
 
 ### The fragmenter (the heart — the thing raster lacks)
 
@@ -1531,7 +1551,8 @@ moved something else showed up as an extra failing scenario rather than as a lau
   measure −0.0003. Each raster painter calls its *own* rasterizer, never the reflective factory, which prefers
   Morph.Skia and would draw Skia glyphs onto an ImageSharp page.
 - **Float wrap** (`image_wrap_square`) — mechanism only. `RegisterFloatExclusion` / `ResolveFlowBand` were
-  ported faithfully, so text now flows beside a wrapping float. But the document stayed a hold-out: gating
+  ported faithfully, so text now flows beside a wrapping float (one band for a whole paragraph; since
+  2026-12-25 a line at a time, "Lines beside a float" above). But the document stayed a hold-out: gating
   exclusion registration behind a temporary switch separated the two effects and showed page 1 sits at −0.08
   *either way*, so the wrap was never what held it back — see "Remaining work" item 2. The wrap is a real win
   where it applies (+0.013 on that document), and three unit tests keep it honest rather than unreachable.

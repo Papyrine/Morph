@@ -2587,11 +2587,25 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // A drop cap (w:framePr/@w:dropCap) is a paragraph of its own, the capital, framed, that the
         // paragraph after it wraps round. It is held for that paragraph, which draws it (PlaceParagraph).
-        // One with no paragraph after it to drop into is placed as the paragraph it is.
-        static bool HoldsDropCap(IReadOnlyList<DocumentElement> elements, int index, ParagraphElement paragraph) =>
-            paragraph.Properties.DropCap != DropCapPosition.None &&
-            index + 1 < elements.Count &&
-            elements[index + 1] is ParagraphElement {Properties.DropCap: DropCapPosition.None};
+        // One with no paragraph after it to drop into is placed as the paragraph it is. The drawings anchored in
+        // that paragraph stand between the two.
+        static bool HoldsDropCap(IReadOnlyList<DocumentElement> elements, int index, ParagraphElement paragraph)
+        {
+            if (paragraph.Properties.DropCap == DropCapPosition.None)
+            {
+                return false;
+            }
+
+            var next = index + 1;
+            while (next < elements.Count &&
+                   elements[next] is FloatingImageElement or FloatingShapeElement or FloatingTextBoxElement or FloatingWordArtElement or FloatingChartElement)
+            {
+                next++;
+            }
+
+            return next < elements.Count &&
+                   elements[next] is ParagraphElement {Properties.DropCap: DropCapPosition.None};
+        }
 
         // The empty paragraph that carries a next-page (or even/odd-page) section break: the parser emits it
         // directly ahead of the break.
@@ -4148,10 +4162,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                                  properties.PageBreakBefore &&
                                  items.Count == 0 &&
                                  compatibility.KeepsSpacingBeforeAfterPageBreakBefore;
+
+            // Where the space that is this paragraph's own starts, which goes with its first line past a float
+            var ownTop = y;
             if (!atRegionTop || atDocumentStart)
             {
                 var (keptAfter, keptBefore) = ParagraphGap.Between(lastAfter, lastContextual, lastStyleId, lastIsParagraph, properties);
-                paragraphPreSpacingTops[paragraph.Parsed] = y + keptAfter;
+                ownTop = y + keptAfter;
+                paragraphPreSpacingTops[paragraph.Parsed] = ownTop;
                 y += keptAfter + keptBefore;
             }
             else if (atSectionStart || atOwnPageBreak)
@@ -4190,17 +4208,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 y += (float) properties.BorderBetweenReservePoints;
             }
 
-            // Where this paragraph may lay out beside any wrapping float, resolved once at its first line's
-            // position and held for the whole paragraph (WrapObstacles.Band). With no exclusions it returns
-            // the full column unchanged.
-            var (bandLeft, bandWidth, bandTop, bandConstrained) = obstacles.Band(ColumnLeft, ColumnLeft + columnWidth, y);
-            if (bandTop > y)
-            {
-                // No usable band here: the text starts below the float that blocked it.
-                y = bandTop;
-            }
-
-            var wrapWidth = bandConstrained ? bandWidth : columnWidth;
             // A drop cap stands at the left of this paragraph's first lines, which are set its width and its
             // distance from the text narrower (DropCapCut); one hung in the margin stands left of the text
             // and narrows nothing. Its lines are its own paragraph's, measured as they are.
@@ -4210,7 +4217,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var cut = default(DropCapCut);
             if (dropCap != null)
             {
-                capLines = measurer.LayoutLineContents(dropCap, wrapWidth);
+                capLines = measurer.LayoutLineContents(dropCap, columnWidth);
                 foreach (var capLine in capLines)
                 {
                     capWidth = Math.Max(capWidth, capLine.Width);
@@ -4223,13 +4230,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
-            var paragraphLines = measurer.LayoutLineContents(paragraph, wrapWidth, cut);
+            // Its lines, set beside the floats they come to
+            var rows = new ParagraphRows(measurer, paragraph, columnWidth, obstacles, cut);
+            rows.Start(0, ColumnLeft, y, y - ownTop);
             float? capBottom = null;
             var capPage = 0;
 
             // Columns are equal width, so the width available for alignment is constant even as a line spills
             // to the next column; the left edge is read per line, after any advance.
-            var availableWidth = wrapWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
+            var availableWidth = columnWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
 
             // Paragraph-border box (w:pBdr): track the first line's top and last line's bottom so a single
             // border can be stroked around the whole paragraph. If it breaks across a column or page the
@@ -4240,7 +4249,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var paragraphItems = items;
 
             var lineIndex = 0;
-            while (lineIndex < paragraphLines.Count)
+            while (rows.Has(lineIndex))
             {
                 // How many of the remaining lines fit in the current region. What the line has to get inside
                 // the bottom margin depends on w:lineRule.
@@ -4275,11 +4284,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // note's reference to the next page (_probe_fn_f/_g).
                 var probeBottom = contentBottom;
                 var probeNotesEnd = LastNoteRow();
-                while (lineIndex + fit < paragraphLines.Count)
+                while (rows.Has(lineIndex + fit))
                 {
-                    var candidate = paragraphLines[lineIndex + fit];
+                    var candidate = rows.Line(lineIndex + fit);
+                    probeY += rows.Above(lineIndex + fit);
+                    var isLast = !rows.Has(lineIndex + fit + 1);
                     var reserved = reserveWholeBox ? candidate.Height : candidate.Height - candidate.Overhang;
-                    var spaceAfter = lineIndex + fit == paragraphLines.Count - 1 ? afterAboveNotes : 0;
+                    var spaceAfter = isLast ? afterAboveNotes : 0;
                     var newNotes = NewFootnotes(candidate);
                     if (newNotes != null)
                     {
@@ -4296,7 +4307,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     // down the page: exact at w:space 0, 12 and 24, in modes 12 and 15; on a three-line
                     // paragraph the reserve moved the last line, not the paragraph).
                     if (closingReserve > 0 &&
-                        lineIndex + fit == paragraphLines.Count - 1)
+                        isLast)
                     {
                         reserved = Math.Max(reserved, candidate.Height) + closingReserve;
                     }
@@ -4329,7 +4340,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // The two are settled in ORDER, the orphan check acting on what the widow carry left: a
                 // three-line paragraph with room for two carries to one line here, then moves whole (Word's
                 // 0/3 on business-plans/15's "Long-term Liabilities" bullet).
-                var remaining = paragraphLines.Count - lineIndex;
+                var remaining = rows.Remaining(lineIndex, fit);
 
                 // Keep with next: every remaining line fits, but what has to share the last line's page
                 // does not. The break Word would take falls after this paragraph, where keep forbids it,
@@ -4399,6 +4410,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         }
                     }
 
+                    rows.Start(lineIndex, ColumnLeft, y, lineIndex == 0 ? y - paragraphPreSpacingTops[paragraph.Parsed] : 0);
                     continue;
                 }
 
@@ -4417,15 +4429,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 for (var offset = 0; offset < fit; offset++)
                 {
                     var placedIndex = lineIndex + offset;
-                    var line = paragraphLines[placedIndex];
-                    // The float band's left edge when one narrowed this paragraph, else the column's — read
-                    // per line, so a paragraph spilling into the next column follows it. A banded paragraph
-                    // keeps its band even then.
-                    var indentLeft = (bandConstrained ? bandLeft : ColumnLeft) + (float) properties.LeftIndentPoints;
-                    var firstLineShift = FirstLineIndentOffset(properties, placedIndex);
+                    var row = rows.Line(placedIndex);
+                    var isLastRow = !rows.Has(placedIndex + 1);
+                    y += rows.Above(placedIndex);
+                    // The column's left edge is read per line, so a paragraph spilling into the next column
+                    // follows it.
+                    var indentLeft = ColumnLeft + (float) properties.LeftIndentPoints;
                     var capInset = cut.Cuts(placedIndex) ? cut.Inset : 0f;
-                    var (lineLeft, textStart) = LineStart(properties, PlacedAlignment(properties, placedIndex, paragraphLines.Count), indentLeft + capInset, firstLineShift, availableWidth - firstLineShift - capInset, line.Width);
-                    var baseline = y + line.Ascent;
 
                     // The cap's top is the first line's (_probe_dropcap: its exact line and lowered
                     // w:position then set its baseline on line N's, 117.70 against 117.70 and 277.40
@@ -4447,80 +4457,100 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         capPage = bodies.Count;
                     }
 
-                    // Paragraph shading (w:shd) fills the paragraph's column box behind the text, regardless
-                    // of the text's own width or alignment — a centred title's band still spans the full
-                    // column. Emitted before the line so it paints behind; one per line tiles into a band.
-                    if (!string.IsNullOrEmpty(properties.BackgroundColorHex))
+                    // One line at the full measure, and one on each side of a float it stands beside
+                    var stretches = rows.Stretches(placedIndex);
+                    var parts = stretches?.Count ?? 1;
+                    var rowShift = drawShift;
+                    var hasContent = false;
+                    for (var part = 0; part < parts; part++)
                     {
-                        items.Add(new PlacedShading(indentLeft, y, availableWidth, line.Height, properties.BackgroundColorHex));
-                    }
+                        var line = stretches?[part].Line ?? row;
+                        var number = rows.Number(placedIndex) + part;
+                        var lineCount = isLastRow && part == parts - 1 ? number + 1 : int.MaxValue;
+                        var (lineLeft, textStart) = stretches is { } beside
+                            ? LineStart(properties, beside[part], isLast: lineCount != int.MaxValue)
+                            : LineStart(properties, PlacedAlignment(properties, number, lineCount), indentLeft + capInset, FirstLineIndentOffset(properties, number), availableWidth - FirstLineIndentOffset(properties, number) - capInset, line.Width);
 
-                    var lineRuns = LineRuns(paragraph, line, placedIndex, lineLeft, textStart);
-
-                    // Line numbering (w:lnNumType): every counted body line carries its ordinal in
-                    // the left margin, right-aligned DistancePoints left of the text column, at the
-                    // line's own font. Suppressed paragraphs (w:suppressLineNumbers) neither draw nor count.
-                    if (current.LineNumbers is { } lineNumbers &&
-                        !properties.SuppressLineNumbers)
-                    {
-                        // w:start is the value BEFORE the first counted line — Word's UI "start
-                        // at 1" writes w:start="0", and the references for start="1" number their
-                        // first line 2 (count_by_5 marks lines 4/9/14/19, whose values are then
-                        // 5/10/15/20).
-                        lineNumberCount++;
-                        var ordinal = lineNumbers.Start + lineNumberCount;
-                        if (ordinal % Math.Max(1, lineNumbers.CountBy) == 0)
+                        // Paragraph shading (w:shd) fills the paragraph's column box behind the text, regardless
+                        // of the text's own width or alignment — a centred title's band still spans the full
+                        // column. Emitted before the line so it paints behind; one per line tiles into a band.
+                        // Beside a float it fills the stretch the text has.
+                        if (!string.IsNullOrEmpty(properties.BackgroundColorHex))
                         {
-                            var reference = lineRuns.Length > 0 ? lineRuns[0].Properties : new();
-                            var digitProperties = new RunProperties
-                            {
-                                FontFamily = reference.FontFamily,
-                                FontSizePoints = reference.FontSizePoints
-                            };
-                            var digits = ordinal.ToString(CultureInfo.InvariantCulture);
-                            var digitsWidth = measurer.MeasureRunWidth(digits, digitProperties);
-                            lineRuns =
-                            [
-                                new(ColumnLeft - (float) lineNumbers.DistancePoints - digitsWidth, digitsWidth, digits, digitProperties),
-                                .. lineRuns
-                            ];
+                            items.Add(Shading(properties.BackgroundColorHex, stretches?[part], indentLeft, y, availableWidth, line.Height));
                         }
-                    }
 
-                    var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, y, baseline, ref drawShift);
-                    var placedLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, placedIndex, lineRuns, MapImages(paragraph, line, lineLeft, drawnBaseline))
-                    {
-                        ChangeBar = ChangeBar(paragraph, placedIndex, paragraphLines.Count, lineRuns, line.Images, drawnY, drawnHeight, paragraphPreSpacingTops[paragraph.Parsed], properties.SpacingAfterPoints)
-                    };
-                    items.Add(placedLine);
-                    items.AddRange(RevisionRules(line, placedLine));
+                        var lineRuns = LineRuns(paragraph, line, number, lineLeft, textStart, stretches?[part].MarkerX);
+
+                        // Line numbering (w:lnNumType): every counted body line carries its ordinal in
+                        // the left margin, right-aligned DistancePoints left of the text column, at the
+                        // line's own font. Suppressed paragraphs (w:suppressLineNumbers) neither draw nor count.
+                        if (part == 0 &&
+                            current.LineNumbers is { } lineNumbers &&
+                            !properties.SuppressLineNumbers)
+                        {
+                            // w:start is the value BEFORE the first counted line — Word's UI "start
+                            // at 1" writes w:start="0", and the references for start="1" number their
+                            // first line 2 (count_by_5 marks lines 4/9/14/19, whose values are then
+                            // 5/10/15/20).
+                            lineNumberCount++;
+                            var ordinal = lineNumbers.Start + lineNumberCount;
+                            if (ordinal % Math.Max(1, lineNumbers.CountBy) == 0)
+                            {
+                                var reference = lineRuns.Length > 0 ? lineRuns[0].Properties : new();
+                                var digitProperties = new RunProperties
+                                {
+                                    FontFamily = reference.FontFamily,
+                                    FontSizePoints = reference.FontSizePoints
+                                };
+                                var digits = ordinal.ToString(CultureInfo.InvariantCulture);
+                                var digitsWidth = measurer.MeasureRunWidth(digits, digitProperties);
+                                lineRuns =
+                                [
+                                    new(ColumnLeft - (float) lineNumbers.DistancePoints - digitsWidth, digitsWidth, digits, digitProperties),
+                                    .. lineRuns
+                                ];
+                            }
+                        }
+
+                        drawShift = rowShift;
+                        var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, y, y + line.Ascent, ref drawShift);
+                        var placedLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, number, lineRuns, MapImages(paragraph, line, lineLeft, drawnBaseline))
+                        {
+                            ChangeBar = ChangeBar(paragraph, number, lineCount, lineRuns, line.Images, drawnY, drawnHeight, paragraphPreSpacingTops[paragraph.Parsed], properties.SpacingAfterPoints)
+                        };
+                        items.Add(placedLine);
+                        items.AddRange(RevisionRules(line, placedLine));
+                        hasContent |= placedLine.Images.Count > 0 || placedLine.Runs.Any(_ => !string.IsNullOrWhiteSpace(_.Text));
+                    }
 
                     // The line is down: its footnotes open the column's area under it, its endnotes
                     // join the document-end list.
-                    if (line.FootnoteReferenceIds != null || line.EndnoteReferenceIds != null)
+                    if (row.FootnoteReferenceIds != null || row.EndnoteReferenceIds != null)
                     {
-                        CommitLineNotes(line, y + line.Height, placedIndex == paragraphLines.Count - 1 ? afterAboveNotes : 0);
+                        CommitLineNotes(row, y + row.Height, isLastRow ? afterAboveNotes : 0);
                     }
 
                     // A deferred float anchored above this paragraph belongs to the page this line landed on —
                     // but only once a line with real content appears, so an empty spacer paragraph at a page
                     // boundary does not claim the float for the wrong page.
                     if (pendingFloats.Count > 0 &&
-                        (placedLine.Images.Count > 0 || placedLine.Runs.Any(_ => !string.IsNullOrWhiteSpace(_.Text))))
+                        hasContent)
                     {
                         ResolvePendingFloats();
                     }
 
                     borderTop ??= y;
-                    y += line.Height;
+                    y += row.Height;
                     atRegionTop = false;
                 }
 
                 lineIndex += fit;
-                if (lineIndex < paragraphLines.Count)
+                if (rows.Has(lineIndex))
                 {
                     // More lines remain — the paragraph breaks, so its border box would span the gap.
                     AdvanceColumnOrPage();
+                    rows.Start(lineIndex, ColumnLeft, y, 0);
                     borderBroke = true;
                 }
             }
@@ -7410,36 +7440,43 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var spaceTop = bandY + keptAfter;
                 paragraphTops?[paragraph.Parsed] = spaceTop;
                 bandY = spaceTop + keptBefore;
-                var (setLeft, setWidth) = (left, width);
-                if (around != null)
-                {
-                    (setLeft, setWidth, bandY, _) = around.Band(left, left + width, bandY);
-                }
-
-                var paragraphLines = measurer.LayoutLineContents(paragraph, setWidth);
-                var availableWidth = setWidth - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
+                var rows = new ParagraphRows(measurer, paragraph, width, around);
+                rows.Start(0, left, bandY, keptBefore);
+                var availableWidth = width - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
+                var indentLeft = left + (float) properties.LeftIndentPoints;
                 var drawShift = 0f;
-                for (var lineIndex = 0; lineIndex < paragraphLines.Count; lineIndex++)
+                for (var rowIndex = 0; rows.Has(rowIndex); rowIndex++)
                 {
-                    var line = paragraphLines[lineIndex];
-                    var indentLeft = setLeft + (float) properties.LeftIndentPoints;
-                    var firstLineShift = FirstLineIndentOffset(properties, lineIndex);
-                    var (lineLeft, textStart) = LineStart(properties, PlacedAlignment(properties, lineIndex, paragraphLines.Count), indentLeft, firstLineShift, availableWidth - firstLineShift, line.Width);
-                    var baseline = bandY + line.Ascent;
-                    if (!string.IsNullOrEmpty(properties.BackgroundColorHex))
+                    bandY += rows.Above(rowIndex);
+                    var stretches = rows.Stretches(rowIndex);
+                    var parts = stretches?.Count ?? 1;
+                    var rowShift = drawShift;
+                    for (var part = 0; part < parts; part++)
                     {
-                        result.Add(new PlacedShading(indentLeft, bandY, availableWidth, line.Height, properties.BackgroundColorHex));
+                        var line = stretches?[part].Line ?? rows.Line(rowIndex);
+                        var number = rows.Number(rowIndex) + part;
+                        var lineCount = part == parts - 1 && !rows.Has(rowIndex + 1) ? number + 1 : int.MaxValue;
+                        var firstLineShift = FirstLineIndentOffset(properties, number);
+                        var (lineLeft, textStart) = stretches is { } beside
+                            ? LineStart(properties, beside[part], isLast: lineCount != int.MaxValue)
+                            : LineStart(properties, PlacedAlignment(properties, number, lineCount), indentLeft, firstLineShift, availableWidth - firstLineShift, line.Width);
+                        if (!string.IsNullOrEmpty(properties.BackgroundColorHex))
+                        {
+                            result.Add(Shading(properties.BackgroundColorHex, stretches?[part], indentLeft, bandY, availableWidth, line.Height));
+                        }
+
+                        drawShift = rowShift;
+                        var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, bandY, bandY + line.Ascent, ref drawShift);
+                        var runs = LineRuns(paragraph, line, number, lineLeft, textStart, stretches?[part].MarkerX);
+                        var bandLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, number, runs, MapImages(paragraph, line, lineLeft, drawnBaseline))
+                        {
+                            ChangeBar = ChangeBar(paragraph, number, lineCount, runs, line.Images, drawnY, drawnHeight, spaceTop, properties.SpacingAfterPoints)
+                        };
+                        result.Add(bandLine);
+                        result.AddRange(RevisionRules(line, bandLine));
                     }
 
-                    var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, bandY, baseline, ref drawShift);
-                    var runs = LineRuns(paragraph, line, lineIndex, lineLeft, textStart);
-                    var bandLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, lineIndex, runs, MapImages(paragraph, line, lineLeft, drawnBaseline))
-                    {
-                        ChangeBar = ChangeBar(paragraph, lineIndex, paragraphLines.Count, runs, line.Images, drawnY, drawnHeight, spaceTop, properties.SpacingAfterPoints)
-                    };
-                    result.Add(bandLine);
-                    result.AddRange(RevisionRules(line, bandLine));
-                    bandY += line.Height;
+                    bandY += rows.Line(rowIndex).Height;
                 }
             }
 
@@ -8614,8 +8651,45 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return (start, textStart);
             }
 
+            return (start + offset, textStart + SlackBefore(alignment, room, lineWidth));
+        }
+
+        static float SlackBefore(TextAlignment alignment, float room, float lineWidth)
+        {
             var slack = Math.Max(0, WordPixel.Nearest(room) - lineWidth);
-            return (start + offset, textStart + (float) WordPixel.Down(alignment == TextAlignment.Center ? slack / 2 : slack));
+            return (float) WordPixel.Down(alignment == TextAlignment.Center ? slack / 2 : slack);
+        }
+
+        // Where the text of a stretch beside a float stands in it, aligned in the room the stretch has. At a
+        // float's edge the text starts on the pixel nearest it, the indents having no part in where that is.
+        (float Left, float TextStart) LineStart(ParagraphProperties properties, RowStretch stretch, bool isLast)
+        {
+            var alignment = PlacedAlignment(properties, 0, isLast ? 1 : int.MaxValue);
+            var width = stretch.Line.Width;
+            if (!stretch.AtFloat)
+            {
+                return LineStart(properties, alignment, stretch.Left, stretch.Shift, stretch.Room, width);
+            }
+
+            var offset = AlignmentOffset(alignment, stretch.Room, width);
+            if (offset == 0 ||
+                !compatibility.DrawsOnWordPixels)
+            {
+                return (stretch.Left + offset, OnWordPixel(stretch.Left + offset));
+            }
+
+            return (stretch.Left + offset, OnWordPixel(stretch.Left) + SlackBefore(alignment, stretch.Room, width));
+        }
+
+        // A paragraph's shading behind one line of it: as wide as the paragraph, or as the stretch a float leaves
+        static PlacedShading Shading(string color, RowStretch? stretch, float left, float top, float width, float height)
+        {
+            if (stretch is { } beside)
+            {
+                return new(beside.ShadeLeft, top, beside.ShadeRight - beside.ShadeLeft, height, color);
+            }
+
+            return new(left, top, width, height, color);
         }
 
         // Where Word draws what stands at `points`, `indent` in from the edge of what holds the paragraph:
@@ -8686,12 +8760,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // The runs to paint for a line: its text run segments, plus — on the first line of a list
-        // paragraph — the list marker positioned in the hanging-indent gutter to the left of the text.
-        PlacedRun[] LineRuns(ParagraphElement paragraph, LaidOutLine line, int lineIndex, float lineLeft, float textStart)
+        // paragraph — the list marker positioned in the hanging-indent gutter to the left of the text, or at
+        // markerX where a float has moved it and the text with it.
+        PlacedRun[] LineRuns(ParagraphElement paragraph, LaidOutLine line, int lineIndex, float lineLeft, float textStart, float? markerX = null)
         {
             if (lineIndex == 0 &&
                 paragraph.Properties.Numbering is {Text.Length: > 0} numbering)
             {
+                if (markerX is { } moved)
+                {
+                    var movedMarker = MarkerRuns(paragraph, numbering, OnWordPixel(moved)).ToList();
+                    FillBox.Lay(movedMarker, measurer.FontBox);
+                    return [.. movedMarker, .. MapRuns(line, textStart)];
+                }
+
                 // The marker and the FIRST line's text where the level's suffix puts them
                 // (CanonicalParagraphMeasurer.MarkerPlacement, whose text shift the wrap
                 // narrowed the first line by).

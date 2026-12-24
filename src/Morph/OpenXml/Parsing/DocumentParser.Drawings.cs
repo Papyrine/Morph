@@ -1022,14 +1022,15 @@ sealed partial class DocumentParser
     /// <summary>
     /// Reads the anchor's wrap element (wp:wrapSquare / wrapTight / wrapThrough /
     /// wrapTopAndBottom), its side preference (@wrapText, both sides when absent) and clearance
-    /// distances (EMU). A distance the wrap element leaves unsaid is the anchor's (wp:anchor@distL
-    /// and the rest), which is where Word writes them: image_wrap_square's picture declares its
-    /// 9pt sides on the anchor alone.
+    /// distances (EMU), which are the anchor's (wp:anchor@distL and the rest): image_wrap_square's picture
+    /// declares its 9pt sides there alone, and where the two part Word goes by the anchor (Word 16,
+    /// 2026-12-25: 10 and 20pt sides on the anchor against 30 and 3 on the wrap). What the wrap element says
+    /// is for an anchor that says nothing.
     /// </summary>
     static (WrapType Type, WrapTextSide Side, double DistLeft, double DistTop, double DistRight, double DistBottom) ParseWrap(DW.Anchor anchor)
     {
         static double Points(UInt32Value? own, UInt32Value? anchorDistance) =>
-            (own?.Value ?? anchorDistance?.Value ?? 0) / OoxmlUnits.EmusPerPoint;
+            (anchorDistance?.Value ?? own?.Value ?? 0) / OoxmlUnits.EmusPerPoint;
 
         if (anchor.GetFirstChild<DW.WrapSquare>() is { } square)
         {
