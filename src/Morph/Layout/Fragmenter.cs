@@ -3964,6 +3964,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         IReadOnlyList<PlacedItem> PlaceImageItems(FloatingImageElement image, float x, float y) =>
             PlacePicture(Playing(PlaceImage(image, x, y), image.Metafile ?? MetafileDrawing.For(image.ImageData, image.ContentType)));
 
+        // What each metafile draws at a size, a crop and a recolour, and the recolour that leaves for its pixels.
+        // One in a header or in a table's rows is composed once for them all, its text laid out once, and
+        // SoftPictures, which knows a picture by this list, draws it into pixels once.
+        readonly Dictionary<(MetafileDrawing Drawing, ImageRecolor? Recolor, double X, double Y, double Width, double Height), (IReadOnlyList<PlacedItem> Items, ImageRecolor? Recolor)> playedMetafiles = [];
+
         // A picture with what it draws where it is a metafile's, stretched over the box that puts the part a crop
         // leaves on the picture's. A recolour that makes no colour clear is done here, to the colours it draws in.
         PlacedImage Playing(PlacedImage picture, MetafileDrawing? metafile)
@@ -3973,20 +3978,21 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return picture;
             }
 
-            var recolor = picture.Recolor;
-            if (recolor != null &&
-                metafile.Recolored(recolor) is { } recolored)
+            var (x, y, width, height) = picture.Crop?.Expand(0, 0, picture.Width, picture.Height) ?? (0, 0, picture.Width, picture.Height);
+            var key = (metafile, picture.Recolor, x, y, width, height);
+            if (!playedMetafiles.TryGetValue(key, out var played))
             {
-                (metafile, recolor) = (recolored, null);
+                var recolored = picture.Recolor is { } recolor ? metafile.Recolored(recolor) : null;
+                var items = MetafileComposer.Compose(recolored ?? metafile, (float) x, (float) y, (float) width, (float) height, LayoutText);
+                playedMetafiles[key] = played = (items, recolored == null ? picture.Recolor : null);
             }
 
-            var (x, y, width, height) = picture.Crop?.Expand(0, 0, picture.Width, picture.Height) ?? (0, 0, picture.Width, picture.Height);
             return picture with
             {
                 Data = null,
                 Vector = null,
-                Recolor = recolor,
-                Metafile = MetafileComposer.Compose(metafile, (float) x, (float) y, (float) width, (float) height, LayoutText)
+                Recolor = played.Recolor,
+                Metafile = played.Items
             };
         }
 

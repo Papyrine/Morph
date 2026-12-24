@@ -44,6 +44,10 @@ static class PictureFiles
     public static string InlineRun(string blip = "", string properties = "", string? frame = null) =>
         $"<w:r><w:drawing>{InLine(Picture(blip, properties, frame))}</w:drawing></w:r>";
 
+    /// <summary>The run of a 100 by 60pt shape in the line that the picture fills.</summary>
+    public static string FilledRun(string blip = "", string properties = "") =>
+        $"<w:r><w:drawing>{InLine(Graphic("Shape", WordShape(blip, properties, "<a:stretch><a:fillRect/></a:stretch>", "")))}</w:drawing></w:r>";
+
     /// <summary>A Word document of one 100 by 60pt shape filled with the picture, 50pt down and across, with its text.</summary>
     public static ParsedDocument Filled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", bool behind = false, string text = "") =>
         Parse(png, Anchor(Graphic("Shape", WordShape(blip, properties, fill, text)), behind));

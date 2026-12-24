@@ -386,6 +386,98 @@ public class MetafilePictureTests
         await Assert.That(new SoftPictures(effects, 120).Drawn(picture with {Metafile = null})).IsNull();
     }
 
+    // One with soft edges, one that fills a shape with them, one half clear and one whose red goes clear
+    static string FourInPixels { get; } =
+        PictureFiles.InlineRun(properties: """<a:effectLst><a:softEdge rad="152400"/></a:effectLst>""") +
+        PictureFiles.FilledRun(properties: """<a:effectLst><a:softEdge rad="63500"/></a:effectLst>""") +
+        PictureFiles.InlineRun("<a:alphaModFix amt=\"50000\"/>") +
+        PictureFiles.InlineRun("""<a:clrChange><a:clrFrom><a:srgbClr val="FF0000"/></a:clrFrom><a:clrTo><a:srgbClr val="FF0000"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>""");
+
+    static ParsedDocument WithHeader(byte[] picture, int pages) =>
+        PictureFiles.Document(
+            picture,
+            string.Concat(Enumerable.Repeat("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>", pages - 1)) + "<w:p/>",
+            $"<w:p>{FourInPixels}</w:p>");
+
+    // Every picture of its pages that has to be pixels, and how many of them were drawn
+    static (int Pages, int Pictures, int Drawn) Counted(ParsedDocument document)
+    {
+        var laidOut = ImageSharpDocumentConverter.Layout(document, new());
+        var effects = new CountedEffects();
+        var pictures = new SoftPictures(effects, 120);
+        var drawn = laidOut.Pages
+            .SelectMany(page => page.Items.OfType<PlacedImage>().Concat(DocumentConverter.Lines(page.Items).SelectMany(_ => _.Images)))
+            .SelectMany(Parts)
+            .Count(_ => pictures.Drawn(_) != null);
+        return (laidOut.Pages.Count, drawn, effects.Drawn);
+
+        // A shape in the line is what it is made of
+        static IEnumerable<PlacedImage> Parts(PlacedImage image) =>
+            image.Composed?.OfType<PlacedImage>().SelectMany(Parts) ?? [image];
+    }
+
+    [Test]
+    public async Task One_that_repeats_is_drawn_into_pixels_once()
+    {
+        // In the header of five pages, and in four rows of a table
+        await Assert.That(Counted(WithHeader(Emf, 5))).IsEqualTo((5, 20, 4));
+        await Assert.That(Counted(PictureFiles.Document(Emf, string.Concat(Enumerable.Repeat(Cell(4000, PictureFiles.InlineRun("<a:alphaModFix amt=\"50000\"/>")), 4))))).IsEqualTo((2, 4, 1));
+
+        // Two of one size are two, as is one at another size or with another crop
+
+        var one = Faint(Emf);
+        var others = PicturePainters.Document(one, one, Faint(Wmf), Faint(Emf, width: 80), Faint(Emf, crop: new() {Left = 0.5}), Faint(Emf, crop: new() {Right = 0.5}));
+        await Assert.That(Counted(others)).IsEqualTo((1, 6, 5));
+        foreach (var (painter, page) in PicturePainters.Draw(PicturePainters.Document(one, Faint(Wmf, down: 120), Faint(Emf, down: 190, recolor: ImageColorMatrix.Grayscale))))
+        {
+            await AssertColor(page[120, 60], new(128, 128, 255), painter, 2);
+            await AssertColor(page[120, 150], white, painter, 2);
+            await AssertColor(page[60, 150], new(255, 128, 128), painter, 2);
+
+            // Red's luminance of 54, thinned
+            await AssertColor(page[60, 210], new(155, 155, 155), painter, 2);
+        }
+    }
+
+    // 50 points across and half clear
+    static FloatingImageElement Faint(byte[] picture, double width = 100, double down = 50, ImageCrop? crop = null, ImageRecolorStep? recolor = null) =>
+        new()
+        {
+            ImageData = picture,
+            ContentType = ReferenceEquals(picture, Wmf) ? "image/x-wmf" : "image/x-emf",
+            WidthPoints = width,
+            HeightPoints = 60,
+            HorizontalAnchor = HorizontalAnchor.Page,
+            VerticalAnchor = VerticalAnchor.Page,
+            HorizontalPositionPoints = 50,
+            VerticalPositionPoints = down,
+            Crop = crop,
+            Opacity = 0.5,
+            Recolor = recolor == null ? null : ImageRecolor.For(recolor)
+        };
+
+    [Test]
+    public async Task A_pdf_holds_one_that_repeats_once()
+    {
+        var two = Pdf(2);
+        var eight = Pdf(8);
+
+        await Assert.That(two.Images).IsGreaterThanOrEqualTo(4);
+        await Assert.That(eight.Images).IsEqualTo(two.Images);
+
+        // A page is little more than its own dictionary
+        await Assert.That((eight.Length - two.Length) / 6).IsLessThan(2000);
+
+        static (int Images, int Length) Pdf(int pages)
+        {
+            var pdf = PdfRenderer.Render(WithHeader(Emf, pages), new()
+            {
+                FontDirectory = ProjectFonts.Directory
+            });
+            return (Regex.Count(Encoding.Latin1.GetString(pdf), "/Subtype/Image"), pdf.Length);
+        }
+    }
+
     [Test]
     public async Task The_html_has_it_recoloured()
     {
