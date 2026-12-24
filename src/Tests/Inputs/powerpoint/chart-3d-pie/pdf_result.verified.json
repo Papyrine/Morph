@@ -19,23 +19,23 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "Series 1\nSeries 2\nSeries 3\n0\n0.5\n1\n1.5\n2\n2.5\n3\n3.5\n4\n4.5\n5\nCategory 1 Category 2 Category 3 Category 4\nSeries 1\nSeries 2\nSeries 3\nChart Title"
+        "Text": "Series 1\nSeries 2\nSeries 3\n0\n0.5\n1\n1.5\n2\n2.5\n3\n3.5\n4\n4.5\n5\nCategory 1\nCategory 2\nCategory 3\nCategory 4\nSeries 1\nSeries 2\nSeries 3\nChart Title"
       }
     ]
   },
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.4318,
-      "Ssim": 0.9248,
+      "ErrorMetric": 0.419,
+      "Ssim": 0.9903,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.1062,
-      "Ssim": 0.8186,
+      "ErrorMetric": 0.0592,
+      "Ssim": 0.9848,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
