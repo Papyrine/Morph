@@ -984,6 +984,10 @@ static class MarkdownExporter
                 {
                     AppendImage(target, picture, filled.ImageContentType, filled.WidthPoints, filled.HeightPoints, null);
                 }
+                else if (member.Element is FloatingImageElement image)
+                {
+                    AppendImage(target, image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description);
+                }
             }
 
             AppendShapes(group.Shapes.Count);

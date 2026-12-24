@@ -360,8 +360,8 @@ sealed partial class DocumentParser
         var chExt = grpXfrm?.ChildExtents;
         var childExtentX = (double) (chExt?.Cx ?? extent.Cx.Value);
         var childExtentY = (double) (chExt?.Cy ?? extent.Cy.Value);
-        var chOffX = (double) (grpXfrm?.ChildOffset?.X ?? 0);
-        var chOffY = (double) (grpXfrm?.ChildOffset?.Y ?? 0);
+        var chOffX = grpXfrm?.ChildOffset?.X?.Value ?? 0;
+        var chOffY = grpXfrm?.ChildOffset?.Y?.Value ?? 0;
         if (childExtentX <= 0 || childExtentY <= 0)
         {
             return null;
@@ -390,16 +390,13 @@ sealed partial class DocumentParser
                     VerticalPositionPoints = box.Top
                 };
                 DocumentElement? floating =
-                    ParseTextBoxFromShape(wsp, place, Transform(composeFlips: false), behindText: false, mainPart);
-                floating ??= ParseRichShape(wsp, place, Transform(composeFlips: true), mainPart);
+                    ParseTextBoxFromShape(wsp, place, Transform(wsp, composeFlips: false), behindText: false, mainPart);
+                floating ??= ParseRichShape(wsp, place, Transform(wsp, composeFlips: true), mainPart);
                 if (floating != null)
                 {
                     members.Add(new(shapes.Count, floating));
                     continue;
                 }
-
-                AccumulatedTransform Transform(bool composeFlips) =>
-                    AccumulatedTransform.Of(wsp, grpXfrm?.ChildOffset?.X ?? 0, grpXfrm?.ChildOffset?.Y ?? 0, extent.Cx.Value / childExtentX, extent.Cy.Value / childExtentY, composeFlips);
 
                 var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
                 var shapeXfrm = shapeProps?.GetFirstChild<A.Transform2D>();
@@ -491,6 +488,13 @@ sealed partial class DocumentParser
                     continue;
                 }
 
+                if (ParsePicture(picture, drawing, hostPart, Transform(picture, composeFlips: true), null, (box.Left, box.Top)) is { } floating &&
+                    floating is not {Softening: null, RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false, ClipSubpaths: null})
+                {
+                    members.Add(new(shapes.Count, floating));
+                    continue;
+                }
+
                 // pic:spPr carries the shape the picture is cropped to (Word's circular "picture
                 // style") and the ring drawn around it, the same way a wps:wsp carries its own.
                 // A picture has no wps:style, so its outline width has to be explicit.
@@ -563,6 +567,10 @@ sealed partial class DocumentParser
                 Extent = box
             }
         };
+
+        // Where the groups a member is in put it, from the corner of the extent
+        AccumulatedTransform Transform(OpenXmlElement member, bool composeFlips) =>
+            AccumulatedTransform.Of(member, chOffX, chOffY, extent.Cx.Value / childExtentX, extent.Cy.Value / childExtentY, composeFlips);
     }
 
     /// <summary>
@@ -769,167 +777,39 @@ sealed partial class DocumentParser
 
         foreach (var pic in pics)
         {
-            // Get the picture's shape properties for position/size
-            var spPr = pic.Elements().FirstOrDefault(_ => _.LocalName == "spPr");
-            if (spPr == null)
-            {
-                continue;
-            }
-
-            var xfrm = spPr.Elements().FirstOrDefault(_ => _.LocalName == "xfrm");
-            if (xfrm == null)
-            {
-                continue;
-            }
-
-            long picOffsetX = 0, picOffsetY = 0;
-            var off = xfrm.Elements().FirstOrDefault(_ => _.LocalName == "off");
-            if (off != null)
-            {
-                var attributes = off.GetAttributes();
-                long.TryParse(attributes.AttributeValue("x"), out picOffsetX);
-                long.TryParse(attributes.AttributeValue("y"), out picOffsetY);
-            }
-
-            long picWidth = 0, picHeight = 0;
-            var ext = xfrm.Elements().FirstOrDefault(_ => _.LocalName == "ext");
-            if (ext != null)
-            {
-                var attributes = ext.GetAttributes();
-                long.TryParse(attributes.AttributeValue("cx"), out picWidth);
-                long.TryParse(attributes.AttributeValue("cy"), out picHeight);
-            }
-
-            if (picWidth == 0 || picHeight == 0)
-            {
-                continue;
-            }
-
             // The accumulated transform from all ancestor grpSp groups.
-            var accumTransform = AccumulatedTransform.Of(pic, groupOffsetX, groupOffsetY, groupScaleX, groupScaleY, composeFlips: true);
-
-            var (finalX, finalY, finalWidth, finalHeight, groupRotationDegrees, groupFlipVertical) = accumTransform.MapRectangle(picOffsetX, picOffsetY, picWidth, picHeight);
-
-            var widthPoints = finalWidth / OoxmlUnits.EmusPerPoint;
-            var heightPoints = finalHeight / OoxmlUnits.EmusPerPoint;
-            var offsetXPoints = finalX / OoxmlUnits.EmusPerPoint;
-            var offsetYPoints = finalY / OoxmlUnits.EmusPerPoint;
-
-            // Rotation (a:xfrm/@rot, in 60,000ths of a degree, clockwise) composed with any
-            // rotation the ancestor groups apply. A mirroring ancestor reverses the sense of
-            // the pic's own rotation (F·R(θ) = R(−θ)·F) and XORs into its vertical flip —
-            // MapRectangle's canonical det<0 decomposition is rotation + flipV.
-            var ownRotationDegrees = ReadRotationDegrees(xfrm);
-            var rotationDegrees = groupRotationDegrees + (groupFlipVertical ? -ownRotationDegrees : ownRotationDegrees);
-            var (flipHorizontal, flipVertical) = ReadFlips(xfrm);
-            flipVertical ^= groupFlipVertical;
-
-            var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
-
-            // Find the blip (image reference)
-            var blipFill = pic.Elements().FirstOrDefault(_ => _.LocalName == "blipFill");
-            if (blipFill == null)
+            var transform = AccumulatedTransform.Of(pic, groupOffsetX, groupOffsetY, groupScaleX, groupScaleY, composeFlips: true);
+            if (ParsePicture(pic, drawing, hostPart, transform, anchor) is not { } picture)
             {
                 continue;
             }
-
-            var crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths);
-
-            var blip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
-            if (blip == null)
-            {
-                continue;
-            }
-
-            if (blip.AttributeValue("embed") is not { } embed)
-            {
-                continue;
-            }
-
-            // Try to get SVG first, then fall back to regular image
-            byte[]? imageData = null;
-            string? contentType = null;
-            byte[]? rasterFallbackData = null;
-            string? rasterFallbackContentType = null;
-
-            var extLst = blip.Elements().FirstOrDefault(_ => _.LocalName == "extLst");
-            if (extLst != null)
-            {
-                foreach (var extEl in extLst.Elements().Where(_ => _.LocalName == "ext"))
-                {
-                    if (extEl.AttributeValue("uri") == "{96DAC541-7B7A-43D3-8B79-37D633B846F1}")
-                    {
-                        var svgBlip = extEl.Descendants().FirstOrDefault(_ => _.LocalName == "svgBlip");
-                        if (svgBlip != null)
-                        {
-                            if (svgBlip.AttributeValue("embed") is { } svgEmbed &&
-                                hostPart.PartOrNull(svgEmbed) is { } svgPart)
-                            {
-                                imageData = GetPartBytes(svgPart);
-                                contentType = "image/svg+xml";
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Read the raster blob the blip points to. When SVG is set, this becomes the
-            // raster fallback for backends that can't render SVG; otherwise it's the
-            // primary imageData.
-            if (hostPart.PartOrNull(embed) is ImagePart rasterPart)
-            {
-                var rasterBytes = GetPartBytes(rasterPart);
-                if (rasterBytes.Length > 0)
-                {
-                    if (imageData == null)
-                    {
-                        imageData = rasterBytes;
-                        contentType = rasterPart.ContentType;
-                    }
-                    else
-                    {
-                        rasterFallbackData = rasterBytes;
-                        rasterFallbackContentType = rasterPart.ContentType;
-                    }
-                }
-            }
-
-            if (imageData == null || imageData.Length == 0)
-            {
-                continue;
-            }
-
-            var recolor = BlipReader.ReadRecolor(blip, currentThemeColors);
-            var opacity = BlipReader.ReadBlipOpacity(blip);
-            var description = ReadImageDescription(pic, drawing);
 
             if (anchor == null)
             {
                 var imageElement = new ImageElement
                 {
-                    ImageData = imageData,
-                    WidthPoints = widthPoints,
-                    HeightPoints = heightPoints,
-                    ContentType = contentType,
-                    Description = description,
-                    RotationDegrees = rotationDegrees,
-                    FlipHorizontal = flipHorizontal,
-                    FlipVertical = flipVertical,
-                    Crop = crop,
-                    Recolor = recolor,
-                    Opacity = opacity,
-                    Softening = BlipReader.ReadSoftening(spPr),
-                    RasterFallbackData = rasterFallbackData,
-                    RasterFallbackContentType = rasterFallbackContentType
+                    ImageData = picture.ImageData,
+                    WidthPoints = picture.WidthPoints,
+                    HeightPoints = picture.HeightPoints,
+                    ContentType = picture.ContentType,
+                    Description = picture.Description,
+                    RotationDegrees = picture.RotationDegrees,
+                    FlipHorizontal = picture.FlipHorizontal,
+                    FlipVertical = picture.FlipVertical,
+                    Crop = picture.Crop,
+                    Recolor = picture.Recolor,
+                    Opacity = picture.Opacity,
+                    Softening = picture.Softening,
+                    RasterFallbackData = picture.RasterFallbackData,
+                    RasterFallbackContentType = picture.RasterFallbackContentType
                 };
                 result.Add(imageElement);
                 childSources?[imageElement] = pic;
             }
             else
             {
-                var floatingImage = ParseAnchoredImageWithOffset(anchor, imageData, widthPoints, heightPoints, contentType, offsetXPoints, offsetYPoints, rotationDegrees, flipHorizontal, flipVertical, crop, rasterFallbackData, rasterFallbackContentType, description, recolor, clipToEllipse, clipSubpaths, opacity, ReadPictureOutline(spPr), BlipReader.ReadSoftening(spPr));
-                result.Add(floatingImage);
-                childSources?[floatingImage] = pic;
+                result.Add(picture);
+                childSources?[picture] = pic;
             }
         }
 
@@ -964,25 +844,88 @@ sealed partial class DocumentParser
     }
 
     /// <summary>
-    /// Parses an anchored image with additional X/Y offset within a group.
+    /// A picture of a drawing (<c>pic:pic</c>), where <paramref name="transform"/> puts it from the drawing's own
+    /// corner, or, with no <paramref name="anchor"/>, from <paramref name="corner"/>. Null for one of no size,
+    /// or with no picture in it.
     /// </summary>
-    FloatingImageElement ParseAnchoredImageWithOffset(DW.Anchor anchor, byte[] imageData, double widthPoints, double heightPoints, string? contentType, double offsetXPoints, double offsetYPoints, double rotationDegrees = 0, bool flipHorizontal = false, bool flipVertical = false, ImageCrop? crop = null, byte[]? rasterFallbackData = null, string? rasterFallbackContentType = null, string? description = null, ImageRecolor? recolor = null, bool clipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths = null, double opacity = 1, ImageOutline? outline = null, ImageSoftening? softening = null)
+    FloatingImageElement? ParsePicture(OpenXmlElement pic, Drawing drawing, OpenXmlPart hostPart, AccumulatedTransform transform, DW.Anchor? anchor, (double X, double Y) corner = default)
     {
-        var positioning = anchor.ParsePositioning(offsetXPoints, offsetYPoints, anchorAlignmentPage);
-        var wrap = ParseWrap(anchor);
+        // Get the picture's shape properties for position/size
+        var spPr = pic.Elements().FirstOrDefault(_ => _.LocalName == "spPr");
+        var xfrm = spPr?.Elements().FirstOrDefault(_ => _.LocalName == "xfrm");
+        if (xfrm == null)
+        {
+            return null;
+        }
+
+        long picOffsetX = 0, picOffsetY = 0;
+        var off = xfrm.Elements().FirstOrDefault(_ => _.LocalName == "off");
+        if (off != null)
+        {
+            var attributes = off.GetAttributes();
+            long.TryParse(attributes.AttributeValue("x"), out picOffsetX);
+            long.TryParse(attributes.AttributeValue("y"), out picOffsetY);
+        }
+
+        long picWidth = 0, picHeight = 0;
+        var ext = xfrm.Elements().FirstOrDefault(_ => _.LocalName == "ext");
+        if (ext != null)
+        {
+            var attributes = ext.GetAttributes();
+            long.TryParse(attributes.AttributeValue("cx"), out picWidth);
+            long.TryParse(attributes.AttributeValue("cy"), out picHeight);
+        }
+
+        if (picWidth == 0 || picHeight == 0)
+        {
+            return null;
+        }
+
+        var (finalX, finalY, finalWidth, finalHeight, groupRotationDegrees, groupFlipVertical) = transform.MapRectangle(picOffsetX, picOffsetY, picWidth, picHeight);
+
+        var widthPoints = finalWidth / OoxmlUnits.EmusPerPoint;
+        var heightPoints = finalHeight / OoxmlUnits.EmusPerPoint;
+        var offsetXPoints = finalX / OoxmlUnits.EmusPerPoint;
+        var offsetYPoints = finalY / OoxmlUnits.EmusPerPoint;
+
+        // Rotation (a:xfrm/@rot, in 60,000ths of a degree, clockwise) composed with any
+        // rotation the ancestor groups apply. A mirroring ancestor reverses the sense of
+        // the pic's own rotation (F·R(θ) = R(−θ)·F) and XORs into its vertical flip —
+        // MapRectangle's canonical det<0 decomposition is rotation + flipV.
+        var ownRotationDegrees = ReadRotationDegrees(xfrm);
+        var rotationDegrees = groupRotationDegrees + (groupFlipVertical ? -ownRotationDegrees : ownRotationDegrees);
+        var (flipHorizontal, flipVertical) = ReadFlips(xfrm);
+        flipVertical ^= groupFlipVertical;
+
+        var blipFill = pic.Elements().FirstOrDefault(_ => _.LocalName == "blipFill");
+        if (blipFill == null ||
+            ReadBlipImage(blipFill, hostPart) is not { } image)
+        {
+            return null;
+        }
+
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
+        var blip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
+        var positioning = anchor?.ParsePositioning(offsetXPoints, offsetYPoints, anchorAlignmentPage) ??
+                          new AnchorPositioning
+                          {
+                              HorizontalPositionPoints = corner.X + offsetXPoints,
+                              VerticalPositionPoints = corner.Y + offsetYPoints
+                          };
+        var wrap = anchor == null ? default : ParseWrap(anchor);
 
         return new()
         {
-            Source = AnchorSource(anchor),
-            Outline = outline,
-            Softening = softening,
-            ImageData = imageData,
+            Source = anchor == null ? null : AnchorSource(anchor),
+            Outline = ReadPictureOutline(spPr),
+            Softening = BlipReader.ReadSoftening(spPr),
+            ImageData = image.Data,
             WidthPoints = widthPoints,
             HeightPoints = heightPoints,
-            ContentType = contentType,
-            Description = description,
-            Recolor = recolor,
-            Opacity = opacity,
+            ContentType = image.ContentType,
+            Description = ReadImageDescription(pic, drawing),
+            Recolor = BlipReader.ReadRecolor(blip, currentThemeColors),
+            Opacity = BlipReader.ReadBlipOpacity(blip),
             RelativeHeight = positioning.RelativeHeight,
             LayoutInCell = positioning.LayoutInCell,
             HorizontalPositionPoints = positioning.HorizontalPositionPoints,
@@ -999,7 +942,7 @@ sealed partial class DocumentParser
             RotationDegrees = rotationDegrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,
-            Crop = crop,
+            Crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
             WidthPercent = positioning.WidthPercent,
@@ -1009,8 +952,8 @@ sealed partial class DocumentParser
             HorizontalPositionPercent = positioning.HorizontalPositionPercent,
             VerticalPositionPercent = positioning.VerticalPositionPercent,
             VerticalStrip = positioning.VerticalStrip,
-            RasterFallbackData = rasterFallbackData,
-            RasterFallbackContentType = rasterFallbackContentType
+            RasterFallbackData = image.RasterFallbackData,
+            RasterFallbackContentType = image.RasterFallbackContentType
         };
     }
 

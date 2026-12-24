@@ -262,15 +262,24 @@ public class InlineShapeTests
     }
 
     // A group that sizes to its text takes the box about its members, one that floats in it among them: 30.2pt of
-    // text beside a gradient 50pt tall.
+    // text beside a gradient, or a turned picture, 50pt tall.
     [Test]
     public async Task A_group_has_room_for_it_beside_a_box_that_fits_its_text()
     {
+        const string turned =
+            """
+            <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="9" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>
+            <pic:blipFill><a:blip r:embed="picture"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+            <pic:spPr><a:xfrm rot="10800000"><a:off x="1270000" y="0"/><a:ext cx="635000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
+            """;
         var text = Paragraph(Run("Hx one", ten)) + Paragraph(Run("Hx two", ten));
-        var group = Group(Shape(text, 100, 100, red, body: "<wps:bodyPr><a:spAutoFit/></wps:bodyPr>") + Shape(null, 50, 50, gradient + noLine, x: 100), 150, 100);
-        var line = Layout(Around(InLine(group, 150, 100)))[0].Items.OfType<PlacedLine>().Single(_ => _.Images.Count > 0);
+        foreach (var beside in new[] {Shape(null, 50, 50, gradient + noLine, x: 100), turned})
+        {
+            var group = Group(Shape(text, 100, 100, red, body: "<wps:bodyPr><a:spAutoFit/></wps:bodyPr>") + beside, 150, 100);
+            var line = Layout(Around(InLine(group, 150, 100)))[0].Items.OfType<PlacedLine>().Single(_ => _.Images.Count > 0);
 
-        await Assert.That(line.Images.Single().Height).IsEqualTo(50f).Within(0.05f);
+            await Assert.That(line.Images.Single().Height).IsEqualTo(50f).Within(0.05f).Because(beside);
+        }
     }
 
     static string Around(string drawing) =>

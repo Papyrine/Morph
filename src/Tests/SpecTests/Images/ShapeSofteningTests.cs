@@ -77,6 +77,12 @@ public class ShapeSofteningTests
             "Word shape of a group behind the text" => (PictureFiles.ShapeInGroup(properties, behind: true), 50, 50),
             "Word text box" => (PictureFiles.Shape(properties, "E"), 50, 50),
             "Word text box of a group" => (PictureFiles.ShapeInGroup(properties, "E"), 50, 50),
+            "Word shape in the line" => (PictureFiles.ShapeInline(properties), 20, 20),
+            "Word shape of a group in the line" => (PictureFiles.ShapeInInlineGroup(properties), 20, 20),
+            "Word text box in the line" => (PictureFiles.ShapeInline(properties, "E"), 20, 20),
+            "Word text box of a group in the line" => (PictureFiles.ShapeInInlineGroup(properties, "E"), 20, 20),
+            "Word picture fill in the line" => (PictureFiles.FilledInline(picture, properties: Line(6) + softEdge), 20, 20),
+            "Word picture fill of a group in the line" => (PictureFiles.FilledInInlineGroup(picture, properties: Line(6) + softEdge), 20, 20),
             "Word picture fill" => (PictureFiles.Filled(picture, properties: Line(6) + softEdge), 50, 50),
             "Word picture fill with text" => (PictureFiles.Filled(picture, properties: Line(6) + softEdge, text: "E"), 50, 50),
             "slide's shape" => Slide(PictureFiles.SlideShape(PictureFiles.Frame, properties)),
@@ -103,8 +109,9 @@ public class ShapeSofteningTests
     public static IEnumerable<string> Carriers() =>
     [
         "Word shape", "Word shape behind the text", "Word shape of a group", "Word shape of a group behind the text", "Word text box",
-        "Word text box of a group", "Word picture fill", "Word picture fill with text", "slide's shape", "slide's text box", "slide's placeholder",
-        "slide's picture fill", "slide's tiles", "slide's SmartArt", "slide's SmartArt with text", "sheet's shape", "sheet's text box",
+        "Word text box of a group", "Word shape in the line", "Word shape of a group in the line", "Word text box in the line",
+        "Word text box of a group in the line", "Word picture fill in the line", "Word picture fill of a group in the line", "Word picture fill",
+        "Word picture fill with text", "slide's shape", "slide's text box", "slide's placeholder", "slide's picture fill", "slide's tiles", "slide's SmartArt", "slide's SmartArt with text", "sheet's shape", "sheet's text box",
         "sheet's picture fill", "sheet's picture fill with text"
     ];
 

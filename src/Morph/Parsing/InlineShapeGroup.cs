@@ -62,7 +62,7 @@ sealed record InlineShapeGroup
     /// <summary>Whether a picture fills one of the shapes.</summary>
     public bool HoldsPicture =>
         Shapes.Any(_ => _.ImageData != null) ||
-        Members.Any(_ => _.Element is FloatingShapeElement {ImageData: not null});
+        Members.Any(_ => _.Element is FloatingImageElement or FloatingShapeElement {ImageData: not null});
 
     /// <summary>The text boxes among the <see cref="Members"/>.</summary>
     public IEnumerable<FloatingTextBoxElement> TextBoxes =>

@@ -82,7 +82,8 @@ not, either as a group of one. What a `GroupShape` can say (an outline, a colour
 stroke, a shadow) is one of the group's `Shapes`. For anything else the inline path has no code of its
 own (2026-12-24): the member is read by the floating path, `ParseTextBoxFromShape` for a box with text
 and `ParseSolidFillShape` for a gradient, a pattern or a picture that is tiled, faint, flipped, turned or
-cut to an outline (`ParseRichShape`), as an element placed from the top left of the box the line keeps
+cut to an outline (`ParseRichShape`), and `ParsePicture` for a `pic:pic` that is turned, mirrored,
+cut to an outline of points or softened, as an element placed from the top left of the box the line keeps
 (`InlineMember`). `Fragmenter.MapImages` places it with the code that places floats and puts the shapes
 and the members, in the document's order, in `PlacedImage.Composed`, which every painter draws as it
 draws a page's items. So a rule about a floating box or shape holds for one in a line, and a new one

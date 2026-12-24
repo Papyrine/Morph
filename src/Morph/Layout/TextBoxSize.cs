@@ -112,6 +112,11 @@ static class TextBoxSize
                 frames.Add((shape.HorizontalPositionPoints, shape.VerticalPositionPoints, shape.WidthPoints, shape.HeightPoints));
             }
 
+            if (member.Element is FloatingImageElement picture)
+            {
+                frames.Add((picture.HorizontalPositionPoints, picture.VerticalPositionPoints, picture.WidthPoints, picture.HeightPoints));
+            }
+
             if (member.Element is not FloatingTextBoxElement textBox)
             {
                 continue;

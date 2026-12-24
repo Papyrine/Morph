@@ -257,11 +257,18 @@ public class PictureSofteningTests
     public async Task A_picture_in_the_line_is_drawn_with_it()
     {
         const string effects = """<a:effectLst><a:softEdge rad="152400"/></a:effectLst>""";
-        foreach (var (painter, page) in PicturePainters.Draw(PictureFiles.Inline(Solid, properties: effects)))
+        foreach (var document in new[] {PictureFiles.Inline(Solid, properties: effects), PictureFiles.InInlineGroup(Solid, properties: effects)})
         {
-            // In the corner of the margins, 20 points in.
-            await AssertColor(page[21, 50], new(249, 249, 255), 8, painter);
-            await AssertColor(page[60, 50], blue, 2, painter);
+            foreach (var (painter, page) in PicturePainters.Draw(document))
+            {
+                // In the corner of the margins, 20 points in.
+                await AssertColor(page[21, 50], new(249, 249, 255), 8, painter);
+                await AssertColor(page[60, 50], blue, 2, painter);
+            }
+
+            using var written = PicturePainters.Html(document).Single();
+            await Assert.That((written.Width, written.Height)).IsEqualTo((208, 125));
+            await Assert.That((int) written[22, 62].A).IsEqualTo(124).Within(8);
         }
     }
 

@@ -531,8 +531,8 @@ sealed partial class DocumentParser
 
     /// <summary>
     /// A shape in a line of text, alone or in a group, as one that floats, where a <see cref="GroupShape"/> has
-    /// no room for its fill: a gradient, a pattern, or a picture that is tiled, faint, flipped, turned, or cut to
-    /// more than a rectangle or an ellipse. Null for any other. Word draws each as it does on a floating shape
+    /// no room for its fill, a gradient, a pattern, or a picture that is tiled, faint, flipped, turned, or cut to
+    /// more than a rectangle or an ellipse, or for its soft edges or blur. Null for any other. Word draws each as it does on a floating shape
     /// (Word 16's XPS, 2026-12-24).
     /// </summary>
     FloatingShapeElement? ParseRichShape(
@@ -552,7 +552,8 @@ sealed partial class DocumentParser
         var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
         if (fill.Gradient == null &&
             fill.Pattern == null &&
-            properties.GetFirstChild<A.BlipFill>() == null)
+            properties.GetFirstChild<A.BlipFill>() == null &&
+            BlipReader.ReadSoftening(properties) == null)
         {
             return null;
         }
@@ -567,7 +568,8 @@ sealed partial class DocumentParser
                    Subpaths: null,
                    RotationDegrees: 0,
                    FlipHorizontal: false,
-                   FlipVertical: false
+                   FlipVertical: false,
+                   Softening: null
                }
             ? rich
             : null;

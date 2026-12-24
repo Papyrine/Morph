@@ -41,9 +41,12 @@ static class PictureFiles
     public static ParsedDocument FilledInInlineGroup(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", string text = "") =>
         Parse(png, InLine(Graphic("Group", Group(WordShape(blip, properties, fill, text)))));
 
-    /// <summary>A Word document of one 100 by 60pt picture in a group in the line.</summary>
-    public static ParsedDocument InInlineGroup(byte[] png, string blip = "", string properties = "") =>
-        Parse(png, InLine(Graphic("Group", Group(WordPicture(blip, properties)))));
+    /// <summary>
+    /// A Word document of one 100 by 60pt picture in a group in the line, or with the <paramref name="frame"/>
+    /// it has there.
+    /// </summary>
+    public static ParsedDocument InInlineGroup(byte[] png, string blip = "", string properties = "", string? frame = null) =>
+        Parse(png, InLine(Graphic("Group", Group(WordPicture(blip, properties, frame)))));
 
     /// <summary>
     /// A Word document of one 100 by 60pt shape, 50pt down and across, whose properties end in
@@ -55,6 +58,14 @@ static class PictureFiles
     /// <summary>The same in a group that floats there.</summary>
     public static ParsedDocument ShapeInGroup(string properties, string text = "", bool behind = false) =>
         Parse([], Anchor(Graphic("Group", Group(WordShape(properties, text))), behind));
+
+    /// <summary>The same in the line.</summary>
+    public static ParsedDocument ShapeInline(string properties, string text = "") =>
+        Parse([], InLine(Graphic("Shape", WordShape(properties, text))));
+
+    /// <summary>The same in a group in the line.</summary>
+    public static ParsedDocument ShapeInInlineGroup(string properties, string text = "") =>
+        Parse([], InLine(Graphic("Group", Group(WordShape(properties, text)))));
 
     /// <summary>A slide of one shape: where it stands and its outline, what else its properties hold, and its text.</summary>
     public static List<DocumentElement> SlideShape(string frame, string properties, string text = "") =>
@@ -227,10 +238,10 @@ static class PictureFiles
     static string Picture(string blip, string properties) =>
         $"""<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">{WordPicture(blip, properties)}</a:graphicData></a:graphic>""";
 
-    static string WordPicture(string blip, string properties) =>
+    static string WordPicture(string blip, string properties, string? frame = null) =>
         $"""
-         <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>
-         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{OwnFrame}{properties}</pic:spPr></pic:pic>
+         <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture" descr="A &lt;b&gt; picture"/><pic:cNvPicPr/></pic:nvPicPr>
+         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{frame ?? OwnFrame}{properties}</pic:spPr></pic:pic>
          """;
 
     static string WordShape(string blip, string properties, string fill, string text) =>

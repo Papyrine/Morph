@@ -7393,6 +7393,9 @@ static class HtmlExporter
                     case FloatingShapeElement shape:
                         AppendShape(shape);
                         break;
+                    case FloatingImageElement picture:
+                        AppendPicture(Softened(picture));
+                        break;
                     case FloatingTextBoxElement textBox:
                         AppendTextBox(TextBoxSize.AsStated(textBox));
                         break;
@@ -7423,9 +7426,47 @@ static class HtmlExporter
                 builder.Append("</svg>");
             }
 
-            void AppendShape(FloatingShapeElement shape)
+            // As a shape is that is filled with it, over a line twice as wide, whose inner half it covers
+            void AppendPicture(FloatingImageElement picture)
+            {
+                if (picture.Outline is { } outline)
+                {
+                    AppendShape(Shape(outline, null));
+                }
+
+                AppendShape(Shape(null, picture.ImageData), picture.Description);
+
+                FloatingShapeElement Shape(ImageOutline? line, byte[]? image) =>
+                    new()
+                    {
+                        WidthPoints = picture.WidthPoints,
+                        HeightPoints = picture.HeightPoints,
+                        HorizontalPositionPoints = picture.HorizontalPositionPoints,
+                        VerticalPositionPoints = picture.VerticalPositionPoints,
+                        Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
+                        Subpaths = picture.ClipSubpaths,
+                        ImageData = image,
+                        ImageContentType = picture.ContentType,
+                        ImageCrop = picture.Crop,
+                        ImageRecolor = picture.Recolor,
+                        ImageOpacity = picture.Opacity,
+                        LineColorHex = line?.ColorHex,
+                        LineAlpha = line?.Alpha ?? 1,
+                        LineWidthPoints = 2 * line?.WidthPoints,
+                        RotationDegrees = picture.RotationDegrees,
+                        FlipHorizontal = picture.FlipHorizontal,
+                        FlipVertical = picture.FlipVertical
+                    };
+            }
+
+            void AppendShape(FloatingShapeElement shape, string? description = null)
             {
                 builder.Append($"""<svg{Place(shape.HorizontalPositionPoints, shape.VerticalPositionPoints, shape.WidthPoints, shape.HeightPoints)} viewBox="0 0 {Number(shape.WidthPoints)} {Number(shape.HeightPoints)}" preserveAspectRatio="none" overflow="visible">""");
+                if (description is {Length: > 0})
+                {
+                    builder.Append($"<title>{EncodeText(description)}</title>");
+                }
+
                 AppendShapeFigure(shape, 0, 0, shape.WidthPoints, shape.HeightPoints);
                 builder.Append("</svg>");
             }

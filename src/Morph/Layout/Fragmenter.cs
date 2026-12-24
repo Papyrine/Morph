@@ -9156,6 +9156,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     case FloatingShapeElement shape:
                         items.AddRange(ShapeItems(shape, x + (float) shape.HorizontalPositionPoints, y + (float) shape.VerticalPositionPoints));
                         break;
+                    case FloatingImageElement picture:
+                        items.AddRange(PlaceImageItems(picture, x + (float) picture.HorizontalPositionPoints, y + (float) picture.VerticalPositionPoints));
+                        break;
                     case FloatingTextBoxElement declared:
                         var textBox = TextBoxSize.Of(declared, measurer);
                         var boxX = x + (float) textBox.HorizontalPositionPoints;
