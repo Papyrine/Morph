@@ -114,6 +114,7 @@ sealed partial class ChartComposer
         var plot = room;
         var categorySide = 0;
         var seriesSide = 1;
+        var valueSide = 0;
         ChartStage stage;
         for (var pass = 0;; pass++)
         {
@@ -136,7 +137,12 @@ sealed partial class ChartComposer
                 break;
             }
 
-            categorySide = horizontal ? -1 : Side(stage, stage.At(0, Level(), stage.AcrossBack), stage.At(1, Level(), stage.AcrossBack), categoryCount, categoryStyle);
+            // The names of horizontal bars are where their values come from. Those along the foot go by how steep the
+            // foot is, however high up their axis stands (PowerPoint 16, 2026-12-25, 35 charts turned all round).
+            categorySide = horizontal
+                ? stage.At(0, 0, stage.UprightBack).X <= stage.At(0, 1, stage.UprightBack).X ? -1 : 1
+                : Side(stage, stage.At(0, 0, stage.AcrossBack), stage.At(1, 0, stage.AcrossBack), categoryCount, categoryStyle);
+            valueSide = horizontal ? Side(stage, stage.At(0, 0, stage.AcrossBack), stage.At(0, 1, stage.AcrossBack), ticks.Count, valueStyle) : 0;
             var ends = Ends(stage);
             seriesSide = Side(stage, ends.Near, ends.Far, rows, seriesStyle);
             var fitted = Fitted();
@@ -185,7 +191,13 @@ sealed partial class ChartComposer
             }
 
             float left = 0, top = 0, right = 0;
-            if (showValueLabels && horizontal)
+            if (showValueLabels && valueSide != 0)
+            {
+                // Beside a steep foot they take their width and nothing under it (the same charts, within 0.7pt)
+                var taken = valueLabels.Max(_ => TextWidth(_, valueStyle)) + 0.61f * (float) valueStyle.SizePoints;
+                (left, right) = valueSide < 0 ? (taken, 0f) : (0f, taken);
+            }
+            else if (showValueLabels && horizontal)
             {
                 hanging = Math.Max(hanging, valueLine + Under(valueStyle));
 
@@ -205,7 +217,8 @@ sealed partial class ChartComposer
                 }
             }
 
-            if (showCategoryLabels && horizontal && stage.At(0, Level(), stage.UprightBack).X is var axis)
+            // On the right they are given no room either
+            if (showCategoryLabels && horizontal && categorySide < 0 && stage.At(0, Level(), stage.UprightBack).X is var axis)
             {
                 var names = chart.AxisCategories.Max(_ => TextWidth(_, categoryStyle)) + Beside(categoryStyle);
                 left = Math.Max(left, names - (axis - stage.At(0, 0, stage.UprightBack).X) - margins.Beside);
@@ -256,16 +269,37 @@ sealed partial class ChartComposer
             }
         }
 
-        // The category axis's line goes round the chart at the level it crosses the values, its far sides under
-        // everything and its near one over it
+        // An axis that crosses the values higher up has its line at the front of the chart and at the back, and that of
+        // the series' axis, even one that is deleted, joins them at both sides. The two further from the viewer are
+        // under everything and the two nearer over it. That of horizontal bars, whose marks may be on the further one,
+        // has the nearer at the foot of the values too (PowerPoint 16, 2026-12-25, 35 charts turned all round).
         var level = Up(values.Crossing(categoryAxis));
         var acrossBack = horizontal ? stage.UprightBack : stage.AcrossBack;
+        var marksAreNear = acrossBack == stage.AcrossBack;
+        var nearSide = stage.Turned ? 0 : 1;
         var categoryLine = categoryAxis is {Deleted: false} && (stage.FromAbove || horizontal) ? categoryAxis.Line : null;
-        if (categoryLine != null && level > 0)
+        var sideLine = categoryLine != null && level > 0 ? seriesAxis?.Line : null;
+
+        void CategoryLine(double at, bool marked)
         {
-            AddRule(stage.At(0, level, 1 - acrossBack), stage.At(1, level, 1 - acrossBack), categoryLine, items);
-            AddRule(stage.At(0, level, 0), stage.At(0, level, 1), categoryLine, items);
-            AddRule(stage.At(1, level, 0), stage.At(1, level, 1), categoryLine, items);
+            if (marked)
+            {
+                EdgeLine(categoryAxis, Marks(categoryAxis, span), _ => stage.At(_, level, at), categorySide, items);
+            }
+            else
+            {
+                AddRule(stage.At(0, level, at), stage.At(1, level, at), categoryLine!, items);
+            }
+        }
+
+        if (categoryLine != null && (level > 0 || !marksAreNear))
+        {
+            CategoryLine(1 - stage.AcrossBack, !marksAreNear);
+        }
+
+        if (sideLine != null)
+        {
+            AddRule(stage.At(1 - nearSide, level, 0), stage.At(1 - nearSide, level, 1), sideLine, items);
         }
 
         // The data labels, set after every shape so none is drawn over, whatever is behind them (PowerPoint 16,
@@ -304,31 +338,51 @@ sealed partial class ChartComposer
         var valueBack = horizontal ? stage.AcrossBack : stage.UprightBack;
         if (!horizontal || stage.FromAbove)
         {
-            EdgeLine(valueAxis, Marks(valueAxis, values, ticks), _ => stage.At(0, _, valueBack), horizontal ? 0 : Aside(stage, stage.At(0, 0.5, valueBack)), items);
+            EdgeLine(valueAxis, Marks(valueAxis, values, ticks), _ => stage.At(0, _, valueBack), horizontal ? valueSide : Aside(stage, stage.At(0, 0.5, valueBack)), items);
         }
 
         if (categoryLine != null)
         {
             if (level > 0 && stage.FromAbove)
             {
-                AddRule(stage.At(0, 0, valueBack), horizontal ? stage.At(1, 0, valueBack) : stage.At(1, 0, acrossBack), categoryLine, items);
+                // It is along the foot as well, with its marks where that is on the right of horizontal bars
+                if (horizontal && categorySide > 0)
+                {
+                    EdgeLine(categoryAxis, Marks(categoryAxis, span), _ => stage.At(_, 0, acrossBack), categorySide, items);
+                }
+                else
+                {
+                    AddRule(stage.At(0, 0, acrossBack), stage.At(1, 0, acrossBack), categoryLine, items);
+                }
             }
 
-            EdgeLine(categoryAxis, Marks(categoryAxis, span), _ => stage.At(_, level, acrossBack), categorySide, items);
+            CategoryLine(stage.AcrossBack, marksAreNear);
         }
 
-        if (stage.FromAbove && view.SeriesInRows)
+        if (sideLine != null)
         {
-            var side = stage.Turned ? 0 : 1;
-            EdgeLine(seriesAxis, Marks(seriesAxis, rowSpan), _ => stage.Camera.At(stage.Space(side, 0, _)), seriesSide, items);
+            AddRule(stage.At(nearSide, level, 0), stage.At(nearSide, level, 1), sideLine, items);
+        }
+
+        if (stage.FromAbove)
+        {
+            EdgeLine(seriesAxis, Marks(seriesAxis, rowSpan), _ => stage.Camera.At(stage.Space(nearSide, 0, _)), seriesSide, items);
         }
 
         if (showValueLabels && horizontal)
         {
+            var away = Away(valueStyle, stage.At(0, 0, stage.AcrossBack), stage.At(0, 1, stage.AcrossBack));
             foreach (var (tick, text) in ticks.Zip(valueLabels))
             {
                 var at = stage.At(0, Up(tick), stage.AcrossBack);
-                LabelsAlong([(text, at.X)], valueStyle, at.Y, false, items);
+                if (valueSide == 0)
+                {
+                    LabelsAlong([(text, at.X)], valueStyle, at.Y, false, items);
+                }
+                else
+                {
+                    LabelFrom(text, valueStyle, at.X + valueSide * away, at.Y, valueSide, items);
+                }
             }
         }
         else if (showValueLabels)
@@ -350,7 +404,7 @@ sealed partial class ChartComposer
             {
                 var text = chart.AxisCategories[category];
                 var at = stage.At(Along(category), Level(), stage.UprightBack);
-                LabelFrom(text, categoryStyle, at.X - Beside(categoryStyle), at.Y, -1, items);
+                LabelFrom(text, categoryStyle, at.X + categorySide * Beside(categoryStyle), at.Y, categorySide, items);
             }
         }
         else
@@ -406,13 +460,16 @@ sealed partial class ChartComposer
 
         var line = LineHeight("0", style);
         var step = LabelStep(null, line, Math.Abs(to.Y - from.Y) / labels.Count, labels.Count);
-        var away = 0.73 * style.SizePoints + 0.355 * style.SizePoints * Math.Abs((to.X - from.X) / (to.Y - from.Y));
+        var away = Away(style, from, to);
         for (var index = 0; index < labels.Count; index += step)
         {
             var (x, y) = place(index);
-            LabelFrom(labels[index], style, x + side * (float) away, y, side, items);
+            LabelFrom(labels[index], style, x + side * away, y, side, items);
         }
     }
+
+    static float Away(ChartTextStyle style, (float X, float Y) from, (float X, float Y) to) =>
+        (float) style.SizePoints * (0.73f + 0.355f * Math.Abs((to.X - from.X) / (to.Y - from.Y)));
 
     // A label that starts at a place, or ends there, its lines about the middle of it: a flat chart's stand a little
     // higher (PowerPoint 16, 2026-12-25, at 9 to 36pt)
@@ -505,6 +562,9 @@ sealed partial class ChartComposer
         for (var category = 0; category < categoryCount; category++)
         {
             var total = percent ? chart.Series.Sum(_ => Math.Abs(At(_, category))) : 1;
+
+            // Those above the axis and those under it pile up apart, as in a flat chart
+            double above = 0;
             double below = 0;
             for (var index = 0; index < chart.Series.Count; index++)
             {
@@ -515,11 +575,15 @@ sealed partial class ChartComposer
                 }
 
                 var value = percent && total > 0 ? raw / total : raw;
-                var from = stacked ? below : baseline;
-                var to = stacked ? below + value : value;
-                if (stacked)
+                var from = !stacked ? baseline : value < 0 ? below : above;
+                var to = stacked ? from + value : value;
+                if (stacked && value < 0)
                 {
                     below = to;
+                }
+                else if (stacked)
+                {
+                    above = to;
                 }
 
                 var (front, back) = stage.Row(rows > 1 ? index : 0);
