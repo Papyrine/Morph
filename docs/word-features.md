@@ -2446,7 +2446,9 @@ Starts a new section on the same page. Resets column layout.
 
 - **OOXML**: `w:sectPr` with `w:type="continuous"`
 - **Model**: `SectionBreakElement` with `SectionBreakType.Continuous`
-- **Test**: `section_break_continuous/`, `image_wrap_square/`, `CanonicalFragmenterTests.A_continuous_break_keeps_the_pages_margins_until_the_next_page`
+- **Test**: `section_break_continuous/`, `image_wrap_square/`, `CanonicalFragmenterTests.A_continuous_break_keeps_the_pages_margins_until_the_next_page`, `ContinuousSectionTests`
+
+> **A page of another size starts a page.** A continuous section whose `w:pgSz` differs from that of the section before it opens on a page of its own (`DocumentParser.ParseSectionBreak`). Word-probed 2026-12-24 with the next section 1, 10, 20 and 100 twips wider, 10 and 100 taller, on A4 after Letter, on its side, and with `w:orient` alone changed: each started a page, and only the same size went on down the one before.
 
 > **Margins wait for the next page.** The page a continuous break lands on keeps the top and bottom margins it opened with; the new section's page setup governs from the following page. Word-probed 2026-09-30 (`_probe_contmargin`: a 1in-bottom section continued by a 4in-bottom one and the reverse, with and without a change to two columns): the first page fills to the FIRST section's bottom, and the next opens at the second section's top and stops at its bottom. A new column count applies at once, from the break point (`Fragmenter.ApplySectionBreak`, `pendingSettings`). A continuous break is also the only one that balances the columns of the section it ends (Multi-column Layout).
 
@@ -4193,7 +4195,7 @@ Another Word document, an HTML page, a page saved in one file with its pictures 
 > | A list that a style both files define numbers | the document's, or none where the document's style is in no list |
 > | Footnotes and endnotes | numbered on with the document's, in the document's look |
 > | A file of one section | the page, the headers and the footers are the document's, and the file's are dropped |
-> | A file of more sections | the document's section ends at the file's first break, on Word's default page (A4 with an inch round it) under the document's header and the file's together; the sections between keep their own; what is left goes on in the document's |
+> | A file of more sections | the document's section ends at the file's first break, on Word's default page (A4 with an inch round it) under the document's header and the file's together; the sections between keep their own; what is left goes on in the document's. A continuous one goes on down the page only where that is the same size, by the default page and not by what the first of them says |
 >
 > With `w:matchSrc` a style both files define keeps the file's look as well, written into the text as formatting of its own over the document's Normal. The file's last paragraph does not: it takes the document's, but for one in a list. Notes, headers and footers are set as without it, and so are a table's borders and shading where the document defines its style.
 >

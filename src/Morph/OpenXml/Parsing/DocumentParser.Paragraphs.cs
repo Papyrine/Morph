@@ -319,9 +319,10 @@ sealed partial class DocumentParser
 
         // The body's paragraphs met so far that end a section, and the page of each section, which the
         // percentage-sized anchors in it take their size from.
-        var blockSectionsMet = 0;
+        blockSectionsMet = 0;
         var sectionPages = new Dictionary<int, PageSettings>();
         sectionPage = SectionPage;
+        sectionStart = SectionStart;
 
         var bookmarksMet = 0;
 
@@ -448,6 +449,14 @@ sealed partial class DocumentParser
             }
 
             return page;
+        }
+
+        SectionBreakType SectionStart()
+        {
+            var section = blockSectionsMet < outline.BlockSections.Count
+                ? outline.BlockSections[blockSectionsMet]
+                : outline.BodySection;
+            return section == null ? SectionBreakType.NextPage : StartOf(section);
         }
 
         void ParseElement(OpenXmlElement element)

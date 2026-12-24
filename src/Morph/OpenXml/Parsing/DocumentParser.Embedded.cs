@@ -52,9 +52,12 @@ sealed partial class DocumentParser
     // Before its notes' ids, which are its own.
     string notePrefix = "";
 
-    // The body as it is being read, and the page of the section being read.
+    // The body as it is being read, how many of its sections have ended, and the page of the section being read
+    // and where that says it starts.
     List<DocumentElement>? bodyElements;
+    int blockSectionsMet;
     Func<PageSettings>? sectionPage;
+    Func<SectionBreakType>? sectionStart;
 
     // Each section's own headers and footers, with those of the embedded files' sections put in where they
     // stand.
@@ -242,16 +245,20 @@ sealed partial class DocumentParser
     PageSettings FirstPageOf(BodyOutline outline) =>
         ReadsBands(outline) ? DefaultPage(hostPage) : hostPage;
 
+    // The page of Word's own blank document, in twips.
+    (uint Width, uint Height, bool Landscape) BlankPageSize =>
+        useLetterPageSize ?? DefaultPageSize.UseLetterSize ? (12240u, 15840u, false) : (11906u, 16838u, false);
+
     // Word's own blank page, and what is the whole document's of the page given. A metric machine's has its
     // header and footer at 708 twips, and an American one's at 720.
     PageSettings DefaultPage(PageSettings current)
     {
-        var (width, height) = DefaultPageSize.Resolve(useLetterPageSize);
+        var (width, height, _) = BlankPageSize;
         var bandDistance = useLetterPageSize ?? DefaultPageSize.UseLetterSize ? 36 : 35.4;
         return new()
         {
-            WidthPoints = width,
-            HeightPoints = height,
+            WidthPoints = width / 20.0,
+            HeightPoints = height / 20.0,
             HeaderDistance = bandDistance,
             FooterDistance = bandDistance,
             ColumnSpacing = bandDistance,
@@ -293,11 +300,13 @@ sealed partial class DocumentParser
             };
         }
 
-        // A page of another size cannot start part way down one
-        var start = started?.BreakType ?? SectionBreakType.NextPage;
+        // What follows starts as the document's section says it does, and a page of another size cannot start part
+        // way down one
+        var ended = elements.Take(last).OfType<SectionBreakElement>().LastOrDefault()?.NewSectionSettings ?? opened;
+        var start = sectionStart?.Invoke() ?? SectionBreakType.NextPage;
         if (start == SectionBreakType.Continuous &&
-            (Math.Abs(opened.WidthPoints - current.WidthPoints) > 0.5 ||
-             Math.Abs(opened.HeightPoints - current.HeightPoints) > 0.5))
+            (Math.Abs(ended.WidthPoints - current.WidthPoints) > 0.01 ||
+             Math.Abs(ended.HeightPoints - current.HeightPoints) > 0.01))
         {
             start = SectionBreakType.NextPage;
         }

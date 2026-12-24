@@ -1098,6 +1098,12 @@ sealed partial class DocumentParser
         return SectionBreakType.NextPage;
     }
 
+    static (uint Width, uint Height, bool Landscape) PageSizeOf(SectionProperties section)
+    {
+        var size = section.GetFirstChild<PageSize>();
+        return (size?.Width?.Value ?? 12240, size?.Height?.Value ?? 15840, size?.Orient?.Value == PageOrientationValues.Landscape);
+    }
+
     SectionBreakElement ParseSectionBreak(SectionProperties sectionProps)
     {
         // w:type describes how the section it belongs to is placed relative to the PREVIOUS section
@@ -1125,7 +1131,16 @@ sealed partial class DocumentParser
             endnotesInSection = 0;
         }
 
+        // A page of another size cannot start part way down one. A twip more is enough, and so is the
+        // orientation by itself (Word-probed 2026-12-24). An embedded file's first section stands on a page of
+        // Word's own size, whatever it says of it (JoinSections).
         var breakType = StartOf(typeSource);
+        var size = host != null && blockSectionsMet == 1 ? BlankPageSize : PageSizeOf(sectionProps);
+        if (breakType == SectionBreakType.Continuous &&
+            PageSizeOf(typeSource) != size)
+        {
+            breakType = SectionBreakType.NextPage;
+        }
 
         // SectionProperties (sectPr) describes the section it belongs to.
         // For a section break, the following section's properties are stored in the next sectPr in the document.
