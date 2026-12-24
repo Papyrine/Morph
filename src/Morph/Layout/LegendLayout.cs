@@ -56,6 +56,11 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         (float X, float Y, float Width, float Height) chart,
         (float X, float Y, float Width, float Height) room)
     {
+        if (texts.Count == 0)
+        {
+            return ([], legend.Overlay ? room : Empty(legend.Position, room));
+        }
+
         var across = !legend.Beside;
         var (size, remaining) = across
             ? Across(texts, legend.Position == ChartLegendPosition.Top, room)
@@ -92,6 +97,20 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         }
 
         return (entries, remaining);
+    }
+
+    // What a legend leaves that has every entry taken out: its margin at both sides of nothing (PowerPoint 16,
+    // 2026-12-25)
+    (float X, float Y, float Width, float Height) Empty(ChartLegendPosition position, (float X, float Y, float Width, float Height) room)
+    {
+        var taken = 2 * Margin;
+        return position switch
+        {
+            ChartLegendPosition.Top => room with {Y = room.Y + taken, Height = room.Height - taken},
+            ChartLegendPosition.Bottom => room with {Height = room.Height - taken},
+            ChartLegendPosition.Left => room with {X = room.X + taken, Width = room.Width - taken},
+            _ => room with {Width = room.Width - taken}
+        };
     }
 
     // Over or under the plot. Returns the legend's box, and what it leaves

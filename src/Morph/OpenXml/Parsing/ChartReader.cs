@@ -686,7 +686,12 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(position, Rect(layout), TextStyle(Child(legend, "txPr"), text))
         {
             Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0,
-            Overlay = Overlaid(legend)
+            Overlay = Overlaid(legend),
+            Deleted = legend
+                .ChildElements
+                .Where(_ => _.LocalName == "legendEntry" && Child(_, "delete") is { } delete && On(delete))
+                .Select(_ => int.TryParse(Attribute(Child(_, "idx"), "val"), out var index) ? index : -1)
+                .ToHashSet()
         };
     }
 

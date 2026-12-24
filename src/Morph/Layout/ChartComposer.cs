@@ -2066,10 +2066,8 @@ sealed partial class ChartComposer(
             ];
         }
 
-        if (entries.Count == 0)
-        {
-            return room;
-        }
+        // An entry taken out leaves no gap (PowerPoint 16, 2026-12-25)
+        entries = [.. entries.Where((_, index) => !legend.Deleted.Contains(index))];
 
         var style = legend.Text;
         var lineHeight = LineHeight("0", style);

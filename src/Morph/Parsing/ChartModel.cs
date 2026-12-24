@@ -426,6 +426,12 @@ sealed record ChartLegend(ChartLegendPosition Position, ChartRect? Layout, Chart
 
     /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
     public bool Overlay { get; init; }
+
+    /// <summary>
+    /// The entries taken out of it (<c>c:legendEntry</c> with <c>c:delete</c>), counted from 0 in the order it
+    /// lists them.
+    /// </summary>
+    public IReadOnlySet<int> Deleted { get; init; } = new HashSet<int>();
 }
 
 enum ChartLegendPosition
