@@ -682,7 +682,11 @@ sealed partial class DocumentParser
         {
             Runs = rebuilt,
             Properties = paragraph.Properties,
-            Wraps = paragraph.Wraps
+            PropertiesRevised = paragraph.PropertiesRevised,
+            MarkRevised = paragraph.MarkRevised,
+            MarkRevision = paragraph.MarkRevision,
+            Wraps = paragraph.Wraps,
+            Source = paragraph.Source
         };
     }
 
@@ -1909,6 +1913,22 @@ sealed partial class DocumentParser
             result.Add(sectionBreak);
         }
 
+        // Automatic text turns white over a dark PARAGRAPH shading, the same contrast rule cell shading
+        // gets (see IsDarkForAutomaticText for the Word-probed formula and threshold). Applied here, over
+        // every paragraph this method built, because the runs are flushed into ParagraphElements at a
+        // dozen points above and each would otherwise need its own call. Runs still lacking a colour are
+        // the automatic ones — an explicit w:color has already filled ColorHex in and wins. Run-level
+        // w:shd is resolved in ParseRunProperties instead, where the run's own fill is in hand.
+        // Ahead of what is tied to a paragraph below, since each it recolours is made anew.
+        for (var i = 0; i < result.Count; i++)
+        {
+            if (result[i] is ParagraphElement {Properties.BackgroundColorHex: { } fill} shaded &&
+                IsDarkForAutomaticText(fill))
+            {
+                result[i] = ApplyDefaultRunColorToParagraph(shaded, "FFFFFF");
+            }
+        }
+
         // Wire this paragraph's floats to their anchor: every float parsed by this call belongs to
         // THIS paragraph, whatever side of the flush ordering it landed on, and a Word probe (2026-08-05,
         // _probe_anchor_ref) pins the reference to the paragraph's PRE-SPACING top — an offset-0
@@ -1936,21 +1956,6 @@ sealed partial class DocumentParser
                         chart.AnchorParagraph = anchorParagraph;
                         break;
                 }
-            }
-        }
-
-        // Automatic text turns white over a dark PARAGRAPH shading, the same contrast rule cell shading
-        // gets (see IsDarkForAutomaticText for the Word-probed formula and threshold). Applied here, over
-        // every paragraph this method built, because the runs are flushed into ParagraphElements at a
-        // dozen points above and each would otherwise need its own call. Runs still lacking a colour are
-        // the automatic ones — an explicit w:color has already filled ColorHex in and wins. Run-level
-        // w:shd is resolved in ParseRunProperties instead, where the run's own fill is in hand.
-        for (var i = 0; i < result.Count; i++)
-        {
-            if (result[i] is ParagraphElement {Properties.BackgroundColorHex: { } fill} shaded &&
-                IsDarkForAutomaticText(fill))
-            {
-                result[i] = ApplyDefaultRunColorToParagraph(shaded, "FFFFFF");
             }
         }
 
