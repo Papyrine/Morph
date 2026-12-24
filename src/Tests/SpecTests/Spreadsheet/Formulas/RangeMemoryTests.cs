@@ -480,6 +480,8 @@ public class RangeMemoryTests
     [Arguments("MIN(IF(A$1:A$ROWS#>AROW#,J$1:J$ROWS#))-MAX(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#,0))")]
     [Arguments("SUM(IF((A$1:A$ROWS#>=AROW#)*(A$1:A$ROWS#<AROW#+30),J$1:J$ROWS#))")]
     [Arguments("SUM(IF(A$1:A$ROWS#>AROW#,J$1:J$ROWS#,0))-AVERAGE(IF(A$1:A$ROWS#>=AROW#,F$1:F$ROWS#,0))")]
+    [Arguments("SUM(IF(L$1:L$ROWS#<=LROW#,O$1:O$ROWS#))")]
+    [Arguments("AVERAGE(IF(L$1:L$ROWS#>LROW#,O$1:O$ROWS#,0))-AVERAGE(IF(L$1:L$ROWS#>=LROW#,O$1:O$ROWS#))")]
     [Arguments("IFERROR(SUM(IF(A$1:A$ROWS#<AROW#,K$1:K$ROWS#)),-1)-COUNT(IF(A$1:A$ROWS#<AROW#,K$1:K$ROWS#))")]
     [Arguments("TEXTJOIN(\",\",TRUE,IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#,\"\"))")]
     [Arguments("IFERROR(TEXTJOIN(\"-\",TRUE,IF(A$1:A$ROWS#>AROW#+580,K$1:K$ROWS#,\"\"),1),\"none\")")]
@@ -569,6 +571,9 @@ public class RangeMemoryTests
 
             sheet.Add(row, 12).Value = FormulaValue.FromNumber(row * 2);
             sheet.Add(row, 13).Value = FormulaValue.FromText($"name{row:D5}");
+
+            // Three that all but cancel, which SUM makes 0 of only where the last of them is the last it adds.
+            sheet.Add(row, 15).Value = FormulaValue.FromNumber(row % 3 == 0 ? -0.3 : row % 3 / 10d);
             var cell = sheet.Add(row, 9);
             cell.Formula = formula
                 .Replace("QUARTER#", $"{rows / 4}")
