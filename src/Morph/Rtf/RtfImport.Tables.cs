@@ -304,7 +304,10 @@ partial class RtfImport
             markup.Append($"""<w:tblCellSpacing w:w="{first.Spacing}" w:type="dxa"/>""");
         }
 
-        markup.Append($"""<w:tblInd w:w="{first.Indent ?? edges[0]}" w:type="dxa"/>""");
+        // \trleft is where the row's first grid line is, whatever its rule and the document's mode, and \tblind is
+        // w:tblInd (XPS-read, 2026-12-25, modes 12, 14 and 15): under a rule of 6pt text a \trgaph of 5.4pt in
+        // starts at 77.5 for \trleft0, and with a \tblind0 as well at 80.5 in mode 15 and at 72.1 before.
+        markup.Append($"""<w:tblInd w:w="{first.Indent ?? edges[0]}" w:type="dxa"{(first.Indent == null ? WordDraft.AtGridLine : "")}/>""");
         if (!first.AutoFits)
         {
             markup.Append("""<w:tblLayout w:type="fixed"/>""");

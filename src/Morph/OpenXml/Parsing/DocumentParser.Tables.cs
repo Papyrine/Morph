@@ -659,6 +659,7 @@ sealed partial class DocumentParser
         BorderEdge? insideHBorder = null;
         BorderEdge? insideVBorder = null;
         var declaredIndent = styleInfo?.IndentPoints;
+        var indentsGridLine = false;
 
         if (tableProps != null)
         {
@@ -706,7 +707,11 @@ sealed partial class DocumentParser
             }
 
             // The table's own w:tblInd over the style chain's.
-            declaredIndent = tableProps.GetFirstChild<TableIndentation>()?.Width.TwipsToPoints() ?? declaredIndent;
+            if (tableProps.GetFirstChild<TableIndentation>() is { } indentation)
+            {
+                declaredIndent = indentation.Width.TwipsToPoints() ?? declaredIndent;
+                indentsGridLine = WordDraft.IsAtGridLine(indentation);
+            }
         }
 
         // The left BORDER offset the layout uses — see ResolveTableIndent for the compatibility rule
@@ -714,7 +719,9 @@ sealed partial class DocumentParser
         // padding: w:tcMar, else the row's w:tblPrEx, else the table/style default.
         var firstCell = rows[0].Cells.Count > 0 ? rows[0].Cells[0].Properties : null;
         var firstCellLeftMargin = firstCell?.Padding?.Left ?? rows[0].OverrideCellPadding?.Left ?? effectiveCellPadding?.Left ?? 0;
-        var indentPoints = TableStyleParser.ResolveTableIndent(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin);
+        var indentPoints = indentsGridLine
+            ? declaredIndent ?? 0
+            : TableStyleParser.ResolveTableIndent(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin);
         var lastCell = rows[0].Cells.Count > 0 ? rows[0].Cells[^1].Properties : null;
         var lastCellRightMargin = lastCell?.Padding?.Right ?? rows[0].OverrideCellPadding?.Right ?? effectiveCellPadding?.Right ?? 0;
         var widthOverhang = TableStyleParser.ResolveTableWidthOverhang(compatibilityMode, declaredIndent, styleInfo != null, fillContainer, firstCellLeftMargin, lastCellRightMargin);
@@ -818,12 +825,13 @@ sealed partial class DocumentParser
 
         // The rules at the first row's two ends, which place the table (TableStyleParser.ResolveTableShifts).
         var (leftHalf, rightHalf) = TableLayout.OuterHalfBorders(placed);
+        var shifts = TableStyleParser.ResolveTableShifts(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin, leftHalf, rightHalf);
         return new()
         {
             Rows = rows,
             Properties = placed.Properties with
             {
-                Shifts = TableStyleParser.ResolveTableShifts(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin, leftHalf, rightHalf),
+                Shifts = indentsGridLine ? shifts with {Indented = 0} : shifts,
                 WidthOverhangPoints = widthOverhang - (compatibilityMode >= 15 ? leftHalf + rightHalf : 0)
             }
         };

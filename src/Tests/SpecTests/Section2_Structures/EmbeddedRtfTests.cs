@@ -230,6 +230,33 @@ public class EmbeddedRtfTests
         await Tabled($@"\pard\intbl a\cell b\cell\trowd\trgaph108\trleft0{line}\cellx2000{line}\cellx5000\row", "77.5 131.5 Georgia 16 C00000 a; 177.5 131.5 Georgia 16 C00000 b; 72.1 151.3 Georgia 16 C00000 y");
     }
 
+    // \trleft is where the first cell's edge is, whatever its border and the document's mode; with \tblind the row is
+    // indented as a table of Word's own is, by the outer edge of its border or, before mode 15, by its text (Word 16,
+    // 2026-12-25).
+    [Test]
+    [Arguments(0, "", 77.475, 77.475)]
+    [Arguments(40, @"\trleft0", 77.475, 77.475)]
+    [Arguments(120, @"\trleft0", 77.475, 77.475)]
+    [Arguments(120, @"\trleft720", 113.5, 113.5)]
+    [Arguments(40, @"\trleft0\tblind0\tblindtype3", 78.675, 72.075)]
+    [Arguments(120, @"\trleft0\tblind0\tblindtype3", 80.475, 72.075)]
+    [Arguments(120, @"\trleft720\tblind720\tblindtype3", 116.52, 108.1)]
+    [Arguments(120, @"\trleft-108\tblind0\tblindtype3", 80.475, 72.075)]
+    [Arguments(120, @"\trleft0\trqr", 242.63, 251.05)]
+    [Arguments(0, @"\trleft0\trqr", 245.65, 251.05)]
+    [Arguments(120, @"\trleft0\trqc", 161.55, 161.55)]
+    public async Task ARowsStart_IsItsCellsEdge(int border, string start, double inMode15, double before)
+    {
+        var borders = border == 0 ? "" : string.Concat("tlbr".Select(_ => $@"\clbrdr{_}\brdrs\brdrw{border}\brdrcf1"));
+        var file = $@"{head}\trowd\trgaph108{start}{borders}\cellx3000{borders}\cellx6000{row}\pard y\par}}";
+        foreach (var (mode, expected) in new[] {(12, before), (14, before), (15, inMode15)})
+        {
+            var docx = Document(P("before") + Chunk + P("after"), file: Encoding.Latin1.GetBytes(file), fileType: rtf, mode: mode);
+            var text = Placed(LayOut(docx).Pages[0].Items).SelectMany(_ => _.Runs).First(_ => _.Text == "a");
+            await Assert.That((double) text.X).IsEqualTo(expected).Within(0.65).Because($"mode {mode}");
+        }
+    }
+
     // Cells joined across are the first's and what the others hold is not printed; those joined down are the top's.
     [Test]
     public async Task JoinedCells_AreOne()

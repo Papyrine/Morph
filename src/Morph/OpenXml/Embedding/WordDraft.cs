@@ -13,8 +13,20 @@ sealed class WordDraft
 
     const string namespaces =
         """
-        xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
+        xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:draft="urn:papyrine:morph:draft"
         """;
+
+    /// <summary>
+    /// What a draft's <c>w:tblInd</c> says beside its width where that is the place of the table's first grid line,
+    /// which Word's own is not: it places the outer edge of the rule there, or the first cell's text
+    /// (<c>TableStyleParser.ResolveTableShifts</c>).
+    /// </summary>
+    public const string AtGridLine = " draft:gridLine=\"1\"";
+
+    /// <summary>Whether an indent says so.</summary>
+    public static bool IsAtGridLine(TableIndentation indentation) =>
+        indentation.HasAttributes &&
+        indentation.ExtendedAttributes.Any(_ => _ is {LocalName: "gridLine", NamespaceUri: "urn:papyrine:morph:draft"});
 
     /// <summary>What says a drawing is a shape.</summary>
     public const string ShapeNamespace = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";

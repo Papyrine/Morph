@@ -62,7 +62,7 @@ static class EmbeddedFile
         Style("Normal", "Normal", paragraph, run, basedOn: null, isDefault: true);
 
     /// <summary>
-    /// A document, compatible with Word 2013 and on, that embeds <paramref name="file"/> wherever it says
+    /// A document, compatible with Word 2013 and on unless <paramref name="mode"/> says otherwise, that embeds <paramref name="file"/> wherever it says
     /// <see cref="Chunk"/>. <paramref name="headers"/> are the headers <c>h1</c>, <c>h2</c> and on;
     /// <paramref name="theme"/> is the first accent of its theme, whose fonts are Georgia.
     /// </summary>
@@ -77,7 +77,8 @@ static class EmbeddedFile
         byte[]? file = null,
         string fileType = Docx,
         byte[]? second = null,
-        string? theme = null)
+        string? theme = null,
+        int mode = 15)
     {
         var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
@@ -90,7 +91,7 @@ static class EmbeddedFile
                 main.AddNewPart<AlternativeFormatImportPart>(fileType, "second").FeedData(data);
             }
 
-            Write(main.AddNewPart<DocumentSettingsPart>(), "settings", "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>");
+            Write(main.AddNewPart<DocumentSettingsPart>(), "settings", $"<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{mode}\"/></w:compat>");
             if (styles != "")
             {
                 Write(main.AddNewPart<StyleDefinitionsPart>(), "styles", styles);
