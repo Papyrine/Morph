@@ -36,7 +36,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
                     continue;
                 }
 
-                if (Arithmetic("*", product, factors) is not { } next)
+                if (Combine("*", product, factors) is not { } next)
                 {
                     return null;
                 }
