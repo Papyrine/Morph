@@ -369,6 +369,8 @@ public class RangeMemoryTests
     [Arguments("SUMIFS(FROW#:F$ROWS#,CROW#:C$ROWS#,CROW#)")]
     [Arguments("COUNTIFS(CROW#:C$ROWS#,CROW#,HROW#:H$ROWS#,HROW#)")]
     [Arguments("COUNTIFS(CROW#:C$ROWS#,CROW#,AROW#:A$ROWS#,\">\"&AROW#)")]
+    [Arguments("COUNTIF(B$1:D$ROWS#,BROW#)")]
+    [Arguments("COUNTIF(A$1:E$ROWS#,\">\"&AROW#)-COUNTIF(B$1:C$ROWS#,\"<>\"&BROW#)")]
     [Arguments("SUMIF(AROW#:A$ROWS#,\">\"&AROW#,EROW#:E$ROWS#)")]
     public async Task AValueInEveryRow_IsNotLookedForThroughEveryRow(string formula)
     {
@@ -391,6 +393,8 @@ public class RangeMemoryTests
     [Arguments("MAXIFS(KROW#:K$ROWS#,HROW#:H$ROWS#,HROW#)")]
     [Arguments("SUMIFS(FROW#:F$ROWS#,HROW#:H$ROWS#,HROW#,JROW#:J$ROWS#,\"<>\"&JROW#)")]
     [Arguments("COUNTIFS(HROW#:H$ROWS#,HROW#,JROW#:J$ROWS#,\">\"&JROW#)")]
+    [Arguments("COUNTIF(H$1:L$ROWS#,JROW#)-COUNTIF(F$1:GROW#,GROW#)")]
+    [Arguments("COUNTIF(H$1:K$ROWS#,\"<>\"&JROW#)-COUNTIF(J$1:N$ROWS#,\"<=\"&JROW#)-COUNTIF(J$1:T$ROWS#,JROW#&\"\")")]
     [Arguments("SUMIFS(JROW#:J$ROWS#,AROW#:A$ROWS#,\"<\"&AROW#)")]
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));

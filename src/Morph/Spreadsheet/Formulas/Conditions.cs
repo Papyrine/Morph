@@ -68,7 +68,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
 
         if (values == null &&
             ranges.Count == 1 &&
-            Count(rows) is { } count)
+            (Count(rows) ?? CountInColumns(rows)) is { } count)
         {
             tally.Matched = count;
             return tally;
@@ -346,6 +346,34 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         }
 
         return null;
+    }
+
+    // The same of a range some columns wide, COUNTIF(B2:D9,B2): as many as in each of them, of which more is
+    // known than of all together. Of one that is wide and not high there is little to know.
+    long? CountInColumns(int rows)
+    {
+        if (columns == 1 ||
+            rows <= RangeRun.Short ||
+            rows < columns)
+        {
+            return null;
+        }
+
+        var (area, criterion) = ranges[0];
+        var filled = Math.Clamp(Sheet(area).MaxColumn - area.FirstColumn + 1, 0, columns);
+        var count = 0L;
+        for (var index = 0; index < filled; index++)
+        {
+            var column = area.FirstColumn + index;
+            count += new Conditions(evaluator, [(area with {FirstColumn = column, LastColumn = column}, criterion)], null, 1, kind).Within(rows).Matched;
+        }
+
+        if (criterion.Matches(FormulaValue.Blank))
+        {
+            count += (long) rows * (columns - filled);
+        }
+
+        return count;
     }
 
     ConditionalKey Key
