@@ -428,16 +428,33 @@ enum ChartLegendPosition
 }
 
 /// <summary>
-/// A title's text and look, and where its manual layout puts it (<c>c:title/c:layout</c>): its box's top-left
-/// as fractions of the chart, null where the title sits in its own place above the plot.
+/// A title's text, run by run, and where its manual layout puts it (<c>c:title/c:layout</c>): its box's
+/// top-left as fractions of the chart, null where the title sits in its own place above the plot.
 /// </summary>
-sealed record ChartText(string Text, ChartTextStyle Style, ChartRect? Layout = null)
+sealed record ChartText(IReadOnlyList<ChartTextRun> Runs, ChartRect? Layout = null)
 {
+    public ChartText(string text, ChartTextStyle style, ChartRect? layout = null) :
+        this([new(text, style)], layout)
+    {
+    }
+
     /// <summary><c>c:overlay</c>: it stands over the plot, which gives it no room.</summary>
     public bool Overlay { get; init; }
+
+    /// <summary>How its lines are set beside each other.</summary>
+    public TextAlignment Alignment { get; init; } = TextAlignment.Center;
+
+    /// <summary>How far it is turned, in degrees clockwise; null where the file leaves it as it stands.</summary>
+    public double? Rotation { get; init; }
 }
 
-sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorHex, bool Bold, bool Italic);
+/// <summary>A stretch of a chart's text that looks the same throughout; a line's end in it is a line feed.</summary>
+sealed record ChartTextRun(string Text, ChartTextStyle Style);
+
+sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorHex, bool Bold, bool Italic)
+{
+    public bool Underline { get; init; }
+}
 
 /// <summary>
 /// A chart line's colour, width and opacity; <c>RoundCap</c> when its ends are round (<c>a:ln cap="rnd"</c>,

@@ -20,7 +20,7 @@ public class WordChartTests
         await Assert.That(charts.Count).IsEqualTo(2);
         var column = charts[0].InlineChart!;
         await Assert.That(column.Kind).IsEqualTo(ChartKind.Bar);
-        await Assert.That(column.Title!.Text).IsEqualTo("Quarterly Sales");
+        await Assert.That(column.Title!.Runs.Single().Text).IsEqualTo("Quarterly Sales");
         await Assert.That(column.Series.Select(_ => _.Name ?? "")).IsEquivalentTo(["North", "South"]);
         await Assert.That(column.Legend!.Position).IsEqualTo(ChartLegendPosition.Bottom);
         await Assert.That(charts[0].InlineImageWidthPoints).IsEqualTo(432).Within(0.01);

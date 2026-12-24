@@ -289,55 +289,8 @@ sealed class LegendLayout(CanonicalParagraphMeasurer measurer, ChartTextStyle st
         };
     }
 
-    // The lines there is room for, the last ended with an ellipsis: over its last characters where the word
-    // is one that was broken, and after its last whole word otherwise
-    string Shortened(string text, float width, int most)
-    {
-        var least = 1;
-        var end = text.Length;
-        while (least < end)
-        {
-            var middle = least + (end - least + 1) / 2;
-            if (Lines(text[..middle], width) <= most)
-            {
-                least = middle;
-            }
-            else
-            {
-                end = middle - 1;
-            }
-        }
-
-        if (end < text.Length &&
-            text[end] != ' ')
-        {
-            var start = text.LastIndexOf(' ', end - 1) + 1;
-            var next = text.IndexOf(' ', end);
-            if (start > 0 &&
-                (Width(text[start..(next < 0 ? text.Length : next)], 10000) <= width ||
-                 Lines(text[..start], width) >= most))
-            {
-                end = start;
-            }
-        }
-
-        while (true)
-        {
-            if (end > 1 &&
-                char.IsHighSurrogate(text[end - 1]))
-            {
-                end--;
-            }
-
-            var cut = text[..end].TrimEnd() + '…';
-            if (end <= 1 || Lines(cut, width) <= most)
-            {
-                return cut;
-            }
-
-            end--;
-        }
-    }
+    string Shortened(string text, float width, int most) =>
+        ChartTextCut.Shortened(measurer, [new(text, style)], width, _ => Lines(_[0].Text, width) <= most)[0].Text;
 
     float Width(string text, float room) =>
         measurer.MeasureParagraphNaturalWidth(ChartComposer.Paragraph(text, style, TextAlignment.Left), room);

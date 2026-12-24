@@ -87,32 +87,20 @@ sealed partial class ChartComposer(
         // manual layout it stands where that puts its box's top-left, and without one it heads the chart. The
         // plot goes below where it would head it either way, unless it overlays the plot (PowerPoint 16,
         // 2026-12-24).
-        //
-        // Word sets the text inside the title's box 2.9pt in and 1.4pt down, the same at 14pt and 36pt
-        // (_probe_charttitle, read off the XPS against the box its manual layout names: glyphs at 182.90pt
-        // for a box at 180, baselines 1.35 and 1.54pt under the render's).
         var titleItems = new List<PlacedItem>();
         if (chart.Title is { } title)
         {
-            var titleHeight = LineHeight(title.Text, title.Style);
+            var block = TitleBlock.Of(measurer, title, title.Rotation ?? 0, titleLine * width, height / 2, shrunk);
+            var (left, top) = (x + (width - block.Across) / 2, y + TitleBlock.Edge * shrunk);
             if (title.Layout is { } at)
             {
-                var insetX = 2.9f * shrunk;
-                var insetY = 1.4f * shrunk;
-                var titleWidth = TextWidth(title.Text, title.Style) + 2;
-                titleItems.AddRange(Label(title.Text, title.Style, x + (float) at.X * width + insetX, y + (float) at.Y * height + insetY, titleWidth, titleHeight, TextAlignment.Left));
-            }
-            else
-            {
-                // The title's lines start 7.4pt down the chart and take 9pt more than their own height off
-                // it: probed in PowerPoint 16 and Word 16 (2026-12-24) in Arial, Batang, Calibri and Segoe
-                // UI at 18 and 48pt, the baselines within 0.2pt and the plot's top within 0.05
-                titleItems.AddRange(Label(title.Text, title.Style, x, y + 7.4f * shrunk, width, titleHeight, TextAlignment.Center));
+                (left, top) = (x + (float) at.X * width, y + (float) at.Y * height);
             }
 
+            titleItems.AddRange(Title(block, left, top));
             if (!title.Overlay)
             {
-                var band = titleHeight + 9f * shrunk;
+                var band = block.Down + TitleBlock.Margins * shrunk;
                 room = (x, y + band, width, height - band);
             }
         }
@@ -184,6 +172,24 @@ sealed partial class ChartComposer(
         Plot(chart, inner, x, y, width, height, items);
         items.AddRange(titleItems);
         return items;
+    }
+
+    // How much of the chart a title's lines take along it before they wrap
+    const float titleLine = 0.8f;
+
+    // A title with its box's top-left at a place, turned about its middle
+    IReadOnlyList<PlacedItem> Title(TitleBlock block, float left, float top)
+    {
+        var (sine, cosine) = ((float, float)) Math.SinCos(block.Rotation * Math.PI / 180);
+        var x = left + (block.Across - block.Width) / 2 + block.Hang * cosine;
+        var y = top + (block.Down - block.Height) / 2 + block.Hang * sine;
+        var items = layoutText([Paragraph(block.Runs, block.Alignment)], x, y, block.Width, block.Height, CellVerticalAlignment.Center);
+        if (block.Rotation == 0)
+        {
+            return items;
+        }
+
+        return [new PlacedRotatedGroup(x, y, block.Width, block.Height, items, block.Rotation)];
     }
 
     // A bar, area or line plot whose series stack, and whether they stack to 100%.
@@ -2411,7 +2417,13 @@ sealed partial class ChartComposer(
             Title = chart.Title is { } title
                 ? title with
                 {
-                    Style = Text(title.Style)
+                    Runs =
+                    [
+                        .. title.Runs.Select(_ => _ with
+                        {
+                            Style = Text(_.Style)
+                        })
+                    ]
                 }
                 : null,
             Legend = chart.Legend is { } legend
@@ -2540,22 +2552,26 @@ sealed partial class ChartComposer(
     }
 
     internal static ParagraphElement Paragraph(string text, ChartTextStyle style, TextAlignment alignment) =>
+        Paragraph([new(text, style)], alignment);
+
+    internal static ParagraphElement Paragraph(IReadOnlyList<ChartTextRun> runs, TextAlignment alignment) =>
         new()
         {
             Runs =
             [
-                new()
+                .. runs.Select(_ => new Run
                 {
-                    Text = text,
+                    Text = _.Text,
                     Properties = new()
                     {
-                        FontFamily = style.FontFamily,
-                        FontSizePoints = style.SizePoints,
-                        ColorHex = style.ColorHex,
-                        Bold = style.Bold,
-                        Italic = style.Italic
+                        FontFamily = _.Style.FontFamily,
+                        FontSizePoints = _.Style.SizePoints,
+                        ColorHex = _.Style.ColorHex,
+                        Bold = _.Style.Bold,
+                        Italic = _.Style.Italic,
+                        Underline = _.Style.Underline
                     }
-                }
+                })
             ],
             Properties = new()
             {

@@ -8,12 +8,20 @@
 /// (<c>c:numLit</c>) reads as one written with references, and one Excel wraps in
 /// <c>mc:AlternateContent</c> as one it does not.
 ///
-/// Absent text formatting takes Excel's chart style defaults: the theme's minor font, 9pt labels and
-/// 14pt titles, in 65% black (595959).
+/// A chart that says nothing of its text has it in the theme's minor font at 10pt, in black, and its titles
+/// bold; one that gives a size has its own title a fifth larger than that (PowerPoint 16 and Word 16,
+/// 2026-12-24).
 /// </summary>
 sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, CultureInfo? culture = null)
 {
-    const string defaultTextColor = "595959";
+    const string defaultTextColor = "000000";
+
+    // How much larger than the chart's text its title is
+    const double titleSize = 1.2;
+
+    // A title written by hand that gives its first paragraph no properties stands in what DrawingML has
+    // where nothing is said, whatever the chart's own text is
+    static readonly ChartTextStyle plainText = new("Arial", 18, defaultTextColor, false, false);
 
     // Office 2013's chart extensions, where a resized data label keeps its box (c15:layout).
     const string c15Namespace = "http://schemas.microsoft.com/office/drawing/2012/chart";
@@ -95,11 +103,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             dateSystem = DateSystem.From1904;
         }
 
-        var text = TextStyle(Child(chartSpace, "txPr"), new(themeFonts?.MinorFont ?? "Calibri", 10, defaultTextColor, false, false));
-        var labelText = text with
-        {
-            SizePoints = Child(chartSpace, "txPr") == null ? 9 : text.SizePoints
-        };
+        var chartText = Child(chartSpace, "txPr");
+        var text = TextStyle(chartText, new(themeFonts?.MinorFont ?? "Calibri", 10, defaultTextColor, false, false));
 
         var axes = plotArea.Elements().Where(_ => _.LocalName is "catAx" or "valAx" or "dateAx" or "serAx").ToList();
         var palette = Enumerable.Range(1, 6).Select(_ => themeColors?.ResolveColor($"accent{_}") ?? defaultPalette[_ - 1]).ToList();
@@ -107,7 +112,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         OpenXmlElement? primaryValueAxis = null;
         foreach (var plot in plotArea.Elements().Where(_ => plotKinds.ContainsKey(_.LocalName)))
         {
-            var model = Plot(chart!, plot, axes, labelText, text, palette, ref primaryValueAxis);
+            var model = Plot(chart!, plot, axes, text, palette, ref primaryValueAxis);
             if (model != null)
             {
                 plots.Add(model);
@@ -143,10 +148,18 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return first with
         {
             Overlays = overlays,
-            Legend = Child(chart, "legend") is { } legend ? Legend(legend, labelText) : null,
+            Legend = Child(chart, "legend") is { } legend ? Legend(legend, text) : null,
             Title = Child(chart, "title") is { } title &&
                     !autoTitleDeleted
-                ? Title(title, text, [.. plots.SelectMany(_ => _.Series)])
+                ? Title(
+                    title,
+                    Titled(chartText, text) with
+                    {
+                        SizePoints = text.SizePoints * (Attribute(FirstDefaults(chartText), "sz") == null ? 1 : titleSize)
+                    },
+                    plots.SelectMany(_ => _.Series).Take(2).ToList() is [var only]
+                        ? only.Name
+                        : "Chart Title")
                 : null,
             PlotLayout = Rect(layout),
             PlotLayoutIsInner = Attribute(Child(layout, "layoutTarget"), "val") == "inner",
@@ -161,7 +174,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         OpenXmlElement chart,
         OpenXmlElement plot,
         List<OpenXmlElement> allAxes,
-        ChartTextStyle labelText,
         ChartTextStyle text,
         IReadOnlyList<string> palette,
         ref OpenXmlElement? primaryValueAxis)
@@ -186,7 +198,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             }
 
             // A series that does not say is smoothed, in PowerPoint 16 (probed 2026-12-24). A radar's never is
-            series.Add(Series(ser, labelText, AutoMarker(kind, plot), Child(plot, "dLbls")) with
+            series.Add(Series(ser, text, AutoMarker(kind, plot), Child(plot, "dLbls")) with
             {
                 Smooth = kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Stock &&
                          (Child(ser, "smooth") is not { } smooth || On(smooth)),
@@ -250,15 +262,15 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             PointsOnTicks = kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock &&
                             Attribute(Child(valueAxisElement, "crossBetween"), "val") == "midCat",
             RadarFilled = Attribute(Child(plot, "radarStyle"), "val") == "filled",
-            CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, labelText) : null,
+            CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, text) : null,
             ValueAxis = valueAxisElement != null
-                ? Axis(valueAxisElement, labelText) with
+                ? Axis(valueAxisElement, text) with
                 {
                     // Across dates it is a date, which the categories are not read as
                     CrossesAt = categoryAxisElement?.LocalName == "dateAx" ? null : Value(Child(valueAxisElement, "crossesAt"))
                 }
                 : null,
-            SeriesAxis = is3D && axes.FirstOrDefault(_ => _.LocalName == "serAx") is { } seriesAxis ? Axis(seriesAxis, labelText) : null,
+            SeriesAxis = is3D && axes.FirstOrDefault(_ => _.LocalName == "serAx") is { } seriesAxis ? Axis(seriesAxis, text) : null,
             View3D = is3D ? View3D(chart, plot, kind, grouping) : null,
             Wireframe = On(Child(plot, "wireframe")),
             BubbleScalePercent = Within(Child(plot, "bubbleScale"), 0, 300) ?? 100,
@@ -397,7 +409,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
     // A series without a dLbls of its own takes the plot's (c:barChart/c:dLbls and its kin), which is
     // where a chart's Data Labels switch writes them: chart-3d-labels' value labels are only there.
-    ChartSeries Series(OpenXmlElement ser, ChartTextStyle labelText, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
+    ChartSeries Series(OpenXmlElement ser, ChartTextStyle text, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
     {
         var properties = Child(ser, "spPr");
         var points = new Dictionary<int, ChartPoint>();
@@ -436,11 +448,11 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Points = points,
             ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
             PointExplosions = pointExplosions,
-            Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, labelText, CellTexts(ser)) : null
+            Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, text, CellTexts(ser)) : null
         };
     }
 
-    ChartDataLabels? DataLabels(OpenXmlElement labels, ChartTextStyle labelText, Dictionary<int, string> cellTexts)
+    ChartDataLabels? DataLabels(OpenXmlElement labels, ChartTextStyle text, Dictionary<int, string> cellTexts)
     {
         if (On(Child(labels, "delete")))
         {
@@ -451,7 +463,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             labels,
             new()
             {
-                Text = labelText
+                Text = text
             });
         var points = new Dictionary<int, ChartDataLabels>();
         var deleted = new HashSet<int>();
@@ -590,7 +602,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return pieces;
     }
 
-    ChartAxis Axis(OpenXmlElement axis, ChartTextStyle labelText)
+    ChartAxis Axis(OpenXmlElement axis, ChartTextStyle text)
     {
         var scaling = Child(axis, "scaling");
         return new()
@@ -618,7 +630,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             LabelSkip = Value(Child(axis, "tickLblSkip")) is >= 1 and var skip ? (int) Math.Min(skip, int.MaxValue) : null,
             LabelRotation = Number(Attribute(Child(Child(axis, "txPr"), "bodyPr"), "rot")) / 60000 is >= -90 and <= 90 and var rotation ? rotation : null,
             FormatCode = Localize(Attribute(Child(axis, "numFmt"), "formatCode")),
-            Text = TextStyle(Child(axis, "txPr"), labelText),
+            Text = TextStyle(Child(axis, "txPr"), text),
             Line = Stroke(Child(Child(axis, "spPr"), "ln")),
             MajorGridlines = Child(axis, "majorGridlines") is { } gridlines
                 ? Stroke(Child(Child(gridlines, "spPr"), "ln")) ?? new ChartStroke("D9D9D9", 0.75, 1)
@@ -626,7 +638,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         };
     }
 
-    ChartLegend Legend(OpenXmlElement legend, ChartTextStyle labelText)
+    ChartLegend Legend(OpenXmlElement legend, ChartTextStyle text)
     {
         var position = Attribute(Child(legend, "legendPos"), "val") switch
         {
@@ -637,7 +649,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             _ => ChartLegendPosition.Right
         };
         var layout = Child(Child(legend, "layout"), "manualLayout");
-        return new(position, Rect(layout), TextStyle(Child(legend, "txPr"), labelText))
+        return new(position, Rect(layout), TextStyle(Child(legend, "txPr"), text))
         {
             Sized = Fraction(Child(layout, "w")) is > 0 && Fraction(Child(layout, "h")) is > 0,
             Overlay = Overlaid(legend)
@@ -649,59 +661,140 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     static bool Overlaid(OpenXmlElement element) =>
         Child(element, "overlay") is not { } overlay || On(overlay);
 
-    ChartText? Title(OpenXmlElement title, ChartTextStyle text, List<ChartSeries> series)
+    // The chart's text made bold, as its titles are unless it says that it is not
+    static ChartTextStyle Titled(OpenXmlElement? chartText, ChartTextStyle text) =>
+        text with
+        {
+            Bold = Attribute(FirstDefaults(chartText), "b") == null || text.Bold
+        };
+
+    // A title written by hand, run by run, or one that shows a cell or `automatic` in one look. Null for one
+    // that has nothing to say.
+    ChartText? Title(OpenXmlElement title, ChartTextStyle text, string? automatic)
     {
-        var rich = Child(Child(title, "tx"), "rich");
-        var style = TextStyle(Child(title, "txPr") ?? rich, text with
+        var source = Child(title, "tx");
+        var body = Child(source, "rich");
+        IReadOnlyList<ChartTextRun> runs;
+        if (body != null)
         {
-            SizePoints = 14
-        });
-        // A title with no text of its own reads as its one series' name, or as Office's placeholder
-        // "Chart Title" over several series, which PowerPoint, Word and Excel all draw.
-        string? content;
-        if (rich == null)
-        {
-            content = series.Count == 1
-                ? series[0].Name
-                : "Chart Title";
+            runs = RichText(body, text);
         }
         else
         {
-            content = string.Join(
-                '\n',
-                rich.Elements()
-                    .Where(_ => _.LocalName == "p")
-                    .Select(_ => string.Concat(_.Descendants<A.Text>()
-                        .Select(_ => _.Text))));
+            body = Child(title, "txPr");
+            var content = Child(source, "strRef") is { } reference
+                ? Child(Child(reference, "strCache")?.Elements().FirstOrDefault(_ => _.LocalName == "pt"), "v")?.InnerText
+                : automatic;
+            runs = [new(content ?? "", TextStyle(body, text))];
         }
 
-        if (string.IsNullOrWhiteSpace(content))
+        if (runs.All(_ => string.IsNullOrWhiteSpace(_.Text)))
         {
             return null;
         }
 
-        return new(content, style, Rect(Child(Child(title, "layout"), "manualLayout")))
+        return new(runs, Rect(Child(Child(title, "layout"), "manualLayout")))
         {
-            Overlay = Overlaid(title)
+            Overlay = Overlaid(title),
+            Alignment = Attribute(Child(body?.Elements().FirstOrDefault(_ => _.LocalName == "p"), "pPr"), "algn") switch
+            {
+                "l" or "just" => TextAlignment.Left,
+                "r" => TextAlignment.Right,
+                _ => TextAlignment.Center
+            },
+            Rotation = Turned(Child(body, "bodyPr"))
         };
     }
 
-    // The default run properties of a text body (c:txPr, or a rich title's first paragraph) over what the
-    // label inherits.
-    ChartTextStyle TextStyle(OpenXmlElement? body, ChartTextStyle inherited)
+    // How far a text body turns its text, and null where it says nothing: neither an angle (-1000 degrees is
+    // what Office writes for none) nor which way the text runs
+    static double? Turned(OpenXmlElement? body)
     {
-        var defaults = body?.Descendants().FirstOrDefault(_ => _.LocalName == "defRPr");
-        if (defaults == null)
+        var angle = Number(Attribute(body, "rot")) / 60000 is > -360 and < 360 and var turn ? turn : (double?) null;
+        var direction = Attribute(body, "vert") switch
         {
-            return inherited;
+            "vert" or "eaVert" => 90,
+            "vert270" => -90,
+            "horz" => 0,
+            _ => (double?) null
+        };
+        if (Attribute(body, "rot") != null &&
+            angle == null)
+        {
+            return null;
         }
 
+        return angle + (direction ?? 0) ?? direction;
+    }
+
+    // Every run of a text body over what its first paragraph says of all of them, which later paragraphs do
+    // not say again: PowerPoint 16 and Word 16 pass over theirs (2026-12-24).
+    List<ChartTextRun> RichText(OpenXmlElement body, ChartTextStyle inherited)
+    {
+        var defaults = FirstDefaults(body);
+        var look = defaults == null ? plainText : RunStyle(defaults, inherited);
+        var runs = new List<ChartTextRun>();
+        var written = new StringBuilder();
+        var current = look;
+        var first = true;
+        foreach (var paragraph in body.Elements().Where(_ => _.LocalName == "p"))
+        {
+            if (!first)
+            {
+                written.Append('\n');
+            }
+
+            first = false;
+            foreach (var piece in paragraph.Elements())
+            {
+                if (piece.LocalName == "br")
+                {
+                    written.Append('\n');
+                }
+                else if (piece.LocalName is "r" or "fld")
+                {
+                    var style = Child(piece, "rPr") is { } properties ? RunStyle(properties, look) : look;
+                    if (style != current)
+                    {
+                        Close();
+                        current = style;
+                    }
+
+                    written.Append(Child(piece, "t")?.InnerText);
+                }
+            }
+        }
+
+        Close();
+        return runs;
+
+        void Close()
+        {
+            if (written.Length > 0)
+            {
+                runs.Add(new(written.ToString(), current));
+                written.Clear();
+            }
+        }
+    }
+
+    // The default run properties of a text body's first paragraph
+    static OpenXmlElement? FirstDefaults(OpenXmlElement? body) =>
+        Child(Child(body?.Elements().FirstOrDefault(_ => _.LocalName == "p"), "pPr"), "defRPr");
+
+    // The default run properties of a text body (c:txPr) over what the label inherits.
+    ChartTextStyle TextStyle(OpenXmlElement? body, ChartTextStyle inherited) =>
+        FirstDefaults(body) is { } defaults ? RunStyle(defaults, inherited) : inherited;
+
+    // What run properties (a:rPr or a:defRPr) say over what they stand in
+    ChartTextStyle RunStyle(OpenXmlElement properties, ChartTextStyle inherited)
+    {
         // 1 to 4000pt (ST_TextFontSize). An endless size lost a PDF its whole document, and cost
         // ImageSharp its memory.
-        var size = Number(Attribute(defaults, "sz")) is >= 100 and <= 400_000 and var hundredths
+        var size = Number(Attribute(properties, "sz")) is >= 100 and <= 400_000 and var hundredths
             ? hundredths / 100
             : inherited.SizePoints;
-        var family = Attribute(Child(defaults, "latin"), "typeface") switch
+        var family = Attribute(Child(properties, "latin"), "typeface") switch
         {
             null or "" => inherited.FontFamily,
             "+mn-lt" => themeFonts?.MinorFont ?? inherited.FontFamily,
@@ -712,9 +805,12 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(
             family,
             size,
-            SolidColor(defaults) ?? inherited.ColorHex,
-            Attribute(defaults, "b") is { } bold ? bold == "1" : inherited.Bold,
-            Attribute(defaults, "i") is { } italic ? italic == "1" : inherited.Italic);
+            SolidColor(properties) ?? inherited.ColorHex,
+            Attribute(properties, "b") is { } bold ? Truth(bold) : inherited.Bold,
+            Attribute(properties, "i") is { } italic ? Truth(italic) : inherited.Italic)
+        {
+            Underline = Attribute(properties, "u") is { } underline ? underline != "none" : inherited.Underline
+        };
     }
 
     ChartFill Fill(OpenXmlElement? properties, ChartPaint? defaultFill, ChartStroke? defaultLine)
@@ -969,6 +1065,9 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         Value(element) is >= -100 and <= 100 and var fraction ? fraction : null;
 
     // A CT_Boolean: present with no val means on.
+    static bool Truth(string value) =>
+        value is "1" or "true";
+
     static bool On(OpenXmlElement? element) =>
         element != null &&
         (Value(element) ?? 1) == 1;

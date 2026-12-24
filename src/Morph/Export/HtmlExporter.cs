@@ -6691,7 +6691,6 @@ static class HtmlExporter
             {
                 foreach (var paragraph in content.OfType<ParagraphElement>())
                 {
-                    var properties = paragraph.Runs.Count > 0 ? paragraph.Runs[0].Properties : null;
                     var text = string.Concat(paragraph.Runs.Select(_ => _.Text));
                     var justify = paragraph.Properties.Alignment switch
                     {
@@ -6708,7 +6707,14 @@ static class HtmlExporter
 
                     // A label of two lines has its break kept, and each line set as the label is. One given
                     // the height of the lines it wraps to wraps.
-                    var lines = text.Contains('\n') ? "pre" : Wraps(paragraph, boxWidth, boxHeight) ? "normal" : null;
+                    var breaks = text.Count('\n');
+                    var lines = (breaks > 0, Wraps(paragraph, boxWidth, boxHeight, breaks + 1)) switch
+                    {
+                        (true, true) => "pre-wrap",
+                        (true, false) => "pre",
+                        (false, true) => "normal",
+                        _ => null
+                    };
                     var wrap = lines == null ? "nowrap" : $"{lines}; text-align: {paragraph.Properties.Alignment.ToString().ToLowerInvariant()}";
                     var isTurned = turned.TryGetValue((x, y, boxWidth, boxHeight), out var degrees);
                     if (isTurned)
@@ -6717,32 +6723,23 @@ static class HtmlExporter
                     }
 
                     builder.Append($"""<foreignObject x="{Number(x)}" y="{Number(y)}" width="{Number(boxWidth)}" height="{Number(boxHeight)}" overflow="visible"><div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 100%; height: 100%; justify-content: {justify}; align-items: {align}; white-space: {wrap}; line-height: 1.2""");
-                    if (properties != null)
+                    if (paragraph.Runs is [var only])
                     {
-                        if (properties.FontFamily is { } family)
+                        builder.Append("; ").Append(Look(only.Properties)).Append("\">").Append(EncodeText(text));
+                    }
+                    else
+                    {
+                        // Each stretch in a look of its own, within one box the flex container sets as a whole
+                        builder.Append("\"><div>");
+                        foreach (var run in paragraph.Runs)
                         {
-                            builder.Append("; font-family: ").Append(EncodeAttribute(CssFontFamily(family)));
+                            builder.Append($"""<span style="{Look(run.Properties)}">""").Append(EncodeText(run.Text)).Append("</span>");
                         }
 
-                        // The chart's unit is the point, and in it a browser takes a px for one unit and a pt for 4/3
-                        builder.Append("; font-size: ").Append(Number(properties.FontSizePoints)).Append("px");
-                        if (DocumentExportHelpers.NormalizeColor(properties.ColorHex) is { } color)
-                        {
-                            builder.Append("; color: ").Append(color);
-                        }
-
-                        if (properties.Bold)
-                        {
-                            builder.Append("; font-weight: bold");
-                        }
-
-                        if (properties.Italic)
-                        {
-                            builder.Append("; font-style: italic");
-                        }
+                        builder.Append("</div>");
                     }
 
-                    builder.Append("\">").Append(EncodeText(text)).Append("</div></foreignObject>");
+                    builder.Append("</div></foreignObject>");
                     if (isTurned)
                     {
                         builder.Append("</g>");
@@ -6750,10 +6747,43 @@ static class HtmlExporter
                 }
             }
 
-            bool Wraps(ParagraphElement paragraph, float boxWidth, float boxHeight)
+            static string Look(RunProperties properties)
+            {
+                var declarations = new List<string>();
+                if (properties.FontFamily is { } family)
+                {
+                    declarations.Add("font-family: " + EncodeAttribute(CssFontFamily(family)));
+                }
+
+                // The chart's unit is the point, and in it a browser takes a px for one unit and a pt for 4/3
+                declarations.Add($"font-size: {Number(properties.FontSizePoints)}px");
+                if (DocumentExportHelpers.NormalizeColor(properties.ColorHex) is { } color)
+                {
+                    declarations.Add("color: " + color);
+                }
+
+                if (properties.Bold)
+                {
+                    declarations.Add("font-weight: bold");
+                }
+
+                if (properties.Italic)
+                {
+                    declarations.Add("font-style: italic");
+                }
+
+                if (properties.Underline)
+                {
+                    declarations.Add("text-decoration: underline");
+                }
+
+                return string.Join("; ", declarations);
+            }
+
+            bool Wraps(ParagraphElement paragraph, float boxWidth, float boxHeight, int broken)
             {
                 var lines = measurer.LayoutLines(paragraph, boxWidth);
-                return lines.Count > 1 &&
+                return lines.Count > broken &&
                        lines.Sum(_ => _.Height) < boxHeight + 0.5f;
             }
         }
