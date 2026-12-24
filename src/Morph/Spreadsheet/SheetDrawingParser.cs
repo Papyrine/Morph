@@ -269,7 +269,10 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var solid = properties?.GetFirstChild<A.SolidFill>();
         var fill = solid != null ? ShapeParser.ExtractSolidFillColor(solid, themeColors) : null;
         var gradient = properties?.GetFirstChild<A.GradientFill>() is { } gradFill
-            ? ShapeParser.ExtractGradientFill(gradFill, themeColors)
+            ? ShapeParser.ExtractGradientFill(gradFill, themeColors, properties)
+            : null;
+        var pattern = properties?.GetFirstChild<A.PatternFill>() is { } pattFill
+            ? ShapeParser.ExtractPatternFill(pattFill, themeColors)
             : null;
 
         var outline = properties?.GetFirstChild<A.Outline>();
@@ -305,6 +308,8 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 HorizontalAnchor = HorizontalAnchor.Margin,
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 BackgroundColorHex = fill,
+                Gradient = gradient,
+                Pattern = pattern,
                 LineColorHex = lineColor,
                 LineWidthPoints = outline?.Width?.Value is { } width ? width / OoxmlUnits.EmusPerPoint : 0,
                 RelativeHeight = ordinal,
@@ -319,6 +324,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
 
         if (fill == null &&
             gradient == null &&
+            pattern == null &&
             lineColor == null)
         {
             return null;
@@ -335,6 +341,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             FillColorHex = fill,
             FillAlpha = solid != null ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
             Gradient = gradient,
+            Pattern = pattern,
             LineColorHex = lineColor,
             LineWidthPoints = outline?.Width?.Value is { } lineWidth ? lineWidth / OoxmlUnits.EmusPerPoint : null,
             Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse

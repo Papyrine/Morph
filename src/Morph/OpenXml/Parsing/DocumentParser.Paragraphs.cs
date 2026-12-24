@@ -1190,7 +1190,7 @@ sealed partial class DocumentParser
             var isInlineGroup = hasGroup &&
                                 drawing.Descendants().Any(_ => _.LocalName == "inline");
 
-            // A FRONT-of-text anchored drawing whose art is a blip-filled, solid or line
+            // A FRONT-of-text anchored drawing whose art is a blip-filled, painted or line
             // text-free wsp reaches neither ShapeParser (behindDoc-only) nor the
             // pic-based image path, so it goes through the walk (newsletters/08's cover
             // photo, resumes/10's accent circle, cards/01's dashed fold guides). For
@@ -1203,6 +1203,8 @@ sealed partial class DocumentParser
                     shape.GetFirstChild<WPS.ShapeProperties>() is { } shapeProperties &&
                     (shapeProperties.GetFirstChild<A.BlipFill>() != null ||
                      ((shapeProperties.GetFirstChild<A.SolidFill>() != null ||
+                       shapeProperties.GetFirstChild<A.GradientFill>() != null ||
+                       shapeProperties.GetFirstChild<A.PatternFill>() != null ||
                        ShapeParser.IsLineShape(shapeProperties)) &&
                       TextBoxHasNoText(shape))));
 

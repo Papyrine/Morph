@@ -855,6 +855,8 @@ sealed partial class DocumentParser
             }
         }
 
+        var (gradient, pattern, paintedColor) = spPr == null ? default : ShapeParser.ExtractPaintedFill(spPr, currentThemeColors);
+
         // The box's frame, as any shape's: its own a:ln, else its style's line reference. Until
         // 2026-11-11 this path read none, and a text box Word inserted (a black 0.5pt frame) drew
         // without one.
@@ -897,8 +899,10 @@ sealed partial class DocumentParser
             WrapDistanceRightPoints = wrap.DistRight,
             WrapDistanceBottomPoints = wrap.DistBottom,
             BehindText = positioning.BehindText,
-            BackgroundColorHex = bgColor,
+            BackgroundColorHex = bgColor ?? paintedColor,
             BackgroundAlpha = solidFill != null ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
+            Gradient = gradient,
+            Pattern = pattern,
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
@@ -1164,6 +1168,7 @@ sealed partial class DocumentParser
             }
 
             if (groupProperties.GetFirstChild<A.GradientFill>() != null ||
+                groupProperties.GetFirstChild<A.PatternFill>() != null ||
                 groupProperties.GetFirstChild<A.BlipFill>() != null ||
                 groupProperties.GetFirstChild<A.NoFill>() != null)
             {
@@ -1286,21 +1291,16 @@ sealed partial class DocumentParser
             }
         }
 
-        // Linear gradient fill — every corpus gradient sits on a GROUP child (labels/04's
+        // Gradient or pattern fill — every corpus gradient sits on a GROUP child (labels/04's
         // 90° accent bars, cover-letters/06's banner segments), reaching this walk or
-        // ShapeParser's grouped path. A linear gradient that extracts suppresses the fillRef
-        // fallback below (the direct property wins); unmodelled radial/path gradients fall
-        // through to it.
+        // ShapeParser's grouped path. One that extracts suppresses the fillRef fallback below
+        // (the direct property wins).
         GradientFill? gradient = null;
+        PatternFill? pattern = null;
         if (fillColorHex == null &&
-            !explicitNoFill &&
-            shapeProps.GetFirstChild<A.GradientFill>() is { } gradFillElement)
+            !explicitNoFill)
         {
-            gradient = ShapeParser.ExtractGradientFill(gradFillElement, currentThemeColors);
-            if (gradient != null)
-            {
-                fillColorHex = gradient.StartColorHex;
-            }
+            (gradient, pattern, fillColorHex) = ShapeParser.ExtractPaintedFill(shapeProps, currentThemeColors);
         }
 
         // If no direct fill, check for style reference (fillRef in wps:style)
@@ -1413,7 +1413,7 @@ sealed partial class DocumentParser
         // ellipse; any other solid preset needs its contours too, or it fills its bounding
         // box (cards/02's ticket stars and notched plaque tickets).
         if (subpaths == null &&
-            (imageData != null || fillColorHex == null || gradient != null || !ShapeParser.HasStrokeablePresetOutline(shapeProps)))
+            (imageData != null || fillColorHex == null || gradient != null || pattern != null || !ShapeParser.HasStrokeablePresetOutline(shapeProps)))
         {
             subpaths = PresetShapeGeometry.TryBuild(
                 shapeProps.GetFirstChild<A.PresetGeometry>(), widthPt, heightPt);
@@ -1433,15 +1433,18 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // Gradients render through FillShape's geometry the same way: parsed contours or a
+        // Gradients and patterns render through FillShape's geometry the same way: parsed contours or a
         // plain rect/ellipse preset. An unbuilt preset would paint its BOUNDING BOX (labels/04's
         // hexagon accents), and the stroke would box the same way, so the shape drops entirely.
-        if (gradient != null &&
+        if ((gradient != null || pattern != null) &&
             subpaths == null &&
             !ShapeParser.HasStrokeablePresetOutline(shapeProps))
         {
             return null;
         }
+
+        // A gradient still runs over the whole of a shape cut below
+        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline = null;
 
         // Word cuts group children at the group's frame. Both boxes share the anchor's
         // coordinate space, so the clip is plain geometry on the unit-square contours.
@@ -1466,6 +1469,7 @@ sealed partial class DocumentParser
 
             if (!ReferenceEquals(clipped, contours))
             {
+                fillOutline = contours;
                 subpaths = clipped;
                 layers = null;
             }
@@ -1488,6 +1492,8 @@ sealed partial class DocumentParser
             FillColorHex = fillColorHex,
             FillAlpha = fillAlpha,
             Gradient = gradient,
+            Pattern = pattern,
+            FillOutline = fillOutline,
             ImageData = imageData,
             ImageContentType = imageContentType,
             ImageCrop = imageCrop,
@@ -1884,6 +1890,8 @@ sealed partial class DocumentParser
             return null;
         }
 
+        var (gradient, pattern, paintedColor) = shapeProps == null ? default : ShapeParser.ExtractPaintedFill(shapeProps, currentThemeColors);
+
         // The shape's own chrome: a:ln outline plus any non-rect geometry (roundRect ticket
         // outlines, plaque frames, custGeom) — drawn behind the text content.
         var (lineColor, lineWidth, lineAlpha) = shapeProps == null
@@ -1911,7 +1919,9 @@ sealed partial class DocumentParser
             VerticalStrip = positioning.VerticalStrip,
             WrapType = WrapType.None,
             BehindText = behindText,
-            BackgroundColorHex = bgColor,
+            BackgroundColorHex = bgColor ?? paintedColor,
+            Gradient = gradient,
+            Pattern = pattern,
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
