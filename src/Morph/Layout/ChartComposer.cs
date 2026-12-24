@@ -253,7 +253,10 @@ sealed partial class ChartComposer(
 
         // The axes' box: a manual inner layout is it; otherwise the labels come off the box.
         var plot = chart.PlotLayout is { } manual ? Absolute(manual, chartX, chartY, chartWidth, chartHeight) : inner;
-        var values = AxisScale(primaryPlots, categoryCount, valueAxis, horizontal ? StepsAcross(plot.Width - (chart.PlotLayout == null ? categoryBand : 0), valueStyle) : StepsDown(inner.Height - categoryBand, valueStyle));
+        var acrossRoom = plot.Width - (chart.PlotLayout == null ? categoryBand : 0);
+        var values = horizontal
+            ? ScaleAcross(acrossRoom, valueStyle, _ => AxisScale(primaryPlots, categoryCount, valueAxis, _))
+            : AxisScale(primaryPlots, categoryCount, valueAxis, StepsDown(inner.Height - categoryBand, valueStyle));
         var ticks = values.Ticks();
         var valueLabels = ticks.ConvertAll(_ => TickText(chart, valueAxis, _, valueFormat));
 
@@ -261,7 +264,9 @@ sealed partial class ChartComposer(
         var secondaryPercent = secondaryPlots.Count > 0 && secondaryPlots.All(Percent);
         var secondaryStyle = secondaryAxis?.Text ?? chart.Text;
         var secondaryFormat = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
-        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, horizontal ? StepsAcross(plot.Width - (chart.PlotLayout == null ? categoryBand : 0), secondaryStyle) : StepsDown(inner.Height - categoryBand, secondaryStyle));
+        var secondary = horizontal
+            ? ScaleAcross(acrossRoom, secondaryStyle, _ => AxisScale(secondaryPlots, categoryCount, secondaryAxis, _))
+            : AxisScale(secondaryPlots, categoryCount, secondaryAxis, StepsDown(inner.Height - categoryBand, secondaryStyle));
         var secondaryTicks = secondaryPlots.Count > 0 ? secondary.Ticks() : [];
         var secondaryLabels = secondaryTicks.ConvertAll(_ => TickText(chart, secondaryAxis, _, secondaryFormat));
         var showSecondaryLabels = secondaryAxis is {Deleted: false, ShowLabels: true} &&
@@ -658,6 +663,34 @@ sealed partial class ChartComposer(
     // whatever the names up its side take
     double StepsAcross(double width, ChartTextStyle style) =>
         Steps(width / (7.5 * TextWidth("0", style)));
+
+    // The scale of an axis across a chart, in no more steps than that, nor than its numbers leave room for: nine
+    // eighths of the longest to a step, and 0.6 of it more. They count as they are, whatever the axis's format
+    // or its units make of them, so what these make long can run together. PowerPoint 16 (2026-12-24), numbers of
+    // 5 to 9 digits and seven formats at 12pt in 13 widths of chart from 160 to 640pt.
+    ChartScale ScaleAcross(double width, ChartTextStyle style, Func<double, ChartScale> scaled)
+    {
+        var most = StepsAcross(width, style);
+        while (true)
+        {
+            var scale = scaled(most);
+            var ticks = scale.Ticks();
+            var longest = ticks.Select(_ => TextWidth(NumberFormat.Format(_, "General", DateSystem.From1900).Text, style)).DefaultIfEmpty(0).Max();
+            if (longest <= 0)
+            {
+                return scale;
+            }
+
+            var fitting = Steps((width - 0.6 * longest) / (1.125 * longest));
+            if (ticks.Count - 1 <= fitting ||
+                fitting >= most)
+            {
+                return scale;
+            }
+
+            most = fitting;
+        }
+    }
 
     static double Steps(double fitting) =>
         Math.Clamp(Math.Floor(fitting + 1e-6), 1, ChartScale.MostSteps);
@@ -1274,7 +1307,7 @@ sealed partial class ChartComposer(
         var xNames = Names(xAxis, yAxis, false);
         var yNames = Names(yAxis, xAxis, true);
         var (xBand, yBand) = (Taken(xNames), Taken(yNames));
-        var across = Along(xAxis, present.ConvertAll(_ => _.X), StepsAcross(plot.Width - yBand, xStyle));
+        var across = ScaleAcross(plot.Width - yBand, xStyle, _ => Along(xAxis, present.ConvertAll(point => point.X), _));
         var up = Along(yAxis, present.ConvertAll(_ => _.Y), StepsDown(inner.Height - xBand, yStyle));
         var xTicks = across.Ticks();
         var yTicks = up.Ticks();

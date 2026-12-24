@@ -89,6 +89,20 @@ public class ChartAxisRangeTests
     public async Task AsManyStepsAsFitAcrossIt(float width, int ticks) =>
         await Assert.That(Draw(Space(Bars(Series(0, "40 95 20"), direction: "bar"), Axes(position: "b"), automaticLayout: true), width, 300).Texts.Count()).IsEqualTo(ticks);
 
+    // Nor closer than nine eighths of its longest number, whatever its format makes of it
+    [Test]
+    [Arguments("2345678", "General", 280f, 4)]
+    [Arguments("2345678", "General", 320f, 6)]
+    [Arguments("2345678", "0,,", 280f, 4)]
+    [Arguments("23456789", "General", 320f, 4)]
+    [Arguments("23456789", "General", 360f, 6)]
+    [Arguments("234567890", "General", 360f, 4)]
+    [Arguments("234567890", "General", 400f, 6)]
+    public async Task LongNumbers_TakeFewerSteps(string value, string format, float width, int ticks) =>
+        await Assert
+            .That(Draw(Space(Bars(Series(0, value), direction: "bar"), Axes(position: "b", extra: $"<c:numFmt formatCode=\"{format}\" sourceLinked=\"0\"/>"), automaticLayout: true), width, 300).Texts.Count())
+            .IsEqualTo(ticks);
+
     // Up the chart the room is the chart's own, whatever box the plot has; across it, it is the box's, here 0.8
     // of the chart's width
     [Test]
