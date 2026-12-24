@@ -160,6 +160,23 @@ sealed partial class ChartComposer
     }
 
     // What an axis's tick reads as, in the units the axis is in
-    static string TickText(ChartModel chart, ChartAxis? axis, double value, string? format) =>
-        NumberFormat.Format(value / (axis?.Unit ?? 1), format, chart.DateSystem).Text;
+    static string TickText(ChartModel chart, ChartAxis? axis, double value, string? format)
+    {
+        value /= axis?.Unit ?? 1;
+        return format is null or "" || format.Equals("General", StringComparison.OrdinalIgnoreCase)
+            ? General(value)
+            : NumberFormat.Format(value, format, chart.DateSystem).Text;
+    }
+
+    // A tick in no format of its own. It has nine characters at the most, where a cell and a data label have
+    // eleven: 800000000 and 0.0000001 are written out, and 1E+09, -8E+08 and 1E-08 are not (PowerPoint 16,
+    // 2026-12-24).
+    static string General(double value)
+    {
+        var text = NumberFormat.Format(value, "General", DateSystem.From1900).Text;
+        return text.Length > 9 &&
+               Math.Abs(value) is >= 1e8 or < 1e-7
+            ? value.ToString("0.#####E+00", CultureInfo.InvariantCulture)
+            : text;
+    }
 }

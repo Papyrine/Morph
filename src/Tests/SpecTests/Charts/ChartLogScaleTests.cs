@@ -60,9 +60,10 @@ public class ChartLogScaleTests
     [Test]
     public async Task DecadesTooCloseToLabel_AreSkipped()
     {
+        // As PowerPoint writes them, no number longer than nine characters
         var drawing = Draw(Space(Bars(Series(0, "0.001 20 1000000000")), CategoryAxis() + Log(labels: true)), 500, 163);
 
-        await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo("0.001 0.1 10 1000 100000 10000000 1000000000");
+        await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo("0.001 0.1 10 1000 100000 10000000 1E+09");
     }
 
     // 0.1 to 10, so 1 is half way up: a value under it hangs down from it, and the category axis is there

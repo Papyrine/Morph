@@ -138,6 +138,47 @@ sealed partial class ChartComposer
         }
     }
 
+    // How far the names up the side of bars reach across from their axis
+    static float Across(SideLabels labels, ChartTextStyle style) =>
+        labels.Across is > 0 and var across ? across + Beside(style) : 0;
+
+    // Names up the side of bars, each level with its category: the lines of one centred on each other, in a block
+    // that ends at the axis
+    void LabelsBeside(SideLabels labels, ChartTextStyle style, Func<int, float> middle, float axis, List<PlacedItem> items)
+    {
+        var line = LineHeight("0", style);
+        var way = labels.Beyond ? 1 : -1;
+        var from = axis + way * Beside(style);
+        foreach (var label in labels.Upright)
+        {
+            var centre = from + way * label.Width / 2;
+            var top = BesideMiddle(middle(label.Category), line, style) - (label.Height - line) / 2;
+            if (label.Text.Length > 0)
+            {
+                // A box a little wider than the longest line breaks them no differently
+                var width = Math.Min(label.Width + 2, label.Room);
+                items.AddRange(Label(label.Text, style, centre - width / 2, top, width, label.Height - (label.Ending == null ? 0 : line), TextAlignment.Center));
+            }
+
+            if (label.Ending is { } ending)
+            {
+                var width = label.EndingWidth + 2;
+                items.AddRange(Label(ending, style, centre + label.Hang - width / 2, top + label.Height - line, width, line, TextAlignment.Center));
+            }
+        }
+
+        foreach (var label in labels.Turned?.Drawn ?? [])
+        {
+            var level = middle(label.Category);
+            var (along, across) = labels.Turned!.Rotation == 0
+                ? (level, -way * label.Height / 2)
+                : labels.Turned.Middle(label, level, 0);
+            var left = from - across - label.Width / 2;
+            var top = along - label.Height / 2;
+            items.Add(new PlacedRotatedGroup(left, top, label.Width, label.Height, Label(label.Text, style, left, top, label.Width, label.Height, TextAlignment.Center), labels.Rotation));
+        }
+    }
+
     // The labels of a level axis, each over or under its tick
     void LabelsAlong(IEnumerable<(string Text, float X)> labels, ChartTextStyle style, float y, bool beyond, List<PlacedItem> items)
     {

@@ -188,17 +188,18 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     /// <summary>
     /// How far the plot's ends have to stand in from the ends of the <paramref name="width"/> it could take,
     /// so that no label passes them: at least as far as they do already. A label's place is where along the
-    /// plot its category stands, from 0 to 1. PowerPoint 16 (2026-12-24, 60 charts at 12 to 24pt) works turned
+    /// plot its category stands, from 0 to 1, and turned ones are worked out over <paramref name="along"/>, or else
+    /// what is left of the width. PowerPoint 16 (2026-12-24, 60 charts at 12 to 24pt) works turned
     /// labels out from where the categories stood before the plot gave way for them, takes those over an axis to
     /// lean as those under it do, and gives none a quarter turned any room.
     /// </summary>
-    public (float Left, float Right) Overhang(float width, float left, float right, Func<int, double> place)
+    public (float Left, float Right) Overhang(float width, float left, float right, Func<int, double> place, float? along = null)
     {
         // However long the labels, half the width is the plot's
         float Grown(float already, double needed) =>
             Math.Max(already, (float) Math.Min(needed, width / 2));
 
-        var span = width - left - right;
+        var span = along ?? width - left - right;
         foreach (var label in Quarter ? [] : drawn)
         {
             // The last one drawn has the room it would need at the very end, as PowerPoint leaves it
