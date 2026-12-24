@@ -617,6 +617,7 @@ a grid rather than on pages. Three layers, as for Word documents:
   `fullCalcOnLoad`). `FormulaCorpusTests` works out every corpus workbook and compares every formula with
   Excel's cached value — **a new function or rule must keep it green** — `FormulaEngineTests` pins the
   rules one by one, and `FormulaResultTests` (a file for each rule) the values Excel gave when asked over COM.
+  A whole power is multiplied out as Excel does it (`FormulaPower`): `Math.Pow` parts from it in the last bit.
   **A formula filled down must not read its range through in every row**: every value-changing edit works the
   whole workbook out, on one WebAssembly thread, and 8,000 running totals took seconds and 4.8 GB. So a
   sheet keeps its cells by column (`FormulaColumn`; `FormulaSheet.In` goes through a range with nothing
@@ -628,8 +629,10 @@ a grid rather than on pages. Three layers, as for Word documents:
   Three rules keep it right: a range is asked of the memory only once `FormulaWorkbook.Settle` says every
   formula in it is worked out, and read cell by cell otherwise; a cell worked out later is added to what is
   known (`FormulaColumn.WorkedOut`); and everything is forgotten when a recalculation starts or an array
-  formula writes its block. The answers have to be those of reading the range through, to the last bit, so
-  numbers are still added in row order. `RangeMemoryTests` compares random workbooks (`RandomWorkbook`) with
+  formula of more than one cell writes its block. The answers have to be those of reading the range through,
+  to the last bit, so numbers are still added in row order. And what is remembered is kept under all it was
+  made from: of two ranges that end past the sheet's last row the cells are the same, and the blank ones a
+  COUNTIF counts are not. `RangeMemoryTests` compares random workbooks (`RandomWorkbook`) with
   the same worked out with `FormulaWorkbook.Remembers` off, and checks that four times the rows allocate
   about four times as much: a function that reads ranges belongs in both.
   **A formula that asks for more or less than what is in its own row** (`SUMIF(A:A,">"&A2,B:B)`, and a
@@ -643,9 +646,24 @@ a grid rather than on pages. Three layers, as for Word documents:
   `Settle` does, and asks `IsSettled` and `SettledTo` instead: where formulas read one another in a circle,
   which comes first shows in what they come to. These shapes cost time and not memory, so
   `FormulaSheet.RowsRead` counts the rows gone through and `RangeMemoryTests` holds that to the rows too.
-  Some are still gone through in every row: decimals, and MINIFS and MAXIFS, with two amounts that both
-  change or over a running range (one pass over plain numbers), three such amounts, and a factor that is
-  another number in each row.
+  Where no one order answers, for MINIFS and MAXIFS, decimals, or three such amounts, the rows are taken
+  sixty-four at a time, a bit for each (`OrderedSets`, `RankMarks`); decimals are then added one by one where
+  the bits are, unless one of two amounts is the row itself (`RunSums`).
+  **Other formulas filled down** go through no rows either. A range that starts in another row in each
+  (`SUM(A2:A$9)`, a long window) is put together from stretches that are read once (`Stretches`, and
+  `SizedNumbers` for MEDIAN, LARGE and RANK). The rows with the formula's own value, or all but those, come
+  from the index and `MatchedRows`, and a pattern with wildcards is held against the texts that have its
+  rarest few characters (`TextPieces`). A number of its own row that a SUMPRODUCT multiplies by,
+  `(A2:A9>A2)*C2:C9*D2`, is left until the rows are added up, where neither is ever rounded
+  (`WholeNumbers`). A table whose columns are picked by what stands above them is narrowed to those
+  (`HeadedColumns`). An array formula that picks rows (`{=MAX(IF(A2:A9=A2,C2:C9))}`,
+  `{=MATCH(1,(A2:A9=A2)*(B2:B9=B2),0)}`) makes no arrays (`PickedValues`, `ComparedPlaces`,
+  `RememberedArray`).
+  Some still go through their rows in every formula, which `NumberArrays` does several at a time for a
+  SUMPRODUCT of numbers: decimals with two amounts that both change, or times another number in each row; a
+  table of decimals with an amount that changes; STDEV, VAR and MODE over ranges that grow or slide; columns
+  joined to be compared (`A2:A9&B2:B9=A2&B2`); a SUMIF of more than one column; and how many different values
+  there are down to the formula's own row.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),
