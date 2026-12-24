@@ -1,9 +1,10 @@
 /// <summary>
 /// The row or column of values a lookup goes along, of cells or of an array. One down a column of cells is
 /// found in by what is remembered of the column (<see cref="RangeMemory"/>) once there is anything, and
-/// any other is gone along a value at a time.
+/// any other is gone along a value at a time, but for an array that others have looked in
+/// (<see cref="RememberedArray"/>).
 /// </summary>
-sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int count, bool down)
+sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int count, bool down, RememberedArray? remembered = null)
 {
     public int Count { get; } = count;
 
@@ -70,6 +71,12 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
             {
                 return Found(cells, texts.Texts(wanted.Text, cells.FirstRow, cells.LastRow), false);
             }
+        }
+
+        if (remembered != null &&
+            wanted.IsNumber | wanted.IsText)
+        {
+            return wanted.IsNumber ? remembered.Number(wanted.Number, false) : remembered.Text(wanted.Text, false);
         }
 
         if (wanted.IsText)
@@ -153,6 +160,18 @@ sealed class LookupVector(FormulaEvaluator evaluator, FormulaValue source, int c
     public int Nearest(FormulaValue wanted, int side, bool wildcards, bool backwards)
     {
         var pattern = wildcards ? Pattern(wanted) : null;
+        if (pattern == null &&
+            remembered != null &&
+            wanted.IsNumber | wanted.IsText)
+        {
+            var same = wanted.IsNumber ? remembered.Number(wanted.Number, backwards) : remembered.Word(wanted.Text, backwards);
+            if (same >= 0 ||
+                side == 0)
+            {
+                return same;
+            }
+        }
+
         if (pattern == null &&
             Cells is { } cells &&
             wanted.IsNumber | wanted.IsText &&

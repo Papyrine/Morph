@@ -29,7 +29,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     public void WentThrough(long rows) =>
         Book.Sheets[Sheet].RowsRead += rows;
 
-    bool ArrayMode => ArrayFormula || arrays > 0;
+    /// <summary>Whether an operation over ranges is worked cell by cell here.</summary>
+    public bool ArrayMode => ArrayFormula || arrays > 0;
 
     public FormulaValue Evaluate(FormulaNode node)
     {
@@ -379,6 +380,95 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
 
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// Whether everything a part of the formula reads has been worked out. To work something out before it would
+    /// be come to could change what formulas that read one another come to.
+    /// </summary>
+    public bool IsSettled(FormulaNode node)
+    {
+        foreach (var area in Areas(node))
+        {
+            if (!Book.IsSettled(area))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The array that operators make of ranges and values in an array formula, where others have asked for the
+    /// same one; null where they have not, or it goes by more than those.
+    /// </summary>
+    public RememberedArray? Remembered(FormulaNode node)
+    {
+        var parts = new List<OrderedKey.Part>();
+        if (!ArrayMode ||
+            !Book.Remembers ||
+            !ProductNumbers.IsOperation(node) ||
+            !IsSettled(node) ||
+            !Read(node, parts) ||
+            !parts.Exists(_ => _.Area.Rows >= RangeRun.Short))
+        {
+            return null;
+        }
+
+        foreach (var part in parts)
+        {
+            if (part.Role == "cells")
+            {
+                // What rests on TODAY or RAND in it makes the result rest on it too.
+                Tally(part.Area, RangePart.Counts);
+            }
+        }
+
+        return Book.Memory.Array(
+            new([.. parts]),
+            () => Evaluate(node) is {IsArray: true} array ? new RememberedArray(array, parts) : null);
+    }
+
+    // Reads such an operation as parts of a key, each operator after what it is between.
+    bool Read(FormulaNode node, List<OrderedKey.Part> parts)
+    {
+        switch (node)
+        {
+            case UnaryNode {Operator: not "@"} unary:
+                parts.Add(new(unary.Operator));
+                return Read(unary.Operand, parts);
+            case PercentNode percent:
+                parts.Add(new("%"));
+                return Read(percent.Operand, parts);
+            case BinaryNode {Operator: not ":"} binary:
+                if (!Read(binary.Left, parts) ||
+                    !Read(binary.Right, parts))
+                {
+                    return false;
+                }
+
+                parts.Add(new(binary.Operator));
+                return true;
+            case NumberNode or TextNode or BooleanNode or ErrorNode or ReferenceNode or StructuredNode or NameNode:
+                var value = Evaluate(node);
+                if (value.IsReference)
+                {
+                    var area = Bounded(value.Area);
+                    if (!area.IsSingleCell)
+                    {
+                        parts.Add(new("cells", area));
+                        return true;
+                    }
+
+                    value = CellValue(area.Sheet, area.FirstRow, area.FirstColumn);
+                }
+
+                parts.Add(OrderedKey.Part.Of("value", value));
+                return !value.IsArray;
+            default:
+                return false;
         }
     }
 

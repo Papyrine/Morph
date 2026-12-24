@@ -171,12 +171,17 @@ sealed class RandomWorkbook
 
     void FillFormulas(int column)
     {
+        // Array formulas of one cell, one below the other, and some that are only written as one.
+        var arrays = random.Next(8) == 0;
         var formula = ordered || (random.Next(4) == 0 && (cycles || !downward))
             ? Ordered(column)
             : Formula(column);
+        if (random.Next(ordered ? 24 : 8) == 0)
+        {
+            arrays = true;
+            formula = Array(column);
+        }
 
-        // Array formulas of one cell, one below the other.
-        var arrays = random.Next(8) == 0;
         for (var row = 1; row <= rows; row++)
         {
             var chance = random.Next(30);
@@ -362,6 +367,54 @@ sealed class RandomWorkbook
                 20 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<>\")",
                 21 => $"AVERAGEIFS({further},{cells},\"{order}\"&{one},{beside},{two})",
                 _ => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{comparison}\"&{number})"
+            };
+        }
+
+        return Of;
+    }
+
+    // An array formula to be filled down a column that picks rows by what is in its own.
+    Func<int, string?> Array(int column)
+    {
+        var range = Range(column);
+        var second = range.Beside(Read(column), OtherShape());
+        var third = range.Beside(Read(column), null);
+        var value = Value(column);
+        var other = Value(column);
+        var comparison = comparisons[3 + random.Next(comparisons.Length - 3)];
+        var otherComparison = random.Next(2) == 0 ? "=" : operators[random.Next(operators.Length)];
+        string[] functions = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "MEDIAN", "STDEV", "SUMSQ"];
+        var function = functions[random.Next(functions.Length)];
+        var kind = random.Next(16);
+        var number = random.Next(1, 5);
+        var search = random.Next(2) == 0 ? 1 : -1;
+        string? Of(int row)
+        {
+            if (range.At(row) is not { } cells ||
+                second.At(row) is not { } beside ||
+                third.At(row) is not { } further)
+            {
+                return null;
+            }
+
+            var one = value(row);
+            var two = other(row);
+            return kind switch
+            {
+                < 3 => $"{function}(IF({cells}{comparison}{one},{beside}))",
+                3 => $"{function}(IF(({cells}{comparison}{one})*({beside}{otherComparison}{two}),{further}))",
+                4 => $"{function}(IF({cells}={one},IF({beside}{otherComparison}{two},{further},\"\"),\"\"))",
+                5 => $"{function}(IF({cells}{comparison}{one},{beside},0))",
+                6 => $"SUM(IF({cells}{comparison}{one},1,0))",
+                7 => $"IFERROR(LARGE(IF({cells}{comparison}{one},{beside}),{number}),0)",
+                8 => $"{function}(({cells}{comparison}{one})*{beside})",
+                9 => $"{function}(({cells}={one})*({beside}{otherComparison}{two})*{further})",
+                10 => $"IFERROR(MATCH(1,({cells}={one})*({beside}{otherComparison}{two}),0),0)",
+                11 => $"IFERROR(MATCH(TRUE,{cells}{comparison}{one},0),0)",
+                12 => $"IFERROR(INDEX({further},MATCH({one}&{two},{cells}&{beside},0)),0)",
+                13 => $"XLOOKUP(1,({cells}={one})*({beside}{otherComparison}{two}),{further},\"none\",0,{search})",
+                14 => $"XLOOKUP({one}&{two},{cells}&{beside},{further},\"none\",{number % 2},{search})",
+                _ => $"{function}(IF({cells}{comparison}{one},{beside}*{further}))"
             };
         }
 

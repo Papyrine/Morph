@@ -101,17 +101,17 @@ static partial class FormulaFunctions
     }
 
     // A one-row or one-column range or array, null for one that is neither.
-    static LookupVector? Vector(FormulaEvaluator evaluator, FormulaValue source)
+    static LookupVector? Vector(FormulaEvaluator evaluator, FormulaValue source, RememberedArray? remembered)
     {
         var (rows, columns) = Size(evaluator, source);
         if (rows == 1)
         {
-            return new(evaluator, source, columns, false);
+            return new(evaluator, source, columns, false, remembered);
         }
 
         if (columns == 1)
         {
-            return new(evaluator, source, rows, true);
+            return new(evaluator, source, rows, true, remembered);
         }
 
         return null;
@@ -131,7 +131,16 @@ static partial class FormulaFunctions
             return type;
         }
 
-        if (Vector(args.Evaluator, args.Raw(1)) is not { } vector)
+        var evaluator = args.Evaluator;
+        if (type.Number == 0 &&
+            ComparedPlaces.Read(evaluator, args.Node(1), wanted) is { } comparisons)
+        {
+            var place = ComparedPlaces.Find(evaluator, comparisons, false);
+            return place < 0 ? Error(FormulaError.NotAvailable) : Number(place + 1);
+        }
+
+        var remembered = evaluator.Remembered(args.Node(1));
+        if (Vector(evaluator, remembered?.Values ?? args.Raw(1), remembered) is not { } vector)
         {
             return Error(FormulaError.NotAvailable);
         }
@@ -266,9 +275,12 @@ static partial class FormulaFunctions
         }
 
         var evaluator = args.Evaluator;
-        var lookIn = args.Raw(1);
+        var isExact = args.IsMissing(4) || args.Node(4) is NumberNode {Value: 0};
+        var comparisons = isExact ? ComparedPlaces.Read(evaluator, args.Node(1), wanted) : null;
+        var remembered = comparisons == null ? evaluator.Remembered(args.Node(1)) : null;
+        var lookIn = comparisons == null ? remembered?.Values ?? args.Raw(1) : FormulaValue.FromArea(comparisons.Size);
         var results = args.Raw(2);
-        if (Vector(evaluator, lookIn) is not { } vector)
+        if (Vector(evaluator, lookIn, remembered) is not { } vector)
         {
             return Error(FormulaError.Value);
         }
@@ -287,8 +299,9 @@ static partial class FormulaFunctions
 
         var backwards = search.Number < 0;
         var side = mode.Number is -1 or 1 ? (int) mode.Number : 0;
-        var found = vector.Nearest(wanted, side, mode.Number == 2, backwards);
-
+        var found = comparisons == null
+            ? vector.Nearest(wanted, side, mode.Number == 2, backwards)
+            : ComparedPlaces.Find(evaluator, comparisons, backwards);
         if (found < 0)
         {
             if (!args.IsMissing(3))

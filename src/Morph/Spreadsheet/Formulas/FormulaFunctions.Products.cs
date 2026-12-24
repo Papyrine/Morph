@@ -6,7 +6,8 @@ static partial class FormulaFunctions
         if (evaluator.Book.Remembers)
         {
             var unsupported = evaluator.Unsupported;
-            if (new ProductNumbers(evaluator).Sum(args) is { } sum)
+            using var numbers = new ProductNumbers(evaluator);
+            if (numbers.Sum(args) is { } sum)
             {
                 return Number(sum);
             }

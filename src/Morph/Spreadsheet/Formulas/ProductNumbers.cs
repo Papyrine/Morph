@@ -7,9 +7,12 @@ using System.Buffers;
 ///
 /// It gives up, with null, on anything that has more to it than that: an error, text to be worked with, a
 /// result too large, ranges of different sizes. The formula is then worked out value by value, which knows
-/// what Excel makes of each.
+/// what Excel makes of each. It gives up as well where something it reads is still to be worked out, which is
+/// so in formulas that read one another in a circle: which of them comes first shows in what they come to, and
+/// the ranges are not read here in the order they would be.
 /// </summary>
-sealed class ProductNumbers(FormulaEvaluator evaluator)
+sealed class ProductNumbers(FormulaEvaluator evaluator) :
+    IDisposable
 {
     readonly List<double[]> rented = [];
 
@@ -19,33 +22,82 @@ sealed class ProductNumbers(FormulaEvaluator evaluator)
 
     public double? Sum(FunctionArguments args)
     {
-        try
+        if (!IsSettled(args))
         {
-            if (new OrderedProduct(evaluator, this, args).Sum() is { } ordered)
-            {
-                return ordered;
-            }
-
-            if (Product(args, false) is not { } product)
-            {
-                return null;
-            }
-
-            var total = 0d;
-            foreach (var number in product.Numbers.Span)
-            {
-                total += number;
-            }
-
-            return total;
+            return null;
         }
-        finally
+
+        if (new OrderedProduct(evaluator, this, args).Sum() is { } ordered)
         {
-            foreach (var array in rented)
+            return ordered;
+        }
+
+        if (Product(args, false) is not { } product)
+        {
+            return null;
+        }
+
+        var total = 0d;
+        foreach (var number in product.Numbers.Span)
+        {
+            total += number;
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// What a function other than SUMPRODUCT makes of its one argument in an array formula,
+    /// <c>{=SUM((A2:A9=A2)*C2:C9)}</c>, or null on the same terms.
+    /// </summary>
+    public RangeTally? Tally(FunctionArguments args)
+    {
+        if (!IsSettled(args))
+        {
+            return null;
+        }
+
+        if (new OrderedProduct(evaluator, this, args).Tally() is { } held)
+        {
+            return held;
+        }
+
+        if (Product(args, false) is not { } product)
+        {
+            return null;
+        }
+
+        var tally = new RangeTally();
+        foreach (var number in product.Numbers.Span)
+        {
+            tally.Add(number);
+        }
+
+        return tally;
+    }
+
+    bool IsSettled(FunctionArguments args)
+    {
+        for (var index = 0; index < args.Count; index++)
+        {
+            if (!evaluator.IsSettled(args.Node(index)))
             {
-                ArrayPool<double>.Shared.Return(array);
+                return false;
             }
         }
+
+        return true;
+    }
+
+    /// <summary>Hands the arrays back.</summary>
+    public void Dispose()
+    {
+        foreach (var array in rented)
+        {
+            ArrayPool<double>.Shared.Return(array);
+        }
+
+        rented.Clear();
     }
 
     /// <summary>

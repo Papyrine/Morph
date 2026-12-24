@@ -43,7 +43,7 @@ static partial class FormulaFunctions
 
     static FormulaValue Average(FunctionArguments args)
     {
-        var tally = Tally(args, RangePart.Sum);
+        var tally = Tally(args, RangePart.Sum, ConditionalKind.Average);
         if (tally.Error is { } error)
         {
             return Error(error);
@@ -64,7 +64,7 @@ static partial class FormulaFunctions
 
     static FormulaValue Extreme(FunctionArguments args, bool largest)
     {
-        var tally = Tally(args, RangePart.Counts);
+        var tally = Tally(args, RangePart.Counts, largest ? ConditionalKind.Max : ConditionalKind.Min);
         if (tally.Error is { } error)
         {
             return Error(error);
@@ -77,6 +77,11 @@ static partial class FormulaFunctions
     // number too, and never fails.
     static FormulaValue Count(FunctionArguments args)
     {
+        if (ArrayTally(args, ConditionalKind.Count) is { } known)
+        {
+            return Number(known.Numbers);
+        }
+
         var count = 0;
         for (var index = 0; index < args.Count; index++)
         {
@@ -246,6 +251,11 @@ static partial class FormulaFunctions
     static FormulaValue Kth(FunctionArguments args, bool largest)
     {
         var evaluator = args.Evaluator;
+        if (PickedValues.Read(evaluator, args.Node(0))?.Numbers() is { } picked)
+        {
+            return picked.Error is { } first ? Error(first) : Kth(picked.Sorted, args.Number(1), largest);
+        }
+
         var raw = args.Raw(0);
         if (raw.IsReference &&
             evaluator.Run(raw.Area) is { } run)

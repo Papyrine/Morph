@@ -41,7 +41,10 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<RangeStart, (int Asked, Stretches? Known)> stretches = [];
     readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
     readonly Dictionary<OrderedKey, ConditionalRun> products = [];
+    readonly Dictionary<OrderedKey, int> places = [];
     readonly Dictionary<OrderedKey, RangeTops> tops = [];
+    readonly Dictionary<OrderedKey, (int Asked, PickedNumbers? Known)> picked = [];
+    readonly Dictionary<OrderedKey, (int Asked, RememberedArray? Known)> arrays = [];
     readonly Dictionary<OrderedKey, (int Asked, MatchedRows? Known)> matched = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedPairs? Known)> pairs = [];
@@ -56,6 +59,9 @@ sealed class RangeMemory(FormulaWorkbook book)
         stretches.Clear();
         conditionals.Clear();
         products.Clear();
+        places.Clear();
+        picked.Clear();
+        arrays.Clear();
         tops.Clear();
         matched.Clear();
         ordered.Clear();
@@ -222,6 +228,25 @@ sealed class RangeMemory(FormulaWorkbook book)
         ref var run = ref CollectionsMarshal.GetValueRefOrAddDefault(products, key, out _);
         return run ??= new();
     }
+
+    /// <summary>The place that something looked for among some comparisons is in.</summary>
+    public int Place(OrderedKey key, Func<int> find)
+    {
+        if (!places.TryGetValue(key, out var place))
+        {
+            places[key] = place = find();
+        }
+
+        return place;
+    }
+
+    /// <summary>The numbers an IF picks in an array formula.</summary>
+    public PickedNumbers? Picked(OrderedKey key, Func<PickedNumbers?> pick) =>
+        Learnt(picked, key, seldom, pick, _ => _.Count);
+
+    /// <summary>The array that operators make of ranges in an array formula.</summary>
+    public RememberedArray? Array(OrderedKey key, Func<RememberedArray?> make) =>
+        Learnt(arrays, key, seldom, make, _ => _.Values.Array.Length);
 
     /// <summary>
     /// How many rows above the one that some columns' ranges start in the others have begun to, so that all of

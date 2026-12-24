@@ -350,9 +350,49 @@ public class RangeMemoryTests
     public async Task AValueInEveryRow_ComesToWhatReadingTheRowsThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 
-    static string Described(string formula, int rows, bool remembers)
+    // An array formula that picks its rows by what is in its own, which had an array made for every step of it.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUM(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#))")]
+    [Arguments("MAX(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#,0))")]
+    [Arguments("AVERAGE(IF((C$1:C$ROWS#=CROW#)*(H$1:H$ROWS#=HROW#),F$1:F$ROWS#))")]
+    [Arguments("MIN(IF(C$1:C$ROWS#=CROW#,IF(H$1:H$ROWS#=HROW#,F$1:F$ROWS#)))")]
+    [Arguments("SUM(IF(C$1:C$ROWS#=CROW#,1,0))")]
+    [Arguments("MEDIAN(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#))")]
+    [Arguments("LARGE(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#),2)")]
+    [Arguments("SUM((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)")]
+    [Arguments("MAX((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)")]
+    [Arguments("MATCH(1,(C$1:C$ROWS#=CROW#)*(B$1:B$ROWS#=BROW#),0)")]
+    [Arguments("INDEX(F$1:F$ROWS#,MATCH(BROW#&CROW#,B$1:B$ROWS#&C$1:C$ROWS#,0))")]
+    [Arguments("XLOOKUP(1,(C$1:C$ROWS#=CROW#)*(H$1:H$ROWS#=HROW#),F$1:F$ROWS#)")]
+    [Arguments("XLOOKUP(BROW#&CROW#,B$1:B$ROWS#&C$1:C$ROWS#,F$1:F$ROWS#,0,0,-1)")]
+    public async Task AnArrayFormulaThatPicksRows_MakesNoArrayInEveryRow(string formula)
     {
-        var book = FilledDown(formula, rows, remembers);
+        Allocated(formula, 100, true);
+        await Assert.That(Allocated(formula, 4000, true) / (double) Allocated(formula, 1000, true)).IsLessThan(6);
+        await Assert.That(Read(formula, 4000, true) / (double) Read(formula, 1000, true)).IsLessThan(8);
+    }
+
+    [Test]
+    [Arguments("SUM(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#))")]
+    [Arguments("SUM(IF(B$1:B$ROWS#<>BROW#,J$1:J$ROWS#))")]
+    [Arguments("SUM(IF(J$1:J$ROWS#=JROW#,J$1:J$ROWS#,0))")]
+    [Arguments("MIN(IF(A$1:A$ROWS#>AROW#,J$1:J$ROWS#))-MAX(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#,0))")]
+    [Arguments("COUNT(IF(H$1:H$ROWS#=HROW#,K$1:K$ROWS#))")]
+    [Arguments("AVERAGE(IF(H$1:HROW#=HROW#,IF(J$1:JROW#>0,G$1:GROW#)))")]
+    [Arguments("MEDIAN(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#))-STDEV(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#))")]
+    [Arguments("SMALL(IF(C$1:C$ROWS#=CROW#,J$1:J$ROWS#),3)")]
+    [Arguments("SUM((H$1:H$ROWS#=HROW#)*(J$1:J$ROWS#=JROW#)*G$1:G$ROWS#)")]
+    [Arguments("MIN((H$1:H$ROWS#=HROW#)*G$1:G$ROWS#)-MAX((A$1:A$ROWS#>AROW#)*G$1:G$ROWS#)")]
+    [Arguments("MATCH(1,(H$1:H$ROWS#=HROW#)*(J$1:J$ROWS#=JROW#),0)")]
+    [Arguments("INDEX(G$1:G$ROWS#,MATCH(HROW#&JROW#,H$1:H$ROWS#&J$1:J$ROWS#,0))")]
+    [Arguments("XLOOKUP(1,(H$1:H$ROWS#=HROW#)*(J$1:J$ROWS#=JROW#),G$1:G$ROWS#,0,0,-1)")]
+    public async Task AnArrayFormulaThatPicksRows_ComesToWhatMakingTheArraysDoes(string formula) =>
+        await Assert.That(Described(formula, 600, true, true)).IsEqualTo(Described(formula, 600, false, true));
+
+    static string Described(string formula, int rows, bool remembers, bool arrays = false)
+    {
+        var book = FilledDown(formula, rows, remembers, arrays);
         book.Sheets[0].HiddenRows.UnionWith(Enumerable.Range(1, rows).Where(_ => _ % 7 == 3));
         book.Recalculate();
         return RandomWorkbook.Describe(book.Sheets[0]);

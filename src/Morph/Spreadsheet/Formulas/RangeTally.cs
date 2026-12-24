@@ -167,6 +167,29 @@ struct RangeTally
         Join(stretch.Tally);
     }
 
+    /// <summary>
+    /// Takes in the 0s that stand among the values, or after them where the very last value is one, which
+    /// change no sum. The sum of the squares is as it was, and the product is of no use.
+    /// </summary>
+    public void AddZeros(int count, bool isLast)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        Least = Numbers == 0 ? 0 : Math.Min(Least, 0);
+        Most = Numbers == 0 ? 0 : Math.Max(Most, 0);
+        Numbers += count;
+        Filled += count;
+        Written += count;
+        if (isLast)
+        {
+            before = Sum;
+            last = 0;
+        }
+    }
+
     /// <summary>An argument that is an error, or cannot be read as a number.</summary>
     public void Fail(FormulaError error) =>
         Error ??= error;

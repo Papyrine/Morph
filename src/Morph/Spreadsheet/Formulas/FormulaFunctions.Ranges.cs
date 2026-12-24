@@ -7,10 +7,16 @@ static partial class FormulaFunctions
     /// The arguments added up as SUM reads them: in ranges and arrays only the numbers, typed as arguments
     /// the logicals and the text that reads as a number too. An error anywhere is the result.
     /// What depends on the order it is added in, a sum or a product, goes on from the first range through the
-    /// others.
+    /// others. An array that need not be made is found by what is wanted of it.
     /// </summary>
-    static RangeTally Tally(FunctionArguments args, RangePart part)
+    static RangeTally Tally(FunctionArguments args, RangePart part, ConditionalKind? kind = null)
     {
+        if (kind is { } wanted &&
+            ArrayTally(args, wanted) is { } known)
+        {
+            return known;
+        }
+
         var tally = new RangeTally();
         for (var index = 0; index < args.Count && tally.Error == null; index++)
         {
@@ -50,6 +56,40 @@ static partial class FormulaFunctions
         return tally;
     }
 
+    // What the one argument of a function in an array formula comes to, where that is known without making an
+    // array of it.
+    static RangeTally? ArrayTally(FunctionArguments args, ConditionalKind kind)
+    {
+        var evaluator = args.Evaluator;
+        if (args.Count != 1 ||
+            !evaluator.ArrayMode ||
+            !evaluator.Book.Remembers)
+        {
+            return null;
+        }
+
+        var node = args.Node(0);
+        var unsupported = evaluator.Unsupported;
+        var tally = default(RangeTally?);
+        if (PickedValues.Read(evaluator, node) is { } picked)
+        {
+            tally = picked.Tally(kind);
+        }
+        else if (ProductNumbers.IsOperation(node))
+        {
+            using var numbers = new ProductNumbers(evaluator);
+            tally = numbers.Tally(args);
+        }
+
+        if (tally == null)
+        {
+            // It may be reached only past an error.
+            evaluator.Unsupported = unsupported;
+        }
+
+        return tally;
+    }
+
     static void Tally(FormulaEvaluator evaluator, FormulaArea area, RangePart part, RangeFilter filter, bool first, ref RangeTally tally)
     {
         if (first)
@@ -72,10 +112,17 @@ static partial class FormulaFunctions
     static FormulaValue Summary(FunctionArguments args, Summarise summarise, bool inOrder = false)
     {
         var evaluator = args.Evaluator;
-        if (args.Count == 1 &&
+        var picked = args.Count == 1 ? PickedValues.Read(evaluator, args.Node(0))?.Numbers() : null;
+        if (picked == null &&
+            args.Count == 1 &&
             args.Raw(0) is {IsReference: true} range)
         {
             return Summary(evaluator, range.Area, RangeFilter.None, summarise, inOrder);
+        }
+
+        if (picked is { } known)
+        {
+            return known.Error is { } first ? Error(first) : known.Summary(summarise, inOrder);
         }
 
         var numbers = evaluator.Book.Memory.Rent();

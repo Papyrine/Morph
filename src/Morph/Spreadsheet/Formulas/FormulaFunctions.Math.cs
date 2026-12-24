@@ -42,7 +42,7 @@ static partial class FormulaFunctions
     // Of no numbers every one of these is 0, PRODUCT too: not the 1 an empty product is elsewhere.
     static FormulaValue Added(FunctionArguments args, RangePart part)
     {
-        var tally = Tally(args, part);
+        var tally = Tally(args, part, part == RangePart.Sum ? ConditionalKind.Sum : null);
         if (tally.Error is { } error)
         {
             return Error(error);
