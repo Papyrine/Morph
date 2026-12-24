@@ -8,6 +8,16 @@ sealed record HtmlFlow
     public required RunProperties Text { get; init; }
 
     /// <summary>
+    /// The size HTML has text at here, which one in <c>em</c>s or in percent is of. It is not that of
+    /// <see cref="Text"/> until something sizes it: text that nothing does Word sets at the size of the document's
+    /// Normal where it is loose, and takes to be HTML's 12pt whatever that is.
+    /// </summary>
+    public double FontSize { get; init; } = HtmlTextDefaults.FontSizePoints;
+
+    /// <summary>How much of its size text here is drawn at, less than all of it above or below the line.</summary>
+    public double Scale { get; init; } = 1;
+
+    /// <summary>
     /// The look a <c>&lt;p&gt;</c> or a heading that stands here starts from. Word sets those in the browser's
     /// serif and loose text in the document's Normal, and what the elements around them say is over both.
     /// </summary>
@@ -36,6 +46,12 @@ sealed record HtmlFlow
 
     /// <summary>What <c>text-align</c> the elements around say, null when none does.</summary>
     public TextAlignment? Alignment { get; init; }
+
+    /// <summary>
+    /// How far the elements around set in the first line of their paragraphs, null when none says. A list's items
+    /// take no notice of it.
+    /// </summary>
+    public double? TextIndent { get; init; }
 
     /// <summary>How far the elements around set their blocks in from the left, in points.</summary>
     public double Indent { get; init; }

@@ -138,14 +138,13 @@ sealed partial class HtmlParser
         return address;
     }
 
-    static RunProperties ParseFontElement(IElement element, RunProperties baseProps)
+    // What a <font> says of its text, but for its size.
+    static RunProperties FontElementLook(IElement element, RunProperties look)
     {
-        var props = baseProps;
-
         var face = element.GetAttribute("face");
         if (!string.IsNullOrEmpty(face))
         {
-            props = props with
+            look = look with
             {
                 FontFamily = face
             };
@@ -154,25 +153,24 @@ sealed partial class HtmlParser
         var color = element.GetAttribute("color");
         if (!string.IsNullOrEmpty(color))
         {
-            props = props with
+            look = look with
             {
                 ColorHex = NormalizeColor(color)
             };
         }
 
-        var size = element.GetAttribute("size");
-        if (!string.IsNullOrEmpty(size) &&
-            int.TryParse(size, out var sizeValue))
+        return look;
+    }
+
+    static double? FontElementSize(IElement element)
+    {
+        if (!int.TryParse(element.GetAttribute("size"), out var size))
         {
-            double[] fontSizes = [8, 10, 12, 14, 18, 24, 36];
-            var idx = Math.Clamp(sizeValue - 1, 0, 6);
-            props = props with
-            {
-                FontSizePoints = fontSizes[idx]
-            };
+            return null;
         }
 
-        return props;
+        double[] sizes = [8, 10, 12, 14, 18, 24, 36];
+        return sizes[Math.Clamp(size - 1, 0, 6)];
     }
 
     void ReadTable(IElement tableElement, HtmlFlow flow, HtmlBlocks blocks)
@@ -201,10 +199,9 @@ sealed partial class HtmlParser
     }
 
     /// <summary>
-    /// What a cell's content is read in. The cell's own font styling reaches its text: a
-    /// <c>&lt;td style="font-size:36pt"&gt;</c> sets its text at 36pt in Word (_probe_cellsize). Its background
-    /// is the cell's own fill, not run shading. Nothing the elements around the table say of their text reaches
-    /// it (2026-12-24: a cell of a table in a centred, blue, 20pt div is plain).
+    /// What a table's cells are read in, before the table, the group of rows, the row and the cell say what they do of
+    /// their text (<see cref="PartFlow"/>). Nothing the elements around the table say of theirs reaches it, a table's
+    /// own cell around it no more than another (2026-12-24: a cell of a table in a centred, blue, 20pt div is plain).
     ///
     /// A cell made of <c>&lt;p&gt;</c>s and <c>&lt;div&gt;</c>s is a paragraph to each (_probe_cellblocks,
     /// 2026-11-01, at 24pt): a <c>&lt;div&gt;</c> is a cell paragraph as the cell's own text is, and a
@@ -219,54 +216,39 @@ sealed partial class HtmlParser
     /// 1.414 of the size, which is Aptos's 1.2207 line at 278/240 to 0.02pt, where 1.15 falls 0.75% short. (A row
     /// whose bottom margin a cell's CSS margin deepens takes it out of that, in ParseTable.)
     /// </summary>
-    HtmlFlow CellFlow(HtmlStyle style, bool isHeader, string? color, TextAlignment? alignment, HtmlLineHeight? lineHeight, HtmlFlow around)
-    {
-        var text = Look(defaults.Cell);
-        return new()
+    HtmlFlow TableFlow(HtmlFlow around) =>
+        new()
         {
-            Text = text,
-            // What the cell states of its text a <p> takes too, over the look of its own.
-            Block = Look(
-                defaults.Cell with
-                {
-                    FontFamily = defaults.Text.FontFamily,
-                    FontSizePoints = defaults.Text.FontSizePoints,
-                    ColorHex = defaults.Text.ColorHex
-                }),
+            Text = defaults.Cell,
+            // What is said of the text of a cell a <p> takes too, over the look of its own.
+            Block = defaults.Cell with
+            {
+                FontFamily = defaults.Text.FontFamily,
+                FontSizePoints = defaults.Text.FontSizePoints,
+                ColorHex = defaults.Text.ColorHex
+            },
             Line = defaults.CellParagraph,
             Top = defaults.CellParagraph.SpacingBeforePoints,
             Bottom = defaults.CellParagraph.SpacingAfterPoints,
             IsLoose = true,
-            Alignment = alignment,
-            LineHeight = HtmlLineHeight.Read(style, text.FontSizePoints, lineHeight),
             Link = around.Link,
-            KeepsWhitespace = style.KeepsWhitespace ?? around.KeepsWhitespace
+            KeepsWhitespace = around.KeepsWhitespace
         };
 
-        RunProperties Look(RunProperties look)
-        {
-            look = look with
-            {
-                Bold = isHeader || look.Bold
-            };
-            if (color != null)
-            {
-                look = look with
-                {
-                    ColorHex = color
-                };
-            }
-
-            return Sized(style.Over(look), style.FontSize(look.FontSizePoints));
-        }
-    }
+    // What a table or a part of one makes of the text around it in the table, as any other element would: a
+    // <td style="font-size:36pt"> sets its text at 36pt in Word (_probe_cellsize), and 50% in a table of 200% at 12
+    // (2026-12-24). Its background is the part's own fill, not run shading.
+    static HtmlFlow PartFlow(IElement element, HtmlStyle style, TextAlignment? alignment, HtmlFlow flow) =>
+        ParagraphFlow(style, alignment ?? flow.Alignment, CharacterFlow(element, style, flow));
 
     TableElement? ParseTable(IElement tableElement, HtmlFlow flow)
     {
         var rows = new List<TableRow>();
 
         var tableStyle = StyleOf(tableElement);
-        var tableFontSize = tableStyle.FontSize(defaults.Cell.FontSizePoints) ?? defaults.Cell.FontSizePoints;
+        // Where its style stands the text is its cells', and where its align does is the table's own place.
+        var tableFlow = PartFlow(tableElement, tableStyle, tableStyle.Alignment, TableFlow(flow));
+        var tableFontSize = tableFlow.FontSize;
 
         // A table's width, by attribute or CSS alike, is its whole box, whatever its cells are padded by and
         // however far they stand apart: Word draws one of 400 pixels 300pt wide. A share is of the text column
@@ -431,11 +413,10 @@ sealed partial class HtmlParser
         // The table's own fill is behind its cells and shows between them too, out to its frame.
         var tableFill = FillOf(tableElement, tableStyle);
         var gapFill = cellSpacingPoints > 0 ? tableFill : null;
-        // A line-height around the table stops at it, as the rest of the look does: a cell of a table in a <div> of
-        // 60px lines is on Normal's line in Word. (On a single one where loose text with a line-height is the last
-        // thing before the cell, inside the <div> or not, which is no rule of what holds what and is not followed.)
-        var tableLineHeight = HtmlLineHeight.Read(tableStyle, defaults.Cell.FontSizePoints, null);
-        var captions = ReadCaptions(tableElement, tableStyle, tableLineHeight, flow);
+        // (A cell of a table in a <div> of 60px lines is on Normal's line in Word, and on a single one where loose text
+        // with a line-height is the last thing before the cell, inside the <div> or not, which is no rule of what holds
+        // what and is not followed.)
+        var captions = ReadCaptions(tableElement, tableStyle, tableFlow);
 
         foreach (var tr in DirectRows(tableElement))
         {
@@ -452,9 +433,8 @@ sealed partial class HtmlParser
             var group = tr.ParentElement is {LocalName: not "table"} parent ? parent : null;
             var groupStyle = group == null ? HtmlStyle.None : StyleOf(group);
             var rowBackgroundColor = FillOf(tr, rowStyle) ?? (group == null ? null : FillOf(group, groupStyle)) ?? tableFill;
-            var rowTextColor = rowStyle[HtmlProperty.Color];
-            var rowLineHeight = HtmlLineHeight.Read(groupStyle, defaults.Cell.FontSizePoints, tableLineHeight);
-            rowLineHeight = HtmlLineHeight.Read(rowStyle, defaults.Cell.FontSizePoints, rowLineHeight);
+            var groupFlow = group == null ? tableFlow : PartFlow(group, groupStyle, AlignmentOf(group, groupStyle), tableFlow);
+            var rowFlow = PartFlow(tr, rowStyle, AlignmentOf(tr, rowStyle), groupFlow);
 
             // A cell stands its text where its own vertical-align or valign says, else where its row's
             // does, else in the middle, as a browser does: Word's import keeps all three
@@ -466,7 +446,6 @@ sealed partial class HtmlParser
             // gaps inside a row: the row is the height and four of the half-spacings Word keeps.
             var rowVerticalAlignment = VerticalAlignmentOf(rowStyle[HtmlProperty.VerticalAlign] ?? tr.GetAttribute("valign"));
             var rowHeight = Taller(AttributeHeight(tr), CssHeight(rowStyle));
-            var rowAlignment = AlignmentOf(tr, rowStyle) ?? (group == null ? null : AlignmentOf(group, groupStyle));
 
             foreach (var cell in tr.Children)
             {
@@ -491,15 +470,32 @@ sealed partial class HtmlParser
                     colIndex++;
                 }
 
-                var isHeader = cell.TagName.Equals("th", StringComparison.OrdinalIgnoreCase);
-
                 var cellStyle = StyleOf(cell);
-                var cellFontSize = cellStyle.FontSize(defaults.Cell.FontSizePoints) ?? defaults.Cell.FontSizePoints;
                 var cellBgColor = FillOf(cell, cellStyle) ?? rowBackgroundColor;
-                // A cell's text stands where its own style or align says, else where its row's or its row
-                // group's does. A header cell that is told nothing centres it, as a browser's does:
-                // html_table's three <th>s each stand 18px in from where a left-aligned cell starts
-                var cellAlignment = AlignmentOf(cell, cellStyle) ?? rowAlignment ?? (isHeader ? TextAlignment.Center : null);
+                // A cell's text stands where its own style or align says, else where what is around it in the
+                // table does. A header cell that is told nothing itself is bold and centred whatever that says
+                // (2026-12-24, an align and a text-align on the row, the body and the table alike): html_table's
+                // three <th>s each stand 18px in from where a left-aligned cell starts.
+                var cellAlignment = AlignmentOf(cell, cellStyle);
+                var cellFlow = rowFlow;
+                if (cell.LocalName == "th")
+                {
+                    cellAlignment ??= TextAlignment.Center;
+                    cellFlow = rowFlow with
+                    {
+                        Text = rowFlow.Text with
+                        {
+                            Bold = true
+                        },
+                        Block = rowFlow.Block with
+                        {
+                            Bold = true
+                        }
+                    };
+                }
+
+                cellFlow = PartFlow(cell, cellStyle, cellAlignment, cellFlow);
+                var cellFontSize = cellFlow.FontSize;
                 var cellVerticalAlignment = VerticalAlignmentOf(cellStyle[HtmlProperty.VerticalAlign] ?? cell.GetAttribute("valign"));
                 rowHeight = Taller(rowHeight, Taller(AttributeHeight(cell), CssHeight(cellStyle)));
 
@@ -562,7 +558,7 @@ sealed partial class HtmlParser
 
                 var cellElements = ReadContent(
                     cell,
-                    CellFlow(cellStyle, isHeader, rowTextColor, cellAlignment, rowLineHeight, flow),
+                    cellFlow,
                     underBlock: false,
                     endsCell: true);
                 rowContents.Add(cellElements);

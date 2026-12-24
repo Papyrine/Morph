@@ -192,7 +192,7 @@ sealed partial class HtmlParser
         }
 
         var style = StyleOf(element);
-        var fontSize = inner.Text.FontSizePoints;
+        var fontSize = inner.FontSize;
         blocks.Read[first].Top = Margin(style.Margin(HtmlSide.Top, fontSize), blocks.Read[first].Top);
         blocks.Read[^1].Bottom = Margin(style.Margin(HtmlSide.Bottom, fontSize), blocks.Read[^1].Bottom);
 
@@ -209,18 +209,17 @@ sealed partial class HtmlParser
         }
     }
 
-    HtmlFlow ContainerFlow(IElement element, HtmlStyle style, HtmlFlow flow)
+    static HtmlFlow ContainerFlow(IElement element, HtmlStyle style, HtmlFlow flow)
     {
-        flow = InlineFlow(element, flow, isBlock: true);
-        var fontSize = flow.Text.FontSizePoints;
+        flow = CharacterFlow(element, style, flow);
+        flow = ParagraphFlow(style, AlignmentOf(element, style) ?? flow.Alignment, flow);
+        var fontSize = flow.FontSize;
         flow = flow with
         {
-            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
             Indent = flow.Indent + SetIn(HtmlSide.Left),
             RightIndent = flow.RightIndent + SetIn(HtmlSide.Right),
             Shading = style.Fill ?? flow.Shading,
             Box = HtmlBox.Of(style, fontSize) ?? flow.Box,
-            LineHeight = HtmlLineHeight.Read(style, fontSize, flow.LineHeight),
             Bullet = BulletBelow(StyleMarker(style), flow.Bullet)
         };
 
@@ -275,27 +274,31 @@ sealed partial class HtmlParser
     // A paragraph or a heading: its own size and weight, then the element's OWN inline character styles
     // (font-size, font-family, font-weight/style, text-decoration, color) over them, its background a full-width
     // paragraph shading rather than a glyph-tight highlight painted on top of the band.
-    HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look)
+    HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look, double? size = null)
     {
         var style = StyleOf(element);
         // An em of its font-size is of the text around it, whatever size a heading starts from.
-        look = Sized(style.Over(look), style.FontSize(flow.Block.FontSizePoints));
-        var fontSize = look.FontSizePoints;
-        return flow with
+        var fontSize = style.FontSize(flow.FontSize) ?? size ?? flow.FontSize;
+        look = style.Over(look) with
+        {
+            FontSizePoints = fontSize * flow.Scale
+        };
+        return ParagraphFlow(
+            style,
+            AlignmentOf(element, style) ?? flow.Alignment,
+            flow with
+            {
+                FontSize = fontSize
+            }) with
         {
             Text = look,
             Block = look,
-            Line = BlockProperties with
-            {
-                FirstLineIndentPoints = style.TextIndent(fontSize) ?? 0
-            },
-            LineHeight = HtmlLineHeight.Read(style, fontSize, flow.LineHeight),
+            Line = BlockProperties,
             // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
             // tight, exactly as Word's import zeroes their w:spacing).
             Top = style.Margin(HtmlSide.Top, fontSize),
             Bottom = style.Margin(HtmlSide.Bottom, fontSize),
             IsLoose = false,
-            Alignment = AlignmentOf(element, style) ?? flow.Alignment,
             Indent = flow.Indent + (style.Margin(HtmlSide.Left, fontSize, isParagraph: true) ?? 0),
             RightIndent = flow.RightIndent + (style.Margin(HtmlSide.Right, fontSize, isParagraph: true) ?? 0),
             Shading = style.Fill ?? flow.Shading,
@@ -312,9 +315,9 @@ sealed partial class HtmlParser
             flow,
             flow.Block with
             {
-                FontSizePoints = GetHeadingFontSize(level),
                 Bold = true
-            }) with
+            },
+            GetHeadingFontSize(level)) with
         {
             StyleId = $"Heading{level}"
         };
@@ -328,9 +331,9 @@ sealed partial class HtmlParser
             flow,
             flow.Block with
             {
-                FontFamily = "Courier New",
-                FontSizePoints = 10
-            });
+                FontFamily = "Courier New"
+            },
+            size: 10);
         return body with
         {
             Top = body.Top ?? 0,
@@ -357,25 +360,74 @@ sealed partial class HtmlParser
     }
 
     // An inline element changes the look of what is in it, blocks included: Word sets all of
-    // `<b>one<p>two</p>three</b>` in bold.
-    HtmlFlow InlineFlow(IElement element, HtmlFlow flow, bool isBlock = false)
+    // `<b>one<p>two</p>three</b>` in bold. It says nothing of the paragraph it is in.
+    HtmlFlow InlineFlow(IElement element, HtmlFlow flow)
     {
         var style = StyleOf(element);
-        var text = InlineLook(element, style, flow.Text, isBlock);
-        var block = ReferenceEquals(flow.Text, flow.Block) ? text : InlineLook(element, style, flow.Block, isBlock);
-        return flow with
+        var inner = CharacterFlow(element, style, flow);
+        if (style[HtmlProperty.BackgroundColor] == null)
         {
-            Text = text,
-            Block = block,
-            Link = element.LocalName == "a" ? LinkTarget(element) ?? flow.Link : flow.Link,
-            KeepsWhitespace = style.KeepsWhitespace ?? (element.LocalName == "textarea" || flow.KeepsWhitespace)
+            return inner;
+        }
+
+        return inner with
+        {
+            Text = inner.Text with
+            {
+                BackgroundColorHex = style.Fill
+            },
+            Block = inner.Block with
+            {
+                BackgroundColorHex = style.Fill
+            }
         };
     }
 
-    static RunProperties InlineLook(IElement element, HtmlStyle style, RunProperties look, bool isBlock)
+    // What an element and its style say of the characters in it, which the elements in it take.
+    static HtmlFlow CharacterFlow(IElement element, HtmlStyle style, HtmlFlow flow)
     {
-        var around = look.FontSizePoints;
-        look = element.LocalName switch
+        // Render sub/sup as smaller text
+        var scale = element.LocalName is "sub" or "sup" ? 0.7 : 1;
+        var size = style.FontSize(flow.FontSize) ?? SizeOf(element, flow.FontSize);
+        var text = Look(flow.Text);
+        return flow with
+        {
+            Text = text,
+            Block = ReferenceEquals(flow.Text, flow.Block) ? text : Look(flow.Block),
+            FontSize = size ?? flow.FontSize,
+            Scale = flow.Scale * scale,
+            Link = element.LocalName == "a" ? LinkTarget(element) ?? flow.Link : flow.Link,
+            KeepsWhitespace = style.KeepsWhitespace ?? (element.LocalName == "textarea" || flow.KeepsWhitespace)
+        };
+
+        RunProperties Look(RunProperties look)
+        {
+            var points = size * flow.Scale ?? look.FontSizePoints;
+            look = style.Over(LookOf(element, look));
+            if (look.FontSizePoints.Equals(points * scale))
+            {
+                return look;
+            }
+
+            return look with
+            {
+                FontSizePoints = points * scale
+            };
+        }
+    }
+
+    // The size an element has of its own, null for one that has none.
+    static double? SizeOf(IElement element, double around) =>
+        element.LocalName switch
+        {
+            "small" => around * 0.8,
+            "font" => FontElementSize(element),
+            _ => null
+        };
+
+    // The look an element has of its own, but for its size.
+    static RunProperties LookOf(IElement element, RunProperties look) =>
+        element.LocalName switch
         {
             "a" => AnchorLook(element, look),
             "b" or "strong" => look with
@@ -394,19 +446,10 @@ sealed partial class HtmlParser
             {
                 Strikethrough = true
             },
-            "font" => ParseFontElement(element, look),
-            // Render sub/sup as smaller text
-            "sub" or "sup" => look with
-            {
-                FontSizePoints = look.FontSizePoints * 0.7
-            },
+            "font" => FontElementLook(element, look),
             "mark" => look with
             {
                 BackgroundColorHex = "FFFF00"
-            },
-            "small" => look with
-            {
-                FontSizePoints = look.FontSizePoints * 0.8
             },
             "code" => look with
             {
@@ -414,31 +457,15 @@ sealed partial class HtmlParser
             },
             _ => look
         };
-        look = Sized(style.Over(look), style.FontSize(around));
-        if (isBlock ||
-            style[HtmlProperty.BackgroundColor] == null)
-        {
-            return look;
-        }
 
-        return look with
+    // What a style says of the paragraphs in its element, which the elements in it take.
+    static HtmlFlow ParagraphFlow(HtmlStyle style, TextAlignment? alignment, HtmlFlow flow) =>
+        flow with
         {
-            BackgroundColorHex = style.Fill
+            Alignment = alignment,
+            TextIndent = style.TextIndent(flow.FontSize) ?? flow.TextIndent,
+            LineHeight = HtmlLineHeight.Read(style, flow.FontSize, flow.LineHeight)
         };
-    }
-
-    static RunProperties Sized(RunProperties look, double? size)
-    {
-        if (size is not { } points)
-        {
-            return look;
-        }
-
-        return look with
-        {
-            FontSizePoints = points
-        };
-    }
 
     static TextAlignment? AlignmentOf(IElement element, HtmlStyle style)
     {
@@ -598,6 +625,7 @@ sealed partial class HtmlParser
         var properties = line with
         {
             Alignment = flow.Alignment ?? flow.Line.Alignment,
+            FirstLineIndentPoints = flow.TextIndent ?? line.FirstLineIndentPoints,
             LeftIndentPoints = line.LeftIndentPoints + flow.Indent,
             RightIndentPoints = line.RightIndentPoints + flow.RightIndent,
             BackgroundColorHex = flow.Shading ?? line.BackgroundColorHex,

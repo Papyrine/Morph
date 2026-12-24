@@ -135,13 +135,14 @@ sealed partial class HtmlParser
             Top = null,
             Bottom = null,
             StyleId = null,
+            TextIndent = null,
             Item = new()
             {
                 List = list,
                 Number = list.Number,
                 Marker = StyleMarker(style) ?? list.Marker,
-                Top = style.Margin(HtmlSide.Top, inner.Text.FontSizePoints),
-                Bottom = style.Margin(HtmlSide.Bottom, inner.Text.FontSizePoints)
+                Top = style.Margin(HtmlSide.Top, inner.FontSize),
+                Bottom = style.Margin(HtmlSide.Bottom, inner.FontSize)
             }
         };
         list.Number++;

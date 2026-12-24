@@ -105,19 +105,13 @@ sealed partial class HtmlParser
     /// A table's captions, each with whether it stands under the rows. Word goes by <c>align="bottom"</c> alone,
     /// where every browser goes by <c>caption-side</c> too, the table's as well as the caption's own.
     /// </summary>
-    List<(List<DocumentElement> Content, bool IsBelow)> ReadCaptions(IElement tableElement, HtmlStyle tableStyle, HtmlLineHeight? lineHeight, HtmlFlow around)
+    List<(List<DocumentElement> Content, bool IsBelow)> ReadCaptions(IElement tableElement, HtmlStyle tableStyle, HtmlFlow tableFlow)
     {
         var captions = new List<(List<DocumentElement> Content, bool IsBelow)>();
         foreach (var caption in tableElement.Children.Where(_ => _.LocalName == "caption"))
         {
             var style = StyleOf(caption);
-            var flow = CellFlow(
-                style,
-                isHeader: false,
-                color: null,
-                style.Alignment ?? TextAlignment.Center,
-                lineHeight,
-                around) with
+            var flow = PartFlow(caption, style, style.Alignment ?? TextAlignment.Center, tableFlow) with
             {
                 Shading = style.Fill
             };

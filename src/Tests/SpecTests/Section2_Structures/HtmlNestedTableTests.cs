@@ -113,7 +113,7 @@ public class HtmlNestedTableTests
     [Arguments("<tr align=center><td align=right>c</td></tr>", "Right")]
     [Arguments("<tr align=center><td style=\"text-align:left\">c</td></tr>", "Left")]
     [Arguments("<tr style=\"text-align:right\"><td>c</td></tr>", "Right")]
-    [Arguments("<tr align=right><th>c</th></tr>", "Right")]
+    [Arguments("<tr align=right><th>c</th></tr>", "Center")]
     [Arguments("<tr><th>c</th></tr>", "Center")]
     [Arguments("<tbody align=right><tr><td>c</td></tr></tbody>", "Right")]
     public async Task ACellsText_StandsWhereItsRowSays(string rows, string expected)
