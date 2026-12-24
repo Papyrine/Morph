@@ -195,10 +195,11 @@ static class PdfShapeDrawing
     {
         // An SVG icon is placed as a graphic of the paths the core reader made of it; one the reader
         // gave up falls back to the raster blip the parser kept behind it.
-        var vector = SvgDrawing.For(shape.ImageData, shape.ImageContentType);
+        // A translucent one is that raster, as in PdfPainter.PaintImage.
         var data = shape.ImageContentType == "image/svg+xml"
             ? shape.ImageRasterFallbackData
             : shape.ImageData;
+        var vector = shape.ImageOpacity >= 1 || data == null ? SvgDrawing.For(shape.ImageData, shape.ImageContentType) : null;
         if (vector == null &&
             data == null)
         {
@@ -206,8 +207,8 @@ static class PdfShapeDrawing
         }
 
         var picture = vector != null
-            ? PdfPicture.Of(context, vector)
-            : PdfPicture.Of(context.GetImage(data!));
+            ? PdfPicture.Of(context, vector, shape.ImageRecolor, shape.ImageOpacity)
+            : PdfPicture.Of(context.GetImage(data!, shape.ImageRecolor, shape.ImageOpacity));
         if (picture == null)
         {
             // Undecodable raster: drop the picture and keep the rest of the group.

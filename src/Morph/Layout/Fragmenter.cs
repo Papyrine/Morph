@@ -515,6 +515,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                            shape.Preset == PresetShape.Ellipse,
             ClipSubpaths: shape.Subpaths,
             Crop: shape.ImageCrop,
+            Recolor: shape.ImageRecolor,
             Opacity: shape.ImageOpacity,
             Tile: shape.ImageTile);
 

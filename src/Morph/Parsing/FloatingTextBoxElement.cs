@@ -339,6 +339,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             ImageOpacity = Picture?.Opacity ?? 1,
             ImageCrop = Picture?.Crop,
             ImageTile = Picture?.Tile,
+            ImageRecolor = Picture?.Recolor,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints > 0 ? LineWidthPoints : null,
             LineAlpha = LineAlpha,

@@ -203,6 +203,7 @@ sealed class SlideTableParser(
             ImageData = data,
             ImageContentType = contentType,
             ImageOpacity = BlipReader.ReadBlipOpacity(picture.Blip),
+            ImageRecolor = BlipReader.ReadRecolor(picture.Blip, themeColors),
             ImageCrop = BlipReader.ReadCrop(picture),
             ImageTile = BlipReader.ReadTile(picture, data)
         };

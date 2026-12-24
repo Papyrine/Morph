@@ -88,9 +88,12 @@ sealed class FloatingShapeElement : DocumentElement
     public string? ImageContentType { get; init; }
 
     /// <summary>Constant transparency on the fill's <c>a:blip</c> (<c>a:alphaModFix</c>) as a
-    /// multiplier on the picture's alpha; 1 (the default) draws it opaque. The fill's COLOUR
-    /// transforms are still unread here — see todo #8.</summary>
+    /// multiplier on the picture's alpha; 1 (the default) draws it opaque.</summary>
     public double ImageOpacity { get; init; } = 1;
+
+    /// <summary>The colour effects of the fill's <c>a:blip</c>, as a picture's are
+    /// (<see cref="FloatingImageElement.Recolor"/>). Null when it has none.</summary>
+    public ImageRecolor? ImageRecolor { get; init; }
 
     /// <summary>The part of the fill's picture that shows in the shape's box: its
     /// <c>a:srcRect</c> folded with its <c>a:stretch/a:fillRect</c>. Null when the whole picture is
@@ -235,6 +238,7 @@ sealed class FloatingShapeElement : DocumentElement
         ImageData = other.ImageData;
         ImageContentType = other.ImageContentType;
         ImageOpacity = other.ImageOpacity;
+        ImageRecolor = other.ImageRecolor;
         ImageCrop = other.ImageCrop;
         ImageTile = other.ImageTile;
         LineColorHex = other.LineColorHex;

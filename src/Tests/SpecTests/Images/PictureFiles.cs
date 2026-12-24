@@ -8,6 +8,7 @@ static class PictureFiles
         xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
         xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
         xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
         xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"
         xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -15,21 +16,31 @@ static class PictureFiles
 
     /// <summary>A Word document of one 100 by 60pt picture in the line.</summary>
     public static ParsedDocument Inline(byte[] png, string blip = "", string properties = "") =>
-        Parse(png, $"""<wp:inline><wp:extent cx="{100 * emu}" cy="{60 * emu}"/><wp:docPr id="1" name="Picture"/>{Picture(blip, properties)}</wp:inline>""");
+        Parse(png, InLine(Picture(blip, properties)));
 
     /// <summary>A Word document of one 100 by 60pt picture that floats 50pt down and across the page.</summary>
     public static ParsedDocument Floating(byte[] png, string blip = "", string properties = "") =>
         Parse(png, Anchor(Picture(blip, properties)));
 
-    /// <summary>A Word document of one 100 by 60pt shape filled with the picture, 50pt down and across.</summary>
-    public static ParsedDocument Filled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>") =>
-        Parse(
-            png,
-            Anchor(
-                $"""
-                 <a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/>
-                 <wps:spPr>{Frame}<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>{properties}</wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>
-                 """));
+    /// <summary>A Word document of one 100 by 60pt shape filled with the picture, 50pt down and across, with its text.</summary>
+    public static ParsedDocument Filled(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", bool behind = false, string text = "") =>
+        Parse(png, Anchor(Graphic("Shape", WordShape(blip, properties, fill, text)), behind));
+
+    /// <summary>The same in a group that floats there.</summary>
+    public static ParsedDocument FilledInGroup(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", bool behind = false, string text = "") =>
+        Parse(png, Anchor(Graphic("Group", Group(WordShape(blip, properties, fill, text))), behind));
+
+    /// <summary>The same in the line.</summary>
+    public static ParsedDocument FilledInline(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", string text = "") =>
+        Parse(png, InLine(Graphic("Shape", WordShape(blip, properties, fill, text))));
+
+    /// <summary>The same in a group in the line.</summary>
+    public static ParsedDocument FilledInInlineGroup(byte[] png, string blip = "", string properties = "", string fill = "<a:stretch><a:fillRect/></a:stretch>", string text = "") =>
+        Parse(png, InLine(Graphic("Group", Group(WordShape(blip, properties, fill, text)))));
+
+    /// <summary>A Word document of one 100 by 60pt picture in a group in the line.</summary>
+    public static ParsedDocument InInlineGroup(byte[] png, string blip = "", string properties = "") =>
+        Parse(png, InLine(Graphic("Group", Group(WordPicture(blip, properties)))));
 
     /// <summary>A slide of one 100 by 60pt picture, 50pt down and across.</summary>
     public static List<DocumentElement> Slide(byte[] png, string blip = "", string properties = "") =>
@@ -48,6 +59,19 @@ static class PictureFiles
              <p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
              <p:spPr>{Frame}<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>{properties}</p:spPr></p:sp>
              """);
+
+    /// <summary>A slide of a table of one cell, 100 by 60pt in the corner, filled with the picture.</summary>
+    public static List<DocumentElement> SlideCell(byte[] png, string blip = "") =>
+        TestDeck.Parse(new TestSlide(
+            TestDeck.Table(
+                "",
+                "{2D5ABB26-0587-4C30-8999-92F81FD0307C}",
+                [100],
+                $"""<a:tc><a:txBody><a:bodyPr/><a:p><a:endParaRPr sz="800"/></a:p></a:txBody><a:tcPr><a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></a:blipFill></a:tcPr></a:tc>""")
+                .Replace("h=\"254000\"", $"h=\"{60 * emu}\""))
+        {
+            Picture = png
+        })[0];
 
     /// <summary>A slide of one embedded object, 200pt square in the corner, over the EMF it is previewed by.</summary>
     public static List<DocumentElement> SlideObject(byte[] emf) =>
@@ -73,15 +97,42 @@ static class PictureFiles
     static string Frame { get; } =
         $"""<a:xfrm><a:off x="{50 * emu}" y="{50 * emu}"/><a:ext cx="{100 * emu}" cy="{60 * emu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>""";
 
+    // A drawing's own frame stands in its corner; where that is, the anchor says
+    static string OwnFrame { get; } =
+        Frame.Replace($"""<a:off x="{50 * emu}" y="{50 * emu}"/>""", """<a:off x="0" y="0"/>""");
+
     static string Picture(string blip, string properties) =>
+        $"""<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">{WordPicture(blip, properties)}</a:graphicData></a:graphic>""";
+
+    static string WordPicture(string blip, string properties) =>
         $"""
-         <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>
-         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{Frame.Replace($"""<a:off x="{50 * emu}" y="{50 * emu}"/>""", """<a:off x="0" y="0"/>""")}{properties}</pic:spPr></pic:pic></a:graphicData></a:graphic>
+         <pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>
+         <pic:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>{OwnFrame}{properties}</pic:spPr></pic:pic>
          """;
 
-    static string Anchor(string graphic) =>
+    static string WordShape(string blip, string properties, string fill, string text) =>
+        WordShape($"""<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>{properties}""", text);
+
+    static string WordShape(string properties, string text)
+    {
+        var box = text.Length == 0
+            ? ""
+            : $"""<wps:txbx><w:txbxContent><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="36"/></w:rPr><w:t>{text}</w:t></w:r></w:p></w:txbxContent></wps:txbx>""";
+        return $"""<wps:wsp><wps:cNvSpPr/><wps:spPr>{OwnFrame}{properties}</wps:spPr>{box}<wps:bodyPr anchor="ctr"/></wps:wsp>""";
+    }
+
+    static string Group(string member) =>
+        $"""<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{100 * emu}" cy="{60 * emu}"/><a:chOff x="0" y="0"/><a:chExt cx="{100 * emu}" cy="{60 * emu}"/></a:xfrm></wpg:grpSpPr>{member}</wpg:wgp>""";
+
+    static string Graphic(string kind, string drawing) =>
+        $"""<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessing{kind}">{drawing}</a:graphicData></a:graphic>""";
+
+    static string InLine(string graphic) =>
+        $"""<wp:inline><wp:extent cx="{100 * emu}" cy="{60 * emu}"/><wp:docPr id="1" name="Picture"/>{graphic}</wp:inline>""";
+
+    static string Anchor(string graphic, bool behind = false) =>
         $"""
-         <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>
+         <wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="{(behind ? 1 : 0)}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>
          <wp:positionH relativeFrom="page"><wp:posOffset>{50 * emu}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>{50 * emu}</wp:posOffset></wp:positionV>
          <wp:extent cx="{100 * emu}" cy="{60 * emu}"/><wp:wrapNone/><wp:docPr id="1" name="Picture"/>{graphic}</wp:anchor>
          """;

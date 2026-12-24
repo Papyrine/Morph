@@ -524,7 +524,8 @@ sealed partial class DocumentParser
                 ImageCrop = blipFill != null &&
                             image != null
                     ? BlipReader.ReadCrop(blipFill)
-                    : null
+                    : null,
+                ImageRecolor = BlipReader.ReadRecolor(blipFill?.Blip, currentThemeColors)
             };
     }
 
@@ -887,7 +888,8 @@ sealed partial class DocumentParser
 
         return new(data, contentType)
         {
-            Opacity = BlipReader.ReadBlipOpacity(fill.GetFirstChild<A.Blip>()),
+            Recolor = BlipReader.ReadRecolor(fill.Blip, currentThemeColors),
+            Opacity = BlipReader.ReadBlipOpacity(fill.Blip),
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(fill), outline),
             Tile = BlipReader.OverOutline(BlipReader.ReadTile(fill, data), outline, width, height)
         };
@@ -1087,7 +1089,8 @@ sealed partial class DocumentParser
         string? imageContentType = null;
         ImageCrop? imageCrop = null;
         ImageTile? imageTile = null;
-        var imageOpacity = 1d;
+        ImageRecolor? imageRecolor = null;
+        var imageOpacity = 1.0;
         if (shapeProps.GetFirstChild<A.BlipFill>() is { } blipFill)
         {
             (imageData, imageContentType) = ShapeParser.ExtractBlipFillImage(blipFill, ResolveHostPart(blipFill, mainPart), GetPartBytes);
@@ -1098,7 +1101,8 @@ sealed partial class DocumentParser
 
             imageCrop = BlipReader.ReadCrop(blipFill);
             imageTile = BlipReader.ReadTile(blipFill, imageData);
-            imageOpacity = BlipReader.ReadBlipOpacity(blipFill.GetFirstChild<A.Blip>());
+            imageRecolor = BlipReader.ReadRecolor(blipFill.Blip, currentThemeColors);
+            imageOpacity = BlipReader.ReadBlipOpacity(blipFill.Blip);
         }
 
         // prstGeom prst="line" — stroke-only connector. Has no fill (and typically cy=0
@@ -1287,6 +1291,7 @@ sealed partial class DocumentParser
             ImageContentType = imageContentType,
             ImageCrop = BlipReader.OverOutline(imageCrop, subpaths),
             ImageTile = BlipReader.OverOutline(imageTile, subpaths, widthPt, heightPt),
+            ImageRecolor = imageRecolor,
             ImageOpacity = imageOpacity,
             // Solid-filled shapes stroke their <a:ln> exactly like ShapeParser's solid branch
             // (letters/05's p1 triangle is a WHITE-filled custGeom whose thick teal stroke is

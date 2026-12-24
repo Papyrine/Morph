@@ -89,8 +89,15 @@ static class SkiaShapeDrawing
         }
 
         var crop = shape.ImageCrop is {IsCropped: true} cropped ? cropped : null;
+        using var paint = SkiaImageEffects.Paint(shape.ImageRecolor, shape.ImageOpacity);
 
-        if (shape.ImageContentType == "image/svg+xml")
+        if (shape.ImageRecolor is {NeedsPixels: true} &&
+            SvgDrawing.For(imageData, shape.ImageContentType) is { } drawing)
+        {
+            // Not for the paint of a bitmap: the drawing's own colours take it.
+            SkiaVectorDrawing.Draw(canvas, drawing, destRect, crop, shape.ImageRecolor, shape.ImageOpacity);
+        }
+        else if (shape.ImageContentType == "image/svg+xml")
         {
             // Padding (negative srcRect) shrinks the picture into Expand's sub-rectangle; the SVG
             // rasterizer's own crop math only handles positive source cropping.
@@ -105,17 +112,17 @@ static class SkiaShapeDrawing
             var bitmap = context.GetSvgRaster(imageData, (float) svgBox.Width, (float) svgBox.Height, svgCrop, originAdjusted: svgCrop != null);
             if (bitmap != null)
             {
-                canvas.DrawBitmap(bitmap, (float) svgBox.X, (float) svgBox.Y);
+                canvas.DrawBitmap(bitmap, (float) svgBox.X, (float) svgBox.Y, paint);
             }
             else if (shape.ImageRasterFallbackData is { } fallback &&
-                     context.GetBitmap(fallback) is { } raster)
+                     context.GetBitmap(fallback, shape.ImageRecolor) is { } raster)
             {
-                DrawCropped(canvas, raster, destRect, crop);
+                DrawCropped(canvas, raster, destRect, crop, paint);
             }
         }
-        else if (context.GetBitmap(imageData) is { } skImage)
+        else if (context.GetBitmap(imageData, shape.ImageRecolor) is { } skImage)
         {
-            DrawCropped(canvas, skImage, destRect, crop);
+            DrawCropped(canvas, skImage, destRect, crop, paint);
         }
 
         canvas.Restore();

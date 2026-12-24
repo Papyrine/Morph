@@ -948,6 +948,7 @@ sealed class SlideShapeParser(
                 ImageContentType = contentType,
                 ImageTile = BlipReader.OverOutline(tile, subpaths, box.Width, box.Height),
                 ImageOpacity = BlipReader.ReadBlipOpacity(fill.Blip),
+                ImageRecolor = BlipReader.ReadRecolor(fill.Blip, themeColors),
                 WidthPoints = box.Width,
                 HeightPoints = box.Height,
                 HorizontalPositionPoints = box.X,

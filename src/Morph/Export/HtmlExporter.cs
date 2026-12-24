@@ -2924,7 +2924,7 @@ static class HtmlExporter
             // where its look is not a style's to give: that is drawn at the size the file states.
             var textBox = TextBoxSize.AsStated(declared);
             var box = TextBoxShape(textBox);
-            var painted = box.HasFill || box.LineColorHex != null;
+            var painted = IsPainted(box);
             var fits = textBox.FitsText && (!painted || IsPlainBox(textBox));
             if (painted && !fits)
             {
@@ -3074,6 +3074,11 @@ static class HtmlExporter
                 Length(Math.Max(0, inset - border));
         }
 
+        static bool IsPainted(FloatingShapeElement box) =>
+            box.HasFill ||
+            box.ImageData != null ||
+            box.LineColorHex != null;
+
         // A text box's own box as a shape: where it stands, its size, and the fill and frame
         // drawn behind its text.
         static FloatingShapeElement TextBoxShape(FloatingTextBoxElement textBox) =>
@@ -3093,6 +3098,12 @@ static class HtmlExporter
                 Gradient = textBox.Gradient,
                 Pattern = textBox.Pattern,
                 FillOutline = textBox.FillOutline,
+                ImageData = textBox.Picture?.Data,
+                ImageContentType = textBox.Picture?.ContentType,
+                ImageOpacity = textBox.Picture?.Opacity ?? 1,
+                ImageCrop = textBox.Picture?.Crop,
+                ImageTile = textBox.Picture?.Tile,
+                ImageRecolor = textBox.Picture?.Recolor,
                 LineColorHex = textBox.LineWidthPoints > 0 ? textBox.LineColorHex : null,
                 LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
                 LineAlpha = textBox.LineAlpha,
@@ -6691,7 +6702,7 @@ static class HtmlExporter
                 // fillRef under an explicit a:blipFill), as it does in the layout engine: tested
                 // the other way round, newsletters/08's cover photo, newsletters/13's arch and
                 // newsletters/14's portrait each drew as a block of that colour.
-                if (ResolveImageSource(imageData, shape.ImageContentType, width, height) is { } source)
+                if (ResolveImageSource(imageData, shape.ImageContentType, width, height, recolor: shape.ImageRecolor) is { } source)
                 {
                     AppendShapePicture(shape, source, width, height, shapeId);
                 }
@@ -7038,11 +7049,12 @@ static class HtmlExporter
             var translucent = shape.ImageOpacity < 1
                 ? $" opacity=\"{Number(Math.Clamp(shape.ImageOpacity, 0, 1))}\""
                 : "";
+            var recolored = RecolorStyle(shape.ImageRecolor);
             var transform = ShapeTransformAttribute(shape, width, height);
             if (shape.ImageTile is {WidthPoints: > 0, HeightPoints: > 0} tile)
             {
                 var (originX, originY) = tile.Origin(width, height);
-                builder.Append($"""<defs><pattern id="shape-tile-{shapeId}" patternUnits="userSpaceOnUse" x="{Number(originX)}" y="{Number(originY)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}"><image href="{EncodeAttribute(source)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}" preserveAspectRatio="none" /></pattern></defs>""");
+                builder.Append($"""<defs><pattern id="shape-tile-{shapeId}" patternUnits="userSpaceOnUse" x="{Number(originX)}" y="{Number(originY)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}"><image href="{EncodeAttribute(source)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}" preserveAspectRatio="none"{recolored} /></pattern></defs>""");
                 AppendShapeOutline(shape, width, height);
                 builder.Append($""" fill="url(#shape-tile-{shapeId})"{translucent}{transform} />""");
                 return;
@@ -7059,7 +7071,7 @@ static class HtmlExporter
                 transform = "";
             }
 
-            builder.Append($"""<image href="{EncodeAttribute(source)}" x="{Number(box.X)}" y="{Number(box.Y)}" width="{Number(box.Width)}" height="{Number(box.Height)}" preserveAspectRatio="none"{translucent}{transform} />""");
+            builder.Append($"""<image href="{EncodeAttribute(source)}" x="{Number(box.X)}" y="{Number(box.Y)}" width="{Number(box.Width)}" height="{Number(box.Height)}" preserveAspectRatio="none"{translucent}{recolored}{transform} />""");
             if (clipped)
             {
                 builder.Append("</g>");
@@ -7401,7 +7413,7 @@ static class HtmlExporter
             void AppendTextBox(FloatingTextBoxElement textBox)
             {
                 var chrome = TextBoxShape(textBox);
-                if (chrome.HasFill || chrome.LineColorHex != null)
+                if (IsPainted(chrome))
                 {
                     AppendShape(chrome);
                 }
@@ -7462,7 +7474,7 @@ static class HtmlExporter
                 // The handler sees the picture's own rendered size, not the group's.
                 var pictureWidth = shape.Width / group.ChildExtentX * widthPoints;
                 var pictureHeight = shape.Height / group.ChildExtentY * heightPoints;
-                if (ResolveImageSource(imageData, shape.ImageContentType, pictureWidth, pictureHeight) is { } source)
+                if (ResolveImageSource(imageData, shape.ImageContentType, pictureWidth, pictureHeight, recolor: shape.ImageRecolor) is { } source)
                 {
                     // An a:srcRect crop is drawn by enlarging the picture so its visible
                     // sub-rectangle covers the shape's box; SVG's <image> has no source rectangle.
@@ -7484,7 +7496,13 @@ static class HtmlExporter
                     builder.Append("<image href=\"").Append(EncodeAttribute(source)).Append('"')
                         .Append(" x=\"").Append(Number(box.X)).Append("\" y=\"").Append(Number(box.Y))
                         .Append("\" width=\"").Append(Number(box.Width)).Append("\" height=\"").Append(Number(box.Height)).Append('"')
-                        .Append(" preserveAspectRatio=\"none\"");
+                        .Append(" preserveAspectRatio=\"none\"")
+                        .Append(RecolorStyle(shape.ImageRecolor));
+                    if (shape.ImageOpacity < 1)
+                    {
+                        builder.Append(" opacity=\"").Append(Number(Math.Clamp(shape.ImageOpacity, 0, 1))).Append('"');
+                    }
+
                     if (clipId != null)
                     {
                         builder.Append(" clip-path=\"url(#").Append(clipId).Append(")\"");
@@ -7663,6 +7681,12 @@ static class HtmlExporter
 
             return $"morph-recolor-{index}";
         }
+
+        // The same on an SVG <image>, for the picture of a shape; one its source has already is not filtered.
+        string RecolorStyle(ImageRecolor? recolor) =>
+            recolor is {NeedsPixels: false}
+                ? $" style=\"filter: url(#{RecolorFilterId(recolor)})\""
+                : "";
 
         /// <summary>
         /// Emits the SVG filter definitions the exported images reference, or nothing when no image

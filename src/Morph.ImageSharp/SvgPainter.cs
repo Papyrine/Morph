@@ -1093,35 +1093,32 @@ static class SvgPainter
 
             if (vector != null)
             {
-                Drawing(vector, recolor: null, x, y, width, height, shape.ImageCrop, 1);
+                Drawing(vector, shape.ImageRecolor, x, y, width, height, shape.ImageCrop, shape.ImageOpacity);
             }
-            else if (Decodable(bytes!))
+            else if (shape.ImageRecolor == null &&
+                     Decodable(bytes!))
             {
                 var index = AddImage(bytes!);
                 if (shape.ImageCrop is {IsCropped: true} crop)
                 {
                     var (expandedX, expandedY, expandedWidth, expandedHeight) = crop.Expand(x, y, width, height);
                     OpenClip(x, y, width, height);
-                    ImageElement(index, expandedX, expandedY, expandedWidth, expandedHeight, 1);
+                    ImageElement(index, expandedX, expandedY, expandedWidth, expandedHeight, shape.ImageOpacity);
                     svg.Append("</svg>");
                 }
                 else
                 {
-                    ImageElement(index, x, y, width, height, 1);
+                    ImageElement(index, x, y, width, height, shape.ImageOpacity);
                 }
             }
             else
             {
                 var pixelWidth = (int) Pixels(width);
                 var pixelHeight = (int) Pixels(height);
-                var processed = context.GetProcessedImage(bytes!, pixelWidth, pixelHeight, shape.ImageCrop, recolor: null, rotationDegrees: 0);
+                var processed = context.GetProcessedImage(bytes!, pixelWidth, pixelHeight, shape.ImageCrop, shape.ImageRecolor, rotationDegrees: 0, opacity: shape.ImageOpacity);
                 if (processed != null)
                 {
-                    var pixels = new byte[processed.Width * processed.Height * 4];
-                    processed.CopyPixelDataTo(pixels);
-                    using var png = new MemoryStream();
-                    PngWriter.Write(png, pixels, processed.Width, processed.Height, processed.Width * 4);
-                    ImageElement(AddImage(png.ToArray()), Points((int) Pixels(x)), Points((int) Pixels(y)), Points(processed.Width), Points(processed.Height), 1);
+                    ImageElement(AddBitmap(processed), Points((int) Pixels(x)), Points((int) Pixels(y)), Points(processed.Width), Points(processed.Height), 1);
                 }
             }
 

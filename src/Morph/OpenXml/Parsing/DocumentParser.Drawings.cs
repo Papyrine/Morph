@@ -473,7 +473,8 @@ sealed partial class DocumentParser
                         ImageData = blipImage?.Data,
                         ImageContentType = blipImage?.ContentType,
                         ImageRasterFallbackData = blipImage?.RasterFallbackData,
-                        ImageCrop = wspBlipFill != null ? BlipReader.OverOutline(BlipReader.ReadCrop(wspBlipFill), subpaths) : null
+                        ImageCrop = wspBlipFill != null ? BlipReader.OverOutline(BlipReader.ReadCrop(wspBlipFill), subpaths) : null,
+                        ImageRecolor = BlipReader.ReadRecolor(wspBlipFill?.Blip, currentThemeColors)
                     };
                 }
             }
@@ -512,7 +513,9 @@ sealed partial class DocumentParser
                         ImageData = image.Data,
                         ImageContentType = image.ContentType,
                         ImageRasterFallbackData = image.RasterFallbackData,
-                        ImageCrop = BlipReader.ReadCrop(picture.BlipFill)
+                        ImageCrop = BlipReader.ReadCrop(picture.BlipFill),
+                        ImageRecolor = BlipReader.ReadRecolor(picture.BlipFill.Blip, currentThemeColors),
+                        ImageOpacity = BlipReader.ReadBlipOpacity(picture.BlipFill.Blip)
                     });
             }
         }

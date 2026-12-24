@@ -81,8 +81,8 @@ static class ImageSharpShapeDrawing
         }
 
         var img = vector != null
-            ? context.GetVectorImage(vector, (int) width, (int) height, shape.ImageCrop, recolor: null, rotationDegrees: 0)
-            : context.GetProcessedImage(imageBytes!, (int) width, (int) height, shape.ImageCrop, recolor: null, rotationDegrees: 0);
+            ? context.GetVectorImage(vector, (int) width, (int) height, shape.ImageCrop, shape.ImageRecolor, rotationDegrees: 0, opacity: shape.ImageOpacity)
+            : context.GetProcessedImage(imageBytes!, (int) width, (int) height, shape.ImageCrop, shape.ImageRecolor, rotationDegrees: 0, opacity: shape.ImageOpacity);
         if (img == null)
         {
             return;
@@ -95,7 +95,7 @@ static class ImageSharpShapeDrawing
         if (groupRotated &&
             clip != null)
         {
-            var clipped = vector != null
+            var clipped = vector != null || shape.ImageRecolor != null || shape.ImageOpacity < 1
                 ? context.GetClippedImage(img, contours: null, flipHorizontal: false, flipVertical: false)
                 : context.GetEllipseClippedImage(imageBytes!, (int) width, (int) height, shape.ImageCrop);
             if (clipped != null)

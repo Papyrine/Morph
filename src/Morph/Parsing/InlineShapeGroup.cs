@@ -181,6 +181,12 @@ sealed class GroupShape
     /// <summary>Source-rectangle crop (<c>a:srcRect</c>) applied to <see cref="ImageData"/>. Null when uncropped.</summary>
     public ImageCrop? ImageCrop { get; init; }
 
+    /// <summary>The colour effects of the blip of <see cref="ImageData"/>. Null when it has none.</summary>
+    public ImageRecolor? ImageRecolor { get; init; }
+
+    /// <summary>The constant transparency of that blip (<c>a:alphaModFix</c>), 1 when it has none.</summary>
+    public double ImageOpacity { get; init; } = 1;
+
     /// <summary>Alt text for <see cref="ImageData"/> (the picture's <c>descr</c>/<c>title</c>). Used by the exporters.</summary>
     public string? ImageDescription { get; init; }
 

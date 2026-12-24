@@ -12,4 +12,7 @@ sealed record PictureFill(byte[] Data, string? ContentType)
 
     /// <summary>As <see cref="FloatingShapeElement.ImageTile"/>.</summary>
     public ImageTile? Tile { get; init; }
+
+    /// <summary>As <see cref="FloatingShapeElement.ImageRecolor"/>.</summary>
+    public ImageRecolor? Recolor { get; init; }
 }
