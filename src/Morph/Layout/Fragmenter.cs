@@ -1477,7 +1477,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var firstLineShift = FirstLineIndentOffset(properties, row.LineIndex);
             var (lineLeft, textStart) = LineStart(properties, properties.Alignment, indentLeft, firstLineShift, availableWidth - firstLineShift, row.Line.Width);
             var baseline = top + row.Line.Ascent;
-            return new(lineLeft, top, row.Line.Width, row.Line.Height, baseline, paragraph, row.LineIndex, LineRuns(paragraph, row.Line, row.LineIndex, lineLeft, textStart), MapImages(row.Line, lineLeft, baseline));
+            return new(lineLeft, top, row.Line.Width, row.Line.Height, baseline, paragraph, row.LineIndex, LineRuns(paragraph, row.Line, row.LineIndex, lineLeft, textStart), MapImages(paragraph, row.Line, lineLeft, baseline));
         }
 
         // The endnotes cited anywhere in the body flow after it under their separator, as ordinary
@@ -4382,7 +4382,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         {
                             var capLine = capLines[capIndex];
                             var capBaseline = capTop + capLine.Ascent;
-                            items.Add(new PlacedLine(capLeft, capTop, capLine.Width, capLine.Height, capBaseline, dropCap, capIndex, LineRuns(dropCap, capLine, capIndex, capLeft, OnWordPixel(capLeft)), MapImages(capLine, capLeft, capBaseline)));
+                            items.Add(new PlacedLine(capLeft, capTop, capLine.Width, capLine.Height, capBaseline, dropCap, capIndex, LineRuns(dropCap, capLine, capIndex, capLeft, OnWordPixel(capLeft)), MapImages(dropCap, capLine, capLeft, capBaseline)));
                             capTop += capLine.Height;
                         }
 
@@ -4431,7 +4431,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, y, baseline, ref drawShift);
-                    var placedLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, placedIndex, lineRuns, MapImages(line, lineLeft, drawnBaseline))
+                    var placedLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, placedIndex, lineRuns, MapImages(paragraph, line, lineLeft, drawnBaseline))
                     {
                         ChangeBar = ChangeBar(paragraph, placedIndex, paragraphLines.Count, lineRuns, line.Images, drawnY, drawnHeight, paragraphPreSpacingTops[paragraph.Parsed], properties.SpacingAfterPoints)
                     };
@@ -7074,7 +7074,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, cellY, baseline, ref drawShift);
                     var runs = LineRuns(paragraph, line, lineIndex, lineLeft, textStart);
-                    var cellLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, lineIndex, runs, MapImages(line, lineLeft, drawnBaseline))
+                    var cellLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, lineIndex, runs, MapImages(paragraph, line, lineLeft, drawnBaseline))
                     {
                         ChangeBar = ChangeBar(paragraph, lineIndex, paragraphLines.Count, runs, line.Images, drawnY, drawnHeight, spaceTop, properties.SpacingAfterPoints)
                     };
@@ -7319,7 +7319,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     var (drawnY, drawnHeight, drawnBaseline) = DrawnLine(line, bandY, baseline, ref drawShift);
                     var runs = LineRuns(paragraph, line, lineIndex, lineLeft, textStart);
-                    var bandLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, lineIndex, runs, MapImages(line, lineLeft, drawnBaseline))
+                    var bandLine = new PlacedLine(lineLeft, drawnY, line.Width, drawnHeight, drawnBaseline, paragraph, lineIndex, runs, MapImages(paragraph, line, lineLeft, drawnBaseline))
                     {
                         ChangeBar = ChangeBar(paragraph, lineIndex, paragraphLines.Count, runs, line.Images, drawnY, drawnHeight, spaceTop, properties.SpacingAfterPoints)
                     };
@@ -8822,13 +8822,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // left edge plus each box's offset, with its bottom sitting on the text baseline. A shape-group box
         // carries its group through and leaves Data null; a chart's box is composed here, where the box
         // finally has a place on the page and the chart's labels can be laid out (PlaceChart).
-        PlacedImage[] MapImages(LaidOutLine line, float lineLeft, float baseline)
+        //
+        // An exact line shows no more of a picture than it is tall: Word clips one to the line's top, a 60pt
+        // picture in a 20pt line to its lowest 16pt, where a shape or a text box is drawn whole over the lines
+        // above. The line round a picture is cut at the line's bottom too and runs past the picture's sides, 6pt
+        // of it round a box and round an ellipse (XPS-read, 2026-12-24 and 25). A turned picture is cut to its
+        // paragraph (ClipRotatedPictures).
+        PlacedImage[] MapImages(ParagraphElement paragraph, LaidOutLine line, float lineLeft, float baseline)
         {
             if (line.Images.Count == 0)
             {
                 return [];
             }
 
+            var exact = paragraph.Properties.LineSpacingRule == LineSpacingRule.Exactly;
             var images = new PlacedImage[line.Images.Count];
             for (var imageIndex = 0; imageIndex < line.Images.Count; imageIndex++)
             {
@@ -8861,16 +8868,40 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 if (image.Metafile is { } metafile)
                 {
-                    images[imageIndex] = new(x, y, image.Width, image.Height, null, Composed: MetafileComposer.Compose(metafile, x, y, image.Width, image.Height, LayoutText));
+                    var played = new PlacedImage(x, y, image.Width, image.Height, null, Composed: MetafileComposer.Compose(metafile, x, y, image.Width, image.Height, LayoutText));
+                    images[imageIndex] = exact ? CutToLine(played, null) : played;
                     continue;
                 }
 
                 var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector);
                 var drawn = PlacePicture(picture);
-                images[imageIndex] = drawn.Count == 1 ? picture : new(x, y, image.Width, image.Height, null, Composed: drawn);
+                var placed = drawn.Count == 1 ? picture : new(x, y, image.Width, image.Height, null, Composed: drawn);
+                images[imageIndex] = exact && image.ShapeGroup == null && image.RotationDegrees == 0
+                    ? CutToLine(placed, image.Outline)
+                    : placed;
             }
 
             return images;
+
+            // The part of a picture that is between the top and the bottom of the line
+            PlacedImage CutToLine(PlacedImage image, ImageOutline? outline)
+            {
+                var top = baseline - line.Ascent;
+                var bottom = top + line.Height;
+                var reach = outline == null ? 0 : (float) Math.Max(0, outline.PathOffset + outline.WidthPoints / 2);
+                var foot = image.Y + image.Height + reach;
+                if (image.Y - reach >= top - 0.05f &&
+                    foot <= bottom + 0.05f)
+                {
+                    return image;
+                }
+
+                var height = Math.Max(0, Math.Min(foot, bottom) - top);
+                return image with
+                {
+                    Composed = [new PlacedClipGroup(image.X - reach, top, image.Width + 2 * reach, height, image.Composed ?? [image])]
+                };
+            }
         }
 
         // An inline drawing some of whose members are placed as what floats is (InlineShapeGroup.Members), from

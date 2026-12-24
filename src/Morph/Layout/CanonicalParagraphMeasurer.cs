@@ -414,6 +414,16 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 ? lineHeight - imageOnlyLeading
                 : Math.Max(textAscent, maxImageHeight);
 
+            // An exact line's baseline is where its text has it, four fifths of the way down, whatever else
+            // stands in the line and whether or not text does. Word-probed (Word 16's XPS, 2026-12-24): a 60pt
+            // picture, shape, text box or group has its foot 16, 40 and 80pt down lines of 20, 50 and 100pt,
+            // alone in the line and beside text, whose baseline that is.
+            if (props.LineSpacingRule == LineSpacingRule.Exactly &&
+                images.All(_ => _.Fraction == null))
+            {
+                ascent = textAscent;
+            }
+
             // The leading an expanding multiple adds under the baseline may hang past the bottom margin;
             // the natural box above it has to fit (see Fragmenter's fit loop for the probe). It never
             // exceeds what lies under the baseline, which an image-only line does not have.
