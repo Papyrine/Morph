@@ -683,8 +683,7 @@ static class SvgPainter
                 return;
             }
 
-            // The leader's dots in one element, each at its own x on the page's grid: the kerning-free
-            // glyph KerningMode Standard draws a lone leader glyph with.
+            // The leader's dots in one element, each at its own x on the page's grid.
             svg.Append("<text x=\"");
             for (var index = 0; index < count; index++)
             {

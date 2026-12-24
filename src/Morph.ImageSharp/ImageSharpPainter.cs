@@ -344,7 +344,7 @@ static class ImageSharpPainter
         var (text, properties, penX) = (run.Text, run.Properties, (double) run.X);
         var positions = PlacedRun.Positions(run.GlyphX, text);
         var font = context.GetFont(positions == null ? properties : PlacedRun.GlyphFont(properties));
-        var glyphs = DrawnGlyphs(context, run, font);
+        var glyphs = DrawnGlyphs(context, run, font, CanonicalParagraphMeasurer.KerningEnabled(properties));
         var baselineY = P(context, baseline);
 
         // An italic run whose family bundles no italic face resolved a non-italic style
@@ -455,7 +455,12 @@ static class ImageSharpPainter
     /// character's where SixLabors.Fonts would make ligatures the run does not ask for
     /// (<see cref="TextShaping.MakesLigatures"/>). Null for a run whose text it is given to shape.
     /// </summary>
-    internal static IReadOnlyList<(GlyphCluster Cluster, float X)>? DrawnGlyphs(ImageSharpRenderContext context, PlacedRun run, Font font)
+    /// <remarks>
+    /// A <paramref name="kerned"/> run is drawn by its characters' glyphs too: SixLabors.Fonts does all that the
+    /// font's <c>kern</c> feature holds, and Calibri's lifts every full stop, colon and underscore by 168 of
+    /// its 2048 units, where Word kerns the pairs and lifts nothing (<c>FullStopPaintTests</c>).
+    /// </remarks>
+    internal static IReadOnlyList<(GlyphCluster Cluster, float X)>? DrawnGlyphs(ImageSharpRenderContext context, PlacedRun run, Font font, bool kerned = false)
     {
         var properties = run.Properties;
         if (run.Glyphs == null &&
@@ -466,7 +471,7 @@ static class ImageSharpPainter
 
         var metrics = context.LayoutMetrics(properties.FontFamily, properties.Bold, properties.Italic);
         if (metrics == null ||
-            (run.Glyphs == null && !TextShaping.MakesLigatures(metrics, run.Text)))
+            (run.Glyphs == null && !kerned && !TextShaping.MakesLigatures(metrics, run.Text)))
         {
             return null;
         }
@@ -476,7 +481,8 @@ static class ImageSharpPainter
 
     // A run kerns only when its resolved w:kern threshold says so, as the measurer measured it
     // (TextShaping.ResolveKerningMode); a leader glyph stands alone and has nothing to kern, and neither has
-    // a cluster drawn at Word's pen (PlacedRun.GlyphX).
+    // a cluster drawn at Word's pen (PlacedRun.GlyphX). Kerned all the same, a full stop would be lifted
+    // (DrawnGlyphs).
     static RichTextOptions Options(ImageSharpRenderContext context, Font font, float x, float baseline, RunProperties? properties = null) =>
         new(font)
         {
@@ -490,7 +496,7 @@ static class ImageSharpPainter
     {
         if (properties == null)
         {
-            return KerningMode.Standard;
+            return KerningMode.None;
         }
 
         return TextShaping.ResolveKerningMode(properties);
