@@ -43,10 +43,13 @@ public class BlipRecolorTests
     }
 
     [Test]
-    public async Task A_washout_is_read_from_a_positive_brightness()
+    public async Task Brightness_and_contrast_are_read_either_way()
     {
-        await Assert.That(Read("""<a:lum bright="70000"/>""")).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Washout));
-        await Assert.That(Read("""<a:lum bright="-30000"/>""")).IsNull();
+        await Assert.That(Read("""<a:lum bright="70000" contrast="-70000"/>""")).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Brightness(0.7, -0.7)!));
+        await Assert.That(Read("""<a:lum bright="-30000"/>""")).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Brightness(-0.3, 0)!));
+        await Assert.That(Read("""<a:lum contrast="40000"/>""")).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Brightness(0, 0.4)!));
+        await Assert.That(Read("<a:lum/>")).IsNull();
+        await Assert.That(Read("""<a:lum bright="0" contrast="0"/>""")).IsNull();
     }
 
     [Test]

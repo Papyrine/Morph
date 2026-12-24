@@ -52,15 +52,38 @@ public class ImageRecolorTests
     }
 
     [Test]
-    public async Task Washout_lightens_every_channel_without_mixing_them()
-    {
-        // Word's washout is brightness +70% then contrast -50%, which composes to c × 0.85 + 0.25:
-        // black lifts to a quarter grey and everything above ~0.88 saturates to white.
-        var (red, _, _) = ImageColorMatrix.Washout;
+    // What each pair made of the greys at 0, 32, 64, 96, 128, 160, 192, 224 and 255.
+    [Arguments(0.7, -0.7, new[] { 205, 214, 224, 234, 243, 253, 255, 255, 255 })]
+    [Arguments(0.7, 0, new[] { 178, 210, 242, 255, 255, 255, 255, 255, 255 })]
+    [Arguments(0.2, 0, new[] { 51, 83, 115, 147, 179, 211, 243, 255, 255 })]
+    [Arguments(-0.4, 0, new[] { 0, 0, 0, 0, 25, 57, 89, 121, 152 })]
+    [Arguments(0, 0.4, new[] { 0, 0, 21, 74, 128, 181, 234, 255, 255 })]
+    [Arguments(0, 0.7, new[] { 0, 0, 0, 22, 129, 235, 255, 255, 255 })]
+    [Arguments(0, -0.4, new[] { 51, 70, 89, 108, 127, 147, 166, 185, 204 })]
+    [Arguments(0.2, 0.2, new[] { 25, 65, 105, 145, 185, 225, 255, 255, 255 })]
+    [Arguments(0.2, -0.4, new[] { 91, 111, 130, 149, 168, 187, 207, 226, 244 })]
+    [Arguments(-0.2, 0.4, new[] { 0, 0, 0, 6, 60, 113, 166, 220, 255 })]
+    [Arguments(-0.2, -0.4, new[] { 10, 29, 48, 67, 87, 106, 125, 144, 163 })]
+    [Arguments(1, 0, new[] { 255, 255, 255, 255, 255, 255, 255, 255, 255 })]
+    [Arguments(0, 1, new[] { 0, 0, 0, 0, 255, 255, 255, 255, 255 })]
+    [Arguments(0, -1, new[] { 127, 127, 127, 127, 127, 127, 127, 127, 127 })]
+    public async Task Brightness_and_contrast_make_the_greys_Word_makes(double brightness, double contrast, int[] made) =>
+        await AssertPixels(
+            ImageRecolor.For(ImageColorMatrix.Brightness(brightness, contrast)!),
+            [.. new[] { 0, 32, 64, 96, 128, 160, 192, 224, 255 }.Select(Grey)],
+            [.. made.Select(Grey)]);
 
-        await Assert.That(red).IsEqualTo(new ImageColorRow(0.85f, 0, 0, 0.25f));
-        await AssertPixels(ImageRecolor.For(ImageColorMatrix.Washout), ["000000", "808080"], ["404040", "ADADAD"]);
-    }
+    static string Grey(int level) =>
+        string.Concat(Enumerable.Repeat(level.ToString("X2"), 3));
+
+    [Test]
+    public async Task Washout_lightens_every_channel_without_mixing_them() =>
+        // Word's Washout, brightness 70% and contrast -70%.
+        await AssertPixels(ImageRecolor.For(ImageColorMatrix.Brightness(0.7, -0.7)!), [key, "000000", "00FF00", "008000"], ["FFEBDC", "CDCDCD", "CDFFCD", "CDF3CD"]);
+
+    [Test]
+    public async Task No_brightness_and_no_contrast_is_no_step() =>
+        await Assert.That(ImageColorMatrix.Brightness(0, 0)).IsNull();
 
     // The picture was the key with red, green and blue each stepped a level at a time either way, alone and
     // together: 199 to 201 were replaced, and 198 and 202 were not.

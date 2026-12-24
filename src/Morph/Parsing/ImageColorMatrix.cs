@@ -6,6 +6,10 @@
 /// </summary>
 sealed record ImageColorMatrix(ImageColorRow Red, ImageColorRow Green, ImageColorRow Blue) : ImageRecolorStep
 {
+    // What stands in for the endless slope of a contrast of 100%, which leaves a channel off below the
+    // middle and full from it up.
+    const double steepest = 1000;
+
     public override int Rank => 2;
 
     /// <summary><c>a:grayscl</c>: the plain ramp from black to white.</summary>
@@ -23,16 +27,35 @@ sealed record ImageColorMatrix(ImageColorRow Red, ImageColorRow Green, ImageColo
         var (darkRed, darkGreen, darkBlue) = Channels(darkHex, 0);
         var (lightRed, lightGreen, lightBlue) = Channels(lightHex, 1);
         return new(
-            Luminance(lightRed - darkRed, darkRed),
-            Luminance(lightGreen - darkGreen, darkGreen),
-            Luminance(lightBlue - darkBlue, darkBlue));
+            Ramp(lightRed - darkRed, darkRed),
+            Ramp(lightGreen - darkGreen, darkGreen),
+            Ramp(lightBlue - darkBlue, darkBlue));
     }
 
     /// <summary>
-    /// Word's washout, brightness +70% then contrast -50%: <c>((c * 1.7) - 0.5) * 0.5 + 0.5</c>, which is
-    /// <c>c * 0.85 + 0.25</c>.
+    /// <c>a:lum</c>, a brightness and a contrast of -1 to 1, on each channel by itself:
+    /// <c>slope * (c - 0.5) + 0.5 + brightness * (1 + slope) / 2</c>, where the slope is <c>1 + contrast</c>
+    /// for a contrast below 0 and <c>1 / (1 - contrast)</c> for one above. Word's Washout, brightness 70%
+    /// and contrast -70%, is <c>0.3 * c + 0.805</c>. Measured on the grey ramps Word 16 writes to an XPS for
+    /// 18 pairs of the two, to a level everywhere (2026-12-24). Null for a pair that changes nothing.
     /// </summary>
-    public static ImageColorMatrix Washout { get; } = new(new(0.85f, 0, 0, 0.25f), new(0, 0.85f, 0, 0.25f), new(0, 0, 0.85f, 0.25f));
+    public static ImageColorMatrix? Brightness(double brightness, double contrast)
+    {
+        brightness = Math.Clamp(brightness, -1, 1);
+        contrast = Math.Clamp(contrast, -1, 1);
+        if (brightness == 0 &&
+            contrast == 0)
+        {
+            return null;
+        }
+
+        var slope = contrast < 0 ? 1 + contrast : 1 / Math.Max(1 - contrast, 1 / steepest);
+        var offset = 0.5 - slope / 2 + brightness * (1 + slope) / 2;
+        return new(
+            new((float) slope, 0, 0, (float) offset),
+            new(0, (float) slope, 0, (float) offset),
+            new(0, 0, (float) slope, (float) offset));
+    }
 
     public override void Apply(Span<byte> pixels)
     {
@@ -49,7 +72,7 @@ sealed record ImageColorMatrix(ImageColorRow Red, ImageColorRow Green, ImageColo
         (byte) (Math.Clamp(row.Red * red + row.Green * green + row.Blue * blue + row.Offset * 255, 0, 255) + 0.5f);
 
     // Rec. 709 luminance, scaled and offset onto one output channel.
-    static ImageColorRow Luminance(float scale, float offset) =>
+    static ImageColorRow Ramp(float scale, float offset) =>
         new(0.2126f * scale, 0.7152f * scale, 0.0722f * scale, offset);
 
     static (float Red, float Green, float Blue) Channels(string? hex, float fallback)

@@ -85,13 +85,7 @@ static class BlipReader
                 var colors = Colors(child, themeColors).ToList();
                 return ImageColorMatrix.Duotone(colors.ElementAtOrDefault(0), colors.ElementAtOrDefault(1));
             case "lum":
-                // a:lum bright="N": N>0 means washout (lighten), N<0 means darken.
-                if (ReadPercentage(child, "bright") > 0)
-                {
-                    return ImageColorMatrix.Washout;
-                }
-
-                return null;
+                return ImageColorMatrix.Brightness(ReadPercentage(child, "bright") ?? 0, ReadPercentage(child, "contrast") ?? 0);
             default:
                 return null;
         }
