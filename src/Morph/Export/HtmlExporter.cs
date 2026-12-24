@@ -3462,7 +3462,8 @@ static class HtmlExporter
 
         // Whether an <ol> in the level's counter style draws the marker as Word does: the counter
         // and a period, the counter in a style CSS has (ListStyleType) and written as CSS writes
-        // it, which a decimal with a leading zero is not.
+        // it, which a decimal with a leading zero is not, nor letters from the 28th on: CSS goes
+        // from "aa" to "ab" where Word goes to "bb". Its Roman numerals stop at 3,999.
         static bool CounterDraws(NumberingInfo numbering, string counter)
         {
             if (numbering.Text != $"{counter}.")
@@ -3474,7 +3475,8 @@ static class HtmlExporter
             {
                 ListNumberFormat.Decimal => int.TryParse(counter, NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
                                             value.ToString(CultureInfo.InvariantCulture) == counter,
-                ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman or ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => true,
+                ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => counter.Length == 1 || counter is "aa" or "AA",
+                ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman => !counter.StartsWith("mmmm", StringComparison.OrdinalIgnoreCase),
                 _ => false
             };
         }

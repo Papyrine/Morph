@@ -658,22 +658,26 @@ static class DocumentExportHelpers
         left.Unmarked?.Strikethrough == right.Unmarked?.Strikethrough;
 
     /// <summary>
-    /// The ordinal an ordered list starts at, recovered from the first item's rendered marker text
+    /// The ordinal an ordered list starts at, recovered from the first item's rendered counter
+    /// (<see cref="NumberingInfo.LevelNumber"/>, or the whole marker where the source has none apart)
     /// — "10." → 10, "(3)" → 3, "2.4." (multilevel) → 4, and, reading the level's
-    /// <see cref="NumberingInfo.Format"/>, "IV." → 4 and "d)" → 4. The model keeps only the
-    /// rendered marker, so this is how a <c>w:startOverride</c>, a list continuing an earlier one,
+    /// <see cref="NumberingInfo.Format"/>, "IV." → 4, "d)" → 4 and "bb." → 28. The model keeps only
+    /// what is rendered, so this is how a <c>w:startOverride</c>, a list continuing an earlier one,
     /// or a list resuming after intervening body text (Word keeps one running counter; the exporter
     /// re-opens a fresh <c>&lt;ol&gt;</c> each time) survives into <c>&lt;ol start&gt;</c> / a
     /// Markdown ordinal instead of restarting at 1. Null when the marker carries no parseable
     /// ordinal — those fall back to 1.
     /// </summary>
-    public static int? ListStartNumber(NumberingInfo numbering) =>
-        numbering.Format switch
+    public static int? ListStartNumber(NumberingInfo numbering)
+    {
+        var marker = numbering.LevelNumber ?? numbering.Text;
+        return numbering.Format switch
         {
-            ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman => RomanMarkerValue(numbering.Text),
-            ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => LetterMarkerValue(numbering.Text),
-            _ => DecimalMarkerValue(numbering.Text)
+            ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman => RomanMarkerValue(marker),
+            ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => LetterMarkerValue(marker),
+            _ => DecimalMarkerValue(marker)
         };
+    }
 
     // The last integer in the marker wins because multilevel markers put the item's own counter
     // last ("2.4." → 4). A digit run over six places is treated as noise, not an ordinal.
@@ -751,28 +755,26 @@ static class DocumentExportHelpers
         return null;
     }
 
-    // Converts the leading run of letters as a bijective base-26 ordinal ("a" → 1, "z" → 26,
-    // "aa" → 27), case-insensitive. Null when the marker opens with no letter.
+    // The first run of letters that is one letter repeated, as Word counts: "a" is 1, "z" 26, "bb" 28. A word before
+    // the counter ("Appendix A.") is passed over. Null when there is none.
     static int? LetterMarkerValue(string text)
     {
-        var value = 0;
-        var matched = 0;
-        foreach (var character in text)
+        var index = 0;
+        while (index < text.Length)
         {
-            if (char.IsAsciiLetter(character))
+            var start = index;
+            while (index < text.Length &&
+                   char.IsAsciiLetter(text[index]))
             {
-                value = value * 26 + (char.ToUpperInvariant(character) - 'A') + 1;
-                matched++;
+                index++;
             }
-            else if (matched > 0)
-            {
-                break;
-            }
-        }
 
-        if (matched > 0)
-        {
-            return value;
+            if (Numerals.LettersValue(text.AsSpan(start, index - start)) is { } value)
+            {
+                return value;
+            }
+
+            index++;
         }
 
         return null;

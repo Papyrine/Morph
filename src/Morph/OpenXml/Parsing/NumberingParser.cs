@@ -396,22 +396,22 @@ static class NumberingParser
 
         if (format == NumberFormatValues.UpperRoman)
         {
-            return ToRoman(number);
+            return Numerals.Roman(number);
         }
 
         if (format == NumberFormatValues.LowerRoman)
         {
-            return ToRoman(number).ToLowerInvariant();
+            return Numerals.Roman(number).ToLowerInvariant();
         }
 
         if (format == NumberFormatValues.UpperLetter)
         {
-            return ToLetter(number);
+            return Numerals.Letters(number);
         }
 
         if (format == NumberFormatValues.LowerLetter)
         {
-            return ToLetter(number).ToLowerInvariant();
+            return Numerals.Letters(number).ToLowerInvariant();
         }
 
         if (number <= 0)
@@ -576,62 +576,6 @@ static class NumberingParser
         if (rest % 10 > 0)
         {
             result.Append(units[rest % 10]);
-        }
-
-        return result.ToString();
-    }
-
-    static string ToLetter(int number)
-    {
-        if (number <= 0)
-        {
-            return number.ToString();
-        }
-
-        // 1=A, 2=B, ..., 26=Z, 27=AA, 28=AB, ...
-        var result = new StringBuilder();
-        while (number > 0)
-        {
-            number--;
-            result.Insert(0, (char) ('A' + number % 26));
-            number /= 26;
-        }
-
-        return result.ToString();
-    }
-
-    static string ToRoman(int number)
-    {
-        if (number is <= 0 or > 3999)
-        {
-            return number.ToString();
-        }
-
-        ReadOnlySpan<(int value, string numeral)> romanNumerals =
-        [
-            (1000, "M"),
-            (900, "CM"),
-            (500, "D"),
-            (400, "CD"),
-            (100, "C"),
-            (90, "XC"),
-            (50, "L"),
-            (40, "XL"),
-            (10, "X"),
-            (9, "IX"),
-            (5, "V"),
-            (4, "IV"),
-            (1, "I")
-        ];
-
-        var result = new StringBuilder();
-        foreach (var (value, numeral) in romanNumerals)
-        {
-            while (number >= value)
-            {
-                result.Append(numeral);
-                number -= value;
-            }
         }
 
         return result.ToString();

@@ -33,7 +33,11 @@ public class ListNumberFormatTests
     [Arguments("chicago", 5, "**")]
     [Arguments("none", 4, "")]
     [Arguments("upperRoman", 4, "IV")]
+    [Arguments("upperRoman", 4000, "MMMM")]
+    [Arguments("lowerRoman", 4000, "mmmm")]
     [Arguments("lowerLetter", 2, "b")]
+    [Arguments("lowerLetter", 28, "bb")]
+    [Arguments("upperLetter", 53, "AAA")]
     public async Task TheCounter_IsWrittenInItsFormat(string format, int number, string expected) =>
         await Assert.That(NumberingParser.FormatNumber(number, new(format))).IsEqualTo(expected);
 }

@@ -113,6 +113,18 @@ public class SlideTextAndArtRulesTests
         await Assert.That(markers).IsEqualTo("C)|D)|(i)");
     }
 
+    // PowerPoint repeats the letter once the alphabet has run out, and has an M for every thousand.
+    [Test]
+    public async Task AutoNumber_CountsPastTheAlphabet()
+    {
+        var markers = Markers(
+            Numbered("alphaLcPeriod", "a", startAt: 27),
+            Numbered("alphaLcPeriod", "b"),
+            Numbered("romanUcPeriod", "c", startAt: 4000));
+
+        await Assert.That(markers).IsEqualTo("aa.|bb.|MMMM.");
+    }
+
     // An empty paragraph shows no marker and takes no number.
     [Test]
     public async Task AutoNumber_SkipsEmptyParagraph()

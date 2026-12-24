@@ -203,4 +203,65 @@ public class HtmlListMarkerExportTests
         await Assert.That(html).Contains("""<ol style="list-style-type: lower-roman" start="4">""");
         await Assert.That(html).Contains("<li>item</li>");
     }
+
+    /// <summary>
+    /// CSS counts in letters as a spreadsheet names its columns, "ab" after "aa", where Word writes "bb",
+    /// and its Roman numerals stop at 3,999. The list starts at the number all the same.
+    /// </summary>
+    [Test]
+    [Arguments("bb", nameof(ListNumberFormat.LowerLetter), "lower-alpha", 28)]
+    [Arguments("AAA", nameof(ListNumberFormat.UpperLetter), "upper-alpha", 53)]
+    [Arguments("mmmm", nameof(ListNumberFormat.LowerRoman), "lower-roman", 4000)]
+    [Arguments("MMMMI", nameof(ListNumberFormat.UpperRoman), "upper-roman", 4001)]
+    public async Task ANumberCssWritesOtherwise_IsWrittenAsItReads(string counter, string format, string style, int start)
+    {
+        var html = Export(Counted($"{counter}.", counter, Enum.Parse<ListNumberFormat>(format)));
+
+        await Assert.That(html).Contains($"""<ol style="list-style-type: {style}" start="{start}">""");
+        await Assert.That(html).Contains($"""<li style="list-style-type: '{counter}. '">item</li>""");
+    }
+
+    [Test]
+    [Arguments("z", nameof(ListNumberFormat.LowerLetter), 26)]
+    [Arguments("aa", nameof(ListNumberFormat.LowerLetter), 27)]
+    [Arguments("AA", nameof(ListNumberFormat.UpperLetter), 27)]
+    [Arguments("MMMCMXCIX", nameof(ListNumberFormat.UpperRoman), 3999)]
+    public async Task TheLastNumberCssWritesAlike_IsTheCounters(string counter, string format, int start)
+    {
+        var html = Export(Counted($"{counter}.", counter, Enum.Parse<ListNumberFormat>(format)));
+
+        await Assert.That(html).Contains($"start=\"{start}\"");
+        await Assert.That(html).Contains("<li>item</li>");
+    }
+
+    /// <summary>
+    /// A list starts at its level's own counter. Read off the whole marker, the letters of the word
+    /// before it were the number.
+    /// </summary>
+    [Test]
+    [Arguments("Appendix C.", "C", nameof(ListNumberFormat.UpperLetter))]
+    [Arguments("Article III.", "III", nameof(ListNumberFormat.UpperRoman))]
+    [Arguments("A.1.c", "c", nameof(ListNumberFormat.LowerLetter))]
+    public async Task AMarkerWithWordsBeforeItsCounter_StartsAtTheCounter(string text, string counter, string format)
+    {
+        var html = Export(Counted(text, counter, Enum.Parse<ListNumberFormat>(format)));
+
+        await Assert.That(html).Contains("start=\"3\"");
+        await Assert.That(html).Contains($"""<li style="list-style-type: '{text} '">item</li>""");
+    }
+
+    /// <summary>A source that keeps no counter apart from the marker has it read off the marker.</summary>
+    [Test]
+    [Arguments("cc.", 29)]
+    [Arguments("Appendix C.", 3)]
+    public async Task AMarkerAlone_StartsAtTheLettersInIt(string text, int start)
+    {
+        var html = Export(Item(text, new()
+        {
+            Text = text,
+            Format = ListNumberFormat.LowerLetter
+        }, TextRun("item")));
+
+        await Assert.That(html).Contains($"start=\"{start}\"");
+    }
 }

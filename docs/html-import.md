@@ -354,7 +354,7 @@ A list's `type`, CSS's `list-style-type` and `list-style`, and an item's `type` 
 | what | rule |
 |---|---|
 | `<ol type>` `1`, `a`, `A`, `i`, `I`; `list-style-type` `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` | that way of counting, from `start` on; CSS over the attribute; any other type in figures |
-| Letters past z | aa, then bb |
+| Letters past z | aa, then bb, as Word's own lists count (`Numerals`) |
 | Roman numerals | stand to the left of the number's place, ending where the others start |
 | `<ul type>`, `list-style-type` `disc`, `circle`, `square` | that bullet |
 | A number format on a `<ul>`, a bullet on an `<ol>` | marks it that way |
@@ -370,7 +370,6 @@ Where Morph parts from Word:
 - A `value` of 0 or less is counted from, where Word takes no notice of it.
 - An item with a `list-style-type` of its own keeps its place in the list; Word sets it at the margin.
 - Names are read in any case, where Word reads no `CIRCLE`.
-- After aa comes ab, as in a browser, and a numeral past 3,999 is in figures (4000), where Word writes mmmm. Both are `NumberingParser.FormatNumber`'s, which a Word document's lists share.
 
 `reversed` is not read, by Word either. The HTML and Markdown exports write a list's way of counting and its `start` from its first item, and nothing on the others: an item whose own `value` or `type` parts from them is counted on from the one before.
 
