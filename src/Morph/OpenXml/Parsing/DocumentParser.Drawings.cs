@@ -131,8 +131,8 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var crop = BlipReader.ReadCrop(blipFill);
         var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
+        var crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths);
 
         // a:grayscl / a:duotone on the pic's blip (brochures/03's grey circle photo is an inline pic).
         var inlineBlip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
@@ -460,7 +460,7 @@ sealed partial class DocumentParser
                         ImageData = blipImage?.Data,
                         ImageContentType = blipImage?.ContentType,
                         ImageRasterFallbackData = blipImage?.RasterFallbackData,
-                        ImageCrop = wspBlipFill != null ? BlipReader.ReadCrop(wspBlipFill) : null
+                        ImageCrop = wspBlipFill != null ? BlipReader.OverOutline(BlipReader.ReadCrop(wspBlipFill), subpaths) : null
                     };
                 }
             }
@@ -822,7 +822,7 @@ sealed partial class DocumentParser
                 continue;
             }
 
-            var crop = BlipReader.ReadCrop(blipFill);
+            var crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths);
 
             var blip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
             if (blip == null)

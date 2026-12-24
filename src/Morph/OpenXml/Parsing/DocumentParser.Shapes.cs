@@ -1473,8 +1473,8 @@ sealed partial class DocumentParser
             FillOutline = fillOutline,
             ImageData = imageData,
             ImageContentType = imageContentType,
-            ImageCrop = imageCrop,
-            ImageTile = imageTile,
+            ImageCrop = BlipReader.OverOutline(imageCrop, subpaths),
+            ImageTile = BlipReader.OverOutline(imageTile, subpaths, widthPt, heightPt),
             // Solid-filled shapes stroke their <a:ln> exactly like ShapeParser's solid branch
             // (letters/05's p1 triangle is a WHITE-filled custGeom whose thick teal stroke is
             // the only visible ink). Image fills stroke like ShapeParser's blip branch does

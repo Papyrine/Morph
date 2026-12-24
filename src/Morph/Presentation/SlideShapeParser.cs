@@ -849,7 +849,7 @@ sealed class SlideShapeParser(
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
-            Crop = ReadCrop(picture.BlipFill),
+            Crop = BlipReader.OverOutline(ReadCrop(picture.BlipFill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
             ColorEffect = colorEffect,
@@ -944,11 +944,12 @@ sealed class SlideShapeParser(
 
         if (BlipReader.ReadTile(fill, data) is { } tile)
         {
+            var subpaths = ResolveSubpaths(geometrySource, box.Width, box.Height);
             return new FloatingShapeElement
             {
                 ImageData = data,
                 ImageContentType = contentType,
-                ImageTile = tile,
+                ImageTile = BlipReader.OverOutline(tile, subpaths, box.Width, box.Height),
                 ImageOpacity = BlipReader.ReadBlipOpacity(fill.Blip),
                 WidthPoints = box.Width,
                 HeightPoints = box.Height,
@@ -957,7 +958,7 @@ sealed class SlideShapeParser(
                 HorizontalAnchor = HorizontalAnchor.Page,
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 Preset = ResolvePreset(geometrySource),
-                Subpaths = ResolveSubpaths(geometrySource, box.Width, box.Height),
+                Subpaths = subpaths,
                 RotationDegrees = box.RotationDegrees,
                 FlipHorizontal = box.FlipHorizontal,
                 FlipVertical = box.FlipVertical,
@@ -983,7 +984,7 @@ sealed class SlideShapeParser(
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = box.FlipHorizontal,
             FlipVertical = box.FlipVertical,
-            Crop = BlipReader.ReadCrop(fill),
+            Crop = BlipReader.OverOutline(BlipReader.ReadCrop(fill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
             ColorEffect = colorEffect,

@@ -137,38 +137,7 @@ static class BlipReader
         var source = ReadEdges(blipFill.Elements().FirstOrDefault(_ => _.LocalName == "srcRect"));
         var fill = ReadEdges(blipFill.Elements().FirstOrDefault(_ => _.LocalName == "stretch")?.Elements().FirstOrDefault(_ => _.LocalName == "fillRect"));
 
-        var (left, right) = Fold(source.Left, source.Right, fill.Left, fill.Right);
-        var (top, bottom) = Fold(source.Top, source.Bottom, fill.Top, fill.Bottom);
-        var crop = new ImageCrop
-        {
-            Left = left,
-            Top = top,
-            Right = right,
-            Bottom = bottom
-        };
-
-        if (crop.IsCropped)
-        {
-            return crop;
-        }
-
-        return null;
-
-        // Along one axis: the used part of the picture spans the fill rectangle, and the box sees
-        // the stretch of it between the box's own edges.
-        static (double Near, double Far) Fold(double sourceNear, double sourceFar, double fillNear, double fillFar)
-        {
-            var fillSpan = 1 - fillNear - fillFar;
-            if (fillSpan <= 0 ||
-                (fillNear == 0 &&
-                 fillFar == 0))
-            {
-                return (sourceNear, sourceFar);
-            }
-
-            var sourceSpan = 1 - sourceNear - sourceFar;
-            return (sourceNear - fillNear / fillSpan * sourceSpan, sourceFar - fillFar / fillSpan * sourceSpan);
-        }
+        return Fold(source, fill);
 
         static (double Left, double Top, double Right, double Bottom) ReadEdges(OpenXmlElement? element)
         {
@@ -193,6 +162,109 @@ static class BlipReader
 
             return 0;
         }
+    }
+
+    // The used part of the picture (source) spans a rectangle (both insets, of the picture and of the box),
+    // and the box sees the stretch of it between the box's own edges.
+    static ImageCrop? Fold((double Left, double Top, double Right, double Bottom) source, (double Left, double Top, double Right, double Bottom) rectangle)
+    {
+        var (left, right) = Along(source.Left, source.Right, rectangle.Left, rectangle.Right);
+        var (top, bottom) = Along(source.Top, source.Bottom, rectangle.Top, rectangle.Bottom);
+        var crop = new ImageCrop
+        {
+            Left = left,
+            Top = top,
+            Right = right,
+            Bottom = bottom
+        };
+
+        if (crop.IsCropped)
+        {
+            return crop;
+        }
+
+        return null;
+
+        static (double Near, double Far) Along(double sourceNear, double sourceFar, double near, double far)
+        {
+            var span = 1 - near - far;
+            if (span <= 0 ||
+                (near == 0 &&
+                 far == 0))
+            {
+                return (sourceNear, sourceFar);
+            }
+
+            var sourceSpan = 1 - sourceNear - sourceFar;
+            return (sourceNear - near / span * sourceSpan, sourceFar - far / span * sourceSpan);
+        }
+    }
+
+    /// <summary>
+    /// The crop of a picture cut to these contours. Office runs it over their bounds and not over the
+    /// shape's box: PowerPoint 16, Word 16 and Excel 16 alike, for a picture and for a shape filled with
+    /// one, of outlines that fill a corner or the middle of their box (2026-12-24).
+    /// </summary>
+    public static ImageCrop? OverOutline(ImageCrop? crop, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours)
+    {
+        var insets = Insets(contours);
+        if (insets == default)
+        {
+            return crop;
+        }
+
+        var source = crop ?? ImageCrop.None;
+        return Fold((source.Left, source.Top, source.Right, source.Bottom), insets);
+    }
+
+    /// <summary>
+    /// The tile of a shape of these contours, which is aligned in their bounds as a stretched picture runs
+    /// over them, for the painters, which align it in the shape's box, here of this size.
+    /// </summary>
+    public static ImageTile? OverOutline(ImageTile? tile, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, double widthPoints, double heightPoints)
+    {
+        var (left, top, right, bottom) = Insets(contours);
+        if (tile == null)
+        {
+            return null;
+        }
+
+        var (boxX, boxY) = tile.Origin(widthPoints, heightPoints);
+        var (outlineX, outlineY) = tile.Origin((1 - left - right) * widthPoints, (1 - top - bottom) * heightPoints);
+        return tile with
+        {
+            OffsetXPoints = tile.OffsetXPoints + left * widthPoints + outlineX - boxX,
+            OffsetYPoints = tile.OffsetYPoints + top * heightPoints + outlineY - boxY
+        };
+    }
+
+    // How far the contours' bounds stand in from the sides of the box, as parts of it. The chords of a curve
+    // fall a hair short of it, which is no inset.
+    static (double Left, double Top, double Right, double Bottom) Insets(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours)
+    {
+        const double hair = 0.0005;
+        double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
+        foreach (var contour in contours ?? [])
+        {
+            foreach (var (x, y) in contour)
+            {
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
+        }
+
+        if (right - left < hair ||
+            bottom - top < hair)
+        {
+            return default;
+        }
+
+        return (Inset(left), Inset(top), Inset(1 - right), Inset(1 - bottom));
+
+        static double Inset(double value) =>
+            Math.Abs(value) < hair ? 0 : value;
     }
 
     /// <summary>
