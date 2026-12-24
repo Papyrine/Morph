@@ -115,12 +115,12 @@ public class ChartTests
                 new()
                 {
                     Values = [3750],
-                    FillHex = "000080"
+                    Fill = new("000080")
                 },
                 new()
                 {
                     Values = [2336],
-                    FillHex = "FF8000"
+                    Fill = new("FF8000")
                 }
             ],
             CategoryAxis = new()

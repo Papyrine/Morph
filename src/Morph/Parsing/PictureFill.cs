@@ -1,5 +1,6 @@
 /// <summary>
-/// The picture a text box is filled with (<c>a:blipFill</c>), as a <see cref="FloatingShapeElement"/> holds one.
+/// The picture a text box or a part of a chart is filled with (<c>a:blipFill</c>), as a
+/// <see cref="FloatingShapeElement"/> holds one.
 /// </summary>
 sealed record PictureFill(byte[] Data, string? ContentType)
 {

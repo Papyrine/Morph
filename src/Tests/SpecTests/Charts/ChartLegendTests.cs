@@ -24,7 +24,7 @@ public class ChartLegendTests
         ],
         Text = Text(12),
         Palette = [seriesColor],
-        Plot = new(plotColor, null),
+        Plot = new(new ChartPaint(plotColor), null),
         CategoryAxis = Deleted,
         ValueAxis = Deleted,
         Legend = new(position, null, Text(size))

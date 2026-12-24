@@ -48,7 +48,7 @@ public class ChartOverlayTests
             ],
             Text = text,
             Palette = ["0000FF"],
-            Plot = new(plotColor, null),
+            Plot = new(new ChartPaint(plotColor), null),
             CategoryAxis = deleted,
             ValueAxis = deleted,
             Title = title,

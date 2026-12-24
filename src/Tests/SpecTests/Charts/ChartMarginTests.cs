@@ -42,7 +42,7 @@ public class ChartMarginTests
         ],
         Text = Text(12),
         Palette = [seriesColor],
-        Plot = new(plotColor, null),
+        Plot = new(new ChartPaint(plotColor), null),
         CategoryAxis = Axis(labels),
         ValueAxis = Axis(labels)
     };

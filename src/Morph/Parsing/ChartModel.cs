@@ -212,7 +212,8 @@ sealed record ChartSeries
     /// </summary>
     public int? PaletteIndex { get; init; }
 
-    public string? FillHex { get; init; }
+    /// <summary>What the series is filled with; null where it names nothing, and takes a theme accent.</summary>
+    public ChartPaint? Fill { get; init; }
 
     /// <summary>
     /// The series is told to paint no fill (<c>c:spPr/a:noFill</c>), as the base of a waterfall chart is; one
@@ -220,13 +221,10 @@ sealed record ChartSeries
     /// </summary>
     public bool NoFill { get; init; }
 
-    /// <summary>The fill's opacity (<c>a:alpha</c>): a bubble chart's bubbles are 75% opaque.</summary>
-    public double FillAlpha { get; init; } = 1;
-
     public ChartStroke? Line { get; init; }
 
     /// <summary>Per-point fills (<c>c:dPt</c>).</summary>
-    public IReadOnlyDictionary<int, string> PointFills { get; init; } = new Dictionary<int, string>();
+    public IReadOnlyDictionary<int, ChartPaint> PointFills { get; init; } = new Dictionary<int, ChartPaint>();
 
     /// <summary>The points told to paint no fill (<c>c:dPt/c:spPr/a:noFill</c>).</summary>
     public IReadOnlySet<int> ClearPoints { get; init; } = new HashSet<int>();
@@ -254,7 +252,7 @@ sealed record ChartSeries
 /// A point's marker (<c>c:marker</c>): its <c>c:symbol</c> (circle, square, diamond, triangle, x, plus,
 /// star, dash or dot), its size in points, and its fill and outline.
 /// </summary>
-sealed record ChartMarker(string Symbol, double SizePoints, string? FillHex, ChartStroke? Line);
+sealed record ChartMarker(string Symbol, double SizePoints, ChartPaint? Fill, ChartStroke? Line);
 
 /// <summary>
 /// A series' data labels (<c>c:dLbls</c>), and under them those of the points that have one of their own
@@ -417,6 +415,9 @@ sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorH
 /// </summary>
 sealed record ChartStroke(string ColorHex, double WidthPoints, double Alpha, bool RoundCap = false);
 
-sealed record ChartFill(string? FillHex, ChartStroke? Line);
+sealed record ChartFill(ChartPaint? Fill, ChartStroke? Line)
+{
+    public string? FillHex => Fill?.ColorHex;
+}
 
 readonly record struct ChartRect(double X, double Y, double Width, double Height);

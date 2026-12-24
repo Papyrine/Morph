@@ -3001,7 +3001,40 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     Content = content
                 }, left, top, boxWidth, boxHeight, alignment));
-            return composer.Compose(chart, x, y, width, height, scale);
+            return [.. composer.Compose(chart, x, y, width, height, scale).SelectMany(WithPictures)];
+        }
+
+        // What in a chart is filled with a picture is drawn as any shape so filled is, and its outline over it
+        static IEnumerable<PlacedItem> WithPictures(PlacedItem item)
+        {
+            switch (item)
+            {
+                case PlacedClipGroup clip when clip.Items.Any(_ => _ is PlacedShape {Shape.ImageData: not null}):
+                    yield return clip with
+                    {
+                        Items = [.. clip.Items.SelectMany(WithPictures)]
+                    };
+                    break;
+                case PlacedShape {Shape: {ImageData: { } data} shape}:
+                    yield return ShapeImage(shape, item.X, item.Y, data);
+                    if (shape.LineColorHex != null)
+                    {
+                        yield return new PlacedShape(item.X, item.Y, item.Width, item.Height, new()
+                        {
+                            WidthPoints = shape.WidthPoints,
+                            HeightPoints = shape.HeightPoints,
+                            LineColorHex = shape.LineColorHex,
+                            LineWidthPoints = shape.LineWidthPoints,
+                            LineAlpha = shape.LineAlpha,
+                            Subpaths = shape.Subpaths
+                        });
+                    }
+
+                    break;
+                default:
+                    yield return item;
+                    break;
+            }
         }
 
         Flow? chartLabels;

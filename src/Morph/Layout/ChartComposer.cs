@@ -75,9 +75,9 @@ sealed partial class ChartComposer(
         labelGap = 4f * shrunk;
         bounds = (x, y, width, height);
 
-        if (chart.Area.FillHex != null || chart.Area.Line != null)
+        if (chart.Area.Fill != null || chart.Area.Line != null)
         {
-            items.Add(Rectangle(x, y, width, height, chart.Area.FillHex, chart.Area.Line));
+            items.Add(Rectangle(x, y, width, height, chart.Area.Fill, chart.Area.Line));
         }
 
         // What the title and the legend leave of the chart
@@ -378,9 +378,9 @@ sealed partial class ChartComposer(
             ScaleSecondary(plot.Height, LineHeight("0", secondaryStyle));
         }
 
-        if (chart.Plot.FillHex != null || chart.Plot.Line != null)
+        if (chart.Plot.Fill != null || chart.Plot.Line != null)
         {
-            items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.FillHex, chart.Plot.Line));
+            items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.Fill, chart.Plot.Line));
         }
 
         // Where a value lands along the value axis, from the plot's left (horizontal) or bottom (vertical).
@@ -814,7 +814,7 @@ sealed partial class ChartComposer(
 
                 var start = valueAt(from);
                 var end = valueAt(to);
-                var fill = PointColor(chart, series, index, category);
+                var fill = PointPaint(chart, series, index, category);
                 if (fill != null || series.Line != null)
                 {
                     bars.Add(horizontal
@@ -954,7 +954,7 @@ sealed partial class ChartComposer(
                 var top = valueAt(Math.Max(open, close));
                 var bottom = valueAt(Math.Min(open, close));
                 var fill = close >= open ? bars.Up : bars.Down;
-                shapes.Add(Rectangle(x - width / 2, top, width, Math.Max(bottom - top, 0.01f), fill.FillHex, fill.Line));
+                shapes.Add(Rectangle(x - width / 2, top, width, Math.Max(bottom - top, 0.01f), fill.Fill, fill.Line));
             }
         }
 
@@ -1160,7 +1160,7 @@ sealed partial class ChartComposer(
                     outline.Add((along(category), valueAt(stacked ? below[category] : baseline)));
                 }
 
-                if (Polygon(outline, PointColor(chart, series, index, 0), series.Line) is { } shape)
+                if (Polygon(outline, PointPaint(chart, series, index, 0), series.Line) is { } shape)
                 {
                     AddClipped(items, [shape], plot);
                 }
@@ -1332,9 +1332,9 @@ sealed partial class ChartComposer(
             MarkTicks();
         }
 
-        if (chart.Plot.FillHex != null || chart.Plot.Line != null)
+        if (chart.Plot.Fill != null || chart.Plot.Line != null)
         {
-            items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.FillHex, chart.Plot.Line));
+            items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.Fill, chart.Plot.Line));
         }
 
         float XAt(double value) =>
@@ -1433,37 +1433,29 @@ sealed partial class ChartComposer(
     // where it has neither fill nor outline.
     static PlacedShape? Bubble(ChartModel chart, ChartSeries series, int index, int point, float x, float y, float diameter)
     {
-        var color = PointColor(chart, series, index, point);
-        if (color == null && series.Line == null)
+        var fill = PointPaint(chart, series, index, point);
+        if (fill == null && series.Line == null)
         {
             return null;
         }
 
-        return new(
-            x - diameter / 2,
-            y - diameter / 2,
-            diameter,
-            diameter,
-            new()
+        if (chart.Bubble3D &&
+            fill is {ColorHex: { } color})
+        {
+            fill = new(color)
             {
-                WidthPoints = diameter,
-                HeightPoints = diameter,
-                FillColorHex = color,
-                FillAlpha = series.FillAlpha,
-                Gradient = chart.Bubble3D && color != null
-                    ? new()
-                    {
-                        StartColorHex = Shade(color, 0.45),
-                        EndColorHex = Shade(color, -0.45),
-                        DirectionDegrees = 45,
-                        StartAlpha = series.FillAlpha,
-                        EndAlpha = series.FillAlpha
-                    }
-                    : null,
-                LineColorHex = series.Line?.ColorHex,
-                LineWidthPoints = series.Line?.WidthPoints,
-                Subpaths = [Circle(0.5)]
-            });
+                Gradient = new()
+                {
+                    StartColorHex = Shade(color, 0.45),
+                    EndColorHex = Shade(color, -0.45),
+                    DirectionDegrees = 45,
+                    StartAlpha = fill.Alpha,
+                    EndAlpha = fill.Alpha
+                }
+            };
+        }
+
+        return Shape(x - diameter / 2, y - diameter / 2, diameter, diameter, fill, series.Line, [Circle(0.5)]);
     }
 
     // A colour lightened towards white (a positive amount) or darkened towards black (a negative one).
@@ -1580,7 +1572,7 @@ sealed partial class ChartComposer(
                 .ToList();
             if (chart.RadarFilled)
             {
-                AddShape(items, Polygon([.. placed.Select(_ => _ ?? (centreX, centreY))], PointColor(chart, series, index, 0), series.Line));
+                AddShape(items, Polygon([.. placed.Select(_ => _ ?? (centreX, centreY))], PointPaint(chart, series, index, 0), series.Line));
             }
             else
             {
@@ -1714,7 +1706,7 @@ sealed partial class ChartComposer(
 
         void Slice(ChartSeries series, int index, int point, double value, double total, double angle, double sweep, double hole, double rim)
         {
-            var fill = PointColor(chart, series, index, point);
+            var fill = PointPaint(chart, series, index, point);
             var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
             var contour = SliceContour(angle, sweep, hole, rim);
             var pulled = index == rings.Count - 1 ? series.Explosion(point) : 0;
@@ -1819,7 +1811,7 @@ sealed partial class ChartComposer(
                     sliceY,
                     shrunk,
                     shrunk,
-                    PointColor(chart, series, 0, point),
+                    PointPaint(chart, series, 0, point),
                     series.PointLines.GetValueOrDefault(point) ?? series.Line,
                     contour));
         }
@@ -1854,7 +1846,7 @@ sealed partial class ChartComposer(
             {
                 var height = (float) (values[point] / otherValue) * secondHeight;
                 var outline = series.PointLines.GetValueOrDefault(point) ?? series.Line;
-                if (PointColor(chart, series, 0, point) is var fill &&
+                if (PointPaint(chart, series, 0, point) is var fill &&
                     (fill != null || outline != null))
                 {
                     items.Add(Rectangle(secondX, top, barWidth, height, fill, outline));
@@ -1909,7 +1901,7 @@ sealed partial class ChartComposer(
         // Each entry keys a category of a pie, a band of a surface (the highest first), or a series of
         // whichever plot it belongs to, in the plots' order: a combination chart lists its columns, then
         // its lines.
-        List<(string Text, string? Color, ChartSeries? Series, ChartModel Plot)> entries;
+        List<(string Text, ChartPaint? Fill, ChartStroke? Line, ChartSeries? Series, ChartModel Plot)> entries;
         if (chart.Kind == ChartKind.Surface)
         {
             var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
@@ -1919,13 +1911,22 @@ sealed partial class ChartComposer(
             entries =
             [
                 .. Bands(chart, minimum, maximum, unit)
-                    .Select(_ => (Text: $"{NumberFormat.Format(_.Low, format, chart.DateSystem).Text}-{NumberFormat.Format(_.High, format, chart.DateSystem).Text}", (string?) _.Color, (ChartSeries?) null, chart))
+                    .Select(_ => (Text: $"{NumberFormat.Format(_.Low, format, chart.DateSystem).Text}-{NumberFormat.Format(_.High, format, chart.DateSystem).Text}", (ChartPaint?) new ChartPaint(_.Color), (ChartStroke?) null, (ChartSeries?) null, chart))
                     .Reverse()
             ];
         }
         else if (byCategory)
         {
-            entries = [.. chart.Categories.Select((_, index) => (Text: _, Color: PointColor(chart, chart.Series[0], 0, index), (ChartSeries?) null, chart))];
+            var series = chart.Series[0];
+            entries =
+            [
+                .. chart.Categories.Select((_, index) => (
+                    Text: _,
+                    PointPaint(chart, series, 0, index),
+                    series.PointLines.GetValueOrDefault(index) ?? series.Line,
+                    (ChartSeries?) null,
+                    chart))
+            ];
         }
         else
         {
@@ -1939,7 +1940,8 @@ sealed partial class ChartComposer(
                     .SelectMany(plot => plot.Series.Select((_, index) => (
                         Text: _.Name ?? $"Series{(_.PaletteIndex ?? index) + 1}",
                         // A series told to paint no fill is named without a key, and the key's place kept
-                        Color: KeyColor(plot, _, index),
+                        KeyPaint(plot, _, index),
+                        _.Line,
                         (ChartSeries?) _,
                         plot)))
             ];
@@ -1981,14 +1983,19 @@ sealed partial class ChartComposer(
                  RadarFilled: false
              });
 
-        static string? KeyColor(ChartModel plot, ChartSeries series, int index)
+        static ChartPaint? KeyPaint(ChartModel plot, ChartSeries series, int index)
         {
             if (plot.Kind == ChartKind.Doughnut)
             {
-                return PointColor(plot, series, index, 0);
+                return PointPaint(plot, series, index, 0);
             }
 
-            return series.NoFill && !LineKey(plot) ? null : SeriesColor(plot, series, index);
+            if (LineKey(plot))
+            {
+                return new(SeriesColor(plot, series, index));
+            }
+
+            return series.NoFill ? null : series.Fill ?? new ChartPaint(SeriesColor(plot, series, index));
         }
 
         // Beside square keys the text is drawn 0.38pt before the place its entry keeps for it
@@ -2001,24 +2008,17 @@ sealed partial class ChartComposer(
         var (placed, remaining) = layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
         foreach (var entry in placed)
         {
-            var (_, color, series, plot) = entries[entry.Index];
+            var (_, fill, line, series, plot) = entries[entry.Index];
             var x = entry.X;
             var middle = entry.Middle;
-            if (color == null)
+            if (series != null &&
+                LineKey(plot))
             {
-                // No fill to key: its outline, where it has one, round the place of the key
-                if (series?.Line is { } line)
-                {
-                    items.Add(Rectangle(x + (keyWidth - key) / 2, middle - key / 2, key, key, null, line));
-                }
-            }
-            else if (series != null &&
-                     LineKey(plot))
-            {
+                var color = fill!.ColorHex!;
                 if (!series.NoLine)
                 {
                     var stroke = (float) (series.Line?.WidthPoints ?? 2.25);
-                    items.Add(Rectangle(x, middle - stroke / 2, keyWidth, stroke, color, null));
+                    items.Add(Rectangle(x, middle - stroke / 2, keyWidth, stroke, fill, null));
                 }
 
                 if (series.Marker is { } marker)
@@ -2026,9 +2026,14 @@ sealed partial class ChartComposer(
                     items.Add(Marker(marker, x + keyWidth / 2, middle, color));
                 }
             }
+            else if (fill == null &&
+                     line == null)
+            {
+                // Nothing to key
+            }
             else if (plot.Kind == ChartKind.Bubble)
             {
-                items.Add(Marker(new("circle", key, null, null), x + keyWidth / 2, middle, color));
+                items.Add(Shape(x + (keyWidth - key) / 2, middle - key / 2, key, key, fill, line, [Circle(0.5, 24)]));
             }
             else if (strokeKeys)
             {
@@ -2036,11 +2041,11 @@ sealed partial class ChartComposer(
                 // PowerPoint 16 (2026-11-22) on chart-combo's slide with its legend at 8, 12 and 24pt, the
                 // line keys 29, 29 and 28px long (96 dpi) and the bars 25, 25 and 26
                 var inset = 1.5f * shrunk;
-                items.Add(Rectangle(x + inset, middle - key / 2, keyWidth - 2 * inset, key, color, null));
+                items.Add(Rectangle(x + inset, middle - key / 2, keyWidth - 2 * inset, key, fill, line));
             }
             else
             {
-                items.Add(Rectangle(x, middle - key / 2, key, key, color, null));
+                items.Add(Rectangle(x, middle - key / 2, key, key, fill, line));
             }
 
             items.AddRange(Label(entry.Text, style, x + keyWidth + keyGap + textShift, BesideMiddle(middle, lineHeight, style), entry.Room ?? entry.Width, entry.Lines * lineHeight, TextAlignment.Left));
@@ -2277,7 +2282,7 @@ sealed partial class ChartComposer(
     // off), else its turn in the theme's accents.
     static string SeriesColor(ChartModel chart, ChartSeries series, int index)
     {
-        if (series.FillHex is { } fill)
+        if (series.Fill?.ColorHex is { } fill)
         {
             return fill;
         }
@@ -2293,7 +2298,7 @@ sealed partial class ChartComposer(
 
         var marker = series.Marker;
 
-        return marker?.FillHex ??
+        return marker?.Fill?.ColorHex ??
                marker?.Line?.ColorHex ??
                chart.Palette[(series.PaletteIndex ?? index) % chart.Palette.Count];
     }
@@ -2339,26 +2344,15 @@ sealed partial class ChartComposer(
                 break;
         }
 
-        return new(
-            x - size / 2,
-            y - size / 2,
-            size,
-            size,
-            new()
-            {
-                WidthPoints = size,
-                HeightPoints = size,
-                FillColorHex = open ? null : marker.FillHex ?? color,
-                LineColorHex = outline.ColorHex,
-                LineWidthPoints = outline.WidthPoints,
-                LineAlpha = outline.Alpha,
-                Subpaths = paths
-            });
+        return Shape(x - size / 2, y - size / 2, size, size, open ? null : marker.Fill ?? new(color), outline, paths);
     }
 
     // A filled polygon through page points, in the box that bounds them; null where it has no area, or
     // neither a fill nor a line to show it.
-    static PlacedShape? Polygon(List<(float X, float Y)> points, string? fill, ChartStroke? line)
+    static PlacedShape? Polygon(List<(float X, float Y)> points, string? fill, ChartStroke? line) =>
+        Polygon(points, fill == null ? null : new ChartPaint(fill), line);
+
+    static PlacedShape? Polygon(List<(float X, float Y)> points, ChartPaint? fill, ChartStroke? line)
     {
         if (fill == null && line == null)
         {
@@ -2374,26 +2368,24 @@ sealed partial class ChartComposer(
             return null;
         }
 
-        return new(
-            left,
-            top,
-            width,
-            height,
-            new()
-            {
-                WidthPoints = width,
-                HeightPoints = height,
-                FillColorHex = fill,
-                LineColorHex = line?.ColorHex,
-                LineWidthPoints = line?.WidthPoints,
-                LineAlpha = line?.Alpha ?? 1,
-                Subpaths = [[.. points.Select(_ => ((double) (_.X - left) / width, (double) (_.Y - top) / height))]]
-            });
+        return Shape(left, top, width, height, fill, line, [[.. points.Select(_ => ((double) (_.X - left) / width, (double) (_.Y - top) / height))]]);
     }
 
-    // The colour a point is filled with: its own, else its series', else the theme accent its turn brings;
-    // null where the point or its series is told to paint none.
+    // The one colour a point is painted in where only one can be; a picture has none, and leaves the accent.
     static string? PointColor(ChartModel chart, ChartSeries series, int seriesIndex, int point)
+    {
+        if (PointPaint(chart, series, seriesIndex, point) is not { } paint)
+        {
+            return null;
+        }
+
+        return paint.ColorHex ??
+               chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count];
+    }
+
+    // What a point is filled with: its own fill, else its series', else the theme accent its turn brings;
+    // null where the point or its series is told to paint none.
+    static ChartPaint? PointPaint(ChartModel chart, ChartSeries series, int seriesIndex, int point)
     {
         if (series.PointFills.TryGetValue(point, out var fill))
         {
@@ -2408,11 +2400,11 @@ sealed partial class ChartComposer(
         if (chart.VaryColors &&
             (chart.Kind == ChartKind.Doughnut || chart.Series.Count == 1))
         {
-            return chart.Palette[point % chart.Palette.Count];
+            return new(chart.Palette[point % chart.Palette.Count]);
         }
 
-        return series.FillHex ??
-               chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count];
+        return series.Fill ??
+               new ChartPaint(chart.Palette[(series.PaletteIndex ?? seriesIndex) % chart.Palette.Count]);
     }
 
     // The label settings a point goes by and what its label says: the text typed over it, its fields filled
@@ -2485,27 +2477,20 @@ sealed partial class ChartComposer(
 
     // A slice of a pie, an outline in the unit square of the box its circle fills; null where it shows
     // neither a fill nor a line.
-    static PlacedShape? Slice(float x, float y, float width, float height, string? fill, ChartStroke? outline, IReadOnlyList<(double X, double Y)> contour)
+    static PlacedShape? Slice(float x, float y, float width, float height, ChartPaint? fill, ChartStroke? outline, IReadOnlyList<(double X, double Y)> contour)
     {
         if (fill == null && outline == null)
         {
             return null;
         }
 
-        return new(
-            x,
-            y,
-            width,
-            height,
-            new()
-            {
-                WidthPoints = width,
-                HeightPoints = height,
-                FillColorHex = fill,
-                LineColorHex = outline?.ColorHex,
-                LineWidthPoints = outline?.WidthPoints,
-                Subpaths = [contour]
-            });
+        // A picture is stretched over the slice, not over the circle it is cut from
+        if (fill?.Picture != null)
+        {
+            return Polygon([.. contour.Select(_ => (x + (float) _.X * width, y + (float) _.Y * height))], fill, outline);
+        }
+
+        return Shape(x, y, width, height, fill, outline, [contour]);
     }
 
     // One slice's outline in the unit square of the plot circle: the outer arc clockwise from
@@ -2642,7 +2627,11 @@ sealed partial class ChartComposer(
     static (float X, float Y, float Width, float Height) Absolute(ChartRect rect, float x, float y, float width, float height) =>
         (x + (float) rect.X * width, y + (float) rect.Y * height, (float) rect.Width * width, (float) rect.Height * height);
 
-    static PlacedShape Rectangle(float x, float y, float width, float height, string? fill, ChartStroke? line) =>
+    static PlacedShape Rectangle(float x, float y, float width, float height, ChartPaint? fill, ChartStroke? line) =>
+        Shape(x, y, width, height, fill, line, null);
+
+    // An outline in its box, filled over that box and stroked
+    static PlacedShape Shape(float x, float y, float width, float height, ChartPaint? fill, ChartStroke? line, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths) =>
         new(
             x,
             y,
@@ -2652,10 +2641,19 @@ sealed partial class ChartComposer(
             {
                 WidthPoints = width,
                 HeightPoints = height,
-                FillColorHex = fill,
+                FillColorHex = fill?.ColorHex,
+                FillAlpha = fill?.Alpha ?? 1,
+                Gradient = fill?.Gradient,
+                Pattern = fill?.Pattern,
+                ImageData = fill?.Picture?.Data,
+                ImageContentType = fill?.Picture?.ContentType,
+                ImageCrop = fill?.Picture?.Crop,
+                ImageTile = fill?.Picture?.Tile,
+                ImageOpacity = fill?.Picture?.Opacity ?? 1,
                 LineColorHex = line?.ColorHex,
                 LineWidthPoints = line?.WidthPoints,
-                LineAlpha = line?.Alpha ?? 1
+                LineAlpha = line?.Alpha ?? 1,
+                Subpaths = subpaths
             });
 
     // A straight rule from one point to another, as a stroked two-point path in the box between them.

@@ -6618,7 +6618,7 @@ static class HtmlExporter
 
             Indent(depth).Append(wrapper);
             builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: 1; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
-            AppendChart(chart.Chart, width, height, chart.Scale);
+            AppendChart(chart.Chart, width, height, chart.Scale, pageLeft, pageTop);
             builder.Append("</svg></div>\n");
         }
 
@@ -6636,8 +6636,8 @@ static class HtmlExporter
             builder.Append("</svg>");
         }
 
-        // The inside of a chart's <svg>, its viewBox the chart's box in points.
-        void AppendChart(ChartModel chart, double width, double height, double scale)
+        // The inside of a chart's <svg>, its viewBox the chart's box in points, which stands here on the page.
+        void AppendChart(ChartModel chart, double width, double height, double scale, double pageLeft = 0, double pageTop = 0)
         {
             List<(IReadOnlyList<DocumentElement> Content, float X, float Y, float Width, float Height, CellVerticalAlignment Alignment)> labels = [];
             var measurer = LayoutFonts.Measurer(LineFonts, DefaultFontSettings.FontWidthScale);
@@ -6673,7 +6673,15 @@ static class HtmlExporter
                         var shapeWidth = Math.Max(placed.Width, 0.01);
                         var shapeHeight = Math.Max(placed.Height, 0.01);
                         builder.Append($"""<svg x="{Number(placed.X)}" y="{Number(placed.Y)}" width="{Number(shapeWidth)}" height="{Number(shapeHeight)}" viewBox="0 0 {Number(shapeWidth)} {Number(shapeHeight)}" preserveAspectRatio="none" overflow="visible">""");
-                        AppendShapeGeometry(placed.Shape, shapeWidth, shapeHeight, DocumentExportHelpers.NormalizeColor(placed.Shape.FillColorHex) ?? "none");
+                        if (placed.Shape is {Gradient: null, Pattern: null, ImageData: null})
+                        {
+                            AppendShapeGeometry(placed.Shape, shapeWidth, shapeHeight, DocumentExportHelpers.NormalizeColor(placed.Shape.FillColorHex) ?? "none");
+                        }
+                        else
+                        {
+                            AppendShapeFigure(placed.Shape, pageLeft + placed.X, pageTop + placed.Y, shapeWidth, shapeHeight);
+                        }
+
                         builder.Append("</svg>");
                     }
                 }

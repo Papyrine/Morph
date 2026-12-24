@@ -25,6 +25,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     // c:date1904 of the chart being read, which its category labels and every plot's model take.
     DateSystem dateSystem;
 
+    // The part of the chart being read, whose relationships its pictures are named by
+    OpenXmlPart? chartPart;
+    readonly Dictionary<OpenXmlPart, byte[]> pictures = [];
+
     // How many places a chart's caches may keep empty: so many each and some for every point it has, and past
     // those an allowance for the whole chart. A range is often taken beyond the end of its data, and Office
     // keeps a category for each of its cells; but ptCount and idx are only numbers in a file, and a chart
@@ -84,6 +88,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         }
 
         placesLeft = sharedPlaces;
+        chartPart = (chartSpace as OpenXmlPartRootElement)?.OpenXmlPart;
         dateSystem = DateSystem.From1900;
         if (On(Child(chartSpace, "date1904")))
         {
@@ -134,7 +139,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 : null,
             PlotLayout = Rect(layout),
             PlotLayoutIsInner = Attribute(Child(layout, "layoutTarget"), "val") == "inner",
-            Area = Fill(Child(chartSpace, "spPr"), defaultFill: "FFFFFF", defaultLine: new("D9D9D9", 0.75, 1)),
+            Area = Fill(Child(chartSpace, "spPr"), defaultFill: new("FFFFFF"), defaultLine: new("D9D9D9", 0.75, 1)),
             Plot = Fill(Child(plotArea, "spPr"), defaultFill: null, defaultLine: null)
         };
     }
@@ -287,8 +292,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var down = Child(Child(upDown, "downBars"), "spPr");
         return new(
             Within(Child(upDown, "gapWidth"), 0, 500) ?? 150,
-            up == null ? new("FFFFFF", new("404040", 0.75, 1)) : Fill(up, null, null),
-            down == null ? new("404040", new("404040", 0.75, 1)) : Fill(down, null, null));
+            up == null ? new(new("FFFFFF"), new("404040", 0.75, 1)) : Fill(up, null, null),
+            down == null ? new(new("404040"), new("404040", 0.75, 1)) : Fill(down, null, null));
     }
 
     // A surface chart's band colours (c:bandFmts), by band from the lowest.
@@ -298,7 +303,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         foreach (var band in Child(plot, "bandFmts")?.Elements().Where(_ => _.LocalName == "bandFmt") ?? [])
         {
             if (Value(Child(band, "idx")) is { } index &&
-                SolidColor(Child(band, "spPr")) is { } fill)
+                Paint(Child(band, "spPr"))?.ColorHex is { } fill)
             {
                 fills[(int) index] = fill;
             }
@@ -346,7 +351,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         return new(
             symbol is null or "auto" ? automatic!.Symbol : symbol,
             Within(Child(marker, "size"), 0, 72) ?? 5,
-            SolidColor(properties),
+            Paint(properties),
             Stroke(Child(properties, "ln")));
     }
 
@@ -378,7 +383,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     ChartSeries Series(OpenXmlElement ser, ChartTextStyle labelText, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
     {
         var properties = Child(ser, "spPr");
-        var pointFills = new Dictionary<int, string>();
+        var pointFills = new Dictionary<int, ChartPaint>();
         var clearPoints = new HashSet<int>();
         var pointLines = new Dictionary<int, ChartStroke>();
         var pointExplosions = new Dictionary<int, double>();
@@ -394,7 +399,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 pointExplosions[(int) index] = PieExplosion.Percent(explosion);
             }
 
-            if (SolidColor(Child(point, "spPr")) is { } fill)
+            if (Paint(Child(point, "spPr")) is { } fill)
             {
                 pointFills[(int) index] = fill;
             }
@@ -416,11 +421,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             XValues = Numbers(Child(ser, "xVal")),
             BubbleSizes = Numbers(Child(ser, "bubbleSize")),
             PaletteIndex = Value(Child(ser, "idx")) is >= 0 and var order ? (int) order : null,
-            FillAlpha = Child(properties, "solidFill") is A.SolidFill solidFill ? ShapeParser.ExtractSolidFillAlpha(solidFill) : 1,
             NoLine = Child(Child(properties, "ln"), "noFill") != null,
             Marker = Marker(Child(ser, "marker"), automaticMarker),
             FormatCode = Localize((Child(ser, "val") ?? Child(ser, "yVal"))?.Descendants().FirstOrDefault(_ => _.LocalName == "formatCode")?.InnerText),
-            FillHex = SolidColor(properties),
+            Fill = Paint(properties),
             NoFill = Child(properties, "noFill") != null,
             Line = Stroke(Child(properties, "ln")),
             PointFills = pointFills,
@@ -696,23 +700,89 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Attribute(defaults, "i") is { } italic ? italic == "1" : inherited.Italic);
     }
 
-    ChartFill Fill(OpenXmlElement? properties, string? defaultFill, ChartStroke? defaultLine)
+    ChartFill Fill(OpenXmlElement? properties, ChartPaint? defaultFill, ChartStroke? defaultLine)
     {
         if (properties == null)
         {
             return new(defaultFill, defaultLine);
         }
 
-        return new(SolidColor(properties), Stroke(Child(properties, "ln")));
+        return new(Paint(properties), Stroke(Child(properties, "ln")));
     }
 
-    // An outline's colour and width; null when it draws nothing.
+    // What something is filled with; null where it names no fill, or one that cannot be read.
+    ChartPaint? Paint(OpenXmlElement? properties)
+    {
+        foreach (var fill in properties?.Elements() ?? [])
+        {
+            switch (fill)
+            {
+                case A.SolidFill when ShapeParser.ExtractSolidFillColor(fill, themeColors) is { } color:
+                    return new(color)
+                    {
+                        Alpha = ShapeParser.ExtractSolidFillAlpha(fill)
+                    };
+                case A.GradientFill gradFill when ShapeParser.ExtractGradientFill(gradFill, themeColors) is { } gradient:
+                    return new(gradient.Average().ColorHex)
+                    {
+                        Gradient = gradient
+                    };
+                case A.PatternFill pattFill:
+                    var pattern = ShapeParser.ExtractPatternFill(pattFill, themeColors);
+                    return new(pattern.Average())
+                    {
+                        Pattern = pattern
+                    };
+                case A.BlipFill blipFill when Picture(blipFill) is { } picture:
+                    return new((string?) null)
+                    {
+                        Picture = picture
+                    };
+            }
+        }
+
+        return null;
+    }
+
+    // A picture the painters can draw; null for one of another kind, or one the chart does not hold
+    PictureFill? Picture(A.BlipFill fill)
+    {
+        if (chartPart == null ||
+            ShapeParser.ExtractBlipFillImage(fill, chartPart, Bytes) is not ({ } data, var contentType) ||
+            !ImageHeader.TryRead(data, out _, out _, out _, out _))
+        {
+            return null;
+        }
+
+        return new(data, contentType)
+        {
+            Crop = BlipReader.ReadCrop(fill),
+            Tile = BlipReader.ReadTile(fill, data),
+            Opacity = BlipReader.ReadBlipOpacity(fill.Blip)
+        };
+
+        // Each point can name the picture its series is filled with
+        byte[] Bytes(OpenXmlPart part)
+        {
+            if (!pictures.TryGetValue(part, out var bytes))
+            {
+                using var stream = part.GetStream(FileMode.Open, FileAccess.Read);
+                using var memory = new MemoryStream();
+                stream.CopyTo(memory);
+                bytes = pictures[part] = memory.ToArray();
+            }
+
+            return bytes;
+        }
+    }
+
+    // An outline's colour and width; null when it draws nothing. One painted with a gradient or a pattern
+    // takes the one colour that stands for it.
     ChartStroke? Stroke(OpenXmlElement? line)
     {
         if (line == null ||
             Child(line, "noFill") != null ||
-            Child(line, "solidFill") is not A.SolidFill solid ||
-            ShapeParser.ExtractSolidFillColor(solid, themeColors) is not { } color)
+            Paint(line) is not {ColorHex: { } color} paint)
         {
             return null;
         }
@@ -722,7 +792,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                     emus is >= 0 and <= 20_116_800
             ? emus / OoxmlUnits.EmusPerPoint
             : 0.75;
-        return new(color, width, ShapeParser.ExtractSolidFillAlpha(solid), Attribute(line, "cap") == "rnd");
+        return new(color, width, paint.Alpha, Attribute(line, "cap") == "rnd");
     }
 
     string? SolidColor(OpenXmlElement? properties)
