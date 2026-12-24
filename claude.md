@@ -643,9 +643,9 @@ a grid rather than on pages. Three layers, as for Word documents:
   `Settle` does, and asks `IsSettled` and `SettledTo` instead: where formulas read one another in a circle,
   which comes first shows in what they come to. These shapes cost time and not memory, so
   `FormulaSheet.RowsRead` counts the rows gone through and `RangeMemoryTests` holds that to the rows too.
-  Some are still gone through in every row: decimals with two amounts that both change or over a running
-  range (one pass over plain numbers), MINIFS and MAXIFS of the same, three such amounts, and a factor that
-  is another number in each row.
+  Some are still gone through in every row: decimals, and MINIFS and MAXIFS, with two amounts that both
+  change or over a running range (one pass over plain numbers), three such amounts, and a factor that is
+  another number in each row.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),

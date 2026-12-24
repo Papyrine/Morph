@@ -51,19 +51,20 @@ sealed class OrderedConditions(
             }
         }
 
-        var pairs = orders is [var one, var two] && kind is not (ConditionalKind.Min or ConditionalKind.Max)
+        var pairs = orders is [var one, var two]
             ? Memory.Pairs(KeyBut(one, two), () => Pairs(one, two))
             : null;
-        if (kind == ConditionalKind.Average &&
+        if (kind is not (ConditionalKind.Count or ConditionalKind.Sum) &&
             pairs is {First.AreNumbers: false})
         {
-            // How many of them are is not known.
+            // Which of what is beside the rows are numbers is not known.
             pairs = null;
         }
 
-        if (pairs is {IsKnown: true})
+        if (pairs is {IsKnown: true} &&
+            kind is not (ConditionalKind.Min or ConditionalKind.Max))
         {
-            return Both(pairs, orders);
+            return Both(pairs, orders, kind);
         }
 
         // Of the ranges with amounts in them one formula does not tell which has another in the next, so each
@@ -72,7 +73,7 @@ sealed class OrderedConditions(
         {
             foreach (var by in orders)
             {
-                if (Memory.Ordered(KeyBut(by, none), () => Order(by, none).First) is { } order)
+                if (Memory.Ordered(KeyBut(by, none), () => Order(by, none).First, pairs != null) is { } order)
                 {
                     var (from, to) = Run(order, by);
                     var before = order.Work;
@@ -87,27 +88,42 @@ sealed class OrderedConditions(
             }
         }
 
-        return pairs == null ? null : Both(pairs, orders);
+        return pairs == null ? null : Both(pairs, orders, kind);
     }
 
     // What the places come to that are in a run of each of two orders. Decimals have to be added up for each
-    // formula again, for which having the runs still saves looking at what is in a cell.
-    ConditionalTally Both(OrderedPairs pairs, List<int> orders)
+    // formula again, and the largest and the least found, for which having the runs still saves looking at
+    // what is in a cell.
+    ConditionalTally Both(OrderedPairs pairs, List<int> orders, ConditionalKind kind)
     {
         var first = Run(pairs.First, orders[0]);
         var second = Run(pairs.Second, orders[1]);
         var (count, sum) = pairs.Both(first, second);
+        var tally = new ConditionalTally
+        {
+            Matched = count
+        };
+        if (count == 0)
+        {
+            return tally;
+        }
+
+        if (kind is ConditionalKind.Min or ConditionalKind.Max)
+        {
+            evaluator.WentThrough(pairs.First.Count);
+            var furthest = pairs.Furthest(first, second, kind == ConditionalKind.Max);
+            tally.Values = RangeTally.Of(count, least: furthest, most: furthest);
+            return tally;
+        }
+
         if (!pairs.IsKnown)
         {
             evaluator.WentThrough(pairs.First.Count);
             sum = pairs.Add(first, second);
         }
 
-        return new()
-        {
-            Matched = count,
-            Values = RangeTally.Of(count, sum)
-        };
+        tally.Values = RangeTally.Of(count, sum);
+        return tally;
     }
 
     // All that the formula asks but for the amounts in one or two ranges.

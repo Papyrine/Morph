@@ -107,6 +107,29 @@ sealed class OrderedPairs
         return RowOrderSums.Add(First.Numbers, First.Ranks, first.From, first.To, Second.Ranks, second.From, second.To);
     }
 
+    /// <summary>The largest of the numbers beside the rows in a run of each, or the least; some row has to be.</summary>
+    public double Furthest((int From, int To) first, (int From, int To) second, bool largest)
+    {
+        var ranks = First.Ranks;
+        var otherRanks = Second.Ranks;
+        var furthest = largest ? double.NegativeInfinity : double.PositiveInfinity;
+        for (var place = 0; place < ranks.Length; place++)
+        {
+            // Few go further than all before them, so where most are is seldom looked at.
+            var number = First.Numbers![place];
+            if ((largest ? number >= furthest : number <= furthest) &&
+                ranks[place] >= first.From &&
+                ranks[place] < first.To &&
+                otherRanks[place] >= second.From &&
+                otherRanks[place] < second.To)
+            {
+                furthest = largest ? Math.Max(furthest, number) : Math.Min(furthest, number);
+            }
+        }
+
+        return furthest;
+    }
+
     /// <summary>How many rows are in a run of each, and where it is known what the numbers beside them come to.</summary>
     public (int Count, double Sum) Both((int From, int To) first, (int From, int To) second)
     {

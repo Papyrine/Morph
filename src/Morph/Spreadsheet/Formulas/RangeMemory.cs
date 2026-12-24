@@ -19,6 +19,9 @@ sealed class RangeMemory(FormulaWorkbook book)
     // To put a range's rows in order takes about as long as to go through them this many times.
     const int often = 16;
 
+    // The same beside going through them as plain numbers, which takes that much less.
+    const int veryOften = 256;
+
     // How many rows may be kept in order, some fifty bytes each: as many as a sheet has. Where two amounts are
     // different in every formula, and decimals added up, each of the one could otherwise come to keep the
     // whole column in the order of the other.
@@ -135,10 +138,11 @@ sealed class RangeMemory(FormulaWorkbook book)
 
     /// <summary>
     /// The rows a set of conditions holds for in the order of the range whose amounts are left out of it, or
-    /// null while they are better gone through (<see cref="OrderedConditions"/>).
+    /// null while they are better gone through (<see cref="OrderedConditions"/>), as they are for longer where
+    /// that can be done in plain numbers.
     /// </summary>
-    public OrderedRows? Ordered(OrderedKey key, Func<OrderedRows?> order) =>
-        Learnt(ordered, key, often, order, _ => _.Count);
+    public OrderedRows? Ordered(OrderedKey key, Func<OrderedRows?> order, bool isPlain) =>
+        Learnt(ordered, key, isPlain ? veryOften : often, order, _ => _.Count);
 
     /// <summary>The same in the order of two ranges at once.</summary>
     public OrderedPairs? Pairs(OrderedKey key, Func<OrderedPairs?> order) =>
