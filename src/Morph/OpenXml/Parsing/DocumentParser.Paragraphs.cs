@@ -2130,9 +2130,11 @@ sealed partial class DocumentParser
 
     ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, MainDocumentPart mainPart, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null)
     {
-        // A paragraph with no w:pPr resolves from its style, whether its mark is left out and the table
-        // it is in, the same for every paragraph that shares those (plainParagraphs).
-        var plainKey = (styleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults);
+        // A paragraph with no w:pPr resolves from its style, whether its mark is left out, the table it is
+        // in and whether that is a place on the document grid, the same for every paragraph that shares
+        // those (plainParagraphs).
+        var onGrid = SnapsToGrid(paragraph);
+        var plainKey = (styleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults, onGrid);
         if (props == null &&
             plainParagraphs.TryGetValue(plainKey, out var plain))
         {
@@ -2302,7 +2304,11 @@ sealed partial class DocumentParser
                 BorderBetween = styleDefaults?.BorderBetween ?? BorderEdge.None,
                 BorderBetweenSpacePoints = styleDefaults?.BorderBetweenSpacePoints ?? 0,
                 TabStops = styleDefaults?.TabStops ?? [],
-                DefaultTabStopPoints = defaultTabStopPoints
+                DefaultTabStopPoints = defaultTabStopPoints,
+                MirrorIndents = styleDefaults?.MirrorIndents ?? false,
+                SnapToGrid = styleDefaults?.SnapToGrid ?? true,
+                FontAlignment = styleDefaults?.FontAlignment ?? FontAlignment.Baseline,
+                GridLinePitchPoints = onGrid && styleDefaults?.SnapToGrid != false ? documentGridPitchPoints : 0
             });
         }
 
@@ -2675,10 +2681,7 @@ sealed partial class DocumentParser
             MirrorIndents = mirrorIndents,
             SnapToGrid = snapToGrid,
             FontAlignment = fontAlignment,
-            GridLinePitchPoints = snapToGrid &&
-                                  SnapsToGrid(paragraph)
-                ? documentGridPitchPoints
-                : 0
+            GridLinePitchPoints = onGrid && snapToGrid ? documentGridPitchPoints : 0
         };
     }
 

@@ -22,6 +22,24 @@ public class DocumentGridTests
         await Assert.That(Labelled(paragraphs, "E0").Properties.GridLinePitchPoints).IsEqualTo(0);
     }
 
+    // Word sets a line in 36pt with w:pPr or without (asked over COM, 2026-12-24)
+    [Test]
+    public async Task A_paragraph_without_properties_snaps_too()
+    {
+        const string body =
+            """
+            <w:p><w:r><w:t>Bare</w:t></w:r></w:p>
+            <w:p><w:pPr/><w:r><w:t>Empty</w:t></w:r></w:p>
+            <w:p><w:pPr><w:snapToGrid w:val="0"/></w:pPr><w:r><w:t>Off</w:t></w:r></w:p>
+            <w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+            <w:sectPr><w:docGrid w:type="lines" w:linePitch="720"/></w:sectPr>
+            """;
+        var document = RawDocx.Parse(RawDocx.Build(body));
+
+        await Assert.That(document.Elements.OfType<ParagraphElement>().Select(_ => _.Properties.GridLinePitchPoints)).IsEquivalentTo([36.0, 36.0, 0.0]);
+        await Assert.That(document.Elements.OfType<TableElement>().Single().Rows[0].Cells[0].Content.FirstParagraph().Properties.GridLinePitchPoints).IsEqualTo(0);
+    }
+
     [Test]
     public async Task An_untyped_grid_lays_out_nothing()
     {
