@@ -10,4 +10,8 @@ readonly record struct WordArtInsets(double Left, double Top, double Right, doub
     /// <summary>The body's own insets, taken from a text rectangle that stands in from the box itself.</summary>
     public static WordArtInsets operator +(WordArtInsets insets, WordArtInsets rectangle) =>
         new(insets.Left + rectangle.Left, insets.Top + rectangle.Top, insets.Right + rectangle.Right, insets.Bottom + rectangle.Bottom);
+
+    /// <summary>The insets without those of a text rectangle that stands in from the box itself.</summary>
+    public static WordArtInsets operator -(WordArtInsets insets, WordArtInsets rectangle) =>
+        new(insets.Left - rectangle.Left, insets.Top - rectangle.Top, insets.Right - rectangle.Right, insets.Bottom - rectangle.Bottom);
 }

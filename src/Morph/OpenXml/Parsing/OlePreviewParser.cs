@@ -182,6 +182,8 @@ static class OlePreviewParser
 
         var x = (Length(style, "left") ?? 0) + (Length(style, "margin-left") ?? 0);
         var y = (Length(style, "top") ?? 0) + (Length(style, "margin-top") ?? 0);
+        double? alignedAcross = null;
+        double? alignedDown = null;
         if (page != null &&
             style.GetValueOrDefault("mso-position-horizontal") is { } alignH and not "absolute")
         {
@@ -195,12 +197,13 @@ static class OlePreviewParser
             };
             if (referenceWidth is { } reference)
             {
-                x = alignH switch
+                alignedAcross = alignH switch
                 {
-                    "center" => (reference - width) / 2,
-                    "right" or "outside" => reference - width,
+                    "center" => 0.5,
+                    "right" or "outside" => 1,
                     _ => 0
                 };
+                x = (reference - width) * alignedAcross.Value;
             }
         }
 
@@ -215,12 +218,13 @@ static class OlePreviewParser
             };
             if (referenceHeight is { } reference)
             {
-                y = alignV switch
+                alignedDown = alignV switch
                 {
-                    "center" => (reference - height) / 2,
-                    "bottom" or "outside" => reference - height,
+                    "center" => 0.5,
+                    "bottom" or "outside" => 1,
                     _ => 0
                 };
+                y = (reference - height) * alignedDown.Value;
             }
         }
 
@@ -258,7 +262,9 @@ static class OlePreviewParser
             Length(style, "mso-wrap-distance-left") ?? 0,
             Length(style, "mso-wrap-distance-top") ?? 0,
             Length(style, "mso-wrap-distance-right") ?? 0,
-            Length(style, "mso-wrap-distance-bottom") ?? 0);
+            Length(style, "mso-wrap-distance-bottom") ?? 0,
+            alignedAcross,
+            alignedDown);
     }
 
     // A VML style attribute ("position:absolute;width:322.8pt;…") as its properties, keyed in lower case.
@@ -351,7 +357,10 @@ sealed record OlePreview(
     string? Description,
     OleFloat? Float);
 
-/// <summary>Where a floating OLE object's preview stands and how the text goes round it, as VML says.</summary>
+/// <summary>
+/// Where a floating OLE object's preview stands and how the text goes round it, as VML says. What it is aligned
+/// by is as <see cref="AnchorPositioning.AlignedAcross"/>.
+/// </summary>
 sealed record OleFloat(
     double HorizontalPositionPoints,
     double VerticalPositionPoints,
@@ -364,4 +373,6 @@ sealed record OleFloat(
     double WrapDistanceLeftPoints,
     double WrapDistanceTopPoints,
     double WrapDistanceRightPoints,
-    double WrapDistanceBottomPoints);
+    double WrapDistanceBottomPoints,
+    double? AlignedAcross,
+    double? AlignedDown);

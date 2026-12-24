@@ -43,6 +43,9 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
     const double slideLineEms = 1.2;
 
+    /// <summary>The text boxes sized to their text so far, by the box as it was read (<see cref="TextBoxSize"/>).</summary>
+    public ConditionalWeakTable<FloatingTextBoxElement, FloatingTextBoxElement> SizedTextBoxes { get; } = [];
+
     /// <summary>
     /// What sets the text of a chart. A chart on a slide does not take the slide's line: its text stands on
     /// the line Word would give it, the face's own. Probed in PowerPoint 16 (2026-12-24) with a title of

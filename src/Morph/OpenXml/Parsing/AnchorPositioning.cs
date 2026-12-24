@@ -46,4 +46,14 @@ internal readonly struct AnchorPositioning
     /// waits for the page's bands; null for every other reference.
     /// </summary>
     public MarginStrip? VerticalStrip { get; init; }
+
+    /// <summary>
+    /// How far across its reference frame <c>wp:align</c> stands the drawing: 0 at its left, 0.5 in the middle
+    /// and 1 at its right. Null for one placed by an offset, or by an alignment that is not read. The position
+    /// holds it already, at the size the anchor states.
+    /// </summary>
+    public double? AlignedAcross { get; init; }
+
+    /// <summary>How far down its reference frame, or its margin strip, as <see cref="AlignedAcross"/>.</summary>
+    public double? AlignedDown { get; init; }
 }

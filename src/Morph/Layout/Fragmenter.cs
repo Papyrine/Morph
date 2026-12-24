@@ -2948,7 +2948,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 case FloatingTextBoxElement declaredBox:
                 {
-                    var textBox = Unwrapped(declaredBox);
+                    var textBox = TextBoxSize.Of(declaredBox, measurer);
                     var boxY = AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent);
                     PlaceTextBox(textBox, boxY, anchorColumn);
                     if (RegistersExclusion(textBox))
@@ -3348,33 +3348,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
 
             return poured;
-        }
-
-        // A box whose text does not wrap (wps:bodyPr/@wrap="none") is as wide as its longest line and its
-        // insets, whether the file declares it wider or narrower, and its left side stays where it is.
-        // Word-probed (2026-12-24, a 200pt box and lines of 302pt and 25pt, fitted to its text or not):
-        // the box was drawn 316pt and 39pt wide, a centred, right-aligned or indented line standing in
-        // that width.
-        FloatingTextBoxElement Unwrapped(FloatingTextBoxElement textBox)
-        {
-            if (!textBox.NoWrap ||
-                textBox.Content.Any(_ => _ is not ParagraphElement))
-            {
-                return textBox;
-            }
-
-            // Wider than any line, and what keeps a line set in its own width from wrapping at a rounding.
-            const float boundless = 100_000;
-            const float spare = 0.1f;
-            var width = 0f;
-            foreach (var paragraph in textBox.Content.OfType<ParagraphElement>())
-            {
-                var properties = paragraph.Properties;
-                var indents = properties.LeftIndentPoints + properties.RightIndentPoints + Math.Max(0, properties.FirstLineIndentPoints);
-                width = Math.Max(width, measurer.MeasureParagraphNaturalWidth(paragraph, boundless) + (float) indents);
-            }
-
-            return textBox.WithWidth(width + spare + textBox.Insets.Left + textBox.Insets.Right);
         }
 
         // A text box's text where it is drawn: turned with its box about the box's middle (labels/06's "ADMIT
@@ -6353,8 +6326,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         break;
                     }
 
-                    case FloatingTextBoxElement textBox when textBox.BehindText == behindText:
+                    case FloatingTextBoxElement declaredBox when declaredBox.BehindText == behindText:
                     {
+                        var textBox = TextBoxSize.Of(declaredBox, measurer);
                         var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal);
                         items.AddRange(TextBoxItems(textBox, x, y));
                         break;
@@ -7879,30 +7853,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // A band text box places its chrome and content as PlaceTextBox does a body one.
                 else if (element is FloatingTextBoxElement declaredBox)
                 {
-                    var textBox = Unwrapped(declaredBox);
-
-                    // A box that resizes to its text is aligned in a margin strip by the height its text gives
-                    // it, not the extent the file declares, when it is the anchor's whole drawing: Word-probed
-                    // (_probe_bandmargin, a box declared 20pt holding two 20pt lines and 3.6pt insets) centred
-                    // as 47.2pt. A generated file (the classification label this was found on) can declare
-                    // 23.7pt for two lines of 13.8pt, which centred 5.5pt low.
-                    var strip = textBox.VerticalStrip;
-                    if (strip is {Alignment: not StripAlignment.Top} fitted &&
-                        textBox.FitsText &&
-                        Math.Abs(fitted.AnchorHeightPoints - textBox.HeightPoints) < 0.01)
-                    {
-                        var contentWidth = Math.Max(0, (float) (textBox.WidthPoints - textBox.Insets.Left - textBox.Insets.Right));
-                        var contentHeight = TableHeightCalculator.MeasureCellHeight(new()
-                        {
-                            Content = textBox.Content
-                        }, contentWidth, new(), measurer);
-                        strip = fitted with
-                        {
-                            AnchorHeightPoints = contentHeight + textBox.Insets.Top + textBox.Insets.Bottom
-                        };
-                    }
-
-                    var (boxX, boxY) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, strip, anchor);
+                    var textBox = TextBoxSize.Of(declaredBox, measurer);
+                    var (boxX, boxY) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, textBox.VerticalStrip, anchor);
                     items.AddRange(TextBoxItems(textBox, boxX, boxY));
                 }
             }
@@ -7910,11 +7862,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return items;
         }
 
-        // A text box standing on its own at (boxX, boxY) — its chrome as a shape, then its content,
-        // turned with the box — for the places that position one themselves: a band, a table cell.
+        // A text box standing on its own at (boxX, boxY), at the size it is drawn (TextBoxSize) — its chrome as
+        // a shape, then its content, turned with the box.
         List<PlacedItem> TextBoxItems(FloatingTextBoxElement textBox, float boxX, float boxY)
         {
-            textBox = Unwrapped(textBox);
             var items = new List<PlacedItem>();
             if (textBox.Chrome() is { } chrome)
             {

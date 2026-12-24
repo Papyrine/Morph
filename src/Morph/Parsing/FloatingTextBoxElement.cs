@@ -57,17 +57,37 @@ sealed class FloatingTextBoxElement : DocumentElement
     public bool HidesOverflow { get; init; }
 
     /// <summary>
-    /// True for a Word text box that resizes to its text (<c>wps:bodyPr/a:spAutoFit</c>): Word's box is as tall
-    /// as its content and insets, whatever extent the file declares. Only aligning the box in a margin strip
-    /// reads it (<c>Fragmenter.ResolveBandImages</c>); the box is still drawn at its declared extent.
+    /// True for a Word text box that resizes to its text (<c>wps:bodyPr/a:spAutoFit</c>): it is as deep as its
+    /// text and insets, whatever extent the file declares (<see cref="TextBoxSize"/>).
     /// </summary>
     public bool FitsText { get; init; }
 
     /// <summary>
     /// True for a Word text box whose text does not wrap (<c>wps:bodyPr/@wrap="none"</c>): the box is as wide
-    /// as its longest line, whatever width the file declares (<c>Fragmenter.Unwrapped</c>).
+    /// as its longest line, whatever width the file declares (<see cref="TextBoxSize"/>).
     /// </summary>
     public bool NoWrap { get; init; }
+
+    /// <summary>
+    /// The shape of a box that takes its size from its text, where that says more than the box itself.
+    /// </summary>
+    public TextBoxGeometry? Geometry { get; init; }
+
+    /// <summary>
+    /// Whether the box is one shape of a group, whose place in the group nothing about its own text changes.
+    /// </summary>
+    public bool InGroup { get; init; }
+
+    /// <summary>What the box alone is aligned by across (<see cref="AnchorPositioning.AlignedAcross"/>).</summary>
+    public double? AlignedAcross { get; init; }
+
+    /// <summary>What the box alone is aligned by down the page or its margin strip.</summary>
+    public double? AlignedDown { get; init; }
+
+    /// <summary>Whether it is aligned rather than placed by an offset, one way or the other.</summary>
+    public bool IsAligned =>
+        AlignedAcross != null ||
+        AlignedDown != null;
 
     /// <summary>Whether this text box is behind text (vs in front).</summary>
     public bool BehindText { get; init; }
@@ -240,6 +260,10 @@ sealed class FloatingTextBoxElement : DocumentElement
         HidesOverflow = other.HidesOverflow;
         FitsText = other.FitsText;
         NoWrap = other.NoWrap;
+        Geometry = other.Geometry;
+        InGroup = other.InGroup;
+        AlignedAcross = other.AlignedAcross;
+        AlignedDown = other.AlignedDown;
         BehindText = other.BehindText;
         RelativeHeight = other.RelativeHeight;
         LayoutInCell = other.LayoutInCell;
@@ -346,10 +370,40 @@ sealed class FloatingTextBoxElement : DocumentElement
             Content = content
         };
 
-    /// <summary>This box at another width.</summary>
-    public FloatingTextBoxElement WithWidth(double widthPoints) =>
+    /// <summary>
+    /// This box at another size and where that leaves it (<see cref="TextBoxSize"/>), its alignment accounted for.
+    /// </summary>
+    /// <param name="box">Its place, as <see cref="HorizontalPositionPoints"/> and <see cref="VerticalPositionPoints"/>, and its size.</param>
+    /// <param name="strip">The margin strip it stands in, which aligns it by its height.</param>
+    public FloatingTextBoxElement Sized((double X, double Y, double Width, double Height) box, MarginStrip? strip) =>
         new(this)
         {
-            WidthPoints = widthPoints
+            HorizontalPositionPoints = box.X,
+            VerticalPositionPoints = box.Y,
+            WidthPoints = box.Width,
+            HeightPoints = box.Height,
+            VerticalStrip = strip,
+            AlignedAcross = null,
+            AlignedDown = null
+        };
+
+    /// <summary>This box as one that keeps the size it has.</summary>
+    public FloatingTextBoxElement Settled() =>
+        new(this)
+        {
+            FitsText = false,
+            NoWrap = false
+        };
+
+    /// <summary>This box in the outline its geometry has at its size.</summary>
+    /// <param name="insets">What it keeps clear of its text there.</param>
+    /// <param name="subpaths">Its outline.</param>
+    /// <param name="layers">What it is painted in where one outline cannot say it.</param>
+    public FloatingTextBoxElement Outlined(WordArtInsets insets, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths, IReadOnlyList<ShapeLayer>? layers) =>
+        new(this)
+        {
+            Insets = insets,
+            Subpaths = subpaths,
+            Layers = layers
         };
 }

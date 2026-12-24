@@ -826,6 +826,7 @@ sealed partial class DocumentParser
             anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default,
             anchor?.BehindDoc?.Value ?? false,
             mainPart,
+            inGroup: false,
             anchor);
     }
 
@@ -839,7 +840,8 @@ sealed partial class DocumentParser
     /// <param name="positioning">Where its drawing stands.</param>
     /// <param name="behindText">Whether its drawing is behind the text.</param>
     /// <param name="mainPart">The document.</param>
-    /// <param name="wrapped">The anchor that says how text goes round the box; null for one of a group's.</param>
+    /// <param name="inGroup">Whether the drawing is a group, which the box is one shape of.</param>
+    /// <param name="wrapped">The anchor that says how text goes round the box, where text does.</param>
     FloatingTextBoxElement TextBoxOf(
         WPS.WordprocessingShape shape,
         IReadOnlyList<DocumentElement> content,
@@ -847,6 +849,7 @@ sealed partial class DocumentParser
         AnchorPositioning positioning,
         bool behindText,
         MainDocumentPart mainPart,
+        bool inGroup,
         DW.Anchor? wrapped = null)
     {
         // The side and clearances, read as a picture's are; which wrap it is is read here.
@@ -878,11 +881,17 @@ sealed partial class DocumentParser
             : ShapeParser.ExtractLineStyle(shape, properties, currentThemeColors);
         var outline = ShapeParser.TextBoxOutline(properties, box.Width, box.Height);
 
+        var hidesOverflow = HidesOverflow(shape);
+        var noWrap = body?.Wrap?.Value == A.TextWrappingValues.None;
         return new()
         {
             Content = content,
-            HidesOverflow = HidesOverflow(shape),
-            FitsText = !HidesOverflow(shape),
+            HidesOverflow = hidesOverflow,
+            FitsText = !hidesOverflow,
+            Geometry = hidesOverflow && !noWrap ? null : TextBoxGeometry.Of(properties),
+            InGroup = inGroup,
+            AlignedAcross = inGroup ? null : positioning.AlignedAcross,
+            AlignedDown = inGroup ? null : positioning.AlignedDown,
             WidthPoints = box.Width,
             HeightPoints = box.Height,
             RelativeHeight = positioning.RelativeHeight,
@@ -916,7 +925,7 @@ sealed partial class DocumentParser
             FlipVertical = flipVertical,
             Direction = ReadTextDirection(body),
             Insets = TextInsets(shape, box.Width, box.Height),
-            NoWrap = body?.Wrap?.Value == A.TextWrappingValues.None,
+            NoWrap = noWrap,
             VerticalAlignment = ShapeParser.TextAnchor(body?.Anchor?.Value)
         };
     }
@@ -1814,11 +1823,15 @@ sealed partial class DocumentParser
             // decorative shape (e.g. a full-page coloured rectangle plus an anchored picture). The
             // FloatingShapeElement emitted by ShapeParser already covers the fill; emitting a
             // FloatingTextBoxElement here too would draw the bg again on top of any same-anchor
-            // image overlay, masking it. Skip when there's no actual text.
-            return null;
+            // image overlay, masking it. Skip when there's no actual text, unless the shape takes its
+            // size from it: Word drew one 100pt high over an empty paragraph 18.7pt high.
+            if (HidesOverflow(wsp))
+            {
+                return null;
+            }
         }
 
-        return TextBoxOf(wsp, content, (xPt, yPt, widthPt, heightPt, rotationDegrees), positioning, behindText, mainPart);
+        return TextBoxOf(wsp, content, (xPt, yPt, widthPt, heightPt, rotationDegrees), positioning, behindText, mainPart, inGroup: anchorWidth == null);
     }
 
     /// <summary>

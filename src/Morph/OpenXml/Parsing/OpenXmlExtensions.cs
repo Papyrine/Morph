@@ -204,6 +204,8 @@ static class OpenXmlExtensions
         var hPosPoints = offsetX;
         var hAnchor = HorizontalAnchor.Column;
         double? hPctOffset = null;
+        double? alignedAcross = null;
+        double? alignedDown = null;
 
         var posH = FindPositionElement(anchor, "positionH");
         if (posH != null)
@@ -244,14 +246,15 @@ static class OpenXmlExtensions
                 };
                 if (refWidth is { } rw)
                 {
-                    hPosPoints += alignH switch
+                    alignedAcross = alignH switch
                     {
-                        "center" => (rw - sizeH.widthPoints) / 2,
+                        "center" => 0.5,
                         // inside/outside are page-parity dependent; odd pages (the common
                         // single-sided render) put inside at left, outside at right.
-                        "right" or "outside" => rw - sizeH.widthPoints,
+                        "right" or "outside" => 1,
                         _ => 0
                     };
+                    hPosPoints += (rw - sizeH.widthPoints) * alignedAcross.Value;
                 }
             }
         }
@@ -287,6 +290,16 @@ static class OpenXmlExtensions
                         _ => StripAlignment.Top
                     }
                     : StripAlignment.Top;
+                if (emuOffset == null)
+                {
+                    alignedDown = alignment switch
+                    {
+                        StripAlignment.Center => 0.5,
+                        StripAlignment.Bottom => 1,
+                        _ => 0
+                    };
+                }
+
                 verticalStrip = new(
                     posV.AttributeValue("relativeFrom") == "bottomMargin",
                     alignment,
@@ -309,12 +322,13 @@ static class OpenXmlExtensions
                 };
                 if (refHeight is { } rh)
                 {
-                    vPosPoints += alignV switch
+                    alignedDown = alignV switch
                     {
-                        "center" => (rh - sizeV.heightPoints) / 2,
-                        "bottom" or "outside" => rh - sizeV.heightPoints,
+                        "center" => 0.5,
+                        "bottom" or "outside" => 1,
                         _ => 0
                     };
+                    vPosPoints += (rh - sizeV.heightPoints) * alignedDown.Value;
                 }
             }
         }
@@ -353,7 +367,9 @@ static class OpenXmlExtensions
             HeightRelativeFrom = heightRel,
             HorizontalPositionPercent = hPctOffset,
             VerticalPositionPercent = vPctOffset,
-            VerticalStrip = verticalStrip
+            VerticalStrip = verticalStrip,
+            AlignedAcross = alignedAcross,
+            AlignedDown = alignedDown
         };
     }
 

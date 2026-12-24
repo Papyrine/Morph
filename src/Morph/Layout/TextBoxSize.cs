@@ -1,0 +1,140 @@
+/// <summary>
+/// The size of a text box that takes it from its text, and where that leaves it. A box that fits its text
+/// (<c>a:spAutoFit</c>) is as deep as its text and what it keeps clear of it, and one whose text does not wrap
+/// (<c>wps:bodyPr/@wrap="none"</c>) as wide as its longest line, whatever size the file gives them: what is saved
+/// is what Word made of the text the last time it saw it, and any other writer's guess.
+/// </summary>
+/// <remarks>
+/// <para>Word-probed (Word 16's XPS, 2026-12-24; two lines of 10pt Arial, 11.5pt each, in boxes 200pt wide
+/// declared 14pt and 100pt high). The box was 30.2pt high from either: the lines with the space before the first
+/// and after the last, the insets, and the whole of the line it states (42.2pt with one of 12pt), over an empty
+/// paragraph too (18.7pt). A geometry's own room for text counts as it is at the declared size, once: an
+/// ellipse declared 200 by 100pt came to 59.5pt. A box that does not wrap was as wide as its longest line, a
+/// centred or indented one standing in that width.</para>
+///
+/// <para>Text up or down the box turns the two about: fitted, it is the box's width that follows its lines
+/// (38pt), and unwrapped its height.</para>
+///
+/// <para>Placed by an offset, the box keeps its top left corner, wherever its text is anchored in it; aligned
+/// to the page, its margins or a margin's strip, it is aligned at the size its text gives it: from 100pt to the
+/// margin's foot, 689.8-720pt, and to its middle, 380.9-411.1pt. A box turned nearer a quarter round than upright
+/// goes by the box as it is seen (<see cref="FloatingTextBoxElement.IsQuarterTurned"/>), fitted or not: 200 by
+/// 100pt a quarter round stood at 520-720pt on the margin's foot, and fitted at 290.9-321.1pt across. One in a
+/// group keeps the corner it has in the group, unturned, and moves nothing beside it.</para>
+/// </remarks>
+static class TextBoxSize
+{
+    /// <summary>
+    /// The box at the size and in the place it is drawn, the same one for one that keeps its own. A box is
+    /// measured once however often it is laid out: a band's on every page, one in another for each of the two.
+    /// </summary>
+    public static FloatingTextBoxElement Of(FloatingTextBoxElement textBox, CanonicalParagraphMeasurer measurer)
+    {
+        if (textBox is {FitsText: false, NoWrap: false} and not {IsQuarterTurned: true, IsAligned: true})
+        {
+            return textBox;
+        }
+
+        return measurer.SizedTextBoxes.GetValue(textBox, _ => Sized(_, measurer));
+    }
+
+    static FloatingTextBoxElement Sized(FloatingTextBoxElement textBox, CanonicalParagraphMeasurer measurer)
+    {
+        // The box's two sides: the one along its lines, and the one they are counted down.
+        var insets = textBox.Insets;
+        var across = textBox.Direction == TextBoxDirection.Horizontal;
+        var (along, down) = across
+            ? (textBox.WidthPoints, textBox.HeightPoints)
+            : (textBox.HeightPoints, textBox.WidthPoints);
+        var (alongInsets, downInsets) = across
+            ? (insets.Left + insets.Right, insets.Top + insets.Bottom)
+            : (insets.Top + insets.Bottom, insets.Left + insets.Right);
+        if (textBox.NoWrap &&
+            textBox.Content.All(_ => _ is ParagraphElement))
+        {
+            along = LongestLine(textBox.Content.Cast<ParagraphElement>(), measurer) + alongInsets;
+        }
+
+        if (textBox.FitsText)
+        {
+            down = downInsets + TableHeightCalculator.MeasureCellHeight(
+                new()
+                {
+                    Content = textBox.Content
+                },
+                (float) Math.Max(0, along - alongInsets),
+                new(),
+                measurer);
+        }
+
+        var (width, height) = across ? (along, down) : (down, along);
+        var sized = Placed(textBox, width, height).Settled();
+        return textBox.Geometry is { } geometry
+            ? sized.Outlined(
+                insets - geometry.Insets(textBox.WidthPoints, textBox.HeightPoints) + geometry.Insets(width, height),
+                geometry.Outline(width, height),
+                geometry.Layers(width, height))
+            : sized;
+    }
+
+    /// <summary>
+    /// The box where it stands at the size the file states, for what draws it without measuring its text.
+    /// </summary>
+    public static FloatingTextBoxElement AsStated(FloatingTextBoxElement textBox) =>
+        textBox is {IsQuarterTurned: true, IsAligned: true}
+            ? Placed(textBox, textBox.WidthPoints, textBox.HeightPoints)
+            : textBox;
+
+    static FloatingTextBoxElement Placed(FloatingTextBoxElement textBox, double width, double height)
+    {
+        // The side of the box that is kept or aligned, and back from there to the box's own.
+        var turned = textBox is {IsQuarterTurned: true, InGroup: false};
+        var (frameWidth, frameHeight) = turned ? (height, width) : (width, height);
+        var left = Side(textBox.AlignedAcross, textBox.WidthPoints, textBox.HeightPoints, frameWidth);
+        var top = textBox.VerticalStrip != null && textBox.AlignedDown != null
+            ? 0
+            : Side(textBox.AlignedDown, textBox.HeightPoints, textBox.WidthPoints, frameHeight);
+
+        // A strip aligns the drawing by its height, a group's by the group's.
+        var strip = textBox is {VerticalStrip: { } margin, InGroup: false}
+            ? margin with {AnchorHeightPoints = frameHeight}
+            : textBox.VerticalStrip;
+        return textBox.Sized(
+            (
+                textBox.HorizontalPositionPoints + left - (width - frameWidth) / 2,
+                textBox.VerticalPositionPoints + top - (height - frameHeight) / 2,
+                width,
+                height
+            ),
+            strip);
+
+        // Where the box as it is seen starts, from where it was placed at its declared size: aligned, by what
+        // is left of that, and otherwise where the declared box is seen.
+        double Side(double? aligned, double declared, double other, double seen)
+        {
+            if (aligned is { } fraction)
+            {
+                return (declared - seen) * fraction;
+            }
+
+            return turned ? (declared - other) / 2 : 0;
+        }
+    }
+
+    // Wider than any line, and what keeps a line set in its own width from wrapping at a rounding.
+    const float boundless = 100_000;
+    const float spare = 0.1f;
+
+    static double LongestLine(IEnumerable<ParagraphElement> paragraphs, CanonicalParagraphMeasurer measurer)
+    {
+        var longest = 0f;
+        foreach (var paragraph in paragraphs)
+        {
+            var properties = paragraph.Properties;
+            var indents = properties.LeftIndentPoints + properties.RightIndentPoints + Math.Max(0, properties.FirstLineIndentPoints);
+            longest = Math.Max(longest, measurer.MeasureParagraphNaturalWidth(paragraph, boundless) + (float) indents);
+        }
+
+        return longest + spare;
+    }
+}

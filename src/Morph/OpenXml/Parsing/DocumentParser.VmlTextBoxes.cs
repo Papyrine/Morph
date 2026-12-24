@@ -138,6 +138,9 @@ sealed partial class DocumentParser
 
             // A VML box grows to its text only when its v:textbox says so; otherwise it keeps its size.
             FitsText = textBoxStyle.GetValueOrDefault("mso-fit-shape-to-text") is "t" or "true",
+            InGroup = placed != shape,
+            AlignedAcross = placed == shape ? floating?.AlignedAcross : null,
+            AlignedDown = placed == shape ? floating?.AlignedDown : null,
             WidthPoints = width,
             HeightPoints = height,
             HorizontalPositionPoints = (floating?.HorizontalPositionPoints ?? 0) + x,

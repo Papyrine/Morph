@@ -23,8 +23,17 @@ public class ElementCopyTests
     }
 
     [Test]
-    public async Task A_text_box_at_another_width_keeps_the_rest() =>
-        await Assert.That(Lost<FloatingTextBoxElement>(_ => _.WithWidth(-1))).IsEquivalentTo(["WidthPoints"]);
+    public async Task A_text_box_at_its_own_size_keeps_the_rest()
+    {
+        await Assert.That(Lost<FloatingTextBoxElement>(_ => _.Sized((-1, -2, -3, -4), null))).IsEquivalentTo(
+        [
+            "HorizontalPositionPoints", "VerticalPositionPoints", "WidthPoints", "HeightPoints", "VerticalStrip",
+            // what has been taken into account
+            "AlignedAcross", "AlignedDown"
+        ]);
+        await Assert.That(Lost<FloatingTextBoxElement>(_ => _.Settled())).IsEquivalentTo(["FitsText", "NoWrap"]);
+        await Assert.That(Lost<FloatingTextBoxElement>(_ => _.Outlined(default, null, null))).IsEquivalentTo(["Insets", "Subpaths", "Layers"]);
+    }
 
     [Test]
     public async Task A_frame_with_other_content_keeps_the_rest()

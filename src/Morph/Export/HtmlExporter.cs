@@ -2850,10 +2850,15 @@ static class HtmlExporter
         /// size hides what falls outside it, and a rotated box turns about its centre with its
         /// text.
         /// </summary>
-        void WriteAbsoluteTextBox(FloatingTextBoxElement textBox, int depth)
+        void WriteAbsoluteTextBox(FloatingTextBoxElement declared, int depth)
         {
+            // A box that fits its text is sized by the browser, as Word sizes it whatever the file says, but
+            // where its look is not a style's to give: that is drawn at the size the file states.
+            var textBox = TextBoxSize.AsStated(declared);
             var box = TextBoxShape(textBox);
-            if (box.HasFill || box.LineColorHex != null)
+            var painted = box.HasFill || box.LineColorHex != null;
+            var fits = textBox.FitsText && (!painted || IsPlainBox(textBox));
+            if (painted && !fits)
             {
                 WriteShape(box, depth);
             }
@@ -2861,17 +2866,32 @@ static class HtmlExporter
             if (textBox.Content.All(_ => _ is ParagraphElement paragraph &&
                                          IsBlankForHtml(paragraph)))
             {
+                if (painted && fits)
+                {
+                    WriteShape(box, depth);
+                }
+
                 return;
             }
 
             var (pageLeft, pageTop, _, _) = ShapeBox(box, pageSettings);
             var (left, top) = FloatOrigin(pageLeft, pageTop, box.VerticalAnchor);
             var style = new StringBuilder();
-            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; {TextBoxWidth(textBox)}; ");
-            style.Append(textBox.HidesOverflow
-                ? $"height: {Length(textBox.HeightPoints)}; overflow: hidden; "
-                : $"min-height: {Length(textBox.HeightPoints)}; ");
-            style.Append(TextBoxPadding(textBox, border: 0));
+            style.Append($"position: absolute; left: {Length(left)}; top: {Length(top)}; {TextBoxLength(textBox)}; ");
+            var (side, depthPoints) = textBox.Direction == TextBoxDirection.Horizontal
+                ? ("height", textBox.HeightPoints)
+                : ("width", textBox.WidthPoints);
+            if (textBox.HidesOverflow)
+            {
+                style.Append($"{side}: {Length(depthPoints)}; overflow: hidden; ");
+            }
+            else if (!fits)
+            {
+                style.Append($"min-{side}: {Length(depthPoints)}; ");
+            }
+
+            var border = fits ? AppendTextBoxLook(style, textBox) : 0;
+            style.Append(TextBoxPadding(textBox, border));
             if (textBox.VerticalAlignment != CellVerticalAlignment.Top)
             {
                 style.Append($"display: flex; flex-direction: column; justify-content: {(textBox.VerticalAlignment == CellVerticalAlignment.Center ? "center" : "flex-end")}; ");
@@ -2886,12 +2906,52 @@ static class HtmlExporter
             Indent(depth).Append("</div>\n");
         }
 
-        // The width a positioned text box sets its lines in. One that does not wrap is as wide as its
-        // longest line, however wide it was drawn (Fragmenter.Unwrapped).
-        static string TextBoxWidth(FloatingTextBoxElement textBox) =>
-            textBox.NoWrap
-                ? "width: max-content; white-space: nowrap"
-                : $"width: {Length(textBox.WidthPoints)}";
+        // How long a positioned text box's lines are: as wide as the box, or as tall where they run up or down it.
+        // A box that does not wrap is as long as its longest line, however long it was drawn (TextBoxSize).
+        static string TextBoxLength(FloatingTextBoxElement textBox)
+        {
+            var (side, length) = textBox.Direction == TextBoxDirection.Horizontal
+                ? ("width", textBox.WidthPoints)
+                : ("height", textBox.HeightPoints);
+            return textBox.NoWrap
+                ? $"{side}: max-content; white-space: nowrap"
+                : $"{side}: {Length(length)}";
+        }
+
+        // Whether a style can draw all of a text box's look: a rectangle of one fill in a whole line.
+        static bool IsPlainBox(FloatingTextBoxElement textBox) =>
+            textBox is
+            {
+                Subpaths: null,
+                Layers: null,
+                Gradient: null,
+                Pattern: null,
+                Picture: null,
+                LineDashPattern: null,
+                LineAlpha: > 0.999
+            };
+
+        // A text box's fill and frame as a style, and how wide the frame is.
+        static double AppendTextBoxLook(StringBuilder style, FloatingTextBoxElement textBox)
+        {
+            if (DocumentExportHelpers.NormalizeColor(textBox.BackgroundColorHex) is { } fill)
+            {
+                // A translucent background keeps its alpha as an eight-digit hex colour.
+                var alpha = textBox.BackgroundAlpha < 0.999 && fill.Length == 7
+                    ? ((int) Math.Round(Math.Clamp(textBox.BackgroundAlpha, 0, 1) * 255)).ToString("x2", CultureInfo.InvariantCulture)
+                    : string.Empty;
+                style.Append($"background-color: {fill}{alpha}; ");
+            }
+
+            if (DocumentExportHelpers.NormalizeColor(textBox.LineColorHex) is not { } line ||
+                textBox.LineWidthPoints <= 0)
+            {
+                return 0;
+            }
+
+            style.Append($"border: {Number(textBox.LineWidthPoints)}pt solid {line}; ");
+            return textBox.LineWidthPoints;
+        }
 
         // How a positioned text box's text runs and is turned.
         static string TextBoxTurn(FloatingTextBoxElement textBox)
@@ -4894,11 +4954,13 @@ static class HtmlExporter
                     var turn = TextBoxTurn(textBox);
                     if (turn.Length > 0)
                     {
-                        // It turns about its middle, and lines up and down it break at its height.
-                        turn = $"height: {Length(textBox.HeightPoints)}; {turn}";
+                        // It turns about its middle.
+                        turn = textBox.Direction == TextBoxDirection.Horizontal
+                            ? $"height: {Length(textBox.HeightPoints)}; {turn}"
+                            : $"width: {Length(textBox.WidthPoints)}; {turn}";
                     }
 
-                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; {TextBoxWidth(textBox)}; {turn}z-index: {(textBox.BehindText ? "-1" : "1")}";
+                    var textBoxStyle = $"position: absolute; left: {Length(textBox.HorizontalPositionPoints)}; top: {Length(textBox.VerticalPositionPoints)}; {TextBoxLength(textBox)}; {turn}z-index: {(textBox.BehindText ? "-1" : "1")}";
                     builder.Append(TextBoxOpenTag(textBox, textBoxStyle)).Append('\n');
                     WriteElements(textBox.Content, 0);
                     builder.Append("</div>\n");
@@ -6154,25 +6216,9 @@ static class HtmlExporter
                 style.Append(positionStyle).Append("; ");
             }
 
-            var chrome = false;
-            var border = 0.0;
-            if (DocumentExportHelpers.NormalizeColor(textBox.BackgroundColorHex) is { } fill)
-            {
-                // A translucent background keeps its alpha as an eight-digit hex colour.
-                var alpha = textBox.BackgroundAlpha < 0.999 && fill.Length == 7
-                    ? ((int) Math.Round(Math.Clamp(textBox.BackgroundAlpha, 0, 1) * 255)).ToString("x2", CultureInfo.InvariantCulture)
-                    : string.Empty;
-                style.Append($"background-color: {fill}{alpha}; ");
-                chrome = true;
-            }
-
-            if (DocumentExportHelpers.NormalizeColor(textBox.LineColorHex) is { } line &&
-                textBox.LineWidthPoints > 0)
-            {
-                style.Append($"border: {Number(textBox.LineWidthPoints)}pt solid {line}; ");
-                border = textBox.LineWidthPoints;
-                chrome = true;
-            }
+            var bare = style.Length;
+            var border = AppendTextBoxLook(style, textBox);
+            var chrome = style.Length > bare;
 
             // The insets hold the half of the line inside the box, where CSS draws its border whole: within the
             // box of a positioned one, and about the text of one in the flow, which takes the size of its text.
