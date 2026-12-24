@@ -15,7 +15,7 @@ partial class RtfImport
         if (width > 0 &&
             height > 0)
         {
-            AddPicture(picture, extension, Math.Min(width, 31680), Math.Min(height, 31680), crop);
+            AddPicture(picture, extension, Math.Min(width, 31680) / 20d, Math.Min(height, 31680) / 20d, crop);
         }
     }
 
@@ -113,11 +113,11 @@ partial class RtfImport
             extension,
             (goalWidth - (long) cropLeft - cropRight) * Math.Clamp(scaleX, 0, 10_000) / 100,
             (goalHeight - (long) cropTop - cropBottom) * Math.Clamp(scaleY, 0, 10_000) / 100,
-            $"""<a:srcRect l="{Share(cropLeft, goalWidth)}" t="{Share(cropTop, goalHeight)}" r="{Share(cropRight, goalWidth)}" b="{Share(cropBottom, goalHeight)}"/>"""
+            $"""cropleft="{Share(cropLeft, goalWidth)}f" croptop="{Share(cropTop, goalHeight)}f" cropright="{Share(cropRight, goalWidth)}f" cropbottom="{Share(cropBottom, goalHeight)}f" """
         );
 
         static long Share(int crop, int whole) =>
-            whole <= 0 ? 0 : crop * 100_000L / whole;
+            whole <= 0 ? 0 : crop * 65536L / whole;
 
         void AddHex(ReadOnlySpan<byte> text)
         {
@@ -142,20 +142,10 @@ partial class RtfImport
         }
     }
 
-    // A metafile goes in as the picture an embedded object is drawn as, which is played as one is
-    void AddPicture(byte[] picture, string extension, long width, long height, string crop)
-    {
-        var id = draft.AddPicture(story.Part, picture, extension);
-        if (extension is "emf" or "wmf")
-        {
-            AddApart(string.Create(CultureInfo.InvariantCulture, $"""<w:object><v:shape style="width:{width / 20d}pt;height:{height / 20d}pt" filled="f" stroked="f"><v:imagedata r:id="{id}"/></v:shape></w:object>"""));
-            return;
-        }
-
-        var extent = $"""cx="{width * emusToTwip}" cy="{height * emusToTwip}" """;
-        AddApart(
-            $"""<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent {extent}/><wp:docPr id="{++pictures}" name=""/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{pictures}" name=""/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="{id}"/>{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext {extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>""");
-    }
+    // In VML, as Word writes one it reads out of an RTF file and as it draws it: whole in a line of an exact height,
+    // where it cuts a DrawingML one (Word 16's PDF of an EMF and a PNG, 2026-12-25)
+    void AddPicture(byte[] picture, string extension, double width, double height, string crop) =>
+        AddApart(string.Create(CultureInfo.InvariantCulture, $"""<w:pict><v:shape style="width:{width}pt;height:{height}pt" filled="f" stroked="f"><v:imagedata r:id="{draft.AddPicture(story.Part, picture, extension)}" {crop}/></v:shape></w:pict>"""));
 
     int pictures;
 

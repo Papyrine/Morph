@@ -334,6 +334,25 @@ public class EmbeddedRtfTests
         await Assert.That(Between(docx)?.Replace("\uFFFC", "")).IsEqualTo("xy");
     }
 
+    // What is cut off one is off its picture, a metafile's too, and it is whole in a line of an exact height, where
+    // Word cuts one of DrawingML (Word 16's PDF of an EMF and a PNG, 2026-12-25).
+    [Test]
+    [Arguments("pngblip", "PNG")]
+    [Arguments("wmetafile8", "WMF")]
+    public async Task APicture_IsCropped_AndNotCutToItsLine(string kind, string data)
+    {
+        var docx = Host(
+            ($@"\pard\sl-600\slmult0 {{\pict\{kind}\picw2117\pich1588\picwgoal1200\pichgoal900\piccropl600\piccropb-300 {data}}}\par")
+            .Replace("PNG", Convert.ToHexString(png))
+            .Replace("WMF", Convert.ToHexString(metafile)));
+        var run = Paragraphs(docx).SelectMany(_ => _.Runs).Single(_ => _.InlineImageData != null);
+
+        await Assert.That(SizeOf(run)).IsEqualTo("30x60");
+        await Assert.That(run.InlineImageCrop!.Left).IsEqualTo(0.5);
+        await Assert.That(run.InlineImageCrop.Bottom).IsEqualTo(-1 / 3d).Within(1e-4);
+        await Assert.That(run.InlineImageUncut).IsTrue();
+    }
+
     // The bytes of a picture may stand in the file as they are, braces, backslashes and all.
     [Test]
     public async Task APictureInBytes_IsPrinted()
