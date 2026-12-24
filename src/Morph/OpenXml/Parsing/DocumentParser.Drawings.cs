@@ -215,12 +215,19 @@ sealed partial class DocumentParser
     }
 
     // A picture's own a:ln: the solid line Word's picture styles stroke on the picture edge (see
-    // ImageOutline). Null without an a:ln, with a:noFill, or without a width — a theme line
-    // reference never applies to a picture, so nothing is inferred.
+    // ImageOutline). Null without an a:ln, with a:noFill or no colour: a theme line reference never
+    // applies to a picture. One that names no width is 0.75pt wide, in a line of text and floating
+    // (Word 16's XPS, 2026-12-24).
     ImageOutline? ReadPictureOutline(OpenXmlElement? shapeProperties)
     {
         var outline = shapeProperties?.GetFirstChild<A.Outline>();
-        if (outline == null || outline.GetFirstChild<A.NoFill>() != null || outline.GetFirstChild<A.SolidFill>() is not { } solidFill || outline.Width?.Value is not { } widthEmu || widthEmu <= 0)
+        if (outline == null || outline.GetFirstChild<A.NoFill>() != null || outline.GetFirstChild<A.SolidFill>() is not { } solidFill)
+        {
+            return null;
+        }
+
+        var width = outline.Width?.Value / OoxmlUnits.EmusPerPoint ?? 0.75;
+        if (width <= 0)
         {
             return null;
         }
@@ -241,7 +248,7 @@ sealed partial class DocumentParser
                 : ImageOutlinePlacement.Centred;
         }
 
-        return new(widthEmu / OoxmlUnits.EmusPerPoint, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement);
+        return new(width, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement);
     }
 
     // The a:blip extension that carries the vector original of an Office icon. When present the
