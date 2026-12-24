@@ -22,6 +22,12 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     /// <summary>How far they are turned, in degrees clockwise.</summary>
     public double Rotation { get; private set; }
 
+    /// <summary>
+    /// They stand over their axis and not under it, as if turned about where they hang from: the last line of an
+    /// upright one is next to the axis, and one turned half way runs up from it.
+    /// </summary>
+    public bool Over { get; init; }
+
     /// <summary>How many categories there are to a label drawn.</summary>
     public int Step { get; private set; } = 1;
 
@@ -182,7 +188,9 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     /// <summary>
     /// How far the plot's ends have to stand in from the ends of the <paramref name="width"/> it could take,
     /// so that no label passes them: at least as far as they do already. A label's place is where along the
-    /// plot its category stands, from 0 to 1.
+    /// plot its category stands, from 0 to 1. PowerPoint 16 (2026-12-24, 60 charts at 12 to 24pt) works turned
+    /// labels out from where the categories stood before the plot gave way for them, takes those over an axis to
+    /// lean as those under it do, and gives none a quarter turned any room.
     /// </summary>
     public (float Left, float Right) Overhang(float width, float left, float right, Func<int, double> place)
     {
@@ -190,11 +198,19 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
         float Grown(float already, double needed) =>
             Math.Max(already, (float) Math.Min(needed, width / 2));
 
-        foreach (var label in drawn)
+        var span = width - left - right;
+        foreach (var label in Quarter ? [] : drawn)
         {
             // The last one drawn has the room it would need at the very end, as PowerPoint leaves it
             var at = place(label == drawn[^1] ? texts.Count - 1 : label.Category);
             var (before, after) = Reach(label);
+            if (Rotation != 0)
+            {
+                right = Grown(right, after - (1 - at) * span);
+                left = Grown(left, before - at * span);
+                continue;
+            }
+
             if (at > 0)
             {
                 right = Grown(right, (after - (1 - at) * (width - left)) / at);
@@ -217,31 +233,28 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
             return (label.Width / 2, label.Width / 2);
         }
 
-        if (Quarter)
-        {
-            return (label.Height / 2, label.Height / 2);
-        }
-
         var length = label.Width * Along;
         var slant = label.Height * Down;
         return Rotation < 0 ? (length, slant) : (slant, length);
     }
 
     /// <summary>
-    /// The middle of a turned label that hangs from <paramref name="top"/> under <paramref name="centre"/>:
-    /// by the middle of its end when it is turned a quarter, and otherwise by the corner nearest the axis.
+    /// The middle of a turned label that hangs from <paramref name="edge"/> under <paramref name="centre"/>, or
+    /// stands on it: by the middle of its end when it is turned a quarter, and otherwise by the corner nearest
+    /// the axis.
     /// </summary>
-    public (float X, float Y) Middle(CategoryLabel label, float centre, float top)
+    public (float X, float Y) Middle(CategoryLabel label, float centre, float edge)
     {
+        var way = Over ? -1 : 1;
         if (Quarter)
         {
-            return (centre, top + label.Width / 2);
+            return (centre, edge + way * label.Width / 2);
         }
 
-        var side = Math.Sign(Rotation);
+        var side = way * Math.Sign(Rotation);
         return (
             (float) (centre + side * (label.Width * Along - label.Height * Down) / 2),
-            (float) (top + (label.Width * Down + label.Height * Along) / 2));
+            (float) (edge + way * (label.Width * Down + label.Height * Along) / 2));
     }
 
     // What of a text fits a length with an ellipsis after it: as many whole words as do, or failing one,

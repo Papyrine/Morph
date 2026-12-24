@@ -5,10 +5,26 @@
 readonly record struct ChartScale(double Minimum, double Maximum, double Step, bool Reversed = false, bool Logarithmic = false)
 {
     /// <summary>
-    /// Where the other axis crosses this one, and its bars stand: at 0, or at 1 on a logarithmic axis, or at
-    /// the end of the axis nearest it.
+    /// Where the other axis crosses this one, if it does not say, and its bars stand: at 0, or at 1 on a
+    /// logarithmic axis, or at the end of the axis nearest it.
     /// </summary>
     public double Origin => Math.Clamp(Logarithmic ? 1 : 0, Minimum, Maximum);
+
+    /// <summary>The value the other axis crosses this one at, which its bars stand on too.</summary>
+    public double Crossing(ChartAxis? other)
+    {
+        if (other?.CrossesAt is { } at)
+        {
+            return Math.Clamp(at, Minimum, Maximum);
+        }
+
+        return other?.Crosses switch
+        {
+            ChartCrossing.Minimum => Minimum,
+            ChartCrossing.Maximum => Maximum,
+            _ => Origin
+        };
+    }
 
     /// <summary>
     /// How far along the axis a value stands, from nothing at one end to 1 at the other. A value far past an

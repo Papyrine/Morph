@@ -364,8 +364,20 @@ sealed record ChartAxis
     /// </summary>
     public double? LogBase { get; init; }
 
+    /// <summary><c>c:crosses</c>: where on the other axis this one stands.</summary>
+    public ChartCrossing Crosses { get; init; }
+
+    /// <summary>
+    /// <c>c:crossesAt</c>, in place of <see cref="Crosses"/>: the value on the other axis this one stands at, or
+    /// the category it stands before, counted from 1.
+    /// </summary>
+    public double? CrossesAt { get; init; }
+
     /// <summary>Whether tick labels are drawn (<c>c:tickLblPos</c> other than none).</summary>
     public bool ShowLabels { get; init; } = true;
+
+    /// <summary>Where <c>c:tickLblPos</c> stands them.</summary>
+    public ChartLabelPlace LabelPlace { get; init; }
 
     /// <summary>
     /// <c>c:tickLblSkip</c>: every how many categories one is labelled, from the first. Null leaves it to the

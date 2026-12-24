@@ -251,7 +251,13 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                             Attribute(Child(valueAxisElement, "crossBetween"), "val") == "midCat",
             RadarFilled = Attribute(Child(plot, "radarStyle"), "val") == "filled",
             CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, labelText) : null,
-            ValueAxis = valueAxisElement != null ? Axis(valueAxisElement, labelText) : null,
+            ValueAxis = valueAxisElement != null
+                ? Axis(valueAxisElement, labelText) with
+                {
+                    // Across dates it is a date, which the categories are not read as
+                    CrossesAt = categoryAxisElement?.LocalName == "dateAx" ? null : Value(Child(valueAxisElement, "crossesAt"))
+                }
+                : null,
             SeriesAxis = is3D && axes.FirstOrDefault(_ => _.LocalName == "serAx") is { } seriesAxis ? Axis(seriesAxis, labelText) : null,
             View3D = is3D ? View3D(chart, plot, kind, grouping) : null,
             Wireframe = On(Child(plot, "wireframe")),
@@ -595,7 +601,20 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Maximum = Value(Child(scaling, "max")),
             MajorUnit = Value(Child(axis, "majorUnit")),
             LogBase = Value(Child(scaling, "logBase")) is >= 2 and <= 1000 and var logBase ? logBase : null,
+            Crosses = Attribute(Child(axis, "crosses"), "val") switch
+            {
+                "min" => ChartCrossing.Minimum,
+                "max" => ChartCrossing.Maximum,
+                _ => ChartCrossing.Zero
+            },
+            CrossesAt = Value(Child(axis, "crossesAt")),
             ShowLabels = Attribute(Child(axis, "tickLblPos"), "val") != "none",
+            LabelPlace = Attribute(Child(axis, "tickLblPos"), "val") switch
+            {
+                "low" => ChartLabelPlace.Low,
+                "high" => ChartLabelPlace.High,
+                _ => ChartLabelPlace.Beside
+            },
             LabelSkip = Value(Child(axis, "tickLblSkip")) is >= 1 and var skip ? (int) Math.Min(skip, int.MaxValue) : null,
             LabelRotation = Number(Attribute(Child(Child(axis, "txPr"), "bodyPr"), "rot")) / 60000 is >= -90 and <= 90 and var rotation ? rotation : null,
             FormatCode = Localize(Attribute(Child(axis, "numFmt"), "formatCode")),

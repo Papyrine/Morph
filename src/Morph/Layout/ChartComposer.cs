@@ -249,7 +249,7 @@ sealed partial class ChartComposer(
         var secondaryPercent = secondaryPlots.Count > 0 && secondaryPlots.All(Percent);
         var secondaryStyle = secondaryAxis?.Text ?? chart.Text;
         var secondaryFormat = AxisFormat(secondaryAxis, secondaryPercent ? "0%" : secondaryPlots.FirstOrDefault()?.Series[0].FormatCode);
-        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, StepsDown(inner.Height, secondaryStyle));
+        var secondary = AxisScale(secondaryPlots, categoryCount, secondaryAxis, horizontal ? StepsAcross(plot.Width, secondaryStyle) : StepsDown(inner.Height, secondaryStyle));
         var secondaryTicks = secondaryPlots.Count > 0 ? secondary.Ticks() : [];
         var secondaryLabels = secondaryTicks.ConvertAll(_ => NumberFormat.Format(_, secondaryFormat, chart.DateSystem).Text);
         var showSecondaryLabels = secondaryAxis is {Deleted: false, ShowLabels: true} &&
@@ -265,7 +265,24 @@ sealed partial class ChartComposer(
         // categories (an area chart's points run edge to edge).
         var onTicks = chart.PointsOnTicks &&
                       categoryCount > 1;
-        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.Categories : [], categoryAxis, categoryStyle);
+
+        // Where along the plot an axis that crosses the categories stands: before the first, past the last, or
+        // before the one it names, or on that one's point
+        double Crossed(ChartAxis? axis)
+        {
+            var at = axis switch
+            {
+                {CrossesAt: { } category} => Math.Clamp((category - 1) / (onTicks ? categoryCount - 1 : categoryCount), 0, 1),
+                {Crosses: ChartCrossing.Maximum} => 1,
+                _ => 0
+            };
+            return categoryAxis?.Reversed == true ? 1 - at : at;
+        }
+
+        var valuePlace = Placed(valueAxis, categoryAxis, Crossed(valueAxis));
+        var secondaryPlace = Placed(secondaryAxis, categoryAxis, Crossed(secondaryAxis));
+        var categoryPlace = Placed(categoryAxis, valueAxis, values.Fraction(values.Crossing(categoryAxis)));
+        var categoryLabels = Labels(showCategoryLabels && !horizontal ? chart.Categories : [], categoryAxis, categoryStyle, categoryPlace.Beyond);
 
         // How far along the plot a category stands, of its whole length
         double Place(int category)
@@ -274,59 +291,60 @@ sealed partial class ChartComposer(
             return onTicks ? (double) slot / (categoryCount - 1) : (slot + 0.5) / categoryCount;
         }
 
+        // A secondary axis at the same end as the primary one stands a point and a half past its labels
+        var valueAcross = Across(showValueLabels, !horizontal, valueLabels, valueStyle);
+        var secondaryAcross = Across(showSecondaryLabels, !horizontal, secondaryLabels, secondaryStyle);
+        var stacked = valueAcross > 0 &&
+                      (valuePlace.Before && secondaryPlace.Before || valuePlace.After && secondaryPlace.After);
+        var outside = stacked ? valueAcross + 1.5f * shrunk : 0;
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
-            var valueWidth = showValueLabels ? valueLabels.Max(_ => TextWidth(_, valueStyle)) : 0;
-            var valueHeight = showValueLabels ? LineHeight("0", valueStyle) : 0;
-            var categoryWidth = horizontal &&
-                                showCategoryLabels &&
-                                chart.Categories.Count > 0
-                ? chart.Categories.Max(_ => TextWidth(_, categoryStyle))
-                : 0;
             var margins = LabelMargins(chart);
-            var left = horizontal ? categoryWidth : valueWidth;
-            var leftReserve = left > 0 ? Math.Max(0, left + Beside(horizontal ? categoryStyle : valueStyle) - margins.Beside) : 0;
+            var boxed = chart.PlotLayout != null;
+            var valueMargin = horizontal ? margins.Under : margins.Beside;
+            var valueRoom = horizontal ? plot.Height : plot.Width;
+            var valueEnds = Yield(default, secondaryPlace, secondaryAcross > 0 ? outside + secondaryAcross : 0, valueMargin, valueRoom, boxed);
+            valueEnds = Yield(valueEnds, valuePlace, valueAcross, valueMargin, valueRoom, boxed);
 
-            // Half a label overhangs each end of the axis that carries them along its length.
-            var overhang = horizontal ? 0 : valueHeight / 2;
-            var right = horizontal &&
-                        showValueLabels
-                ? TextWidth(valueLabels[^1], valueStyle) / 2
-                : 0;
-
-            // The secondary axis's labels stand at the plot's right, as the primary's do at its left.
-            if (showSecondaryLabels)
+            // Half a label overhangs each end of the axis that carries them along its length
+            var halves = Overhang(showValueLabels, !horizontal, valueLabels, valueStyle, valueAxis, margins.Over);
+            var secondaryHalves = Overhang(showSecondaryLabels, !horizontal, secondaryLabels, secondaryStyle, secondaryAxis, margins.Over);
+            var overhang = (Math.Max(halves.Before, secondaryHalves.Before), Math.Max(halves.After, secondaryHalves.After));
+            if (horizontal)
             {
-                right = Math.Max(right, secondaryLabels.Max(_ => TextWidth(_, secondaryStyle)) + Beside(secondaryStyle) - margins.Beside);
-                overhang = Math.Max(overhang, LineHeight("0", secondaryStyle) / 2);
+                var categoryAcross = Across(showCategoryLabels, true, chart.Categories, categoryStyle);
+                var (left, right) = Yield(overhang, categoryPlace, categoryAcross, margins.Beside, plot.Width, boxed);
+                plot = (plot.X + left, plot.Y + valueEnds.After, plot.Width - left - right, plot.Height - valueEnds.Before - valueEnds.After);
             }
-
-            overhang = Math.Max(0, overhang - margins.Over);
-
-            // Points on the ticks put the last category's label on the plot's right edge, half of it
-            // past the plot, which keeps it clear of the legend: chart-area's "1/09/2002" ends 21px
-            // short of the legend in PowerPoint's export, where the plot ran on to the legend's gap
-            // and the label under the legend's keys
-            // and the first's on its left edge, where the plot stands in by the larger of that half and
-            // the value labels' room: chart-area's "1/05/2002" (65px) centres on a plot edge 32px in from
-            // the value labels' left in PowerPoint's export, where those labels and their gap take 30
-            (leftReserve, right) = Settle(
-                categoryLabels,
-                plot.Width,
-                leftReserve,
-                right,
-                HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle)),
-                onTicks ? categoryCount - 1 : categoryCount,
-                Place);
-
-            var categoryHeight = showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) : 0;
-            var bottom = horizontal ? valueHeight : categoryHeight;
-            var bottomReserve = bottom > 0 ? Math.Max(0, bottom + Under(horizontal ? valueStyle : categoryStyle) - margins.Under) : overhang;
-            plot = (plot.X + leftReserve, plot.Y + overhang, plot.Width - leftReserve - right, plot.Height - bottomReserve - overhang);
+            else
+            {
+                // Points on the ticks put the last category's label on the plot's right edge, half of it
+                // past the plot, which keeps it clear of the legend: chart-area's "1/09/2002" ends 21px
+                // short of the legend in PowerPoint's export, where the plot ran on to the legend's gap
+                // and the label under the legend's keys
+                // and the first's on its left edge, where the plot stands in by the larger of that half and
+                // the value labels' room: chart-area's "1/05/2002" (65px) centres on a plot edge 32px in from
+                // the value labels' left in PowerPoint's export, where those labels and their gap take 30
+                var (left, right) = Settle(
+                    categoryLabels,
+                    plot.Width,
+                    valueEnds.Before,
+                    valueEnds.After,
+                    categoryPlace.Beyond
+                        ? bounds.Y + bounds.Height / 2 - plot.Y + margins.Under - Over(categoryStyle)
+                        : HalfUnder(plot.Y + plot.Height + margins.Under, Under(categoryStyle)),
+                    onTicks ? categoryCount - 1 : categoryCount,
+                    Place);
+                var categoryAcross = showCategoryLabels
+                    ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle)
+                    : 0;
+                var (bottom, top) = Yield(overhang, categoryPlace, categoryAcross, margins.Under, plot.Height, boxed);
+                plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
+            }
         }
         else
         {
-            plot.Height -= FitUnder(categoryLabels, plot.Width / (onTicks ? categoryCount - 1 : categoryCount), plot, Under(categoryStyle));
+            plot = FitBeyond(categoryLabels, categoryPlace, onTicks ? categoryCount - 1 : categoryCount, plot, Under(categoryStyle));
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -339,24 +357,16 @@ sealed partial class ChartComposer(
             items.Add(Rectangle(plot.X, plot.Y, plot.Width, plot.Height, chart.Plot.Fill, chart.Plot.Line));
         }
 
-        // Where a value lands along the value axis, from the plot's left (horizontal) or bottom (vertical).
-        float ValueOffset(double value) =>
-            (float) values.Fraction(value) * (horizontal ? plot.Width : plot.Height);
-
-        // The page coordinate of a value: x when the bars run across, y when they stand up.
-        float ValueAt(double value)
+        // The page coordinate of a value on a scale: x when the bars run across, y when they stand up.
+        float Reached(ChartScale scale, double value)
         {
-            if (horizontal)
-            {
-                return plot.X + ValueOffset(value);
-            }
-
-            return plot.Y + plot.Height - ValueOffset(value);
+            var along = (float) scale.Fraction(value);
+            return horizontal ? plot.X + along * plot.Width : plot.Y + plot.Height - along * plot.Height;
         }
 
-        // The page y of a value on the secondary axis, which runs up the plot as the primary does.
-        float SecondaryAt(double value) =>
-            plot.Y + plot.Height - (float) secondary.Fraction(value) * plot.Height;
+        float ValueAt(double value) => Reached(values, value);
+
+        float SecondaryAt(double value) => Reached(secondary, value);
 
         // Gridlines, at every tick across the plot.
         if (valueAxis?.MajorGridlines is { } gridlines)
@@ -405,7 +415,7 @@ sealed partial class ChartComposer(
         foreach (var layer in plots)
         {
             Func<double, float> at = layer.Secondary ? SecondaryAt : ValueAt;
-            var origin = layer.Secondary ? secondary.Origin : values.Origin;
+            var origin = (layer.Secondary ? secondary : values).Crossing(layer.CategoryAxis);
             switch (layer.Kind)
             {
                 case ChartKind.Bar:
@@ -425,66 +435,41 @@ sealed partial class ChartComposer(
 
         items.AddRange(dataLabels);
 
-        // Axis lines: the category axis along the value origin, the value axis along the plot's edge.
+        // Axis lines, a secondary one past the labels of the primary where they share an end
+        var shift = secondaryPlace.Before ? -outside : outside;
         if (categoryAxis is {Deleted: false, Line: { } categoryLine})
         {
-            var origin = ValueAt(values.Origin);
-            items.Add(horizontal
-                ? Rule(origin, plot.Y, origin, plot.Y + plot.Height, categoryLine)
-                : Rule(plot.X, origin, plot.X + plot.Width, origin, categoryLine));
+            items.Add(AxisLine(plot, horizontal, categoryPlace.Line, categoryLine));
         }
 
         if (valueAxis is {Deleted: false, Line: { } valueLine})
         {
-            items.Add(horizontal
-                ? Rule(plot.X, plot.Y + plot.Height, plot.X + plot.Width, plot.Y + plot.Height, valueLine)
-                : Rule(plot.X, plot.Y, plot.X, plot.Y + plot.Height, valueLine));
+            items.Add(AxisLine(plot, !horizontal, valuePlace.Line, valueLine));
         }
 
         if (secondaryAxis is {Deleted: false, Line: { } secondaryLine})
         {
-            items.Add(Rule(plot.X + plot.Width, plot.Y, plot.X + plot.Width, plot.Y + plot.Height, secondaryLine));
+            items.Add(AxisLine(plot, !horizontal, secondaryPlace.Line, secondaryLine, shift));
         }
 
         if (showSecondaryLabels)
         {
-            var labelHeight = LineHeight("0", secondaryStyle);
-            for (var index = 0; index < secondaryTicks.Count; index++)
-            {
-                var labelWidth = TextWidth(secondaryLabels[index], secondaryStyle) + 2;
-                items.AddRange(Label(secondaryLabels[index], secondaryStyle, plot.X + plot.Width + Beside(secondaryStyle), BesideMiddle(SecondaryAt(secondaryTicks[index]), labelHeight, secondaryStyle), labelWidth, labelHeight, TextAlignment.Left));
-            }
+            TickLabels(plot, !horizontal, secondaryPlace, secondary, secondaryTicks, secondaryLabels, secondaryStyle, items, shift);
         }
 
         if (showValueLabels)
         {
-            var labelHeight = LineHeight("0", valueStyle);
-            for (var index = 0; index < ticks.Count; index++)
-            {
-                var at = ValueAt(ticks[index]);
-                if (horizontal)
-                {
-                    var labelWidth = TextWidth(valueLabels[index], valueStyle) + 2;
-                    items.AddRange(Label(valueLabels[index], valueStyle, at - labelWidth / 2, plot.Y + plot.Height + Under(valueStyle), labelWidth, labelHeight, TextAlignment.Center));
-                }
-                else
-                {
-                    var labelWidth = TextWidth(valueLabels[index], valueStyle) + 2;
-                    items.AddRange(Label(valueLabels[index], valueStyle, plot.X - Beside(valueStyle) - labelWidth, BesideMiddle(at, labelHeight, valueStyle), labelWidth, labelHeight, TextAlignment.Right));
-                }
-            }
+            TickLabels(plot, !horizontal, valuePlace, values, ticks, valueLabels, valueStyle, items);
         }
 
         if (showCategoryLabels && horizontal)
         {
-            var labelHeight = LineHeight("0", categoryStyle);
-            var step = LabelStep(categoryAxis, labelHeight, band, categoryCount);
-            for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category += step)
-            {
-                var text = chart.Categories[category];
-                var labelWidth = TextWidth(text, categoryStyle) + 2;
-                items.AddRange(Label(text, categoryStyle, plot.X - Beside(categoryStyle) - labelWidth, BesideMiddle(BandStart(category) + band / 2, labelHeight, categoryStyle), labelWidth, labelHeight, TextAlignment.Right));
-            }
+            var step = LabelStep(categoryAxis, LineHeight("0", categoryStyle), band, categoryCount);
+            var named = Enumerable
+                .Range(0, Math.Min(categoryCount, chart.Categories.Count))
+                .Where(_ => _ % step == 0)
+                .Select(_ => (chart.Categories[_], BandStart(_) + band / 2));
+            LabelsBeside(named, categoryStyle, plot.X + (float) categoryPlace.Labels * plot.Width, categoryPlace.Beyond, items);
         }
 
         // An upright label has the whole length of axis that is its own to be centred in
@@ -494,17 +479,45 @@ sealed partial class ChartComposer(
             return (start - (categoryLabels.Step - 1) * pitch / 2, categoryLabels.Step * pitch);
         }
 
-        items.AddRange(LabelItems(categoryLabels, categoryStyle, Along, plot.Y + plot.Height + Under(categoryStyle), Own));
+        var from = plot.Y + (float) (1 - categoryPlace.Labels) * plot.Height;
+        items.AddRange(LabelItems(categoryLabels, categoryStyle, Along, categoryPlace.Beyond ? from - Over(categoryStyle) : from + Under(categoryStyle), Own));
     }
 
     // The labels under a plot, to be settled into the room there is for them.
-    CategoryLabels Labels(IReadOnlyList<string> texts, ChartAxis? axis, ChartTextStyle style) =>
-        new(measurer, texts, axis, style, LineHeight("0", style));
+    CategoryLabels Labels(IReadOnlyList<string> texts, ChartAxis? axis, ChartTextStyle style, bool over = false) =>
+        new(measurer, texts, axis, style, LineHeight("0", style))
+        {
+            Over = over
+        };
 
     // The room labels have under a plot whose foot could be as low as this: PowerPoint 16 never gives more
     // than the lower half of the chart to them (names of 25 words and more, 2026-12-24).
     float HalfUnder(float foot, float gap) =>
         foot - gap - bounds.Y - bounds.Height / 2;
+
+    // Settles the labels of an axis whose plot's box the chart's layout gives, and gives the box that leaves
+    // them their room. One inside the plot has the room to the chart's edge and moves nothing.
+    (float X, float Y, float Width, float Height) FitBeyond(CategoryLabels labels, AxisPlace place, int span, (float X, float Y, float Width, float Height) plot, float gap)
+    {
+        var pitch = plot.Width / span;
+        if (place.Before)
+        {
+            plot.Height -= FitUnder(labels, pitch, plot, gap);
+            return plot;
+        }
+
+        var from = plot.Y + (float) (1 - place.Labels) * plot.Height;
+        var half = bounds.Height / 2 - gap;
+        var room = place.Beyond ? from - bounds.Y - gap : bounds.Y + bounds.Height - from - gap;
+        labels.Fit(pitch, room, place.After ? half : Math.Min(room, half));
+        if (place.After && labels.Wrapped)
+        {
+            var lowered = Math.Clamp(labels.Depth - room, 0, plot.Height / 2);
+            return (plot.X, plot.Y + lowered, plot.Width, plot.Height - lowered);
+        }
+
+        return plot;
+    }
 
     // Settles the labels under a plot whose box the chart's layout gives, and says how far its foot has to
     // rise for them. In PowerPoint 16 upright labels of several lines push the foot up until they are inside
@@ -521,12 +534,20 @@ sealed partial class ChartComposer(
 
     // Settles the labels under a plot as wide as it could be less what is taken at each end, a number of
     // categories to that width, and gives what is taken once the labels keep inside it too. Taking more
-    // leaves the labels less, so they are settled again, which is soon steady.
+    // leaves the labels less, so they are settled again, which is soon steady. Once turned they stay as they
+    // are, and take what they need themselves rather than what they would have upright (PowerPoint 16,
+    // 2026-12-24).
     static (float Left, float Right) Settle(CategoryLabels labels, float width, float left, float right, float room, double span, Func<int, double> place)
     {
+        var taken = (left, right);
         for (var pass = 0;; pass++)
         {
             labels.Fit((float) ((width - left - right) / span), room);
+            if (labels.Rotation != 0)
+            {
+                return labels.Overhang(width, taken.left, taken.right, place);
+            }
+
             var grown = labels.Overhang(width, left, right, place);
             if (grown == (left, right) ||
                 pass == 4)
@@ -538,9 +559,9 @@ sealed partial class ChartComposer(
         }
     }
 
-    // The labels under a plot, each hung under the middle of its category. An upright one is centred in the
-    // box its category gives it, or else in one of its own width.
-    IEnumerable<PlacedItem> LabelItems(CategoryLabels labels, ChartTextStyle style, Func<int, float> middle, float top, Func<int, (float X, float Width)>? box = null) =>
+    // The labels under a plot, or over it, each hung under the middle of its category or stood on it, a gap
+    // from its axis. An upright one is centred in the box its category gives it, or else in one of its own width.
+    IEnumerable<PlacedItem> LabelItems(CategoryLabels labels, ChartTextStyle style, Func<int, float> middle, float edge, Func<int, (float X, float Width)>? box = null) =>
         labels.Drawn.SelectMany(label =>
         {
             var centre = middle(label.Category);
@@ -548,10 +569,10 @@ sealed partial class ChartComposer(
             {
                 var width = Math.Min(label.Width + 2, labels.Room);
                 var (left, across) = box?.Invoke(label.Category) ?? (centre - width / 2, width);
-                return Label(label.Text, style, left, top, across, label.Height, TextAlignment.Center);
+                return Label(label.Text, style, left, labels.Over ? edge - label.Height : edge, across, label.Height, TextAlignment.Center);
             }
 
-            var (x, y) = labels.Middle(label, centre, top);
+            var (x, y) = labels.Middle(label, centre, edge);
             x -= label.Width / 2;
             y -= label.Height / 2;
             return [new PlacedRotatedGroup(x, y, label.Width, label.Height, Label(label.Text, style, x, y, label.Width, label.Height, TextAlignment.Center), labels.Rotation)];
@@ -1206,17 +1227,15 @@ sealed partial class ChartComposer(
         var yLabels = yTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(yAxis, chart.Series[0].FormatCode), chart.DateSystem).Text);
         var showX = xAxis is {Deleted: false, ShowLabels: true};
         var showY = yAxis is {Deleted: false, ShowLabels: true};
+        var xPlace = Placed(xAxis, yAxis, up.Fraction(up.Crossing(xAxis)));
+        var yPlace = Placed(yAxis, xAxis, across.Fraction(across.Crossing(yAxis)));
         if (!chart.PlotLayoutIsInner || chart.PlotLayout == null)
         {
-            var yWidth = showY ? yLabels.Max(_ => TextWidth(_, yStyle)) : 0;
-            var yHeight = showY ? LineHeight("0", yStyle) : 0;
-            var xHeight = showX ? LineHeight("0", xStyle) : 0;
             var margins = LabelMargins(chart);
-            var overhang = Math.Max(0, yHeight / 2 - margins.Over);
-            var left = yWidth > 0 ? Math.Max(0, yWidth + Beside(yStyle) - margins.Beside) : 0;
-            var bottom = xHeight > 0 ? Math.Max(0, xHeight + Under(xStyle) - margins.Under) : overhang;
-            var right = showX ? TextWidth(xLabels[^1], xStyle) / 2 : 0;
-            plot = (plot.X + left, plot.Y + overhang, plot.Width - left - right, plot.Height - bottom - overhang);
+            var boxed = chart.PlotLayout != null;
+            var (left, right) = Yield(Overhang(showX, false, xLabels, xStyle, xAxis, 0), yPlace, Across(showY, true, yLabels, yStyle), margins.Beside, plot.Width, boxed);
+            var (bottom, top) = Yield(Overhang(showY, true, yLabels, yStyle, yAxis, margins.Over), xPlace, Across(showX, false, xLabels, xStyle), margins.Under, plot.Height, boxed);
+            plot = (plot.X + left, plot.Y + top, plot.Width - left - right, plot.Height - bottom - top);
         }
 
         if (plot.Width <= 0 || plot.Height <= 0)
@@ -1316,37 +1335,24 @@ sealed partial class ChartComposer(
             PointLabels(chart, series, placed, "r", dataLabels);
         }
 
-        // Each axis line stands where the other axis is 0, as a category axis does.
         if (xAxis is {Deleted: false, Line: { } xLine})
         {
-            var at = YAt(up.Origin);
-            items.Add(Rule(plot.X, at, plot.X + plot.Width, at, xLine));
+            items.Add(AxisLine(plot, false, xPlace.Line, xLine));
         }
 
         if (yAxis is {Deleted: false, Line: { } yLine})
         {
-            var at = XAt(across.Origin);
-            items.Add(Rule(at, plot.Y, at, plot.Y + plot.Height, yLine));
+            items.Add(AxisLine(plot, true, yPlace.Line, yLine));
         }
 
         if (showY)
         {
-            var labelHeight = LineHeight("0", yStyle);
-            for (var index = 0; index < yTicks.Count; index++)
-            {
-                var labelWidth = TextWidth(yLabels[index], yStyle) + 2;
-                items.AddRange(Label(yLabels[index], yStyle, plot.X - Beside(yStyle) - labelWidth, BesideMiddle(YAt(yTicks[index]), labelHeight, yStyle), labelWidth, labelHeight, TextAlignment.Right));
-            }
+            TickLabels(plot, true, yPlace, up, yTicks, yLabels, yStyle, items);
         }
 
         if (showX)
         {
-            var labelHeight = LineHeight("0", xStyle);
-            for (var index = 0; index < xTicks.Count; index++)
-            {
-                var labelWidth = TextWidth(xLabels[index], xStyle) + 2;
-                items.AddRange(Label(xLabels[index], xStyle, XAt(xTicks[index]) - labelWidth / 2, plot.Y + plot.Height + Under(xStyle), labelWidth, labelHeight, TextAlignment.Center));
-            }
+            TickLabels(plot, false, xPlace, across, xTicks, xLabels, xStyle, items);
         }
 
         items.AddRange(dataLabels);
