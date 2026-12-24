@@ -213,6 +213,7 @@ sealed partial class HtmlParser
         };
         flow = flow with
         {
+            LineHeight = HtmlLineHeight.Read(style, flow.Text.FontSizePoints, flow.LineHeight),
             Bullet = BulletBelow(StyleMarker(element), flow.Bullet)
         };
 
@@ -261,7 +262,8 @@ sealed partial class HtmlParser
     static HtmlFlow BodyFlow(IElement element, HtmlFlow flow, RunProperties look)
     {
         var style = ParseInlineStyle(element);
-        look = ParseSpanStyle(element, look) with
+        // An em of its font-size is of the text around it, whatever size a heading starts from.
+        look = ParseSpanStyle(element, look, flow.Block.FontSizePoints) with
         {
             BackgroundColorHex = look.BackgroundColorHex
         };
@@ -271,11 +273,9 @@ sealed partial class HtmlParser
             Block = look,
             Line = BlockProperties with
             {
-                FirstLineIndentPoints = style?.TextIndent ?? 0,
-                // Single spacing: Word's two-line HTML paragraph sets its baselines 13.8pt apart,
-                // 12pt Times New Roman's own line (_probe_htmlsize).
-                LineSpacingMultiplier = style?.LineHeight ?? 1.0
+                FirstLineIndentPoints = HtmlLength.TryParse(style?.TextIndent, look.FontSizePoints, out var indent) ? indent : 0
             },
+            LineHeight = HtmlLineHeight.Read(style, look.FontSizePoints, flow.LineHeight),
             // A declared vertical margin replaces the automatic space outright (`margin: 0` packs paragraphs
             // tight, exactly as Word's import zeroes their w:spacing).
             Top = style?.MarginTopPoints,
@@ -365,6 +365,7 @@ sealed partial class HtmlParser
         }
 
         var shading = look.BackgroundColorHex;
+        var around = look.FontSizePoints;
         look = ParseSpanStyle(
             element,
             element.LocalName switch
@@ -404,7 +405,8 @@ sealed partial class HtmlParser
                     FontFamily = "Courier New"
                 },
                 _ => look
-            });
+            },
+            around);
         if (keepsShading)
         {
             return look;
@@ -588,6 +590,7 @@ sealed partial class HtmlParser
         // Loose text beside an item's marker stands on a single line, and below that on Normal's.
         var isMarked = flow.Item is {IsMarked: false};
         var line = isMarked && flow.IsLoose ? BlockProperties : flow.Line;
+        line = flow.LineHeight?.Over(line) ?? line;
         var properties = line with
         {
             Alignment = flow.Alignment ?? flow.Line.Alignment,

@@ -4,8 +4,16 @@
     public TextAlignment? Alignment { get; set; }
 
     public string? BackgroundColor { get; set; }
-    public double? TextIndent { get; set; }
-    public double? LineHeight { get; set; }
+
+    /// <summary>The <c>text-indent</c> as it is written: an <c>em</c> of it is of the element's own text.</summary>
+    public string? TextIndent { get; set; }
+
+    /// <summary>The <c>line-height</c> as it is written, for <see cref="HtmlLineHeight.Read"/>.</summary>
+    public string? LineHeight { get; set; }
+
+    /// <summary>What Word's own <c>mso-line-height-rule</c> says a <c>line-height</c> is, exact or the least.</summary>
+    public string? LineHeightRule { get; set; }
+
     public double? MarginLeftPoints { get; set; }
     public double? MarginRightPoints { get; set; }
     public double? MarginTopPoints { get; set; }

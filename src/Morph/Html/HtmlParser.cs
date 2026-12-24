@@ -11,7 +11,8 @@ sealed partial class HtmlParser
     /// <summary>
     /// What a paragraph, a heading and a list item start from: single line spacing. The model's own default
     /// multiple is 1.08, Word's for a document with no styles, and these are set on their font's own line
-    /// (<see cref="HtmlTextDefaults.FontSizePoints"/> has the probe: list items 14.4pt apart at 12pt).
+    /// (<see cref="HtmlTextDefaults.FontSizePoints"/> has the probe: list items 14.4pt apart at 12pt, and a
+    /// two-line paragraph's baselines 13.8pt, Times New Roman's own).
     /// </summary>
     static ParagraphProperties BlockProperties { get; } = new()
     {
@@ -27,7 +28,7 @@ sealed partial class HtmlParser
 
     // CSS pixels to points, for the HTML attributes that count pixels (img width/height,
     // cellpadding, border).
-    const double pixelsToPoints = 0.75;
+    const double pixelsToPoints = HtmlLength.PixelsToPoints;
 
     // A table's cellpadding and cellspacing attributes are the pixels Word does not take at 0.75pt;
     // HTML's defaults for them, 1px and 2px, it does (ParseTable).
@@ -53,7 +54,12 @@ sealed partial class HtmlParser
 
         HtmlHiddenElements.Remove(body);
         var instance = new HtmlParser(defaults);
-        return instance.ReadContent(body, InlineFlow(body, instance.LooseFlow()), underBlock, endsCell);
+        var flow = InlineFlow(body, instance.LooseFlow());
+        flow = flow with
+        {
+            LineHeight = HtmlLineHeight.Read(ParseInlineStyle(body), flow.Text.FontSizePoints, null)
+        };
+        return instance.ReadContent(body, flow, underBlock, endsCell);
     }
 
     /// <summary>
@@ -150,7 +156,11 @@ sealed partial class HtmlParser
         return props;
     }
 
-    static RunProperties ParseSpanStyle(IElement element, RunProperties baseProps)
+    static RunProperties ParseSpanStyle(IElement element, RunProperties baseProps) =>
+        ParseSpanStyle(element, baseProps, baseProps.FontSizePoints);
+
+    // around: the size of the text around the element, which an em or a percentage of its font-size is of.
+    static RunProperties ParseSpanStyle(IElement element, RunProperties baseProps, double around)
     {
         var style = element.GetAttribute("style");
         if (string.IsNullOrEmpty(style))
@@ -158,7 +168,7 @@ sealed partial class HtmlParser
             return baseProps;
         }
 
-        return ApplyStyleToRunProps(style, baseProps);
+        return ApplyStyleToRunProps(style, baseProps, around);
     }
 
     // CSS font-family is a comma-separated fallback list whose names may be quoted, e.g.
@@ -176,7 +186,7 @@ sealed partial class HtmlParser
         return first.Trim().Trim("'\"").Trim().ToString();
     }
 
-    static RunProperties ApplyStyleToRunProps(string style, RunProperties props)
+    static RunProperties ApplyStyleToRunProps(string style, RunProperties props, double around)
     {
         var styles = ParseStyleAttribute(style);
 
@@ -196,15 +206,13 @@ sealed partial class HtmlParser
             };
         }
 
-        if (styles.TryGetValue("font-size", out var fontSize))
+        if (styles.TryGetValue("font-size", out var fontSize) &&
+            HtmlLength.FontSize(fontSize, around) is { } size)
         {
-            if (TryParseCssDimension(fontSize, out var size))
+            props = props with
             {
-                props = props with
-                {
-                    FontSizePoints = size
-                };
-            }
+                FontSizePoints = size
+            };
         }
 
         if (styles.TryGetValue("font-weight", out var fontWeight))
@@ -284,13 +292,9 @@ sealed partial class HtmlParser
             result.BackgroundColor = NormalizeColor(backgroundColor);
         }
 
-        if (styles.TryGetValue("text-indent", out var textIndent))
-        {
-            if (TryParseCssDimension(textIndent, out var indentValue))
-            {
-                result.TextIndent = indentValue;
-            }
-        }
+        result.TextIndent = styles.GetValueOrDefault("text-indent");
+        result.LineHeight = styles.GetValueOrDefault("line-height");
+        result.LineHeightRule = styles.GetValueOrDefault("mso-line-height-rule");
 
         // Margins map exactly as Word imports them (probed by round-tripping a fixture through
         // Word, 2026-08-24: `margin: 60px` → w:ind left/right 900tw plus w:spacing before/after
@@ -374,14 +378,6 @@ sealed partial class HtmlParser
             }
         }
 
-        if (styles.TryGetValue("line-height", out var lineHeight))
-        {
-            if (TryParseCssDimension(lineHeight, out var lhValue))
-            {
-                result.LineHeight = lhValue;
-            }
-        }
-
         return result;
     }
 
@@ -410,6 +406,11 @@ sealed partial class HtmlParser
             {
                 var property = declaration[..colonIndex].Trim();
                 var value = declaration[(colonIndex + 1)..].Trim();
+                if (value.EndsWith("!important", StringComparison.OrdinalIgnoreCase))
+                {
+                    value = value[..^"!important".Length].TrimEnd();
+                }
+
                 result[property.ToString()] = value.ToString();
             }
         }
@@ -1135,13 +1136,13 @@ sealed partial class HtmlParser
         }
     }
 
-    // A box of CSS lengths in points, px at 0.75pt (TryParseCssLengthToPoints).
+    // A box of CSS lengths in points.
     static CellSpacing? ParseCssSpacingPoints(Dictionary<string, string> styles, string property)
     {
         double? Side(string name)
         {
             if (styles.TryGetValue(name, out var value) &&
-                TryParseCssLengthToPoints(value, out var points))
+                HtmlLength.TryParse(value, out var points))
             {
                 return points;
             }
@@ -1155,7 +1156,7 @@ sealed partial class HtmlParser
             var values = new List<double>();
             foreach (var part in parts)
             {
-                if (!TryParseCssLengthToPoints(part, out var points))
+                if (!HtmlLength.TryParse(part, out var points))
                 {
                     return null;
                 }
@@ -1441,7 +1442,8 @@ sealed partial class HtmlParser
         }
 
         // rgb(r, g, b)
-        if (color.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase))
+        if (color.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) &&
+            color.EndsWith(')'))
         {
             var inner = color[4..^1];
             Span<Range> ranges = stackalloc Range[4];
@@ -1593,7 +1595,7 @@ sealed partial class HtmlParser
     static double? CssHeight(Dictionary<string, string> styles)
     {
         if (styles.TryGetValue("height", out var height) &&
-            TryParseCssLengthToPoints(height, out var points) &&
+            HtmlLength.TryParse(height, out var points) &&
             points > 0)
         {
             return points;
@@ -1683,7 +1685,7 @@ sealed partial class HtmlParser
             if (part.EndsWith("px", StringComparison.OrdinalIgnoreCase) ||
                 part.EndsWith("pt", StringComparison.OrdinalIgnoreCase))
             {
-                if (TryParseCssLengthToPoints(part, out var pt))
+                if (HtmlLength.TryParse(part, out var pt))
                 {
                     widthPt = pt;
                 }
@@ -1802,7 +1804,7 @@ sealed partial class HtmlParser
         static double? ParseEdge(string? value)
         {
             if (value != null &&
-                TryParseCssLengthToPoints(value, out var points))
+                HtmlLength.TryParse(value, out var points))
             {
                 return points;
             }

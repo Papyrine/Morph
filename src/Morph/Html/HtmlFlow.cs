@@ -49,6 +49,9 @@ sealed record HtmlFlow
     /// <summary>The nearest element around with borders, whose paragraphs share the one box.</summary>
     public InlineStyle? Box { get; init; }
 
+    /// <summary>What <c>line-height</c> the elements around say, null when none does.</summary>
+    public HtmlLineHeight? LineHeight { get; init; }
+
     /// <summary>The nearest list around, null in none.</summary>
     public HtmlList? List { get; init; }
 
