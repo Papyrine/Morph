@@ -35,6 +35,7 @@
                     "InlineImageFlipVertical": false,
                     "InlineImageOpacity": 1.0,
                     "InlineImageClipToEllipse": false,
+                    "InlineImageUncut": false,
                     "IsTab": false
                   }
                 ],
@@ -118,6 +119,7 @@
                     "InlineImageFlipVertical": false,
                     "InlineImageOpacity": 1.0,
                     "InlineImageClipToEllipse": false,
+                    "InlineImageUncut": false,
                     "IsTab": false
                   }
                 ],
@@ -200,6 +202,7 @@
                     "InlineImageFlipVertical": false,
                     "InlineImageOpacity": 1.0,
                     "InlineImageClipToEllipse": false,
+                    "InlineImageUncut": false,
                     "IsTab": false
                   }
                 ],
