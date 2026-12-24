@@ -65,9 +65,10 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
     /// data as <paramref name="padding"/> says. Its unit is the smallest of 1, 2 or 5 times a power of ten that
     /// takes no more than <paramref name="most"/> steps over that range, and its ends are the multiples of it
     /// around the range, or as many units from a fixed minimum.
+    ///
+    /// <paramref name="reach"/> is how far bubbles stand past their points, of what the axis would run over
+    /// without them. The axis goes no further than the whole where the values are <paramref name="shares"/> of one.
     /// </summary>
-    /// <param name="reach">How far bubbles stand past their points, of what the axis would run over without them.</param>
-    /// <param name="shares">Whether the values are shares of a whole, which the axis goes no further than.</param>
     public static ChartScale Automatic(double low, double high, ChartAxis? axis, double most, ChartPadding padding, double reach = 0, bool shares = false)
     {
         most = Math.Min(most, MostSteps);
