@@ -1188,7 +1188,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
     // Pixels: the unrounded linear advance, summed per line and quantized once (pen-position rounding).
     // Text, Properties: carried for the line's segments; never in the width/pitch arithmetic.
-    // BreaksBefore: may start a line though the piece before is not a space (after a hyphen, TokenizeText).
+    // BreaksBefore: may start a line though the piece before is not a space (after a hyphen, TokenizeText;
+    // on either side of a drawing, BreakBesideDrawings).
     // BaselineShift: the run's super/subscript shift (VerticalRunPosition).
     // IsInset: a run border's side reserve (BorderStroke.RunBorderGlyphInset) — moves the pen, joins the
     // neighbouring word, belongs to no segment. Closes: the reserve after the run's text, not before.
@@ -1727,7 +1728,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // WIDTH is the pen pixels quantized in CommitLine, so the widths a caller reads are identical either way.
     IReadOnlyList<WrapLine> BuildWrap(ParagraphElement paragraph, float maxWidth, bool buildItems, bool splitOverlong = true, DropCapCut cut = default)
     {
-        var pieces = Flatten(paragraph);
+        var pieces = BreakBesideDrawings(Flatten(paragraph));
         var wrapWidth = maxWidth - (float) paragraph.Properties.LeftIndentPoints - (float) paragraph.Properties.RightIndentPoints;
 
         // Only the FIRST line is re-sized by paragraph indents: w:firstLine narrows it and w:hanging widens
@@ -2824,6 +2825,42 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         }
 
         return null;
+    }
+
+    // Word breaks a line on either side of a picture, a shape, a text box or a chart in it, with no space
+    // there and whatever character is. Word-probed (Word 16's XPS, 2026-12-24, modes 12 and 15 alike): of four
+    // 150pt pictures, shapes or boxes side by side on a 468pt line the fourth goes to the next; a 200pt one
+    // straight after or before a 290pt word is parted from it; and beside a picture that leaves it no room a
+    // comma, a full stop, a bracket, a quote, a hyphen and a no-break space each go to the next line. An
+    // autofit column is kept by them to the widest, not to their sum. A built-up fraction is a letter of its
+    // equation, and stays with what is beside it.
+    static List<Piece> BreakBesideDrawings(List<Piece> pieces)
+    {
+        var afterDrawing = false;
+        for (var index = 0; index < pieces.Count; index++)
+        {
+            var piece = pieces[index];
+
+            // What closes a run's border stays with the run
+            if (piece is {IsInset: true, Closes: true})
+            {
+                continue;
+            }
+
+            var isDrawing = piece.Image is {Fraction: null};
+            if ((isDrawing || afterDrawing) &&
+                piece is {IsSpace: false, IsBreak: false, BreaksBefore: false})
+            {
+                pieces[index] = piece with
+                {
+                    BreaksBefore = true
+                };
+            }
+
+            afterDrawing = isDrawing;
+        }
+
+        return pieces;
     }
 
     List<Piece> Flatten(ParagraphElement paragraph)
