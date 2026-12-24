@@ -12,8 +12,8 @@
 |  | Street address |  |  |  |  |  | 6789 Main St |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 |  | City |  |  |  |  |  | Buffalo |  |  |  |  |  |  |  |  |  |  |  |  |  | State |  |  |  |  |  | NY |  |  |  | Zip |  |  | 98052 |  |  |  |  |  |  |  |
 |  | SSN |  |  |  |  |  | AAA-GG-SSSS |  |  |  |  |  |  |  |  |  |  |  |  |  | Occupation |  |  |  |  |  | Dentist |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-|  | Date of birth |  |  |  |  |  | 000000Wednesday, December 08, 1965 |  |  |  |  |  |  |  |  |  |  |  |  |  | Place of birth |  |  |  |  |  | NY |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
-|  | Date of death |  |  |  |  |  | 000000Monday, July 13, 2026 |  |  |  |  |  |  |  |  |  |  |  |  |  | Place of death |  |  |  |  |  | NY |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+|  | Date of birth |  |  |  |  |  | Wednesday, 8 December 1965 |  |  |  |  |  |  |  |  |  |  |  |  |  | Place of birth |  |  |  |  |  | NY |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+|  | Date of death |  |  |  |  |  | Monday, 13 July 2026 |  |  |  |  |  |  |  |  |  |  |  |  |  | Place of death |  |  |  |  |  | NY |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 |  | Additional information |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
 |  |   **Spouse, children and other dependents** |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |

@@ -13,7 +13,7 @@
 |  | Groceries | $150.00 | Roommate 3 | Notes |
 |  | **Total** | **$1,360.00** |  |  |
 
-|  | Chore |  | Start Date: | 00000July 16, 2026 |
+|  | Chore |  | Start Date: | July 16, 2026 |
 | --- | --- | --- | --- | --- |
 |  | **SCHEDULE** |  |  |  |
 |  | **CHORE** | **WHEN** | **ASSIGNED TO** | **NOTES** |

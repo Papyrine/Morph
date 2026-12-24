@@ -11,7 +11,7 @@
           "Width": 841.8900146484375,
           "Height": 595.280029296875
         },
-        "Text": "Probate inventory\nName of executor(s) Allan Mattsson\nContact information 4567 Main St, Buffalo, NY 98052\nDecedent's name August Bergquist\nStreet address 6789 Main St\nCity Buffalo State NY Zip 98052\nSSN AAA-GG-SSSS Occupation Dentist\nDate of birth 000000Wednesday, December 08, 1965 Place of birth NY\nDate of death 000000Monday, July 13, 2026 Place of death NY\nAdditional information\n Spouse, children and other dependents\nName Relationship Dependent Age Address Phone number Email\nMirjam Nilsson Personal representative No 30\nVictoria Lindqvist Spouse Yes 35\nAlexander Martensson Child Yes 12\nProfessional advisors\nAdvisor type Contact person Company Address Phone number Email\nAccountant\nLawyer/Notary\nOther"
+        "Text": "Probate inventory\nName of executor(s) Allan Mattsson\nContact information 4567 Main St, Buffalo, NY 98052\nDecedent's name August Bergquist\nStreet address 6789 Main St\nCity Buffalo State NY Zip 98052\nSSN AAA-GG-SSSS Occupation Dentist\nDate of birth Wednesday, 8 December 1965 Place of birth NY\nDate of death Monday, 13 July 2026 Place of death NY\nAdditional information\n Spouse, children and other dependents\nName Relationship Dependent Age Address Phone number Email\nMirjam Nilsson Personal representative No 30\nVictoria Lindqvist Spouse Yes 35\nAlexander Martensson Child Yes 12\nProfessional advisors\nAdvisor type Contact person Company Address Phone number Email\nAccountant\nLawyer/Notary\nOther"
       },
       {
         "Number": 2,
@@ -26,8 +26,8 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0669,
-      "Ssim": 0.9289,
+      "ErrorMetric": 0.0665,
+      "Ssim": 0.93,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
