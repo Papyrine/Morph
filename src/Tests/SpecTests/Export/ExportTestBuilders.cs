@@ -84,10 +84,22 @@ static class ExportTestBuilders
                 Numbering = new()
                 {
                     Text = marker,
+                    Number = ListNumber(marker),
                     IndentPoints = indentPoints
                 }
             }
         };
+
+    // The number a marker of figures shows, as the parsers give it beside the marker.
+    static int? ListNumber(string marker)
+    {
+        if (int.TryParse(marker.TrimEnd('.', ')'), out var number))
+        {
+            return number;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// A list item whose indent comes only from direct paragraph formatting (w:ind on the

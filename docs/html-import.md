@@ -371,7 +371,7 @@ Where Morph parts from Word:
 - An item with a `list-style-type` of its own keeps its place in the list; Word sets it at the margin.
 - Names are read in any case, where Word reads no `CIRCLE`.
 
-`reversed` is not read, by Word either. The HTML and Markdown exports write a list's way of counting and its `start` from its first item, and nothing on the others: an item whose own `value` or `type` parts from them is counted on from the one before.
+`reversed` is not read, by Word either. The HTML and Markdown exports keep an item's own `value` and `type`: one passed on to is written with its `value` (in Markdown it begins another list), and one that goes back, or is marked another way, begins another list.
 
 ### Bare line boxes, one block gap
 

@@ -3314,57 +3314,88 @@ static class HtmlExporter
 
         void WriteList(IReadOnlyList<ListNode> nodes, int depth, TextContext context)
         {
-            // Consecutive siblings of the same kind (ordered vs unordered) share one list element.
             var index = 0;
             while (index < nodes.Count)
             {
+                var end = index + 1;
+                while (end < nodes.Count &&
+                       IsSameList(nodes[end - 1], nodes[end]))
+                {
+                    end++;
+                }
+
+                var numbering = nodes[index].Paragraph.Properties.Numbering!;
                 var ordered = nodes[index].Ordered;
                 var tag = ordered ? "ol" : "ul";
                 Indent(depth).Append('<').Append(tag);
-                if (ordered)
+
+                // Word's roman/letter markers (w:numFmt) become the CSS counter style — an <ol>
+                // defaults to decimal, so without this every "I."/"a)" list renders "1.". Only
+                // the four non-decimal styles need an override; decimal inherits and stays clean.
+                // In a bulleted list the level's own glyph decides the marker. Browsers cycle
+                // disc/circle/square by nesting depth and then stay on square, so a level-4 "•"
+                // renders as a square and Word's deeper Wingdings markers (▪, ►) are lost without
+                // this. Glyphs with a CSS keyword use it; the rest become a string marker of the
+                // glyph itself.
+                var marker = ordered ? ListStyleType(numbering.Format) : BulletStyleType(numbering.Text);
+                var parts = new List<string>();
+                if (marker != null)
                 {
-                    var numbering = nodes[index].Paragraph.Properties.Numbering!;
-
-                    // Word's roman/letter markers (w:numFmt) become the CSS counter style — an <ol>
-                    // defaults to decimal, so without this every "I."/"a)" list renders "1.". Only
-                    // the four non-decimal styles need an override; decimal inherits and stays clean.
-                    var listStyle = ListStyleType(numbering.Format);
-                    if (listStyle != null)
-                    {
-                        builder.Append(" style=\"list-style-type: ").Append(listStyle).Append('"');
-                    }
-
-                    // Carry the real start ordinal ("10." after a w:startOverride) so restarted /
-                    // continued lists keep their numbers.
-                    var start = DocumentExportHelpers.ListStartNumber(numbering);
-                    if (start is > 1)
-                    {
-                        builder.Append(" start=\"").Append(start.Value).Append('"');
-                    }
+                    parts.Add($"list-style-type: {marker}");
                 }
-                else
+
+                // Two lists have between them only the spacing of their items.
+                if (end < nodes.Count)
                 {
-                    // The level's own glyph decides the marker. Browsers cycle disc/circle/square by
-                    // nesting depth and then stay on square, so a level-4 "•" renders as a square and
-                    // Word's deeper Wingdings markers (▪, ►) are lost without this. Glyphs with a CSS
-                    // keyword use it; the rest become a string marker of the glyph itself.
-                    var listStyle = BulletStyleType(nodes[index].Paragraph.Properties.Numbering?.Text);
-                    if (listStyle != null)
-                    {
-                        builder.Append(" style=\"list-style-type: ").Append(listStyle).Append('"');
-                    }
+                    parts.Add("margin-bottom: 0");
+                }
+
+                if (parts.Count > 0)
+                {
+                    builder.Append(" style=\"").Append(string.Join("; ", parts)).Append('"');
+                }
+
+                // A list restarted, or resumed after body text (Word keeps one running counter;
+                // a fresh <ol> is opened each time), keeps its numbers.
+                var number = numbering.Number ?? 1;
+                if (ordered &&
+                    number != 1)
+                {
+                    builder.Append(" start=\"").Append(number).Append('"');
                 }
 
                 builder.Append(">\n");
-                while (index < nodes.Count &&
-                       nodes[index].Ordered == ordered)
+                while (index < end)
                 {
-                    WriteListItem(nodes[index], depth + 1, context);
+                    var own = nodes[index].Paragraph.Properties.Numbering!.Number ?? number;
+                    WriteListItem(nodes[index], depth + 1, context, ordered && own != number ? own : null);
+                    number = own + 1;
                     index++;
                 }
 
                 Indent(depth).Append($"</{tag}>\n");
             }
+        }
+
+        // Whether an item goes on with the list of the item before it: both are marked in the same
+        // way, and its number is the higher. Two lists with nothing between them were one, the
+        // second's items counted on from the first's and marked as they are.
+        static bool IsSameList(ListNode previous, ListNode node)
+        {
+            if (previous.Ordered != node.Ordered)
+            {
+                return false;
+            }
+
+            var before = previous.Paragraph.Properties.Numbering!;
+            var numbering = node.Paragraph.Properties.Numbering!;
+            if (!node.Ordered)
+            {
+                return BulletStyleType(before.Text) == BulletStyleType(numbering.Text);
+            }
+
+            return before.Format == numbering.Format &&
+                   !(numbering.Number <= before.Number);
         }
 
         /// <summary>
@@ -3373,9 +3404,10 @@ static class HtmlExporter
         /// differs from it. Left on the runs alone, the marker took the body's 11pt black
         /// whatever the item's text was: business-plans/08 and business-plans/12 numbered their
         /// 20pt and 22pt section headings with a body-sized "3.", and resumes/10's accent
-        /// bullets and business-plans/12's SWOT bullets drew black.
+        /// bullets and business-plans/12's SWOT bullets drew black. <paramref name="value"/> is the
+        /// item's number, where that is not the one after the item before it.
         /// </summary>
-        void WriteListItem(ListNode node, int depth, TextContext context)
+        void WriteListItem(ListNode node, int depth, TextContext context, int? value)
         {
             options.Cancellation.ThrowIfCancellationRequested();
             Spill();
@@ -3385,8 +3417,8 @@ static class HtmlExporter
             // The <ol>'s counter draws "N." in its style. A marker that reads otherwise — a
             // multilevel "2.1", "Step 3", "a)", "(iv)", "07." — is written as it reads.
             if (node.Ordered &&
-                node.Paragraph.Properties.Numbering is {LevelNumber: { } counter} numbering &&
-                !CounterDraws(numbering, counter))
+                node.Paragraph.Properties.Numbering is {LevelNumber: not null, Number: { } number} numbering &&
+                !CounterDraws(numbering, number))
             {
                 parts.Add($"list-style-type: {CssString($"{numbering.Text} ")}");
             }
@@ -3438,6 +3470,11 @@ static class HtmlExporter
             }
 
             Indent(depth).Append("<li");
+            if (value != null)
+            {
+                builder.Append(" value=\"").Append(value.Value).Append('"');
+            }
+
             if (properties.IsRightToLeft)
             {
                 builder.Append(" dir=\"rtl\"");
@@ -3460,25 +3497,23 @@ static class HtmlExporter
             builder.Append("</li>\n");
         }
 
-        // Whether an <ol> in the level's counter style draws the marker as Word does: the counter
-        // and a period, the counter in a style CSS has (ListStyleType) and written as CSS writes
-        // it, which a decimal with a leading zero is not, nor letters from the 28th on: CSS goes
-        // from "aa" to "ab" where Word goes to "bb". Its Roman numerals stop at 3,999.
-        static bool CounterDraws(NumberingInfo numbering, string counter)
+        // Whether an <ol> in the level's counter style draws the marker as Word does: the number
+        // as CSS writes it in a style it has (ListStyleType), and a period. A decimal with a leading
+        // zero is not, nor are letters from the 28th on: CSS goes from "aa" to "ab" where Word goes
+        // to "bb". Its Roman numerals stop at 3,999.
+        static bool CounterDraws(NumberingInfo numbering, int number)
         {
-            if (numbering.Text != $"{counter}.")
+            var counter = numbering.Format switch
             {
-                return false;
-            }
-
-            return numbering.Format switch
-            {
-                ListNumberFormat.Decimal => int.TryParse(counter, NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
-                                            value.ToString(CultureInfo.InvariantCulture) == counter,
-                ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => counter.Length == 1 || counter is "aa" or "AA",
-                ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman => !counter.StartsWith("mmmm", StringComparison.OrdinalIgnoreCase),
-                _ => false
+                ListNumberFormat.Decimal => number.ToString(CultureInfo.InvariantCulture),
+                ListNumberFormat.UpperLetter when number <= 27 => Numerals.Letters(number),
+                ListNumberFormat.LowerLetter when number <= 27 => Numerals.Letters(number).ToLowerInvariant(),
+                ListNumberFormat.UpperRoman when number <= 3999 => Numerals.Roman(number),
+                ListNumberFormat.LowerRoman when number <= 3999 => Numerals.Roman(number).ToLowerInvariant(),
+                _ => null
             };
+            return counter != null &&
+                   numbering.Text == $"{counter}.";
         }
 
         // The CSS a marker's formatting needs over the context it sits in: what differs in

@@ -16,6 +16,13 @@ sealed record NumberingInfo
     public string? LevelNumber { get; init; }
 
     /// <summary>
+    /// The paragraph's number in its list, whatever it is written as: 28 where <see cref="Text"/> is "bb.".
+    /// The exporters start a list at it, and tell by it where one list ends and the next begins. Null for a
+    /// bullet.
+    /// </summary>
+    public int? Number { get; init; }
+
+    /// <summary>
     /// Zero-based multilevel-list level (<c>w:ilvl</c>). Null when the source carries no level
     /// concept (e.g. a synthetic document). The exporters use this to reconstruct list nesting;
     /// visual indentation is resolved separately into <see cref="ParagraphProperties.LeftIndentPoints"/>.

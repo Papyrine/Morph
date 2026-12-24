@@ -30,22 +30,6 @@ static class Numerals
     }
 
     /// <summary>
-    /// The number <see cref="Letters"/> writes so, in capitals or not, or null when the letters are not one
-    /// repeated.
-    /// </summary>
-    public static int? LettersValue(CharSpan letters)
-    {
-        if (letters.Length is 0 or > mostRepeats ||
-            !char.IsAsciiLetter(letters[0]) ||
-            letters.ContainsAnyExcept(letters[0]))
-        {
-            return null;
-        }
-
-        return (letters.Length - 1) * alphabet + char.ToUpperInvariant(letters[0]) - 'A' + 1;
-    }
-
-    /// <summary>
     /// Roman numerals, with an M for every thousand however many there are: 4,000 is MMMM. A number under 1 is in
     /// figures.
     /// </summary>

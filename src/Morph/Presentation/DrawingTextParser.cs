@@ -609,6 +609,7 @@ sealed class DrawingTextParser(ThemeColors? themeColors, ThemeFonts? themeFonts,
         {
             Text = text,
             LevelNumber = counter,
+            Number = number,
             Format = format
         };
     }

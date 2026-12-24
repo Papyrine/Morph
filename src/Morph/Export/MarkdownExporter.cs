@@ -358,21 +358,30 @@ static class MarkdownExporter
         void WriteList(IReadOnlyList<ListNode> nodes, string indent)
         {
             var ordinal = 0;
+            var delimiter = '.';
             var previousOrdered = false;
             foreach (var node in nodes)
             {
-                if (node.Ordered != previousOrdered)
+                if (node.Ordered)
                 {
-                    // A new ordered sibling run resumes at the ordinal its first marker shows
-                    // ("10." after a w:startOverride), so restarted / continued lists keep their
-                    // real numbers instead of being renumbered from 1.
-                    ordinal = node.Ordered
-                        ? (DocumentExportHelpers.ListStartNumber(node.Paragraph.Properties.Numbering!) ?? 1) - 1
-                        : 0;
-                    previousOrdered = node.Ordered;
+                    // An item has its own number ("10." after a w:startOverride, the next one after
+                    // body text). Markdown takes a list's numbers from its first item alone, and
+                    // begins another list only where the mark after the number changes, so an item
+                    // whose number is not the next one has the other mark. It has no number below 0, or of ten
+                    // figures.
+                    var next = ordinal + 1;
+                    ordinal = Math.Clamp(node.Paragraph.Properties.Numbering!.Number ?? (previousOrdered ? next : 1), 0, 999_999_999);
+                    if (!previousOrdered)
+                    {
+                        delimiter = '.';
+                    }
+                    else if (ordinal != next)
+                    {
+                        delimiter = delimiter == '.' ? ')' : '.';
+                    }
                 }
 
-                ordinal++;
+                previousOrdered = node.Ordered;
                 options.Cancellation.ThrowIfCancellationRequested();
                 if (OutputExceeded())
                 {
@@ -380,7 +389,7 @@ static class MarkdownExporter
                 }
 
                 Spill();
-                var marker = node.Ordered ? $"{ordinal}. " : "- ";
+                var marker = node.Ordered ? $"{ordinal}{delimiter} " : "- ";
                 var inline = EscapeLineStart(HardBreaks(Inline(node.Paragraph.Runs, inTable: false)));
                 builder.Append(indent).Append(marker).Append(inline).Append('\n');
 

@@ -43,6 +43,7 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "1.",
+        "Number": 1,
         "Level": 0,
         "DrawsInOwnFont": false,
         "IndentPoints": 36.0,
@@ -115,6 +116,7 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "2.",
+        "Number": 2,
         "Level": 0,
         "DrawsInOwnFont": false,
         "IndentPoints": 36.0,

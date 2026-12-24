@@ -43,6 +43,7 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "5.",
+        "Number": 5,
         "Level": 0,
         "DrawsInOwnFont": false,
         "IndentPoints": 36.0,
@@ -115,6 +116,7 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "6.",
+        "Number": 6,
         "Level": 0,
         "DrawsInOwnFont": false,
         "IndentPoints": 36.0,

@@ -94,6 +94,7 @@ sealed partial class DocumentParser
         {
             Text = text,
             LevelNumber = levelNumber,
+            Number = levelDef.IsBullet ? null : counter,
             Level = ilvl,
             FontFamily = levelDef.FontFamily,
             FontSizePoints = levelDef.FontSizePoints,

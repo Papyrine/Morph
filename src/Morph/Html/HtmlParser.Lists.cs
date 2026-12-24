@@ -217,6 +217,7 @@ sealed partial class HtmlParser
                     HtmlListMarker.Square => "▪",
                     _ => $"{NumberingParser.FormatNumber(item.Number, format)}."
                 },
+                Number = item.Marker is HtmlListMarker.Disc or HtmlListMarker.Circle or HtmlListMarker.Square ? null : item.Number,
                 Level = item.List.Level,
                 IndentPoints = properties.LeftIndentPoints,
                 HangingIndentPoints = markerIndentPoints,

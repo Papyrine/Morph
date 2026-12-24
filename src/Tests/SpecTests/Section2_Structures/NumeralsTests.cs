@@ -36,26 +36,6 @@ public class NumeralsTests
     public async Task ARomanNumeral_HasAnMForEveryThousand(int number, string expected) =>
         await Assert.That(Numerals.Roman(number)).IsEqualTo(expected);
 
-    [Test]
-    public async Task TheLetters_AreReadBack()
-    {
-        for (var number = 1; number <= 780; number++)
-        {
-            var letters = Numerals.Letters(number);
-            await Assert.That(Numerals.LettersValue(letters)).IsEqualTo(number);
-            await Assert.That(Numerals.LettersValue(letters.ToLowerInvariant())).IsEqualTo(number);
-        }
-    }
-
-    [Test]
-    [Arguments("")]
-    [Arguments("ab")]
-    [Arguments("Appendix")]
-    [Arguments("..")]
-    [Arguments("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
-    public async Task WhatNoNumberIsWrittenAs_IsNotRead(string letters) =>
-        await Assert.That(Numerals.LettersValue(letters)).IsNull();
-
     // A page number and a list's are counted alike.
     [Test]
     [Arguments(28, "alphabetic", "bb")]

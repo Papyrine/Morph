@@ -363,6 +363,12 @@ static class DocumentExportHelpers
     public static bool IsOrderedList(NumberingInfo numbering)
     {
         var text = numbering.Text;
+        if (numbering.LevelNumber is {Length: > 0} counter &&
+            text.Contains(counter))
+        {
+            return true;
+        }
+
         var hasDigit = false;
         var hasLetter = false;
         var hasSeparator = false;
@@ -656,129 +662,6 @@ static class DocumentExportHelpers
         left.Unmarked?.ColorHex == right.Unmarked?.ColorHex &&
         left.Unmarked?.Underline == right.Unmarked?.Underline &&
         left.Unmarked?.Strikethrough == right.Unmarked?.Strikethrough;
-
-    /// <summary>
-    /// The ordinal an ordered list starts at, recovered from the first item's rendered counter
-    /// (<see cref="NumberingInfo.LevelNumber"/>, or the whole marker where the source has none apart)
-    /// — "10." → 10, "(3)" → 3, "2.4." (multilevel) → 4, and, reading the level's
-    /// <see cref="NumberingInfo.Format"/>, "IV." → 4, "d)" → 4 and "bb." → 28. The model keeps only
-    /// what is rendered, so this is how a <c>w:startOverride</c>, a list continuing an earlier one,
-    /// or a list resuming after intervening body text (Word keeps one running counter; the exporter
-    /// re-opens a fresh <c>&lt;ol&gt;</c> each time) survives into <c>&lt;ol start&gt;</c> / a
-    /// Markdown ordinal instead of restarting at 1. Null when the marker carries no parseable
-    /// ordinal — those fall back to 1.
-    /// </summary>
-    public static int? ListStartNumber(NumberingInfo numbering)
-    {
-        var marker = numbering.LevelNumber ?? numbering.Text;
-        return numbering.Format switch
-        {
-            ListNumberFormat.UpperRoman or ListNumberFormat.LowerRoman => RomanMarkerValue(marker),
-            ListNumberFormat.UpperLetter or ListNumberFormat.LowerLetter => LetterMarkerValue(marker),
-            _ => DecimalMarkerValue(marker)
-        };
-    }
-
-    // The last integer in the marker wins because multilevel markers put the item's own counter
-    // last ("2.4." → 4). A digit run over six places is treated as noise, not an ordinal.
-    static int? DecimalMarkerValue(string text)
-    {
-        int? result = null;
-        for (var index = 0; index < text.Length; index++)
-        {
-            if (!char.IsAsciiDigit(text[index]))
-            {
-                continue;
-            }
-
-            var start = index;
-            while (index < text.Length &&
-                   char.IsAsciiDigit(text[index]))
-            {
-                index++;
-            }
-
-            if (index - start <= 6)
-            {
-                result = int.Parse(text.AsSpan(start, index - start), CultureInfo.InvariantCulture);
-            }
-        }
-
-        return result;
-    }
-
-    // Converts the leading run of roman-numeral letters ("IV." → 4), case-insensitive, using the
-    // standard subtractive rule. Null when the marker opens with no roman letter.
-    static int? RomanMarkerValue(string text)
-    {
-        var value = 0;
-        var previous = 0;
-        var matched = 0;
-        foreach (var character in text)
-        {
-            var digit = char.ToUpperInvariant(character) switch
-            {
-                'I' => 1,
-                'V' => 5,
-                'X' => 10,
-                'L' => 50,
-                'C' => 100,
-                'D' => 500,
-                'M' => 1000,
-                _ => 0
-            };
-            if (digit == 0)
-            {
-                // Stop at the first non-roman character once the numeral has begun (the "." / ")"
-                // separator); tolerate any leading noise before it.
-                if (matched > 0)
-                {
-                    break;
-                }
-
-                continue;
-            }
-
-            value += previous != 0 &&
-                     previous < digit
-                ? digit - 2 * previous
-                : digit;
-            previous = digit;
-            matched++;
-        }
-
-        if (matched > 0)
-        {
-            return value;
-        }
-
-        return null;
-    }
-
-    // The first run of letters that is one letter repeated, as Word counts: "a" is 1, "z" 26, "bb" 28. A word before
-    // the counter ("Appendix A.") is passed over. Null when there is none.
-    static int? LetterMarkerValue(string text)
-    {
-        var index = 0;
-        while (index < text.Length)
-        {
-            var start = index;
-            while (index < text.Length &&
-                   char.IsAsciiLetter(text[index]))
-            {
-                index++;
-            }
-
-            if (Numerals.LettersValue(text.AsSpan(start, index - start)) is { } value)
-            {
-                return value;
-            }
-
-            index++;
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Normalizes a model colour (a 6-digit hex string without "#", or "auto") to a CSS colour, or

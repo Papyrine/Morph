@@ -662,6 +662,50 @@ public class MarkdownExporterTests
                 """);
     }
 
+    /// <summary>
+    /// Markdown numbers a list from its first item alone, so a list that starts again has to be a list of
+    /// its own, which the other mark after the number makes it. The second list's items went on from the
+    /// first's.
+    /// </summary>
+    [Test]
+    public async Task ListsWithNothingBetween_AreKeptApart()
+    {
+        var export = MarkdownExporter.Export(
+            Doc(
+                ListItem("1.", 18, "one"),
+                ListItem("2.", 18, "two"),
+                ListItem("1.", 18, "again"),
+                ListItem("2.", 18, "again too"),
+                ListItem("5.", 18, "five"),
+                ListItem("•", 18, "bullet"),
+                ListItem("1.", 18, "after")));
+
+        await Assert.That(export).IsEqualTo(
+            """
+            1. one
+            2. two
+            1) again
+            2) again too
+            5. five
+            - bullet
+            1. after
+
+            """);
+    }
+
+    [Test]
+    public async Task AListFromNothing_KeepsItsNumber()
+    {
+        var export = MarkdownExporter.Export(Doc(ListItem("0.", 18, "nought"), ListItem("1.", 18, "one")));
+
+        await Assert.That(export).IsEqualTo(
+            """
+            0. nought
+            1. one
+
+            """);
+    }
+
     [Test]
     public Task NestedListFromIndentsAtSameLevel()
     {
