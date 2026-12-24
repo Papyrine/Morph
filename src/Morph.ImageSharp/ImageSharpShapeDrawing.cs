@@ -65,7 +65,7 @@ static class ImageSharpShapeDrawing
     /// shape's path when Word crops the picture to something other than its bounding box (the
     /// circular photos on menu templates), null for a plain <c>rect</c> picture.
     /// </summary>
-    internal static void RenderGroupPicture(ImageSharpRenderContext context, DrawingCanvas pageCanvas, GroupShape shape, float x, float y, float width, float height, IPath? clip, bool groupRotated)
+    internal static void RenderGroupPicture(ImageSharpRenderContext context, DrawingCanvas pageCanvas, GroupShape shape, float x, float y, float width, float height, IPath? clip, bool turned)
     {
         // An SVG picture is rasterised from the drawing the core reader made of it; one the reader
         // gave up falls back to the raster the parser kept from the primary <a:blip>, as does
@@ -88,11 +88,11 @@ static class ImageSharpShapeDrawing
             return;
         }
 
-        // DrawingCanvas.Apply doesn't honour a pushed canvas rotation, so under a rotated group an
+        // DrawingCanvas.Apply doesn't honour a pushed canvas rotation, so under a turned canvas an
         // ellipse-clipped photo would sit unrotated. DrawImage does honour it, so draw a standalone
         // pre-clipped bitmap instead: the pushed transform then rotates the circle into place. (A
         // rect picture already goes through DrawImage below and rotates for free.)
-        if (groupRotated &&
+        if (turned &&
             clip != null)
         {
             var clipped = vector != null || shape.ImageRecolor != null || shape.ImageOpacity < 1
@@ -119,21 +119,8 @@ static class ImageSharpShapeDrawing
         pageCanvas.Apply(clip, _ => _.DrawImage(img, new Point(0, 0), 1f));
     }
 
-    /// <summary>
-    /// <see cref="DrawingOptions"/> whose transform rotates by <paramref name="radians"/> around the
-    /// pivot. Use with <see cref="DrawingCanvas.Save()"/> /
-    /// <see cref="DrawingCanvas.Restore"/> to render content rotated in geometry space, avoiding
-    /// the temp-image + <c>Mutate(_.Rotate(...))</c> + composite round trip.
-    /// </summary>
-    internal static DrawingOptions BuildRotation(float radians, float pivotX, float pivotY, IntersectionRule rule = IntersectionRule.NonZero) =>
-        new()
-        {
-            Transform = new(Matrix3x2.CreateRotation(radians, new(pivotX, pivotY))),
-            IntersectionRule = rule
-        };
-
-    /// <summary>The preset rect/ellipse as an unrotated path (rotation applies via
-    /// <see cref="BuildRotation"/> around the box centre at the call sites).</summary>
+    /// <summary>The preset rect/ellipse as an unrotated path (the painter turns the canvas about the box's
+    /// centre).</summary>
     internal static IPath BuildPresetPath(FloatingShapeElement shape, float x, float y, float width, float height)
     {
         if (shape.Preset == PresetShape.Ellipse)
@@ -143,20 +130,6 @@ static class ImageSharpShapeDrawing
 
         return new RectanglePolygon(x, y, width, height);
     }
-
-    // Contours whose rule is not even-odd, and every line, which even-odd would leave a gap in where it
-    // crosses itself.
-    internal static readonly DrawingOptions NonzeroFill = new()
-    {
-        IntersectionRule = IntersectionRule.NonZero
-    };
-
-    // FloatingShapeElement.EvenOdd: a metafile's polygons, and a path of a shape's own geometry; and the
-    // contours of a shape in a line of text.
-    internal static readonly DrawingOptions EvenOddFill = new()
-    {
-        IntersectionRule = IntersectionRule.EvenOdd
-    };
 
     internal static IPath BuildPath(FloatingShapeElement shape, float x, float y, float width, float height, bool close = true)
     {

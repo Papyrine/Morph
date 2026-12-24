@@ -183,7 +183,8 @@ static class ImageSharpPainter
     // DrawingCanvas.Save(DrawingOptions) replaces rather than composes it.
     static void PaintRotatedGroup(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedRotatedGroup group)
     {
-        var previous = Push(context, canvas, Matrix3x2.CreateRotation((float) (group.RotationDegrees * Math.PI / 180.0), new(P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2))));
+        var middle = new Vector2(P(context, group.X + group.Width / 2), P(context, group.Y + group.Height / 2));
+        var previous = Push(context, canvas, Rotation(group.RotationDegrees, middle.X, middle.Y));
         foreach (var item in group.Items)
         {
             PaintItem(context, canvas, item);
@@ -286,15 +287,18 @@ static class ImageSharpPainter
         return Push(context, canvas, Matrix3x2.CreateScale(x, y));
     }
 
-    // Draws under `local` followed by the transform in force, and makes that the transform in force.
-    static Matrix3x2 Push(ImageSharpRenderContext context, DrawingCanvas canvas, Matrix3x2 local)
+    // Draws under `local` followed by the transform in force, and makes that the transform in force. What
+    // changes only the rule a path is filled by comes here too, since options saved without the transform
+    // take it off.
+    static Matrix3x2 Push(ImageSharpRenderContext context, DrawingCanvas canvas, Matrix3x2 local, IntersectionRule rule = IntersectionRule.NonZero)
     {
         var previous = context.Transform;
         context.Transform = local * previous;
         canvas.Save(
             new()
             {
-                Transform = new(context.Transform)
+                Transform = new(context.Transform),
+                IntersectionRule = rule
             });
         return previous;
     }
@@ -685,17 +689,11 @@ static class ImageSharpPainter
         var sx = pixelWidth / (float) group.ChildExtentX;
         var sy = pixelHeight / (float) group.ChildExtentY;
 
-        // Contours fill even-odd, as in the other painters, which keeps a frame hollow. What is saved takes the
-        // place of what was, the group's turn with it.
-        var filling = ImageSharpShapeDrawing.EvenOddFill;
+        var unturned = context.Transform;
         var hasRotation = group.RotationDegrees != 0;
         if (hasRotation)
         {
-            var radians = (float) (group.RotationDegrees * Math.PI / 180.0);
-            var pivotX = pixelX + pixelWidth * (float) group.PivotX;
-            var pivotY = pixelY + pixelHeight * (float) group.PivotY;
-            canvas.Save(ImageSharpShapeDrawing.BuildRotation(radians, pivotX, pivotY));
-            filling = ImageSharpShapeDrawing.BuildRotation(radians, pivotX, pivotY, IntersectionRule.EvenOdd);
+            Push(context, canvas, Rotation(group.RotationDegrees, pixelX + pixelWidth * (float) group.PivotX, pixelY + pixelHeight * (float) group.PivotY));
         }
 
         foreach (var shape in group.Shapes)
@@ -756,18 +754,19 @@ static class ImageSharpPainter
 
             if (shape.ImageData != null)
             {
-                ImageSharpShapeDrawing.RenderGroupPicture(context, canvas, shape, x1, y1, width, height, isEllipse ? path : null, hasRotation);
+                ImageSharpShapeDrawing.RenderGroupPicture(context, canvas, shape, x1, y1, width, height, isEllipse ? path : null, IsTurned(context.Transform));
             }
             else if (shape.FillColorHex is { } fillHex)
             {
                 Fill(fillHex, shape.FillAlpha, path);
             }
 
+            // Contours fill even-odd, as in the other painters, which keeps a frame hollow
             void Fill(string colour, double alpha, IPath outline)
             {
-                canvas.Save(filling);
+                var previous = Push(context, canvas, Matrix3x2.Identity, IntersectionRule.EvenOdd);
                 canvas.Fill(context.GetBrush(ImageSharpShapeDrawing.ParseColor(colour, alpha)), outline);
-                canvas.Restore();
+                Restore(context, canvas, previous);
             }
 
             if (shape.LineWidthEmu > 0)
@@ -793,12 +792,19 @@ static class ImageSharpPainter
 
         if (hasRotation)
         {
-            canvas.Restore();
+            Restore(context, canvas, unturned);
         }
     }
 
+    static Matrix3x2 Rotation(double degrees, float pivotX, float pivotY) =>
+        Matrix3x2.CreateRotation((float) (degrees * Math.PI / 180.0), new(pivotX, pivotY));
+
+    // Whether the transform does more than move and size what is drawn under it
+    static bool IsTurned(Matrix3x2 transform) =>
+        transform is not {M12: 0, M21: 0, M11: > 0, M22: > 0};
+
     // A behind-text floating shape: fill and outline of its freeform subpath contours (BuildPath geometry,
-    // rotation already baked, nonzero winding pushed via Save) or its preset rect/ellipse box (rotated
+    // rotation already baked) or its preset rect/ellipse box (rotated
     // about its centre). Fill is a solid colour, a gradient or a pattern. Image-fill shapes never reach
     // here — the Fragmenter routes them to PlacedImage.
     static void PaintShape(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedShape placed)
@@ -869,27 +875,28 @@ static class ImageSharpPainter
             var path = ImageSharpShapeDrawing.BuildPath(shape, x, y, width, height);
             if (fill != null)
             {
-                canvas.Save(shape.EvenOdd ? ImageSharpShapeDrawing.EvenOddFill : ImageSharpShapeDrawing.NonzeroFill);
+                var previous = Push(context, canvas, Matrix3x2.Identity, shape.EvenOdd ? IntersectionRule.EvenOdd : IntersectionRule.NonZero);
                 canvas.Fill(fill, path);
-                canvas.Restore();
+                Restore(context, canvas, previous);
             }
 
             if (line != null)
             {
                 // An open outline is stroked without its closing segment; its fill above closes it. Never by the
                 // even-odd rule, which leaves a gap where the line crosses itself.
-                canvas.Save(ImageSharpShapeDrawing.NonzeroFill);
+                var previous = Push(context, canvas, Matrix3x2.Identity);
                 canvas.Draw(line, shape.OpenOutline ? ImageSharpShapeDrawing.BuildPath(shape, x, y, width, height, close: false) : path);
-                canvas.Restore();
+                Restore(context, canvas, previous);
             }
 
             return;
         }
 
+        var unturned = context.Transform;
         var rotated = shape.RotationDegrees != 0;
         if (rotated)
         {
-            canvas.Save(ImageSharpShapeDrawing.BuildRotation((float) (shape.RotationDegrees * Math.PI / 180.0), x + width / 2, y + height / 2));
+            Push(context, canvas, Rotation(shape.RotationDegrees, x + width / 2, y + height / 2));
         }
 
         var presetPath = ImageSharpShapeDrawing.BuildPresetPath(shape, x, y, width, height);
@@ -905,7 +912,7 @@ static class ImageSharpPainter
 
         if (rotated)
         {
-            canvas.Restore();
+            Restore(context, canvas, unturned);
         }
     }
 
