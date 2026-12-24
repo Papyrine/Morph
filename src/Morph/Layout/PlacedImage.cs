@@ -25,7 +25,7 @@
 /// An inline chart rides it too, already drawn: <see cref="Composed"/> holds the chart's shapes and
 /// laid-out labels at their places on the page (<c>ChartComposer</c>), and the painter paints those
 /// items in place of anything else. So does a <see cref="ShapeGroup"/> that holds text
-/// (<see cref="InlineShapeGroup.Members"/>), and a picture of which only a part is shown, itself in a
+/// (<see cref="InlineShapeGroup.Members"/>), and an image of which only a part is shown, itself in a
 /// <see cref="PlacedClipGroup"/>.
 /// </summary>
 sealed record PlacedImage(

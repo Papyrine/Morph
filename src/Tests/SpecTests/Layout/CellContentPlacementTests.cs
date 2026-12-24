@@ -43,6 +43,45 @@ public class CellContentPlacementTests
         await Assert.That(image.Crop.Left).IsEqualTo(0d);
     }
 
+    // 200pt of a shape, a text box and a group in a fixed cell of 120pt (Word 16's XPS, 2026-12-24): each is
+    // drawn from the cell's left and cut at its right border, as a picture is.
+    [Test]
+    [Arguments("shape", 200)]
+    [Arguments("box", 200)]
+    [Arguments("group", 200)]
+    [Arguments("shape", 100)]
+    [Arguments("box", 100)]
+    [Arguments("group", 100)]
+    public async Task A_drawing_wider_than_its_cell_is_cut_at_the_cells_right_edge(string kind, double width)
+    {
+        var drawing = kind switch
+        {
+            "shape" => TextBoxProbe.Inline(null, width, 30, TextBoxProbe.Solid("CC0000")),
+            "box" => TextBoxProbe.Inline(TextBoxProbe.Text("Hx"), width, 30, TextBoxProbe.Solid("CC0000")),
+            _ => TextBoxProbe.InLine(TextBoxProbe.Group(TextBoxProbe.Shape(null, width, 30, TextBoxProbe.Solid("CC0000")), width, 30), width, 30)
+        };
+        var cells = string.Concat(
+            new[] {TextBoxProbe.Paragraph(drawing), TextBoxProbe.Text("next")}
+                .Select(_ => $"""<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>{_}</w:tc>"""));
+        var document = TextBoxProbe.Parse(
+            $"""<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr>{cells}</w:tr></w:tbl>{TextBoxProbe.Text("")}""");
+
+        var cell = TextBoxProbe.Layout(document)[0].Items.OfType<PlacedTableRow>().Single().Cells[0];
+        var clips = (cell.Content.OfType<PlacedLine>().Single().Images.Single().Composed ?? []).OfType<PlacedClipGroup>().ToList();
+        await Assert.That(clips.Count).IsEqualTo(width > 120 ? 1 : 0);
+        if (width > 120)
+        {
+            await Assert.That(clips[0].X + clips[0].Width).IsEqualTo(cell.X + cell.Width).Within(0.01f);
+        }
+
+        // The cell starts at 72 (66.6 where its margin hangs out) and is 120 wide
+        foreach (var (painter, page) in ShapePainters.Draw(document, 72))
+        {
+            await Assert.That((int) page.GetPixel(150, 95).Red).IsEqualTo(204).Because(painter);
+            await Assert.That((int) page.GetPixel(230, 95).Green).IsEqualTo(255).Because(painter);
+        }
+    }
+
     [Test]
     public async Task An_earlier_crop_is_cut_further_in_proportion()
     {

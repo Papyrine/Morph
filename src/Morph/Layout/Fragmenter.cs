@@ -6253,14 +6253,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             ((float) Math.Max(padding.Left, TableLayout.HalfBorder(borders?.Left)),
                 (float) Math.Max(padding.Right, TableLayout.HalfBorder(borders?.Right)));
 
-        // An inline picture wider than its cell is cut off at the cell's right edge. Word-probed
+        // What stands in a line and is wider than its cell is cut off at the cell's right edge. Word-probed
         // (_probe_widepic): a picture declared 300pt wide in a fixed 200pt cell is drawn at its own scale
         // from the cell's left content edge and ends at the cell's border, in a one-cell table and in the
         // first of two cells alike (nothing of it shows in the cell beside it), with 20pt cell margins as
         // with the default ones (the cut is at the border, past the right margin), and right-aligned as
         // left-aligned. An autofit table grows its column to the picture instead, and a body paragraph
-        // lets a 600pt picture run to the page's edge. The cut is made as a crop of the picture's right
-        // side, which every painter already draws; a turned picture and a shape group are left whole.
+        // lets a 600pt picture run to the page's edge. A shape, a text box and a group are cut there too
+        // (2026-12-24: 200pt of each in a 120pt cell drew 120). The cut of a picture is made as a crop of its
+        // right side, and of what is made of shapes as a clip; a turned picture is left whole.
         static IReadOnlyList<PlacedItem> CutPicturesAtCellEdge(IReadOnlyList<PlacedItem> content, float cellRight)
         {
             List<PlacedItem>? cut = null;
@@ -6277,10 +6278,23 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     var image = line.Images[imageIndex];
                     var over = image.X + image.Width - cellRight;
                     if (over <= 0.5f ||
-                        (image.Data == null &&
-                         image.Vector == null) ||
                         image.RotationDegrees != 0 ||
                         image.X >= cellRight)
+                    {
+                        continue;
+                    }
+
+                    if (image.ShapeGroup != null || image.Composed != null)
+                    {
+                        // On its other sides a line's width or a turn can take it out of its box
+                        var beyond = image.Width + image.Height;
+                        images ??= [.. line.Images];
+                        images[imageIndex] = Shown(image, image.X - beyond, image.Y - beyond, cellRight, image.Y + image.Height + beyond);
+                        continue;
+                    }
+
+                    if (image.Data == null &&
+                        image.Vector == null)
                     {
                         continue;
                     }
@@ -8896,13 +8910,16 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     return image;
                 }
 
-                var height = Math.Max(0, Math.Min(foot, bottom) - top);
-                return image with
-                {
-                    Composed = [new PlacedClipGroup(image.X - reach, top, image.Width + 2 * reach, height, image.Composed ?? [image])]
-                };
+                return Shown(image, image.X - reach, top, image.X + image.Width + reach, Math.Max(top, Math.Min(foot, bottom)));
             }
         }
+
+        // An image of which only what is inside a box is drawn.
+        static PlacedImage Shown(PlacedImage image, float left, float top, float right, float bottom) =>
+            image with
+            {
+                Composed = [new PlacedClipGroup(left, top, right - left, bottom - top, image.Composed ?? [image])]
+            };
 
         // An inline drawing some of whose members are placed as what floats is (InlineShapeGroup.Members), from
         // the top left of the box the file gives it: the shapes and the members in the order they are listed, as
