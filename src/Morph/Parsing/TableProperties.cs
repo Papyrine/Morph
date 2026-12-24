@@ -70,10 +70,15 @@ sealed record TableProperties
 
     /// <summary>
     /// Horizontal offset in points from the floating-table anchor (w:tblpPr/@w:tblpX).
-    /// Only meaningful when <see cref="IsFloating"/> is true. Used as the table's left edge
-    /// relative to the page's text column, ignoring <see cref="Alignment"/>.
+    /// Only meaningful when <see cref="IsFloating"/> is true and <see cref="FloatingAlignment"/> is not set.
     /// </summary>
     public double FloatingXOffsetPoints { get; init; }
+
+    /// <summary>
+    /// Which side of its anchor a floating table stands at (w:tblpPr/@w:tblpXSpec, or its w:jc), in place
+    /// of <see cref="FloatingXOffsetPoints"/>. Null when it stands at its offset.
+    /// </summary>
+    public FloatingTableAlignment? FloatingAlignment { get; init; }
 
     /// <summary>What <see cref="FloatingYOffsetPoints"/> is measured from (w:tblpPr/@w:vertAnchor).</summary>
     public FloatingTableVerticalAnchor FloatingVerticalAnchor { get; init; } = FloatingTableVerticalAnchor.Text;
@@ -116,6 +121,9 @@ sealed record TableProperties
     /// <c>w:tblInd</c> positions the text rather than the border.
     /// </summary>
     public double IndentPoints { get; init; }
+
+    /// <summary>What the rules at the table's ends add to where its indent, alignment or offset put it.</summary>
+    public TableShifts Shifts { get; init; }
 
     /// <summary>Column widths from the table grid (w:tblGrid), in points. Null if not specified.</summary>
     public IReadOnlyList<double>? GridColumnWidths { get; init; }

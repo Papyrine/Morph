@@ -158,7 +158,7 @@ static class BorderStroke
     }
 
     // One pixel of Word's 120-dpi layout grid, the unit every paragraph border is built from.
-    const double gridPoints = 0.6;
+    const double gridPoints = WordPixel.Points;
 
     // The two bevel shades, from an 808080 declaration drawing 2A2A2A (42/128) and 353535 (53/128).
     const double bevelFlankShade = 0.33;
@@ -394,8 +394,32 @@ static class BorderStroke
             cell.Height,
             borders,
             cell.BottomEdgeInset,
-            onGrid ? row.X : null,
-            row.Table.Properties.IsSlideTable);
+            onGrid ? row.GridOrigin : null,
+            row.Table.Properties.IsSlideTable,
+            row.InCell && cell.X <= row.X + 0.01);
+
+    /// <summary>
+    /// Where a placed cell's shading runs across, on a page drawn on Word's grid (<paramref name="onGrid"/>):
+    /// from the inner face of its left rule to the inner face of its right one, at their declared widths,
+    /// each put on the nearest whole pixel by itself, where the rules go by their distance from the table's
+    /// edge (<see cref="CellEdgeLines(PlacedTableRow, PlacedCell, CellBorders, bool)"/>). So the two can part
+    /// by a pixel, and the paper shows between them: the white hairlines beside about half the column rules
+    /// of business-plans/12's black rows. XPS-read on <c>_probe_cells2</c> and <c>_probe_cells3</c>
+    /// (2026-12-24, no rules, 0.5pt and 3pt ones, the table and the page margin stepped a twip at a time).
+    /// Cells standing apart (<see cref="TableProperties.CellSpacingPoints"/>) were not probed.
+    /// </summary>
+    internal static (float X, float Width) CellShadingSpan(PlacedTableRow row, PlacedCell cell, bool onGrid)
+    {
+        if (!onGrid ||
+            row.Table.Properties.CellSpacingPoints > 0)
+        {
+            return (cell.X, cell.Width);
+        }
+
+        var left = WordPixel.Nearest(cell.X + TableLayout.HalfBorder(cell.Borders?.Left));
+        var right = WordPixel.Nearest(cell.X + cell.Width - TableLayout.HalfBorder(cell.Borders?.Right));
+        return ((float) left, (float) Math.Max(0, right - left));
+    }
 
     /// <summary>
     /// The lines that stroke a cell's four edges around its box, in Word's cell geometry — XPS-read
@@ -410,9 +434,11 @@ static class BorderStroke
     /// bottom edge hangs into the row below's reserve where that row draws the same rectangle as its
     /// own top edge.</item>
     /// <item>A VERTICAL edge is CENTRED on its grid line, outer and inner alike. On a Word page
-    /// (<paramref name="gridOrigin"/>, the table's left edge) the grid line is a whole 120-dpi pixel, rounded half up, and an
-    /// odd stack stands half a pixel left of it (an outer 5px rule sits 3px outside and 2px inside):
-    /// a column boundary 0.4 of a pixel off moved its rule a whole pixel in business-plans/12.</item>
+    /// (<paramref name="gridOrigin"/>, what the table was placed against: <see cref="PlacedTableRow.GridOrigin"/>)
+    /// the grid line is a whole 120-dpi pixel, rounded half up, and an odd stack stands half a pixel left of
+    /// it (an outer 5px rule sits 3px outside and 2px inside): a column boundary 0.4 of a pixel off moved its
+    /// rule a whole pixel in business-plans/12. The first rule of a table in a cell
+    /// (<paramref name="innerTable"/>) is drawn a pixel further in, at 0.5pt and at 3pt alike.</item>
     /// <item>The horizontals run out to the vertical stacks' outer faces, and the verticals from the
     /// top face down to the bottom band's bottom face, so the corners fill. A wave's vertical runs
     /// only between the horizontal bands, as Word's tiles do (<c>_probe_bdrcell</c>), so two zigzags
@@ -421,7 +447,7 @@ static class BorderStroke
     /// A slide's table (<paramref name="slide"/>) has every edge centred on its line instead, at the
     /// width it declares rather than in whole pixels of Word's.
     /// </summary>
-    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset, double? gridOrigin = null, bool slide = false)
+    internal static List<EdgeLine> CellEdgeLines(double x, double y, double width, double height, CellBorders borders, double bottomInset, double? gridOrigin = null, bool slide = false, bool innerTable = false)
     {
         var top = Stack(borders.Top);
         var bottom = Stack(borders.Bottom);
@@ -431,7 +457,7 @@ static class BorderStroke
         var rightExtent = Sum(right);
         var bottomExtent = Sum(bottom);
 
-        var leftAnchor = VerticalAnchor(x, leftExtent, gridOrigin);
+        var leftAnchor = VerticalAnchor(x, leftExtent, gridOrigin) + (innerTable && gridOrigin != null && leftExtent > 0 ? gridPoints : 0);
         var rightAnchor = VerticalAnchor(x + width, rightExtent, gridOrigin);
         var topAnchor = slide ? y - Sum(top) / 2 : y;
         var bottomAnchor = y + height - (slide ? bottomExtent / 2 : bottomInset);
@@ -483,13 +509,15 @@ static class BorderStroke
             return verticalTo;
         }
 
-        // Where a vertical stack starts. On a Word page the table's left edge (gridOrigin) is rounded to a
-        // whole pixel of the 120-dpi grid, each grid line is that plus its offset rounded half up, and a
-        // stack of n pixels starts ceil(n/2) before it: an odd one stands
-        // half a pixel left of centre (_probe_colsweep, _probe_colsweep2, 2026-12-17, read off the XPS:
-        // a column boundary stepped a twelfth of a pixel at a time across two, under rules of 0.5 to
+        // Where a vertical stack starts. On a Word page what the table was placed against (gridOrigin: the
+        // margin, for most) is put on a whole pixel of the 120-dpi grid, each grid line is that plus its
+        // distance from it rounded half up, and a stack of n pixels starts ceil(n/2) before it: an odd one
+        // stands half a pixel left of centre (_probe_colsweep, _probe_colsweep2, 2026-12-17, read off the
+        // XPS: a column boundary stepped a twelfth of a pixel at a time across two, under rules of 0.5 to
         // 3pt, the 1, 2, 3 and 5px stacks spanning R-1..R, R-1..R+1, R-2..R+1 and R-3..R+2; with the
-        // margin a quarter pixel further in, not one rule moved).
+        // margin a quarter pixel further in, not one rule moved. _probe_cells to _probe_cells3, 2026-12-24:
+        // the table's own w:tblInd stepped the same way moves each rule at a different step, and the page
+        // margin moves them all at once, so the table's edge is not itself rounded first).
         static double VerticalAnchor(double line, double extent, double? gridOrigin)
         {
             if (gridOrigin is not { } origin || extent <= 0)
@@ -498,8 +526,7 @@ static class BorderStroke
             }
 
             var pixels = Math.Round(extent / gridPoints);
-            var grid = Math.Floor(Math.Floor(origin / gridPoints + 0.5) + (line - origin) / gridPoints + 0.5);
-            return (grid - Math.Ceiling(pixels / 2)) * gridPoints;
+            return WordPixel.Nearest(origin) + WordPixel.HalfUp(line - origin) - Math.Ceiling(pixels / 2) * gridPoints;
         }
 
         static double Sum((double Thickness, double? Shade)[] stack)

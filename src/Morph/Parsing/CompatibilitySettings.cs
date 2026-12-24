@@ -94,6 +94,12 @@ sealed class CompatibilitySettings
     public bool DrawsAtLinearAdvances { get; init; }
 
     /// <summary>
+    /// Whether the pages are drawn as Word draws them, on the pixels of its 120-dpi grid
+    /// (<c>WordPixel</c>, <c>PageStretch</c>): not a workbook's or a slide's.
+    /// </summary>
+    public bool DrawsOnWordPixels => !DrawsAtLinearAdvances && !UsesSlideLinePitch;
+
+    /// <summary>
     /// Whether these are the settings <paramref name="other"/> has, every one: what is measured under the
     /// one is then what is measured under the other (<c>MeasureMemory</c>). A setting added above has to
     /// be compared here.

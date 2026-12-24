@@ -2265,7 +2265,8 @@ public class CanonicalFragmenterTests
 
         await Assert.That(line.Runs.Count).IsEqualTo(1);
         await Assert.That(line.Runs[0].Text).IsEqualTo("hello world");
-        await Assert.That(line.Runs[0].X).IsEqualTo(line.X).Within(0.01f);
+        // On the pixel of Word's grid nearest the line's left at 20pt, the 33rd.
+        await Assert.That(line.Runs[0].X).IsEqualTo(19.8f).Within(0.01f);
     }
 
     [Test]
@@ -2306,7 +2307,7 @@ public class CanonicalFragmenterTests
         await Assert.That(line.Runs[0].Properties.Bold).IsFalse();
         await Assert.That(line.Runs[1].Text).IsEqualTo("bold");
         await Assert.That(line.Runs[1].Properties.Bold).IsTrue();
-        await Assert.That(line.Runs[0].X).IsEqualTo(line.X).Within(0.01f);
+        await Assert.That(line.Runs[0].X).IsEqualTo(19.8f).Within(0.01f);
         await Assert.That(line.Runs[1].X > line.Runs[0].X).IsTrue();
         // Each run has a positive width, and the runs tile — the second starts where the first ends.
         await Assert.That(line.Runs[0].Width > 0).IsTrue();
@@ -3015,12 +3016,14 @@ public class CanonicalFragmenterTests
 
         var line = (PlacedLine) fragmenter.Layout([paragraph], Page(400)).Pages[0].Items[0];
 
-        // The first run is the marker, a hanging indent (18pt) left of the text edge (line.X = 20 + 36).
+        // The first run is the marker, a hanging indent (18pt) left of the text edge (line.X = 20 + 36), each
+        // of the two on the nearest pixel of Word's grid.
+        await Assert.That(line.X).IsEqualTo(56f).Within(0.01f);
         await Assert.That(line.Runs[0].Text).IsEqualTo("1.");
-        await Assert.That(line.Runs[0].X).IsEqualTo(line.X - 18f).Within(0.01f);
+        await Assert.That(line.Runs[0].X).IsEqualTo(37.8f).Within(0.01f);
         // The text run follows at the line's left edge.
         await Assert.That(line.Runs[1].Text).IsEqualTo("list item text");
-        await Assert.That(line.Runs[1].X).IsEqualTo(line.X).Within(0.01f);
+        await Assert.That(line.Runs[1].X).IsEqualTo(55.8f).Within(0.01f);
     }
 
     [Test]
@@ -3087,7 +3090,9 @@ public class CanonicalFragmenterTests
         await Assert.That(right.X).IsEqualTo(20f + (260f - left.Width)).Within(0.5f);
         // The right-aligned line ends at the right content edge, and the run rides with the line.
         await Assert.That(right.X + right.Width).IsEqualTo(280f).Within(0.5f);
-        await Assert.That(centred.Runs[0].X).IsEqualTo(centred.X).Within(0.01f);
+        // Its text on a whole pixel of Word's grid, less than one from there.
+        await Assert.That(centred.Runs[0].X).IsEqualTo(centred.X).Within(0.6f);
+        await Assert.That(centred.Runs[0].X / 0.6f).IsEqualTo(MathF.Round(centred.Runs[0].X / 0.6f)).Within(0.01f);
     }
 
     [Test]

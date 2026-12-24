@@ -314,6 +314,62 @@ static class TableStyleParser
     }
 
     /// <summary>
+    /// How far the rules at its ends, and in the older modes its first cell's margin, move a table from
+    /// where <see cref="ResolveTableIndent"/> and its alignment put it. XPS-read on <c>_probe_cells</c> 1
+    /// to 5 (2026-12-24; tables under no border, 0.5pt and 3pt ones, with a <c>w:tblInd</c> of nothing, 0,
+    /// 100 and 200 twips, cell margins of 108 and of 50 against 200, aligned, floating and in a cell):
+    ///
+    /// <para><b>Mode 15</b> places the outer edge of the table's rule: a table under a 3pt border has its
+    /// first grid line 1.5pt right of the margin and, aligned right, its last one 1.5pt left of it. The
+    /// FIRST row's rule counts and no other: a 6pt left border on the second row's cell alone moved
+    /// nothing, and one on the first row's alone moved every row. A floating table's offset places the
+    /// same edge, and its indent is not looked at.</para>
+    ///
+    /// <para><b>Modes 12 and 14</b> place the first cell's text, which stands in from the grid line by the
+    /// cell's left margin or by half its rule, whichever is wider: a table hanging out by its first cell's
+    /// margin hangs out by the half rule instead where that is the wider, a right-aligned one runs past the
+    /// right margin by the same LEFT inset, and a floating one's text stands at its offset plus its
+    /// indent.</para>
+    ///
+    /// <para>In a cell, both modes put the outer edge of the rule where the cell's text starts, and the
+    /// indent, which hangs nothing there, further in.</para>
+    /// </summary>
+    public static TableShifts ResolveTableShifts(int compatibilityMode, double? declaredIndent, bool hasTableStyle, double firstCellLeftMargin, double leftHalf, double rightHalf)
+    {
+        var inCell = Math.Max(0, declaredIndent ?? 0) + leftHalf;
+        if (compatibilityMode >= 15)
+        {
+            return new()
+            {
+                Indented = leftHalf,
+                RightAligned = -rightHalf,
+                Floating = leftHalf,
+                InCell = inCell,
+                OuterEdge = leftHalf
+            };
+        }
+
+        var textInset = Math.Max(firstCellLeftMargin, leftHalf);
+        var hangs = declaredIndent != null || hasTableStyle;
+        return new()
+        {
+            Indented = hangs ? firstCellLeftMargin - textInset : 0,
+            RightAligned = textInset,
+            Floating = (declaredIndent ?? 0) - textInset,
+            InCell = inCell
+        };
+    }
+
+    /// <summary>
+    /// Where a floating table's <c>w:tblpX</c> puts it: a twip left of what it says, as [MS-DOC] stores it
+    /// (2.9.348, <c>XAS_plusOne</c>), so that Word's own 1 is no offset at all. XPS-read on
+    /// <c>_probe_cells6</c> (2026-12-24): offsets of -301, -1, 1, 2, 7, 13, 61 and 301 each drew on the pixel of
+    /// a twip less, and none on its own where the two differ. 0 is no offset too.
+    /// </summary>
+    public static double FloatingOffset(double points) =>
+        points == 0 ? 0 : points - 0.05;
+
+    /// <summary>
     /// How far a table's border box may run past the text column, by compatibility mode — the
     /// companion of <see cref="ResolveTableIndent"/>, XPS-read on <c>_probe_pct12</c> / <c>_probe_pct15</c>
     /// (2026-09-05; 100% / 50% / dxa / auto tables under 108-twip, 720-twip and per-cell 1in margins).
@@ -323,7 +379,10 @@ static class TableStyleParser
     /// 545.4 with a 1in first-cell margin against the default last; 50% is half of that box (270.3),
     /// so the percentage scales the whole outdented box; an autofit table grows to the same box. A
     /// dxa width is the border box itself on either mode (200 for 4000 twips). In mode 15 the column
-    /// bounds the border box: 468 at 100% whatever the margins, 234 at 50%.
+    /// bounds the border box: 468 at 100% whatever the margins, 234 at 50%, out to its rules' outer
+    /// edges, so half the rule at either end comes off first (<c>DocumentParser</c>'s, where the rules
+    /// are known): under 3pt borders 100% is 465 between the grid lines, 80% 372 and 25% 116.25
+    /// (<c>_probe_cells5</c>, 2026-12-24).
     ///
     /// <para>A table with no table style and no indent keeps its border ON the margin
     /// (<see cref="ResolveTableIndent"/>), and then a percentage still takes both margins, so the box

@@ -1200,6 +1200,13 @@ static class SvgPainter
             return id;
         }
 
+        // As ImageSharpPainter.ShadeCell.
+        void ShadeCell(PlacedTableRow row, PlacedCell cell)
+        {
+            var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(stretch));
+            Rect(x, cell.Y, width, cell.Height, ImageSharpRenderContext.ParseColor(cell.BackgroundColorHex!));
+        }
+
         // As ImageSharpPainter.PaintTableRow, PlacedTableRow.ShadesFirst included.
         void TableRow(PlacedTableRow row)
         {
@@ -1212,7 +1219,7 @@ static class SvgPainter
             {
                 foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))
                 {
-                    Rect(cell.X, cell.Y, cell.Width, cell.Height, ImageSharpRenderContext.ParseColor(cell.BackgroundColorHex!));
+                    ShadeCell(row, cell);
                 }
             }
 
@@ -1221,7 +1228,7 @@ static class SvgPainter
                 if (!row.ShadesFirst &&
                     !string.IsNullOrEmpty(cell.BackgroundColorHex))
                 {
-                    Rect(cell.X, cell.Y, cell.Width, cell.Height, ImageSharpRenderContext.ParseColor(cell.BackgroundColorHex));
+                    ShadeCell(row, cell);
                 }
 
                 foreach (var floating in cell.Floats)

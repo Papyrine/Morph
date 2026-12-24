@@ -19,7 +19,7 @@
           "Width": 612.0,
           "Height": 792.0
         },
-        "Text": "TABLE OF CONTENTS\nintroduction ....................................................3\n1. executive summary..................................4\n2. company overview...................................5\n3. business description ................................6\n4. market analysis .......................................8\n5. operating plan .......................................10\n6. marketing and sales plan........................11\n7. financial plan ......................................... 12\nAppendix ..................................................... 15\nInstructions for Getting Started with Estimated\nStart-Up Costs ............................................. 16\nInstructions for Getting Started on Profit & Loss\nProjections................................................... 18"
+        "Text": "TABLE OF CONTENTS\nintroduction....................................................3\n1. executive summary..................................4\n2. company overview...................................5\n3. business description ................................6\n4. market analysis .......................................8\n5. operating plan ....................................... 10\n6. marketing and sales plan........................ 11\n7. financial plan ......................................... 12\nAppendix ..................................................... 15\nInstructions for Getting Started with Estimated\nStart-Up Costs ............................................. 16\nInstructions for Getting Started on Profit & Loss\nProjections................................................... 18"
       },
       {
         "Number": 3,
@@ -162,8 +162,8 @@
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.4605,
-      "Ssim": 0.8793,
+      "ErrorMetric": 0.4598,
+      "Ssim": 0.883,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
@@ -171,7 +171,7 @@
     {
       "Page": 3,
       "ErrorMetric": 0.0803,
-      "Ssim": 0.9419,
+      "Ssim": 0.9418,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "pdf_result#page_0003.verified.png",
       "ReceivedFile": "pdf_result#page_0003.received.png"
@@ -218,8 +218,8 @@
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0855,
-      "Ssim": 0.9423,
+      "ErrorMetric": 0.0841,
+      "Ssim": 0.9512,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "pdf_result#page_0009.verified.png",
       "ReceivedFile": "pdf_result#page_0009.received.png"
@@ -250,24 +250,24 @@
     },
     {
       "Page": 13,
-      "ErrorMetric": 0.0939,
-      "Ssim": 0.9303,
+      "ErrorMetric": 0.0932,
+      "Ssim": 0.9337,
       "ExpectedFile": "expected_0013.png",
       "VerifiedFile": "pdf_result#page_0013.verified.png",
       "ReceivedFile": "pdf_result#page_0013.received.png"
     },
     {
       "Page": 14,
-      "ErrorMetric": 0.1847,
-      "Ssim": 0.8572,
+      "ErrorMetric": 0.1802,
+      "Ssim": 0.8872,
       "ExpectedFile": "expected_0014.png",
       "VerifiedFile": "pdf_result#page_0014.verified.png",
       "ReceivedFile": "pdf_result#page_0014.received.png"
     },
     {
       "Page": 15,
-      "ErrorMetric": 0.065,
-      "Ssim": 0.9421,
+      "ErrorMetric": 0.0634,
+      "Ssim": 0.9561,
       "ExpectedFile": "expected_0015.png",
       "VerifiedFile": "pdf_result#page_0015.verified.png",
       "ReceivedFile": "pdf_result#page_0015.received.png"
@@ -282,8 +282,8 @@
     },
     {
       "Page": 17,
-      "ErrorMetric": 0.0879,
-      "Ssim": 0.9212,
+      "ErrorMetric": 0.0832,
+      "Ssim": 0.9463,
       "ExpectedFile": "expected_0017.png",
       "VerifiedFile": "pdf_result#page_0017.verified.png",
       "ReceivedFile": "pdf_result#page_0017.received.png"

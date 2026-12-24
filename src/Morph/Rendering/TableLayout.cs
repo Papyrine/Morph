@@ -247,6 +247,30 @@ static class TableLayout
     }
 
     /// <summary>
+    /// <see cref="HalfBorder"/> of the rules at the two ends of the table's FIRST row, which are what Word
+    /// places a table by (<c>TableStyleParser.ResolveTableShifts</c>): zero at an end that draws none.
+    /// </summary>
+    internal static (double Left, double Right) OuterHalfBorders(TableElement table)
+    {
+        var row = table.Rows[0];
+        if (row.Cells.Count == 0)
+        {
+            return (0, 0);
+        }
+
+        var totalColumns = GetColumnCount(table);
+        var column = row.GridBefore;
+        for (var index = 0; index < row.Cells.Count - 1; index++)
+        {
+            column += row.Cells[index].Properties.GridSpan;
+        }
+
+        var first = ResolveCellBorders(row.Cells[0].Properties, table.Properties, 0, row.GridBefore, table.Rows.Count, totalColumns, row, table.Rows);
+        var last = ResolveCellBorders(row.Cells[^1].Properties, table.Properties, 0, column, table.Rows.Count, totalColumns, row, table.Rows);
+        return (HalfBorder(first?.Left), HalfBorder(last?.Right));
+    }
+
+    /// <summary>
     /// The edges a cell DRAWS: its own (<see cref="ResolveCellBorders"/>), with every interior edge
     /// that its neighbour also draws, in a different border, settled to the one Word draws there
     /// (<see cref="BorderStroke.Winner"/>). Word draws ONE border on a line two cells share. An edge
@@ -665,7 +689,35 @@ static class TableLayout
             yield break;
         }
 
-        if (hasExplicitWidths &&
+        if (table.Properties is {FillContainer: true, PreferredWidthPoints: null} &&
+            gridIsAuthoritative &&
+            Total(gridWidths!) is var gridTotal &&
+            gridTotal > outdented * (table.Properties.PreferredWidthFraction ?? 1.0) + 0.5)
+        {
+            var target = (float) (outdented * (table.Properties.PreferredWidthFraction ?? 1.0));
+            if (!explicitWidthsCoverAllColumns)
+            {
+                Array.Clear(widths);
+                for (var i = 0; i < Math.Min(colCount, gridWidths!.Count); i++)
+                {
+                    widths[i] = (float) gridWidths[i];
+                }
+            }
+            else if (isAutoFit &&
+                     measurer != null)
+            {
+                var declared = Array.ConvertAll(widths, _ => (StatedWidth?) new StatedWidth(_, null));
+                foreach (var row in ContentBasedColumnWidthSteps(table, colCount, outdented, measurer, widths, declared))
+                {
+                    yield return row;
+                }
+
+                yield break;
+            }
+
+            NarrowColumns(table, widths, target);
+        }
+        else if (hasExplicitWidths &&
             !gridIsAuthoritative)
         {
             var totalExplicitWidth = 0f;
@@ -793,8 +845,9 @@ static class TableLayout
                 // Growing them moved every column edge and the wraps with it. A column that only a
                 // spanned cell declares counts: two rows of 300 + 150pt and 150 + 300pt over three
                 // columns stay 450pt on a 468pt one.
+                // A grid up to half a point over comes here too: it is the percentage in whole twips.
                 var target = (float) (outdented * (table.Properties.PreferredWidthFraction ?? 1.0));
-                if (totalWidth < target)
+                if (totalWidth < target + 0.5f)
                 {
                     var scale = target / totalWidth;
                     for (var i = 0; i < colCount; i++)
@@ -1088,6 +1141,71 @@ static class TableLayout
                 widths[i] = statedGives ? mins[i] : prefs[i];
             }
         }
+    }
+
+    /// <summary>
+    /// Takes what the columns of a table of a percentage width have past it out of them, each giving in
+    /// proportion to its room above its cells' margins and a point, whatever its text, and none of them more
+    /// than that.
+    ///
+    /// <para>XPS-read on 60 fixed-layout tables (2026-12-24, <c>_probe_cells6</c>, <c>_probe_cells7</c>: columns
+    /// of 1000 + 3000, 3000 + 9000 and 2000 + 10000 twips at 16% to 120%, margins of 0, 108, 500 and 400
+    /// twips, borders of none, 3pt and 6pt): 100 + 500pt at 25% of 468 come to 26.1 + 90.9 under 5.4pt
+    /// margins, where in proportion to their widths they would be 19.5 + 97.5. The cells' own widths are what
+    /// shrinks, and the grid's only where they give none. An autofit table does the same down to its longest
+    /// words (<see cref="FitColumns"/>). A table of a width in points is left at its columns' own.</para>
+    /// </summary>
+    static void NarrowColumns(TableElement table, float[] widths, float target)
+    {
+        var least = new float[widths.Length];
+        for (var rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
+        {
+            var row = table.Rows[rowIndex];
+            var column = row.GridBefore;
+            foreach (var cell in row.Cells)
+            {
+                var properties = cell.Properties;
+                if (properties.GridSpan <= 1 &&
+                    column < widths.Length)
+                {
+                    var padding = GetEffectivePadding(properties, table.Properties, row);
+                    var borders = ResolveCellBorders(properties, table.Properties, rowIndex, column, table.Rows.Count, widths.Length, row, table.Rows);
+                    var room = Math.Max(padding.Left, HalfBorder(borders?.Left)) + Math.Max(padding.Right, HalfBorder(borders?.Right)) + 1;
+                    least[column] = Math.Max(least[column], (float) room);
+                }
+
+                column += Math.Max(1, properties.GridSpan);
+            }
+        }
+
+        var over = Total(widths) - target;
+        var give = 0f;
+        for (var i = 0; i < widths.Length; i++)
+        {
+            give += Math.Max(0, widths[i] - least[i]);
+        }
+
+        if (over <= 0 || give <= 0)
+        {
+            return;
+        }
+
+        var share = Math.Min(1, over / give);
+        for (var i = 0; i < widths.Length; i++)
+        {
+            widths[i] -= Math.Max(0, widths[i] - least[i]) * share;
+        }
+    }
+
+    static double Total(IReadOnlyList<double> columns)
+    {
+        var total = 0d;
+        foreach (var column in columns)
+        {
+            total += column;
+        }
+
+        return total;
     }
 
     static float Total(ReadOnlySpan<float> columns)

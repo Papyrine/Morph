@@ -1043,6 +1043,13 @@ static class SkiaPainter
         shader?.Dispose();
     }
 
+    // A cell's shading, across the pixels Word gives it (BorderStroke.CellShadingSpan).
+    static void ShadeCell(SkiaRenderContext context, SKCanvas canvas, PlacedTableRow row, PlacedCell cell)
+    {
+        var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
+        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex!);
+    }
+
     // Each cell: shading first, then its content, then its borders on top — Word's cell paint order — with what
     // shows between the cells (PlacedTableRow.Gaps) under them all.
     // A row with text spilling over its neighbours shades every cell first (PlacedTableRow.ShadesFirst).
@@ -1057,7 +1064,7 @@ static class SkiaPainter
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))
             {
-                Fill(context, canvas, cell.X, cell.Y, cell.Width, cell.Height, cell.BackgroundColorHex!);
+                ShadeCell(context, canvas, row, cell);
             }
         }
 
@@ -1066,7 +1073,7 @@ static class SkiaPainter
             if (!row.ShadesFirst &&
                 !string.IsNullOrEmpty(cell.BackgroundColorHex))
             {
-                Fill(context, canvas, cell.X, cell.Y, cell.Width, cell.Height, cell.BackgroundColorHex);
+                ShadeCell(context, canvas, row, cell);
             }
 
             // Cell-anchored art overhangs the box freely (PlacedCell.Floats).

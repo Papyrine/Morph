@@ -19,18 +19,15 @@
 /// </summary>
 static class PageStretch
 {
-    /// <summary>One pixel of Word's 120-dpi grid, in points.</summary>
-    const double wordPixelPoints = 0.6;
-
     /// <summary>The stretch of a page laid at <paramref name="settings"/>, each way.</summary>
     internal static (float X, float Y) Of(PageSettings settings, CompatibilitySettings compatibility)
     {
-        if (compatibility.DrawsAtLinearAdvances || compatibility.UsesSlideLinePitch)
+        if (!compatibility.DrawsOnWordPixels)
         {
             return (1, 1);
         }
 
-        return ((float) (1 + wordPixelPoints / settings.WidthPoints), (float) (1 + wordPixelPoints / settings.HeightPoints));
+        return ((float) (1 + WordPixel.Points / settings.WidthPoints), (float) (1 + WordPixel.Points / settings.HeightPoints));
     }
 
     /// <summary>Whether the page is stretched at all.</summary>

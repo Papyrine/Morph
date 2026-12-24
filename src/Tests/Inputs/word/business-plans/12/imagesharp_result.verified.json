@@ -12,16 +12,16 @@
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.4823,
-      "Ssim": 0.8878,
+      "ErrorMetric": 0.4818,
+      "Ssim": 0.8891,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "imagesharp_result#page_0002.verified.png",
       "ReceivedFile": "imagesharp_result#page_0002.received.png"
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.0705,
-      "Ssim": 0.9332,
+      "ErrorMetric": 0.07,
+      "Ssim": 0.9342,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "imagesharp_result#page_0003.verified.png",
       "ReceivedFile": "imagesharp_result#page_0003.received.png"
@@ -68,8 +68,8 @@
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0745,
-      "Ssim": 0.9355,
+      "ErrorMetric": 0.0724,
+      "Ssim": 0.9413,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "imagesharp_result#page_0009.verified.png",
       "ReceivedFile": "imagesharp_result#page_0009.received.png"
@@ -100,24 +100,24 @@
     },
     {
       "Page": 13,
-      "ErrorMetric": 0.0831,
-      "Ssim": 0.9234,
+      "ErrorMetric": 0.0819,
+      "Ssim": 0.9286,
       "ExpectedFile": "expected_0013.png",
       "VerifiedFile": "imagesharp_result#page_0013.verified.png",
       "ReceivedFile": "imagesharp_result#page_0013.received.png"
     },
     {
       "Page": 14,
-      "ErrorMetric": 0.1643,
-      "Ssim": 0.8599,
+      "ErrorMetric": 0.1572,
+      "Ssim": 0.8887,
       "ExpectedFile": "expected_0014.png",
       "VerifiedFile": "imagesharp_result#page_0014.verified.png",
       "ReceivedFile": "imagesharp_result#page_0014.received.png"
     },
     {
       "Page": 15,
-      "ErrorMetric": 0.062,
-      "Ssim": 0.9402,
+      "ErrorMetric": 0.0595,
+      "Ssim": 0.9532,
       "ExpectedFile": "expected_0015.png",
       "VerifiedFile": "imagesharp_result#page_0015.verified.png",
       "ReceivedFile": "imagesharp_result#page_0015.received.png"
@@ -132,8 +132,8 @@
     },
     {
       "Page": 17,
-      "ErrorMetric": 0.081,
-      "Ssim": 0.9196,
+      "ErrorMetric": 0.0758,
+      "Ssim": 0.9466,
       "ExpectedFile": "expected_0017.png",
       "VerifiedFile": "imagesharp_result#page_0017.verified.png",
       "ReceivedFile": "imagesharp_result#page_0017.received.png"

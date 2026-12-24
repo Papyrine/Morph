@@ -958,6 +958,13 @@ static class PdfPainter
         }
     }
 
+    // A cell's shading, across the pixels Word gives it (BorderStroke.CellShadingSpan).
+    static void ShadeCell(PdfRenderContext context, Surface surface, PlacedTableRow row, PlacedCell cell)
+    {
+        var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
+        PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(cell.BackgroundColorHex!), x, cell.Y, width, cell.Height);
+    }
+
     // Each cell: shading first, then its content, then its borders on top — Word's cell paint order.
     // A row with text spilling over its neighbours shades every cell first (PlacedTableRow.ShadesFirst).
     static void PaintTableRow(PdfRenderContext context, Surface surface, PlacedTableRow row)
@@ -971,7 +978,7 @@ static class PdfPainter
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))
             {
-                PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(cell.BackgroundColorHex!), cell.X, cell.Y, cell.Width, cell.Height);
+                ShadeCell(context, surface, row, cell);
             }
         }
 
@@ -980,7 +987,7 @@ static class PdfPainter
             if (!row.ShadesFirst &&
                 !string.IsNullOrEmpty(cell.BackgroundColorHex))
             {
-                PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(cell.BackgroundColorHex), cell.X, cell.Y, cell.Width, cell.Height);
+                ShadeCell(context, surface, row, cell);
             }
 
             foreach (var floating in cell.Floats)

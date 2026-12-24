@@ -34,24 +34,24 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0525,
-      "Ssim": 0.9599,
+      "ErrorMetric": 0.0531,
+      "Ssim": 0.9558,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.0456,
-      "Ssim": 0.9593,
+      "ErrorMetric": 0.0462,
+      "Ssim": 0.9547,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.0736,
-      "Ssim": 0.9556,
+      "ErrorMetric": 0.0742,
+      "Ssim": 0.9509,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "pdf_result#page_0003.verified.png",
       "ReceivedFile": "pdf_result#page_0003.received.png"

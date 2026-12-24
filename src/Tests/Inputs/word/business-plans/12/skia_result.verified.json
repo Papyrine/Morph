@@ -12,16 +12,16 @@
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.4555,
-      "Ssim": 0.8966,
+      "ErrorMetric": 0.4557,
+      "Ssim": 0.8968,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "skia_result#page_0002.verified.png",
       "ReceivedFile": "skia_result#page_0002.received.png"
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.0718,
-      "Ssim": 0.9238,
+      "ErrorMetric": 0.0716,
+      "Ssim": 0.9243,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "skia_result#page_0003.verified.png",
       "ReceivedFile": "skia_result#page_0003.received.png"
@@ -68,8 +68,8 @@
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0748,
-      "Ssim": 0.9326,
+      "ErrorMetric": 0.0733,
+      "Ssim": 0.9376,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "skia_result#page_0009.verified.png",
       "ReceivedFile": "skia_result#page_0009.received.png"
@@ -100,24 +100,24 @@
     },
     {
       "Page": 13,
-      "ErrorMetric": 0.0826,
-      "Ssim": 0.9222,
+      "ErrorMetric": 0.0812,
+      "Ssim": 0.9282,
       "ExpectedFile": "expected_0013.png",
       "VerifiedFile": "skia_result#page_0013.verified.png",
       "ReceivedFile": "skia_result#page_0013.received.png"
     },
     {
       "Page": 14,
-      "ErrorMetric": 0.1645,
-      "Ssim": 0.8518,
+      "ErrorMetric": 0.1588,
+      "Ssim": 0.877,
       "ExpectedFile": "expected_0014.png",
       "VerifiedFile": "skia_result#page_0014.verified.png",
       "ReceivedFile": "skia_result#page_0014.received.png"
     },
     {
       "Page": 15,
-      "ErrorMetric": 0.0604,
-      "Ssim": 0.9378,
+      "ErrorMetric": 0.0584,
+      "Ssim": 0.9512,
       "ExpectedFile": "expected_0015.png",
       "VerifiedFile": "skia_result#page_0015.verified.png",
       "ReceivedFile": "skia_result#page_0015.received.png"
@@ -132,8 +132,8 @@
     },
     {
       "Page": 17,
-      "ErrorMetric": 0.0795,
-      "Ssim": 0.9194,
+      "ErrorMetric": 0.0749,
+      "Ssim": 0.945,
       "ExpectedFile": "expected_0017.png",
       "VerifiedFile": "skia_result#page_0017.verified.png",
       "ReceivedFile": "skia_result#page_0017.received.png"

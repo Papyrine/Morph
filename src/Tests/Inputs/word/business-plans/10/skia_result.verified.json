@@ -20,24 +20,24 @@
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.04,
-      "Ssim": 0.9606,
+      "ErrorMetric": 0.0397,
+      "Ssim": 0.9614,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "skia_result#page_0003.verified.png",
       "ReceivedFile": "skia_result#page_0003.received.png"
     },
     {
       "Page": 4,
-      "ErrorMetric": 0.0204,
-      "Ssim": 0.9827,
+      "ErrorMetric": 0.0203,
+      "Ssim": 0.9831,
       "ExpectedFile": "expected_0004.png",
       "VerifiedFile": "skia_result#page_0004.verified.png",
       "ReceivedFile": "skia_result#page_0004.received.png"
     },
     {
       "Page": 5,
-      "ErrorMetric": 0.0259,
-      "Ssim": 0.9682,
+      "ErrorMetric": 0.0249,
+      "Ssim": 0.9733,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "skia_result#page_0005.verified.png",
       "ReceivedFile": "skia_result#page_0005.received.png"

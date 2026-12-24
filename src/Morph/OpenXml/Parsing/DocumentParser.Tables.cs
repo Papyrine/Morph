@@ -156,6 +156,7 @@ sealed partial class DocumentParser
         double floatingXOffsetPoints = 0;
         var floatingVAnchor = FloatingTableVerticalAnchor.Text;
         var floatingHAnchor = FloatingTableHorizontalAnchor.Text;
+        FloatingTableAlignment? floatingAlignment = null;
         var floatingDistance = new CellSpacing();
         if (tableProps != null)
         {
@@ -172,7 +173,7 @@ sealed partial class DocumentParser
             var tblpPr = tableProps.GetFirstChild<TablePositionProperties>();
             isFloating = tblpPr != null;
             floatingYOffsetPoints = tblpPr?.TablePositionY.TwipsToPoints() ?? 0;
-            floatingXOffsetPoints = tblpPr?.TablePositionX.TwipsToPoints() ?? 0;
+            floatingXOffsetPoints = TableStyleParser.FloatingOffset(tblpPr?.TablePositionX.TwipsToPoints() ?? 0);
 
             if (tblpPr?.VerticalAnchor?.Value is { } vAnch)
             {
@@ -745,16 +746,34 @@ sealed partial class DocumentParser
                 _ => TextAlignment.Left
             };
         }
-        // Floating tables can carry their horizontal alignment in tblpXSpec instead of w:jc.
-        // We don't honour the absolute X coordinate (tblpX) — the inline fallback re-uses
-        // the alignment so the table at least lands in the right column.
-        else if (tableProps?.GetFirstChild<TablePositionProperties>()?.TablePositionXAlignment?.Value is { } xAlign)
+
+        // A floating table's w:tblpXSpec, by its text as w:jc is. Its w:jc says the same and outranks its
+        // offset: right under w:tblpX="301" ends at the right margin (_probe_cells5, 2026-12-24).
+        if (isFloating)
         {
-            if (xAlign == HorizontalAlignmentValues.Center) alignment = TextAlignment.Center;
-            else if (xAlign == HorizontalAlignmentValues.Right) alignment = TextAlignment.Right;
+            floatingAlignment = tableProps?.GetFirstChild<TablePositionProperties>()?.TablePositionXAlignment?.InnerText switch
+            {
+                "left" => FloatingTableAlignment.Left,
+                "center" => FloatingTableAlignment.Center,
+                "right" => FloatingTableAlignment.Right,
+                "inside" => FloatingTableAlignment.Inside,
+                "outside" => FloatingTableAlignment.Outside,
+                _ => alignment switch
+                {
+                    TextAlignment.Center => FloatingTableAlignment.Center,
+                    TextAlignment.Right => FloatingTableAlignment.Right,
+                    _ => null
+                }
+            };
+            alignment = floatingAlignment switch
+            {
+                FloatingTableAlignment.Center => TextAlignment.Center,
+                FloatingTableAlignment.Right => TextAlignment.Right,
+                _ => alignment
+            };
         }
 
-        return new()
+        var placed = new TableElement
         {
             Rows = rows,
             Properties = new()
@@ -768,6 +787,7 @@ sealed partial class DocumentParser
                 FloatingXOffsetPoints = floatingXOffsetPoints,
                 FloatingVerticalAnchor = floatingVAnchor,
                 FloatingHorizontalAnchor = floatingHAnchor,
+                FloatingAlignment = floatingAlignment,
                 FloatingDistance = floatingDistance,
                 DefaultBorders = defaultBorders,
                 InsideHorizontalBorder = insideHBorder,
@@ -789,6 +809,22 @@ sealed partial class DocumentParser
                 Alignment = alignment,
                 IsAutoFit = isAutoFit,
                 CellSpacingPoints = cellSpacingPoints
+            }
+        };
+        if (cellSpacingPoints > 0)
+        {
+            return placed;
+        }
+
+        // The rules at the first row's two ends, which place the table (TableStyleParser.ResolveTableShifts).
+        var (leftHalf, rightHalf) = TableLayout.OuterHalfBorders(placed);
+        return new()
+        {
+            Rows = rows,
+            Properties = placed.Properties with
+            {
+                Shifts = TableStyleParser.ResolveTableShifts(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin, leftHalf, rightHalf),
+                WidthOverhangPoints = widthOverhang - (compatibilityMode >= 15 ? leftHalf + rightHalf : 0)
             }
         };
     }

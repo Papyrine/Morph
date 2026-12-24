@@ -63,7 +63,8 @@ public class OneParagraphTextBoxTests
         var line = BoxLines(Box(Text("text"), look: cream + (points == 0 ? "" : Line(points))))[0];
         var bare = BoxLines(Box(Text("text"), look: cream))[0];
 
-        await Assert.That(line.X - bare.X).IsEqualTo(inset).Within(0.01f);
+        // Across, the text starts on a whole pixel of Word's grid, 0.6pt
+        await Assert.That(line.X - bare.X).IsEqualTo(inset).Within(0.11f);
         await Assert.That(line.Baseline - bare.Baseline).IsEqualTo(inset).Within(0.01f);
     }
 

@@ -885,6 +885,13 @@ static class ImageSharpPainter
         return [.. colors];
     }
 
+    // A cell's shading, across the pixels Word gives it (BorderStroke.CellShadingSpan).
+    static void ShadeCell(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedTableRow row, PlacedCell cell)
+    {
+        var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
+        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex!);
+    }
+
     // See SkiaPainter.PaintTableRow, and PlacedTableRow.ShadesFirst for a row with spilling text.
     static void PaintTableRow(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedTableRow row)
     {
@@ -897,7 +904,7 @@ static class ImageSharpPainter
         {
             foreach (var cell in row.Cells.Where(_ => !string.IsNullOrEmpty(_.BackgroundColorHex)))
             {
-                Fill(context, canvas, cell.X, cell.Y, cell.Width, cell.Height, cell.BackgroundColorHex!);
+                ShadeCell(context, canvas, row, cell);
             }
         }
 
@@ -906,7 +913,7 @@ static class ImageSharpPainter
             if (!row.ShadesFirst &&
                 !string.IsNullOrEmpty(cell.BackgroundColorHex))
             {
-                Fill(context, canvas, cell.X, cell.Y, cell.Width, cell.Height, cell.BackgroundColorHex);
+                ShadeCell(context, canvas, row, cell);
             }
 
             foreach (var floating in cell.Floats)

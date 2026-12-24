@@ -24,6 +24,20 @@ sealed record PlacedTableRow(
     public IReadOnlyList<PlacedShading> Gaps { get; init; } = [];
 
     /// <summary>
+    /// What the table was placed against, in points from the page's left: the column, the anchor or the
+    /// cell's text its indent is measured from, or a centred or right-aligned table's own outer edge. Word
+    /// puts this on a whole pixel and each vertical rule at its distance from it in whole pixels
+    /// (<c>BorderStroke.CellEdgeLines</c>).
+    /// </summary>
+    public float GridOrigin { get; init; } = X;
+
+    /// <summary>
+    /// Whether the table is in a cell of another, where Word draws its first vertical rule a pixel further
+    /// in than elsewhere (<c>BorderStroke.CellEdgeLines</c>).
+    /// </summary>
+    public bool InCell { get; init; }
+
+    /// <summary>
     /// Whether the painters lay down every cell's shading before any cell's content. A cell whose
     /// text spills over its neighbours (<see cref="PlacedCell.ClipSpillLeft"/> /
     /// <see cref="PlacedCell.ClipSpillRight"/>) is drawn over THEIR shading, as Excel draws

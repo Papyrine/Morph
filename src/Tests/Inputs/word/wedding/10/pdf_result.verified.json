@@ -50,40 +50,40 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0771,
-      "Ssim": 0.9586,
+      "ErrorMetric": 0.0769,
+      "Ssim": 0.9592,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.0382,
-      "Ssim": 0.9794,
+      "ErrorMetric": 0.0387,
+      "Ssim": 0.9756,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.0406,
-      "Ssim": 0.9659,
+      "ErrorMetric": 0.0408,
+      "Ssim": 0.9632,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "pdf_result#page_0003.verified.png",
       "ReceivedFile": "pdf_result#page_0003.received.png"
     },
     {
       "Page": 4,
-      "ErrorMetric": 0.044,
-      "Ssim": 0.9635,
+      "ErrorMetric": 0.0445,
+      "Ssim": 0.9596,
       "ExpectedFile": "expected_0004.png",
       "VerifiedFile": "pdf_result#page_0004.verified.png",
       "ReceivedFile": "pdf_result#page_0004.received.png"
     },
     {
       "Page": 5,
-      "ErrorMetric": 0.032,
-      "Ssim": 0.9694,
+      "ErrorMetric": 0.0323,
+      "Ssim": 0.9665,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "pdf_result#page_0005.verified.png",
       "ReceivedFile": "pdf_result#page_0005.received.png"
