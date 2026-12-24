@@ -52,6 +52,12 @@ sealed record HtmlFlow
     /// <summary>The nearest list around, null in none.</summary>
     public HtmlList? List { get; init; }
 
+    /// <summary>
+    /// The bullet the elements around have said, for the bulleted lists here that say none of their own; null when
+    /// none has, or a disc, which is what a list starts from and leaves each to its level's.
+    /// </summary>
+    public HtmlListMarker? Bullet { get; init; }
+
     /// <summary>The nearest list item around, null in none.</summary>
     public HtmlListItem? Item { get; init; }
 

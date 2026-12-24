@@ -211,6 +211,10 @@ sealed partial class HtmlParser
             Shading = style?.BackgroundColor ?? flow.Shading,
             Box = style?.Borders == null ? flow.Box : style
         };
+        flow = flow with
+        {
+            Bullet = BulletBelow(StyleMarker(element), flow.Bullet)
+        };
 
         // A quotation is set in on both sides, and a definition's description on its left. That and its term keep
         // their role as a style id (DocumentExportHelpers.DefinitionRole), so the HTML export writes the list
@@ -612,8 +616,12 @@ sealed partial class HtmlParser
             var item = flow.Item!;
             item.IsMarked = true;
             list = item.List.Outermost;
-            properties = Marked(properties, item);
-            runs = WithMarkerLook(runs, flow);
+            if (item.Marker != HtmlListMarker.None)
+            {
+                properties = Marked(properties, item);
+                runs = WithMarkerLook(runs, flow);
+            }
+
             top ??= item.Top;
             bottom ??= item.Bottom;
         }

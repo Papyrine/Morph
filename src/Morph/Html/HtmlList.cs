@@ -9,6 +9,12 @@ sealed class HtmlList
     /// <summary>How many lists are around it.</summary>
     public required int Level { get; init; }
 
-    /// <summary>The number of the item to come, null in a bulleted list.</summary>
-    public int? Number { get; set; }
+    /// <summary>The number of the item to come, counted in a bulleted list too: an item may be numbered by itself.</summary>
+    public required int Number { get; set; }
+
+    /// <summary>
+    /// What marks the items to come. An item's own <c>type</c> changes it for those after it too, and an item's own
+    /// <c>list-style-type</c> does not, both as in Word.
+    /// </summary>
+    public required HtmlListMarker Marker { get; set; }
 }
