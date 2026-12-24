@@ -69,6 +69,31 @@ sealed class OrderedSets
             };
         }
 
+        Mark(runs);
+        var by = OutOfOrder();
+        return new()
+        {
+            Matched = RankMarks.Count(marked),
+            Values = values?.Tally(marked, kind, by < 0 ? null : () => Sum(by, runs[by])) ?? default
+        };
+    }
+
+    /// <summary>What the numbers beside those rows come to, each multiplied by another first; all of them have to be numbers.</summary>
+    public double Sum((int From, int To)[] runs, double factor)
+    {
+        if (values == null ||
+            Array.Exists(runs, _ => _.From >= _.To))
+        {
+            return 0;
+        }
+
+        Mark(runs);
+        return values.Sum(marked, factor);
+    }
+
+    // Marks the rows that are in every run.
+    void Mark((int From, int To)[] runs)
+    {
         wentThrough += marked.Length;
         orders[0].Marks.Mark(runs[0].From, runs[0].To, marked);
         for (var order = 1; order < orders.Length; order++)
@@ -76,13 +101,6 @@ sealed class OrderedSets
             orders[order].Marks.Mark(runs[order].From, runs[order].To, others);
             RankMarks.Keep(marked, others);
         }
-
-        var by = OutOfOrder();
-        return new()
-        {
-            Matched = RankMarks.Count(marked),
-            Values = values?.Tally(marked, kind, by < 0 ? null : () => Sum(by, runs[by])) ?? default
-        };
     }
 
     // The one order that is not that of the sheet, or any where all of them are; -1 where there are more.

@@ -41,6 +41,7 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<RangeStart, (int Asked, Stretches? Known)> stretches = [];
     readonly Dictionary<ConditionalKey, ConditionalRun> conditionals = [];
     readonly Dictionary<OrderedKey, ConditionalRun> products = [];
+    readonly Dictionary<OrderedKey, HeldNumbers> numbers = [];
     readonly Dictionary<OrderedKey, int> places = [];
     readonly Dictionary<OrderedKey, RangeTops> tops = [];
     readonly Dictionary<OrderedKey, (int Asked, PickedNumbers? Known)> picked = [];
@@ -48,7 +49,8 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, MatchedRows? Known)> matched = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedSets? Known)> sets = [];
-    readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> terms = [];
+    readonly Dictionary<OrderedKey, (int Asked, ProductTerms? Known)> terms = [];
+    readonly Dictionary<OrderedKey, (double First, HashSet<double>? More)> factors = [];
     readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
 
@@ -59,6 +61,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         stretches.Clear();
         conditionals.Clear();
         products.Clear();
+        numbers.Clear();
         places.Clear();
         picked.Clear();
         arrays.Clear();
@@ -67,6 +70,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         ordered.Clear();
         sets.Clear();
         terms.Clear();
+        factors.Clear();
         held = 0;
         foreach (var column in columns)
         {
@@ -229,6 +233,13 @@ sealed class RangeMemory(FormulaWorkbook book)
         return run ??= new();
     }
 
+    /// <summary>The numbers a SUMPRODUCT adds up, on the same terms, where each formula multiplies them by one of its own.</summary>
+    public HeldNumbers Held(OrderedKey key)
+    {
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(numbers, key, out _);
+        return known ??= new();
+    }
+
     /// <summary>The place that something looked for among some comparisons is in.</summary>
     public int Place(OrderedKey key, Func<int> find)
     {
@@ -287,8 +298,33 @@ sealed class RangeMemory(FormulaWorkbook book)
     /// What a SUMPRODUCT adds up for each row where its conditions hold, one number where it is the same for
     /// all; null as well when it cannot be worked out in numbers.
     /// </summary>
-    public double[]? Terms(OrderedKey key, Func<double[]?> work) =>
+    public ProductTerms? Terms(OrderedKey key, Func<ProductTerms?> work) =>
         Learnt(terms, key, seldom, work, _ => _.Length / 8);
+
+    /// <summary>
+    /// Whether what a SUMPRODUCT multiplies by is the formula's own, another in each, rather than one that all
+    /// have, or some dozen in turn: a rate in a cell of its own belongs to what is added up for each row.
+    /// </summary>
+    public bool IsOwn(OrderedKey others, double factor)
+    {
+        if (!book.Remembers)
+        {
+            return false;
+        }
+
+        // Most of what is asked for is asked for once, or always with the one factor.
+        ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(factors, others, out var isKnown);
+        if (!isKnown ||
+            (known.More == null && known.First == factor))
+        {
+            known.First = factor;
+            return false;
+        }
+
+        known.More ??= [];
+        return known.More.Count >= often ||
+               (known.More.Add(factor) && known.More.Count >= often);
+    }
 
     // What a formula is given of what it asks for, which is learnt once it has been asked for more than so many
     // times. What could not be learnt, or found no room, is not tried again.

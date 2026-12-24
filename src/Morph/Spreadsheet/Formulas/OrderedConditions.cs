@@ -39,10 +39,9 @@ sealed class OrderedConditions(
 
     int Size => conditions[0].Area.Rows * conditions[0].Area.Columns;
 
-    /// <summary>What the places come to, or null while they are better gone through.</summary>
-    public ConditionalTally? Tally(ConditionalKind kind)
+    // One condition for each range some amounts are of: where two are of one they hold for one run of it.
+    List<int> Orders()
     {
-        // One condition for each range some amounts are of: where two are of one they hold for one run of it.
         var orders = new List<int>();
         for (var index = 0; index < conditions.Count; index++)
         {
@@ -54,6 +53,32 @@ sealed class OrderedConditions(
             }
         }
 
+        return orders;
+    }
+
+    /// <summary>
+    /// What the numbers in the places come to with each multiplied by another first, or null on the same terms.
+    /// Another factor makes another of every number, so each is gone to, though no others are.
+    /// </summary>
+    public double? Sum(double factor)
+    {
+        var orders = Orders();
+        if (orders.Count == 0 ||
+            Memory.Sets(KeyBut(orders), () => new([.. Order(orders)])) is not { } sets)
+        {
+            return null;
+        }
+
+        var before = sets.Work;
+        var sum = sets.Sum(Runs(sets, orders), factor);
+        evaluator.WentThrough(sets.Work - before);
+        return sum;
+    }
+
+    /// <summary>What the places come to, or null while they are better gone through.</summary>
+    public ConditionalTally? Tally(ConditionalKind kind)
+    {
+        var orders = Orders();
         var sets = orders.Count > 1 ? Memory.Sets(KeyBut(orders), () => new([.. Order(orders)])) : null;
         if (sets?.IsQuick(kind) == true)
         {
@@ -88,10 +113,13 @@ sealed class OrderedConditions(
     ConditionalTally Within(OrderedSets sets, List<int> orders, ConditionalKind kind)
     {
         var before = sets.Work;
-        var tally = sets.Tally([.. orders.Select((by, index) => Run(sets[index], by))], kind);
+        var tally = sets.Tally(Runs(sets, orders), kind);
         evaluator.WentThrough(sets.Work - before);
         return tally;
     }
+
+    (int From, int To)[] Runs(OrderedSets sets, List<int> orders) =>
+        [.. orders.Select((by, index) => Run(sets[index], by))];
 
     /// <summary>
     /// The same where no amount is asked for, but in some rows a value is not to be there or the ranges start

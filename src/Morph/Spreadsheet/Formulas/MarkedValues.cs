@@ -80,8 +80,7 @@ sealed class MarkedValues
             return RangeTally.Of(count, least: furthest, most: furthest);
         }
 
-        Work += known == null ? count : 0;
-        return RangeTally.Of(count, sum: known ?? Sum(rows));
+        return RangeTally.Of(count, sum: known ?? Sum(rows, 1));
     }
 
     // The place of the first row that is marked twice, -1 when none is.
@@ -116,15 +115,17 @@ sealed class MarkedValues
         return places;
     }
 
-    double Sum(ReadOnlySpan<ulong> rows)
+    /// <summary>What the numbers of the rows marked come to added down the sheet, each multiplied by another first.</summary>
+    public double Sum(ReadOnlySpan<ulong> rows, double factor)
     {
+        Work += RankMarks.Count(rows);
         var sum = 0d;
         for (var index = 0; index < rows.Length; index++)
         {
             var from = index * RankMarks.Together;
             for (var left = rows[index]; left != 0; left &= left - 1)
             {
-                sum += numbers[from + BitOperations.TrailingZeroCount(left)];
+                sum += numbers[from + BitOperations.TrailingZeroCount(left)] * factor;
             }
         }
 

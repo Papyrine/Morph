@@ -324,7 +324,7 @@ sealed class RandomWorkbook
         var beneath = random.Next(3) == 0 ? "+0.1" : "";
         var value = random.Next(4) == 0 ? Value(column) : _ => $"{Name(first)}{_}{beneath}";
         var other = Value(column);
-        var kind = random.Next(30);
+        var kind = random.Next(35);
         var number = random.Next(1, 12);
         var order = operators[random.Next(2, operators.Length)];
         var otherOrder = operators[random.Next(2, operators.Length)];
@@ -372,6 +372,11 @@ sealed class RandomWorkbook
                 25 => $"AVERAGEIFS({further},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<\"&{one}+{number})",
                 26 => $"COUNTIFS({cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\">\"&{one}-{number})",
                 27 => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({cells},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two},{further},\"<\"&{one}+{number})",
+                28 => $"SUMPRODUCT(({cells}{order}{one})*{beside}*{two})",
+                29 => $"SUMPRODUCT(({cells}{order}{one})*{two}*-{beside}*{number})",
+                30 => $"SUMPRODUCT(({cells}={one})*{two},{beside},{further})+1",
+                31 => $"SUMPRODUCT(({cells}{order}{one})*({two}+{number}))",
+                32 => $"SUMPRODUCT({cells}*{two}*({beside}{comparison}{number})*{further})",
                 _ => $"{(number % 2 == 0 ? "MINIFS" : "MAXIFS")}({further},{cells},\"{order}\"&{one},{beside},\"{comparison}\"&{number})"
             };
         }

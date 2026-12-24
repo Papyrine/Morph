@@ -101,11 +101,12 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     }
 
     /// <summary>
-    /// What the arguments multiplied come to for each cell where some comparisons in them hold, or one number
-    /// where that is the same for all; null when they cannot be worked out in numbers, or are of another size.
+    /// What the arguments multiplied come to for each cell with a 1 for some parts of them, or one number where
+    /// that is the same for all; null when they cannot be worked out in numbers, or are of another size. The
+    /// parts are comparisons, which leaves what there is where they hold, and a value the rest is multiplied by.
     /// Every range is taken so many rows further down than it is written, and the size is that of one of them.
     /// </summary>
-    public double[]? Terms(FunctionArguments args, IReadOnlyList<ProductCondition> conditions, FormulaArea size, int further)
+    public ProductTerms? Terms(FunctionArguments args, IReadOnlyList<FormulaNode> ones, FormulaArea size, int further)
     {
         var written = worked.ToList();
         foreach (var (node, operand) in written)
@@ -116,9 +117,9 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             }
         }
 
-        foreach (var condition in conditions)
+        foreach (var one in ones)
         {
-            worked[condition.Node] = ProductOperand.Of(FormulaValue.FromNumber(1));
+            worked[one] = ProductOperand.Of(FormulaValue.FromNumber(1));
         }
 
         var isVolatile = evaluator.Volatile;
@@ -131,13 +132,13 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
                 return null;
             }
 
-            return Numbers(product)?.ToArray();
+            return Numbers(product) is { } numbers ? new(numbers.ToArray()) : null;
         }
         finally
         {
-            foreach (var condition in conditions)
+            foreach (var one in ones)
             {
-                worked.Remove(condition.Node);
+                worked.Remove(one);
             }
 
             foreach (var (node, operand) in written)

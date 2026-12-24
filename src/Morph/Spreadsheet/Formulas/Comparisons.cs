@@ -20,6 +20,15 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     /// <summary>Whether one asks for any but its value, and it is known where that stands.</summary>
     public bool HasLeftOut => Enumerable.Range(0, all.Count).Any(IsLeftOut);
 
+    /// <summary>Whether every one is for its value, so that a place holds for one set of values and no other.</summary>
+    public bool AreEqual => all.TrueForAll(_ => _.Test == CriterionTest.Equal);
+
+    /// <summary>
+    /// Whether they are known to hold in no more than a few of the places, going to which costs less than comparing
+    /// every place in plain numbers does: some fifteen times as much each.
+    /// </summary>
+    public bool AreFew => Fewest(0, Size.Rows, out var rows) >= 0 && rows.Length < Math.Max(Places / 16, RangeRun.Short);
+
     /// <summary>Takes in a comparison of cells with one value; false when it is of something else.</summary>
     public bool TryRead(FormulaNode node)
     {

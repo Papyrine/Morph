@@ -112,7 +112,7 @@ sealed class OrderedRows
                 isWholeKnown = true;
                 if (!HasErrors &&
                     Numbers != null &&
-                    AreWhole(Numbers))
+                    WholeNumbers.Of(Numbers).AddUp)
                 {
                     whole = new double[Count + 1];
                     for (var index = 0; index < Count; index++)
@@ -124,35 +124,6 @@ sealed class OrderedRows
 
             return whole != null;
         }
-    }
-
-    static bool AreWhole(double[] numbers)
-    {
-        var unit = int.MaxValue;
-        var size = 0d;
-        foreach (var number in numbers)
-        {
-            if (number == 0)
-            {
-                continue;
-            }
-
-            // The power of two of the last digit that is not 0; a double's exponent counts its first.
-            var bits = BitConverter.DoubleToInt64Bits(number);
-            var exponent = (int) (bits >> 52) & 0x7FF;
-            var digits = bits & 0xFFFFFFFFFFFFF;
-            if (exponent > 0)
-            {
-                digits |= 1L << 52;
-            }
-
-            unit = Math.Min(unit, Math.Max(exponent, 1) - 1075 + (int) long.TrailingZeroCount(digits));
-            size += Math.Abs(number);
-        }
-
-        // The sizes have themselves been added without rounding as long as they come to less than this.
-        return size == 0 ||
-               size < Math.ScaleB(1, unit + 53);
     }
 
     /// <summary>The run a comparison with a value holds for, from its first row until the one after its last.</summary>
