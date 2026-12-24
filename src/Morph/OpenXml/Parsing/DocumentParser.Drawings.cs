@@ -123,12 +123,7 @@ sealed partial class DocumentParser
         var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
         var crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths);
 
-        // a:grayscl / a:duotone on the pic's blip (brochures/03's grey circle photo is an inline pic).
         var inlineBlip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
-        var (inlineColorEffect, inlineDuotoneColorHex, inlineDuotoneLightColorHex) = BlipReader.ReadBlipColorEffect(
-            inlineBlip,
-            currentThemeColors);
-        var inlineOpacity = BlipReader.ReadBlipOpacity(inlineBlip);
 
         if (ReadBlipImage(blipFill, hostPart) is not { } image)
         {
@@ -150,10 +145,8 @@ sealed partial class DocumentParser
             InlineImageFlipHorizontal = flipHorizontal,
             InlineImageFlipVertical = flipVertical,
             InlineImageCrop = crop,
-            InlineImageColorEffect = inlineColorEffect,
-            InlineImageDuotoneColorHex = inlineDuotoneColorHex,
-            InlineImageDuotoneLightColorHex = inlineDuotoneLightColorHex,
-            InlineImageOpacity = inlineOpacity,
+            InlineImageRecolor = BlipReader.ReadRecolor(inlineBlip, currentThemeColors),
+            InlineImageOpacity = BlipReader.ReadBlipOpacity(inlineBlip),
             InlineImageOutline = ReadPictureOutline(spPr),
             InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, rotationDegrees),
             InlineImageClipToEllipse = clipToEllipse,
@@ -902,7 +895,7 @@ sealed partial class DocumentParser
                 continue;
             }
 
-            var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(blip, currentThemeColors);
+            var recolor = BlipReader.ReadRecolor(blip, currentThemeColors);
             var opacity = BlipReader.ReadBlipOpacity(blip);
             var description = ReadImageDescription(pic, drawing);
 
@@ -919,9 +912,7 @@ sealed partial class DocumentParser
                     FlipHorizontal = flipHorizontal,
                     FlipVertical = flipVertical,
                     Crop = crop,
-                    ColorEffect = colorEffect,
-                    DuotoneColorHex = duotoneColorHex,
-                    DuotoneLightColorHex = duotoneLightColorHex,
+                    Recolor = recolor,
                     Opacity = opacity,
                     RasterFallbackData = rasterFallbackData,
                     RasterFallbackContentType = rasterFallbackContentType
@@ -931,7 +922,7 @@ sealed partial class DocumentParser
             }
             else
             {
-                var floatingImage = ParseAnchoredImageWithOffset(anchor, imageData, widthPoints, heightPoints, contentType, offsetXPoints, offsetYPoints, rotationDegrees, flipHorizontal, flipVertical, crop, rasterFallbackData, rasterFallbackContentType, description, colorEffect, duotoneColorHex, duotoneLightColorHex, clipToEllipse, clipSubpaths, opacity, ReadPictureOutline(spPr));
+                var floatingImage = ParseAnchoredImageWithOffset(anchor, imageData, widthPoints, heightPoints, contentType, offsetXPoints, offsetYPoints, rotationDegrees, flipHorizontal, flipVertical, crop, rasterFallbackData, rasterFallbackContentType, description, recolor, clipToEllipse, clipSubpaths, opacity, ReadPictureOutline(spPr));
                 result.Add(floatingImage);
                 childSources?[floatingImage] = pic;
             }
@@ -970,7 +961,7 @@ sealed partial class DocumentParser
     /// <summary>
     /// Parses an anchored image with additional X/Y offset within a group.
     /// </summary>
-    FloatingImageElement ParseAnchoredImageWithOffset(DW.Anchor anchor, byte[] imageData, double widthPoints, double heightPoints, string? contentType, double offsetXPoints, double offsetYPoints, double rotationDegrees = 0, bool flipHorizontal = false, bool flipVertical = false, ImageCrop? crop = null, byte[]? rasterFallbackData = null, string? rasterFallbackContentType = null, string? description = null, BlipColorEffect colorEffect = BlipColorEffect.None, string? duotoneColorHex = null, string? duotoneLightColorHex = null, bool clipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths = null, double opacity = 1, ImageOutline? outline = null)
+    FloatingImageElement ParseAnchoredImageWithOffset(DW.Anchor anchor, byte[] imageData, double widthPoints, double heightPoints, string? contentType, double offsetXPoints, double offsetYPoints, double rotationDegrees = 0, bool flipHorizontal = false, bool flipVertical = false, ImageCrop? crop = null, byte[]? rasterFallbackData = null, string? rasterFallbackContentType = null, string? description = null, ImageRecolor? recolor = null, bool clipToEllipse = false, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths = null, double opacity = 1, ImageOutline? outline = null)
     {
         var positioning = anchor.ParsePositioning(offsetXPoints, offsetYPoints, anchorAlignmentPage);
         var wrap = ParseWrap(anchor);
@@ -984,9 +975,7 @@ sealed partial class DocumentParser
             HeightPoints = heightPoints,
             ContentType = contentType,
             Description = description,
-            ColorEffect = colorEffect,
-            DuotoneColorHex = duotoneColorHex,
-            DuotoneLightColorHex = duotoneLightColorHex,
+            Recolor = recolor,
             Opacity = opacity,
             RelativeHeight = positioning.RelativeHeight,
             LayoutInCell = positioning.LayoutInCell,

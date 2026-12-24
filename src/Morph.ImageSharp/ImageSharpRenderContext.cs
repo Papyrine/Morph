@@ -418,7 +418,7 @@ sealed class ImageSharpRenderContext : RenderContextBase,
         Image<Rgba32>? image = null;
         try
         {
-            image = Image.Load<Rgba32>(data);
+            image = ImageSharpImageEffects.Load(data, recolor);
             if (crop is {HasPadding: true})
             {
                 // Padding (negative srcRect): the picture occupies Expand's sub-rectangle inside

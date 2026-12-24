@@ -1,9 +1,10 @@
 /// <summary>
 /// Bakes a picture's blip effects — an <see cref="ImageRecolor"/> colour transform, a constant
 /// <c>a:alphaModFix</c> transparency, or both — into encoded image bytes. Implemented by the raster
-/// backends (<c>Morph.Skia</c> / <c>Morph.ImageSharp</c>) and discovered reflectively by the PDF
-/// backend, which draws images by embedding their bytes and has no pixel pipeline to filter them
-/// with — the same arrangement <see cref="IWordArtRasterizer"/> uses for WordArt.
+/// backends (<c>Morph.Skia</c> / <c>Morph.ImageSharp</c>) and discovered reflectively
+/// (<see cref="ImageEffectsFactory"/>) by the PDF backend and the HTML export, which embed images'
+/// bytes and have no pixel pipeline to filter them with — the same arrangement
+/// <see cref="IWordArtRasterizer"/> uses for WordArt.
 /// </summary>
 /// <remarks>
 /// The raster painters do not go through this: each applies the effects with its own primitives at

@@ -153,8 +153,7 @@ sealed class PdfRenderContext : RenderContextBase,
         var key = (data, recolor, opacity);
         if (!imageCache.TryGetValue(key, out var image))
         {
-            // The blip's effects: Word's Recolor gallery (a:duotone / a:grayscl / a:lum) and the
-            // a:alphaModFix transparency. Krilla embeds encoded bytes and has no pixel pipeline to
+            // The blip's effects: its recolour and the a:alphaModFix transparency. Krilla embeds encoded bytes and has no pixel pipeline to
             // apply either with, so they are baked in here by a raster backend if one is deployed —
             // the arrangement WordArt already uses. The result is always a PNG.
             var source = (recolor != null || opacity < 1) &&

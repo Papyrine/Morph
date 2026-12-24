@@ -39,6 +39,9 @@ static class SvgPainter
         readonly StringBuilder svg = new(16384);
         readonly Dictionary<byte[], int> imageIndex = new(ReferenceEqualityComparer.Instance);
 
+        // Each bitmap written on this page, so that a picture drawn many times alike is encoded once.
+        readonly Dictionary<Image<Rgba32>, int> bitmapIndex = new(ReferenceEqualityComparer.Instance);
+
         // Each drawing written on this page, by its recolour and the scale it is drawn at: the id of its
         // first copy's paths and where that copy was placed. SvgDrawing.For hands out one instance per
         // picture part, as stable a key as the part's bytes.
@@ -897,12 +900,24 @@ static class SvgPainter
                 top = (int) Math.Round(Pixels(image.Y + image.Height / 2) - processed.Height / 2f);
             }
 
-            var pixels = new byte[processed.Width * processed.Height * 4];
-            processed.CopyPixelDataTo(pixels);
-            using var png = new MemoryStream();
-            PngWriter.Write(png, pixels, processed.Width, processed.Height, processed.Width * 4);
-            ImageElement(AddImage(png.ToArray()), Points(left), Points(top), Points(processed.Width), Points(processed.Height), 1);
+            ImageElement(AddBitmap(processed), Points(left), Points(top), Points(processed.Width), Points(processed.Height), 1);
             Outline(image, image.RotationDegrees);
+        }
+
+        // A bitmap of the context's own, which hands out the one instance for each treatment of a picture.
+        int AddBitmap(Image<Rgba32> bitmap)
+        {
+            if (!bitmapIndex.TryGetValue(bitmap, out var index))
+            {
+                var pixels = new byte[bitmap.Width * bitmap.Height * 4];
+                bitmap.CopyPixelDataTo(pixels);
+                using var png = new MemoryStream();
+                PngWriter.Write(png, pixels, bitmap.Width, bitmap.Height, bitmap.Width * 4);
+                index = AddImage(png.ToArray());
+                bitmapIndex[bitmap] = index;
+            }
+
+            return index;
         }
 
         double Pixels(double points) => points * context.Dpi / 72.0;

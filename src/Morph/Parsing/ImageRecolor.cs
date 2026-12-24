@@ -1,93 +1,81 @@
 /// <summary>
-/// A Word "Recolor" transform resolved to the channel weights a painter applies (a:duotone,
-/// a:grayscl, a:lum). Carried on the laid-out image so every backend recolours from one recipe:
-/// the raster painters apply <see cref="Rows"/> as a draw-time colour filter, and the PDF backend —
-/// which has no pixel pipeline of its own — bakes it into the bytes it embeds through
-/// <see cref="IImageEffects"/>.
+/// What a blip does to its picture's colours (<c>a:clrChange</c>, <c>a:biLevel</c>, <c>a:grayscl</c>,
+/// <c>a:duotone</c>, <c>a:lum</c>), as the steps Office takes one after another. Carried on the laid-out
+/// image so every painter and the HTML export recolour from one recipe.
 /// </summary>
 /// <remarks>
-/// The effect is parsed onto <see cref="ImageElement"/>, <see cref="FloatingImageElement"/> and the
-/// inline-image fields of <see cref="Run"/>; this is where those three become one value the layout
-/// tree can carry. <see cref="For"/> returns null for <see cref="BlipColorEffect.None"/>, so a plain
-/// picture keeps a null <c>Recolor</c> and every painter's untouched fast path.
+/// Most pictures that carry any are only <see cref="Matrices"/>, which a painter hangs on its draw as a
+/// colour filter, with no pass over the pixels. A step that is no matrix (<see cref="NeedsPixels"/>) is
+/// worked out on the decoded picture by <see cref="Apply"/>, before anything scales it, which is where
+/// Office does it: a picture of alternate key and blue columns, a colour change to green and a tenth of
+/// the size, prints as the halfway of green and blue in Word and in PowerPoint (2026-12-24).
 /// </remarks>
-sealed record ImageRecolor(BlipColorEffect Effect, string? DarkHex, string? LightHex)
+sealed class ImageRecolor : IEquatable<ImageRecolor>
 {
-    /// <summary>
-    /// The recolour for an effect and its duotone endpoints, or null when there is nothing to apply.
-    /// </summary>
-    public static ImageRecolor? For(BlipColorEffect effect, string? darkHex, string? lightHex)
-    {
-        if (effect == BlipColorEffect.None)
-        {
-            return null;
-        }
+    // The pixels a step goes over before the next one takes them: 64 KB, which stays in the cache, so
+    // several steps are still one pass over a large picture's memory.
+    const int blockBytes = 1 << 16;
 
-        return new(effect, darkHex, lightHex);
+    readonly ImageRecolorStep[] steps;
+
+    ImageRecolor(ImageRecolorStep[] steps)
+    {
+        this.steps = steps;
+        Matrices = steps.OfType<ImageColorMatrix>().ToArray();
     }
 
     /// <summary>
-    /// One output channel: the weights applied to the source red, green and blue, plus a constant.
-    /// All four are in 0-1 space, and alpha always passes through untouched.
+    /// The recolour made of these steps, or null when there are none, which leaves a plain picture every
+    /// painter's untouched fast path. They are taken in the order Office works in, whatever order the
+    /// blip lists them in: the colour changes on the picture's own colours, then black and white, then
+    /// the matrices in document order (PowerPoint 16 and Word 16, sixteen pairs both ways round,
+    /// 2026-12-24).
     /// </summary>
-    public readonly record struct Row(float Red, float Green, float Blue, float Offset);
+    public static ImageRecolor? For(params IEnumerable<ImageRecolorStep> steps)
+    {
+        var ordered = steps.OrderBy(_ => _.Rank).ToArray();
+        return ordered.Length == 0 ? null : new(ordered);
+    }
+
+    public IReadOnlyList<ImageRecolorStep> Steps => steps;
+
+    /// <summary>The steps that are colour matrices: all there are, unless <see cref="NeedsPixels"/>.</summary>
+    public IReadOnlyList<ImageColorMatrix> Matrices { get; }
+
+    /// <summary>Whether a step is a rule about each pixel that no colour matrix states.</summary>
+    public bool NeedsPixels => Matrices.Count < steps.Length;
 
     /// <summary>
-    /// The transform as its three output rows. Backends differ on matrix layout — Skia's colour
-    /// matrix is row-major over output channels, ImageSharp's <c>ColorMatrix</c> is its transpose —
-    /// so the recipe is stated as rows rather than as a flat array that invites a silent
-    /// transposition.
+    /// Recolours a decoded picture where it lies: four bytes to a pixel, red, green, blue and an alpha the
+    /// colours are not multiplied by.
     /// </summary>
-    public (Row Red, Row Green, Row Blue) Rows()
+    public void Apply(Span<byte> pixels)
     {
-        switch (Effect)
+        for (var offset = 0; offset < pixels.Length; offset += blockBytes)
         {
-            case BlipColorEffect.Duotone when DarkHex != null || LightHex != null:
+            var block = pixels.Slice(offset, Math.Min(blockBytes, pixels.Length - offset));
+            foreach (var step in steps)
             {
-                // a:duotone maps luminance onto a dark→light ramp: out_c = dark_c + L*(light_c − dark_c),
-                // which is the luminance row scaled by the channel's span and biased by its dark end.
-                // Word's Recolor gallery pairs a dark colour with white; letters/02 pairs black with a
-                // tinted accent instead, so neither end can be assumed.
-                var (darkRed, darkGreen, darkBlue) = Channels(DarkHex, 0);
-                var (lightRed, lightGreen, lightBlue) = Channels(LightHex, 1);
-                return (
-                    Luminance(lightRed - darkRed, darkRed),
-                    Luminance(lightGreen - darkGreen, darkGreen),
-                    Luminance(lightBlue - darkBlue, darkBlue));
+                step.Apply(block);
             }
-
-            // a:grayscl, and a duotone whose colours both failed to resolve, are the plain ramp from
-            // black to white — the luminance row with no scale or bias.
-            case BlipColorEffect.Grayscale:
-            case BlipColorEffect.Duotone:
-                return (Luminance(1, 0), Luminance(1, 0), Luminance(1, 0));
-
-            // Word's washout is brightness +70% then contrast −50%, which composes to a single
-            // affine ramp per channel: ((c × 1.7) − 0.5) × 0.5 + 0.5 = c × 0.85 + 0.25.
-            case BlipColorEffect.Washout:
-                return (new(0.85f, 0, 0, 0.25f), new(0, 0.85f, 0, 0.25f), new(0, 0, 0.85f, 0.25f));
-
-            default:
-                return (new(1, 0, 0, 0), new(0, 1, 0, 0), new(0, 0, 1, 0));
         }
     }
 
-    // Rec. 709 luminance, scaled and biased onto one output channel. These are the coefficients
-    // ImageSharp's Grayscale() uses by default, which is the model the duotone was written against.
-    static Row Luminance(float scale, float offset) =>
-        new(0.2126f * scale, 0.7152f * scale, 0.0722f * scale, offset);
+    public bool Equals(ImageRecolor? other) =>
+        other is not null &&
+        steps.AsSpan().SequenceEqual(other.steps);
 
-    // A duotone endpoint in 0-1 channels. An unresolved or unparseable colour falls back to the
-    // ramp's natural end — black for the dark end, white for the light — so a half-resolved duotone
-    // still renders as a ramp rather than collapsing to a flat fill.
-    static (float Red, float Green, float Blue) Channels(string? hex, float fallback)
+    public override bool Equals(object? other) =>
+        Equals(other as ImageRecolor);
+
+    public override int GetHashCode()
     {
-        if (hex != null &&
-            hex.TryParse(out var red, out var green, out var blue))
+        var hash = new HashCode();
+        foreach (var step in steps)
         {
-            return (red / 255f, green / 255f, blue / 255f);
+            hash.Add(step);
         }
 
-        return (fallback, fallback, fallback);
+        return hash.ToHashCode();
     }
 }

@@ -3018,7 +3018,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
                     // The line reserves the picture's layout box — the extent plus its wp:effectExtent on
                     // every side (ImageEffectExtent) — and the picture draws inside it.
-                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: ImageRecolor.For(run.InlineImageColorEffect, run.InlineImageDuotoneColorHex, run.InlineImageDuotoneLightColorHex), Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile, ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints);
+                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: run.InlineImageRecolor, Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile, ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints);
                     pieces.Add(new(false, CanonicalTextMeasurer.PixelsFromPoints(image.BoxWidth), 0, "", run.Properties, image, false, false));
                 }
 

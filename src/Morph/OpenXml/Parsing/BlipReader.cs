@@ -2,7 +2,7 @@ using A = DocumentFormat.OpenXml.Drawing;
 
 /// <summary>
 /// Reads what a DrawingML <c>a:blip</c> and its <c>a:blipFill</c> say about a picture beyond the
-/// image itself: opacity, the colour effect (greyscale, duotone, …), the crop, the tile and the
+/// image itself: opacity, the recolour (greyscale, duotone, …), the crop, the tile and the
 /// clip. Pure DrawingML, so Word, PowerPoint and the shape parsers share it.
 /// </summary>
 static class BlipReader
@@ -14,9 +14,8 @@ static class BlipReader
     /// already translucent), so only the negative case is rejected.
     /// </summary>
     /// <remarks>
-    /// Scanned independently of <see cref="ReadBlipColorEffect"/> because the two are separate
-    /// children of the same blip: a picture may declare a duotone AND a transparency, and the
-    /// effect scan returns on the first colour transform it finds.
+    /// Read apart from <see cref="ReadRecolor"/> because the two are separate children of the same blip: a
+    /// picture may declare a duotone and a transparency, and a painter has its own means of each.
     /// </remarks>
     public static double ReadBlipOpacity(OpenXmlElement? blip)
     {
@@ -38,90 +37,95 @@ static class BlipReader
         return 1;
     }
 
-    public static (BlipColorEffect Effect, string? DuotoneColorHex, string? DuotoneLightColorHex) ReadBlipColorEffect(OpenXmlElement? blip, ThemeColors? themeColors)
+    /// <summary>
+    /// What a blip does to its picture's colours, or null when it leaves them alone:
+    /// <c>a:clrChange</c>, <c>a:biLevel</c>, <c>a:grayscl</c>, <c>a:duotone</c> and <c>a:lum</c>, all of
+    /// them where it has several (<see cref="ImageRecolor.For"/> says in what order).
+    /// </summary>
+    public static ImageRecolor? ReadRecolor(OpenXmlElement? blip, ThemeColors? themeColors)
     {
-        if (blip == null)
+        List<ImageRecolorStep>? steps = null;
+        foreach (var child in blip?.ChildElements ?? [])
         {
-            return (BlipColorEffect.None, null, null);
-        }
-
-        // a:blip can carry one or more colour-transform children. Pick the most visible one.
-        foreach (var child in blip.Elements())
-        {
-            switch (child.LocalName)
+            if (ReadStep(child, themeColors) is { } step)
             {
-                case "grayscl":
-                    return (BlipColorEffect.Grayscale, null, null);
-                case "duotone":
-                    var (darkHex, lightHex) = ResolveDuotoneColors(child, themeColors);
-                    return (BlipColorEffect.Duotone, darkHex, lightHex);
-                case "lum":
-                    // a:lum bright="N" — N>0 means washout (lighten), N<0 means darken.
-                    var brightAttribute = child.AttributeValue("bright");
-                    if (int.TryParse(brightAttribute, out var bright) &&
-                        bright > 0)
-                    {
-                        return (BlipColorEffect.Washout, null, null);
-                    }
-
-                    break;
+                (steps ??= []).Add(step);
             }
         }
 
-        return (BlipColorEffect.None, null, null);
+        return steps == null ? null : ImageRecolor.For(steps);
     }
 
-    // a:duotone carries exactly two colour children: luminance maps onto a ramp from the FIRST
-    // (shadow end) to the SECOND (highlight end). Word's Recolor gallery emits (darkColor,
-    // white); letters/02's frame instead pairs prstClr black with a tinted accent. Each child
-    // therefore consumes its position even when its colour can't be resolved; renderers default
-    // an unresolved dark end to black and light end to white.
-    static (string? Dark, string? Light) ResolveDuotoneColors(OpenXmlElement duotone, ThemeColors? themeColors)
+    static ImageRecolorStep? ReadStep(OpenXmlElement child, ThemeColors? themeColors)
     {
-        string? dark = null, light = null;
-        var position = 0;
-        foreach (var colorChild in duotone.Elements())
+        switch (child.LocalName)
         {
-            string? resolved = null;
-            switch (colorChild)
-            {
-                case A.RgbColorModelHex {Val.HasValue: true} rgb:
-                    resolved = ShapeParser.ApplyLiteralColorTransforms(rgb.Val.Value!, rgb);
-                    break;
-                case A.SchemeColor {Val.HasValue: true} scheme when themeColors != null:
-                    var schemeValue = ((IEnumValue) scheme.Val.Value).Value;
-                    resolved = themeColors.ResolveColor(schemeValue, ShapeParser.ExtractColorTransforms(scheme));
-                    break;
-                case A.PresetColor {Val.HasValue: true} preset:
-                    // The two presets the corpus uses; anything else keeps the slot's default.
-                    if (preset.Val.Value == A.PresetColorValues.Black)
-                    {
-                        resolved = "000000";
-                    }
-                    else if (preset.Val.Value == A.PresetColorValues.White)
-                    {
-                        resolved = "FFFFFF";
-                    }
+            case "clrChange":
+                if (Colors(child, themeColors, "clrFrom").FirstOrDefault() is not { } from ||
+                    Colors(child, themeColors, "clrTo").FirstOrDefault() is not { } to)
+                {
+                    return null;
+                }
 
-                    break;
-                default:
-                    continue;
-            }
+                return new ImageColorChange(from, to, child.AttributeValue("useA") is not ("0" or "false"));
+            case "biLevel":
+                if (ReadPercentage(child, "thresh") is { } threshold)
+                {
+                    return new ImageBlackAndWhite(threshold);
+                }
 
-            if (position == 0)
-            {
-                dark = resolved;
-            }
-            else if (position == 1)
-            {
-                light = resolved;
-            }
+                return null;
+            case "grayscl":
+                return ImageColorMatrix.Grayscale;
+            case "duotone":
+                // Exactly two colours: luminance maps onto a ramp from the FIRST (shadow end) to the
+                // SECOND (highlight end). Word's Recolor gallery emits (darkColor, white); letters/02's
+                // frame instead pairs prstClr black with a tinted accent. A colour that cannot be read
+                // still takes its place, and leaves that end of the ramp at its natural one.
+                var colors = Colors(child, themeColors).ToList();
+                return ImageColorMatrix.Duotone(colors.ElementAtOrDefault(0), colors.ElementAtOrDefault(1));
+            case "lum":
+                // a:lum bright="N": N>0 means washout (lighten), N<0 means darken.
+                if (ReadPercentage(child, "bright") > 0)
+                {
+                    return ImageColorMatrix.Washout;
+                }
 
-            position++;
+                return null;
+            default:
+                return null;
         }
-
-        return (dark, light);
     }
+
+    // The colours an element holds, or those its child of a given name does, each with its a:alpha; null
+    // for one that is not read.
+    static IEnumerable<string?> Colors(OpenXmlElement element, ThemeColors? themeColors, string? within = null)
+    {
+        var holder = within == null ? element : element.ChildElements.FirstOrDefault(_ => _.LocalName == within);
+        foreach (var color in holder?.ChildElements ?? [])
+        {
+            var hex = color switch
+            {
+                A.RgbColorModelHex {Val.HasValue: true} rgb => ShapeParser.ApplyLiteralColorTransforms(rgb.Val.Value!, rgb),
+                A.SchemeColor {Val.HasValue: true} scheme => themeColors?.ResolveColor(((IEnumValue) scheme.Val.Value).Value, ShapeParser.ExtractColorTransforms(scheme)),
+                A.SystemColor {LastColor.HasValue: true} system => ShapeParser.ApplyLiteralColorTransforms(system.LastColor.Value!, system),
+                A.PresetColor {Val.HasValue: true} preset when PresetColors.Hex(((IEnumValue) preset.Val.Value).Value) is { } named => ShapeParser.ApplyLiteralColorTransforms(named, preset),
+                _ => null
+            };
+            yield return hex?.WithOpacity(ReadAlpha(color));
+        }
+    }
+
+    static double ReadAlpha(OpenXmlElement color) =>
+        color.ChildElements.FirstOrDefault(_ => _.LocalName == "alpha") is { } alpha
+            ? ReadPercentage(alpha, "val") ?? 1
+            : 1;
+
+    // A ST_Percentage in 1000ths of a percent, as a fraction.
+    static double? ReadPercentage(OpenXmlElement element, string attributeName) =>
+        int.TryParse(element.AttributeValue(attributeName), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? value / 100000d
+            : null;
 
     /// <summary>
     /// The part of a blip fill's picture that shows in its box. Two rectangles decide it, both in

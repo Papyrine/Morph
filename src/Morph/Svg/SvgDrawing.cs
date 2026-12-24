@@ -151,10 +151,10 @@ sealed class SvgDrawing(double x, double y, double width, double height, IReadOn
     }
 
     /// <summary>
-    /// The drawing with Word's Recolor transform (a:duotone, a:grayscl, a:lum) applied to every
-    /// colour in it. A recolour is the same affine map of every pixel's channels, and a drawing is
-    /// flat colours, so mapping the colours is the same picture a pixel filter would give — and it
-    /// keeps the recoloured picture a vector one. Null leaves the drawing as it is.
+    /// The drawing with a blip's recolour applied to every colour in it. A recolour takes each pixel by
+    /// itself, and a drawing is flat colours, so mapping the colours is the same picture that recolouring
+    /// its pixels would give, and it keeps the recoloured picture a vector one. Null leaves the drawing as
+    /// it is.
     /// </summary>
     public SvgDrawing Recolored(ImageRecolor? recolor)
     {
@@ -163,36 +163,49 @@ sealed class SvgDrawing(double x, double y, double width, double height, IReadOn
             return this;
         }
 
-        var (red, green, blue) = recolor.Rows();
         var recolored = new SvgPath[Paths.Count];
         for (var index = 0; index < recolored.Length; index++)
         {
             var path = Paths[index];
-            recolored[index] = path with
+            if (path.FillColorHex != null)
             {
-                FillColorHex = path.FillColorHex == null ? null : Map(path.FillColorHex),
-                Stroke = path.Stroke == null
-                    ? null
-                    : path.Stroke with
+                var (hex, alpha) = Map(path.FillColorHex, path.FillAlpha);
+                path = path with
+                {
+                    FillColorHex = hex,
+                    FillAlpha = alpha
+                };
+            }
+
+            if (path.Stroke != null)
+            {
+                var (hex, alpha) = Map(path.Stroke.ColorHex, path.Stroke.Alpha);
+                path = path with
+                {
+                    Stroke = path.Stroke with
                     {
-                        ColorHex = Map(path.Stroke.ColorHex)
+                        ColorHex = hex,
+                        Alpha = alpha
                     }
-            };
+                };
+            }
+
+            recolored[index] = path;
         }
 
         return new(X, Y, Width, Height, recolored, PadX, PadY);
 
-        string Map(string hex)
+        (string Hex, double Alpha) Map(string hex, double alpha)
         {
-            if (!hex.TryParse(out var sourceRed, out var sourceGreen, out var sourceBlue))
+            if (!hex.TryParse(out var red, out var green, out var blue))
             {
-                return hex;
+                return (hex, alpha);
             }
 
-            return HexColor.ToHex(Channel(red), Channel(green), Channel(blue));
-
-            byte Channel(ImageRecolor.Row row) =>
-                (byte) Math.Round(Math.Clamp(row.Red * sourceRed / 255f + row.Green * sourceGreen / 255f + row.Blue * sourceBlue / 255f + row.Offset, 0, 1) * 255);
+            var level = (byte) Math.Round(Math.Clamp(alpha, 0, 1) * 255);
+            Span<byte> pixel = [red, green, blue, level];
+            recolor.Apply(pixel);
+            return (HexColor.ToHex(pixel[0], pixel[1], pixel[2]), pixel[3] == level ? alpha : pixel[3] / 255d);
         }
     }
 }

@@ -35,9 +35,7 @@ sealed class Run
         public bool InlineImageFlipHorizontal;
         public bool InlineImageFlipVertical;
         public ImageCrop? InlineImageCrop;
-        public BlipColorEffect InlineImageColorEffect = BlipColorEffect.None;
-        public string? InlineImageDuotoneColorHex;
-        public string? InlineImageDuotoneLightColorHex;
+        public ImageRecolor? InlineImageRecolor;
         public double InlineImageOpacity = 1;
         public ImageOutline? InlineImageOutline;
         public bool InlineImageClipToEllipse;
@@ -153,25 +151,11 @@ sealed class Run
         init => Set(value, null, static (_, given) => _.InlineImageCrop = given);
     }
 
-    /// <summary>Colour-transform effect for the inline image (a:duotone / a:grayscl / a:lum).</summary>
-    public BlipColorEffect InlineImageColorEffect
+    /// <summary>What the blip does to the inline image's colours; see <see cref="ImageElement.Recolor"/>.</summary>
+    public ImageRecolor? InlineImageRecolor
     {
-        get => rare?.InlineImageColorEffect ?? BlipColorEffect.None;
-        init => Set(value, BlipColorEffect.None, static (_, given) => _.InlineImageColorEffect = given);
-    }
-
-    /// <summary>Duotone dark end for the inline image; see <see cref="ImageElement.DuotoneColorHex"/>.</summary>
-    public string? InlineImageDuotoneColorHex
-    {
-        get => rare?.InlineImageDuotoneColorHex;
-        init => Set(value, null, static (_, given) => _.InlineImageDuotoneColorHex = given);
-    }
-
-    /// <summary>Duotone light end for the inline image; see <see cref="ImageElement.DuotoneLightColorHex"/>.</summary>
-    public string? InlineImageDuotoneLightColorHex
-    {
-        get => rare?.InlineImageDuotoneLightColorHex;
-        init => Set(value, null, static (_, given) => _.InlineImageDuotoneLightColorHex = given);
+        get => rare?.InlineImageRecolor;
+        init => Set(value, null, static (_, given) => _.InlineImageRecolor = given);
     }
 
     /// <summary>Constant transparency for the inline image; see <see cref="ImageElement.Opacity"/>.</summary>

@@ -59,7 +59,7 @@ public class SvgDrawingTests
     [Test]
     public async Task A_recolour_maps_every_colour_and_leaves_alpha_alone()
     {
-        var grey = drawing.Recolored(ImageRecolor.For(BlipColorEffect.Grayscale, null, null)).Paths.Single();
+        var grey = drawing.Recolored(ImageRecolor.For(ImageColorMatrix.Grayscale)).Paths.Single();
 
         // Rec. 709 luminance: grey stays grey, and pure red is 21% of white.
         await Assert.That(grey.FillColorHex).IsEqualTo("808080");

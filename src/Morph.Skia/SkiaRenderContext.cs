@@ -291,6 +291,7 @@ sealed class SkiaRenderContext(
     // everything is released in Dispose.
 
     readonly Dictionary<byte[], SKBitmap?> bitmapCache = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<(byte[] Data, ImageRecolor Recolor), SKBitmap?> recoloredCache = [];
     readonly Dictionary<byte[], SKImage?> imageCache = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<byte[], SKSvg?> svgCache = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<(byte[] Data, float Width, float Height, ImageCrop? Crop, bool OriginAdjusted), SKBitmap?> svgRasterCache = [];
@@ -302,6 +303,28 @@ sealed class SkiaRenderContext(
         {
             bitmap = Decode(data);
             bitmapCache[data] = bitmap;
+        }
+
+        return bitmap;
+    }
+
+    /// <summary>
+    /// The decoded bitmap with a blip's recolour worked out on its pixels, where the recolour has a step
+    /// no colour filter states (<see cref="ImageRecolor.NeedsPixels"/>); otherwise the plain bitmap, which
+    /// <see cref="SkiaImageEffects.Paint"/> filters as it is drawn.
+    /// </summary>
+    public SKBitmap? GetBitmap(byte[] data, ImageRecolor? recolor)
+    {
+        if (recolor is not {NeedsPixels: true})
+        {
+            return GetBitmap(data);
+        }
+
+        var key = (data, recolor);
+        if (!recoloredCache.TryGetValue(key, out var bitmap))
+        {
+            bitmap = SkiaImageEffects.Recolored(data, recolor);
+            recoloredCache[key] = bitmap;
         }
 
         return bitmap;
@@ -468,6 +491,12 @@ sealed class SkiaRenderContext(
         }
 
         bitmapCache.Clear();
+        foreach (var bitmap in recoloredCache.Values)
+        {
+            bitmap?.Dispose();
+        }
+
+        recoloredCache.Clear();
         foreach (var raster in svgRasterCache.Values)
         {
             raster?.Dispose();

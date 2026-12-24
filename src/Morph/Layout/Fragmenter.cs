@@ -3888,7 +3888,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static PlacedImage PlaceImage(FloatingImageElement image, float x, float y)
         {
             var (data, vector) = Drawable(image);
-            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), Opacity: image.Opacity, Outline: image.Outline, Vector: vector);
+            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: vector);
         }
 
         // Word's paragraph-border box overhangs the nominal (text extent − w:space) on the SIDES only, by a

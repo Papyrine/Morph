@@ -1,9 +1,9 @@
 /// <summary>
-/// Locates an <see cref="IImageEffects"/> from an optional raster backend so the PDF engine can
-/// apply Word's blip effects — the Recolor transforms and <c>a:alphaModFix</c> transparency —
-/// without a compile-time dependency on either engine. Prefers <c>Morph.Skia</c>, falling back to
-/// <c>Morph.ImageSharp</c>. The probe runs at most once per process and its result (present or
-/// absent) is cached; when neither backend is deployed the picture embeds its original bytes.
+/// Locates an <see cref="IImageEffects"/> from an optional raster backend, so the PDF engine and the HTML
+/// export can apply Word's blip effects without a compile-time dependency on either engine. Prefers
+/// <c>Morph.Skia</c>, falling back to <c>Morph.ImageSharp</c>. The probe runs at most once per process and
+/// its result (present or absent) is cached; when neither backend is deployed the picture embeds its
+/// original bytes.
 /// </summary>
 static class ImageEffectsFactory
 {

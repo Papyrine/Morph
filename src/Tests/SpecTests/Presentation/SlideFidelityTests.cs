@@ -249,7 +249,7 @@ public class SlideFidelityTests
         var pictures = Slide("sketchlines", 2).OfType<FloatingImageElement>().Where(_ => _.ClipSubpaths != null).ToList();
 
         await Assert.That(pictures.Count).IsGreaterThanOrEqualTo(3);
-        await Assert.That(pictures.Count(_ => _.DuotoneColorHex != null)).IsEqualTo(2);
+        await Assert.That(pictures.Count(_ => _.Recolor != null)).IsEqualTo(2);
     }
 
     // funky-shapes-dark's wave is a group filled tx1 whose members say a:grpFill.

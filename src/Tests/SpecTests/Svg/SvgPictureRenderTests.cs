@@ -31,7 +31,7 @@ public class SvgPictureRenderTests
     }
 
     // The picture's box: 120 by 40 points with its corner at (60, 150), on a 300 by 400 page.
-    static FloatingImageElement Picture(byte[] svg, byte[]? fallback, ImageCrop? crop = null, double rotationDegrees = 0, bool flipHorizontal = false, BlipColorEffect colorEffect = BlipColorEffect.None) =>
+    static FloatingImageElement Picture(byte[] svg, byte[]? fallback, ImageCrop? crop = null, double rotationDegrees = 0, bool flipHorizontal = false, ImageRecolor? recolor = null) =>
         new()
         {
             ImageData = svg,
@@ -47,7 +47,7 @@ public class SvgPictureRenderTests
             Crop = crop,
             RotationDegrees = rotationDegrees,
             FlipHorizontal = flipHorizontal,
-            ColorEffect = colorEffect
+            Recolor = recolor
         };
 
     static Image<Rgba32> Render(string backend, DocumentElement picture) =>
@@ -248,7 +248,7 @@ public class SvgPictureRenderTests
     [Arguments("pdf")]
     public async Task A_recolour_is_applied_to_the_drawing(string backend)
     {
-        using var page = Render(backend, Picture(Svg(red), blueFallback, colorEffect: BlipColorEffect.Grayscale));
+        using var page = Render(backend, Picture(Svg(red), blueFallback, recolor: ImageRecolor.For(ImageColorMatrix.Grayscale)));
 
         // Pure red in greyscale is 21% of white.
         var pixel = At(page, 120, 170);

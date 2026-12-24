@@ -659,7 +659,7 @@ static class SkiaPainter
         // one blue PNG as their fallback.
         SKBitmap? bitmap = null;
         if (image.Vector == null &&
-            (image.Data is not { } data || (bitmap = context.GetBitmap(data)) == null))
+            (image.Data is not { } data || (bitmap = context.GetBitmap(data, image.Recolor)) == null))
         {
             return;
         }
@@ -674,7 +674,8 @@ static class SkiaPainter
         // The blip's effects — Word's Recolor gallery (a:duotone / a:grayscl / a:lum) and the
         // a:alphaModFix transparency — ride on the draw paint, so the pixels are filtered on their
         // way to the canvas rather than decoded and rewritten. Both draws below take it, since a
-        // rotated picture carries its effects too.
+        // rotated picture carries its effects too. (a:clrChange and a:biLevel are no filter: the bitmap
+        // above has them.)
         using var paint = SkiaImageEffects.Paint(image.Recolor, image.Opacity);
 
         var box = SKRect.Create(P(context, image.X), P(context, image.Y), P(context, image.Width), P(context, image.Height));

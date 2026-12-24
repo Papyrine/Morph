@@ -1,8 +1,11 @@
+using System.Runtime.InteropServices;
+
 /// <summary>
 /// A picture's blip effects as ImageSharp processors.
 /// <see cref="ImageSharpRenderContext.GetProcessedImage"/> applies <see cref="Apply"/> as one more
-/// step in its decode pipeline, while <see cref="Bake"/> writes the same effects into PNG bytes for
-/// the PDF backend, which embeds images rather than filtering them.
+/// step in its decode pipeline, with a recolour of the pixels (<see cref="ImageRecolor.NeedsPixels"/>)
+/// already done by <see cref="Load"/>, while <see cref="Bake"/> writes the same effects into PNG bytes for
+/// the PDF backend and the HTML export, which embed images rather than filtering them.
 /// </summary>
 sealed class ImageSharpImageEffects : IImageEffects
 {
@@ -14,9 +17,12 @@ sealed class ImageSharpImageEffects : IImageEffects
     /// </summary>
     public static void Apply(IImageProcessingContext context, ImageRecolor? recolor, double opacity)
     {
-        if (recolor != null)
+        if (recolor is {NeedsPixels: false})
         {
-            context.Filter(ColorMatrixFor(recolor));
+            foreach (var matrix in recolor.Matrices)
+            {
+                context.Filter(ColorMatrixFor(matrix));
+            }
         }
 
         // a:alphaModFix is a multiplier and may legally exceed 100%, which on an opaque source
@@ -28,14 +34,14 @@ sealed class ImageSharpImageEffects : IImageEffects
     }
 
     /// <summary>
-    /// The recolour as a colour matrix. ImageSharp multiplies the pixel as a row vector, so its
-    /// matrix is the transpose of the row-per-output-channel form <see cref="ImageRecolor.Rows"/>
-    /// states: each recipe row becomes a COLUMN here. The last row is the constant, and the alpha
-    /// column is the identity so a transparent PNG keeps its cut-out.
+    /// One matrix of a recolour. ImageSharp multiplies the pixel as a row vector, so its matrix is the
+    /// transpose of the row-per-output-channel form <see cref="ImageColorMatrix"/> states: each recipe
+    /// row becomes a COLUMN here. The last row is the constant, and the alpha column is the identity so a
+    /// transparent PNG keeps its cut-out.
     /// </summary>
-    static ColorMatrix ColorMatrixFor(ImageRecolor recolor)
+    static ColorMatrix ColorMatrixFor(ImageColorMatrix matrix)
     {
-        var (red, green, blue) = recolor.Rows();
+        var (red, green, blue) = matrix;
         return new(
             red.Red, green.Red, blue.Red, 0,
             red.Green, green.Green, blue.Green, 0,
@@ -44,12 +50,33 @@ sealed class ImageSharpImageEffects : IImageEffects
             red.Offset, green.Offset, blue.Offset, 0);
     }
 
+    /// <summary>
+    /// The picture decoded, with a recolour of the pixels worked out on them before anything scales it,
+    /// in one pass. A recolour that is only matrices is left for <see cref="Apply"/>.
+    /// </summary>
+    public static Image<Rgba32> Load(byte[] data, ImageRecolor? recolor)
+    {
+        var image = Image.Load<Rgba32>(data);
+        if (recolor is {NeedsPixels: true})
+        {
+            image.ProcessPixelRows(_ =>
+            {
+                for (var row = 0; row < _.Height; row++)
+                {
+                    recolor.Apply(MemoryMarshal.AsBytes(_.GetRowSpan(row)));
+                }
+            });
+        }
+
+        return image;
+    }
+
     /// <inheritdoc/>
     public byte[]? Bake(byte[] data, ImageRecolor? recolor, double opacity)
     {
         try
         {
-            using var image = Image.Load<Rgba32>(data);
+            using var image = Load(data, recolor);
             image.Mutate(_ => Apply(_, recolor, opacity));
 
             // PNG regardless of what came in: the effects can introduce colours a palette or a

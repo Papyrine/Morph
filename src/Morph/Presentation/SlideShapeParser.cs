@@ -830,7 +830,6 @@ sealed class SlideShapeParser(
         }
 
         var blip = picture.BlipFill.Blip;
-        var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(blip, themeColors);
         var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(PictureGeometry(picture, placeholder, placeholders), box.Width, box.Height);
 
         return new FloatingImageElement
@@ -853,9 +852,7 @@ sealed class SlideShapeParser(
             Outline = PictureOutline(picture, placeholder, placeholders),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
-            ColorEffect = colorEffect,
-            DuotoneColorHex = duotoneColorHex,
-            DuotoneLightColorHex = duotoneLightColorHex,
+            Recolor = BlipReader.ReadRecolor(blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(blip),
             Description = picture.NonVisualPictureProperties?
                 .NonVisualDrawingProperties?.Description?.Value,
@@ -918,9 +915,7 @@ sealed class SlideShapeParser(
             },
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
-            ColorEffect = background.ColorEffect,
-            DuotoneColorHex = background.DuotoneColorHex,
-            DuotoneLightColorHex = background.DuotoneLightColorHex,
+            Recolor = background.Recolor,
             Opacity = background.Opacity,
             RelativeHeight = ordinal
         };
@@ -967,7 +962,6 @@ sealed class SlideShapeParser(
             };
         }
 
-        var (colorEffect, duotoneColorHex, duotoneLightColorHex) = BlipReader.ReadBlipColorEffect(fill.Blip, themeColors);
         var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
         return new FloatingImageElement
         {
@@ -988,9 +982,7 @@ sealed class SlideShapeParser(
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(fill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
-            ColorEffect = colorEffect,
-            DuotoneColorHex = duotoneColorHex,
-            DuotoneLightColorHex = duotoneLightColorHex,
+            Recolor = BlipReader.ReadRecolor(fill.Blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(fill.Blip),
             RelativeHeight = ordinal
         };

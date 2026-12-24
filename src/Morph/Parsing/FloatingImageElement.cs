@@ -113,14 +113,8 @@ sealed class FloatingImageElement : DocumentElement
     /// draw to this path; ImageSharp draws unclipped (no canvas clip stack).</summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths { get; init; }
 
-    /// <summary>Colour-transform effect to apply before drawing (a:duotone / a:grayscl / a:lum).</summary>
-    public BlipColorEffect ColorEffect { get; init; } = BlipColorEffect.None;
-
-    /// <summary>The duotone ramp's dark end (theme-resolved hex); see <see cref="ImageElement.DuotoneColorHex"/>.</summary>
-    public string? DuotoneColorHex { get; init; }
-
-    /// <summary>The duotone ramp's light end; see <see cref="ImageElement.DuotoneLightColorHex"/>.</summary>
-    public string? DuotoneLightColorHex { get; init; }
+    /// <summary>What the blip does to the picture's colours; see <see cref="ImageElement.Recolor"/>.</summary>
+    public ImageRecolor? Recolor { get; init; }
 
     /// <summary>Constant transparency; see <see cref="ImageElement.Opacity"/>.</summary>
     public double Opacity { get; init; } = 1;
@@ -207,9 +201,7 @@ sealed class FloatingImageElement : DocumentElement
             Crop = Crop,
             ClipToEllipse = ClipToEllipse,
             ClipSubpaths = ClipSubpaths,
-            ColorEffect = ColorEffect,
-            DuotoneColorHex = DuotoneColorHex,
-            DuotoneLightColorHex = DuotoneLightColorHex,
+            Recolor = Recolor,
             Opacity = Opacity,
             WidthPercent = WidthPercent,
             WidthRelativeFrom = WidthRelativeFrom,

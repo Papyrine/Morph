@@ -32,41 +32,11 @@ sealed class ImageElement : DocumentElement
     /// <summary>Source-rectangle crop (a:srcRect). Null = no crop.</summary>
     public ImageCrop? Crop { get; init; }
 
-    /// <summary>Colour-transform effect to apply before drawing (a:duotone / a:grayscl / a:lum).</summary>
-    public BlipColorEffect ColorEffect { get; init; } = BlipColorEffect.None;
-
-    /// <summary>The duotone ramp's dark end (theme-resolved hex). Word's Recolor gallery emits
-    /// <c>a:duotone</c> as (darkColor, white): image luminance maps onto a dark→white ramp.
-    /// Null when the effect isn't duotone or the colour couldn't be resolved (black assumed
-    /// when the light end resolved — letters/02 pairs prstClr black with a tinted accent).</summary>
-    public string? DuotoneColorHex { get; init; }
-
-    /// <summary>The duotone ramp's light end (theme-resolved hex). Null = white, which keeps
-    /// the Recolor-gallery (darkColor, white) form on the historical single-colour path.</summary>
-    public string? DuotoneLightColorHex { get; init; }
+    /// <summary>What the blip does to the picture's colours, null for nothing (<see cref="ImageRecolor"/>).</summary>
+    public ImageRecolor? Recolor { get; init; }
 
     /// <summary>Constant transparency from <c>a:alphaModFix</c> as a multiplier on the picture's
-    /// alpha; 1 (the default) draws it opaque. Independent of <see cref="ColorEffect"/> — a blip
+    /// alpha; 1 (the default) draws it opaque. Independent of <see cref="Recolor"/> — a blip
     /// may declare both.</summary>
     public double Opacity { get; init; } = 1;
-}
-
-/// <summary>
-/// Image colour transforms emitted by Word's "Recolor" gallery. We model the most common
-/// presets; other transforms (clrChange, biLevel, tint, alphaModFix) fall back to None.
-/// </summary>
-enum BlipColorEffect
-{
-    None,
-
-    /// <summary>a:grayscl — straight luminance preservation, all colour stripped.</summary>
-    Grayscale,
-
-    /// <summary>a:duotone — luminance mapped onto a two-colour ramp from
-    /// <c>DuotoneColorHex</c> (dark, default black) to <c>DuotoneLightColorHex</c> (light,
-    /// default white); greyscale fallback when neither colour resolved.</summary>
-    Duotone,
-
-    /// <summary>a:lum bright="N" with N &gt; 0 — washout / lighten effect.</summary>
-    Washout
 }

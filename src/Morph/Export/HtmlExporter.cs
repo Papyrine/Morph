@@ -856,7 +856,8 @@ static class HtmlExporter
 
         // Distinct picture recolours used so far, in first-use order — the index is the filter's
         // id. CSS has no duotone, so each becomes an SVG feColorMatrix the images reference and
-        // WriteRecolorFilters emits once at the end.
+        // WriteRecolorFilters emits once at the end. A recolour that is no matrix is done to the
+        // picture itself (Recolored).
         List<ImageRecolor> recolorFilters = [];
         HandledImages? handledImages = options.ImageHandler is { } imageHandler ? new(imageHandler) : null;
         int shapeIndex;
@@ -1856,7 +1857,7 @@ static class HtmlExporter
                     WriteImageParagraph(
                         image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description, depth,
                         image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                        ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                        image.Recolor, image.Opacity);
                     break;
                 case FloatingImageElement floatingImage:
                     WriteFloatingImage(floatingImage, depth);
@@ -2737,7 +2738,7 @@ static class HtmlExporter
             ImageRecolor? recolor = null,
             double opacity = 1)
         {
-            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop);
+            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
             if (source == null)
             {
                 return;
@@ -2814,7 +2815,7 @@ static class HtmlExporter
                 WriteImageParagraph(
                     image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description, depth,
                     image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                    ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                    image.Recolor, image.Opacity);
                 return;
             }
 
@@ -2824,7 +2825,7 @@ static class HtmlExporter
                 return;
             }
 
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop);
+            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
             if (source == null)
             {
                 return;
@@ -2857,7 +2858,7 @@ static class HtmlExporter
             AppendImageTag(
                 source, image.WidthPoints, image.HeightPoints, image.Description, style,
                 image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                image.Recolor, image.Opacity);
             builder.Append('\n');
         }
 
@@ -2868,7 +2869,7 @@ static class HtmlExporter
         // padding and no margin of its own.
         void WriteAbsoluteImage(FloatingImageElement image, int depth)
         {
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop);
+            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
             if (source == null)
             {
                 return;
@@ -2885,7 +2886,7 @@ static class HtmlExporter
             AppendImageTag(
                 source, image.WidthPoints, image.HeightPoints, image.Description, style,
                 image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                image.Recolor, image.Opacity);
             builder.Append("</div>\n");
         }
 
@@ -4804,7 +4805,7 @@ static class HtmlExporter
                         AppendImage(
                             image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description,
                             image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                            ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                            image.Recolor, image.Opacity);
                         separatorPending = true;
                         break;
                     case FloatingImageElement floatingImage:
@@ -4816,7 +4817,7 @@ static class HtmlExporter
                         AppendImage(
                             floatingImage.ImageData, floatingImage.ContentType, floatingImage.WidthPoints, floatingImage.HeightPoints, floatingImage.Description,
                             floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical,
-                            ImageRecolor.For(floatingImage.ColorEffect, floatingImage.DuotoneColorHex, floatingImage.DuotoneLightColorHex), floatingImage.Opacity,
+                            floatingImage.Recolor, floatingImage.Opacity,
                             PictureClip(floatingImage.ClipToEllipse, floatingImage.ClipSubpaths, floatingImage.Outline));
                         separatorPending = true;
                         break;
@@ -4946,7 +4947,7 @@ static class HtmlExporter
         // margins, as one in the body does (WriteFloatingImage); a top-and-bottom one is a block.
         void AppendCellWrappedImage(FloatingImageElement image, TableCell cell)
         {
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop);
+            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
             if (source == null)
             {
                 return;
@@ -4983,7 +4984,7 @@ static class HtmlExporter
             AppendImageTag(
                 source, image.WidthPoints, image.HeightPoints, image.Description, style,
                 image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                image.Recolor, image.Opacity);
         }
 
         void AppendCellFloats(TableCell cell)
@@ -4992,7 +4993,7 @@ static class HtmlExporter
             {
                 if (element is FloatingImageElement {WrapType: WrapType.None} image)
                 {
-                    var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop);
+                    var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
                     if (source == null)
                     {
                         continue;
@@ -5002,7 +5003,7 @@ static class HtmlExporter
                     AppendImageTag(
                         source, image.WidthPoints, image.HeightPoints, image.Description, style,
                         image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                        ImageRecolor.For(image.ColorEffect, image.DuotoneColorHex, image.DuotoneLightColorHex), image.Opacity);
+                        image.Recolor, image.Opacity);
                 }
                 else if (element is FloatingImageElement wrapped)
                 {
@@ -5460,7 +5461,7 @@ static class HtmlExporter
                 AppendImage(
                     imageData, run.InlineImageContentType, run.InlineImageWidthPoints, run.InlineImageHeightPoints, run.InlineImageDescription,
                     run.InlineImageCrop, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical,
-                    ImageRecolor.For(run.InlineImageColorEffect, run.InlineImageDuotoneColorHex, run.InlineImageDuotoneLightColorHex), run.InlineImageOpacity,
+                    run.InlineImageRecolor, run.InlineImageOpacity,
                     PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageOutline));
                 return;
             }
@@ -6198,8 +6199,16 @@ static class HtmlExporter
         // `crop` matters only to a metafile, drawn as SVG at the size of the WHOLE picture: a cropped
         // <img> is the whole picture inside a box the frame's size (AppendImageTag), and an SVG the
         // frame's size squeezed into it showed letters/10's signature as one stray glyph.
-        string? ResolveImageSource(byte[] data, string? contentType, double widthPoints, double heightPoints, ImageCrop? crop = null)
+        string? ResolveImageSource(byte[] data, string? contentType, double widthPoints, double heightPoints, ImageCrop? crop = null, ImageRecolor? recolor = null)
         {
+            if (recolor is {NeedsPixels: true} &&
+                data.Length <= options.MaxImageBytes &&
+                Recolored(data, recolor) is { } recolored)
+            {
+                data = recolored;
+                contentType = "image/png";
+            }
+
             if (data.Length > options.MaxImageBytes)
             {
                 LimitExceeded($"An image of {data.Length} bytes was left out (HtmlExportOptions.MaxImageBytes is {options.MaxImageBytes}).");
@@ -6250,6 +6259,25 @@ static class HtmlExporter
 
             return null;
         }
+
+        /// <summary>
+        /// The picture with its recolour in its pixels, for one no filter states: one colour made
+        /// transparent, or black and white (<see cref="ImageRecolor.NeedsPixels"/>). Null where the
+        /// picture cannot be decoded, or no raster backend is deployed to do it, and it is then written as
+        /// it is stored.
+        /// </summary>
+        byte[]? Recolored(byte[] data, ImageRecolor recolor)
+        {
+            if (!recoloredImages.TryGetValue((data, recolor), out var recolored))
+            {
+                recoloredImages[(data, recolor)] = recolored = ImageEffectsFactory.TryGet()?.Bake(data, recolor, 1);
+            }
+
+            return recolored;
+        }
+
+        // By the picture's own array and by what is done to it, so one repeated is recoloured once.
+        Dictionary<(byte[] Data, ImageRecolor Recolor), byte[]?> recoloredImages = [];
 
         // Each image's data URIs, by the array the parser read it into.
         Dictionary<byte[], Dictionary<(string? ContentType, double Width, double Height), string>> encodedImages = new(ReferenceEqualityComparer.Instance);
@@ -7523,7 +7551,7 @@ static class HtmlExporter
             double opacity = 1,
             string clip = "")
         {
-            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop);
+            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
             if (source == null)
             {
                 // No handler and embedding disabled — drop the <img> entirely; surrounding markup
@@ -7570,20 +7598,24 @@ static class HtmlExporter
             builder.Append("<svg width=\"0\" height=\"0\" style=\"position: absolute\" aria-hidden=\"true\">\n");
             for (var index = 0; index < recolorFilters.Count; index++)
             {
-                var (red, green, blue) = recolorFilters[index].Rows();
-                builder
-                    .Append("<filter id=\"morph-recolor-").Append(index).Append("\" color-interpolation-filters=\"sRGB\">")
-                    .Append("<feColorMatrix type=\"matrix\" values=\"")
-                    .Append(Matrix(red)).Append(' ')
-                    .Append(Matrix(green)).Append(' ')
-                    .Append(Matrix(blue)).Append(' ')
-                    .Append("0 0 0 1 0")
-                    .Append("\" /></filter>\n");
+                builder.Append("<filter id=\"morph-recolor-").Append(index).Append("\" color-interpolation-filters=\"sRGB\">");
+                foreach (var (red, green, blue) in recolorFilters[index].Matrices)
+                {
+                    builder
+                        .Append("<feColorMatrix type=\"matrix\" values=\"")
+                        .Append(Matrix(red)).Append(' ')
+                        .Append(Matrix(green)).Append(' ')
+                        .Append(Matrix(blue)).Append(' ')
+                        .Append("0 0 0 1 0")
+                        .Append("\" />");
+                }
+
+                builder.Append("</filter>\n");
             }
 
             builder.Append("</svg>\n");
 
-            static string Matrix(ImageRecolor.Row row) =>
+            static string Matrix(ImageColorRow row) =>
                 $"{Coefficient(row.Red)} {Coefficient(row.Green)} {Coefficient(row.Blue)} 0 {Coefficient(row.Offset)}";
 
             // Five decimals rather than the two HtmlExporter.Number formats to: a colour matrix
@@ -7669,7 +7701,7 @@ static class HtmlExporter
 
             // The recolour rides on the <img> rather than any crop wrapper around it, so a cropped
             // picture is filtered and its clipping box is not.
-            if (recolor != null)
+            if (recolor is {NeedsPixels: false})
             {
                 var filter = $"filter: url(#{RecolorFilterId(recolor)})";
                 style = style == null ? filter : $"{style}; {filter}";

@@ -33,7 +33,7 @@ public class RunRareMembersTests
                 {
                     Text = "",
                     InlineImageOpacity = 1,
-                    InlineImageColorEffect = BlipColorEffect.None,
+                    InlineImageRecolor = null,
                     PageField = PageFieldKind.None,
                     Symbol = null,
                     InlineImageWidthPoints = 0
@@ -78,7 +78,7 @@ public class RunRareMembersTests
         await Assert.That(run.InlineImageRotationDegrees).IsEqualTo(0);
         await Assert.That(run.InlineImageFlipHorizontal).IsFalse();
         await Assert.That(run.InlineImageFlipVertical).IsFalse();
-        await Assert.That(run.InlineImageColorEffect).IsEqualTo(BlipColorEffect.None);
+        await Assert.That(run.InlineImageRecolor).IsNull();
         await Assert.That(run.InlineImageOpacity).IsEqualTo(1);
         await Assert.That(run.InlineImageClipToEllipse).IsFalse();
         await Assert.That(run.PageField).IsEqualTo(PageFieldKind.None);
@@ -134,9 +134,7 @@ public class RunRareMembersTests
             InlineImageFlipHorizontal = true,
             InlineImageFlipVertical = true,
             InlineImageCrop = crop,
-            InlineImageColorEffect = BlipColorEffect.Grayscale,
-            InlineImageDuotoneColorHex = "111111",
-            InlineImageDuotoneLightColorHex = "EEEEEE",
+            InlineImageRecolor = ImageRecolor.For(ImageColorMatrix.Duotone("111111", "EEEEEE")),
             InlineImageOpacity = 0.5,
             InlineImageOutline = outline,
             InlineImageClipToEllipse = true,
@@ -172,9 +170,7 @@ public class RunRareMembersTests
         await Assert.That(run.InlineImageFlipHorizontal).IsTrue();
         await Assert.That(run.InlineImageFlipVertical).IsTrue();
         await Assert.That(run.InlineImageCrop).IsSameReferenceAs(crop);
-        await Assert.That(run.InlineImageColorEffect).IsEqualTo(BlipColorEffect.Grayscale);
-        await Assert.That(run.InlineImageDuotoneColorHex).IsEqualTo("111111");
-        await Assert.That(run.InlineImageDuotoneLightColorHex).IsEqualTo("EEEEEE");
+        await Assert.That(run.InlineImageRecolor).IsEqualTo(ImageRecolor.For(ImageColorMatrix.Duotone("111111", "EEEEEE")));
         await Assert.That(run.InlineImageOpacity).IsEqualTo(0.5);
         await Assert.That(run.InlineImageOutline).IsSameReferenceAs(outline);
         await Assert.That(run.InlineImageClipToEllipse).IsTrue();
