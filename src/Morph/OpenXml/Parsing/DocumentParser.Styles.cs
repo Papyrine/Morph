@@ -105,6 +105,7 @@ sealed partial class DocumentParser
         var styleProps = new Dictionary<string, RunProperties>(StringComparer.OrdinalIgnoreCase);
         var declaredProps = new Dictionary<string, DeclaredRunProperties>(StringComparer.OrdinalIgnoreCase);
         styleDeclaredRunProperties = declaredProps;
+        documentDeclaredRunProperties = null;
 
         // What this style's chain declares in its own right, for the table-style cascade. Kept beside the
         // resolved values rather than derived from them, since those have docDefaults folded in.
@@ -139,6 +140,7 @@ sealed partial class DocumentParser
         if (docDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle != null)
         {
             var rPrDefault = docDefaults.RunPropertiesDefault.RunPropertiesBaseStyle;
+            documentDeclaredRunProperties = DeclaredRunProperties.Read(rPrDefault);
 
             var defaultFonts = rPrDefault.GetFirstChild<RunFonts>();
             if (defaultFonts != null)
@@ -180,14 +182,43 @@ sealed partial class DocumentParser
             }
         }
 
+        // What a style based on no other starts from
+        var documentProperties = new RunProperties
+        {
+            FontFamily = defaultFontFamily,
+            FontSizePoints = defaultFontSize,
+            Bold = documentDeclaredRunProperties?.Bold ?? false,
+            Italic = documentDeclaredRunProperties?.Italic ?? false,
+            UnderlineStyle = UnderlineStyle.Single,
+            Strikethrough = documentDeclaredRunProperties?.Strikethrough ?? false,
+            DoubleStrikethrough = documentDeclaredRunProperties?.DoubleStrikethrough ?? false,
+            AllCaps = documentDeclaredRunProperties?.AllCaps ?? false,
+            SmallCaps = documentDeclaredRunProperties?.SmallCaps ?? false,
+            Emboss = documentDeclaredRunProperties?.Emboss ?? false,
+            Imprint = documentDeclaredRunProperties?.Imprint ?? false,
+            OutlineOnly = documentDeclaredRunProperties?.OutlineOnly ?? false,
+            Hidden = documentDeclaredRunProperties?.Hidden ?? false,
+            ColorHex = defaultRunColorHex,
+
+            // The kerning threshold comes down the chain like the rest: most body text carries no w:rPr
+            // and takes it from a style.
+            KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
+            HasTypographicFeatures = HasTypographicFeatures(default)
+        };
+
         var styles = stylesPart.Styles.Elements<Style>().ToList();
         var processed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var existingStyleIds = new HashSet<string>(
-            styles
-                .Select(_ => _.StyleId?.Value)
-                .Where(_ => _ != null)!,
-            StringComparer.OrdinalIgnoreCase);
+        var styleTypes = new Dictionary<string, StyleValues>(StringComparer.OrdinalIgnoreCase);
+        foreach (var style in styles)
+        {
+            if (style.StyleId?.Value is { } id)
+            {
+                styleTypes.TryAdd(id, TypeOf(style));
+            }
+        }
+
+        static StyleValues TypeOf(Style style) => style.Type?.Value ?? StyleValues.Paragraph;
 
         // Process styles with proper inheritance - may need multiple passes
         // to handle chains like: Title -> Normal -> (base)
@@ -204,88 +235,53 @@ sealed partial class DocumentParser
                     continue;
                 }
 
+                // A style takes nothing from one of another kind: Word leaves a character style based on a
+                // paragraph style with what it declares itself. Nor from one the document does not have.
                 var basedOnId = style.BasedOn?.Val?.Value;
-                // Wait for the base style only if it exists in this document; a basedOn naming a
-                // missing style is processed without waiting.
                 if (basedOnId != null &&
-                    existingStyleIds.Contains(basedOnId) &&
+                    (!styleTypes.TryGetValue(basedOnId, out var basedOnType) ||
+                     basedOnType != TypeOf(style)))
+                {
+                    basedOnId = null;
+                }
+
+                if (basedOnId != null &&
                     !processed.Contains(basedOnId))
                 {
                     continue;
                 }
 
-                RunProperties? baseProps = null;
-                if (basedOnId != null)
-                {
-                    styleProps.TryGetValue(basedOnId, out baseProps);
-                }
-
+                var inherited = basedOnId == null ? documentProperties : styleProps[basedOnId];
                 var runProps = style.StyleRunProperties;
-
-                var fontFamily = baseProps?.FontFamily ?? defaultFontFamily;
-                var fontSize = baseProps?.FontSizePoints ?? defaultFontSize;
-                var bold = baseProps?.Bold ?? false;
-                var italic = baseProps?.Italic ?? false;
-                var underline = baseProps?.Underline ?? false;
-                var underlineStyle = baseProps?.UnderlineStyle ?? UnderlineStyle.Single;
-                var underlineColor = baseProps?.UnderlineColorHex;
-                var strikethrough = baseProps?.Strikethrough ?? false;
-                var doubleStrikethrough = baseProps?.DoubleStrikethrough ?? false;
-                var allCaps = baseProps?.AllCaps ?? false;
-                var smallCaps = baseProps?.SmallCaps ?? false;
-                var languages = baseProps?.Languages;
-                var color = baseProps?.ColorHex ?? defaultRunColorHex;
-                var backgroundColor = baseProps?.BackgroundColorHex;
-                var characterSpacing = baseProps?.CharacterSpacingPoints ?? 0.0;
-                var characterScale = baseProps?.CharacterScalePercent ?? 100;
-
-                // Superscript and subscript come down the chain like the rest: a note's own number
-                // in Footnote Reference takes its raise from the style.
-                var verticalAlignment = baseProps?.VerticalAlignment ?? VerticalRunAlignment.Baseline;
-
-                // So does the kerning threshold: most body text carries no w:rPr and takes it from a style.
-                var kerningMinFontSize = baseProps?.KerningMinFontSizePoints ?? effectiveDefaultKerningMinPoints;
-
-                // The w14 text effects come down the chain too: menus/07's Title declares its outline
-                // and shadow on the style, and its title run carries no rPr of its own.
-                var outline = baseProps?.Outline;
-                var shadow = baseProps?.Shadow;
-                var glow = baseProps?.Glow;
-
                 RecordDeclared(styleId, basedOnId, runProps);
-                var hasTypographicFeatures = HasTypographicFeatures(DeclaredTypographyOf(styleId));
 
-                // If no run properties, still save inherited properties
                 if (runProps == null)
                 {
-                    styleProps[styleId] = new()
-                    {
-                        FontFamily = fontFamily,
-                        FontSizePoints = fontSize,
-                        Bold = bold,
-                        Italic = italic,
-                        Underline = underline,
-                        UnderlineStyle = underlineStyle,
-                        UnderlineColorHex = underlineColor,
-                        Strikethrough = strikethrough,
-                        DoubleStrikethrough = doubleStrikethrough,
-                        AllCaps = allCaps,
-                        SmallCaps = smallCaps,
-                        Languages = languages,
-                        ColorHex = color,
-                        BackgroundColorHex = backgroundColor,
-                        CharacterSpacingPoints = characterSpacing,
-                        CharacterScalePercent = characterScale,
-                        VerticalAlignment = verticalAlignment,
-                        KerningMinFontSizePoints = kerningMinFontSize,
-                        HasTypographicFeatures = hasTypographicFeatures,
-                        Outline = outline,
-                        Shadow = shadow,
-                        Glow = glow
-                    };
+                    styleProps[styleId] = inherited;
                     processed.Add(styleId);
                     continue;
                 }
+
+                var fontFamily = inherited.FontFamily;
+                var fontSize = inherited.FontSizePoints;
+                var underline = inherited.Underline;
+                var underlineStyle = inherited.UnderlineStyle;
+                var underlineColor = inherited.UnderlineColorHex;
+                var color = inherited.ColorHex;
+                var backgroundColor = inherited.BackgroundColorHex;
+                var characterSpacing = inherited.CharacterSpacingPoints;
+                var characterScale = inherited.CharacterScalePercent;
+
+                // Superscript and subscript come down the chain like the rest: a note's own number
+                // in Footnote Reference takes its raise from the style.
+                var verticalAlignment = inherited.VerticalAlignment;
+                var kerningMinFontSize = inherited.KerningMinFontSizePoints;
+
+                // The w14 text effects come down the chain too: menus/07's Title declares its outline
+                // and shadow on the style, and its title run carries no rPr of its own.
+                var outline = inherited.Outline;
+                var shadow = inherited.Shadow;
+                var glow = inherited.Glow;
 
                 var runFonts = runProps.GetFirstChild<RunFonts>();
                 if (runFonts != null)
@@ -312,18 +308,6 @@ sealed partial class DocumentParser
                     fontSize = declaredSize;
                 }
 
-                var boldElement = runProps.GetFirstChild<Bold>();
-                if (boldElement != null)
-                {
-                    bold = boldElement.IsOn();
-                }
-
-                var italicElement = runProps.GetFirstChild<Italic>();
-                if (italicElement != null)
-                {
-                    italic = italicElement.IsOn();
-                }
-
                 var underlineElement = runProps.GetFirstChild<Underline>();
                 // w:val and w:color come down the chain apart (see the run-level read).
                 if (underlineElement is {Val.HasValue: true})
@@ -336,32 +320,6 @@ sealed partial class DocumentParser
                 {
                     underlineColor = declaredUnderlineColor;
                 }
-
-                var strikeElement = runProps.GetFirstChild<Strike>();
-                if (strikeElement != null)
-                {
-                    strikethrough = strikeElement.IsOn();
-                }
-
-                var doubleStrikeElement = runProps.GetFirstChild<DoubleStrike>();
-                if (doubleStrikeElement != null)
-                {
-                    doubleStrikethrough = doubleStrikeElement.IsOn();
-                }
-
-                var capsElement = runProps.GetFirstChild<Caps>();
-                if (capsElement != null)
-                {
-                    allCaps = capsElement.IsOn();
-                }
-
-                var smallCapsElement = runProps.GetFirstChild<SmallCaps>();
-                if (smallCapsElement != null)
-                {
-                    smallCaps = smallCapsElement.IsOn();
-                }
-
-                languages = LanguageTags.Over(languages, runProps.GetFirstChild<Languages>());
 
                 var spacingElement = runProps.GetFirstChild<Spacing>();
                 characterSpacing = spacingElement?.Val.TwipsToPoints() ?? characterSpacing;
@@ -429,27 +387,43 @@ sealed partial class DocumentParser
                     glow = ParseTextGlow(glowElement);
                 }
 
+                var border = inherited.Border;
+                if (runProps.GetFirstChild<Border>() is { } borderElement)
+                {
+                    var edge = ParseBorderEdge(borderElement);
+                    border = edge.IsVisible ? edge : null;
+                }
+
+                // On or off, and here only one style's chain: the nearest that says anything decides. How
+                // the levels combine is the run's to work out (DeclaredRunProperties.ToggleAcross).
+                var own = DeclaredRunProperties.Read(runProps);
                 styleProps[styleId] = new()
                 {
                     FontFamily = fontFamily,
                     FontSizePoints = fontSize,
-                    Bold = bold,
-                    Italic = italic,
+                    Bold = own?.Bold ?? inherited.Bold,
+                    Italic = own?.Italic ?? inherited.Italic,
                     Underline = underline,
                     UnderlineStyle = underlineStyle,
                     UnderlineColorHex = underlineColor,
-                    Strikethrough = strikethrough,
-                    DoubleStrikethrough = doubleStrikethrough,
-                    AllCaps = allCaps,
-                    SmallCaps = smallCaps,
-                    Languages = languages,
+                    Strikethrough = own?.Strikethrough ?? inherited.Strikethrough,
+                    DoubleStrikethrough = own?.DoubleStrikethrough ?? inherited.DoubleStrikethrough,
+                    AllCaps = own?.AllCaps ?? inherited.AllCaps,
+                    SmallCaps = own?.SmallCaps ?? inherited.SmallCaps,
+                    Emboss = own?.Emboss ?? inherited.Emboss,
+                    Imprint = own?.Imprint ?? inherited.Imprint,
+                    OutlineOnly = own?.OutlineOnly ?? inherited.OutlineOnly,
+                    Hidden = own?.Hidden ?? inherited.Hidden,
+                    Languages = LanguageTags.Over(inherited.Languages, runProps.GetFirstChild<Languages>()),
                     ColorHex = color,
                     BackgroundColorHex = backgroundColor,
                     CharacterSpacingPoints = characterSpacing,
                     CharacterScalePercent = characterScale,
                     VerticalAlignment = verticalAlignment,
+                    BaselineShiftPoints = runProps.GetFirstChild<Position>()?.Val.HalfPointsToPoints() ?? inherited.BaselineShiftPoints,
+                    Border = border,
                     KerningMinFontSizePoints = kerningMinFontSize,
-                    HasTypographicFeatures = hasTypographicFeatures,
+                    HasTypographicFeatures = HasTypographicFeatures(DeclaredTypographyOf(styleId)),
                     Outline = outline,
                     Shadow = shadow,
                     Glow = glow
@@ -1408,24 +1382,6 @@ sealed partial class DocumentParser
 
             style.Remove();
         }
-    }
-
-    // Whether a style, or one it is based on, declares something in its own run properties. Bounded, so a
-    // chain that loops back on itself ends.
-    bool DeclaresUpChain(MainDocumentPart mainPart, Style? style, Func<StyleRunProperties, bool> declares)
-    {
-        for (var depth = 0; style != null && depth < 16; depth++)
-        {
-            if (style.StyleRunProperties is { } properties &&
-                declares(properties))
-            {
-                return true;
-            }
-
-            style = style.BasedOn?.Val?.Value is { } basedOn ? LookupStyle(mainPart, basedOn) : null;
-        }
-
-        return false;
     }
 
     // First wins on duplicate style ids.

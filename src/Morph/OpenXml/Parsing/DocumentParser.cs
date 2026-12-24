@@ -107,11 +107,15 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // Style definitions cached during parsing (styleId -> full run properties)
     Dictionary<string, RunProperties>? styleRunProperties;
 
-    // What each paragraph style's basedOn chain actually DECLARES, as against the resolved values in
+    // What each style's basedOn chain actually DECLARES, as against the resolved values in
     // styleRunProperties (which have the document defaults folded in and so cannot say who set what).
     // A table style outranks the document defaults but is outranked by a paragraph style, so layering it
-    // in needs to know which of a style's values are its own. Populated beside styleRunProperties.
+    // in needs to know which of a style's values are its own, as does layering a character style over
+    // both. Populated beside styleRunProperties.
     Dictionary<string, DeclaredRunProperties>? styleDeclaredRunProperties;
+
+    // What the document defaults (w:rPrDefault) declare: the state a style's toggles turn over.
+    DeclaredRunProperties? documentDeclaredRunProperties;
 
     // The table-style run properties in force for the cell currently being parsed — the whole-table rPr
     // with the matching w:tblStylePr region layered over it. Saved and restored around each cell so a

@@ -16,6 +16,15 @@ sealed record DeclaredRunProperties
     public bool? Strikethrough { get; init; }
     public bool? AllCaps { get; init; }
     public bool? SmallCaps { get; init; }
+    public bool? Emboss { get; init; }
+    public bool? Imprint { get; init; }
+    public bool? OutlineOnly { get; init; }
+    public bool? Hidden { get; init; }
+
+    // Not a toggle, for all that it is on or off: the nearest rung that declares it decides.
+    public bool? DoubleStrikethrough { get; init; }
+
+    public DeclaredAspects Aspects { get; init; }
 
     // The rung's w:kern as a size threshold in points; zero is an explicit "kerning off".
     public double? KerningMinFontSizePoints { get; init; }
@@ -33,7 +42,13 @@ sealed record DeclaredRunProperties
         Strikethrough != null ||
         AllCaps != null ||
         SmallCaps != null ||
+        Emboss != null ||
+        Imprint != null ||
+        OutlineOnly != null ||
+        Hidden != null ||
+        DoubleStrikethrough != null ||
         KerningMinFontSizePoints != null ||
+        Aspects != DeclaredAspects.None ||
         Typography.Named != TypographicFeatures.None;
 
     /// <summary>
@@ -59,21 +74,32 @@ sealed record DeclaredRunProperties
             Strikethrough = over.Strikethrough ?? Strikethrough,
             AllCaps = over.AllCaps ?? AllCaps,
             SmallCaps = over.SmallCaps ?? SmallCaps,
+            Emboss = over.Emboss ?? Emboss,
+            Imprint = over.Imprint ?? Imprint,
+            OutlineOnly = over.OutlineOnly ?? OutlineOnly,
+            Hidden = over.Hidden ?? Hidden,
+            DoubleStrikethrough = over.DoubleStrikethrough ?? DoubleStrikethrough,
+            Aspects = over.Aspects | Aspects,
             KerningMinFontSizePoints = over.KerningMinFontSizePoints ?? KerningMinFontSizePoints,
             Typography = Typography.Layer(over.Typography)
         };
     }
 
     /// <summary>
-    /// Combines a toggle property (<c>w:b</c>, <c>w:i</c>, <c>w:caps</c>, …) across two STYLE rungs.
+    /// Combines a toggle property (<c>w:b</c>, <c>w:i</c>, <c>w:caps</c>, …) across STYLE rungs:
+    /// <paramref name="below"/> is what those below come to, <paramref name="declared"/> what the next
+    /// declares, and <paramref name="documentDefault"/> the document defaults' own value.
     ///
     /// Toggles do not override — they XOR (ECMA-376 §17.7.3), and Word really does behave this way:
     /// probed with a table style's firstRow declaring <c>w:b</c>, a paragraph style that also declares
-    /// <c>w:b</c> renders NOT bold, while one declaring <c>w:b w:val="0"</c> renders bold. Direct
-    /// run formatting is not a style rung and overrides the result outright.
+    /// <c>w:b</c> renders NOT bold, while one declaring <c>w:b w:val="0"</c> renders bold. A character
+    /// style is a rung like the others, and <c>w:val="0"</c> in one leaves a bold paragraph style's text
+    /// bold. What a rung turns over is the document defaults' state: with bold defaults, a style that
+    /// declares <c>w:b</c> changes nothing and one that declares <c>w:val="0"</c> turns it over
+    /// (<c>StyleLevelTests</c>). Direct run formatting is not a style rung and overrides the result outright.
     /// </summary>
-    public static bool ToggleAcross(bool? styleLevel, bool? paragraphLevel) =>
-        (styleLevel ?? false) ^ (paragraphLevel ?? false);
+    public static bool ToggleAcross(bool below, bool? declared, bool? documentDefault) =>
+        below ^ (declared is { } value && value != (documentDefault ?? false));
 
     /// <summary>
     /// Reads a style rung's <c>w:rPr</c> as DECLARED values — only what the element actually states,
@@ -128,6 +154,12 @@ sealed record DeclaredRunProperties
             Strikethrough = Toggle<Strike>(rPr),
             AllCaps = Toggle<Caps>(rPr),
             SmallCaps = Toggle<SmallCaps>(rPr),
+            Emboss = Toggle<Emboss>(rPr),
+            Imprint = Toggle<Imprint>(rPr),
+            OutlineOnly = Toggle<Outline>(rPr),
+            Hidden = Toggle<Vanish>(rPr),
+            DoubleStrikethrough = Toggle<DoubleStrike>(rPr),
+            Aspects = AspectsOf(rPr),
             Underline = rPr.GetFirstChild<Underline>() is {Val.HasValue: true} u
                 ? u.Val!.Value != UnderlineValues.None
                 : null,
@@ -141,6 +173,34 @@ sealed record DeclaredRunProperties
         }
 
         return null;
+    }
+
+    static DeclaredAspects AspectsOf(OpenXmlElement rPr)
+    {
+        var aspects = DeclaredAspects.None;
+        foreach (var child in rPr.ChildElements)
+        {
+            aspects |= child switch
+            {
+                RunFonts fonts when fonts.Ascii?.HasValue == true || fonts.AsciiTheme?.HasValue == true => DeclaredAspects.Font,
+                FontSize => DeclaredAspects.FontSize,
+                Color => DeclaredAspects.Color,
+                Shading => DeclaredAspects.Shading,
+                // w:val and w:color come down the ladder apart
+                Underline underline =>
+                    (underline.Val?.HasValue == true ? DeclaredAspects.UnderlineLine : DeclaredAspects.None) |
+                    (string.IsNullOrEmpty(underline.Color?.Value) ? DeclaredAspects.None : DeclaredAspects.UnderlineColor),
+                Spacing => DeclaredAspects.CharacterSpacing,
+                CharacterScale => DeclaredAspects.CharacterScale,
+                Kern => DeclaredAspects.Kerning,
+                VerticalTextAlignment => DeclaredAspects.VerticalAlignment,
+                Position => DeclaredAspects.Position,
+                Border => DeclaredAspects.Border,
+                _ => DeclaredAspects.None
+            };
+        }
+
+        return aspects;
     }
 
     // What one rung's w:rPr says about kerning: the w:kern threshold in points (zero switches it

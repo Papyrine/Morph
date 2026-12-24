@@ -19,6 +19,20 @@ sealed record LanguageTags(string? Latin, string? EastAsian, string? Complex)
             Tag(element.Bidi?.Value) ?? inherited?.Complex);
     }
 
+    /// <summary>The tags <paramref name="over"/> has, over those of <paramref name="inherited"/>.</summary>
+    public static LanguageTags? Over(LanguageTags? inherited, LanguageTags? over)
+    {
+        if (over == null)
+        {
+            return inherited;
+        }
+
+        return new(
+            over.Latin ?? inherited?.Latin,
+            over.EastAsian ?? inherited?.EastAsian,
+            over.Complex ?? inherited?.Complex);
+    }
+
     static string? Tag(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

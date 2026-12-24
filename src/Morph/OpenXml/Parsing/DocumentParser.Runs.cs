@@ -1176,6 +1176,8 @@ sealed partial class DocumentParser
             styleRunProperties.TryGetValue(styleId, out styleDefaults);
         }
 
+        var documentRun = documentDeclaredRunProperties;
+
         // If no inline properties, return style defaults or empty properties.
         // When neither is present, anchor the font to the document default rather than the
         // RunProperties record's static default (which is Georgia, the cross-platform fallback).
@@ -1219,21 +1221,35 @@ sealed partial class DocumentParser
                     FontSizePoints = effectiveDefaultFontSizePoints,
                     KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
                     HasTypographicFeatures = HasTypographicFeatures(default),
-                    ColorHex = defaultRunColorHex ?? automaticRunColorHex
+                    ColorHex = defaultRunColorHex ?? automaticRunColorHex,
+                    Bold = documentRun?.Bold ?? false,
+                    Italic = documentRun?.Italic ?? false,
+                    Strikethrough = documentRun?.Strikethrough ?? false,
+                    DoubleStrikethrough = documentRun?.DoubleStrikethrough ?? false,
+                    AllCaps = documentRun?.AllCaps ?? false,
+                    SmallCaps = documentRun?.SmallCaps ?? false,
+                    Emboss = documentRun?.Emboss ?? false,
+                    Imprint = documentRun?.Imprint ?? false,
+                    OutlineOnly = documentRun?.OutlineOnly ?? false,
+                    Hidden = documentRun?.Hidden ?? false
                 });
         }
 
         // Start with style defaults or built-in defaults
         var fontFamily = styleDefaults?.FontFamily ?? effectiveDefaultFont;
         var fontSize = styleDefaults?.FontSizePoints ?? effectiveDefaultFontSizePoints;
-        var bold = styleDefaults?.Bold ?? false;
-        var italic = styleDefaults?.Italic ?? false;
+        var bold = styleDefaults?.Bold ?? documentRun?.Bold ?? false;
+        var italic = styleDefaults?.Italic ?? documentRun?.Italic ?? false;
         var underline = styleDefaults?.Underline ?? false;
         var underlineStyle = styleDefaults?.UnderlineStyle ?? UnderlineStyle.Single;
-        var strikethrough = styleDefaults?.Strikethrough ?? false;
-        var doubleStrikethrough = styleDefaults?.DoubleStrikethrough ?? false;
-        var allCaps = styleDefaults?.AllCaps ?? false;
-        var smallCaps = styleDefaults?.SmallCaps ?? false;
+        var strikethrough = styleDefaults?.Strikethrough ?? documentRun?.Strikethrough ?? false;
+        var doubleStrikethrough = styleDefaults?.DoubleStrikethrough ?? documentRun?.DoubleStrikethrough ?? false;
+        var allCaps = styleDefaults?.AllCaps ?? documentRun?.AllCaps ?? false;
+        var smallCaps = styleDefaults?.SmallCaps ?? documentRun?.SmallCaps ?? false;
+        var emboss = styleDefaults?.Emboss ?? documentRun?.Emboss ?? false;
+        var imprint = styleDefaults?.Imprint ?? documentRun?.Imprint ?? false;
+        var outlineOnly = styleDefaults?.OutlineOnly ?? documentRun?.OutlineOnly ?? false;
+        var hidden = styleDefaults?.Hidden ?? documentRun?.Hidden ?? false;
         var languages = styleDefaults?.Languages;
         var color = styleDefaults?.ColorHex ?? defaultRunColorHex ?? automaticRunColorHex;
         var kerningMinFontSize = styleDefaults?.KerningMinFontSizePoints ?? effectiveDefaultKerningMinPoints;
@@ -1255,11 +1271,16 @@ sealed partial class DocumentParser
             fontFamily = paragraphDeclared?.FontFamily ?? tableRun.FontFamily ?? fontFamily;
             fontSize = paragraphDeclared?.FontSizePoints ?? tableRun.FontSizePoints ?? fontSize;
             color = paragraphDeclared?.ColorHex ?? tableRun.ColorHex ?? color;
-            bold = DeclaredRunProperties.ToggleAcross(tableRun.Bold, paragraphDeclared?.Bold);
-            italic = DeclaredRunProperties.ToggleAcross(tableRun.Italic, paragraphDeclared?.Italic);
-            strikethrough = DeclaredRunProperties.ToggleAcross(tableRun.Strikethrough, paragraphDeclared?.Strikethrough);
-            allCaps = DeclaredRunProperties.ToggleAcross(tableRun.AllCaps, paragraphDeclared?.AllCaps);
-            smallCaps = DeclaredRunProperties.ToggleAcross(tableRun.SmallCaps, paragraphDeclared?.SmallCaps);
+            bold = DeclaredRunProperties.ToggleAcross(bold, tableRun.Bold, documentRun?.Bold);
+            italic = DeclaredRunProperties.ToggleAcross(italic, tableRun.Italic, documentRun?.Italic);
+            strikethrough = DeclaredRunProperties.ToggleAcross(strikethrough, tableRun.Strikethrough, documentRun?.Strikethrough);
+            allCaps = DeclaredRunProperties.ToggleAcross(allCaps, tableRun.AllCaps, documentRun?.AllCaps);
+            smallCaps = DeclaredRunProperties.ToggleAcross(smallCaps, tableRun.SmallCaps, documentRun?.SmallCaps);
+            emboss = DeclaredRunProperties.ToggleAcross(emboss, tableRun.Emboss, documentRun?.Emboss);
+            imprint = DeclaredRunProperties.ToggleAcross(imprint, tableRun.Imprint, documentRun?.Imprint);
+            outlineOnly = DeclaredRunProperties.ToggleAcross(outlineOnly, tableRun.OutlineOnly, documentRun?.OutlineOnly);
+            hidden = DeclaredRunProperties.ToggleAcross(hidden, tableRun.Hidden, documentRun?.Hidden);
+            doubleStrikethrough = paragraphDeclared?.DoubleStrikethrough ?? tableRun.DoubleStrikethrough ?? doubleStrikethrough;
             underline = paragraphDeclared?.Underline ?? tableRun.Underline ?? underline;
             kerningMinFontSize = paragraphDeclared?.KerningMinFontSizePoints ?? tableRun.KerningMinFontSizePoints ?? kerningMinFontSize;
         }
@@ -1567,13 +1588,51 @@ sealed partial class DocumentParser
         // w:highlight — Word's highlighter pen, distinct from w:shd. Values are a fixed
         // palette of named colors (yellow, green, cyan, ...). Mapped to BackgroundColorHex
         // so the same renderer path that handles shading paints the highlight.
-        if (highlightElement?.Val?.HasValue == true)
+        var highlightHex = highlightElement?.Val?.HasValue == true ? HighlightToHex(highlightElement.Val.Value) : null;
+        if (highlightHex != null)
         {
-            var highlightHex = HighlightToHex(highlightElement.Val.Value);
-            if (highlightHex != null)
-            {
-                backgroundColor = highlightHex;
-            }
+            backgroundColor = highlightHex;
+        }
+
+        // w:vanish — hidden text, skipped during layout.
+        // w:webHidden is intentionally not consumed: it hides only in web view, and Morph
+        // renders for print/image so the runs stay visible (parsed-and-discarded).
+        // w:specVanish does not hide a run either: ECMA-376 (specVanish) reserves it for the
+        // paragraph mark of a style separator ("If this element is applied to any other run,
+        // it may be ignored"), and Word and LibreOffice show text runs that carry it.
+        if (vanishElement != null)
+        {
+            hidden = vanishElement.IsOn();
+        }
+
+        // w:position — baseline shift in half-points (positive = up, negative = down).
+        // Distinct from w:vertAlign which also resizes the glyph.
+        var baselineShift = positionElement?.Val.HalfPointsToPoints() ?? styleDefaults?.BaselineShiftPoints ?? 0.0;
+
+        // w:bdr — per-run border, modelled as a single BorderEdge applied around the run's
+        // measured box. Reuses ParseBorderEdge so dotted/dashed/single all flow through.
+        var runBorder = styleDefaults?.Border;
+        if (bdrElement != null)
+        {
+            var parsed = ParseBorderEdge(bdrElement);
+            runBorder = parsed.IsVisible ? parsed : null;
+        }
+
+        // w:emboss / w:imprint / w:outline — three glyph-fill modifiers. Each is a presence
+        // toggle (val="0" / val="false" turns it back off).
+        if (embossElement != null)
+        {
+            emboss = embossElement.IsOn();
+        }
+
+        if (imprintElement != null)
+        {
+            imprint = imprintElement.IsOn();
+        }
+
+        if (outlineElement != null)
+        {
+            outlineOnly = outlineElement.IsOn();
         }
 
         // A character style (w:rStyle) applies only the properties it EXPLICITLY defines, not
@@ -1595,171 +1654,106 @@ sealed partial class DocumentParser
         if (runStyleId != null &&
             styleRunProperties != null && styleRunProperties.TryGetValue(runStyleId, out var runStyleProps))
         {
-            var originalStyle = LookupStyle(mainPart, runStyleId);
-            var originalRPr = originalStyle?.StyleRunProperties;
+            // What the style declares, or a style it is based on: anything else in runStyleProps is the
+            // document's default, and not the style's to apply.
+            DeclaredRunProperties? runStyle = null;
+            styleDeclaredRunProperties?.TryGetValue(runStyleId, out runStyle);
+
+            bool Applies(DeclaredAspects aspect, bool direct) =>
+                !direct && runStyle != null && (runStyle.Aspects & aspect) != 0;
+
+            bool Toggled(bool below, OnOffType? direct, bool? declared, bool? documentDefault) =>
+                direct == null ? DeclaredRunProperties.ToggleAcross(below, declared, documentDefault) : below;
 
             // w:rFonts applies by attribute: a run declaring only its complex script face
             // (w:cs) keeps the character style's w:ascii, as Word shows it. A form's value runs
             // carry w:rFonts w:cs="Times New Roman" under a Times New Roman character style and
             // were drawn in the theme's Calibri.
-            if (!DeclaresAsciiFont(runFonts) &&
-                DeclaresAsciiFont(originalRPr?.GetFirstChild<RunFonts>()))
+            if (Applies(DeclaredAspects.Font, DeclaresAsciiFont(runFonts)))
             {
                 fontFamily = runStyleProps.FontFamily;
             }
 
-            if (fontSizeElement == null &&
-                originalRPr?.GetFirstChild<FontSize>() != null)
+            if (Applies(DeclaredAspects.FontSize, fontSizeElement != null))
             {
                 fontSize = runStyleProps.FontSizePoints;
             }
 
-            languages = LanguageTags.Over(languages, originalRPr?.GetFirstChild<Languages>());
+            languages = LanguageTags.Over(languages, runStyleProps.Languages);
 
-            // w:b, w:i, w:strike, w:caps and w:smallCaps are TOGGLE properties (ECMA-376
-            // §17.7.3): declared ON in a character style they FLIP the paragraph-chain state
-            // rather than asserting it — resumes/18's "NotBold" style is a bare <w:b/> applied
-            // inside bold Heading2 rows, and Word renders those runs regular. An explicit
-            // w:val="0" is not a toggle; it forces the property off.
-            if (boldElement == null &&
-                originalRPr?.GetFirstChild<Bold>() is { } styleBold)
+            // A bare w:b in a character style turns a bold paragraph's text back: resumes/18's "NotBold"
+            // style is one, applied inside bold Heading2 rows, and Word renders those runs regular.
+            bold = Toggled(bold, boldElement, runStyle?.Bold, documentRun?.Bold);
+            italic = Toggled(italic, italicElement, runStyle?.Italic, documentRun?.Italic);
+            strikethrough = Toggled(strikethrough, strikeElement, runStyle?.Strikethrough, documentRun?.Strikethrough);
+            allCaps = Toggled(allCaps, capsElement, runStyle?.AllCaps, documentRun?.AllCaps);
+            smallCaps = Toggled(smallCaps, smallCapsElement, runStyle?.SmallCaps, documentRun?.SmallCaps);
+            emboss = Toggled(emboss, embossElement, runStyle?.Emboss, documentRun?.Emboss);
+            imprint = Toggled(imprint, imprintElement, runStyle?.Imprint, documentRun?.Imprint);
+            outlineOnly = Toggled(outlineOnly, outlineElement, runStyle?.OutlineOnly, documentRun?.OutlineOnly);
+            hidden = Toggled(hidden, vanishElement, runStyle?.Hidden, documentRun?.Hidden);
+            if (doubleStrikeElement == null)
             {
-                bold = styleBold.IsOn() ? !bold : false;
-            }
-
-            if (italicElement == null &&
-                originalRPr?.GetFirstChild<Italic>() is { } styleItalic)
-            {
-                italic = styleItalic.IsOn() ? !italic : false;
+                doubleStrikethrough = runStyle?.DoubleStrikethrough ?? doubleStrikethrough;
             }
 
             // The character style's w:u applies by attribute, as the run's does: its w:val unless the
             // run declares one, its w:color unless the run declares one. Probed: a colour-only run
             // keeps the double line of its character style, and a colour-only character style keeps
             // the paragraph style's single line and recolours it.
-            var styleUnderline = originalRPr?.GetFirstChild<Underline>();
-            if (underlineElement is not {Val.HasValue: true} &&
-                styleUnderline is {Val.HasValue: true})
+            if (Applies(DeclaredAspects.UnderlineLine, underlineElement is {Val.HasValue: true}))
             {
                 underline = runStyleProps.Underline;
                 underlineStyle = runStyleProps.UnderlineStyle;
             }
 
-            if (!TryUnderlineColor(underlineElement, out _) &&
-                TryUnderlineColor(styleUnderline, out var styleUnderlineColor))
+            if (Applies(DeclaredAspects.UnderlineColor, TryUnderlineColor(underlineElement, out _)))
             {
-                underlineColorHex = styleUnderlineColor;
+                underlineColorHex = runStyleProps.UnderlineColorHex;
             }
 
-            if (strikeElement == null &&
-                originalRPr?.GetFirstChild<Strike>() is { } styleStrike)
-            {
-                strikethrough = styleStrike.IsOn() ? !strikethrough : false;
-            }
-
-            if (doubleStrikeElement == null &&
-                originalRPr?.GetFirstChild<DoubleStrike>() is { } styleDoubleStrike)
-            {
-                doubleStrikethrough = styleDoubleStrike.IsOn() ? !doubleStrikethrough : false;
-            }
-
-            if (capsElement == null &&
-                originalRPr?.GetFirstChild<Caps>() is { } styleCaps)
-            {
-                allCaps = styleCaps.IsOn() ? !allCaps : false;
-            }
-
-            if (smallCapsElement == null &&
-                originalRPr?.GetFirstChild<SmallCaps>() is { } styleSmallCaps)
-            {
-                smallCaps = styleSmallCaps.IsOn() ? !smallCaps : false;
-            }
-
-            if (spacingElement == null &&
-                originalRPr?.GetFirstChild<Spacing>() != null)
+            if (Applies(DeclaredAspects.CharacterSpacing, spacingElement != null))
             {
                 characterSpacing = runStyleProps.CharacterSpacingPoints;
             }
 
-            if (characterScaleElement == null &&
-                originalRPr?.GetFirstChild<CharacterScale>() != null)
+            if (Applies(DeclaredAspects.CharacterScale, characterScaleElement != null))
             {
                 characterScale = runStyleProps.CharacterScalePercent;
             }
 
             // A character style's w:kern outranks the paragraph style's and yields to the run's own.
-            if (kernElement == null &&
-                DeclaredRunProperties.KerningMinPoints(originalRPr) != null)
+            if (Applies(DeclaredAspects.Kerning, kernElement != null))
             {
                 kerningMinFontSize = runStyleProps.KerningMinFontSizePoints;
             }
 
-            if (colorElement == null &&
-                originalRPr?.GetFirstChild<Color>() != null)
+            if (Applies(DeclaredAspects.Color, colorElement != null))
             {
                 color = runStyleProps.ColorHex == automaticColorSentinel
                     ? automaticRunColorHex
                     : runStyleProps.ColorHex;
             }
 
-            if (shadingElement == null &&
-                originalRPr?.GetFirstChild<Shading>() != null)
+            if (Applies(DeclaredAspects.Shading, shadingElement != null || highlightHex != null))
             {
                 backgroundColor = runStyleProps.BackgroundColorHex;
             }
 
-            // A raise the character style takes from the style it is based on is its own as much as one
-            // it declares (a style based on Footnote Reference is superscript too).
-            if (vertAlignElement == null &&
-                DeclaresUpChain(mainPart, originalStyle, _ => _.GetFirstChild<VerticalTextAlignment>() != null))
+            if (Applies(DeclaredAspects.VerticalAlignment, vertAlignElement != null))
             {
                 verticalAlignment = runStyleProps.VerticalAlignment;
             }
-        }
 
-        // w:vanish — hidden text, skipped during layout.
-        // w:webHidden is intentionally not consumed: it hides only in web view, and Morph
-        // renders for print/image so the runs stay visible (parsed-and-discarded).
-        // w:specVanish does not hide a run either: ECMA-376 (specVanish) reserves it for the
-        // paragraph mark of a style separator ("If this element is applied to any other run,
-        // it may be ignored"), and Word and LibreOffice show text runs that carry it.
-        var hidden = styleDefaults?.Hidden ?? false;
-        if (vanishElement != null)
-        {
-            hidden = vanishElement.IsOn();
-        }
+            if (Applies(DeclaredAspects.Position, positionElement != null))
+            {
+                baselineShift = runStyleProps.BaselineShiftPoints;
+            }
 
-        // w:position — baseline shift in half-points (positive = up, negative = down).
-        // Distinct from w:vertAlign which also resizes the glyph.
-        var baselineShift = positionElement?.Val.HalfPointsToPoints() ?? styleDefaults?.BaselineShiftPoints ?? 0.0;
-
-        // w:bdr — per-run border, modelled as a single BorderEdge applied around the run's
-        // measured box. Reuses ParseBorderEdge so dotted/dashed/single all flow through.
-        var runBorder = styleDefaults?.Border;
-        if (bdrElement != null)
-        {
-            var parsed = ParseBorderEdge(bdrElement);
-            runBorder = parsed.IsVisible ? parsed : null;
-        }
-
-        // w:emboss / w:imprint / w:outline — three glyph-fill modifiers. Each is a presence
-        // toggle (val="0" / val="false" turns it back off).
-        var emboss = styleDefaults?.Emboss ?? false;
-        if (embossElement != null)
-        {
-            emboss = embossElement.IsOn();
-        }
-
-        var imprint = styleDefaults?.Imprint ?? false;
-        if (imprintElement != null)
-        {
-            imprint = imprintElement.IsOn();
-        }
-
-        var outlineOnly = styleDefaults?.OutlineOnly ?? false;
-        if (outlineElement != null)
-        {
-            outlineOnly = outlineElement.IsOn();
+            if (Applies(DeclaredAspects.Border, bdrElement != null))
+            {
+                runBorder = runStyleProps.Border;
+            }
         }
 
         // w:effect — animated text (blinkBackground, sparkle, etc.). Pure animation, so we
