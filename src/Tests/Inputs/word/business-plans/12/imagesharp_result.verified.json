@@ -69,7 +69,7 @@
     {
       "Page": 9,
       "ErrorMetric": 0.0724,
-      "Ssim": 0.9413,
+      "Ssim": 0.9412,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "imagesharp_result#page_0009.verified.png",
       "ReceivedFile": "imagesharp_result#page_0009.received.png"

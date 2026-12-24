@@ -19,23 +19,23 @@
           "Width": 960.0,
           "Height": 540.0
         },
-        "Text": "Series 1\nSeries 2\n0\n5\n10\n15\n20\n25\n30\n35\n40\n45\n50\n1/05/2002 1/06/2002 1/07/2002 1/08/2002 1/09/2002\nChart Title"
+        "Text": "Series 2\nSeries 1\n0\n5\n10\n15\n20\n25\n30\n35\n40\n45\n50\n1/05/2002 1/06/2002 1/07/2002 1/08/2002 1/09/2002\nChart Title"
       }
     ]
   },
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0156,
-      "Ssim": 0.987,
+      "ErrorMetric": 0.0157,
+      "Ssim": 0.9871,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.0176,
-      "Ssim": 0.9858,
+      "ErrorMetric": 0.0175,
+      "Ssim": 0.9861,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "pdf_result#page_0002.verified.png",
       "ReceivedFile": "pdf_result#page_0002.received.png"
