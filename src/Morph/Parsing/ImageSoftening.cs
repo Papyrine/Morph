@@ -7,6 +7,14 @@
 /// </summary>
 sealed record ImageSoftening(double EdgePoints, double BlurPoints = 0, bool BlurSpreads = true)
 {
+    /// <summary>The same of a drawing this many times the size.</summary>
+    public ImageSoftening Scaled(double scale) =>
+        this with
+        {
+            EdgePoints = EdgePoints * scale,
+            BlurPoints = BlurPoints * scale
+        };
+
     /// <summary>
     /// The deviation of the bell curve Office softens with: a third of the radius, for an edge and for a
     /// blur (Word 16 and PowerPoint 16, radii of 1 to 75pt, 2026-12-24).

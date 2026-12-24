@@ -16,6 +16,16 @@ sealed record ImageTile(
     double OffsetYPoints,
     ImageTileAlignment Alignment)
 {
+    /// <summary>The same tile over a shape this many times the size.</summary>
+    public ImageTile Scaled(double scale) =>
+        this with
+        {
+            WidthPoints = WidthPoints * scale,
+            HeightPoints = HeightPoints * scale,
+            OffsetXPoints = OffsetXPoints * scale,
+            OffsetYPoints = OffsetYPoints * scale
+        };
+
     /// <summary>
     /// Where the first tile's top-left corner stands, from the top-left of a box of the given size.
     /// The pattern repeats from there in every direction, so a tile aligned to the box's right edge

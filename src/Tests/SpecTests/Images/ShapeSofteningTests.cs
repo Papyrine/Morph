@@ -86,18 +86,26 @@ public class ShapeSofteningTests
             "slide's tiles" => Slide(PictureFiles.SlideFilled(picture, properties: Line(6) + softEdge, fill: """<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>""")),
             "slide's SmartArt" => Slide(PictureFiles.SlideDiagram(PictureFiles.Frame, properties)),
             "slide's SmartArt with text" => Slide(PictureFiles.SlideDiagram(PictureFiles.Frame, properties, "E")),
+            "sheet's shape" => Sheet(PictureFiles.SheetShape([], properties)),
+            "sheet's text box" => Sheet(PictureFiles.SheetShape([], properties, "E")),
+            "sheet's picture fill" => Sheet(PictureFiles.SheetShape(picture, PictureFiles.Fill() + Line(6) + softEdge)),
+            "sheet's picture fill with text" => Sheet(PictureFiles.SheetShape(picture, PictureFiles.Fill() + Line(6) + softEdge, "E")),
             _ => throw new ArgumentOutOfRangeException(nameof(carrier), carrier, null)
         };
 
         static (ParsedDocument Document, int X, int Y) Slide(List<DocumentElement> elements) =>
             (PicturePainters.Document([.. elements]), 50, 70);
+
+        static (ParsedDocument Document, int X, int Y) Sheet(List<DocumentElement> elements) =>
+            (PicturePainters.Document([.. elements]), 70, 70);
     }
 
     public static IEnumerable<string> Carriers() =>
     [
         "Word shape", "Word shape behind the text", "Word shape of a group", "Word shape of a group behind the text", "Word text box",
         "Word text box of a group", "Word picture fill", "Word picture fill with text", "slide's shape", "slide's text box", "slide's placeholder",
-        "slide's picture fill", "slide's tiles", "slide's SmartArt", "slide's SmartArt with text"
+        "slide's picture fill", "slide's tiles", "slide's SmartArt", "slide's SmartArt with text", "sheet's shape", "sheet's text box",
+        "sheet's picture fill", "sheet's picture fill with text"
     ];
 
     [Test]

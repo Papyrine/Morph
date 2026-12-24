@@ -1,4 +1,7 @@
-/// <summary>Builds Word documents and slides that hold pictures and shapes, out of the markup of what is done to them.</summary>
+using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
+using S = DocumentFormat.OpenXml.Spreadsheet;
+
+/// <summary>Builds Word documents, slides and sheets that hold pictures and shapes, out of the markup of what is done to them.</summary>
 static class PictureFiles
 {
     const int emu = 12700;
@@ -83,6 +86,73 @@ static class PictureFiles
         {
             Diagram = $"""<dsp:sp modelId="1"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr>{frame}{properties}</dsp:spPr><dsp:txBody><a:bodyPr anchor="ctr"/>{SlideText(text)}</dsp:txBody></dsp:sp>"""
         })[0];
+
+    /// <summary>
+    /// The drawings of a sheet of one 100 by 60pt picture, 50pt down and across, printed at a percentage of
+    /// its size. <paramref name="properties"/> are what follows its frame.
+    /// </summary>
+    public static List<DocumentElement> SheetPicture(byte[] png, string blip = "", string properties = "", string crop = "", string geometry = "rect", int percent = 100) =>
+        Sheet(
+            png,
+            $"""
+             <xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Picture"/><xdr:cNvPicPr/></xdr:nvPicPr>
+             <xdr:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{crop}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{Box(50, 50, 100, 60, geometry)}{properties}</xdr:spPr></xdr:pic>
+             """,
+            percent);
+
+    /// <summary>The same of a shape, which the picture can fill (<see cref="Fill"/>), with its text.</summary>
+    public static List<DocumentElement> SheetShape(byte[] png, string properties, string text = "", int percent = 100) =>
+        Sheet(
+            png,
+            $"""
+             <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Shape"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>{Frame}{properties}</xdr:spPr>
+             <xdr:txBody><a:bodyPr anchor="ctr"/>{SlideText(text)}</xdr:txBody></xdr:sp>
+             """,
+            percent);
+
+    /// <summary>The picture of the file as a shape's fill.</summary>
+    public static string Fill(string blip = "", string fill = "<a:stretch><a:fillRect/></a:stretch>") =>
+        $"""<a:blipFill><a:blip r:embed="rIdPicture">{blip}</a:blip>{fill}</a:blipFill>""";
+
+    static List<DocumentElement> Sheet(byte[] png, string drawing, int percent)
+    {
+        using var stream = new MemoryStream();
+        using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, autoSave: true))
+        {
+            var workbook = document.AddWorkbookPart();
+            var sheet = workbook.AddNewPart<WorksheetPart>();
+            sheet.Worksheet = new($"""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><pageSetup scale="{percent}"/></worksheet>""");
+            var drawings = sheet.AddNewPart<DrawingsPart>();
+            using (var data = new MemoryStream(png))
+            {
+                drawings.AddNewPart<ImagePart>("image/png", "rIdPicture").FeedData(data);
+            }
+
+            drawings.WorksheetDrawing = new XDR.WorksheetDrawing(
+                $"""
+                 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" {namespaces}>
+                 <xdr:absoluteAnchor><xdr:pos x="{50 * emu}" y="{50 * emu}"/><xdr:ext cx="{100 * emu}" cy="{60 * emu}"/>{drawing}<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>
+                 """);
+            sheet.Worksheet.Append(new S.Drawing
+            {
+                Id = sheet.GetIdOfPart(drawings)
+            });
+            workbook.Workbook = new(
+                new S.Sheets(
+                    new S.Sheet
+                    {
+                        Id = workbook.GetIdOfPart(sheet),
+                        SheetId = 1,
+                        Name = "Sheet1"
+                    }));
+        }
+
+        stream.Position = 0;
+        // A sheet drawn whole is not put through what Excel maps its rows onto the printer by
+        return ExcelConverter.Parse(stream, null, null, useLetterPageSize: false, onePagePerSheet: percent == 100).Elements
+            .Where(_ => _ is FloatingImageElement or FloatingShapeElement or FloatingTextBoxElement)
+            .ToList();
+    }
 
     static string SlideText(string text) =>
         text.Length == 0

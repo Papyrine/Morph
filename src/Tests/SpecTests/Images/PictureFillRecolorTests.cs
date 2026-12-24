@@ -41,6 +41,11 @@ public class PictureFillRecolorTests
             "slide's shape" => (PicturePainters.Document([.. PictureFiles.SlideFilled(Halves, blip)]), 50, 70),
             "slide's tiles" => (PicturePainters.Document([.. PictureFiles.SlideFilled(Halves, blip, fill: tile)]), 50, 70),
             "slide's cell" => (PicturePainters.Document([.. PictureFiles.SlideCell(Halves, blip)]), 0, 20),
+            // Anchored to the margins of the page
+            "sheet's picture" => (PicturePainters.Document([.. PictureFiles.SheetPicture(Halves, blip)]), 70, 70),
+            "sheet's shape" => (PicturePainters.Document([.. PictureFiles.SheetShape(Halves, PictureFiles.Fill(blip))]), 70, 70),
+            "sheet's tiles" => (PicturePainters.Document([.. PictureFiles.SheetShape(Halves, PictureFiles.Fill(blip, tile))]), 70, 70),
+            "sheet's shape with text" => (PicturePainters.Document([.. PictureFiles.SheetShape(Halves, PictureFiles.Fill(blip), "E")]), 70, 70),
             _ => throw new ArgumentOutOfRangeException(nameof(carrier), carrier, null)
         };
 
@@ -49,7 +54,8 @@ public class PictureFillRecolorTests
         "Word shape", "Word shape behind the text", "Word tiles", "Word group's shape", "Word group's shape behind the text",
         "Word shape in the line", "Word shape of a group in the line", "Word picture of a group in the line", "Word tiles in the line",
         "Word tiles of a group in the line", "Word text box", "Word text box of a group", "Word text box in the line",
-        "Word text box of a group in the line", "slide's shape", "slide's tiles", "slide's cell"
+        "Word text box of a group in the line", "slide's shape", "slide's tiles", "slide's cell", "sheet's picture", "sheet's shape",
+        "sheet's tiles", "sheet's shape with text"
     ];
 
     [Test]

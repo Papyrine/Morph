@@ -133,13 +133,16 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                     break;
 
                 case XDR.Shape shape:
-                    if (ParseShape(shape, box, transform, anchorIsRoot, ordinal, notPrinted) is { } drawn)
+                {
+                    var before = elements.Count;
+                    elements.AddRange(ParseShape(shape, box, transform, drawingsPart, anchorIsRoot, ordinal, notPrinted));
+                    if (elements.Count > before)
                     {
-                        elements.Add(drawn);
                         ordinal++;
                     }
 
                     break;
+                }
 
                 case XDR.GraphicFrame frame:
                     if (ParseChart(frame, box, transform, drawingsPart, anchorIsRoot, ordinal, notPrinted) is { } chart)
@@ -183,10 +186,21 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             return null;
         }
 
-        var (placed, rotation, flipHorizontal, flipVertical) = Turned(picture.ShapeProperties?.Transform2D, Placement(picture.ShapeProperties?.Transform2D, box, transform, anchorIsRoot), transform, anchorIsRoot);
+        var properties = picture.ShapeProperties;
+        var (placed, rotation, flipHorizontal, flipVertical) = Turned(properties?.Transform2D, Placement(properties?.Transform2D, box, transform, anchorIsRoot), transform, anchorIsRoot);
 
+        // What is done to the picture is drawn as Word and PowerPoint draw it (the bitmaps Excel 16 saves to a
+        // web page, 2026-12-25): its crop, outline, line, colour effects, transparency, soft edges and blur
+        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(properties, placed.Width / sheetScale, placed.Height / sheetScale);
         return new()
         {
+            Crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths),
+            ClipToEllipse = clipToEllipse,
+            ClipSubpaths = clipSubpaths,
+            Outline = PictureLine(properties),
+            Recolor = BlipReader.ReadRecolor(blipFill.Blip, themeColors),
+            Opacity = BlipReader.ReadBlipOpacity(blipFill.Blip),
+            Softening = BlipReader.ReadSoftening(properties)?.Scaled(sheetScale),
             RotationDegrees = rotation,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,
@@ -205,6 +219,19 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             RelativeHeight = ordinal,
             NotPrinted = notPrinted
         };
+    }
+
+    // The line round a picture, all of it outside, as Word's is.
+    ImageOutline? PictureLine(XDR.ShapeProperties? properties)
+    {
+        if (properties?.GetFirstChild<A.Outline>() is not {Width.Value: > 0 and var width} outline ||
+            outline.GetFirstChild<A.SolidFill>() is not { } fill ||
+            ShapeParser.ExtractSolidFillColor(fill, themeColors) is not { } color)
+        {
+            return null;
+        }
+
+        return new(width / OoxmlUnits.EmusPerPoint * sheetScale, color, ShapeParser.ExtractSolidFillAlpha(fill));
     }
 
     // A graphic frame holding a chart (a:graphicData/c:chart): the chart part read into a model, drawn at
@@ -261,7 +288,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         };
     }
 
-    DocumentElement? ParseShape(XDR.Shape shape, DrawingBox box, SlideTransform transform, bool anchorIsRoot, uint ordinal, bool notPrinted)
+    IEnumerable<DocumentElement> ParseShape(XDR.Shape shape, DrawingBox box, SlideTransform transform, DrawingsPart drawingsPart, bool anchorIsRoot, uint ordinal, bool notPrinted)
     {
         var properties = shape.ShapeProperties;
         var (placed, rotation, flipHorizontal, flipVertical) = Turned(properties?.Transform2D, Placement(properties?.Transform2D, box, transform, anchorIsRoot), transform, anchorIsRoot);
@@ -282,12 +309,31 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var outline = properties?.GetFirstChild<A.Outline>();
         var outlineFill = outline?.GetFirstChild<A.SolidFill>();
         var lineColor = outlineFill != null ? ShapeParser.ExtractSolidFillColor(outlineFill, themeColors) : null;
+        var softening = BlipReader.ReadSoftening(properties)?.Scaled(sheetScale);
+
+        var blipFill = properties?.GetFirstChild<A.BlipFill>();
+        byte[]? picture = null;
+        string? pictureType = null;
+        if (blipFill != null)
+        {
+            // A shape draws no SVG, only the picture saved beside it
+            var (data, contentType, rasterFallback, rasterFallbackContentType) = ShapeParser.ExtractPicture(blipFill, drawingsPart, partBytes);
+            (picture, pictureType) = rasterFallback == null ? (data, contentType) : (rasterFallback, rasterFallbackContentType);
+        }
+
+        var pictureFilled = picture is {Length: > 0};
 
         // A shape carrying text becomes a text box so its label renders; one carrying only a fill or
-        // outline becomes a plain shape.
+        // outline becomes a plain shape. A picture fills a shape of its own under the text, with the line.
         if (shape.TextBody is { } body &&
             body.Descendants<A.Text>().Any(_ => !string.IsNullOrWhiteSpace(_.Text)))
         {
+            if (pictureFilled)
+            {
+                yield return Shape();
+                lineColor = null;
+            }
+
             // A shape's text shrinks with the sheet as its box does, and stands in from the box by
             // DrawingML's insets (0.1in at the sides, 0.05in top and bottom unless bodyPr says): at 100%
             // a 16pt label filled inventory-list-accessibility-guide's 33pt buttons, printed at 46%, and
@@ -295,7 +341,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             var bodyProperties = body.BodyProperties;
             double Inset(int? declared, int fallback) => (declared ?? fallback) / OoxmlUnits.EmusPerPoint * sheetScale;
             var rectangle = ShapeParser.TextInsets(properties, fullWidth, fullHeight);
-            return new FloatingTextBoxElement
+            yield return new FloatingTextBoxElement
             {
                 // Text no run colours takes its style's fontRef colour: basic-business-invoice's
                 // "LOGO GOES HERE" is lt1, white on its blue square, where it drew black
@@ -321,46 +367,61 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 NotPrinted = notPrinted,
                 Subpaths = ShapeParser.TextBoxOutline(properties, fullWidth, fullHeight),
                 Layers = ShapeParser.Layers(properties, fullWidth, fullHeight),
+                Softening = softening,
                 RotationDegrees = rotation,
                 VerticalAlignment = ShapeParser.TextAnchor(body.BodyProperties?.Anchor?.Value),
                 AnchorsOverflow = true
             };
+            yield break;
         }
 
-        if (fill == null &&
-            gradient == null &&
-            pattern == null &&
-            lineColor == null)
+        if (pictureFilled ||
+            fill != null ||
+            gradient != null ||
+            pattern != null ||
+            lineColor != null)
         {
-            return null;
+            yield return Shape();
         }
 
-        return new FloatingShapeElement
+        FloatingShapeElement Shape()
         {
-            WidthPoints = placed.Width,
-            HeightPoints = placed.Height,
-            HorizontalPositionPoints = placed.X,
-            VerticalPositionPoints = placed.Y,
-            HorizontalAnchor = HorizontalAnchor.Margin,
-            VerticalAnchor = VerticalAnchor.Paragraph,
-            FillColorHex = fill,
-            FillAlpha = solid != null ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
-            Gradient = gradient,
-            Pattern = pattern,
-            LineColorHex = lineColor,
-            LineWidthPoints = outline?.Width?.Value is { } lineWidth ? lineWidth / OoxmlUnits.EmusPerPoint : null,
-            Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse
-                ? PresetShape.Ellipse
-                : PresetShape.Rect,
-            Subpaths = ShapeParser.ExtractSubpaths(properties!, fullWidth, fullHeight) ??
-                       PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), fullWidth, fullHeight),
-            Layers = ShapeParser.Layers(properties, fullWidth, fullHeight),
-            RotationDegrees = rotation,
-            FlipHorizontal = flipHorizontal,
-            FlipVertical = flipVertical,
-            RelativeHeight = ordinal,
-            NotPrinted = notPrinted
-        };
+            var subpaths = ShapeParser.ExtractSubpaths(properties!, fullWidth, fullHeight) ??
+                           PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), fullWidth, fullHeight);
+            var tile = pictureFilled ? BlipReader.ReadTile(blipFill!, picture)?.Scaled(sheetScale) : null;
+            return new()
+            {
+                WidthPoints = placed.Width,
+                HeightPoints = placed.Height,
+                HorizontalPositionPoints = placed.X,
+                VerticalPositionPoints = placed.Y,
+                HorizontalAnchor = HorizontalAnchor.Margin,
+                VerticalAnchor = VerticalAnchor.Paragraph,
+                FillColorHex = fill,
+                FillAlpha = solid != null ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
+                Gradient = gradient,
+                Pattern = pattern,
+                ImageData = pictureFilled ? picture : null,
+                ImageContentType = pictureType,
+                ImageTile = BlipReader.OverOutline(tile, subpaths, placed.Width, placed.Height),
+                ImageCrop = pictureFilled && tile == null ? BlipReader.OverOutline(BlipReader.ReadCrop(blipFill!), subpaths) : null,
+                ImageRecolor = BlipReader.ReadRecolor(blipFill?.Blip, themeColors),
+                ImageOpacity = BlipReader.ReadBlipOpacity(blipFill?.Blip),
+                LineColorHex = lineColor,
+                LineWidthPoints = outline?.Width?.Value is { } lineWidth ? lineWidth / OoxmlUnits.EmusPerPoint : null,
+                Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse
+                    ? PresetShape.Ellipse
+                    : PresetShape.Rect,
+                Subpaths = subpaths,
+                Layers = ShapeParser.Layers(properties, fullWidth, fullHeight),
+                Softening = softening,
+                RotationDegrees = rotation,
+                FlipHorizontal = flipHorizontal,
+                FlipVertical = flipVertical,
+                RelativeHeight = ordinal,
+                NotPrinted = notPrinted
+            };
+        }
     }
 
     /// <summary>
