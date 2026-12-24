@@ -9,7 +9,7 @@ static class ShapeParser
     /// Parses a Drawing element to extract background shapes (solid fill or image fill shapes behind text).
     /// Filters out decorative shapes (those with complex bezier paths) and returns remaining shapes.
     /// </summary>
-    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, MainDocumentPart? mainPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, PageSettings? alignmentPage = null)
+    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, OpenXmlPart? hostPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, PageSettings? alignmentPage = null)
     {
         var result = new List<FloatingShapeElement>();
 
@@ -88,7 +88,7 @@ static class ShapeParser
             foreach (var wsp in wgp.Descendants<WPS.WordprocessingShape>())
             {
                 var shapeElement = ParseGroupedShape(wsp, themeColors, positioning,
-                    chOffX, chOffY, scaleX, scaleY, mainPart, partBytes, groupFrame);
+                    chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame);
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
@@ -103,7 +103,7 @@ static class ShapeParser
             if (wsp != null)
             {
                 var shapeElement = ParseStandaloneShape(wsp, themeColors, positioning,
-                    anchorWidthPt, anchorHeightPt, mainPart, partBytes);
+                    anchorWidthPt, anchorHeightPt, hostPart, partBytes);
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
@@ -120,7 +120,7 @@ static class ShapeParser
         AnchorPositioning positioning,
         double widthPoints,
         double heightPoints,
-        MainDocumentPart? mainPart,
+        OpenXmlPart? hostPart,
         Func<OpenXmlPart, byte[]>? partBytes)
     {
         var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
@@ -219,9 +219,9 @@ static class ShapeParser
         // Try blip fill (image fill)
         var blipFill = shapeProps.GetFirstChild<A.BlipFill>();
         if (blipFill != null &&
-            mainPart != null)
+            hostPart != null)
         {
-            var (imageData, contentType) = ExtractBlipFillImage(blipFill, mainPart, partBytes);
+            var (imageData, contentType) = ExtractBlipFillImage(blipFill, hostPart, partBytes);
             if (imageData != null)
             {
                 return new()
@@ -646,7 +646,7 @@ static class ShapeParser
         AnchorPositioning positioning,
         long chOffX, long chOffY,
         double scaleX, double scaleY,
-        MainDocumentPart? mainPart,
+        OpenXmlPart? hostPart,
         Func<OpenXmlPart, byte[]>? partBytes,
         (double Left, double Top, double Width, double Height)? groupFrame = null)
     {
@@ -797,9 +797,9 @@ static class ShapeParser
         // Try blip fill (image fill)
         var blipFill = shapeProps.GetFirstChild<A.BlipFill>();
         if (blipFill != null &&
-            mainPart != null)
+            hostPart != null)
         {
-            var (imageData, contentType) = ExtractBlipFillImage(blipFill, mainPart, partBytes);
+            var (imageData, contentType) = ExtractBlipFillImage(blipFill, hostPart, partBytes);
             if (imageData != null)
             {
                 return new()

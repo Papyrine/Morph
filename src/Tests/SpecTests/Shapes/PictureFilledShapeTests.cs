@@ -10,6 +10,8 @@ public class PictureFilledShapeTests
 {
     const string wordShape = "Word shape";
     const string wordPicture = "Word picture";
+    const string shapeInHeader = "Word shape in a header";
+    const string shapeBehindInHeader = "Word shape behind the text of a header";
     const string shapeBehind = "Word shape behind the text";
     const string groupedBehind = "Word shape in a group behind the text";
     const string grouped = "Word shape in a group";
@@ -58,6 +60,8 @@ public class PictureFilledShapeTests
         return kind switch
         {
             wordShape => Word(shape),
+            shapeInHeader => Word(shape, inHeader: true),
+            shapeBehindInHeader => Word(shape, behind: true, inHeader: true),
             shapeBehind => Word(shape, behind: true),
             grouped => Word(Group(shape)),
             groupedBehind => Word(Group(shape), behind: true),
@@ -79,7 +83,7 @@ public class PictureFilledShapeTests
         return PowerPointConverter.Parse(stream, null);
     }
 
-    static ParsedDocument Word(string graphic, bool inline = false, bool behind = false)
+    static ParsedDocument Word(string graphic, bool inline = false, bool behind = false, bool inHeader = false)
     {
         const string namespaces =
             $"""xmlns:a="{drawing}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" """;
@@ -104,8 +108,20 @@ public class PictureFilledShapeTests
         {
             var main = document.AddMainDocumentPart();
             using var picture = new MemoryStream(Quarters());
-            main.AddImagePart(ImagePartType.Png, "rIdPicture").FeedData(picture);
-            main.Document = [with($"<w:document {namespaces}><w:body><w:p><w:r><w:drawing>{placed}</w:drawing></w:r></w:p></w:body></w:document>")];
+            var content = $"<w:p><w:r><w:drawing>{placed}</w:drawing></w:r></w:p>";
+            if (inHeader)
+            {
+                var header = main.AddNewPart<HeaderPart>("rIdHeader");
+                header.AddImagePart(ImagePartType.Png, "rIdPicture").FeedData(picture);
+                header.Header = [with($"<w:hdr {namespaces}>{content}</w:hdr>")];
+                content = """<w:p/><w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/></w:sectPr>""";
+            }
+            else
+            {
+                main.AddImagePart(ImagePartType.Png, "rIdPicture").FeedData(picture);
+            }
+
+            main.Document = [with($"<w:document {namespaces}><w:body>{content}</w:body></w:document>")];
         }
 
         stream.Position = 0;
@@ -133,6 +149,8 @@ public class PictureFilledShapeTests
     [Arguments(wordShape)]
     [Arguments(wordPicture)]
     [Arguments(shapeBehind)]
+    [Arguments(shapeInHeader)]
+    [Arguments(shapeBehindInHeader)]
     [Arguments(grouped)]
     [Arguments(groupedBehind)]
     [Arguments(slideShape)]

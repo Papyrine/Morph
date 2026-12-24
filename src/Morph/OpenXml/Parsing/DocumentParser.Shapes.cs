@@ -1220,7 +1220,7 @@ sealed partial class DocumentParser
         ImageTile? imageTile = null;
         if (shapeProps.GetFirstChild<A.BlipFill>() is { } blipFill)
         {
-            (imageData, imageContentType) = ShapeParser.ExtractBlipFillImage(blipFill, mainPart, GetPartBytes);
+            (imageData, imageContentType) = ShapeParser.ExtractBlipFillImage(blipFill, ResolveHostPart(blipFill, mainPart), GetPartBytes);
             if (imageData == null)
             {
                 return null;
