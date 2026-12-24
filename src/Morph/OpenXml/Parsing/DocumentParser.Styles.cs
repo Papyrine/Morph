@@ -100,6 +100,18 @@ sealed partial class DocumentParser
         compatibilityMode >= 15 &&
         defaultTypography.Layer(declared).Asked != TypographicFeatures.None;
 
+    // The ligatures what the rungs above the document defaults say leave a run with. Word sets them in
+    // compatibility mode 15 alone, and only where some rung asks for them (RunProperties.Ligatures).
+    LigatureMode LigaturesOf(DeclaredTypography declared)
+    {
+        if (compatibilityMode < 15)
+        {
+            return LigatureMode.None;
+        }
+
+        return defaultTypography.Layer(declared).Ligatures;
+    }
+
     Dictionary<string, RunProperties> ExtractStyleRunProperties(MainDocumentPart mainPart)
     {
         var styleProps = new Dictionary<string, RunProperties>(StringComparer.OrdinalIgnoreCase);
@@ -203,6 +215,7 @@ sealed partial class DocumentParser
             // The kerning threshold comes down the chain like the rest: most body text carries no w:rPr
             // and takes it from a style.
             KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
+            Ligatures = LigaturesOf(default),
             HasTypographicFeatures = HasTypographicFeatures(default)
         };
 
@@ -423,6 +436,7 @@ sealed partial class DocumentParser
                     BaselineShiftPoints = runProps.GetFirstChild<Position>()?.Val.HalfPointsToPoints() ?? inherited.BaselineShiftPoints,
                     Border = border,
                     KerningMinFontSizePoints = kerningMinFontSize,
+                    Ligatures = LigaturesOf(DeclaredTypographyOf(styleId)),
                     HasTypographicFeatures = HasTypographicFeatures(DeclaredTypographyOf(styleId)),
                     Outline = outline,
                     Shadow = shadow,

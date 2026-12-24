@@ -189,33 +189,6 @@ sealed partial class DocumentParser
         return FontAlignment.Baseline;
     }
 
-    static LigatureMode ParseLigatureMode(W14.Ligatures? element)
-    {
-        if (element?.Val?.Value is not { } val)
-        {
-            return LigatureMode.Standard;
-        }
-
-        var v = W14.LigaturesValues.None;
-        if (val == v) return LigatureMode.None;
-        if (val == W14.LigaturesValues.Standard) return LigatureMode.Standard;
-        if (val == W14.LigaturesValues.Contextual) return LigatureMode.Contextual;
-        if (val == W14.LigaturesValues.Historical) return LigatureMode.Historical;
-        if (val == W14.LigaturesValues.Discretional) return LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.StandardContextual) return LigatureMode.Standard | LigatureMode.Contextual;
-        if (val == W14.LigaturesValues.StandardHistorical) return LigatureMode.Standard | LigatureMode.Historical;
-        if (val == W14.LigaturesValues.StandardDiscretional) return LigatureMode.Standard | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.ContextualHistorical) return LigatureMode.Contextual | LigatureMode.Historical;
-        if (val == W14.LigaturesValues.ContextualDiscretional) return LigatureMode.Contextual | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.HistoricalDiscretional) return LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.StandardContextualHistorical) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Historical;
-        if (val == W14.LigaturesValues.StandardContextualDiscretional) return LigatureMode.Standard | LigatureMode.Contextual | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.StandardHistoricalDiscretional) return LigatureMode.Standard | LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.ContextualHistoricalDiscretional) return LigatureMode.Contextual | LigatureMode.Historical | LigatureMode.Discretional;
-        if (val == W14.LigaturesValues.All) return LigatureMode.All;
-        return LigatureMode.Standard;
-    }
-
     /// <summary>
     /// Checks if an SdtRun is a specific content control type that should be rendered as a ContentControlElement.
     /// Returns true for checkboxes, combo boxes, dropdowns, date pickers, and plain text controls.
@@ -1220,6 +1193,7 @@ sealed partial class DocumentParser
                     FontFamily = effectiveDefaultFont,
                     FontSizePoints = effectiveDefaultFontSizePoints,
                     KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
+                    Ligatures = LigaturesOf(default),
                     HasTypographicFeatures = HasTypographicFeatures(default),
                     ColorHex = defaultRunColorHex ?? automaticRunColorHex,
                     Bold = documentRun?.Bold ?? false,
@@ -1310,7 +1284,6 @@ sealed partial class DocumentParser
         Spacing? spacingElement = null;
         CharacterScale? characterScaleElement = null;
         Kern? kernElement = null;
-        W14.Ligatures? ligaturesElement = null;
         RightToLeftText? rtlElement = null;
         W14.TextOutlineEffect? outlineEffectElement = null;
         W14.Shadow? shadowElement = null;
@@ -1369,9 +1342,6 @@ sealed partial class DocumentParser
                     break;
                 case Kern element:
                     kernElement ??= element;
-                    break;
-                case W14.Ligatures element:
-                    ligaturesElement ??= element;
                     break;
                 case RightToLeftText element:
                     rtlElement ??= element;
@@ -1510,19 +1480,15 @@ sealed partial class DocumentParser
         // the document default (ResolveDocDefaultKerningMinPoints).
         kerningMinFontSize = kernElement?.Val.HalfPointsToPoints() ?? kerningMinFontSize;
 
-        // Ligature mode (w14:ligatures in rPr — Word 2010+ extension). Word sets standard ligatures
-        // only in compatibility mode 15, where a run that says nothing has them, and none at all in
-        // modes 14 and older whatever the run asks: _probe_liga (twenty 24pt Calibri f's and " xx",
-        // the measure stepped 1pt at a time) wraps " xx" below 165pt with standard or no
-        // w14:ligatures in mode 15, below 169pt with none or contextual-only, and below 169pt for
-        // every value in modes 12 and 14 (2026-10-30).
-        var ligatures = compatibilityMode >= 15 ? ParseLigatureMode(ligaturesElement) : LigatureMode.None;
-
-        var hasTypographicFeatures = HasTypographicFeatures(
-            (tableStyleRunDefaults?.Typography ?? default)
+        // Word 2010's typographic features (w14:ligatures, w14:numForm and the rest), each down the ladder by
+        // itself. Ligatures are set only where some rung asks for the standard ones: twenty 24pt Calibri f's
+        // are 139.8pt long as ten ligatures and 146.4 as letters, and the letters are what a run gets that
+        // nothing says anything about (Word 16, 2026-12-24: 26 runs under document defaults that say
+        // nothing, standardContextual and none; in mode 14 the letters every time).
+        var typography = (tableStyleRunDefaults?.Typography ?? default)
             .Layer(DeclaredTypographyOf(paragraphStyleId ?? "Normal"))
             .Layer(DeclaredTypographyOf(runStyleElement?.Val?.Value))
-            .Layer(DeclaredTypography.Read(props)));
+            .Layer(DeclaredTypography.Read(props));
 
         var runRtl = false;
         if (rtlElement != null)
@@ -1820,8 +1786,8 @@ sealed partial class DocumentParser
             CharacterScalePercent = characterScale,
             VerticalAlignment = verticalAlignment,
             KerningMinFontSizePoints = kerningMinFontSize,
-            Ligatures = ligatures,
-            HasTypographicFeatures = hasTypographicFeatures,
+            Ligatures = LigaturesOf(typography),
+            HasTypographicFeatures = HasTypographicFeatures(typography),
             IsRightToLeft = runRtl,
             Outline = outline,
             Shadow = shadow,
