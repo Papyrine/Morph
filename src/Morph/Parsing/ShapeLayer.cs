@@ -7,9 +7,11 @@
 /// <param name="Stroked">Whether the shape's line runs along them.</param>
 /// <param name="Open">Whether that line leaves the end of each apart from its beginning.</param>
 /// <param name="Shade">How far the fill is taken towards white (1), or below zero towards black (-1).</param>
+/// <param name="HasOwnEdges">Whether a gradient that runs out to the shape's edges runs to this part's own.</param>
 sealed record ShapeLayer(
     IReadOnlyList<IReadOnlyList<(double X, double Y)>> Subpaths,
     bool Filled,
     bool Stroked,
     bool Open = false,
-    double Shade = 0);
+    double Shade = 0,
+    bool HasOwnEdges = false);

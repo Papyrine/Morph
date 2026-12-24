@@ -1,6 +1,6 @@
 /// <summary>
-/// Linear gradient fill for a shape (a:gradFill with a:lin direction): its stops and its angle.
-/// Radial/path gradients fall back to the start colour.
+/// Gradient fill for a shape (a:gradFill): its stops, and either the angle they run at (a:lin) or the
+/// path they run out to (a:path). <see cref="GradientPlacement"/> says where on a shape that is.
 /// </summary>
 sealed record GradientFill
 {
@@ -36,6 +36,30 @@ sealed record GradientFill
     public bool Scaled { get; init; }
 
     /// <summary>
+    /// What the gradient runs out to from <see cref="Focus"/> (<c>a:path/@path</c>); null for one that runs
+    /// along a line at <see cref="DirectionDegrees"/>.
+    /// </summary>
+    public GradientPath? Path { get; init; }
+
+    /// <summary>
+    /// The rectangle a path gradient runs from (<c>a:path/a:fillToRect</c>), of the shape's box: its first
+    /// stop fills it.
+    /// </summary>
+    public GradientBox Focus { get; init; } = GradientBox.Centre;
+
+    /// <summary>
+    /// The box the gradient runs over, of the shape's (<c>a:tileRect</c>), where it reaches outside the
+    /// shape's own. One that stands inside it, whose gradient Office repeats, is not kept.
+    /// </summary>
+    public GradientBox Tile { get; init; }
+
+    /// <summary>
+    /// The gradient turns and flips with its shape (<c>a:gradFill/@rotWithShape</c>). Without it the
+    /// gradient stays level, over the bounds of the shape as it stands turned.
+    /// </summary>
+    public bool TurnsWithShape { get; init; } = true;
+
+    /// <summary>
     /// Opacity of the first and last stops, 0..1 (<c>a:alpha</c> on the stop colour, 1 when absent).
     /// A soft template accent — labels/04's pale hexagons — declares its gradient stops at 20-40%
     /// alpha over the page, and drawing them opaque saturated every one.
@@ -55,6 +79,25 @@ sealed record GradientFill
             StartColorHex = StartColorHex.Shaded(shade),
             EndColorHex = EndColorHex.Shaded(shade)
         };
+
+    /// <summary>
+    /// The gradient of a shape flipped left to right, for a shape that has no flip of its own to give it
+    /// (<see cref="FloatingTextBoxElement"/>, whose outline is mirrored instead).
+    /// </summary>
+    public GradientFill Mirrored()
+    {
+        if (!TurnsWithShape)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            DirectionDegrees = Path == null ? 180 - DirectionDegrees : DirectionDegrees,
+            Focus = Focus.Mirrored(),
+            Tile = Tile.Mirrored()
+        };
+    }
 
     /// <summary>
     /// Where the first and the last stop stand for a box: on the line through its centre in the

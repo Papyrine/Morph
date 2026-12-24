@@ -1,5 +1,5 @@
 ﻿/// <summary>
-/// Represents a floating shape (solid-fill or image-fill, typically used as background).
+/// Represents a floating shape, with its fill (a colour, a gradient, a pattern or a picture) and its line.
 /// </summary>
 sealed class FloatingShapeElement : DocumentElement
 {
@@ -54,8 +54,32 @@ sealed class FloatingShapeElement : DocumentElement
     /// <summary>Fill opacity, 0.0 (fully transparent) to 1.0 (fully opaque). Defaults to 1.0.</summary>
     public double FillAlpha { get; init; } = 1.0;
 
-    /// <summary>Linear gradient fill. When set, takes precedence over <see cref="FillColorHex"/>.</summary>
+    /// <summary>Gradient fill. When set, takes precedence over <see cref="FillColorHex"/>.</summary>
     public GradientFill? Gradient { get; init; }
+
+    /// <summary>Pattern fill. When set, takes precedence over <see cref="FillColorHex"/>.</summary>
+    public PatternFill? Pattern { get; init; }
+
+    /// <summary>Whether the shape has a fill that is not a picture.</summary>
+    public bool HasFill =>
+        FillColorHex != null ||
+        Gradient != null ||
+        Pattern != null;
+
+    /// <summary>
+    /// The contours whose bounds a gradient runs over, where they are not the <see cref="Subpaths"/> drawn:
+    /// the whole shape's for one of its <see cref="Parts"/>, the unclipped ones for a shape cut at its
+    /// group's frame, and the slide's for a shape filled with the slide's background
+    /// (<see cref="GradientPlacement.PageOutline"/>).
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? FillOutline { get; init; }
+
+    /// <summary>
+    /// True for one of a shape's <see cref="Parts"/> whose <see cref="FillOutline"/> only bounds the gradient:
+    /// one that runs out to the outline's edges (<see cref="GradientPath.Outline"/>) runs to the part's own
+    /// (<see cref="ShapeLayer.HasOwnEdges"/>).
+    /// </summary>
+    public bool HasOwnEdges { get; init; }
 
     /// <summary>Image data for image-filled shapes. Null if using solid color fill.</summary>
     public byte[]? ImageData { get; init; }
@@ -202,6 +226,9 @@ sealed class FloatingShapeElement : DocumentElement
         FillColorHex = other.FillColorHex;
         FillAlpha = other.FillAlpha;
         Gradient = other.Gradient;
+        Pattern = other.Pattern;
+        FillOutline = other.FillOutline;
+        HasOwnEdges = other.HasOwnEdges;
         ImageData = other.ImageData;
         ImageContentType = other.ImageContentType;
         ImageOpacity = other.ImageOpacity;
@@ -244,7 +271,7 @@ sealed class FloatingShapeElement : DocumentElement
         var parts = new List<FloatingShapeElement>(Layers.Count);
         foreach (var layer in Layers)
         {
-            var filled = layer.Filled && (FillColorHex != null || Gradient != null);
+            var filled = layer.Filled && HasFill;
             var stroked = layer.Stroked && LineColorHex != null;
             if (!filled &&
                 !stroked)
@@ -256,15 +283,45 @@ sealed class FloatingShapeElement : DocumentElement
             {
                 Layers = null,
                 Subpaths = layer.Subpaths,
+                FillOutline = FillOutline ?? Subpaths,
+                HasOwnEdges = FillOutline == null && layer.HasOwnEdges,
                 OpenOutline = layer.Open,
                 FillColorHex = filled ? FillColorHex?.Shaded(layer.Shade) : null,
                 Gradient = filled ? Gradient?.Shaded(layer.Shade) : null,
+                Pattern = filled ? Pattern?.Shaded(layer.Shade) : null,
                 LineColorHex = stroked ? LineColorHex : null
             });
         }
 
         return parts;
     }
+
+    /// <summary>
+    /// The shape with its preset box as <see cref="Subpaths"/>, for a painter that turns the outline and not
+    /// what it draws it on: a gradient and a pattern have a place on the page of their own.
+    /// </summary>
+    public FloatingShapeElement Contoured()
+    {
+        if (Subpaths != null)
+        {
+            return this;
+        }
+
+        return new(this)
+        {
+            Subpaths = Preset == PresetShape.Ellipse ? ellipse : box
+        };
+    }
+
+    static readonly IReadOnlyList<IReadOnlyList<(double X, double Y)>> box = [[(0, 0), (1, 0), (1, 1), (0, 1)]];
+
+    static readonly IReadOnlyList<IReadOnlyList<(double X, double Y)>> ellipse =
+    [
+        [
+            .. Enumerable.Range(0, 256)
+                .Select(_ => (0.5 + 0.5 * Math.Cos(2 * Math.PI * _ / 256), 0.5 + 0.5 * Math.Sin(2 * Math.PI * _ / 256)))
+        ]
+    ];
 
     /// <summary>
     /// Copy re-anchored at an absolute page position — used by the table renderer to place

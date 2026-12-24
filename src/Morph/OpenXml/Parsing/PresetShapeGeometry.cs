@@ -48,12 +48,16 @@ static class PresetShapeGeometry
             return null;
         }
 
+        // PowerPoint runs a shape-path gradient out to the edges of the whole, through a cube's faces, a bevel's
+        // and an action button's sign alike. The one preset of them all it does not is the can, whose body
+        // fades to the rim of its lid
+        var ownEdges = prstGeom?.Preset?.Value == A.ShapeTypeValues.Can;
         var layers = new List<ShapeLayer>();
         foreach (var path in paths)
         {
             if (path.Closed.Count > 0)
             {
-                layers.Add(new(path.Closed, path.Filled, path.Stroked, Shade: path.Shade));
+                layers.Add(new(path.Closed, path.Filled, path.Stroked, Shade: path.Shade, HasOwnEdges: ownEdges));
             }
 
             if (path.Open.Count > 0)

@@ -859,7 +859,7 @@ static class PdfPainter
 
     // A behind-text floating shape: fill and outline of either its freeform contours (subpaths, scaled from
     // the unit square into the box with flip/rotation baked in by BuildShapePath) or, absent those, its
-    // preset box (rect or ellipse). The fill is a linear gradient or a solid colour. An image-fill shape is
+    // preset box (rect or ellipse). The fill is a gradient, a pattern or a solid colour. An image-fill shape is
     // painted as a plain image by the body-float path, so it is skipped here.
     static void PaintShape(PdfRenderContext context, Surface surface, PlacedShape placed)
     {
@@ -871,13 +871,31 @@ static class PdfPainter
 
         // Honour the shape's fill/line opacity (a:alpha) — e.g. cover-letters/10's header banner is a 10%
         // accent tint that reads as near-white, not a solid panel.
-        Paint? gradientPaint = null;
         Fill? fill;
         var rule = shape.EvenOdd ? FillRule.EvenOdd : FillRule.NonZero;
-        if (shape.Gradient is { } gradient)
+        var gradient = shape.Gradient == null ? null : GradientPlacement.Of(shape.Gradient, shape, placed.X, placed.Y, placed.Width, placed.Height);
+        using var shaded = shape.Pattern != null
+            ? PdfShapeFill.Build(context, surface, shape.Pattern)
+            : gradient is null or PlacedFanGradient
+                ? null
+                : PdfShapeFill.Build(gradient);
+        if (gradient is PlacedFanGradient fan)
         {
-            gradientPaint = PdfShapeDrawing.BuildGradientPaint(gradient, placed.X, placed.Y, placed.Width, placed.Height);
-            fill = new Fill(gradientPaint, Rule: rule);
+            shape = shape.Contoured();
+            using var outline = PdfShapeDrawing.BuildShapePath(shape, placed.X, placed.Y, placed.Width, placed.Height);
+            PdfShapeFill.DrawFan(surface, outline, rule, fan);
+            fill = null;
+        }
+        else if (shaded != null)
+        {
+            // A gradient and a pattern stand where the page has them, so a turned box's outline is turned
+            // under them and not the surface
+            if (shape.RotationDegrees != 0)
+            {
+                shape = shape.Contoured();
+            }
+
+            fill = new Fill(shaded, Rule: rule);
         }
         else if (shape.FillColorHex is { } fillHex)
         {
@@ -904,7 +922,6 @@ static class PdfPainter
         if (shape.Subpaths is {Count: > 0})
         {
             Draw(PdfShapeDrawing.BuildShapePath(shape, placed.X, placed.Y, placed.Width, placed.Height));
-            gradientPaint?.Dispose();
             return;
         }
 
@@ -927,7 +944,6 @@ static class PdfPainter
         }
 
         turned?.Dispose();
-        gradientPaint?.Dispose();
 
         void Draw(PdfPath path)
         {

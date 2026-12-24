@@ -8,7 +8,7 @@
 ///
 /// <para>Covers the block/table/column subset: paragraph text with its run decorations, tables, paragraph
 /// shading and borders, inline images (crop/rotation/flip baked by the context), tab leaders, and floating
-/// shapes (solid, gradient or outline fill, freeform or preset). Deferred: cell-anchored image-fill shapes
+/// shapes (solid, gradient, pattern or outline fill, freeform or preset). Deferred: cell-anchored image-fill shapes
 /// (a body one is routed to a PlacedImage and draws) and per-glyph advances.</para>
 /// </summary>
 static class ImageSharpPainter
@@ -718,7 +718,7 @@ static class ImageSharpPainter
 
     // A behind-text floating shape: fill and outline of its freeform subpath contours (BuildPath geometry,
     // rotation already baked, nonzero winding pushed via Save) or its preset rect/ellipse box (rotated
-    // about its centre). Fill is a solid colour or a linear gradient. Image-fill shapes never reach
+    // about its centre). Fill is a solid colour, a gradient or a pattern. Image-fill shapes never reach
     // here — the Fragmenter routes them to PlacedImage.
     static void PaintShape(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedShape placed)
     {
@@ -735,7 +735,11 @@ static class ImageSharpPainter
         Brush? fill;
         if (shape.Gradient is { } gradient)
         {
-            fill = BuildGradientBrush(gradient, x, y, width, height);
+            fill = BuildGradientBrush(GradientPlacement.Of(gradient, shape, x, y, width, height));
+        }
+        else if (shape.Pattern is { } pattern)
+        {
+            fill = new TiledPatternBrush(pattern, context.Scale);
         }
         else if (shape.FillColorHex is { } fillHex)
         {
@@ -769,6 +773,14 @@ static class ImageSharpPainter
             line == null)
         {
             return;
+        }
+
+        // A gradient and a pattern stand where the page has them, so a turned box's outline is turned under
+        // them and not the canvas
+        if (shape.RotationDegrees != 0 &&
+            (shape.Gradient != null || shape.Pattern != null))
+        {
+            shape = shape.Contoured();
         }
 
         if (shape.Subpaths is {Count: > 0})
@@ -813,15 +825,64 @@ static class ImageSharpPainter
         }
     }
 
-    // A linear gradient across the shape's bounding box (GradientFill.Axis).
-    static LinearGradientBrush BuildGradientBrush(GradientFill gradient, float x, float y, float width, float height)
+    static Brush BuildGradientBrush(PlacedGradient gradient)
     {
-        var (start, end) = gradient.Axis(x, y, width, height);
-        return new(
-            new((float) start.X, (float) start.Y),
-            new((float) end.X, (float) end.Y),
-            GradientRepetitionMode.None,
-            [.. gradient.AllStops.Select(_ => new ColorStop((float) _.Position, ImageSharpShapeDrawing.ParseColor(_.ColorHex, _.Alpha)))]);
+        if (gradient is PlacedFanGradient fan)
+        {
+            return new FanGradientBrush(fan);
+        }
+
+        var stops = ColorStops(gradient.Stops);
+        if (gradient is PlacedRadialGradient radial)
+        {
+            return new RadialGradientBrush(
+                Point(radial.Focus),
+                0,
+                Point(radial.Centre),
+                (float) radial.Radius,
+                GradientRepetitionMode.None,
+                new(radial.Shape),
+                stops);
+        }
+
+        var linear = (PlacedLinearGradient) gradient;
+        return new LinearGradientBrush(Point(linear.Start), Point(linear.End), GradientRepetitionMode.None, stops);
+
+        static PointF Point((double X, double Y) point) =>
+            new((float) point.X, (float) point.Y);
+    }
+
+    // ImageSharp weighs each colour by its opacity as it runs from stop to stop, where PowerPoint and the other
+    // backends run the colour and the opacity apart: half-clear red to blue is up to 30 levels off. In short
+    // steps the two are one
+    static ColorStop[] ColorStops(IReadOnlyList<GradientStop> stops)
+    {
+        const int steps = 16;
+        var colors = new List<ColorStop>(stops.Count);
+        for (var index = 0; index < stops.Count; index++)
+        {
+            var to = stops[index];
+            var color = ImageSharpShapeDrawing.ParseColor(to.ColorHex, to.Alpha);
+            if (index > 0 &&
+                stops[index - 1] is var from &&
+                Math.Abs(from.Alpha - to.Alpha) > 1e-6 &&
+                from.ColorHex != to.ColorHex)
+            {
+                var start = ImageSharpShapeDrawing.ParseColor(from.ColorHex, from.Alpha).ToPixel<RgbaVector>().ToScaledVector4();
+                var end = color.ToPixel<RgbaVector>().ToScaledVector4();
+                for (var step = 1; step < steps; step++)
+                {
+                    var share = (float) step / steps;
+                    colors.Add(new(
+                        (float) (from.Position + (to.Position - from.Position) * share),
+                        Color.FromScaledVector(Vector4.Lerp(start, end, share))));
+                }
+            }
+
+            colors.Add(new((float) to.Position, color));
+        }
+
+        return [.. colors];
     }
 
     // See SkiaPainter.PaintTableRow, and PlacedTableRow.ShadesFirst for a row with spilling text.

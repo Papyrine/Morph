@@ -936,7 +936,8 @@ static class SvgPainter
         }
 
         // A floating shape: its freeform contours (rotation already baked in) or its preset box turned
-        // about its centre, filled solid or with a linear gradient and outlined (ImageSharpPainter.PaintShape).
+        // about its centre, filled solid, with a gradient or with a pattern, and outlined
+        // (ImageSharpPainter.PaintShape).
         void Shape(PlacedShape placed)
         {
             var shape = placed.Shape;
@@ -946,20 +947,77 @@ static class SvgPainter
             }
 
             double x = placed.X, y = placed.Y, width = placed.Width, height = placed.Height;
-            string? gradientId = null;
-            if (shape.Gradient is { } gradient)
+            string? paintId = null;
+            var hasFill = shape.FillColorHex != null;
+            var hasLine = shape.LineColorHex != null;
+            if (shape.Gradient != null ||
+                shape.Pattern != null)
             {
-                gradientId = Gradient(gradient, x, y, width, height);
+                var gradient = shape.Gradient == null ? null : GradientPlacement.Of(shape.Gradient, shape, x, y, width, height);
+
+                // Both stand where the page has them, so a turned box's outline is turned under them
+                if (shape.RotationDegrees != 0)
+                {
+                    shape = shape.Contoured();
+                }
+
+                if (gradient is PlacedFanGradient fan)
+                {
+                    Fan(shape, x, y, width, height, fan);
+                    hasFill = false;
+                }
+                else
+                {
+                    paintId = gradient == null ? Pattern(shape.Pattern!) : Gradient(gradient);
+                    hasFill = true;
+                }
             }
 
-            var hasFill = gradientId != null || shape.FillColorHex != null;
-            var hasLine = shape.LineColorHex != null;
             if (!hasFill &&
                 !hasLine)
             {
                 return;
             }
 
+            Outline(shape, x, y, width, height);
+            if (paintId != null)
+            {
+                svg.Append(" fill=\"url(#");
+                svg.Append(paintId);
+                svg.Append(")\"");
+            }
+            else if (hasFill)
+            {
+                Paint("fill", ImageSharpShapeDrawing.ParseColor(shape.FillColorHex!, shape.FillAlpha));
+            }
+            else
+            {
+                svg.Append(" fill=\"none\"");
+            }
+
+            if (shape.EvenOdd)
+            {
+                svg.Append(" fill-rule=\"evenodd\"");
+            }
+
+            if (shape.LineColorHex is { } lineHex)
+            {
+                var lineWidth = ShapeStroke.WidthPoints(shape.LineWidthPoints);
+                Paint("stroke", ImageSharpShapeDrawing.ParseColor(lineHex, shape.LineAlpha));
+                Attribute("stroke-width", lineWidth);
+                Dash(shape.LineDashPattern, lineWidth);
+                if (shape.RoundCap)
+                {
+                    svg.Append(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
+                }
+            }
+
+            svg.Append("/>");
+        }
+
+        // The element of a shape's outline, without its fill and line and left open.
+        void Outline(FloatingShapeElement shape, double x, double y, double width, double height)
+        {
             if (shape.Subpaths is {Count: > 0})
             {
                 var rotation = shape.RotationDegrees * Math.PI / 180.0;
@@ -1004,64 +1062,141 @@ static class SvgPainter
                     svg.Append(")\"");
                 }
             }
-
-            if (gradientId != null)
-            {
-                svg.Append(" fill=\"url(#");
-                svg.Append(gradientId);
-                svg.Append(")\"");
-            }
-            else if (shape.FillColorHex is { } fillHex)
-            {
-                Paint("fill", ImageSharpShapeDrawing.ParseColor(fillHex, shape.FillAlpha));
-            }
-            else
-            {
-                svg.Append(" fill=\"none\"");
-            }
-
-            if (shape.EvenOdd)
-            {
-                svg.Append(" fill-rule=\"evenodd\"");
-            }
-
-            if (shape.LineColorHex is { } lineHex)
-            {
-                var lineWidth = ShapeStroke.WidthPoints(shape.LineWidthPoints);
-                Paint("stroke", ImageSharpShapeDrawing.ParseColor(lineHex, shape.LineAlpha));
-                Attribute("stroke-width", lineWidth);
-                Dash(shape.LineDashPattern, lineWidth);
-                if (shape.RoundCap)
-                {
-                    svg.Append(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
-                }
-            }
-
-            svg.Append("/>");
         }
 
-        // ImageSharpPainter.BuildGradientBrush, along the same GradientFill.Axis.
-        string Gradient(GradientFill gradient, double x, double y, double width, double height)
+        // ImageSharpPainter.BuildGradientBrush, for a gradient of one piece.
+        string Gradient(PlacedGradient gradient)
         {
-            var (start, end) = gradient.Axis(x, y, width, height);
             var id = NextId();
+            if (gradient is PlacedRadialGradient radial)
+            {
+                svg.Append("<radialGradient id=\"");
+                svg.Append(id);
+                svg.Append("\" gradientUnits=\"userSpaceOnUse\"");
+                Attribute("cx", radial.Centre.X);
+                Attribute("cy", radial.Centre.Y);
+                Attribute("r", radial.Radius);
+                Attribute3("fx", radial.Focus.X);
+                Attribute3("fy", radial.Focus.Y);
+                if (!radial.Shape.IsIdentity)
+                {
+                    svg.Append(" gradientTransform=\"matrix(");
+                    Number3(radial.Shape.M11);
+                    svg.Append(' ');
+                    Number3(radial.Shape.M12);
+                    svg.Append(' ');
+                    Number3(radial.Shape.M21);
+                    svg.Append(' ');
+                    Number3(radial.Shape.M22);
+                    svg.Append(' ');
+                    Number3(radial.Shape.M31);
+                    svg.Append(' ');
+                    Number3(radial.Shape.M32);
+                    svg.Append(")\"");
+                }
+
+                svg.Append('>');
+                Stops(gradient);
+                svg.Append("</radialGradient>");
+                return id;
+            }
+
+            var linear = (PlacedLinearGradient) gradient;
             svg.Append("<linearGradient id=\"");
             svg.Append(id);
+            Axis(linear.Start, linear.End);
+            svg.Append('>');
+            Stops(gradient);
+            svg.Append("</linearGradient>");
+            return id;
+        }
+
+        void Axis((double X, double Y) start, (double X, double Y) end)
+        {
             svg.Append("\" gradientUnits=\"userSpaceOnUse\"");
             Attribute("x1", start.X);
             Attribute("y1", start.Y);
             Attribute("x2", end.X);
             Attribute("y2", end.Y);
-            svg.Append('>');
-            foreach (var stop in gradient.AllStops)
+        }
+
+        void Stops(PlacedGradient gradient)
+        {
+            foreach (var stop in gradient.Stops)
             {
                 svg.Append("<stop");
                 Attribute("offset", stop.Position);
                 Paint("stop-color", ImageSharpShapeDrawing.ParseColor(stop.ColorHex, stop.Alpha));
                 svg.Append("/>");
             }
+        }
 
-            svg.Append("</linearGradient>");
+        // The pieces of a fan inside the shape's outline, their edges unsmoothed where they meet
+        // (FanGradientBrush). They share one list of stops.
+        void Fan(FloatingShapeElement shape, double x, double y, double width, double height, PlacedFanGradient fan)
+        {
+            var clipId = NextId();
+            svg.Append("<clipPath id=\"");
+            svg.Append(clipId);
+            svg.Append("\">");
+            Outline(shape, x, y, width, height);
+            if (shape.EvenOdd)
+            {
+                svg.Append(" clip-rule=\"evenodd\"");
+            }
+
+            svg.Append("/></clipPath>");
+            var stopsId = NextId();
+            svg.Append("<linearGradient id=\"");
+            svg.Append(stopsId);
+            svg.Append("\">");
+            Stops(fan);
+            svg.Append("</linearGradient><g clip-path=\"url(#");
+            svg.Append(clipId);
+            svg.Append(")\" shape-rendering=\"crispEdges\">");
+            foreach (var piece in fan.Pieces)
+            {
+                var id = NextId();
+                svg.Append("<linearGradient id=\"");
+                svg.Append(id);
+                Axis(piece.Start, piece.End);
+                svg.Append(" href=\"#");
+                svg.Append(stopsId);
+                svg.Append("\"/><path d=\"");
+                Contour(piece.Outline);
+                svg.Append("\" fill=\"url(#");
+                svg.Append(id);
+                svg.Append(")\"/>");
+            }
+
+            svg.Append("</g>");
+        }
+
+        // TiledPatternBrush: a cell the browser repeats from the page's corner.
+        string Pattern(PatternFill pattern)
+        {
+            var id = NextId();
+            svg.Append("<pattern id=\"");
+            svg.Append(id);
+            svg.Append("\" patternUnits=\"userSpaceOnUse\"");
+            Attribute("width", PatternFill.CellPoints);
+            Attribute("height", PatternFill.CellPoints);
+            svg.Append('>');
+            foreach (var (colorHex, alpha, rectangles) in pattern.Layers())
+            {
+                svg.Append("<path d=\"");
+                foreach (var (left, top, across, down) in rectangles)
+                {
+                    const double side = PatternFill.PixelPoints;
+                    Contour([(left * side, top * side), ((left + across) * side, top * side), ((left + across) * side, (top + down) * side), (left * side, (top + down) * side)]);
+                }
+
+                svg.Append('"');
+                Paint("fill", ImageSharpShapeDrawing.ParseColor(colorHex, alpha));
+                svg.Append("/>");
+            }
+
+            svg.Append("</pattern>");
             return id;
         }
 
@@ -1688,6 +1823,15 @@ static class SvgPainter
             svg.Append(name);
             svg.Append("=\"");
             Number(value);
+            svg.Append('"');
+        }
+
+        void Attribute3(string name, double value)
+        {
+            svg.Append(' ');
+            svg.Append(name);
+            svg.Append("=\"");
+            Number3(value);
             svg.Append('"');
         }
 

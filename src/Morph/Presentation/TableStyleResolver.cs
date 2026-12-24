@@ -32,7 +32,7 @@ sealed class TableStyleResolver
     }
 
     /// <summary>What the style lays behind the whole table (<c>a:tblBg</c>), as only the Themed styles do.</summary>
-    public (string? ColorHex, double Alpha, GradientFill? Gradient) Background { get; } = (null, 1, null);
+    public ShapeFill Background { get; } = ShapeFill.None;
 
     /// <summary>
     /// The style a table names: PowerPoint's own of that id, which it goes by even where the deck
@@ -226,13 +226,12 @@ sealed class TableStyleResolver
     // Whether a part says what fills its cells, and the colour, which is null for none at all. It keeps
     // its opacity (AARRGGBB) for the painters to lay over what is behind the table: the Light styles
     // band their rows in their accent at 20%, and memo's table stands on a panel of its own over the
-    // slide's background. A gradient is one colour here, as a cell's shading is in the model.
+    // slide's background. A gradient or a pattern is one colour here, as a cell's shading is in the model.
     (bool Declared, string? ColorHex) Fill(OpenXmlElement? cellStyle)
     {
         if (cellStyle?.GetFirstChild<A.FillReference>() is { } reference)
         {
-            var (color, alpha, gradient) = fillStyles.Resolve(reference, reference.Index?.Value);
-            return (true, color?.WithOpacity(alpha) ?? SlideGradient.Average(gradient));
+            return (true, fillStyles.Resolve(reference, reference.Index?.Value).OneColor());
         }
 
         var fill = cellStyle?.Elements().FirstOrDefault(_ => _.LocalName == "fill");
@@ -245,6 +244,11 @@ sealed class TableStyleResolver
             ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } background)
         {
             return (true, background.WithOpacity(ShapeParser.ExtractSolidFillAlpha(solid)));
+        }
+
+        if (fill?.GetFirstChild<A.PatternFill>() is { } pattern)
+        {
+            return (true, ShapeParser.ExtractPatternFill(pattern, themeColors).Average());
         }
 
         return (false, null);

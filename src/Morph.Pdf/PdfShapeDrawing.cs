@@ -1,7 +1,7 @@
 ﻿/// <summary>
 /// Shape-drawing primitives shared by <see cref="PdfPainter"/>: path construction (rectangles, ellipses,
-/// lines, group-shape contours and custGeom polygons), filling and stroking, group pictures and
-/// linear-gradient paints — the raster analogue is <c>SkiaShapeDrawing</c>/<c>ImageSharpShapeDrawing</c>.
+/// lines, group-shape contours and custGeom polygons), filling and stroking, and group pictures
+/// (<see cref="PdfShapeFill"/> has gradients and patterns) — the raster analogue is <c>SkiaShapeDrawing</c>/<c>ImageSharpShapeDrawing</c>.
 /// </summary>
 static class PdfShapeDrawing
 {
@@ -68,7 +68,7 @@ static class PdfShapeDrawing
     }
 
     // Adds one contour; a fill closes an open figure by itself, so only a stroke cares about close.
-    static void AddContour(PathBuilder builder, (double X, double Y)[] points, bool close)
+    internal static void AddContour(PathBuilder builder, (double X, double Y)[] points, bool close)
     {
         builder.MoveTo((float) points[0].X, (float) points[0].Y);
         for (var index = 1; index < points.Length; index++)
@@ -290,24 +290,6 @@ static class PdfShapeDrawing
         }
 
         return builder.Build();
-    }
-
-    // A linear gradient across the shape's bounding box (GradientFill.Axis), as the raster backends'.
-    internal static Paint BuildGradientPaint(GradientFill gradient, double x, double y, double width, double height)
-    {
-        var (start, end) = gradient.Axis(x, y, width, height);
-        return Paint.LinearGradient(
-            (float) start.X,
-            (float) start.Y,
-            (float) end.X,
-            (float) end.Y,
-            [
-                .. gradient.AllStops.Select(_ =>
-                {
-                    var color = PdfRenderContext.ParseColor(_.ColorHex);
-                    return new Krilla.GradientStop((float) _.Position, Color.Rgb(color.R, color.G, color.B), (float) Math.Clamp(_.Alpha, 0, 1));
-                })
-            ]);
     }
 }
 

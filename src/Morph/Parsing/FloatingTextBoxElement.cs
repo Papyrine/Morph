@@ -112,10 +112,15 @@ sealed class FloatingTextBoxElement : DocumentElement
     public double BackgroundAlpha { get; init; } = 1;
 
     /// <summary>
-    /// The background's gradient (<c>a:gradFill</c>), over <see cref="BackgroundColorHex"/>. Read for a
-    /// slide's shapes.
+    /// The background's gradient (<c>a:gradFill</c>), over <see cref="BackgroundColorHex"/>.
     /// </summary>
     public GradientFill? Gradient { get; init; }
+
+    /// <summary>The background's pattern (<c>a:pattFill</c>), over <see cref="BackgroundColorHex"/>.</summary>
+    public PatternFill? Pattern { get; init; }
+
+    /// <summary>What the gradient runs over, as <see cref="FloatingShapeElement.FillOutline"/>.</summary>
+    public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? FillOutline { get; init; }
 
     /// <summary>Outline color as 6-digit hex (a:ln solid fill). Null = no outline.</summary>
     public string? LineColorHex { get; init; }
@@ -188,6 +193,7 @@ sealed class FloatingTextBoxElement : DocumentElement
     {
         if (BackgroundColorHex == null &&
             Gradient == null &&
+            Pattern == null &&
             LineColorHex == null)
         {
             return null;
@@ -207,6 +213,8 @@ sealed class FloatingTextBoxElement : DocumentElement
             FillColorHex = BackgroundColorHex,
             FillAlpha = BackgroundAlpha,
             Gradient = Gradient,
+            Pattern = Pattern,
+            FillOutline = FillOutline,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints > 0 ? LineWidthPoints : null,
             LineAlpha = LineAlpha,
@@ -250,6 +258,8 @@ sealed class FloatingTextBoxElement : DocumentElement
             BackgroundColorHex = BackgroundColorHex,
             BackgroundAlpha = BackgroundAlpha,
             Gradient = Gradient,
+            Pattern = Pattern,
+            FillOutline = FillOutline,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints,
             LineAlpha = LineAlpha,
@@ -305,6 +315,8 @@ sealed class FloatingTextBoxElement : DocumentElement
             BackgroundColorHex = BackgroundColorHex,
             BackgroundAlpha = BackgroundAlpha,
             Gradient = Gradient,
+            Pattern = Pattern,
+            FillOutline = FillOutline,
             LineColorHex = LineColorHex,
             LineWidthPoints = LineWidthPoints,
             LineAlpha = LineAlpha,

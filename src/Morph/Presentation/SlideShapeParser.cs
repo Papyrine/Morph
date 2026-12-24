@@ -155,7 +155,7 @@ sealed class SlideShapeParser(
         var fill = reference != null
             ? fillStyles.Resolve(reference, index)
             : ResolveFill(properties, null);
-        if (fill is {ColorHex: null, Gradient: null})
+        if (fill.IsNone)
         {
             return null;
         }
@@ -171,6 +171,7 @@ sealed class SlideShapeParser(
             FillColorHex = fill.ColorHex,
             FillAlpha = fill.Alpha,
             Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
             RelativeHeight = ordinal
         };
     }
@@ -311,7 +312,10 @@ sealed class SlideShapeParser(
                     // a:grpFill in a member takes the nearest group's own fill
                     var outerFill = groupFillSource;
                     if (group.GroupShapeProperties is { } own &&
-                        (own.GetFirstChild<A.NoFill>() != null || own.GetFirstChild<A.SolidFill>() != null || own.GetFirstChild<A.GradientFill>() != null))
+                        (own.GetFirstChild<A.NoFill>() != null ||
+                         own.GetFirstChild<A.SolidFill>() != null ||
+                         own.GetFirstChild<A.GradientFill>() != null ||
+                         own.GetFirstChild<A.PatternFill>() != null))
                     {
                         groupFillSource = own;
                     }
@@ -411,17 +415,31 @@ sealed class SlideShapeParser(
         // useBgFill fills the shape with the slide's background: savon's title slide and luminous's
         // agenda stand their text on a white panel cut from a white background, which the shape's
         // style reference (accent1) would paint magenta, and its empty spPr not at all.
-        (string? ColorHex, double Alpha, GradientFill? Gradient) fill = (null, 1, null);
+        // It is a window onto the background, which a gradient shows: over a grey ramp out from (20%, 30%)
+        // of the slide, PowerPoint 16 fills an unturned, a turned and an elliptical shape each with the part
+        // of the slide's own ramp behind it (2026-12-24).
+        var fill = ShapeFill.None;
+        var isWindow = false;
         if (shape.UseBackgroundFill?.Value == true)
         {
             if (slideBackground is FloatingShapeElement background)
             {
-                fill = (background.FillColorHex, background.FillAlpha, background.Gradient);
+                isWindow = background.Gradient != null;
+                fill = new(
+                    background.FillColorHex,
+                    background.FillAlpha,
+                    background.Gradient == null
+                        ? null
+                        : background.Gradient with
+                        {
+                            TurnsWithShape = false
+                        },
+                    background.Pattern);
             }
         }
         else if (!pictureFilled)
         {
-            fill = ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle);
+            fill = ResolveFill(placeholders.ResolveFillSource(shape), shape.ShapeStyle).In(shapeProperties);
         }
 
         var outlineSource = placeholders.ResolveOutlineSource(shape);
@@ -435,6 +453,9 @@ sealed class SlideShapeParser(
             var chain = BuildChain(shape, placeholders, defaultTextStyle, master);
             var scale = FontScale(shape.TextBody);
             var (mirrored, rotation) = TextBoxTurn(box);
+            var textFillOutline = isWindow
+                ? GradientPlacement.PageOutline(slideWidthPoints, slideHeightPoints, box.X, box.Y, box.Width, box.Height, rotation, false, false)
+                : null;
             return new FloatingTextBoxElement
             {
                 Content = textParser.Parse(shape.TextBody!, chain, scale, TitleStyle(SlidePlaceholders.Placeholder(shape)), host: hostPart),
@@ -446,7 +467,9 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 BackgroundColorHex = fill.ColorHex,
                 BackgroundAlpha = fill.Alpha,
-                Gradient = fill.Gradient,
+                Gradient = mirrored ? fill.Gradient?.Mirrored() : fill.Gradient,
+                Pattern = fill.Pattern,
+                FillOutline = textFillOutline,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
                 LineDashPattern = dashes,
@@ -474,8 +497,7 @@ sealed class SlideShapeParser(
 
         // A shape with neither fill, outline nor text paints nothing — placeholders left empty by the
         // author are the bulk of these, and PowerPoint does not render their prompt text either.
-        if (fill.ColorHex == null &&
-            fill.Gradient == null &&
+        if (fill.IsNone &&
             outline.ColorHex == null)
         {
             return null;
@@ -492,6 +514,10 @@ sealed class SlideShapeParser(
             FillColorHex = fill.ColorHex,
             FillAlpha = fill.Alpha,
             Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
+            FillOutline = isWindow
+                ? GradientPlacement.PageOutline(slideWidthPoints, slideHeightPoints, box.X, box.Y, box.Width, box.Height, box.RotationDegrees, box.FlipHorizontal, box.FlipVertical)
+                : null,
             LineColorHex = outline.ColorHex,
             LineWidthPoints = outline.WidthPoints,
             LineDashPattern = dashes,
@@ -746,9 +772,8 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var (color, alpha, gradient) = ResolveFill(source, null);
-        if (color == null &&
-            gradient == null)
+        var fill = ResolveFill(source, null);
+        if (fill.IsNone)
         {
             return null;
         }
@@ -770,9 +795,10 @@ sealed class SlideShapeParser(
             VerticalPositionPoints = image.VerticalPositionPoints + inset,
             HorizontalAnchor = image.HorizontalAnchor,
             VerticalAnchor = image.VerticalAnchor,
-            FillColorHex = color,
-            FillAlpha = alpha,
-            Gradient = gradient,
+            FillColorHex = fill.ColorHex,
+            FillAlpha = fill.Alpha,
+            Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
             Preset = image.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
             Subpaths = image.ClipSubpaths,
             RotationDegrees = image.RotationDegrees,
@@ -1266,6 +1292,7 @@ sealed class SlideShapeParser(
             BackgroundColorHex = style.Background.ColorHex,
             BackgroundAlpha = style.Background.Alpha,
             Gradient = style.Background.Gradient,
+            Pattern = style.Background.Pattern,
             RelativeHeight = ordinal
         };
     }
@@ -1308,7 +1335,7 @@ sealed class SlideShapeParser(
 
         var textBody = shape.ChildElements.FirstOrDefault(_ => _.LocalName == "txBody");
         var style = shape.ChildElements.FirstOrDefault(_ => _.LocalName == "style");
-        var fill = ResolveFill(shapeProperties, style);
+        var fill = ResolveFill(shapeProperties, style).In(shapeProperties);
         var outline = ResolveOutline(shapeProperties, style);
 
         if (HasVisibleText(textBody))
@@ -1326,7 +1353,8 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 BackgroundColorHex = fill.ColorHex,
                 BackgroundAlpha = fill.Alpha,
-                Gradient = fill.Gradient,
+                Gradient = mirrored ? fill.Gradient?.Mirrored() : fill.Gradient,
+                Pattern = fill.Pattern,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
                 Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
@@ -1348,8 +1376,7 @@ sealed class SlideShapeParser(
             };
         }
 
-        if (fill.ColorHex == null &&
-            fill.Gradient == null &&
+        if (fill.IsNone &&
             outline.ColorHex == null)
         {
             return null;
@@ -1366,6 +1393,7 @@ sealed class SlideShapeParser(
             FillColorHex = fill.ColorHex,
             FillAlpha = fill.Alpha,
             Gradient = fill.Gradient,
+            Pattern = fill.Pattern,
             LineColorHex = outline.ColorHex,
             LineWidthPoints = outline.WidthPoints,
             Preset = ResolvePreset(shapeProperties),
@@ -1489,11 +1517,11 @@ sealed class SlideShapeParser(
     OpenXmlElement? groupFillSource;
 
     /// <summary>
-    /// The shape's fill: a direct <c>a:solidFill</c>/<c>a:gradFill</c> first, then the
+    /// The shape's fill: a direct <c>a:solidFill</c>/<c>a:gradFill</c>/<c>a:pattFill</c> first, then the
     /// <c>p:style/a:fillRef</c> theme reference. The reference matters — template shapes routinely
     /// carry no direct fill at all and take their entire colour from it.
     /// </summary>
-    (string? ColorHex, double Alpha, GradientFill? Gradient) ResolveFill(OpenXmlElement? properties, OpenXmlElement? style)
+    ShapeFill ResolveFill(OpenXmlElement? properties, OpenXmlElement? style)
     {
         // A member filled as its group is takes the group's fill: funky-shapes-dark's wave and dot
         // grid are white members of groups filled tx1, and drew nothing. The group's own properties
@@ -1503,7 +1531,7 @@ sealed class SlideShapeParser(
         {
             if (groupFillSource is not { } group)
             {
-                return (null, 1, null);
+                return ShapeFill.None;
             }
 
             properties = group;
@@ -1512,17 +1540,22 @@ sealed class SlideShapeParser(
 
         if (properties?.GetFirstChild<A.NoFill>() != null)
         {
-            return (null, 1, null);
+            return ShapeFill.None;
         }
 
         if (properties?.GetFirstChild<A.SolidFill>() is { } solid)
         {
-            return (ShapeParser.ExtractSolidFillColor(solid, themeColors), ShapeParser.ExtractSolidFillAlpha(solid), null);
+            return new(ShapeParser.ExtractSolidFillColor(solid, themeColors), ShapeParser.ExtractSolidFillAlpha(solid));
         }
 
         if (properties?.GetFirstChild<A.GradientFill>() is { } gradient)
         {
-            return (null, 1, SlideGradient.AsDrawn(ShapeParser.ExtractGradientFill(gradient, themeColors)));
+            return new(null, Gradient: SlideGradient.AsDrawn(ShapeParser.ExtractGradientFill(gradient, themeColors)));
+        }
+
+        if (properties?.GetFirstChild<A.PatternFill>() is { } pattern)
+        {
+            return new(null, Pattern: ShapeParser.ExtractPatternFill(pattern, themeColors));
         }
 
         if (style?.GetFirstChild<A.FillReference>() is { } fillReference)
@@ -1530,7 +1563,7 @@ sealed class SlideShapeParser(
             return fillStyles.Resolve(fillReference, fillReference.Index?.Value);
         }
 
-        return (null, 1, null);
+        return ShapeFill.None;
     }
 
     // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).

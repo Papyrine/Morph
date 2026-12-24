@@ -921,7 +921,7 @@ static class SkiaPainter
     }
 
     // A behind-text floating shape: fill and outline of its freeform contours or its preset
-    // rect/ellipse box. Fill is a solid colour or a linear gradient. Image-fill shapes never reach
+    // rect/ellipse box. Fill is a solid colour, a gradient or a pattern. Image-fill shapes never reach
     // here — the Fragmenter routes them to PlacedImage — so ImageData is a defensive skip.
     static void PaintShape(SkiaRenderContext context, SKCanvas canvas, PlacedShape placed)
     {
@@ -933,17 +933,40 @@ static class SkiaPainter
 
         float x = P(context, placed.X), y = P(context, placed.Y), width = P(context, placed.Width), height = P(context, placed.Height);
 
-        // A gradient paint owns its shader and is disposed here; a solid fill and the outline are reused
-        // paints owned by the context and must not be disposed.
-        SKPaint? gradientFill = null;
-        if (shape.Gradient is { } gradient)
+        // A gradient's or a pattern's paint owns its shader and is disposed here; a solid fill and the outline
+        // are reused paints owned by the context and must not be disposed.
+        var gradient = shape.Gradient == null ? null : GradientPlacement.Of(shape.Gradient, shape, x, y, width, height);
+        var shader = shape.Pattern != null
+            ? SkiaShapeFill.Shader(shape.Pattern, context.Scale)
+            : gradient is null or PlacedFanGradient
+                ? null
+                : SkiaShapeFill.Shader(gradient);
+        var shaded = shader == null
+            ? null
+            : new SKPaint
+            {
+                Shader = shader,
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true
+            };
+
+        // Both stand where the page has them, so a turned box's outline is turned under them and not the canvas
+        if (shape.RotationDegrees != 0 &&
+            shaded != null ||
+            gradient is PlacedFanGradient)
         {
-            gradientFill = BuildGradientPaint(gradient, x, y, width, height);
+            shape = shape.Contoured();
+        }
+
+        if (gradient is PlacedFanGradient fan)
+        {
+            using var outline = SkiaShapeDrawing.BuildPolygonPath(shape, x, y, width, height);
+            SkiaShapeFill.DrawFan(canvas, outline, fan);
         }
 
         // Honour the shape's fill/line opacity (a:alpha) — e.g. cover-letters/10's header banner is a 10%
         // accent tint that reads as near-white, not a solid panel. SkiaShapeDrawing.ParseColor applies the alpha.
-        var fill = gradientFill ?? (shape.FillColorHex is { } fillHex ? context.GetReusableFillPaint(SkiaShapeDrawing.ParseColor(fillHex, shape.FillAlpha), antialias: true) : null);
+        var fill = shaded ?? (gradient == null && shape.FillColorHex is { } fillHex ? context.GetReusableFillPaint(SkiaShapeDrawing.ParseColor(fillHex, shape.FillAlpha), antialias: true) : null);
         var line = shape.LineColorHex is { } lineHex ? context.GetReusableRulePaint(SkiaShapeDrawing.ParseColor(lineHex, shape.LineAlpha), P(context, ShapeStroke.WidthPoints(shape.LineWidthPoints))) : null;
 
         // The outline's preset dash. The paint is the context's shared one, so the effect comes off it
@@ -1016,31 +1039,8 @@ static class SkiaPainter
             lineDash.Dispose();
         }
 
-        if (gradientFill != null)
-        {
-            gradientFill.Shader?.Dispose();
-            gradientFill.Dispose();
-        }
-    }
-
-    // A linear gradient across the shape's bounding box (GradientFill.Axis). The caller owns and disposes
-    // the returned paint and its shader.
-    static SKPaint BuildGradientPaint(GradientFill gradient, float x, float y, float width, float height)
-    {
-        var (start, end) = gradient.Axis(x, y, width, height);
-        var stops = gradient.AllStops;
-        var shader = SKShader.CreateLinearGradient(
-            new((float) start.X, (float) start.Y),
-            new((float) end.X, (float) end.Y),
-            [.. stops.Select(_ => SkiaShapeDrawing.ParseColor(_.ColorHex, _.Alpha))],
-            gradient.Stops == null ? null : [.. stops.Select(_ => (float) _.Position)],
-            SKShaderTileMode.Clamp);
-        return new()
-        {
-            Shader = shader,
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true
-        };
+        shaded?.Dispose();
+        shader?.Dispose();
     }
 
     // Each cell: shading first, then its content, then its borders on top — Word's cell paint order — with what

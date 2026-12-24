@@ -17,21 +17,22 @@ sealed class ThemeFillStyles(ThemePart? themePart, ThemeColors? themeColors)
     /// The fill a style reference (<c>a:fillRef</c>, <c>p:bgRef</c>) points at, in the reference's own
     /// colour. A gradient whose stops cannot be read, and a picture, leave that colour as a plain fill.
     /// </summary>
-    public (string? ColorHex, double Alpha, GradientFill? Gradient) Resolve(OpenXmlElement reference, uint? index)
+    public ShapeFill Resolve(OpenXmlElement reference, uint? index)
     {
         if (IsNone(index) ||
             ShapeParser.ExtractSolidFillColor(reference, themeColors) is not { } color)
         {
-            return (null, 1, null);
+            return ShapeFill.None;
         }
 
         return Fill(index, color) switch
         {
             A.SolidFill solid when ShapeParser.ExtractSolidFillColor(solid, themeColors) is { } shaded =>
-                (shaded, ShapeParser.ExtractSolidFillAlpha(solid), null),
+                new(shaded, ShapeParser.ExtractSolidFillAlpha(solid)),
             A.GradientFill gradient when ShapeParser.ExtractGradientFill(gradient, themeColors) is { } blend =>
-                (null, 1, SlideGradient.AsDrawn(blend)),
-            _ => (color, 1, null)
+                new(null, Gradient: SlideGradient.AsDrawn(blend)),
+            A.PatternFill pattern => new(null, Pattern: ShapeParser.ExtractPatternFill(pattern, themeColors)),
+            _ => new(color)
         };
     }
 

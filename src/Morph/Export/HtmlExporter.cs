@@ -1,4 +1,6 @@
-﻿/// <summary>
+﻿using System.Numerics;
+
+/// <summary>
 /// Serializes a <see cref="ParsedDocument"/> to HTML. By default emits a full self-contained
 /// <c>&lt;!doctype html&gt;</c> document with an embedded stylesheet of Word-like defaults
 /// (Calibri 11pt body, sized headings, paragraph margins, table padding) so the output renders
@@ -2848,7 +2850,7 @@ static class HtmlExporter
         void WriteAbsoluteTextBox(FloatingTextBoxElement textBox, int depth)
         {
             var box = TextBoxShape(textBox);
-            if (box.FillColorHex != null || box.Gradient != null || box.LineColorHex != null)
+            if (box.HasFill || box.LineColorHex != null)
             {
                 WriteShape(box, depth);
             }
@@ -2908,6 +2910,8 @@ static class HtmlExporter
                 FillColorHex = textBox.BackgroundColorHex,
                 FillAlpha = textBox.BackgroundAlpha,
                 Gradient = textBox.Gradient,
+                Pattern = textBox.Pattern,
+                FillOutline = textBox.FillOutline,
                 LineColorHex = textBox.LineWidthPoints > 0 ? textBox.LineColorHex : null,
                 LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
                 LineAlpha = textBox.LineAlpha,
@@ -6227,7 +6231,7 @@ static class HtmlExporter
 
         // A background shape (w:drawing anchored behindDoc) becomes an absolutely-positioned inline
         // <svg> in the body's content-area coordinate space, drawn behind text via a negative
-        // z-index. The vector data — solid/gradient/image fill, stroke, preset rect/ellipse or a
+        // z-index. The vector data — solid/gradient/pattern/image fill, stroke, preset rect/ellipse or a
         // flattened custom polygon, plus rotation/flip — all map straight onto SVG primitives.
         /// <summary>Whether the body carries the page backdrop's colour (see Export), so the rectangles are left out.</summary>
         public bool BackdropOnBody { get; init; }
@@ -6238,7 +6242,7 @@ static class HtmlExporter
         /// </summary>
         internal static bool IsPageBackdrop(FloatingShapeElement shape, PageSettings page)
         {
-            if (shape is not {BehindText: true, Preset: PresetShape.Rect, Subpaths: null, Gradient: null, ImageData: null, RotationDegrees: 0, FillAlpha: 1} ||
+            if (shape is not {BehindText: true, Preset: PresetShape.Rect, Subpaths: null, Gradient: null, Pattern: null, ImageData: null, RotationDegrees: 0, FillAlpha: 1} ||
                 DocumentExportHelpers.NormalizeColor(shape.FillColorHex) == null)
             {
                 return false;
@@ -6304,10 +6308,33 @@ static class HtmlExporter
                     if (part.Gradient is { } gradient)
                     {
                         var gradientId = first ? shapeId : shapeIndex++;
-                        builder.Append("<defs>");
-                        AppendGradient(gradient, width, height, gradientId);
-                        builder.Append("</defs>");
-                        fill = $"url(#shape-grad-{gradientId})";
+
+                        // As the shape stands before its turn, since the transform turns its fill with it
+                        var placed = GradientPlacement.Of(gradient, part, 0, 0, width, height, unturned: true);
+                        if (placed is PlacedFanGradient fan)
+                        {
+                            AppendFan(part, fan, width, height, gradientId);
+                            if (part.LineColorHex == null)
+                            {
+                                first = false;
+                                continue;
+                            }
+
+                            fill = "none";
+                        }
+                        else
+                        {
+                            builder.Append("<defs>");
+                            AppendGradient(placed, gradientId);
+                            builder.Append("</defs>");
+                            fill = $"url(#shape-grad-{gradientId})";
+                        }
+                    }
+                    else if (part.Pattern is { } pattern)
+                    {
+                        var patternId = first ? shapeId : shapeIndex++;
+                        AppendPattern(part, pattern, pageLeft, pageTop, width, height, patternId);
+                        fill = $"url(#shape-pattern-{patternId})";
                     }
                     else
                     {
@@ -6658,20 +6685,80 @@ static class HtmlExporter
             }
         }
 
-        // The same axis the painters draw (GradientFill.Axis), in the units of the shape's viewBox.
-        void AppendGradient(GradientFill gradient, double width, double height, int shapeId)
+        // A gradient of one piece where the painters draw it, in the units of the shape's viewBox.
+        void AppendGradient(PlacedGradient gradient, int shapeId)
         {
-            var (start, end) = gradient.Axis(0, 0, width, height);
-            builder.Append($"""<linearGradient id="shape-grad-{shapeId}" gradientUnits="userSpaceOnUse" x1="{Number(start.X)}" y1="{Number(start.Y)}" x2="{Number(end.X)}" y2="{Number(end.Y)}">""");
-            foreach (var stop in gradient.AllStops)
+            if (gradient is PlacedRadialGradient radial)
+            {
+                builder.Append($"""<radialGradient id="shape-grad-{shapeId}" gradientUnits="userSpaceOnUse" cx="{Number(radial.Centre.X)}" cy="{Number(radial.Centre.Y)}" r="{Number(radial.Radius)}" fx="{Fine(radial.Focus.X)}" fy="{Fine(radial.Focus.Y)}"{TransformAttribute("gradientTransform", radial.Shape)}>""");
+                AppendStops(gradient.Stops);
+                builder.Append("</radialGradient>");
+                return;
+            }
+
+            var linear = (PlacedLinearGradient) gradient;
+            builder.Append($"""<linearGradient id="shape-grad-{shapeId}" {Axis(linear.Start, linear.End)}>""");
+            AppendStops(gradient.Stops);
+            builder.Append("</linearGradient>");
+        }
+
+        void AppendStops(IReadOnlyList<GradientStop> stops)
+        {
+            foreach (var stop in stops)
             {
                 var color = DocumentExportHelpers.NormalizeColor(stop.ColorHex) ?? "#000000";
                 var opacity = stop.Alpha < 1 ? $" stop-opacity=\"{Number(stop.Alpha)}\"" : "";
                 builder.Append($"""<stop offset="{Number(stop.Position)}" stop-color="{color}"{opacity} />""");
             }
-
-            builder.Append("</linearGradient>");
         }
+
+        static string Axis((double X, double Y) start, (double X, double Y) end) =>
+            $"gradientUnits=\"userSpaceOnUse\" x1=\"{Number(start.X)}\" y1=\"{Number(start.Y)}\" x2=\"{Number(end.X)}\" y2=\"{Number(end.Y)}\"";
+
+        // The pieces of a gradient that runs out to an outline's edges, inside that outline and unsmoothed
+        // where they meet. They share one list of stops.
+        void AppendFan(FloatingShapeElement shape, PlacedFanGradient fan, double width, double height, int shapeId)
+        {
+            builder.Append($"""<defs><clipPath id="shape-clip-{shapeId}">""");
+            AppendShapeOutline(shape, width, height);
+            builder.Append(shape.EvenOdd ? " clip-rule=\"evenodd\"" : "");
+            builder.Append($""" /></clipPath><linearGradient id="shape-grad-{shapeId}">""");
+            AppendStops(fan.Stops);
+            builder.Append($"""</linearGradient></defs><g{ShapeTransformAttribute(shape, width, height)}><g clip-path="url(#shape-clip-{shapeId})" shape-rendering="crispEdges">""");
+            for (var index = 0; index < fan.Pieces.Count; index++)
+            {
+                var piece = fan.Pieces[index];
+                var points = string.Join(' ', piece.Outline.Select(_ => $"{Number(_.X)},{Number(_.Y)}"));
+                builder.Append($"""<linearGradient id="shape-grad-{shapeId}-{index}" {Axis(piece.Start, piece.End)} href="#shape-grad-{shapeId}" /><polygon points="{points}" fill="url(#shape-grad-{shapeId}-{index})" />""");
+            }
+
+            builder.Append("</g></g>");
+        }
+
+        // A pattern's cell, laid from the page's corner and level whatever way the shape stands.
+        void AppendPattern(FloatingShapeElement shape, PatternFill pattern, double pageLeft, double pageTop, double width, double height, int shapeId)
+        {
+            const double cell = PatternFill.CellPoints;
+            Matrix3x2.Invert(GradientPlacement.Turn(shape, 0, 0, width, height), out var level);
+            builder.Append($"""<defs><pattern id="shape-pattern-{shapeId}" patternUnits="userSpaceOnUse" x="{Number(-(pageLeft % cell))}" y="{Number(-(pageTop % cell))}" width="{Number(cell)}" height="{Number(cell)}"{TransformAttribute("patternTransform", level)}>""");
+            foreach (var (colorHex, alpha, rectangles) in pattern.Layers())
+            {
+                const double side = PatternFill.PixelPoints;
+                var path = string.Concat(rectangles.Select(_ => $"M{Number(_.X * side)},{Number(_.Y * side)}h{Number(_.Width * side)}v{Number(_.Height * side)}h{Number(-_.Width * side)}z"));
+                var opacity = alpha < 1 ? $" fill-opacity=\"{Number(alpha)}\"" : "";
+                builder.Append($"""<path d="{path}" fill="{DocumentExportHelpers.NormalizeColor(colorHex) ?? "#000000"}"{opacity} />""");
+            }
+
+            builder.Append("</pattern></defs>");
+        }
+
+        static string TransformAttribute(string name, Matrix3x2 matrix) =>
+            matrix.IsIdentity
+                ? ""
+                : $" {name}=\"matrix({Fine(matrix.M11)} {Fine(matrix.M12)} {Fine(matrix.M21)} {Fine(matrix.M22)} {Fine(matrix.M31)} {Fine(matrix.M32)})\"";
+
+        static string Fine(double value) =>
+            value.ToString("0.####", CultureInfo.InvariantCulture);
 
         static string ShapeTransformAttribute(FloatingShapeElement shape, double width, double height)
         {

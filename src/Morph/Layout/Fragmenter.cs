@@ -1961,7 +1961,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         EmitBodyFloat(shape, shape.VerticalAnchor, shape.AnchorParagraph);
                         break;
 
-                    case FloatingShapeElement {ImageData: null} shape when shape.Gradient != null || shape.FillColorHex != null || shape.LineColorHex != null:
+                    case FloatingShapeElement {ImageData: null} shape when shape.HasFill || shape.LineColorHex != null:
                         EmitBodyFloat(shape, shape.VerticalAnchor, shape.AnchorParagraph);
                         break;
 
@@ -7746,8 +7746,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 else if (element is FloatingShapeElement shape)
                 {
                     var (shapeX, shapeY) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, shape.VerticalStrip, anchor);
-                    // An image-fill shape paints as a plain image (PaintShape skips image fills); a solid,
-                    // gradient or outlined shape paints as a PlacedShape — mirroring the body-float shape cases.
+                    // An image-fill shape paints as a plain image (PaintShape skips image fills); any other
+                    // filled or outlined shape paints as a PlacedShape — mirroring the body-float shape cases.
                     // Front-of-text band shapes are admitted too (cards/05's 0.5pt fold-guide rules).
                     if (shape.ImageData is {Length: > 0} shapeImage &&
                         shape.ImageContentType != "image/svg+xml")
@@ -7755,9 +7755,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         items.Add(ShapeImage(shape, shapeX, shapeY, shapeImage));
                     }
                     else if (shape.ImageData == null &&
-                             (shape.Gradient != null ||
-                              shape.FillColorHex != null ||
-                              shape.LineColorHex != null))
+                             (shape.HasFill || shape.LineColorHex != null))
                     {
                         items.AddRange(PlaceShape(shape, shapeX, shapeY));
                     }

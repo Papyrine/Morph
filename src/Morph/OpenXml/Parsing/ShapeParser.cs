@@ -175,12 +175,12 @@ static class ShapeParser
             }
         }
 
-        // Try gradient fill (linear only — radial/path fall through to no fill)
-        var gradFill = shapeProps.GetFirstChild<A.GradientFill>();
-        if (gradFill != null)
+        // Try gradient and pattern fills
+        if (shapeProps.GetFirstChild<A.GradientFill>() != null ||
+            shapeProps.GetFirstChild<A.PatternFill>() != null)
         {
-            var gradient = ExtractGradientFill(gradFill, themeColors);
-            if (gradient != null)
+            var (gradient, pattern, fillColorHex) = ExtractPaintedFill(shapeProps, themeColors);
+            if (fillColorHex != null)
             {
                 return new()
                 {
@@ -201,7 +201,8 @@ static class ShapeParser
                     VerticalPositionPercent = positioning.VerticalPositionPercent,
                     VerticalStrip = positioning.VerticalStrip,
                     Gradient = gradient,
-                    FillColorHex = gradient.StartColorHex,
+                    Pattern = pattern,
+                    FillColorHex = fillColorHex,
                     LineColorHex = lineColor,
                     LineWidthPoints = lineWidth,
                     LineAlpha = lineAlpha,
@@ -908,6 +909,9 @@ static class ShapeParser
         var layers = Layers(shapeProps, widthPt, heightPt);
         var (rotation, flipH, flipV) = ExtractTransform(xfrm);
 
+        // A gradient still runs over the whole of a shape cut below
+        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline = null;
+
         // Word cuts group children at the group's frame; both boxes share the anchor's
         // coordinate space, so the clip is plain geometry on the unit-square contours.
         // Rotated shapes' contours turn about their centre at render and are left unclipped.
@@ -932,6 +936,7 @@ static class ShapeParser
 
             if (!ReferenceEquals(clipped, contours))
             {
+                fillOutline = contours;
                 subpaths = clipped;
                 layers = null;
             }
@@ -972,19 +977,17 @@ static class ShapeParser
             }
         }
 
-        // Linear gradient fill. The standalone branch has read a:gradFill from the start,
+        // Gradient and pattern fills. The standalone branch has read a:gradFill from the start,
         // but every corpus gradient sits on a GROUP child (labels/04's 90° accent bars,
         // cover-letters/06's banner segments) — this path dropped them and the walk
         // flattened them to the fillRef colour. Faithful geometry only: the renderers fill
         // gradients through parsed contours or a plain rect/ellipse preset, and an unbuilt
         // preset would paint its BOUNDING BOX (labels/04's hexagon accents drew as saturated
         // gradient boxes over Word's soft hexagons — worse than absent).
-        var gradFill = shapeProps.GetFirstChild<A.GradientFill>();
-        if (gradFill != null &&
-            (subpaths != null || HasStrokeablePresetOutline(shapeProps)))
+        if (subpaths != null || HasStrokeablePresetOutline(shapeProps))
         {
-            var gradient = ExtractGradientFill(gradFill, themeColors);
-            if (gradient != null)
+            var (gradient, pattern, fillColorHex) = ExtractPaintedFill(shapeProps, themeColors);
+            if (fillColorHex != null)
             {
                 return new()
                 {
@@ -998,8 +1001,10 @@ static class ShapeParser
                     VerticalAnchor = positioning.VerticalAnchor,
                     BehindText = true,
                     // Percent sizing intentionally not propagated — see solid-fill branch.
+                    FillOutline = fillOutline,
                     Gradient = gradient,
-                    FillColorHex = gradient.StartColorHex,
+                    Pattern = pattern,
+                    FillColorHex = fillColorHex,
                     LineColorHex = lineColor,
                     LineWidthPoints = lineWidth,
                     LineAlpha = lineAlpha,
@@ -1094,11 +1099,11 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Extracts the alpha (opacity) value from a solid fill element, as a 0.0–1.0 ratio.
-    /// Reads `a:alpha` under either the srgbClr or schemeClr child, or the solidFill itself.
+    /// Extracts the alpha (opacity) value from a solid fill element, or another that holds a colour, as a
+    /// 0.0–1.0 ratio. Reads `a:alpha` under either the srgbClr or schemeClr child, or the solidFill itself.
     /// Returns 1.0 (fully opaque) if no alpha is set.
     /// </summary>
-    public static double ExtractSolidFillAlpha(A.SolidFill solidFill)
+    public static double ExtractSolidFillAlpha(OpenXmlElement solidFill)
     {
         var alphaElement = solidFill.Descendants<A.Alpha>().FirstOrDefault();
         if (alphaElement?.Val?.HasValue == true)
@@ -1159,10 +1164,64 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Extracts a 2-stop linear gradient from a:gradFill. Multi-stop gradients are flattened to
-    /// the lowest- and highest-position stops; radial / path gradients fall through to null.
+    /// The pattern of an a:pattFill. What it leaves out is what Office draws: pct5 for no pattern, black for
+    /// no foreground and white for no background (PowerPoint 16, 2026-12-24).
     /// </summary>
-    public static GradientFill? ExtractGradientFill(A.GradientFill gradFill, ThemeColors? themeColors)
+    public static PatternFill ExtractPatternFill(A.PatternFill pattFill, ThemeColors? themeColors)
+    {
+        var pattern = new PatternFill
+        {
+            Preset = pattFill.Preset?.InnerText ?? "pct5"
+        };
+        if (pattFill.ForegroundColor is { } fore)
+        {
+            pattern = pattern with
+            {
+                ForeColorHex = ExtractSolidFillColor(fore, themeColors) ?? pattern.ForeColorHex,
+                ForeAlpha = ExtractSolidFillAlpha(fore)
+            };
+        }
+
+        if (pattFill.BackgroundColor is { } back)
+        {
+            pattern = pattern with
+            {
+                BackColorHex = ExtractSolidFillColor(back, themeColors) ?? pattern.BackColorHex,
+                BackAlpha = ExtractSolidFillAlpha(back)
+            };
+        }
+
+        return pattern;
+    }
+
+    /// <summary>
+    /// A shape's own gradient or pattern, with the plain colour that stands for it where only a colour is
+    /// read; all null where its properties hold neither.
+    /// </summary>
+    public static (GradientFill? Gradient, PatternFill? Pattern, string? ColorHex) ExtractPaintedFill(OpenXmlElement shapeProperties, ThemeColors? themeColors)
+    {
+        if (shapeProperties.GetFirstChild<A.GradientFill>() is { } gradFill &&
+            ExtractGradientFill(gradFill, themeColors, shapeProperties) is { } gradient)
+        {
+            return (gradient, null, gradient.StartColorHex);
+        }
+
+        if (shapeProperties.GetFirstChild<A.PatternFill>() is { } pattFill)
+        {
+            var pattern = ExtractPatternFill(pattFill, themeColors);
+            return (null, pattern, pattern.Average());
+        }
+
+        return (null, null, null);
+    }
+
+    /// <summary>
+    /// Extracts the gradient of an a:gradFill: its stops, and its angle or its path. Without either Office
+    /// runs it from left to right. Null where its first or last colour cannot be read.
+    /// <paramref name="shapeProperties"/> are the shape's, where the caller has them to hand, whose geometry
+    /// a gradient along the shape's outline goes by (<see cref="ShapeGradientPath.In"/>).
+    /// </summary>
+    public static GradientFill? ExtractGradientFill(A.GradientFill gradFill, ThemeColors? themeColors, OpenXmlElement? shapeProperties = null)
     {
         var stopList = gradFill.GetFirstChild<A.GradientStopList>();
         if (stopList == null)
@@ -1191,7 +1250,6 @@ static class ShapeParser
         var lastAlpha = ExtractGradientStopAlpha(stops[^1]);
 
         // a:lin/@ang is in 60000ths of a degree, measured clockwise from horizontal-X-axis.
-        // Linear gradient is the only type we model; path/radial fall through to null.
         var lin = gradFill.GetFirstChild<A.LinearGradientFill>();
         var angle = lin?.Angle?.Value is { } ang ? ang / 60000.0 : 0.0;
 
@@ -1211,7 +1269,7 @@ static class ShapeParser
             }
         }
 
-        return new()
+        var gradient = new GradientFill
         {
             StartColorHex = first,
             EndColorHex = last,
@@ -1221,6 +1279,7 @@ static class ShapeParser
             EndAlpha = lastAlpha,
             Stops = all
         };
+        return ShapeGradientPath.In(ShapeGradientPath.Read(gradient, gradFill), shapeProperties);
     }
 
     // a:alpha under the stop colour, in 1/1000 of a percent (100000 = opaque); absent means opaque.

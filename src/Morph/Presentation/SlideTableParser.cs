@@ -112,7 +112,10 @@ sealed class SlideTableParser(ThemeColors? themeColors, DrawingTextParser textPa
             ? ShapeParser.ExtractSolidFillColor(ownFill, themeColors)?.WithOpacity(ShapeParser.ExtractSolidFillAlpha(ownFill))
             : properties?.GetFirstChild<A.NoFill>() != null
                 ? null
-                : styled.BackgroundColorHex;
+                : properties?.GetFirstChild<A.PatternFill>() is { } pattern
+                    // A cell's shading is one colour in the model
+                    ? ShapeParser.ExtractPatternFill(pattern, themeColors).Average()
+                    : styled.BackgroundColorHex;
 
         var content = cell.TextBody is { } body
             ? textParser.Parse(body, new([body.ListStyle, TextStyle(styled)]), host: hostPart)
