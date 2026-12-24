@@ -18,7 +18,7 @@ static partial class FormulaFunctions
         add(new("AVERAGEIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Average)));
         add(new("MINIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Min)));
         add(new("MAXIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Max)));
-        add(new("MEDIAN", 1, 255, _ => Summary(_, Median, true)));
+        add(new("MEDIAN", 1, 255, Median));
         add(new("MODE", 1, 255, _ => Summary(_, Mode)));
         add(new("MODE.SNGL", 1, 255, _ => Summary(_, Mode)));
         add(new("STDEV", 1, 255, _ => Summary(_, SampleDeviation)));
@@ -165,6 +165,29 @@ static partial class FormulaFunctions
         return Number((double) area.Rows * area.Columns - args.Evaluator.Tally(area, RangePart.Counts).Written);
     }
 
+    static FormulaValue Median(FunctionArguments args)
+    {
+        // An IF might pick the numbers, which Summary sees to.
+        var evaluator = args.Evaluator;
+        if (args.Count > 1 ||
+            args.Node(0) is CallNode {Name: "IF"} ||
+            args.Raw(0) is not {IsReference: true} range ||
+            evaluator.Sized(range.Area) is not var (numbers, within, error))
+        {
+            return Summary(args, Median, true);
+        }
+
+        if (error is { } first)
+        {
+            return Error(first);
+        }
+
+        var (count, middle) = (within.To - within.From, (within.To - within.From) / 2);
+        return count == 0
+            ? Error(FormulaError.Number)
+            : Median(count % 2 == 1 ? null : numbers.At(within, middle - 1), numbers.At(within, middle));
+    }
+
     // Of numbers in order of size.
     static FormulaValue Median(ReadOnlySpan<double> sorted)
     {
@@ -174,13 +197,12 @@ static partial class FormulaFunctions
         }
 
         var middle = sorted.Length / 2;
-        if (sorted.Length % 2 == 1)
-        {
-            return Number(sorted[middle]);
-        }
-
-        return Number((sorted[middle - 1] + sorted[middle]) / 2);
+        return Median(sorted.Length % 2 == 1 ? null : sorted[middle - 1], sorted[middle]);
     }
+
+    // The middle one, or what is halfway between the two there are.
+    static FormulaValue Median(double? before, double middle) =>
+        Number(before is { } other ? (other + middle) / 2 : middle);
 
     // The value that comes most often, the first to come so often if several do; #N/A if none repeats.
     static FormulaValue Mode(ReadOnlySpan<double> numbers)
@@ -271,6 +293,18 @@ static partial class FormulaFunctions
             return Kth(run.Sorted(tally.Numbers), place, largest);
         }
 
+        if (raw.IsReference &&
+            evaluator.Sized(raw.Area) is var (sized, within, wrong))
+        {
+            if (wrong is { } error)
+            {
+                return Error(error);
+            }
+
+            var place = Place(within.To - within.From, args.Number(1), largest);
+            return place.IsError ? place : Number(sized.At(within, (int) place.Number));
+        }
+
         var numbers = evaluator.Book.Memory.Rent();
         try
         {
@@ -308,24 +342,26 @@ static partial class FormulaFunctions
 
     static FormulaValue Kth(ReadOnlySpan<double> sorted, FormulaValue k, bool largest)
     {
+        var place = Place(sorted.Length, k, largest);
+        return place.IsError ? place : Number(sorted[(int) place.Number]);
+    }
+
+    // Which of so many numbers in order of size is asked for, counted from 0.
+    static FormulaValue Place(int count, FormulaValue k, bool largest)
+    {
         if (k.IsError)
         {
             return k;
         }
 
         if (k.Number < 1 ||
-            k.Number > sorted.Length)
+            k.Number > count)
         {
             return Error(FormulaError.Number);
         }
 
         // Between two places both take the smaller number: SMALL(r, 1.9) is the first, LARGE(r, 1.1) the second.
-        if (largest)
-        {
-            return Number(sorted[^(int) Math.Ceiling(k.Number)]);
-        }
-
-        return Number(sorted[(int) Math.Floor(k.Number) - 1]);
+        return Number(largest ? count - Math.Ceiling(k.Number) : Math.Floor(k.Number) - 1);
     }
 
     static FormulaValue Rank(FunctionArguments args, bool average)
@@ -357,6 +393,12 @@ static partial class FormulaFunctions
             var sorted = run.Sorted(count);
             less = SortedNumbers.Below(sorted, number.Number);
             same = SortedNumbers.UpTo(sorted, number.Number) - less;
+        }
+        else if (args.Evaluator.Sized(raw.Area) is var (sized, within, _))
+        {
+            count = within.To - within.From;
+            less = sized.Below(within, number.Number);
+            same = sized.UpTo(within, number.Number) - less;
         }
         else
         {

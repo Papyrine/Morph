@@ -17,33 +17,32 @@ sealed class OrderedPairs
     readonly int[][] zeros;
     readonly double[][]? sums;
 
-    /// <param name="first">The rows in one order, the numbers beside them with it where they are to be added up.</param>
-    /// <param name="second">The same rows in another.</param>
-    public OrderedPairs(OrderedRows first, OrderedRows second)
+    /// <param name="places">For each row in the one order its place, which is no one else's to change.</param>
+    /// <param name="ranks">For each place where it is in the other.</param>
+    /// <param name="numbers">The number beside each place, where they are to be added up.</param>
+    public OrderedPairs(int[] places, int[] ranks, double[]? numbers)
     {
-        var count = first.Count;
+        var count = places.Length;
         var digits = Digits(count);
         zeros = new int[digits][];
-        var numbers = first.Numbers;
-        if (first.IsWhole)
+        if (numbers != null)
         {
             sums = new double[digits][];
         }
 
-        var places = first.Places.ToArray();
         var dealt = new int[count];
         for (var digit = digits - 1; digit >= 0; digit--)
         {
             var before = new int[count + 1];
             for (var index = 0; index < count; index++)
             {
-                before[index + 1] = before[index] + 1 - ((second.Ranks[places[index]] >> digit) & 1);
+                before[index + 1] = before[index] + 1 - ((ranks[places[index]] >> digit) & 1);
             }
 
             var (zero, one) = (0, before[count]);
             foreach (var place in places)
             {
-                if (((second.Ranks[place] >> digit) & 1) == 0)
+                if (((ranks[place] >> digit) & 1) == 0)
                 {
                     dealt[zero++] = place;
                 }
@@ -79,9 +78,35 @@ sealed class OrderedPairs
         return (count - less, sum - lessSum);
     }
 
-    // The same for the ones that are among the first so many of the second order. Where the last of those has a
-    // 1, the rows with a 0 are all among them, and the ones with a 1 are gone on with; where a 0, no 1 is.
-    (int Count, double Sum) Under((int From, int To) run, int limit)
+    /// <summary>Where in the second order the row of a run of the first is that has so many others of it before it there.</summary>
+    public int At((int From, int To) run, int place)
+    {
+        var (from, to) = run;
+        var rank = 0;
+        for (var digit = zeros.Length - 1; digit >= 0; digit--)
+        {
+            var before = zeros[digit];
+            var (zeroFrom, zeroTo) = (before[from], before[to]);
+            if (place < zeroTo - zeroFrom)
+            {
+                (from, to) = (zeroFrom, zeroTo);
+                continue;
+            }
+
+            place -= zeroTo - zeroFrom;
+            rank |= 1 << digit;
+            (from, to) = (before[^1] + from - zeroFrom, before[^1] + to - zeroTo);
+        }
+
+        return rank;
+    }
+
+    /// <summary>
+    /// What <see cref="Both"/> does for the rows of a run of the first order that are among the first so many of the
+    /// second. Where the last of those has a 1, the rows with a 0 are all among them, and the ones with a 1 are gone
+    /// on with; where a 0, no 1 is.
+    /// </summary>
+    public (int Count, double Sum) Under((int From, int To) run, int limit)
     {
         var (from, to) = run;
         var (count, sum) = (0, 0d);

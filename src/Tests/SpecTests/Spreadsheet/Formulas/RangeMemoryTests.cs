@@ -326,6 +326,10 @@ public class RangeMemoryTests
     [Arguments("AVERAGE(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)")]
     [Arguments("SUM(F$1:FROW#,G$1:GROW#)")]
     [Arguments("COUNTIF(BROW#:B$ROWS#,\"<>\")")]
+    [Arguments("MEDIAN(FROW#:F$ROWS#)")]
+    [Arguments("MEDIAN(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)")]
+    [Arguments("RANK(FROW#,FROW#:F$ROWS#)")]
+    [Arguments("IFERROR(LARGE(FROW#:G$ROWS#,3)-SMALL(FROW#:F$ROWS#,2),0)")]
     public async Task ARangeThatStartsInEveryRow_IsNotReadThroughInEachRow(string formula)
     {
         await Assert.That(Read(formula, 8000) / (double) Read(formula, 2000)).IsLessThan(7);
@@ -347,6 +351,11 @@ public class RangeMemoryTests
     [Arguments("SUM(INDEX(J:J,MAX(1,ROW#-QUARTER#)):JROW#)")]
     [Arguments("SUM(J$1:JROW#,G$1:GROW#,JROW#:J$ROWS#)")]
     [Arguments("SUM(0.1,J$1:JROW#,-0.1)")]
+    [Arguments("MEDIAN(FROW#:G$ROWS#)-MEDIAN(INDEX(F:F,MAX(1,ROW#-QUARTER#)):FROW#)")]
+    [Arguments("IFERROR(MEDIAN(JROW#:J$ROWS#),-1)-IFERROR(MEDIAN(KROW#:K$ROWS#),-1)")]
+    [Arguments("IFERROR(LARGE(JROW#:J$ROWS#,EROW#/2),-1)-IFERROR(SMALL(JROW#:J$ROWS#,EROW#/2),-1)")]
+    [Arguments("IFERROR(LARGE(KROW#:K$ROWS#,2),-1)-IFERROR(SMALL(FROW#:F$ROWS#,JROW#),-1)")]
+    [Arguments("IFERROR(RANK(JROW#,JROW#:J$ROWS#),-1)-IFERROR(RANK.AVG(JROW#,JROW#:K$ROWS#,1),-1)")]
     public async Task ARangeThatStartsInEveryRow_ComesToWhatReadingItThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 

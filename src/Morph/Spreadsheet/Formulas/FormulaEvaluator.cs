@@ -665,6 +665,23 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return null;
     }
 
+    /// <summary>
+    /// The numbers of a range by their size where it starts in a row of its own, which of them are in it, and the
+    /// first error that is in it too; null while they are to be put in order for it alone.
+    /// </summary>
+    public (SizedNumbers Numbers, (int From, int To) Within, FormulaError? Error)? Sized(FormulaArea area)
+    {
+        if (!Book.Settle(area) ||
+            Book.Memory.Sized(area) is not { } numbers)
+        {
+            return null;
+        }
+
+        var tally = new RangeTally();
+        Add(area, RangePart.Counts, RangeFilter.None, ref tally);
+        return (numbers, numbers.Within(area.FirstRow, area.LastRow), tally.Error);
+    }
+
     /// <summary>Where the values of a range one column wide stand, null while it is to be read through.</summary>
     public ColumnIndex? Index(FormulaArea area)
     {

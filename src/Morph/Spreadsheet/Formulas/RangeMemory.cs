@@ -49,6 +49,7 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, MatchedRows? Known)> matched = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedSets? Known)> sets = [];
+    readonly Dictionary<OrderedKey, (int Asked, SizedNumbers? Known)> sized = [];
     readonly Dictionary<OrderedKey, (int Asked, ProductTerms? Known)> terms = [];
     readonly Dictionary<OrderedKey, (double First, HashSet<double>? More)> factors = [];
     readonly List<FormulaColumn> columns = [];
@@ -69,6 +70,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         matched.Clear();
         ordered.Clear();
         sets.Clear();
+        sized.Clear();
         terms.Clear();
         factors.Clear();
         held = 0;
@@ -163,6 +165,61 @@ sealed class RangeMemory(FormulaWorkbook book)
 
             return last;
         });
+    }
+
+    /// <summary>
+    /// The numbers in the columns of an area by their size, for a range that starts wherever it does, or null while
+    /// they are better put in order for it alone. All that is in the columns has to have been worked out, and not
+    /// the area's cells alone.
+    /// </summary>
+    public SizedNumbers? Sized(FormulaArea area)
+    {
+        if (IsShort(area))
+        {
+            return null;
+        }
+
+        // The ones that start in one row are the run's to put in order.
+        var sheet = book.Sheets[area.Sheet];
+        var start = new RangeStart(area.Sheet, area.FirstRow, area.FirstColumn, Math.Min(area.LastColumn, sheet.MaxColumn), RangeFilter.None);
+        if (runs.TryGetValue(start, out var running) &&
+            running.Run != null)
+        {
+            return null;
+        }
+
+        var all = area with
+        {
+            FirstRow = 1,
+            LastRow = sheet.MaxRow,
+            LastColumn = start.LastColumn
+        };
+        if (Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow < shortest ||
+            !book.IsSettled(all))
+        {
+            return null;
+        }
+
+        return Learnt(
+            sized,
+            new([new("by size", all)]),
+            often,
+            () =>
+            {
+                var rows = new List<int>();
+                var numbers = new List<double>();
+                foreach (var cell in sheet.In(all.FirstRow, all.FirstColumn, all.LastRow, all.LastColumn))
+                {
+                    if (cell.Value.IsNumber)
+                    {
+                        rows.Add(cell.Row);
+                        numbers.Add(cell.Value.Number);
+                    }
+                }
+
+                return new(rows, numbers);
+            },
+            _ => _.Count);
     }
 
     /// <summary>

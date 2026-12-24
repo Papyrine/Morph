@@ -60,7 +60,7 @@ sealed class OrderedSets
 
         if (IsPaired(kind))
         {
-            pairs ??= new(orders[0], orders[1]);
+            pairs ??= new(orders[0].Places.ToArray(), orders[1].Ranks, orders[0].IsWhole ? orders[0].Numbers : null);
             var (count, sum) = pairs.Both(runs[0], runs[1]);
             return new()
             {
