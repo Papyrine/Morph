@@ -169,8 +169,11 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 categories = Categories(Child(ser, "cat"));
             }
 
+            // A series that does not say is smoothed, in PowerPoint 16 (probed 2026-12-24). A radar's never is
             series.Add(Series(ser, labelText, AutoMarker(kind, plot), Child(plot, "dLbls")) with
             {
+                Smooth = kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Stock &&
+                         (Child(ser, "smooth") is not { } smooth || On(smooth)),
                 Unavailable = errorsAreBlank ? new HashSet<int>() : Errors(Child(ser, "val") ?? Child(ser, "yVal"))
             });
         }

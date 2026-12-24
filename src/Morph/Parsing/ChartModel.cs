@@ -193,6 +193,9 @@ sealed record ChartSeries
     /// <summary>The series' line is turned off (<c>c:spPr/a:ln/a:noFill</c>): a scatter or line series of markers alone.</summary>
     public bool NoLine { get; init; }
 
+    /// <summary><c>c:smooth</c>: a line, scatter or stock series' line is a curve through its points (<see cref="SmoothedLine"/>).</summary>
+    public bool Smooth { get; init; }
+
     /// <summary>The marker drawn at each point of a line, scatter or radar series; null draws none.</summary>
     public ChartMarker? Marker { get; init; }
 

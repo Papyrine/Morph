@@ -997,12 +997,19 @@ sealed partial class ChartComposer(
             }
 
             var strokes = new List<PlacedShape>();
-            for (var point = 1; point < path.Count; point++)
+            if (series.Smooth)
             {
-                if (path[point - 1] is { } from &&
-                    path[point] is { } to)
+                Smoothed(path, stroke, strokes);
+            }
+            else
+            {
+                for (var point = 1; point < path.Count; point++)
                 {
-                    strokes.Add(Rule(from.X, from.Y, to.X, to.Y, stroke));
+                    if (path[point - 1] is { } from &&
+                        path[point] is { } to)
+                    {
+                        strokes.Add(Rule(from.X, from.Y, to.X, to.Y, stroke));
+                    }
                 }
             }
 
@@ -1027,6 +1034,55 @@ sealed partial class ChartComposer(
                 }
             }
         }
+    }
+
+    // A smoothed line, a curve to each run of its points with no gap in it
+    static void Smoothed(List<(float X, float Y)?> path, ChartStroke stroke, List<PlacedShape> strokes)
+    {
+        var run = new List<(float X, float Y)>();
+        var start = 0;
+        for (var index = 0; index <= path.Count; index++)
+        {
+            if (index < path.Count &&
+                path[index] is { } point)
+            {
+                run.Add(point);
+                continue;
+            }
+
+            if (run.Count > 1)
+            {
+                strokes.Add(Trace(SmoothedLine.Curve(run, startsAtGap: start > 0, endsAtGap: index < path.Count), stroke));
+            }
+
+            run.Clear();
+            start = index + 1;
+        }
+    }
+
+    // A line through page points, stroked and not closed, in the box that bounds them
+    static PlacedShape Trace(List<(float X, float Y)> points, ChartStroke stroke)
+    {
+        var left = points.Min(_ => _.X);
+        var top = points.Min(_ => _.Y);
+        var width = Math.Max(points.Max(_ => _.X) - left, 0.01f);
+        var height = Math.Max(points.Max(_ => _.Y) - top, 0.01f);
+        return new(
+            left,
+            top,
+            width,
+            height,
+            new()
+            {
+                WidthPoints = width,
+                HeightPoints = height,
+                LineColorHex = stroke.ColorHex,
+                LineWidthPoints = stroke.WidthPoints,
+                LineAlpha = stroke.Alpha,
+                RoundCap = stroke.RoundCap,
+                OpenOutline = true,
+                Subpaths = [[.. points.Select(_ => ((double) (_.X - left) / width, (double) (_.Y - top) / height))]]
+            });
     }
 
     static bool Within((float X, float Y, float Width, float Height) box, (float X, float Y) point)

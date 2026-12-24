@@ -13,6 +13,8 @@ static class ChartXml
 
     public const string NoFill = "<a:noFill/>";
 
+    const string straight = "<c:smooth val=\"0\"/>";
+
     public static string Solid(string hex) => $"<a:solidFill><a:srgbClr val=\"{hex}\"/></a:solidFill>";
 
     public static string Properties(string content) => $"<c:spPr>{content}</c:spPr>";
@@ -62,11 +64,11 @@ static class ChartXml
     }
 
     /// <summary>A line series: a 2pt line in its own colour, and no marker unless <paramref name="extra"/> gives one.</summary>
-    public static string LineSeries(int index, string points, string extra = "", string categories = "") =>
-        Series(index, points, extra, $"<a:ln w=\"25400\">{Solid(Colors[index])}</a:ln>", categories, "<c:smooth val=\"0\"/>");
+    public static string LineSeries(int index, string points, string extra = "", string categories = "", string smooth = straight) =>
+        Series(index, points, extra, $"<a:ln w=\"25400\">{Solid(Colors[index])}</a:ln>", categories, smooth);
 
     /// <summary>A scatter series: its points as space-parted x,y pairs, the x or the y of one left out with <c>-</c>.</summary>
-    public static string ScatterSeries(int index, string points)
+    public static string ScatterSeries(int index, string points, string smooth = straight)
     {
         var pairs = points.Split(' ').Select(_ => _.Split(',')).ToList();
         return $"""
@@ -77,6 +79,7 @@ static class ChartXml
                   <c:marker><c:symbol val="none"/></c:marker>
                   <c:xVal><c:numRef><c:numCache>{Cache(string.Join(' ', pairs.Select(_ => _[0])))}</c:numCache></c:numRef></c:xVal>
                   <c:yVal><c:numRef><c:numCache>{Cache(string.Join(' ', pairs.Select(_ => _[1])))}</c:numCache></c:numRef></c:yVal>
+                  {smooth}
                 </c:ser>
                 """;
     }
