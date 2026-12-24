@@ -8684,7 +8684,38 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
+            foreach (var run in line.Runs)
+            {
+                runs.AddRange(MapGuide(run, lineLeft + run.X));
+            }
+
             return [.. runs];
+        }
+
+        // The phonetic guide over a run, ink only: the line's text is its base.
+        IEnumerable<PlacedRun> MapGuide(LaidOutRun run, float left)
+        {
+            if (run.Guide is not { } guide)
+            {
+                return [];
+            }
+
+            var runs = new List<PlacedRun>(guide.Count);
+            foreach (var piece in guide)
+            {
+                var placed = new PlacedRun(left + piece.X, piece.Width, piece.Text, piece.Properties, BaselineShift: run.BaselineShift + piece.BaselineShift, InkOnly: true, GlyphX: piece.GlyphX, Glyphs: piece.Glyphs);
+                if (TextRelief.Applies(piece.Properties))
+                {
+                    runs.AddRange(TextRelief.Draw(placed));
+                }
+                else
+                {
+                    runs.Add(placed);
+                }
+            }
+
+            FillBox.Lay(runs, measurer.FontBox);
+            return runs;
         }
 
         // A built-up fraction drawn into its box: each level a line of its own, centred over the other on

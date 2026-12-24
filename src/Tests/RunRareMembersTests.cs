@@ -117,6 +117,7 @@ public class RunRareMembersTests
             Text = new("Calibri", 10, "000000", false, false),
             Palette = []
         };
+        var guide = new RubyGuide { Text = "ruby" };
         var fraction = new MathFraction([], [], 11, true);
         var metafile = new MetafileDrawing([]);
         var run = new Run
@@ -144,7 +145,7 @@ public class RunRareMembersTests
             IsTab = true,
             PositionalTab = positionalTab,
             Symbol = symbol,
-            RubyText = "ruby",
+            Ruby = guide,
             FormControl = formControl,
             Math = math,
             FootnoteReferenceId = "4",
@@ -182,7 +183,7 @@ public class RunRareMembersTests
         await Assert.That(run.IsTab).IsTrue();
         await Assert.That(run.PositionalTab).IsSameReferenceAs(positionalTab);
         await Assert.That(run.Symbol).IsSameReferenceAs(symbol);
-        await Assert.That(run.RubyText).IsEqualTo("ruby");
+        await Assert.That(run.Ruby).IsSameReferenceAs(guide);
         await Assert.That(run.FormControl).IsSameReferenceAs(formControl);
         await Assert.That(run.Math).IsSameReferenceAs(math);
         await Assert.That(run.FootnoteReferenceId).IsEqualTo("4");

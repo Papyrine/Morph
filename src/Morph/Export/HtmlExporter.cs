@@ -5264,11 +5264,14 @@ static class HtmlExporter
             // a line cannot break inside: so each word is a block of its own, scaled, with the
             // width it gives back or takes (its measured width, less or more) as a margin, and the
             // spaces between are scaled by word-spacing.
-            // A phonetic guide: the base text in <ruby>, the guide in its <rt>, which takes the base's
-            // formatting from the ruby around it.
-            if (run.RubyText != null)
+            // A phonetic guide: the base text in <ruby>, the guide in its <rt>. Word marks neither (w:em).
+            if (run.Ruby != null)
             {
-                builder.Append("<ruby>");
+                AppendRubyStart(run.Ruby.Alignment);
+                properties = properties with
+                {
+                    EmphasisMark = EmphasisMark.None
+                };
             }
 
             var size = properties.FontSizePoints > 0 ? properties.FontSizePoints : context.FontSizePoints;
@@ -5340,12 +5343,48 @@ static class HtmlExporter
                 builder.Append("</span>");
             }
 
-            if (run.RubyText is { } guide)
+            if (run.Ruby is { } guide)
             {
-                builder.Append("<rt>");
-                AppendEncodedWithBreaks(guide);
-                builder.Append("</rt></ruby>");
+                AppendRubyText(guide, context);
+                builder.Append("</ruby>");
             }
+        }
+
+        // w:rubyAlign: space-around, which distributeSpace is, is what CSS has where nothing is said. It has
+        // no word for a guide at the base's right end, nor for how far over the base one stands (w:hpsRaise).
+        void AppendRubyStart(RubyAlignment alignment)
+        {
+            var style = alignment switch
+            {
+                RubyAlignment.Center => "ruby-align: center",
+                RubyAlignment.DistributeLetter => "ruby-align: space-between",
+                RubyAlignment.Left => "ruby-align: start",
+                RubyAlignment.RightVertical => "ruby-position: inter-character",
+                _ => null
+            };
+            builder.Append(style == null ? "<ruby>" : $"""<ruby style="{style}">""");
+        }
+
+        // The guide in its own look and size: a browser has an <rt> half as large as its base unless told.
+        void AppendRubyText(RubyGuide guide, TextContext context)
+        {
+            var size = guide.Properties.FontSizePoints;
+            var style = InlineStyle(
+                guide.Properties,
+                context with
+                {
+                    FontSizePoints = size
+                },
+                bodyFont);
+            builder.Append($"""<rt style="font-size: {Length(size)}""");
+            if (style != null)
+            {
+                builder.Append("; ").Append(style);
+            }
+
+            builder.Append("\">");
+            AppendEncodedWithBreaks(guide.Text);
+            builder.Append("</rt>");
         }
 
         // The face a scaled run is measured in, or null where none resolves.

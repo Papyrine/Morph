@@ -615,7 +615,7 @@ static class DocumentExportHelpers
             left.InlineFraction != null || right.InlineFraction != null ||
             left.FootnoteReferenceId != null || right.FootnoteReferenceId != null ||
             left.EndnoteReferenceId != null || right.EndnoteReferenceId != null ||
-            left.RubyText != null || right.RubyText != null)
+            left.Ruby != null || right.Ruby != null)
         {
             return false;
         }

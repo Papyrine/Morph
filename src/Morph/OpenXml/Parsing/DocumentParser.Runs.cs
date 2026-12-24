@@ -802,6 +802,83 @@ sealed partial class DocumentParser
             or >= '\u00B0' and <= '\u00B4' or >= '\u00B6' and <= '\u00BA' or >= '\u00BC' and <= '\u00BF'
             or '\u00D7' or '\u00F7';
 
+    // The guide of a w:ruby, null for one with no text to show. Without a size of its own (w:hps) it is as
+    // large as its run says, and without an alignment centred, as Word has them. What Word leaves off a guide
+    // is left off here (probed 2026-12-24, Word 16): its weight and slant, its rules, its highlight, its
+    // tracking, its raise and its emphasis marks.
+    RubyGuide? ParseRubyGuide(Ruby ruby, MainDocumentPart mainPart, string? paragraphStyleId)
+    {
+        var content = ruby.GetFirstChild<RubyContent>();
+        var text = string.Concat(content?.Descendants<Text>().Select(_ => _.Text) ?? []).ReplaceSeparatorsWithSpace();
+        if (text.Length == 0 ||
+            content!.Descendants<OoxmlRun>().FirstOrDefault(_ => _.GetFirstChild<Text>() != null) is not { } run)
+        {
+            return null;
+        }
+
+        var properties = ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run));
+        if (properties.Hidden)
+        {
+            return null;
+        }
+
+        var declared = ruby.GetFirstChild<RubyProperties>();
+        var size = declared?.GetFirstChild<PhoneticGuideTextFontSize>()?.Val.HalfPointsToPoints() ?? properties.FontSizePoints;
+        var raise = declared?.GetFirstChild<PhoneticGuideRaise>()?.Val.HalfPointsToPoints() ?? RubyGuide.DefaultRaisePoints;
+        return new()
+        {
+            Text = text,
+            Alignment = declared?.GetFirstChild<RubyAlign>()?.Val?.InnerText switch
+            {
+                "distributeLetter" => RubyAlignment.DistributeLetter,
+                "distributeSpace" => RubyAlignment.DistributeSpace,
+                "left" => RubyAlignment.Left,
+                "right" => RubyAlignment.Right,
+                "rightVertical" => RubyAlignment.RightVertical,
+                _ => RubyAlignment.Center
+            },
+            RaisePoints = Math.Clamp(raise, -OoxmlUnits.MaxFontSizePoints, OoxmlUnits.MaxFontSizePoints),
+            Properties = ApplyEastAsiaFont(
+                properties with
+                {
+                    // One of no size at all is drawn a point tall
+                    FontSizePoints = Math.Clamp(size, 1, OoxmlUnits.MaxFontSizePoints),
+                    Bold = false,
+                    Italic = false,
+                    Underline = false,
+                    Strikethrough = false,
+                    DoubleStrikethrough = false,
+                    BackgroundColorHex = null,
+                    Border = null,
+                    CharacterSpacingPoints = 0,
+                    BaselineShiftPoints = 0,
+                    EmphasisMark = EmphasisMark.None
+                },
+                run,
+                text,
+                mainPart,
+                paragraphStyleId)
+        };
+    }
+
+    // The look of a phonetic guide's base: its own runs' in all but the rules, the highlight and the border
+    // about it, which are the run's that holds the w:ruby (its own underline is not drawn at all), and the
+    // raise and the emphasis marks, which are that run's alone. Probed 2026-12-24 (Word 16).
+    static RunProperties RubyBase(RunProperties own, RunProperties holder) =>
+        own with
+        {
+            Underline = holder.Underline,
+            UnderlineStyle = holder.UnderlineStyle,
+            UnderlineColorHex = holder.UnderlineColorHex,
+            Strikethrough = own.Strikethrough || holder.Strikethrough,
+            DoubleStrikethrough = own.DoubleStrikethrough || holder.DoubleStrikethrough,
+            BackgroundColorHex = own.BackgroundColorHex ?? holder.BackgroundColorHex,
+            Border = own.Border ?? holder.Border,
+            BaselineShiftPoints = holder.BaselineShiftPoints,
+            EmphasisMark = holder.EmphasisMark,
+            Unmarked = own.Unmarked == null ? null : RubyBase(own.Unmarked, holder.Unmarked ?? holder)
+        };
+
     // placesAt, when given, is told of each page or column break among the run's children, of each field
     // character, and of each that is or can hold a drawing, how many of the model runs come before it, for
     // the caller to break the paragraph, follow the field or draw there.
@@ -924,8 +1001,8 @@ sealed partial class DocumentParser
                         });
                     break;
                 // A w:ruby — a phonetic guide (furigana, pinyin) over its base text. The base runs
-                // join into one run in the first one's formatting, carrying the guide's text; without
-                // a guide the base runs stand as they are.
+                // join into one run in the first one's formatting, carrying the guide; without a guide
+                // the base runs stand as they are.
                 case Ruby ruby:
                     FlushText();
                     var baseRuns = new List<Run>();
@@ -934,8 +1011,7 @@ sealed partial class DocumentParser
                         baseRuns.AddRange(ParseRun(baseRun, mainPart, paragraphStyleId, hyperlinkUrl));
                     }
 
-                    var guide = string.Concat(ruby.GetFirstChild<RubyContent>()?.Descendants<Text>().Select(_ => _.Text) ?? []);
-                    if (guide.Length == 0 ||
+                    if (ParseRubyGuide(ruby, mainPart, paragraphStyleId) is not { } guide ||
                         baseRuns.Count == 0 ||
                         baseRuns.Any(_ => _.IsTab || _.Symbol != null || _.FootnoteReferenceId != null || _.EndnoteReferenceId != null))
                     {
@@ -947,8 +1023,8 @@ sealed partial class DocumentParser
                         new()
                         {
                             Text = string.Concat(baseRuns.Select(_ => _.Text)),
-                            Properties = baseRuns[0].Properties,
-                            RubyText = guide,
+                            Properties = shared.Share(RubyBase(baseRuns[0].Properties, GetProperties())),
+                            Ruby = guide,
                             HyperlinkUrl = hyperlinkUrl
                         });
                     break;

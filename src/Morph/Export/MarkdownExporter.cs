@@ -772,11 +772,11 @@ static class MarkdownExporter
             var raw = run.PageField is PageFieldKind.None or PageFieldKind.PageReference || pageFieldsPreEvaluated ? run.Text : "1";
 
             // A phonetic guide has no Markdown syntax: it falls back to inline HTML, as underline does.
-            if (run.RubyText is { } guide)
+            if (run.Ruby is { } guide)
             {
                 target.Append("<ruby>");
                 AppendDecorated(target, EscapeInline(raw, inTable), run.Properties, suppressBold: inHeading);
-                target.Append("<rt>").Append(EscapeInline(guide, inTable)).Append("</rt></ruby>");
+                target.Append("<rt>").Append(EscapeInline(guide.Text, inTable)).Append("</rt></ruby>");
                 return;
             }
 

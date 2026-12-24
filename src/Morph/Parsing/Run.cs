@@ -45,7 +45,7 @@ sealed class Run
         public ImageEffectExtent? InlineImageEffectExtent;
         public PositionalTab? PositionalTab;
         public RunSymbol? Symbol;
-        public string? RubyText;
+        public RubyGuide? Ruby;
         public FormControl? FormControl;
         public MathEquation? Math;
         public string? FootnoteReferenceId;
@@ -233,13 +233,12 @@ sealed class Run
         init => Set(value, null, static (_, given) => _.Symbol = given);
     }
 
-    /// <summary>When set, this run is the base text of a <c>w:ruby</c> (a phonetic guide), and this is
-    /// the guide's own text (<c>w:rt</c>), set above it. Layout draws the base text only; the HTML
-    /// exporter writes <c>&lt;ruby&gt;</c>.</summary>
-    public string? RubyText
+    /// <summary>When set, this run is the base text of a <c>w:ruby</c>, and this the phonetic guide
+    /// (<c>w:rt</c>) set over it.</summary>
+    public RubyGuide? Ruby
     {
-        get => rare?.RubyText;
-        init => Set(value, null, static (_, given) => _.RubyText = given);
+        get => rare?.Ruby;
+        init => Set(value, null, static (_, given) => _.Ruby = given);
     }
 
     /// <summary>When set, this run is (part of) the shown value of a form control: a checkbox, drop-down,

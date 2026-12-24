@@ -47,8 +47,9 @@ static class SmallCapsExpander
                 continue;
             }
 
-            // Inline images / tabs aren't text — preserve as-is even if SmallCaps is set.
-            if (run.IsTab || run.InlineImageData is {Length: > 0})
+            // Inline images / tabs aren't text — preserve as-is even if SmallCaps is set. A phonetic guide's
+            // base stays whole for the guide over it, and is expanded where the two are laid out.
+            if (run.IsTab || run.InlineImageData is {Length: > 0} || run.Ruby != null)
             {
                 expanded.Add(run);
                 continue;

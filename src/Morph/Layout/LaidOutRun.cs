@@ -9,5 +9,7 @@
 /// <see cref="BorderInside"/> is set on a piece of a bordered run whose border takes no room of its own
 /// (<see cref="BorderStroke.RunBorderReserves"/>). <see cref="GlyphX"/> is where each character is drawn and
 /// <see cref="Glyphs"/> by which glyphs, as <see cref="PlacedRun.GlyphX"/> and <see cref="PlacedRun.Glyphs"/>.
+/// <see cref="Guide"/> is the phonetic guide drawn over the run, each piece of it at an X and a
+/// <see cref="BaselineShift"/> from this run's own.
 /// </summary>
-readonly record struct LaidOutRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, IReadOnlyList<float>? GlyphX = null, IReadOnlyList<GlyphCluster>? Glyphs = null);
+readonly record struct LaidOutRun(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, IReadOnlyList<float>? GlyphX = null, IReadOnlyList<GlyphCluster>? Glyphs = null, IReadOnlyList<LaidOutRun>? Guide = null);

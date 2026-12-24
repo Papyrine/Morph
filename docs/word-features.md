@@ -593,16 +593,30 @@ A dot, comma or ring over each character, or a dot under it, for emphasis (Chine
 > Known differences: a gradient's box takes in the marks as well as the text in Word, and so runs from 2em over the baseline, where Morph's marks go on with the text's own box; a list's label is drawn without marks (not probed).
 
 
-#### Ruby (Phonetic Guide) `PARTIAL`
+#### Ruby (Phonetic Guide) `DONE`
 
 A phonetic guide (furigana, pinyin) set in small type above its base text (Home > Phonetic Guide).
 
 - **OOXML**: `w:ruby` inside a `w:r`: `w:rubyPr`, the guide's runs in `w:rt`, the base's in `w:rubyBase`
 - **Spec**: ECMA-376 Part 1, §17.3.3.25 `ruby` (Phonetic Guide)
-- **Model**: one `Run` holding the base runs' text in the first base run's formatting, with `Run.RubyText` the guide's text. A ruby with no guide text, or whose base holds a tab, symbol or note reference, leaves its base runs as they are.
-- **Parse**: `DocumentParser.ParseRun` (`case Ruby`), each base `w:r` read through `ParseRun` itself. `w:rubyPr` (alignment, guide size, raise) is not read.
-- **Render**: the raster and PDF backends draw the base text only; the guide is not drawn. The HTML export writes `<ruby>` with the guide in `<rt>`; the Markdown export writes the same inline HTML, as it does for underline.
-- **Test**: `RubyExportTests`
+- **Model**: one `Run` holding the base runs' text in the first base run's formatting, with `Run.Ruby` its guide (`RubyGuide`: text, look, `RubyAlignment`, raise). A ruby with no guide to show, or whose base holds a tab, symbol or note reference, leaves its base runs as they are.
+- **Parse**: `DocumentParser.ParseRun` (`case Ruby`), each base `w:r` read through `ParseRun` itself; `ParseRubyGuide` reads `w:rubyPr` and the guide's look, and `RubyBase` gives the base what is the holding run's to say
+- **Layout**: `CanonicalParagraphMeasurer.LayRuby` lays the two out as one box of the line, `RubyPitch` makes the line's room and `BreaksAtRuby` says where the line may break beside it. The base is the line's text; `Fragmenter.MapGuide` adds the guide as runs of its own (`LaidOutRun.Guide`, `PlacedRun.InkOnly`), which the text layer, the source index and the edit map skip
+- **Render**: every painter, glyph by glyph (`PlacedRun.GlyphX`). The HTML export writes `<ruby>` with the guide in `<rt>`, in its size, colour, face and case, and the alignment as `ruby-align`, or `ruby-position: inter-character` for a vertical one. CSS has no word for `right`, nor for the raise. The Markdown export writes the plain `<ruby>` and `<rt>`, as it does for underline.
+- **Test**: `RubyGuideTests`, `RubyExportTests`, `SourceIndexTests`
+
+> **What Word draws (2026-12-24, about 200 cases read off Word 16's XPS, the same in compatibility modes 14 and 15).**
+>
+> - **Size**: the guide is as large as `w:hps` says, whatever its own `w:sz`; with no `w:hps` its own size, and a point for nought. `w:hpsBaseText` changes nothing.
+> - **Raise**: the guide's baseline is `w:hpsRaise` over the base's, cut to the whole pixel of the 120-dpi grid (22pt is 36px, 11pt 18, 50pt 83). With none it is 23pt, whatever the sizes.
+> - **Width**: the wider of the two, each at its own linear width to the whole pixel. The text beside is pushed apart; a guide never hangs over it.
+> - **Alignment** (`w:rubyAlign`, `center` when absent) places the narrower in the wider, guide or base alike. With slack *s* over *n* characters, spaces counted: `center` s/2 before, `left` none, `right` all of it, `distributeLetter` s/(n - 1) between them (a single one is centred), `distributeSpace` s/n between them and half of that at either end. Each of 140 positions measured is within a pixel of this.
+> - **`rightVertical`** stands the guide to the right of the base, a character under another one em apart, its middle level with the middle of the base's font box, whatever the raise. It takes 1.035 of its font's line across, and the base's letters stand a tenth of an em closer.
+> - **The line** counts the guide as text raised that much: 24pt Arial goes from 46 to 64px under a 12pt guide raised 22pt. The spacing rule, an at-least height and the document grid go by that deeper line; an exact line stays as it is. Under `rightVertical` it is at least as tall as the guide is long.
+> - **Breaking**: a line breaks at either side of the two, though Latin letters stand there, but never between them and a mark that closes after or opens before; never inside, and a justified line does not stretch them.
+> - **Look**: a guide keeps its font, colour, caps, small caps, superscript and `w:w`, and loses bold, italic, underline, strike, position, tracking and emphasis marks. The base is set as its own runs say, but for its underline, which is not drawn. The run holding the two gives neither its size nor its look; its underline and strike run the width of the box, its highlight and border take in the guide, its position raises both without deepening the line, and its emphasis marks are not drawn though the line makes room for them.
+>
+> Known differences: Latin letters and tone marks in a vertical guide are turned on their side in Word, and stand upright here, so such a line comes out deeper; a base or a guide of several runs has the look of the first; a guide's own highlight is not drawn; and a base with a border of its own (rather than the holding run's) takes in the guide, where Word's cuts through it.
 
 > **Consumers**: until 2026-12-14 a `w:ruby` was read past, so its base text vanished from every output along with the guide.
 
@@ -4187,7 +4201,7 @@ Read-only mode, form protection, and editing restrictions.
 
 | Category | Done | Partial | Todo | Wontfix | Total |
 |----------|------|---------|------|---------|-------|
-| 1. Text Formatting | 31 | 1 | 0 | 0 | 32 |
+| 1. Text Formatting | 32 | 0 | 0 | 0 | 32 |
 | 2. Paragraph Formatting | 25 | 1 | 0 | 0 | 26 |
 | 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
 | 4. Tables | 28 | 1 | 0 | 0 | 29 |
@@ -4199,20 +4213,20 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **175** | **6** | **2** | **1** | **184** |
+| **Total** | **176** | **5** | **2** | **1** | **184** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 175
-    "Partial" : 6
+    "Done" : 176
+    "Partial" : 5
     "Todo" : 2
     "Wontfix" : 1
 ```
 
-**Overall coverage: ~95% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
+**Overall coverage: ~96% fully implemented.** TODOs were identified by scanning every `document.xml` (and related parts) under `src/Tests/Inputs/` against the parser's handled tag set; see `src/missingTags.md` for the raw inventory and impact ranking.
 
 
 Priority areas for future implementation:

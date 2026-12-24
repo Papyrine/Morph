@@ -19,12 +19,15 @@
 /// one it lacks is as wide as its missing-glyph box. <see cref="LayoutFonts.Measurer"/> makes the measurer a
 /// conversion lays out with.</para>
 /// </summary>
-sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null, GlyphBorrower? borrower = null) : IParagraphMeasurer
+sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null, GlyphBorrower? borrower = null) : IParagraphMeasurer
 {
     readonly bool squeezeJustifiedLines = compatibility?.SqueezesJustifiedLines == true;
     readonly bool clampsTabStops = compatibility?.ClampsTabStops ?? true;
     readonly bool hangingIndentTabStop = compatibility?.NoHangingIndentTabStop != true;
     readonly bool slideLinePitch = compatibility?.UsesSlideLinePitch == true;
+
+    // Whether a line's text is drawn by Word's pen (DrawAtWordPixels).
+    readonly bool drawsAtWordPixels = compatibility is not ({UsesSlideLinePitch: true} or {DrawsAtLinearAdvances: true});
 
     // The single-spaced pitch a run of this face and size sets its line on: the face's own line box,
     // or on a slide PowerPoint's 1.2 em (CompatibilitySettings.UsesSlideLinePitch).
@@ -309,10 +312,10 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             var textAscent = 0f;
             for (var segment = 0; segment < segments.Count; segment++)
             {
-                runs[segment] = new(segments[segment].X, segments[segment].Width, segments[segment].Text, segments[segment].Properties, segments[segment].Leader, segments[segment].BaselineShift, segments[segment].BorderInside, segments[segment].GlyphX, segments[segment].Glyphs);
+                runs[segment] = new(segments[segment].X, segments[segment].Width, segments[segment].Text, segments[segment].Properties, segments[segment].Leader, segments[segment].BaselineShift, segments[segment].BorderInside, segments[segment].GlyphX, segments[segment].Glyphs, segments[segment].Ruby?.Guide);
                 if (!segments[segment].Blank)
                 {
-                    textAscent = Math.Max(textAscent, AscentPoints(segments[segment].Properties));
+                    textAscent = Math.Max(textAscent, AscentPoints(segments[segment]));
                 }
             }
 
@@ -578,7 +581,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     static float WrappedInsidePad(WrapLine line)
     {
         if (line.Segments.Count == 0 ||
-            line.Segments[0] is not {BorderInside: true, Properties.Border: { } border} first ||
+            line.Segments[0] is not {BorderInside: true, Properties.Border: { } border, Ruby: null} first ||
             first.Text.StartsWith(' '))
         {
             return 0;
@@ -1167,11 +1170,13 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     // BorderInside: text of a bordered run that begins with a space, whose border grows no line
     // (BorderStroke.RunBorderReserves); on every piece of the run, since the RUN's first character decides.
     // Continues: the rest of the word the piece before it began, in another font (GlyphBorrower).
+    // Ruby: a phonetic guide and its base, which the piece holds whole and in place of text of its own.
     // Footnote/EndnoteReferenceId: the note the run cites, on its first text piece only.
-    readonly record struct Piece(bool IsSpace, double Pixels, float Pitch, string Text, RunProperties Properties, LaidOutImage? Image, bool IsBreak, bool IsTab, PositionalTab? Positional = null, bool BreaksBefore = false, float BaselineShift = 0, bool IsInset = false, string? FootnoteReferenceId = null, string? EndnoteReferenceId = null, double FitPixels = 0, bool Closes = false, bool BorderInside = false, bool Continues = false);
+    readonly record struct Piece(bool IsSpace, double Pixels, float Pitch, string Text, RunProperties Properties, LaidOutImage? Image, bool IsBreak, bool IsTab, PositionalTab? Positional = null, bool BreaksBefore = false, float BaselineShift = 0, bool IsInset = false, string? FootnoteReferenceId = null, string? EndnoteReferenceId = null, double FitPixels = 0, bool Closes = false, bool BorderInside = false, bool Continues = false, RubyBox? Ruby = null);
 
     // Blank: the segment holds only spaces, or is a tab's leader — what sets no line's height (IsBlank).
-    readonly record struct WrapSegment(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, IReadOnlyList<float>? GlyphX = null, bool Blank = false, IReadOnlyList<GlyphCluster>? Glyphs = null);
+    // Ruby: the phonetic guide over it and any more of the guide's base that follows it.
+    readonly record struct WrapSegment(float X, float Width, string Text, RunProperties Properties, TabLeader Leader = TabLeader.None, float BaselineShift = 0, bool BorderInside = false, IReadOnlyList<float>? GlyphX = null, bool Blank = false, IReadOnlyList<GlyphCluster>? Glyphs = null, RubyBox? Ruby = null);
 
     // Width is the pen position the line reached, rounded once onto the pixel grid — where a painter
     // and an alignment place things. LinearWidth is the same total unrounded, which is the quantity Word
@@ -1263,7 +1268,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         {
             if (!segment.Blank)
             {
-                textAscent = Math.Max(textAscent, UnsnappedAscentPoints(segment.Properties));
+                textAscent = Math.Max(textAscent, Math.Max(UnsnappedAscentPoints(segment.Properties), segment.Ruby?.Reach ?? 0));
             }
         }
 
@@ -1294,7 +1299,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
         {
             if (!segment.Blank)
             {
-                ascent = Math.Max(ascent, AscentPoints(segment.Properties));
+                ascent = Math.Max(ascent, AscentPoints(segment));
             }
         }
 
@@ -1345,6 +1350,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
             var ascent = AscentPoints(segment.Properties);
             var below = RunPitch(metrics, segment.Properties) + ShadowReach(segment.Properties) - ascent;
+            ascent = Math.Max(ascent, segment.Ruby?.Ascent ?? 0);
             top = Math.Max(top, ascent);
             raisedTop = Math.Max(raisedTop, ascent + (float) segment.Properties.BaselineShiftPoints);
             foot = Math.Max(foot, below);
@@ -2110,8 +2116,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // (2026-11-22): 25 glyphs of Franklin Gothic Book, which has no bold face, at 40pt and
             // 12pt are 4px and 1px wider bold than regular, where the 0.6pt a glyph Word adds would
             // make them 20px wider; drawn at Word's pixels the regular 40pt line was 4px wide too.
-            if (!slideLinePitch &&
-                compatibility?.DrawsAtLinearAdvances != true &&
+            if (drawsAtWordPixels &&
                 extraGapPixels == 0 &&
                 images.Count == 0 &&
                 !HasTab(linePieces))
@@ -2120,7 +2125,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             }
 
             var (raised, lowered) = PositionGrowth(segments);
-            lines.Add(new(width, linearWidth, linePitch, segments, images, footnoteIds, endnoteIds, raised, lowered, marked));
+            lines.Add(new(width, linearWidth, RubyPitch(linePitch, segments), segments, images, footnoteIds, endnoteIds, raised, lowered, marked));
         }
 
         // Automatic hyphenation (w:autoHyphenation, ParagraphProperties.AutoHyphenation): a word that
@@ -2234,7 +2239,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // "NameName…" (eight, 249.6pt) then a tab and 300pt of "M" sends the tab to the next line, from
             // where the text stands at a left stop at 300pt or the 36pt default; with 100 or 160pt of "M",
             // which fits after the stop, the tab stays. The first piece is always taken, so a word that
-            // begins at a break opportunity still advances.
+            // begins at a break opportunity still advances. A line breaks on either side of a phonetic guide
+            // too (BreaksAtRuby).
             double wordPixels = 0;
             double wordFit = 0;
             float wordPitch = 0;
@@ -2243,7 +2249,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                    !pieces[index].IsSpace &&
                    !pieces[index].IsBreak &&
                    (wordPieces.Count == 0 ||
-                    !(pieces[index].BreaksBefore || pieces[index].IsTab)))
+                    !(pieces[index].BreaksBefore || pieces[index].IsTab || BreaksAtRuby(pieces[index - 1], pieces[index]))))
             {
                 wordPixels += pieces[index].Pixels;
                 wordFit += pieces[index].FitPixels;
@@ -2671,6 +2677,28 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
                 continue;
             }
 
+            if (piece.Ruby is { } ruby)
+            {
+                FlushSegment();
+                if (!measureOnly)
+                {
+                    var left = (float) CanonicalTextMeasurer.PixelsToPoints(cursor);
+                    for (var index = 0; index < ruby.Base.Count; index++)
+                    {
+                        segments.Add(
+                            ruby.Base[index] with
+                            {
+                                X = left + ruby.Base[index].X,
+                                BorderInside = piece.BorderInside,
+                                Ruby = index == 0 ? ruby : null
+                            });
+                    }
+                }
+
+                cursor += piece.Pixels;
+                continue;
+            }
+
             // When justifying, a space is a widened gap between words, not part of a segment: end the
             // current word and advance past the space plus its even share of the leftover width. On a
             // squeezed line the share is negative and the gap is narrowed by it.
@@ -2936,7 +2964,16 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
             var borderInside = run.Properties.Border != null &&
                                !BorderStroke.RunBorderReserves(runText);
-            var parts = runText.Split('\n');
+            var ruby = LayRuby(run);
+            // A border round a phonetic guide stands inside the line, which has the guide's room for it.
+            if (ruby != null)
+            {
+                pieces.Add(new(false, ruby.Pixels, Math.Max(pitch, ruby.Pitch), "", drawn, null, false, false, FootnoteReferenceId: noteFootnoteId, EndnoteReferenceId: noteEndnoteId, BorderInside: true, Ruby: ruby));
+                noteFootnoteId = null;
+                noteEndnoteId = null;
+            }
+
+            var parts = ruby == null ? runText.Split('\n') : [];
             for (var partIndex = 0; partIndex < parts.Length; partIndex++)
             {
                 if (partIndex > 0)
@@ -3184,6 +3221,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             return 0;
         }
 
+        // A phonetic guide's base is placed already, under its guide, and only moves along (LayRuby).
         var deltas = new double[segments.Count];
         var glyphCounts = new int[segments.Count];
         var glyphPositions = new float[]?[segments.Count];
@@ -3196,7 +3234,8 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
             // has its own pixels, not the missing face's, and spread its letters apart: it is drawn as
             // laid out.
             var metrics = resolveFont(properties.FontFamily, properties.Bold, properties.Italic);
-            if (metrics is not {UnitsPerEm: > 0} ||
+            if (segment.GlyphX != null ||
+                metrics is not {UnitsPerEm: > 0} ||
                 ownsFace?.Invoke(properties.FontFamily) == false)
             {
                 continue;
@@ -3403,10 +3442,12 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
     /// has it, else at the advances the run was measured by, which is how the painters draw it. Null for a
     /// run whose font does not resolve.
     /// </summary>
-    internal IReadOnlyList<float>? CharacterX(PlacedRun run)
+    internal IReadOnlyList<float>? CharacterX(PlacedRun run) =>
+        CharacterX(run.Text, run.Properties, run.GlyphX, run.Glyphs);
+
+    IReadOnlyList<float>? CharacterX(string text, RunProperties properties, IReadOnlyList<float>? glyphX, IReadOnlyList<GlyphCluster>? clusters)
     {
-        var (text, properties) = (run.Text, run.Properties);
-        if (PlacedRun.Positions(run.GlyphX, text) is { } drawn)
+        if (PlacedRun.Positions(glyphX, text) is { } drawn)
         {
             return drawn;
         }
@@ -3418,7 +3459,7 @@ sealed class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> r
 
         var pointsPerUnit = VerticalRunPosition.RenderSizePoints(properties) * fontWidthScale / metrics.UnitsPerEm;
         var kerning = Kerning(metrics, properties);
-        var pieces = DrawnPieces(metrics, text, run.Glyphs);
+        var pieces = DrawnPieces(metrics, text, clusters);
         var positions = new float[text.Length];
         var character = 0;
         var pen = 0.0;

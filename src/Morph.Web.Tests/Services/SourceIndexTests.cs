@@ -376,6 +376,29 @@ public class SourceIndexTests
         await Assert.That(document.Sources.Followed).IsGreaterThan(20);
     }
 
+    // Emphasis marks and a phonetic guide are drawn over the text and are none of it: not copied, not found,
+    // and passed over in following the line back. The guide's base is of the text, though of no one run.
+    [Test]
+    [Arguments("distributeSpace")]
+    [Arguments("rightVertical")]
+    public async Task MarksAndGuides_AreNotOfTheText(string alignment)
+    {
+        var bytes = EditFixtures.Build(
+            EditFixtures.P(
+                "",
+                EditFixtures.R("one "),
+                EditFixtures.R("marked", "<w:em w:val=\"dot\"/>"),
+                EditFixtures.R(" then "),
+                $"<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"{alignment}\"/></w:rubyPr><w:rt>{EditFixtures.R("guide")}</w:rt><w:rubyBase>{EditFixtures.R("base")}</w:rubyBase></w:ruby></w:r>",
+                EditFixtures.R(" after")));
+        using var document = PagedDocument.Open(bytes, InputFormat.Docx, Sample.FontDirectory, traceSources: true);
+        var layer = document.TextLayer(0);
+
+        await Assert.That(layer.Text).IsEqualTo("one marked then base after\n");
+        await Assert.That(Describe(layer)).IsEqualTo("'one '@0+0 'marked'@1+0 ' then '@2+0 ' after'@6+0");
+        await Assert.That(document.Sources!.Lost).IsEqualTo(0);
+    }
+
     // Tracing is the viewer's: a preview's pages are not asked where their text came from.
     [Test]
     public async Task UnlessAskedFor_NothingIsTraced()
