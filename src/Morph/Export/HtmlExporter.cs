@@ -6576,8 +6576,9 @@ static class HtmlExporter
             builder.Append("</svg></div>\n");
         }
 
-        // What a shape draws in an <svg> of its box: its picture and outline, or each of its parts
-        void AppendShapeFigure(FloatingShapeElement shape, double pageLeft, double pageTop, double width, double height)
+        // What a shape draws in an <svg> of its box: its picture and outline, or each of its parts. One of a chart whose
+        // picture is left out, as the document's are, is drawn in the colour it has besides: a 3-D bubble's.
+        void AppendShapeFigure(FloatingShapeElement shape, double pageLeft, double pageTop, double width, double height, bool ofChart = false)
         {
             var shapeId = shapeIndex++;
             if (shape.ImageData is {Length: > 0} imageData)
@@ -6589,6 +6590,12 @@ static class HtmlExporter
                 if (ResolveImageSource(imageData, shape.ImageContentType, width, height) is { } source)
                 {
                     AppendShapePicture(shape, source, width, height, shapeId);
+                }
+                else if (ofChart &&
+                         DocumentExportHelpers.NormalizeColor(shape.FillColorHex) is { } color)
+                {
+                    AppendShapeGeometry(shape, width, height, color);
+                    return;
                 }
 
                 if (ShapeStrokeAttributes(shape) is { } outline)
@@ -6733,7 +6740,7 @@ static class HtmlExporter
                         }
                         else
                         {
-                            AppendShapeFigure(placed.Shape, pageLeft + placed.X, pageTop + placed.Y, shapeWidth, shapeHeight);
+                            AppendShapeFigure(placed.Shape, pageLeft + placed.X, pageTop + placed.Y, shapeWidth, shapeHeight, ofChart: true);
                         }
 
                         builder.Append("</svg>");

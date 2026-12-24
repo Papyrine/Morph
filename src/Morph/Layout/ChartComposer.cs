@@ -30,6 +30,8 @@ sealed partial class ChartComposer(
     // How much smaller than life the chart is drawn, which its margins shrink with
     float shrunk = 1f;
 
+    ChartSpheres spheres = new();
+
     // The space Excel leaves between a label and what it labels, at the chart's own scale.
     float labelGap = 4f;
 
@@ -72,6 +74,7 @@ sealed partial class ChartComposer(
         chart = Scaled(chart, scale);
         shrunk = (float) scale;
         labelGap = 4f * shrunk;
+        spheres = new();
         bounds = (x, y, width, height);
 
         if (chart.Area.Fill != null || chart.Area.Line != null)
@@ -1502,10 +1505,8 @@ sealed partial class ChartComposer(
         items.AddRange(dataLabels);
     }
 
-    // A bubble, in its series' colour and opacity. A 3-D bubble (c:bubble3D) is shaded as a sphere lit from
-    // its top left, which a gradient from a lighter tint to a darker shade of its colour stands in for. Null
-    // where it has neither fill nor outline.
-    static PlacedShape? Bubble(ChartModel chart, ChartSeries series, int index, int point, float x, float y, float diameter)
+    // A bubble, in its series' colour and opacity. Null where it has neither fill nor outline.
+    PlacedShape? Bubble(ChartModel chart, ChartSeries series, int index, int point, float x, float y, float diameter)
     {
         var fill = PointPaint(chart, series, index, point);
         var line = series.Outline(point);
@@ -1514,24 +1515,15 @@ sealed partial class ChartComposer(
             return null;
         }
 
-        if (chart.Bubble3D &&
-            fill is {ColorHex: { } color})
-        {
-            fill = new(color)
-            {
-                Gradient = new()
-                {
-                    StartColorHex = Shade(color, 0.45),
-                    EndColorHex = Shade(color, -0.45),
-                    DirectionDegrees = 45,
-                    StartAlpha = fill.Alpha,
-                    EndAlpha = fill.Alpha
-                }
-            };
-        }
-
-        return Shape(x - diameter / 2, y - diameter / 2, diameter, diameter, fill, line, [Circle(0.5)]);
+        return Shape(x - diameter / 2, y - diameter / 2, diameter, diameter, BubblePaint(chart, fill, diameter), line, [Circle(0.5)]);
     }
+
+    // A 3-D bubble (c:bubble3D) is a lit sphere, and so is its key
+    ChartPaint? BubblePaint(ChartModel chart, ChartPaint? fill, float diameter) =>
+        chart.Bubble3D &&
+        fill is {ColorHex: { } color}
+            ? spheres.Paint(color, fill.Alpha, diameter)
+            : fill;
 
     // A colour lightened towards white (a positive amount) or darkened towards black (a negative one).
     static string Shade(string hex, double amount)
@@ -1992,7 +1984,7 @@ sealed partial class ChartComposer(
             }
             else if (plot.Kind == ChartKind.Bubble)
             {
-                items.Add(Shape(x + (keyWidth - key) / 2, middle - key / 2, key, key, fill, line, [Circle(0.5, 24)]));
+                items.Add(Shape(x + (keyWidth - key) / 2, middle - key / 2, key, key, BubblePaint(plot, fill, key), line, [Circle(0.5, 24)]));
             }
             else if (strokeKeys)
             {
