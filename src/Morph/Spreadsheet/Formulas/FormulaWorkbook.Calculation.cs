@@ -6,7 +6,9 @@ sealed partial class FormulaWorkbook
 
     int depth;
 
-    // The array formulas that fill a block of cells, which their results are laid over.
+    // The array formulas that fill a block of cells, which their results are laid over. One that fills its own
+    // alone is found by its column as any other is, and there can be one in every row: Excel writes a formula
+    // that could have come to an array as one.
     List<FormulaCell> arrayMasters = [];
 
     /// <summary>What has been learnt of the ranges formulas read, since the workbook was last worked out.</summary>
@@ -81,7 +83,8 @@ sealed partial class FormulaWorkbook
                 cell.Node = Parse(cell.Formula!);
                 cell.Subtotal = cell.Node != null && CallsSubtotal(cell.Node);
                 formulas.Add(cell);
-                if (cell.ArrayRange != null)
+                if (cell.ArrayRange is { } block &&
+                    !IsOwn(cell, block))
                 {
                     arrayMasters.Add(cell);
                 }
@@ -179,6 +182,7 @@ sealed partial class FormulaWorkbook
                 }
 
                 // A cell of an array formula's block is the formula's, which writes it.
+                sheets[area.Sheet].RowsRead += arrayMasters.Count;
                 foreach (var master in arrayMasters)
                 {
                     if (master.Sheet == area.Sheet &&
@@ -335,9 +339,21 @@ sealed partial class FormulaWorkbook
         }
     }
 
+    // Whether an array formula fills no cell but the one it is in.
+    static bool IsOwn(FormulaCell master, SheetRange block) =>
+        block.FirstRow == master.Row &&
+        block.LastRow == master.Row &&
+        block.FirstColumn == master.Column &&
+        block.LastColumn == master.Column;
+
     // An array formula's result laid over its block: each cell its value, #N/A where the result is smaller.
     void Spread(FormulaCell master, SheetRange block, FormulaValue result)
     {
+        if (IsOwn(master, block))
+        {
+            return;
+        }
+
         // It writes cells that some formula may have read before it, reached through OFFSET or INDIRECT.
         Memory.Forget();
         var values = result.IsArray

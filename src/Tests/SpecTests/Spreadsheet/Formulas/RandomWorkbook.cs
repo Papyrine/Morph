@@ -174,6 +174,9 @@ sealed class RandomWorkbook
         var formula = ordered || (random.Next(4) == 0 && (cycles || !downward))
             ? Ordered(column)
             : Formula(column);
+
+        // Array formulas of one cell, one below the other.
+        var arrays = random.Next(8) == 0;
         for (var row = 1; row <= rows; row++)
         {
             var chance = random.Next(30);
@@ -192,6 +195,10 @@ sealed class RandomWorkbook
             }
 
             cell.Formula = text;
+            if (arrays)
+            {
+                cell.ArrayRange = new SheetRange(row, column, row, column);
+            }
         }
     }
 

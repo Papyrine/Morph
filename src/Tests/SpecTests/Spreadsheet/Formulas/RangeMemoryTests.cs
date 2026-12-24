@@ -158,9 +158,9 @@ public class RangeMemoryTests
         await Assert.That(many / (double) few).IsLessThan(6);
     }
 
-    static long Allocated(string formula, int rows)
+    static long Allocated(string formula, int rows, bool arrays = false)
     {
-        var book = FilledDown(formula, rows);
+        var book = FilledDown(formula, rows, arrays: arrays);
         var before = GC.GetAllocatedBytesForCurrentThread();
         book.Recalculate();
         return GC.GetAllocatedBytesForCurrentThread() - before;
@@ -250,14 +250,28 @@ public class RangeMemoryTests
         await Assert.That(RandomWorkbook.Describe(remembered.Sheets[0])).IsEqualTo(RandomWorkbook.Describe(gone.Sheets[0]));
     }
 
-    static long Read(string formula, int rows)
+    // Excel writes a formula that could come to an array as an array formula of the one cell it fills. Nothing
+    // is written over for one, so nothing is forgotten, and no formula looks for what it reads among them all.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUM(FROW#:GROW#)")]
+    [Arguments("SUM(F$1:FROW#)")]
+    [Arguments("SUMIF(B$1:B$ROWS#,BROW#,F$1:F$ROWS#)")]
+    public async Task AnArrayFormulaOfOneCell_ForgetsNothing(string formula)
     {
-        var book = FilledDown(formula, rows);
+        await Assert.That(Read(formula, 4000, true) / (double) Read(formula, 1000, true)).IsLessThan(6);
+        Allocated(formula, 100);
+        await Assert.That(Allocated(formula, 4000, true) / (double) Allocated(formula, 1000, true)).IsLessThan(6);
+    }
+
+    static long Read(string formula, int rows, bool arrays = false)
+    {
+        var book = FilledDown(formula, rows, arrays: arrays);
         book.Recalculate();
         return book.Sheets[0].RowsRead;
     }
 
-    static FormulaWorkbook FilledDown(string formula, int rows, bool remembers = true)
+    static FormulaWorkbook FilledDown(string formula, int rows, bool remembers = true, bool arrays = false)
     {
         var book = new FormulaWorkbook(new(2026, 12, 23))
         {
@@ -274,7 +288,12 @@ public class RangeMemoryTests
             sheet.Add(row, 6).Value = FormulaValue.FromNumber(row * 7919 % 99_991 / 100d);
             sheet.Add(row, 7).Value = FormulaValue.FromNumber((row * 6151 % 99_989 - 40_000) / 100d);
             sheet.Add(row, 8).Value = FormulaValue.FromText($"part{row % 3}");
-            sheet.Add(row, 9).Formula = formula.Replace("ROWS#", $"{rows}").Replace("ROW#", $"{row}");
+            var cell = sheet.Add(row, 9);
+            cell.Formula = formula.Replace("ROWS#", $"{rows}").Replace("ROW#", $"{row}");
+            if (arrays)
+            {
+                cell.ArrayRange = new SheetRange(row, 9, row, 9);
+            }
         }
 
         return book;
