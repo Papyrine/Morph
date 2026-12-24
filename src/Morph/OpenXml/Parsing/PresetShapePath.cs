@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 /// <summary>
 /// One path of a preset shape, worked out for a shape of a size: its contours in the unit square of the
 /// shape's box, and how it is painted.
@@ -112,7 +114,7 @@ sealed class PresetShapePath
                     points.Add((numbers[0], numbers[1]));
                     if (points.Count == (command == 'C' ? 3 : 2))
                     {
-                        Curve(points);
+                        ShapeCurves.AddCurve(contour, CollectionsMarshal.AsSpan(points), curveChords);
                         points.Clear();
                     }
 
@@ -138,14 +140,8 @@ sealed class PresetShapePath
         Finish(Open);
     }
 
-    void Add(double x, double y)
-    {
-        if (contour.Count == 0 ||
-            contour[^1] != (x, y))
-        {
-            contour.Add((x, y));
-        }
-    }
+    void Add(double x, double y) =>
+        ShapeCurves.Add(contour, x, y);
 
     // Banks the contour in hand, scaled from the path's grid into the unit square.
     void Finish(List<IReadOnlyList<(double X, double Y)>> contours)
@@ -159,22 +155,8 @@ sealed class PresetShapePath
     }
 
     // An arc from the point in hand, which is where the ellipse of these radii lies in the start direction.
-    void Arc(double radiusX, double radiusY, double start, double sweep)
-    {
-        var from = ShapeFormula.EllipseAngle(radiusX, radiusY, start);
-        var turn = ShapeFormula.EllipseAngle(radiusX, radiusY, start + sweep) - from;
-        var (x, y) = contour[^1];
-        var first = ShapeFormula.Radians(from);
-        var centerX = x - radiusX * Math.Cos(first);
-        var centerY = y - radiusY * Math.Sin(first);
-
-        var chords = Math.Max(8, (int) Math.Ceiling(Math.Abs(turn) / ChordDegrees(radiusX, radiusY)));
-        for (var chord = 1; chord <= chords; chord++)
-        {
-            var angle = ShapeFormula.Radians(from + turn * chord / chords);
-            Add(centerX + radiusX * Math.Cos(angle), centerY + radiusY * Math.Sin(angle));
-        }
-    }
+    void Arc(double radiusX, double radiusY, double start, double sweep) =>
+        ShapeCurves.AddArc(contour, radiusX, radiusY, start, sweep, ChordDegrees(radiusX, radiusY), fewestChords: 8);
 
     // A small corner needs fewer chords than an arc that is the shape: eight to a quarter turn are within a
     // thousandth of the shape at a quarter of its shorter side.
@@ -184,27 +166,6 @@ sealed class PresetShapePath
         return radiusX * scaleX <= shorter / 4 && radiusY * scaleY <= shorter / 4 ? 90.0 / 8 : degreesPerChord;
     }
 
-    void Curve(List<(double X, double Y)> points)
-    {
-        var start = contour[^1];
-        for (var chord = 1; chord <= curveChords; chord++)
-        {
-            var along = chord / (double) curveChords;
-            var back = 1 - along;
-            if (points.Count == 2)
-            {
-                Add(
-                    back * back * start.X + 2 * back * along * points[0].X + along * along * points[1].X,
-                    back * back * start.Y + 2 * back * along * points[0].Y + along * along * points[1].Y);
-            }
-            else
-            {
-                Add(
-                    back * back * back * start.X + 3 * back * back * along * points[0].X + 3 * back * along * along * points[1].X + along * along * along * points[2].X,
-                    back * back * back * start.Y + 3 * back * back * along * points[0].Y + 3 * back * along * along * points[1].Y + along * along * along * points[2].Y);
-            }
-        }
-    }
 
     // Points, centre, radii, and the share of the radii its inner corners stand at; without that it is a
     // polygon. The first point is at the top.

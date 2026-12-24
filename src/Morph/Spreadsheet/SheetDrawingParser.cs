@@ -266,6 +266,10 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var properties = shape.ShapeProperties;
         var (placed, rotation, flipHorizontal, flipVertical) = Turned(properties?.Transform2D, Placement(properties?.Transform2D, box, transform, anchorIsRoot), transform, anchorIsRoot);
 
+        // A geometry may say lengths of its own, which are the shape's before the page shrinks the sheet
+        var fullWidth = placed.Width / sheetScale;
+        var fullHeight = placed.Height / sheetScale;
+
         var solid = properties?.GetFirstChild<A.SolidFill>();
         var fill = solid != null ? ShapeParser.ExtractSolidFillColor(solid, themeColors) : null;
         var gradient = properties?.GetFirstChild<A.GradientFill>() is { } gradFill
@@ -290,6 +294,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             // "Conditional formatting" wrapped where Excel fits it on one line
             var bodyProperties = body.BodyProperties;
             double Inset(int? declared, int fallback) => (declared ?? fallback) / OoxmlUnits.EmusPerPoint * sheetScale;
+            var rectangle = ShapeParser.TextInsets(properties, fullWidth, fullHeight);
             return new FloatingTextBoxElement
             {
                 // Text no run colours takes its style's fontRef colour: basic-business-invoice's
@@ -300,7 +305,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                              Inset(bodyProperties?.TopInset?.Value, 45720),
                              Inset(bodyProperties?.RightInset?.Value, 91440),
                              Inset(bodyProperties?.BottomInset?.Value, 45720)) +
-                         PresetShapeGeometry.TextInsets(properties?.GetFirstChild<A.PresetGeometry>(), placed.Width, placed.Height),
+                         new WordArtInsets(rectangle.Left * sheetScale, rectangle.Top * sheetScale, rectangle.Right * sheetScale, rectangle.Bottom * sheetScale),
                 WidthPoints = placed.Width,
                 HeightPoints = placed.Height,
                 HorizontalPositionPoints = placed.X,
@@ -314,8 +319,8 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 LineWidthPoints = outline?.Width?.Value is { } width ? width / OoxmlUnits.EmusPerPoint : 0,
                 RelativeHeight = ordinal,
                 NotPrinted = notPrinted,
-                Subpaths = ShapeParser.TextBoxOutline(properties, placed.Width, placed.Height),
-                Layers = ShapeParser.Layers(properties, placed.Width, placed.Height),
+                Subpaths = ShapeParser.TextBoxOutline(properties, fullWidth, fullHeight),
+                Layers = ShapeParser.Layers(properties, fullWidth, fullHeight),
                 RotationDegrees = rotation,
                 VerticalAlignment = ShapeParser.TextAnchor(body.BodyProperties?.Anchor?.Value),
                 AnchorsOverflow = true
@@ -347,9 +352,9 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse
                 ? PresetShape.Ellipse
                 : PresetShape.Rect,
-            Subpaths = ShapeParser.ExtractSubpaths(properties!, placed.Width, placed.Height) ??
-                       PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), placed.Width, placed.Height),
-            Layers = ShapeParser.Layers(properties, placed.Width, placed.Height),
+            Subpaths = ShapeParser.ExtractSubpaths(properties!, fullWidth, fullHeight) ??
+                       PresetShapeGeometry.TryBuild(properties!.GetFirstChild<A.PresetGeometry>(), fullWidth, fullHeight),
+            Layers = ShapeParser.Layers(properties, fullWidth, fullHeight),
             RotationDegrees = rotation,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,

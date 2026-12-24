@@ -1626,11 +1626,11 @@ sealed class SlideShapeParser(
 
     /// <summary>
     /// The insets of a shape's text from its box: the body's own, taken from the text rectangle of the shape's
-    /// preset, which is mirrored with the shape.
+    /// geometry, which is mirrored with the shape.
     /// </summary>
     static WordArtInsets WithinShape(OpenXmlElement? shapeProperties, ResolvedBox box, bool mirrored, WordArtInsets insets)
     {
-        var rectangle = PresetShapeGeometry.TextInsets(shapeProperties?.GetFirstChild<A.PresetGeometry>(), box.Width, box.Height);
+        var rectangle = ShapeParser.TextInsets(shapeProperties, box.Width, box.Height);
         return insets + (mirrored ? new(rectangle.Right, rectangle.Top, rectangle.Left, rectangle.Bottom) : rectangle);
     }
 

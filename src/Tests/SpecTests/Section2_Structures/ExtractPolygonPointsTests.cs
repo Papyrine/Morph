@@ -173,10 +173,9 @@ public class ExtractPolygonPointsTests
     }
 
     [Test]
-    public async Task ArcTo_FallsBackToBoundingRect()
+    public async Task ArcTo_FlattensIntoMultipleSegments()
     {
-        // ArcTo isn't supported by the flattener — the parser should return null so callers
-        // render the bounding rectangle instead.
+        // From the ellipse's right hand end, down round to its foot
         var path = new A.Path
         {
             Width = 1000U,
@@ -196,9 +195,12 @@ public class ExtractPolygonPointsTests
         var props = new WPS.ShapeProperties();
         props.AppendChild(custGeom);
 
-        var subpaths = ShapeParser.ExtractSubpaths(props, 20, 20);
+        var contour = ShapeParser.ExtractSubpaths(props, 20, 20)!.Single();
 
-        await Assert.That(subpaths).IsNull();
+        await Assert.That(contour.Count).IsEqualTo(13);
+        await Assert.That(contour[0]).IsEqualTo((0d, 0d));
+        await Assert.That(contour[^1].X).IsEqualTo(-0.5).Within(1e-9);
+        await Assert.That(contour[^1].Y).IsEqualTo(0.5).Within(1e-9);
     }
 
     [Test]

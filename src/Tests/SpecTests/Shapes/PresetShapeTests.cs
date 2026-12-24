@@ -113,6 +113,18 @@ public class PresetShapeTests
         await HasCorner(callout, 1.3, 0.4);
     }
 
+    // Its ends are ellipses without a height then, which were taken to have no width either
+    [Test]
+    public async Task A_can_without_a_lid_is_a_box()
+    {
+        var can = PresetShapeGeometry.TryBuild(Preset("can", ("adj", 0)), 200, 100)!;
+
+        await HasCorner(can, 0, 0);
+        await HasCorner(can, 1, 0);
+        await HasCorner(can, 1, 1);
+        await HasCorner(can, 0, 1);
+    }
+
     // A can is a body, a paler lid and an outline over both; a cube has a paler top and a darker side. Read
     // off PowerPoint's fills of 4472C4.
     [Test]

@@ -335,7 +335,7 @@ static class ShapeParser
     /// (business/06's LOGO box, labels/02's label borders, letters/05's teal triangle).
     /// Guarded: a wsp that carries a text box strokes its chrome on the text-box path
     /// (labels/04's outline shapes double-drew), and a CUSTOM geometry that produced no
-    /// contours (arc-path doodles) would stroke a bounding box Word doesn't draw.
+    /// contours would stroke a bounding box Word doesn't draw.
     /// </summary>
     static FloatingShapeElement? TryBuildOutlineOnlyShape(
         WPS.WordprocessingShape wsp,
@@ -611,218 +611,21 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Extracts the closed contours of an <c>a:custGeom</c> as a list of sub-paths — each a
-    /// polyline of points normalized into the unit square (0..1) of its path's declared
-    /// <c>w</c>/<c>h</c>. Every <c>a:moveTo</c> begins a new contour, so disjoint pieces and
-    /// holes stay separate rather than being joined by connector lines. Cubic and quadratic
-    /// beziers are flattened into <see cref="bezierFlattenSegments"/> line segments. Returns
-    /// null when the geometry is missing, uses ArcTo (whose parameters the de Casteljau
-    /// flattening can't consume), or yields no contour with at least
-    /// <paramref name="minContourPoints"/> points — those cases fall back to the bounding rect.
-    /// <paramref name="minContourPoints"/> defaults to 3 (a fillable polygon); pass 2 to keep an
-    /// open two-point line segment (<c>moveTo</c> + <c>lnTo</c>) that will be stroked rather than
-    /// filled — e.g. the thin accent rules in the Agenda template.
-    /// <para>
-    /// <paramref name="widthPoints"/> and <paramref name="heightPoints"/> are the box the contours will be
-    /// drawn at. A curve is cut into segments no longer than <see cref="flattenStepPoints"/>, and never into
-    /// fewer than <see cref="bezierFlattenSegments"/>: twelve chords to a quarter circle are invisible on an
-    /// icon and plain facets on a page-sized one — Basic.pptx's title arch (a 360pt radius) and its closing
-    /// circle drew as polygons, as a page-wide wave in a Word template did until 2026-12-24.
-    /// </para>
+    /// The contours of a shape's own geometry (<see cref="CustomShapeGeometry"/>) at the size it is drawn at, or
+    /// null when it has none. <paramref name="minContourPoints"/> is 3, what a fill needs, or 2 to keep a
+    /// line of two points that is to be stroked: the thin accent rules in the Agenda template.
     /// </summary>
-    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, double widthPoints, double heightPoints, int minContourPoints = 3)
-    {
-        var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
-        var pathList = custGeom?.GetFirstChild<A.PathList>();
-        if (pathList == null)
-        {
-            return null;
-        }
-
-        if (pathList.Descendants<A.ArcTo>().Any())
-        {
-            return null;
-        }
-
-        var subpaths = new List<IReadOnlyList<(double X, double Y)>>();
-        foreach (var path in pathList.Elements<A.Path>())
-        {
-            AppendPathContours(path, subpaths, widthPoints, heightPoints, minContourPoints);
-        }
-
-        if (subpaths.Count > 0)
-        {
-            return subpaths;
-        }
-
-        return null;
-    }
+    public static IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ExtractSubpaths(OpenXmlElement shapeProps, double widthPoints, double heightPoints, int minContourPoints = 3) =>
+        CustomShapeGeometry.TryBuild(shapeProps, widthPoints, heightPoints, minContourPoints);
 
     /// <summary>
-    /// Walks a single <c>a:path</c>, banking each <c>moveTo</c>…<c>close</c> run whose point
-    /// count reaches <paramref name="minContourPoints"/> as its own contour. Points are
-    /// normalized into the unit square of the path's <c>w</c>/<c>h</c>.
+    /// How far in from each side of its box the rectangle a shape's geometry sets aside for text stands, before
+    /// the body's own insets.
     /// </summary>
-    static void AppendPathContours(A.Path path, List<IReadOnlyList<(double X, double Y)>> subpaths, double widthPoints, double heightPoints, int minContourPoints)
-    {
-        var pathW = path.Width?.Value ?? 0;
-        var pathH = path.Height?.Value ?? 0;
-        if (pathW <= 0 || pathH <= 0)
-        {
-            return;
-        }
-
-        var currentX = 0d;
-        var currentY = 0d;
-        List<(double X, double Y)>? contour = null;
-
-        bool TryReadPoint(A.Point? point, out double x, out double y)
-        {
-            x = 0;
-            y = 0;
-            if (point?.X is null || point.Y is null)
-            {
-                return false;
-            }
-
-            if (!long.TryParse(point.X.Value, out var px) ||
-                !long.TryParse(point.Y.Value, out var py))
-            {
-                return false;
-            }
-
-            x = px / (double) pathW;
-            y = py / (double) pathH;
-            return true;
-        }
-
-        // How many chords a curve through these unit-square points is cut into: enough that none is
-        // longer than flattenStepPoints. The control polygon is never shorter than the curve, so it
-        // bounds the chord length from above.
-        int Segments(params ReadOnlySpan<(double X, double Y)> points)
-        {
-            var length = 0d;
-            for (var i = 1; i < points.Length; i++)
-            {
-                var dx = (points[i].X - points[i - 1].X) * widthPoints;
-                var dy = (points[i].Y - points[i - 1].Y) * heightPoints;
-                length += Math.Sqrt(dx * dx + dy * dy);
-            }
-
-            return Math.Clamp((int) Math.Ceiling(length / flattenStepPoints), bezierFlattenSegments, maxFlattenSegments);
-        }
-
-        // Bank the in-progress contour (if it has enough points) and reset.
-        void Flush()
-        {
-            if (contour != null &&
-                contour.Count >= minContourPoints)
-            {
-                subpaths.Add(contour);
-            }
-
-            contour = null;
-        }
-
-        foreach (var child in path.ChildElements)
-        {
-            switch (child)
-            {
-                case A.MoveTo move:
-                    Flush();
-                    if (TryReadPoint(move.Point, out var mx, out var my))
-                    {
-                        contour = [(mx, my)];
-                        currentX = mx;
-                        currentY = my;
-                    }
-
-                    break;
-                case A.LineTo line:
-                    if (contour != null &&
-                        TryReadPoint(line.Point, out var lx, out var ly))
-                    {
-                        contour.Add((lx, ly));
-                        currentX = lx;
-                        currentY = ly;
-                    }
-
-                    break;
-                case A.CubicBezierCurveTo cubic:
-                {
-                    var points = cubic.Elements<A.Point>().ToList();
-                    if (contour != null &&
-                        points.Count == 3 &&
-                        TryReadPoint(points[0], out var c1x, out var c1y) &&
-                        TryReadPoint(points[1], out var c2x, out var c2y) &&
-                        TryReadPoint(points[2], out var ex, out var ey))
-                    {
-                        var segments = Segments((currentX, currentY), (c1x, c1y), (c2x, c2y), (ex, ey));
-                        for (var i = 1; i <= segments; i++)
-                        {
-                            var t = i / (double) segments;
-                            var omt = 1 - t;
-                            var x = omt * omt * omt * currentX +
-                                    3 * omt * omt * t * c1x +
-                                    3 * omt * t * t * c2x +
-                                    t * t * t * ex;
-                            var y = omt * omt * omt * currentY +
-                                    3 * omt * omt * t * c1y +
-                                    3 * omt * t * t * c2y +
-                                    t * t * t * ey;
-                            contour.Add((x, y));
-                        }
-
-                        currentX = ex;
-                        currentY = ey;
-                    }
-
-                    break;
-                }
-                case A.QuadraticBezierCurveTo quad:
-                {
-                    var points = quad.Elements<A.Point>().ToList();
-                    if (contour != null &&
-                        points.Count == 2 &&
-                        TryReadPoint(points[0], out var c1x, out var c1y) &&
-                        TryReadPoint(points[1], out var ex, out var ey))
-                    {
-                        var segments = Segments((currentX, currentY), (c1x, c1y), (ex, ey));
-                        for (var i = 1; i <= segments; i++)
-                        {
-                            var t = i / (double) segments;
-                            var omt = 1 - t;
-                            var x = omt * omt * currentX +
-                                    2 * omt * t * c1x +
-                                    t * t * ex;
-                            var y = omt * omt * currentY +
-                                    2 * omt * t * c1y +
-                                    t * t * ey;
-                            contour.Add((x, y));
-                        }
-
-                        currentX = ex;
-                        currentY = ey;
-                    }
-
-                    break;
-                }
-                case A.CloseShapePath:
-                    Flush();
-                    break;
-            }
-        }
-
-        Flush();
-    }
-
-    const int bezierFlattenSegments = 12;
-
-    // The longest chord a flattened curve keeps. On a 360pt-radius arc a 4pt chord strays 0.006pt from the
-    // curve, far under a pixel at any DPI the converters render.
-    const double flattenStepPoints = 4;
-
-    const int maxFlattenSegments = 128;
+    public static WordArtInsets TextInsets(OpenXmlElement? properties, double widthPoints, double heightPoints) =>
+        properties?.GetFirstChild<A.CustomGeometry>() is { } geometry
+            ? CustomShapeGeometry.TextInsets(geometry, widthPoints, heightPoints)
+            : PresetShapeGeometry.TextInsets(properties?.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
 
     /// <summary>
     /// Reads rotation (degrees clockwise) and flip flags from an <c>a:xfrm</c>. Rotation is
@@ -841,7 +644,6 @@ static class ShapeParser
 
     /// <summary>
     /// Parses a shape within a group, applying group transforms to get individual shape dimensions.
-    /// Filters out decorative shapes (those with complex bezier paths).
     /// </summary>
     static FloatingShapeElement? ParseGroupedShape(
         WPS.WordprocessingShape wsp,
@@ -859,7 +661,6 @@ static class ShapeParser
             return null;
         }
 
-        // Filter out decorative shapes (complex paths with curves)
         if (IsDecorativeShape(shapeProps))
         {
             return null;
@@ -1056,22 +857,11 @@ static class ShapeParser
     }
 
     /// <summary>
-    /// Determines if a shape is too complex / degenerate to render as a fillable polygon.
-    /// Bezier curves are now flattened into contour points by <see cref="ExtractSubpaths"/>,
-    /// so the only remaining filter is for ArcTo paths (unsupported flattening) and degenerate
-    /// thin-line aspect ratios that would render as a line rather than a shape.
+    /// Determines if a shape is too thin to render as a fillable polygon: one that would render as a line
+    /// rather than a shape.
     /// </summary>
     static bool IsDecorativeShape(WPS.ShapeProperties shapeProps)
     {
-        // Custom geometries with ArcTo segments aren't supported by the polygon flattener;
-        // its parameter set differs from the de Casteljau bezier walk we use everywhere else.
-        var custGeom = shapeProps.GetFirstChild<A.CustomGeometry>();
-        if (custGeom?.Descendants<A.ArcTo>().Any() == true)
-        {
-            return true;
-        }
-
-        // Check aspect ratio as a backup heuristic
         var xfrm = shapeProps.GetFirstChild<A.Transform2D>();
         if (xfrm?.Extents != null)
         {

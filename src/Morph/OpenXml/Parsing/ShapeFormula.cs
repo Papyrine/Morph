@@ -192,6 +192,14 @@ ref struct ShapeFormula
     /// </summary>
     public static double EllipseAngle(double radiusX, double radiusY, double direction)
     {
+        // An ellipse drawn in to a line has no direction but along it, and its equation takes the angle as it
+        // is: a quarter turn of no width goes straight up by its height
+        if (radiusX == 0 ||
+            radiusY == 0)
+        {
+            return direction;
+        }
+
         var radians = Radians(direction);
         var angle = Degrees(Math.Atan2(radiusX * Math.Sin(radians), radiusY * Math.Cos(radians)));
         return angle + 360 * Math.Round((direction - angle) / 360);

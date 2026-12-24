@@ -865,7 +865,7 @@ sealed partial class DocumentParser
         // and the half of its line that is inside the box. Word-probed (2026-12-24): a 3pt line moved the
         // text 1.6pt right and 1.8pt down, a 1pt one 0.6pt each way.
         var insets = ReadTextInsets(bodyPr);
-        var geometry = PresetShapeGeometry.TextInsets(spPr?.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
+        var geometry = ShapeParser.TextInsets(spPr, widthPoints, heightPoints);
         var line = lineColor == null ? 0 : (lineWidth ?? 0) / 2;
         insets = new(
             insets.Left + geometry.Left + line,
@@ -1422,8 +1422,8 @@ sealed partial class DocumentParser
 
         // A stroke-only shape whose geometry produced no contours can only stroke faithfully
         // when it is a plain rect/ellipse preset (business/06's LOGO frame, labels/02's label
-        // borders); a custGeom (menus/04's arc-path doodles) or an unbuilt preset would stroke
-        // a bounding box Word doesn't draw.
+        // borders); a custGeom without a path or an unbuilt preset would stroke a bounding box
+        // Word doesn't draw.
         if (fillColorHex == null &&
             imageData == null &&
             subpaths == null &&
