@@ -229,17 +229,15 @@ sealed partial class ChartComposer
                 return;
             }
 
-            var labelWidth = TextWidth(text, look.Text) + 2;
-            var labelHeight = LineHeight(text, look.Text);
-            var moved = Moved(series, point);
-            front = (front.X + moved.X, front.Y + moved.Y);
-            back = (back.X + moved.X, back.Y + moved.Y);
-            pointLabels.AddRange(
-                chart.Kind != ChartKind.Bar
-                    ? Label(text, look.Text, front.X + labelGap, front.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
-                    : frame.Horizontal
-                        ? Label(text, look.Text, back.X + labelGap, front.Y - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Left)
-                        : Label(text, look.Text, front.X - labelWidth / 2, (front.Y + back.Y) / 2 - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
+            // The text of a label that stands to the right is labelGap from what it is for, and its box a little less
+            var block = SetLabel(series, point, look, text);
+            var clear = labelGap - look.Insets.Left * shrunk;
+            var (x, y) = chart.Kind != ChartKind.Bar
+                ? front
+                : frame.Horizontal
+                    ? (back.X, front.Y)
+                    : (front.X, (front.Y + back.Y) / 2);
+            LabelAt(block, series, point, x, y, clear, chart.Kind == ChartKind.Bar && !frame.Horizontal ? "ctr" : "r", pointLabels);
         }
 
         switch (chart.Kind)
@@ -784,12 +782,9 @@ sealed partial class ChartComposer
             // PowerPoint-referenced: 8.2 on the right rim, 3.2 on the left, 1.2 at the back).
             if (PointText(chart, series, point, values[point], total) is var (look, text))
             {
-                var moved = Moved(series, point);
-                var centreX = left + width * (float) (0.5 + 0.45 * Math.Sin(halfway)) + moved.X;
-                var centreY = top + height * (float) (0.5 - 0.45 * Math.Cos(halfway)) + moved.Y;
-                var labelWidth = TextWidth(text, look.Text) + 2;
-                var labelHeight = LineHeight(text, look.Text);
-                labels.AddRange(Label(text, look.Text, centreX - labelWidth / 2, centreY - labelHeight / 2, labelWidth, labelHeight, TextAlignment.Center));
+                var centreX = left + width * (float) (0.5 + 0.45 * Math.Sin(halfway));
+                var centreY = top + height * (float) (0.5 - 0.45 * Math.Cos(halfway));
+                LabelAt(SetLabel(series, point, look, text), series, point, centreX, centreY, 0, "ctr", labels);
             }
 
             angle += sweep;

@@ -573,6 +573,14 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         bool Shown(string flag) =>
             Child(labels, flag) is not { } element || On(element);
 
+        var look = Child(labels, "txPr") ?? Child(Child(labels, "tx"), "rich");
+        var body = Child(look, "bodyPr");
+        var kept = inherited.Insets;
+
+        // An inset out of all proportion leaves the text no room, which is all it can do
+        float Inset(string side, float otherwise) =>
+            Attribute(body, side) is { } said && Number(said) / 12700 is >= 0 and <= 1000 and var points ? (float) points : otherwise;
+
         return new()
         {
             ShowValue = Shown("showVal"),
@@ -582,7 +590,10 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             FormatCode = Localize(Attribute(Child(labels, "numFmt"), "formatCode")) ?? inherited.FormatCode,
             Separator = Child(labels, "separator")?.InnerText ?? inherited.Separator,
             Position = Attribute(Child(labels, "dLblPos"), "val"),
-            Text = TextStyle(Child(labels, "txPr") ?? Child(Child(labels, "tx"), "rich"), inherited.Text)
+            Text = TextStyle(look, inherited.Text),
+            Rotation = Turned(body) ?? inherited.Rotation,
+            Wraps = Attribute(body, "wrap") is { } wrap ? wrap != "none" : inherited.Wraps,
+            Insets = (Inset("lIns", kept.Left), Inset("tIns", kept.Top), Inset("rIns", kept.Right), Inset("bIns", kept.Bottom))
         };
     }
 

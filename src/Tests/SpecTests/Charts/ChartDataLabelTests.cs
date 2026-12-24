@@ -179,21 +179,21 @@ public class ChartDataLabelTests
         await Assert.That(Texts(drawing)).IsEqualTo(text);
     }
 
-    // The middle bar is 2 high, 250 to 450
+    // The middle bar is 2 high, 250 to 450. A label's text is 3pt from what it stands against and 1.5 more, in its box.
     [Test]
-    [Arguments("outEnd", 235, 246.1)]
-    [Arguments("inEnd", 254, 265.1)]
-    [Arguments("ctr", 344, 356)]
-    [Arguments("inBase", 435, 446.1)]
-    public async Task AColumnsLabel(string place, double top, double bottom)
+    [Arguments("outEnd", 234.5f)]
+    [Arguments("inEnd", 254.5f)]
+    [Arguments("ctr", 344.5f)]
+    [Arguments("inBase", 434.5f)]
+    public async Task AColumnsLabel(string place, float top)
     {
         foreach (var drawing in new[] {Columns(Labels("", One(1, "v", Position(place)))), Columns(Labels("v", before: Position(place)))})
         {
             var label = drawing.Label("2");
 
             await Assert.That(label.CentreX).IsEqualTo(250).Within(0.1f);
-            await Assert.That(label.Y).IsGreaterThanOrEqualTo((float) top);
-            await Assert.That(label.Y + label.Height).IsLessThanOrEqualTo((float) bottom);
+            await Assert.That(label.Y).IsEqualTo(top).Within(0.1f);
+            await Assert.That(label.Height).IsEqualTo(11).Within(0.1f);
         }
     }
 
@@ -209,38 +209,46 @@ public class ChartDataLabelTests
 
     // -2 hangs from the axis at y 250 to 450, on -4 to 4
     [Test]
-    [Arguments("", 354, 366)]
-    [Arguments("outEnd", 354, 366)]
-    [Arguments("inEnd", 334, 346.1)]
-    [Arguments("ctr", 294, 306)]
-    [Arguments("inBase", 254, 266)]
-    public async Task ANegativeColumnsLabel(string place, double top, double bottom)
+    [Arguments("", 354.5f)]
+    [Arguments("outEnd", 354.5f)]
+    [Arguments("inEnd", 334.5f)]
+    [Arguments("ctr", 294.5f)]
+    [Arguments("inBase", 254.5f)]
+    public async Task ANegativeColumnsLabel(string place, float top)
     {
         var labels = Labels("v", before: place == "" ? "" : Position(place));
         var label = Draw(Space(Bars(Series(0, "-2", labels)), CategoryAxis() + ValueAxis("<c:max val=\"4\"/><c:min val=\"-4\"/>"))).Labels.Single();
 
-        await Assert.That(label.Y).IsGreaterThanOrEqualTo((float) top);
-        await Assert.That(label.Y + label.Height).IsLessThanOrEqualTo((float) bottom);
+        await Assert.That(label.Y).IsEqualTo(top).Within(0.1f);
     }
 
-    // 2 runs from the axis at x 250 to 350, and -2 back to 150
+    // 2 runs from the axis at x 250 to 350, and -2 back to 150. The text is 6pt off, half in its box and half out.
     [Test]
-    [Arguments("2", "", 354, 380)]
-    [Arguments("2", "inEnd", 320, 346.1)]
-    [Arguments("2", "ctr", 290, 310)]
-    [Arguments("2", "inBase", 254, 280)]
-    [Arguments("-2", "", 120, 146.1)]
-    [Arguments("-2", "inEnd", 154, 180)]
-    [Arguments("-2", "inBase", 220, 246.1)]
-    public async Task ABarsLabel(string value, string place, double left, double right)
+    [Arguments("2", "", 356, null)]
+    [Arguments("2", "inEnd", null, 344)]
+    [Arguments("2", "inBase", 256, null)]
+    [Arguments("-2", "", null, 144)]
+    [Arguments("-2", "inEnd", 156, null)]
+    [Arguments("-2", "inBase", null, 244)]
+    public async Task ABarsLabel(string value, string place, float? left, float? right)
+    {
+        var label = Bar(value, place);
+
+        await Assert.That(left is { } start ? label.X - start : label.X + label.Width - right!.Value).IsEqualTo(0).Within(0.1f);
+        await Assert.That(label.CentreY).IsEqualTo(250).Within(0.1f);
+    }
+
+    [Test]
+    [Arguments("2", 300)]
+    [Arguments("-2", 200)]
+    public async Task ABarsLabel_InItsMiddle(string value, float middle) =>
+        await Assert.That(Bar(value, "ctr").CentreX).IsEqualTo(middle).Within(0.1f);
+
+    static ChartLabel Bar(string value, string place)
     {
         var labels = Labels("v", before: place == "" ? "" : Position(place));
         var axes = CategoryAxis(position: "l") + ValueAxis("<c:max val=\"4\"/><c:min val=\"-4\"/>", position: "b");
-        var label = Draw(Space(Bars(Series(0, value, labels), direction: "bar"), axes)).Labels.Single();
-
-        await Assert.That(label.X).IsGreaterThanOrEqualTo((float) left);
-        await Assert.That(label.X + label.Width).IsLessThanOrEqualTo((float) right);
-        await Assert.That(label.CentreY).IsEqualTo(250).Within(0.1f);
+        return Draw(Space(Bars(Series(0, value, labels), direction: "bar"), axes)).Labels.Single();
     }
 
     [Test]

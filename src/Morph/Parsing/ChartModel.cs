@@ -316,6 +316,15 @@ sealed record ChartDataLabels
 
     public required ChartTextStyle Text { get; init; }
 
+    /// <summary>How far a label is turned, in degrees clockwise (<c>a:bodyPr/@rot</c>, or <c>@vert</c>).</summary>
+    public double Rotation { get; init; }
+
+    /// <summary>Whether a long label is broken into lines, or goes on in one (<c>a:bodyPr/@wrap="none"</c>).</summary>
+    public bool Wraps { get; init; } = true;
+
+    /// <summary>What a label's box leaves round its text, in points: 3 at its sides and 1.5 over and under it.</summary>
+    public (float Left, float Top, float Right, float Bottom) Insets { get; init; } = (3, 1.5f, 3, 1.5f);
+
     /// <summary>
     /// The text typed over a point's label (<c>c:dLbl/c:tx/c:rich</c>), in pieces: text as it is, or a field
     /// (<c>a:fld/@type</c>) that stands for one of the point's parts. Null shows the parts asked for.
@@ -331,6 +340,9 @@ sealed record ChartDataLabels
         ShowCategory ||
         ShowSeries ||
         Typed != null;
+
+    /// <summary>Whether a label is its series' name and nothing else.</summary>
+    public bool NameAlone => this is {ShowSeries: true, ShowValue: false, ShowPercent: false, ShowCategory: false, Typed: null};
 
     /// <summary>What a point's label goes by, or null where the point has none.</summary>
     public ChartDataLabels? For(int point)

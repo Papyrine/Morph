@@ -1,7 +1,8 @@
 /// <summary>
 /// Cuts a chart's text to the lines there is room for and ends it with an ellipsis: over its last characters
-/// where the word is one that was broken, and after its last whole word otherwise. Titles, legend entries and
-/// data labels are all cut so (PowerPoint 16, 2026-12-24).
+/// where the word is one that was broken, and after its last whole word otherwise. Where a title or a legend's
+/// entry has no room for the ellipsis there it goes a word further back, and a data label a character further
+/// (PowerPoint 16, 2026-12-24).
 /// </summary>
 static class ChartTextCut
 {
@@ -13,7 +14,8 @@ static class ChartTextCut
         IReadOnlyList<ChartTextRun> runs,
         float width,
         Func<IReadOnlyList<ChartTextRun>, bool> fits,
-        Func<IReadOnlyList<ChartTextRun>, bool>? endedFits = null)
+        Func<IReadOnlyList<ChartTextRun>, bool>? endedFits = null,
+        bool backByWords = true)
     {
         var text = string.Concat(runs.Select(_ => _.Text));
 
@@ -39,9 +41,9 @@ static class ChartTextCut
             }
         }
 
+        end = Whole(end);
         while (true)
         {
-            end = Whole(end);
             if (end > 1 &&
                 char.IsHighSurrogate(text[end - 1]))
             {
@@ -54,7 +56,7 @@ static class ChartTextCut
                 return cut;
             }
 
-            end--;
+            end = backByWords ? Whole(end - 1) : end - 1;
         }
 
         // Where a word that goes in one line is cut, the end of the one before it
