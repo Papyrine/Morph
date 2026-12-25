@@ -4,9 +4,8 @@
 /// (<see cref="FormulaWorkbook.NeedsExcel"/>), so the gaps here cost accuracy only in what the grid
 /// shows until the file is next opened in Excel — never what Excel shows.
 ///
-/// The set began from what the corpus calls — IFERROR, IF, ISBLANK, SUBTOTAL, TODAY, VLOOKUP, SUM,
-/// TEXT, COUNTIFS, ROW, WEEKDAY, COUNTIF, SUMIFS, COUNTA, MIN, SUMPRODUCT, RANK.EQ — and adds the
-/// everyday functions around them.
+/// They are all of Excel's but GROUPBY, PIVOTBY, the FORECAST.ETS ones, GETPIVOTDATA, FILTERXML, PHONETIC, and those
+/// that ask a server or a program.
 /// </summary>
 static partial class FormulaFunctions
 {

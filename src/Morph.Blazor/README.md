@@ -286,8 +286,10 @@ Rows and columns are inserted and deleted from the menu of a right click, or wit
 sheets are added, renamed, moved and deleted at their tabs.
 
 Not yet: merging cells, freezing panes (a frozen pane scrolls with the rest), a chart or picture over the
-cells (a chart sheet says to open it in the viewer), and some of Excel's functions, `SORT`, `FILTER`,
-`SEQUENCE` and `LET` among them.
+cells (a chart sheet says to open it in the viewer), references joined with a comma (`(A1:A5,C1:C5)`), and a few of
+Excel's functions: `GROUPBY`, `PIVOTBY`, `GETPIVOTDATA`, `FILTERXML`, `PHONETIC`, the four that begin with
+`FORECAST.ETS`, and those that ask a server, such as `WEBSERVICE`. A cell with one of these keeps the value it has,
+and Excel works it out when it opens the file.
 
 ### Typing
 

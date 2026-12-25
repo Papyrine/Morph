@@ -612,9 +612,11 @@ a grid rather than on pages. Three layers, as for Word documents:
   chain thousands long and the WebAssembly stack is small — and works anything OFFSET or INDIRECT makes on
   demand, bounded. Structured references (`Table[[#This Row],[Price]]`) resolve against `FormulaTable`s;
   defined names are worked as array formulas, as Excel works them (wedding-invitation-tracker's
-  `SUM(IF(...))`). The functions are `FormulaFunctions.*.cs` (~160); one the engine lacks makes the cell
-  keep its cached value and the workbook ask Excel to recalculate on load (`NeedsExcel`,
-  `fullCalcOnLoad`). `FormulaCorpusTests` works out every corpus workbook and compares every formula with
+  `SUM(IF(...))`). The functions are `FormulaFunctions.*.cs`, all of Excel's but GROUPBY, PIVOTBY, FORECAST.ETS and
+  the three like it, GETPIVOTDATA, FILTERXML and PHONETIC (and those that ask a server, as WEBSERVICE does); one the
+  engine lacks makes the cell keep its cached value and the workbook ask Excel to recalculate on load (`NeedsExcel`,
+  `fullCalcOnLoad`), and so does one that sets `Evaluator.Unsupported` for what it cannot know, as CELL does of how
+  a cell looks. `FormulaCorpusTests` works out every corpus workbook and compares every formula with
   Excel's cached value — **a new function or rule must keep it green** — `FormulaEngineTests` pins the
   rules one by one, and `FormulaResultTests` (a file for each rule) the values Excel gave when asked over COM.
   A whole power is multiplied out as Excel does it, and any other is e to the logarithm times the power
@@ -625,6 +627,16 @@ a grid rather than on pages. Three layers, as for Word documents:
   `#VALUE!`, and an array formula works everything so. A new function has to say what each argument is.
   `ExcelAnswersTests` holds some 3,000 formulas to what Excel gave when asked over COM, each as it is written, as
   an array formula and as Excel 365 keeps one typed (`cm`), but for a couple of dozen listed there as known to differ.
+  `FunctionAnswersTests` does the same function by function, some 22,000 formulas in a file for each group
+  (`FunctionAnswers/`), all worked out on the cells of `Cells.txt`; what is left to Excel is listed there too.
+  **A new function** is registered with `Placed`, which takes the kinds of its arguments from its line in
+  `ExcelFunctions.txt`, and `SeveralOf` where it is of numbers alone. **An argument left empty after its comma is not
+  one left out**: it is a 0, a FALSE or an empty text, so that `VLOOKUP(A2,D:E,2,)` looks for the very same.
+  `FunctionArguments.IsMissing` is true of both, and a fallback given to `Number` or `Boolean` is for both; where they
+  differ, ask `Count`. In a function of the old Analysis ToolPak one it has to have is `#N/A` when empty (`Filled`).
+  Texts are put in order by `TextOrder`, which is Excel's order whatever machine it runs on. A regular expression is
+  read as PCRE2 and written as one of .NET's (`PerlPattern`), and one that .NET cannot do, or that takes over a second,
+  is left to Excel.
   **A formula that fills other cells than its own** (spilling, `FormulaWorkbook.Spilling.cs`) is one the file has
   as a dynamic array: `t="array"` with a `cm` that `WorkbookMetadata` reads. How many it fills is known once it is
   worked out, and others read them, so `Recalculate` works the workbook out in rounds, eight at the most, until each
