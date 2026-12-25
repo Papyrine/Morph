@@ -55,7 +55,8 @@ static partial class FormulaFunctions
             case "row":
                 return Number(area.FirstRow);
             case "sheet":
-                return Number(area.Sheet + 1);
+                // Not which it is, as SHEET says: 1 of any.
+                return Number(1);
         }
 
         var value = evaluator.CellValue(area.Sheet, area.FirstRow, area.FirstColumn);
@@ -79,7 +80,7 @@ static partial class FormulaFunctions
         switch (kind.Text.ToLowerInvariant())
         {
             case "recalc":
-                return FormulaValue.FromText("Automatic");
+                return FormulaValue.FromText(args.Evaluator.Book.IsManual ? "Manual" : "Automatic");
             case "release":
                 return FormulaValue.FromText("16.0");
             case "system":

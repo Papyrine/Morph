@@ -71,6 +71,7 @@ public class FunctionAnswersTests
         "XIRR({-100,100},{45000,45365})",
         "XIRR({-1,1.0001},{45000,55365})",
         "XIRR({0,-100,110},{45000,45001,45365})",
+        "XIRR({-100,110},{45000,45365},)",
 
         // Day 0 of January 1900.
         "DAYS360(45292,)",
@@ -81,6 +82,20 @@ public class FunctionAnswersTests
         "NETWORKDAYS.INTL(45292,45322,2,45297)",
         "MINVERSE({1,2;3,4})",
         "MINVERSE({1,2,3;4,5,6;7,8,10})",
+
+        // SUM of a list of cells that INDIRECT finds is of the first where the formula is no dynamic array.
+        "SUM(INDIRECT(\"C\"&{2,3}))",
+        "SUM(INDIRECT(\"C\"&{2,3},TRUE))",
+        "SUM(INDIRECT(\"C\"&{2,3},))",
+        "SUM(INDIRECT({\"C2\",\"C3\"}))",
+        "SUM(INDIRECT({\"C2\",\"C3\"},1))",
+        "SUM(INDIRECT({\"R2C3\",\"R3C3\"},0))",
+        "SUM(INDIRECT({\"R2C3\",\"R3C3\"},FALSE))",
+        "SUM(INDIRECT(\"R\"&{2,3}&\"C3\",FALSE))",
+        "SUM(INDIRECT(\"C2 :C5\"))",
+
+        // A row that has the formula itself in it, which Excel stops at.
+        "INDIRECT(\"R\",FALSE)",
 
         // A whole column is put in order only as far as there are cells.
         "ROWS(SORT(A:A))",
@@ -197,6 +212,7 @@ public class FunctionAnswersTests
     [Arguments("Patterns", 14)]
     [Arguments("Workbook", 14)]
     [Arguments("Databases", 14)]
+    [Arguments("Empties", 12)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {
         var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");
@@ -257,7 +273,8 @@ public class FunctionAnswersTests
     // A number on its own or in a text, as a complex number has two.
     static readonly Regex number = new(@"(?<![A-Za-z\d.])-?\d+(\.\d+)?(E[+-]?\d+)?(?![A-Z:])");
 
-    // The same but for numbers that part after so many digits.
+    // The same but for numbers that part after so many digits. In a text a number has to be written alike too, with an
+    // E or without, and one short enough to be written whole has to be the very same: $5 is not $5.00.
     static bool IsSame(string expected, string answer, int digits)
     {
         if (expected == answer)
@@ -265,6 +282,7 @@ public class FunctionAnswersTests
             return true;
         }
 
+        var isText = expected.Contains('"');
         var left = number.Matches(expected);
         var right = number.Matches(answer);
         return left.Count == right.Count &&
@@ -272,8 +290,16 @@ public class FunctionAnswersTests
                left.Zip(right).All(
                    pair =>
                    {
-                       var first = double.Parse(pair.First.Value, CultureInfo.InvariantCulture);
-                       var second = double.Parse(pair.Second.Value, CultureInfo.InvariantCulture);
+                       var (was, now) = (pair.First.Value, pair.Second.Value);
+                       if (isText &&
+                           (was.Contains('E') != now.Contains('E') ||
+                            (was != now && was.Count(char.IsAsciiDigit) < 10)))
+                       {
+                           return false;
+                       }
+
+                       var first = double.Parse(was, CultureInfo.InvariantCulture);
+                       var second = double.Parse(now, CultureInfo.InvariantCulture);
                        return Math.Abs(first - second) <= Math.Max(Math.Abs(first) * Math.Pow(10, -digits), 1e-15);
                    });
     }

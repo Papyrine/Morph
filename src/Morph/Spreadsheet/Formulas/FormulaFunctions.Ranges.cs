@@ -22,7 +22,12 @@ static partial class FormulaFunctions
         {
             if (args.IsMissing(index))
             {
-                tally.Add(0d);
+                // A 0 to every one of these but PRODUCT, which goes by those that are there.
+                if (part != RangePart.Product)
+                {
+                    tally.Add(0d);
+                }
+
                 continue;
             }
 

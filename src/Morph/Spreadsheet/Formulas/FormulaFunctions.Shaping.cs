@@ -582,7 +582,7 @@ static partial class FormulaFunctions
             return rows.IsError ? rows : columns;
         }
 
-        var padding = args.IsMissing(3) ? Error(FormulaError.NotAvailable) : args.Operand(3);
+        var padding = args.Count < 4 ? Error(FormulaError.NotAvailable) : args.Operand(3);
         if (padding.IsArray ||
             rows.Number < values.GetLength(0) ||
             columns.Number < values.GetLength(1) ||

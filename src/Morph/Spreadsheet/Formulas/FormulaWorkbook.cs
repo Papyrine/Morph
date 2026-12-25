@@ -30,6 +30,9 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     /// <summary>The day the workbook counts its date serials from, which every date function reads them by.</summary>
     public DateSystem DateSystem { get; init; }
 
+    /// <summary>Whether the workbook is worked out only when Excel is asked to.</summary>
+    public bool IsManual { get; init; }
+
     /// <summary>The culture TEXT's format codes are read in, as the grid shows them.</summary>
     public CultureInfo Culture { get; } = culture ?? CultureInfo.InvariantCulture;
 
@@ -174,7 +177,8 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
         var book = new FormulaWorkbook(now, culture)
         {
             DateSystem = ExcelSerials.Read(workbookPart),
-            Names = FormulaNames.Read(workbookPart)
+            Names = FormulaNames.Read(workbookPart),
+            IsManual = workbookPart.Workbook?.CalculationProperties?.CalculationMode?.Value == S.CalculateModeValues.Manual
         };
         var strings = new SharedStrings(workbookPart);
         var metadata = new WorkbookMetadata(workbookPart);

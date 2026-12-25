@@ -20,20 +20,20 @@ static partial class FormulaFunctions
         each(new("MINUTE", 1, 1, _ => TimePart(_, 60, 60)));
         each(new("SECOND", 1, 1, _ => TimePart(_, 1, 60)));
         each(new("WEEKDAY", 1, 2, Weekday));
-        add(Taking(new("WEEKNUM", 1, 2, WeekNumber), ArgumentKind.EachOfArray));
+        add(Filled(Taking(new("WEEKNUM", 1, 2, WeekNumber), ArgumentKind.EachOfArray)));
         each(new("ISOWEEKNUM", 1, 1, IsoWeekNumber));
-        add(Taking(new("EDATE", 2, 2, _ => MonthsOn(_, false)), ArgumentKind.EachOfArray));
-        add(Taking(new("EOMONTH", 2, 2, _ => MonthsOn(_, true)), ArgumentKind.EachOfArray));
+        add(Filled(Taking(new("EDATE", 2, 2, _ => MonthsOn(_, false)), ArgumentKind.EachOfArray)));
+        add(Filled(Taking(new("EOMONTH", 2, 2, _ => MonthsOn(_, true)), ArgumentKind.EachOfArray)));
         each(new("DAYS", 2, 2, Days));
         each(new("DATEDIF", 3, 3, DateDifference));
         add(Placed(new("DAYS360", 2, 3, DaysOfThirty)));
         add(SeveralOf("YEARFRAC", 2, YearPart, 0));
         each(new("DATEVALUE", 1, 1, DateValue));
         each(new("TIMEVALUE", 1, 1, TimeValue));
-        add(Taking(new("NETWORKDAYS", 2, 3, _ => NetworkDays(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
-        add(Taking(new("WORKDAY", 2, 3, _ => WorkDay(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
-        add(Taking(new("NETWORKDAYS.INTL", 2, 4, _ => DaysOff(_, out var error) is { } off ? NetworkDays(_, off, 3) : error), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
-        add(Taking(
+        add(Filled(Taking(new("NETWORKDAYS", 2, 3, _ => NetworkDays(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole)));
+        add(Filled(Taking(new("WORKDAY", 2, 3, _ => WorkDay(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole)));
+        add(Filled(Taking(new("NETWORKDAYS.INTL", 2, 4, _ => DaysOff(_, out var error) is { } off ? NetworkDays(_, off, 3) : error), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole)));
+        add(Filled(Taking(
             new("WORKDAY.INTL", 2, 4, _ =>
                 DaysOff(_, out var error) is not { } off ? error :
                 off.Contains(false) ? WorkDay(_, off, 3) :
@@ -41,7 +41,7 @@ static partial class FormulaFunctions
             ArgumentKind.EachOfArray,
             ArgumentKind.EachOfArray,
             ArgumentKind.EachOfArray,
-            ArgumentKind.Whole));
+            ArgumentKind.Whole)));
     }
 
     // Which days of the week are not worked, from Sunday on.
@@ -274,7 +274,7 @@ static partial class FormulaFunctions
             return serial;
         }
 
-        var kind = Integer(args, 1, 1);
+        var kind = args.Count < 2 ? Number(1) : Integer(args, 1, 0);
         if (kind.IsError)
         {
             return kind;
@@ -327,14 +327,17 @@ static partial class FormulaFunctions
                 first = (int) kind.Number - 10;
                 break;
             case 21:
-                return Number(ISOWeek.GetWeekOfYear(date));
+                return Number(IsoWeekOf(serial.Number, date, args.DateSystem));
             default:
                 return Error(FormulaError.Number);
         }
 
-        var january = new DateTime(date.Year, 1, 1);
-        var offset = ((int) january.DayOfWeek - first + 7) % 7;
-        return Number((date.DayOfYear - 1 + offset) / 7 + 1);
+        // 1900 begins on a Sunday in Excel, and has a 29th of February and a day before its first.
+        var isFirst = args.DateSystem == DateSystem.From1900 && serial.Number < 367;
+        var day = isFirst ? (int) serial.Number : date.DayOfYear;
+        var january = isFirst ? DayOfWeek.Sunday : new DateTime(date.Year, 1, 1).DayOfWeek;
+        var offset = ((int) january - first + 7) % 7;
+        return Number(Math.Floor((day - 1 + offset) / 7d) + 1);
     }
 
     static FormulaValue IsoWeekNumber(FunctionArguments args)
@@ -345,7 +348,22 @@ static partial class FormulaFunctions
             return serial;
         }
 
-        return Number(ISOWeek.GetWeekOfYear(date));
+        return Number(IsoWeekOf(serial.Number, date, args.DateSystem));
+    }
+
+    // The week that a day's Thursday is in, before March 1900 by the days of the week Excel has: its 1st of January is
+    // a Sunday, and in the last week of the year before.
+    static int IsoWeekOf(double serial, DateTime date, DateSystem system)
+    {
+        if (system != DateSystem.From1900 ||
+            serial >= 61)
+        {
+            return ISOWeek.GetWeekOfYear(date);
+        }
+
+        var day = (int) serial;
+        var week = (day - ((day + 5) % 7 + 1) + 10) / 7;
+        return week == 0 ? 52 : week;
     }
 
     static FormulaValue MonthsOn(FunctionArguments args, bool endOfMonth)

@@ -75,6 +75,36 @@ static partial class FormulaFunctions
     static FormulaFunction Taking(FormulaFunction function, params ArgumentKind[] kinds) =>
         function with {Kinds = _ => kinds[Math.Min(_, kinds.Length - 1)]};
 
+    // One of the ToolPak's, where an argument it has to have is #N/A if it is left empty, EDATE(A1,), and not 0. One
+    // before it that is an error already comes first.
+    static FormulaFunction Filled(FormulaFunction function) =>
+        function with
+        {
+            Invoke = args =>
+            {
+                for (var index = 0; index < function.Least; index++)
+                {
+                    if (args.IsMissing(index))
+                    {
+                        return Error(FormulaError.NotAvailable);
+                    }
+
+                    var given = args.Raw(index);
+                    if (given.IsText)
+                    {
+                        given = FormulaCoercion.ToNumber(given, args.DateSystem);
+                    }
+
+                    if (given.IsError)
+                    {
+                        break;
+                    }
+                }
+
+                return function.Invoke(args);
+            }
+        };
+
     // One that takes pairs of a range and what is asked of it, after so many ranges.
     static FormulaFunction TakingPairs(FormulaFunction function, int first) =>
         function with {Kinds = _ => _ >= first && (_ - first) % 2 == 1 ? ArgumentKind.Each : ArgumentKind.Cells};

@@ -31,8 +31,8 @@ static partial class FormulaFunctions
         add(Placed(new("IMDIV", 2, 2, _ => OfTwo(_, (first, second) => second == Complex.Zero ? nothing : first / second))));
         add(Placed(new("IMSUB", 2, 2, _ => OfTwo(_, (first, second) => first - second))));
         add(Placed(new("IMPOWER", 2, 2, Power)));
-        add(Placed(new("IMSUM", 1, 255, _ => OfMany(_, (first, second) => first + second))));
-        add(Placed(new("IMPRODUCT", 1, 255, _ => OfMany(_, (first, second) => first * second))));
+        add(Filled(Placed(new("IMSUM", 1, 255, _ => OfMany(_, (first, second) => first + second)))));
+        add(Filled(Placed(new("IMPRODUCT", 1, 255, _ => OfMany(_, (first, second) => first * second)))));
 
         void OfComplex(string name, Func<Complex, char, FormulaValue> map) =>
             add(Placed(new(name, 1, 1, args =>
@@ -134,6 +134,11 @@ static partial class FormulaFunctions
         var known = '\0';
         for (var index = 0; index < args.Count; index++)
         {
+            if (args.IsMissing(index))
+            {
+                continue;
+            }
+
             foreach (var value in args.Array(index))
             {
                 if (ComplexText.Read(value, out var error) is not var (number, letter))

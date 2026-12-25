@@ -10,10 +10,10 @@ static partial class FormulaFunctions
         add(Several("PERMUT", 2, _ => Permutations(Math.Truncate(_[0]), Math.Truncate(_[1]))));
         add(Several("PERMUTATIONA", 2, _ => PermutationsWithRepeats(Math.Truncate(_[0]), Math.Truncate(_[1]))));
         add(Several("FACTDOUBLE", 1, _ => DoubleFactorial(Math.Truncate(_[0]))));
-        add(Placed(new("MULTINOMIAL", 1, 255, Multinomial)));
-        add(Placed(new("GCD", 1, 255, _ => Divisor(_, false))));
-        add(Placed(new("LCM", 1, 255, _ => Divisor(_, true))));
-        add(Placed(new("SERIESSUM", 4, 4, SeriesSum)));
+        add(Filled(Placed(new("MULTINOMIAL", 1, 255, Multinomial))));
+        add(Filled(Placed(new("GCD", 1, 255, _ => Divisor(_, false)))));
+        add(Filled(Placed(new("LCM", 1, 255, _ => Divisor(_, true)))));
+        add(Filled(Placed(new("SERIESSUM", 4, 4, SeriesSum))));
         add(SeveralOf("CEILING.PRECISE", 1, _ => Number(Stepped(_[0], Math.Abs(_[1]), true)), 1));
         add(SeveralOf("ISO.CEILING", 1, _ => Number(Stepped(_[0], Math.Abs(_[1]), true)), 1));
         add(SeveralOf("FLOOR.PRECISE", 1, _ => Number(Stepped(_[0], Math.Abs(_[1]), false)), 1));
@@ -116,7 +116,6 @@ static partial class FormulaFunctions
         {
             if (args.IsMissing(index))
             {
-                numbers.Add(0);
                 continue;
             }
 

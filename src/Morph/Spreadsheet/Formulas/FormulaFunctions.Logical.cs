@@ -371,7 +371,11 @@ static partial class FormulaFunctions
 
     static FormulaValue Switch(FunctionArguments args)
     {
-        var value = args.Operand(0);
+        // One left empty is a 0, on either side.
+        FormulaValue Compared(int index) =>
+            args.IsMissing(index) ? Number(0) : args.Operand(index);
+
+        var value = Compared(0);
         if (value.IsArray)
         {
             return Picked(args, Firsts(args, value, 1, false, FormulaCoercion.ToBoolean));
@@ -385,7 +389,7 @@ static partial class FormulaFunctions
         var index = 1;
         for (; index + 1 < args.Count; index += 2)
         {
-            var candidate = args.Operand(index);
+            var candidate = Compared(index);
             if (candidate.IsArray)
             {
                 return Picked(args, Firsts(args, value, index, false, FormulaCoercion.ToBoolean));

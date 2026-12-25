@@ -314,6 +314,25 @@ public class FormulaEngineTests
         await Assert.That(book.NeedsExcel).IsTrue();
     }
 
+    // Whether the file is one worked out only when Excel is asked to, and what CELL has for the sheet, which is 1 of any.
+    [Test]
+    [Arguments(true, "INFO(\"recalc\")", "Manual")]
+    [Arguments(false, "INFO(\"recalc\")", "Automatic")]
+    [Arguments(false, "CELL(\"sheet\",A1)&SHEET(A1)", "12")]
+    public async Task WhatIsAskedOfTheWorkbook(bool manual, string formula, string expected)
+    {
+        var book = new FormulaWorkbook(new(2026, 11, 10))
+        {
+            IsManual = manual
+        };
+        book.AddSheet("Sheet1");
+        var cell = book.AddSheet("Sheet2").Add(1, 2);
+        cell.Formula = formula;
+        book.Recalculate();
+
+        await Assert.That(cell.Value.Text).IsEqualTo(expected);
+    }
+
     // A pattern that would take for ever is given up on after a second, and the cell is as if the function were unknown.
     [Test]
     public async Task APatternThatTakesTooLong_KeepsTheCachedValue()

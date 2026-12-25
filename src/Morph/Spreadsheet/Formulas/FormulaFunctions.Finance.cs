@@ -19,13 +19,13 @@ static partial class FormulaFunctions
         add(Several("PDURATION", 3, _ => _[0] <= 0 || _[1] <= 0 || _[2] <= 0 ? double.NaN : (Math.Log(_[2]) - Math.Log(_[1])) / Math.Log(1 + _[0])));
         add(SeveralOf("DOLLARDE", 2, _ => Dollars(_[0], _[1], true)));
         add(SeveralOf("DOLLARFR", 2, _ => Dollars(_[0], _[1], false)));
-        add(Placed(new("FVSCHEDULE", 2, 2, Schedule)));
+        add(Filled(Placed(new("FVSCHEDULE", 2, 2, Schedule))));
 
         add(Placed(new("NPV", 2, 255, NetPresentValue)));
         add(Placed(new("IRR", 1, 2, InternalRate)));
         add(Placed(new("MIRR", 3, 3, ModifiedRate)));
-        add(Placed(new("XNPV", 3, 3, DatedValue)));
-        add(Placed(new("XIRR", 2, 3, DatedRate)));
+        add(Filled(Placed(new("XNPV", 3, 3, DatedValue))));
+        add(Filled(Placed(new("XIRR", 2, 3, DatedRate))));
 
         add(SeveralOf("SLN", 3, _ => _[2] == 0 ? Error(FormulaError.DivideByZero) : Number((_[0] - _[1]) / _[2])));
         add(Several("SYD", 4, _ => _[2] <= 0 || _[3] <= 0 || _[3] > _[2] || _[1] < 0 ? double.NaN : (_[0] - _[1]) * (_[2] - _[3] + 1) * 2 / (_[2] * (_[2] + 1))));

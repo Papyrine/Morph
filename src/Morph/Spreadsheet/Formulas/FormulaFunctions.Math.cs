@@ -17,12 +17,12 @@ static partial class FormulaFunctions
         add(new("PI", 0, 0, _ => Number(Math.PI)));
         each(OfNumbers("POWER", FormulaPower.Raise));
         each(OfNumbers("MOD", Mod));
-        add(Taking(new("QUOTIENT", 2, 2, Quotient), ArgumentKind.EachOfArray));
+        add(Filled(Taking(new("QUOTIENT", 2, 2, Quotient), ArgumentKind.EachOfArray)));
         each(new("TRUNC", 1, 2, _ => Rounding(_, 0, RoundingKind.Down)));
         each(Rounding("ROUND", RoundingKind.Nearest));
         each(Rounding("ROUNDUP", RoundingKind.Up));
         each(Rounding("ROUNDDOWN", RoundingKind.Down));
-        add(Taking(new("MROUND", 2, 2, MRound), ArgumentKind.EachOfArray));
+        add(Filled(Taking(new("MROUND", 2, 2, MRound), ArgumentKind.EachOfArray)));
         each(new("CEILING", 2, 2, _ => Ceiling(_, false)));
         each(new("FLOOR", 2, 2, _ => Ceiling(_, true)));
         each(new("CEILING.MATH", 1, 3, _ => MathRounding(_, false)));
@@ -34,7 +34,7 @@ static partial class FormulaFunctions
         {
             Volatile = true
         });
-        add(Taking(new("RANDBETWEEN", 2, 2, RandBetween), ArgumentKind.EachOfArray) with
+        add(Filled(Taking(new("RANDBETWEEN", 2, 2, RandBetween), ArgumentKind.EachOfArray)) with
         {
             Volatile = true
         });
@@ -164,7 +164,7 @@ static partial class FormulaFunctions
             return value;
         }
 
-        var radix = args.Number(1, 10);
+        var radix = args.Count < 2 ? Number(10) : args.Number(1);
         if (radix.IsError)
         {
             return radix;

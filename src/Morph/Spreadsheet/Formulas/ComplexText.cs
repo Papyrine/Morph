@@ -95,6 +95,9 @@ static class ComplexText
         return FormulaValue.FromText((value.Real == 0 ? "" : Written(value.Real)) + sign + imaginary + (letter == '\0' ? 'i' : letter));
     }
 
+    // As it is anywhere, but that a number of 21 digits is written without an E, as one of 20 is.
     static string Written(double value) =>
-        FormulaCoercion.ToText(FormulaValue.FromNumber(value)).Text;
+        Math.Abs(value) is >= 1e20 and < 1e21
+            ? decimal.Parse(value.ToString("E14", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture).ToString("0", CultureInfo.InvariantCulture)
+            : FormulaCoercion.ToText(FormulaValue.FromNumber(value)).Text;
 }

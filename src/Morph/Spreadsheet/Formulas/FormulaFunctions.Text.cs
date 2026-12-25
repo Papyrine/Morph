@@ -85,7 +85,7 @@ static partial class FormulaFunctions
             delimiters.Add(delimiter.Text);
         }
 
-        var ignoreEmpty = args.Boolean(1);
+        var ignoreEmpty = args.Boolean(1, true);
         if (ignoreEmpty.IsError)
         {
             return ignoreEmpty;
@@ -419,13 +419,13 @@ static partial class FormulaFunctions
             return replacement;
         }
 
-        if (old.Text.Length == 0)
+        if (args.Count < 4)
         {
-            return text;
-        }
+            if (old.Text.Length == 0)
+            {
+                return text;
+            }
 
-        if (args.IsMissing(3))
-        {
             // Every one replaced can be by a text as long as there is.
             var most = text.Text.Length + (long) text.Text.AsSpan().Count(old.Text) * (replacement.Text.Length - old.Text.Length);
             return most > FormulaCoercion.LongestText
@@ -443,6 +443,11 @@ static partial class FormulaFunctions
         if (which < 1)
         {
             return Error(FormulaError.Value);
+        }
+
+        if (old.Text.Length == 0)
+        {
+            return text;
         }
 
         var index = -1;
@@ -695,7 +700,7 @@ static partial class FormulaFunctions
             return number;
         }
 
-        var decimals = args.Number(1, 2);
+        var decimals = args.Count < 2 ? Number(2) : args.Number(1);
         if (decimals.IsError)
         {
             return decimals;

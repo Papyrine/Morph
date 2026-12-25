@@ -83,7 +83,8 @@ static partial class FormulaFunctions
             }
         }
 
-        var approximate = args.Boolean(3, true);
+        // VLOOKUP(A2,D:E,2,) looks for the very same, the last argument being there and nothing.
+        var approximate = args.Count < 4 ? FormulaValue.True : args.Boolean(3);
         if (approximate.IsError)
         {
             return approximate;
@@ -246,7 +247,7 @@ static partial class FormulaFunctions
             return wanted;
         }
 
-        var type = Integer(args, 2, 1);
+        var type = args.Count < 3 ? Number(1) : Integer(args, 2, 0);
         if (type.IsError)
         {
             return type;
@@ -779,7 +780,7 @@ static partial class FormulaFunctions
     }
 
     // INDIRECT reads its text as a formula would read it: a reference, perhaps on a named sheet, or a
-    // defined name. R1C1 text is not read.
+    // defined name. With FALSE a reference is one by numbers, R2C3.
     static FormulaValue Indirect(FunctionArguments args)
     {
         var text = args.Text(0);
@@ -788,34 +789,34 @@ static partial class FormulaFunctions
             return text;
         }
 
-        var a1 = args.Boolean(1, true);
-        if (a1.IsError)
+        var isLetters = args.Count < 2 ? FormulaValue.True : args.Boolean(1);
+        if (isLetters.IsError)
         {
-            return a1;
+            return isLetters;
         }
 
-        if (!a1.Boolean)
-        {
-            args.Evaluator.Unsupported = true;
-            return Error(FormulaError.Reference);
-        }
-
+        var evaluator = args.Evaluator;
+        var letters = isLetters.Boolean ? text.Text : RowColumnText.ToLetters(text.Text, evaluator.Row, evaluator.Column);
         FormulaNode node;
         try
         {
-            node = FormulaParser.Parse(text.Text.Trim());
+            node = FormulaParser.Parse(letters ?? text.Text);
         }
         catch (FormulaSyntaxException)
         {
             return Error(FormulaError.Reference);
         }
 
-        if (node is not (ReferenceNode or NameNode or StructuredNode or BinaryNode {Operator: ":"}))
+        // No more than a range as a cell's address has it: C2:C3:C5 and (C2) are none, nor is one after a space.
+        var isRange = node is ReferenceNode or BinaryNode {Operator: ":", Left: NameNode or StructuredNode, Right: NameNode or StructuredNode} &&
+                      letters is [not ('(' or ' '), ..];
+        if (!isRange &&
+            node is not (NameNode or StructuredNode))
         {
             return Error(FormulaError.Reference);
         }
 
-        var value = args.Evaluator.EvaluateAlone(node);
+        var value = evaluator.EvaluateAlone(node);
         if (!value.IsReference)
         {
             return Error(FormulaError.Reference);
