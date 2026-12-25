@@ -12,10 +12,8 @@ public class FunctionAnswersTests
     // What the engine is known to answer otherwise, however it is written.
     static readonly HashSet<string> known =
     [
-        // A number written with more digits than Excel reads, which it cuts off after fifteen.
-        "SORT({0.3;0.30000000000000004;0.29999999999999999})",
-
-        // In the last bit.
+        // In the last digits.
+        "MULTINOMIAL(C2:C5)",
         "MINVERSE({1,2;3,4})",
         "MINVERSE({1,2,3;4,5,6;7,8,10})",
 
@@ -41,6 +39,9 @@ public class FunctionAnswersTests
         "LET(x,C2:C9*1,OFFSET(x,1,0))",
         "MAP(P1:Q1,IF)",
 
+        // A range where AGGREGATE takes one number is an error but in an older array formula, where its first cell is taken.
+        "AGGREGATE(14,6,C2:C9,C2:C3)",
+
         // The error that one end of a range is.
         "COUNTIF(XLOOKUP(\"Cat\",A2:A9,C2:C9):C9,\">5\")"
     ];
@@ -58,6 +59,9 @@ public class FunctionAnswersTests
     [Arguments("Arrays", 15)]
     [Arguments("Lambdas", 15)]
     [Arguments("TextOrder", 15)]
+    [Arguments("Maths", 14)]
+    [Arguments("Engineering", 13)]
+    [Arguments("Units", 14)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {
         var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");
@@ -100,6 +104,9 @@ public class FunctionAnswersTests
 
     static readonly string[] ways = ["plain", "array", "typed"];
 
+    // A number on its own or in a text, as a complex number has two.
+    static readonly Regex number = new(@"(?<![A-Za-z\d.])-?\d+(\.\d+)?(E[+-]?\d+)?(?![A-Z:])");
+
     // The same but for numbers that part after so many digits.
     static bool IsSame(string expected, string answer, int digits)
     {
@@ -108,14 +115,17 @@ public class FunctionAnswersTests
             return true;
         }
 
-        var left = expected.Split(' ');
-        var right = answer.Split(' ');
-        return left.Length == right.Length &&
+        var left = number.Matches(expected);
+        var right = number.Matches(answer);
+        return left.Count == right.Count &&
+               number.Replace(expected, "0") == number.Replace(answer, "0") &&
                left.Zip(right).All(
-                   pair => pair.First == pair.Second ||
-                           (double.TryParse(pair.First, NumberStyles.Float, CultureInfo.InvariantCulture, out var first) &&
-                            double.TryParse(pair.Second, NumberStyles.Float, CultureInfo.InvariantCulture, out var second) &&
-                            Math.Abs(first - second) <= Math.Max(Math.Abs(first) * Math.Pow(10, -digits), 1e-15)));
+                   pair =>
+                   {
+                       var first = double.Parse(pair.First.Value, CultureInfo.InvariantCulture);
+                       var second = double.Parse(pair.Second.Value, CultureInfo.InvariantCulture);
+                       return Math.Abs(first - second) <= Math.Max(Math.Abs(first) * Math.Pow(10, -digits), 1e-15);
+                   });
     }
 
     static (string Answer, string Filled) Answer(string[] cells, string formula, int way)

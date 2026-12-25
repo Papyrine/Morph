@@ -118,7 +118,7 @@ static class FormulaLexer
 
             return new(FormulaTokenKind.Number, match.Value, start, match.Length)
             {
-                Number = double.Parse(match.Value, NumberStyles.Float, CultureInfo.InvariantCulture)
+                Number = double.Parse(Cut(match.Value), NumberStyles.Float, CultureInfo.InvariantCulture)
             };
         }
 
@@ -196,6 +196,44 @@ static class FormulaLexer
 
     // Whether what comes next starts an operand, so "1:3" there is rows: after an operator, a bracket
     // or a comma, or at the start.
+    /// <summary>
+    /// A number written out with no more than the fifteen digits Excel reads of one, a file's formulas included: the rest
+    /// are noughts, not rounded to.
+    /// </summary>
+    internal static ReadOnlySpan<char> Cut(ReadOnlySpan<char> written)
+    {
+        if (written.Length < 16)
+        {
+            return written;
+        }
+
+        char[]? cut = null;
+        var digits = 0;
+        for (var i = 0; i < written.Length; i++)
+        {
+            var ch = written[i];
+            if (ch is 'e' or 'E')
+            {
+                break;
+            }
+
+            if (!char.IsAsciiDigit(ch) ||
+                (digits == 0 && ch == '0'))
+            {
+                continue;
+            }
+
+            digits++;
+            if (digits > 15)
+            {
+                cut ??= written.ToArray();
+                cut[i] = '0';
+            }
+        }
+
+        return cut ?? written;
+    }
+
     static bool AfterOperand(FormulaToken? previous) =>
         previous == null ||
         previous.Kind is FormulaTokenKind.Operator or FormulaTokenKind.Open or FormulaTokenKind.Comma or FormulaTokenKind.Semicolon or FormulaTokenKind.Function;

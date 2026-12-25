@@ -104,8 +104,8 @@ readonly struct FormulaValue
             return FromError(FormulaError.Number);
         }
 
-        // Excel has no negative zero.
-        if (number == 0)
+        // Excel has no negative zero, and nothing between 0 and the least number of all its digits.
+        if (Math.Abs(number) < 2.2250738585072014E-308)
         {
             number = 0;
         }

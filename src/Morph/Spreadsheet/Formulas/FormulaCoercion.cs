@@ -129,7 +129,7 @@ static class FormulaCoercion
 
         if (unsigned.Length > 0 &&
             (char.IsAsciiDigit(unsigned[0]) || unsigned[0] == '.') &&
-            double.TryParse(unsigned, NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number) &&
+            double.TryParse(FormulaLexer.Cut(unsigned), NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number) &&
             ThousandsInPlace(unsigned))
         {
             var result = sign * number * scale;

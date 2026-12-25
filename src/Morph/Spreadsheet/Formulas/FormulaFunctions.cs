@@ -31,6 +31,11 @@ static partial class FormulaFunctions
         RegisterArrays(Add);
         RegisterShaping(Add);
         RegisterLambdas(Add);
+        RegisterTrigonometry(Add);
+        RegisterCounting(Add);
+        RegisterEngineering(Add);
+        RegisterComplex(Add);
+        RegisterAggregate(Add);
         return all;
     }
 
