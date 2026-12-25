@@ -1,7 +1,7 @@
 // NORM.DIST, T.INV and the rest of the distributions, by their names of today and those they had before Excel 2010.
 static partial class FormulaFunctions
 {
-    // Which place says whether it is the whole of a distribution up to a number that is asked for.
+    // Which place takes a logical, which mostly says whether the whole of a distribution up to a number is asked for.
     static readonly Dictionary<string, int> logicalPlaces = new()
     {
         ["NORM.S.DIST"] = 1,
@@ -23,7 +23,8 @@ static partial class FormulaFunctions
         ["NEGBINOM.DIST"] = 3,
         ["WEIBULL.DIST"] = 3,
         ["WEIBULL"] = 3,
-        ["HYPGEOM.DIST"] = 4
+        ["HYPGEOM.DIST"] = 4,
+        ["ACCRINT"] = 7
     };
 
     // A logical as 1 or 0. A text is one where it says TRUE or FALSE, and not where it is a number.

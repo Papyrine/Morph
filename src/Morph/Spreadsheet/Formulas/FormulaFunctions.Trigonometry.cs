@@ -87,7 +87,11 @@ static partial class FormulaFunctions
         SeveralOf(name, least, _ => Number(map(_)), others);
 
     /// <summary>The same of one that can come to an error of its own.</summary>
-    static FormulaFunction SeveralOf(string name, int least, Func<double[], FormulaValue> map, params double[] others)
+    static FormulaFunction SeveralOf(string name, int least, Func<double[], FormulaValue> map, params double[] others) =>
+        SeveralOf(name, least, (numbers, _) => map(numbers), others);
+
+    /// <summary>The same of one that has to know which day a number is.</summary>
+    static FormulaFunction SeveralOf(string name, int least, Func<double[], DateSystem, FormulaValue> map, params double[] others)
     {
         bool[]? strict = null;
         return Placed(new(name, least, least + others.Length, Invoke));
@@ -98,6 +102,14 @@ static partial class FormulaFunctions
             strict ??= [.. numbers.Select((_, index) => ExcelFunction.Find(name)!.Place(index, index + 1) == ArgumentPlace.ValueOrRange)];
             for (var index = 0; index < numbers.Length; index++)
             {
+                if (index < args.Count &&
+                    args.IsMissing(index) &&
+                    emptyPlaces.TryGetValue((name, index), out var known))
+                {
+                    numbers[index] = known;
+                    continue;
+                }
+
                 if (index >= least &&
                     args.IsMissing(index))
                 {
@@ -105,7 +117,7 @@ static partial class FormulaFunctions
                     continue;
                 }
 
-                var number = strict[index] ? Strict(args, index) : index == logicalPlaces.GetValueOrDefault(name, -1) ? Told(args, index) : args.Number(index);
+                var number = index == logicalPlaces.GetValueOrDefault(name, -1) ? Told(args, index) : strict[index] ? Strict(args, index) : args.Number(index);
                 if (number.IsError)
                 {
                     return number;
@@ -114,7 +126,7 @@ static partial class FormulaFunctions
                 numbers[index] = number.Number;
             }
 
-            return map(numbers);
+            return map(numbers, args.DateSystem);
         }
     }
 

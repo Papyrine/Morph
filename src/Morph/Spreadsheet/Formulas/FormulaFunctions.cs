@@ -39,6 +39,8 @@ static partial class FormulaFunctions
         RegisterDistributions(Add);
         RegisterSummaries(Add);
         RegisterRegression(Add);
+        RegisterFinance(Add);
+        RegisterSecurities(Add);
         return all;
     }
 

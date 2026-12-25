@@ -29,6 +29,55 @@ public class FunctionAnswersTests
         "LINEST(D2:D9,C2:D9,TRUE,TRUE)",
         "LINEST({1,2,3},{1,1,1},TRUE,TRUE)",
         "LOGEST({1,2,3},{1,1,1},TRUE,TRUE)",
+
+        // What is left of a payment that is nearly all interest.
+        "PPMT(G2:G4,1,12,1000)",
+
+        // Longer than its life before it is used.
+        "AMORDEGRC(100,39679,40813,30,1,0.15,1)",
+
+        // Excel has these a day out, or a few.
+        "ACCRINT(39508,39691,39569,0.1,1000,4,0,)",
+        "ACCRINT(39508,39691,39569,0.1,1000,4,0,FALSE)",
+        "ACCRINT(39508,40400,39900,0.1,1000,2,1)",
+        "ACCRINT(39508,40400,40300,0.1,1000,4,3)",
+        "ACCRINT(39508,39691,39569,0.1,1000,4,0,0)",
+        "ACCRINT(39509,39691,39569,0.1,1000,4,0)",
+        "ACCRINT(39508,39691,39568,0.1,1000,4,0)",
+        "ACCRINT(39508,39691,39570,0.1,1000,4,0)",
+        "ACCRINT(39508,39691,39540,0.1,1000,4,0)",
+        "ACCRINT(39508,40600,39900,0.1,1000,2,3,FALSE)",
+
+        // The days between payments at the end of a month that ends on February's last, which Excel has several ways.
+        "COUPDAYS(45350,46812,4,1)",
+        "COUPDAYS(45322,46812,1,1)",
+        "COUPDAYS(45322,46812,2,1)",
+        "COUPDAYS(45322,46812,4,1)",
+        "COUPDAYS(45351,46812,2,1)",
+        "COUPDAYS(45351,46812,4,1)",
+        "COUPDAYS(45900,46081,4,1)",
+        "COUPDAYS(45350,46081,4,1)",
+        "COUPDAYS(45535,46081,4,1)",
+        "COUPDAYS(36585,36950,2,1)",
+        "COUPDAYS(36585,36950,4,1)",
+        "COUPDAYS(45716,46812,2,1)",
+        "COUPDAYS(45930,46812,4,1)",
+
+        // Where Excel stops looking, with nothing found yet in the third.
+        "RATE(12,-100,1200)",
+        "IRR({-100,50,50})",
+        "XIRR(M1:M5,N1:N5,-0.5)",
+        "XIRR({-100,100},{45000,45365})",
+        "XIRR({-1,1.0001},{45000,55365})",
+        "XIRR({0,-100,110},{45000,45001,45365})",
+
+        // Day 0 of January 1900.
+        "DAYS360(45292,)",
+
+        // One holiday on a day of an ordinary weekend is worked to Excel, whatever days are said to be off.
+        "NETWORKDAYS.INTL(45292,45322,11,45304)",
+        "NETWORKDAYS.INTL(45292,45322,\"0000001\",45304)",
+        "NETWORKDAYS.INTL(45292,45322,2,45297)",
         "MINVERSE({1,2;3,4})",
         "MINVERSE({1,2,3;4,5,6;7,8,10})",
 
@@ -79,6 +128,10 @@ public class FunctionAnswersTests
     [Arguments("Units", 14)]
     [Arguments("Statistics", 12)]
     [Arguments("Distributions", 12)]
+    [Arguments("Finance", 11)]
+    [Arguments("Securities", 11)]
+    [Arguments("Rates", 7)]
+    [Arguments("Dates", 13)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {
         var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");

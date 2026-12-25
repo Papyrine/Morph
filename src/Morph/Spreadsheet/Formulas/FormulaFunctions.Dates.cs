@@ -26,10 +26,86 @@ static partial class FormulaFunctions
         add(Taking(new("EOMONTH", 2, 2, _ => MonthsOn(_, true)), ArgumentKind.EachOfArray));
         each(new("DAYS", 2, 2, Days));
         each(new("DATEDIF", 3, 3, DateDifference));
+        add(Placed(new("DAYS360", 2, 3, DaysOfThirty)));
+        add(SeveralOf("YEARFRAC", 2, YearPart, 0));
         each(new("DATEVALUE", 1, 1, DateValue));
         each(new("TIMEVALUE", 1, 1, TimeValue));
-        add(Taking(new("NETWORKDAYS", 2, 3, NetworkDays), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
-        add(Taking(new("WORKDAY", 2, 3, WorkDay), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
+        add(Taking(new("NETWORKDAYS", 2, 3, _ => NetworkDays(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
+        add(Taking(new("WORKDAY", 2, 3, _ => WorkDay(_, weekend, 2)), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
+        add(Taking(new("NETWORKDAYS.INTL", 2, 4, _ => DaysOff(_, out var error) is { } off ? NetworkDays(_, off, 3) : error), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
+        add(Taking(
+            new("WORKDAY.INTL", 2, 4, _ =>
+                DaysOff(_, out var error) is not { } off ? error :
+                off.Contains(false) ? WorkDay(_, off, 3) :
+                Error(FormulaError.Value)),
+            ArgumentKind.EachOfArray,
+            ArgumentKind.EachOfArray,
+            ArgumentKind.EachOfArray,
+            ArgumentKind.Whole));
+    }
+
+    // Which days of the week are not worked, from Sunday on.
+    static readonly bool[] weekend = [true, false, false, false, false, false, true];
+
+    // The same as an argument has it: a number that stands for two days or one, or seven of 0 and 1 from Monday on.
+    static bool[]? DaysOff(FunctionArguments args, out FormulaValue error)
+    {
+        error = Error(FormulaError.Value);
+        var given = args.Scalar(2);
+        if (given.IsText)
+        {
+            var text = given.Text;
+            return text.Length == 7 && text.All(_ => _ is '0' or '1')
+                ? [.. Enumerable.Range(0, 7).Select(_ => text[(_ + 6) % 7] == '1')]
+                : null;
+        }
+
+        var number = args.IsMissing(2) ? Number(1) : args.Number(2);
+        if (number.IsError)
+        {
+            error = number;
+            return null;
+        }
+
+        var which = (int) Math.Clamp(Math.Truncate(number.Number), -1, 99);
+        switch (which)
+        {
+            case >= 1 and <= 7:
+                return [.. Enumerable.Range(0, 7).Select(_ => _ == (which + 5) % 7 || _ == (which + 6) % 7)];
+            case >= 11 and <= 17:
+                return [.. Enumerable.Range(0, 7).Select(_ => _ == which - 11)];
+            default:
+                error = Error(FormulaError.Number);
+                return null;
+        }
+    }
+
+    // As the last place says by Europe's way, or else by America's.
+    static FormulaValue DaysOfThirty(FunctionArguments args)
+    {
+        var first = Serial(args, 0, out var start);
+        if (first.IsError)
+        {
+            return first;
+        }
+
+        var last = Serial(args, 1, out var end);
+        var isEuropean = args.Boolean(2, false);
+        if (last.IsError ||
+            isEuropean.IsError)
+        {
+            return last.IsError ? last : isEuropean;
+        }
+
+        return Number(isEuropean.Boolean ? DayCount.European(start, end) : DayCount.Thirty(start, end));
+    }
+
+    static FormulaValue YearPart(double[] numbers, DateSystem system)
+    {
+        var basis = Math.Truncate(numbers[2]);
+        return OfSerial(numbers[0], system) is { } start && OfSerial(numbers[1], system) is { } end && basis is >= 0 and <= 4
+            ? Number(DayCount.Years(start, end, (int) basis))
+            : Error(FormulaError.Number);
     }
 
     // A serial argument as a date; before day 0 or past 9999 it is #NUM!.
@@ -419,79 +495,82 @@ static partial class FormulaFunctions
 
         foreach (var value in args.Array(index))
         {
-            if (value.IsError)
+            if (value.IsBlank)
             {
-                error = value;
+                continue;
+            }
+
+            var number = value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateSystem);
+            if (number.IsError)
+            {
+                error = number;
                 break;
             }
 
-            if (value.IsNumber)
-            {
-                holidays.Add(Math.Floor(value.Number));
-            }
+            holidays.Add(Math.Floor(number.Number));
         }
 
         return holidays;
     }
 
-    static bool Weekend(DateTime date) =>
-        date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+    // Whether a day is not worked. The days of the week run on from the first there is, which is a Sunday to Excel, and a
+    // Friday where the days are counted from 1904.
+    static bool IsOff(double serial, bool[] off, DateSystem system) =>
+        off[((int) serial + (system == DateSystem.From1904 ? 5 : 6)) % 7];
 
-    static FormulaValue NetworkDays(FunctionArguments args)
+    // A day given to a function of working days, which takes no logical.
+    static FormulaValue Day(FunctionArguments args, int index)
     {
-        var first = Serial(args, 0, out var start);
-        if (first.IsError)
+        if (args.Scalar(index).IsBoolean)
         {
-            return first;
+            return Error(FormulaError.Value);
         }
 
-        var last = Serial(args, 1, out var end);
-        if (last.IsError)
+        var serial = Serial(args, index, out _);
+        return serial.IsError ? serial : Number(Math.Floor(serial.Number));
+    }
+
+    static FormulaValue NetworkDays(FunctionArguments args, bool[] off, int excepted)
+    {
+        var first = Day(args, 0);
+        var last = Day(args, 1);
+        if (first.IsError ||
+            last.IsError)
         {
-            return last;
+            return first.IsError ? first : last;
         }
 
-        var holidays = Holidays(args, 2, out var error);
+        var holidays = Holidays(args, excepted, out var error);
         if (error.IsError)
         {
             return error;
         }
 
-        var sign = 1;
-        if (end < start)
-        {
-            (start, end) = (end, start);
-            sign = -1;
-        }
-
+        var (start, end) = (Math.Min(first.Number, last.Number), Math.Max(first.Number, last.Number));
         var count = 0;
-        for (var day = start.Date; day <= end.Date; day = day.AddDays(1))
+        for (var day = start; day <= end; day++)
         {
-            if (!Weekend(day) &&
-                !holidays.Contains(FormulaCoercion.ToSerial(day, args.DateSystem)))
+            if (!IsOff(day, off, args.DateSystem) &&
+                !holidays.Contains(day))
             {
                 count++;
             }
         }
 
-        return Number(sign * count);
+        return Number(first.Number > last.Number ? -count : count);
     }
 
-    static FormulaValue WorkDay(FunctionArguments args)
+    static FormulaValue WorkDay(FunctionArguments args, bool[] off, int excepted)
     {
-        var first = Serial(args, 0, out var start);
-        if (first.IsError)
+        var first = Day(args, 0);
+        var days = args.Scalar(1).IsBoolean ? Error(FormulaError.Value) : Integer(args, 1, 0);
+        if (first.IsError ||
+            days.IsError)
         {
-            return first;
+            return first.IsError ? first : days;
         }
 
-        var days = Integer(args, 1, 0);
-        if (days.IsError)
-        {
-            return days;
-        }
-
-        var holidays = Holidays(args, 2, out var error);
+        var holidays = Holidays(args, excepted, out var error);
         if (error.IsError)
         {
             return error;
@@ -499,17 +578,23 @@ static partial class FormulaFunctions
 
         var step = Math.Sign(days.Number);
         var remaining = Math.Abs(days.Number);
-        var day = start.Date;
+        var day = first.Number;
         while (remaining > 0)
         {
-            day = day.AddDays(step);
-            if (!Weekend(day) &&
-                !holidays.Contains(FormulaCoercion.ToSerial(day, args.DateSystem)))
+            day += step;
+            if (day < 0 ||
+                day > ExcelSerials.MaxSerial(args.DateSystem))
+            {
+                return Error(FormulaError.Number);
+            }
+
+            if (!IsOff(day, off, args.DateSystem) &&
+                !holidays.Contains(day))
             {
                 remaining--;
             }
         }
 
-        return Number(FormulaCoercion.ToSerial(day, args.DateSystem));
+        return Number(day);
     }
 }
