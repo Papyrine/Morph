@@ -324,6 +324,63 @@ static partial class NumberFormat
             _ => names.LongMonths[month - 1]
         };
 
+    /// <summary>
+    /// Whether a code shows a day, or the month or the year of one, in any of its sections: Excel takes the values of
+    /// such a one for dates. A time of day alone is none.
+    /// </summary>
+    public static bool ShowsDay(string formatCode) =>
+        Split(formatCode).Exists(_ => HoldsDay(_.Body));
+
+    static bool HoldsDay(string body) =>
+        IsDateTime(body) &&
+        DateTokens(body).Any(_ => _);
+
+    // The tokens of a date code, each by whether it is of a day, a month or a year rather than of a time.
+    static IEnumerable<bool> DateTokens(string body)
+    {
+        var minuteDue = false;
+        var minuteShown = false;
+        var next = 0;
+        foreach (var (ch, index) in Bare(body))
+        {
+            if (index < next)
+            {
+                continue;
+            }
+
+            if (ch == '[')
+            {
+                if (IsElapsed(body.AsSpan((index + 1)..body.IndexOf(']', index))))
+                {
+                    minuteDue |= body[index + 1] is 'h' or 'H';
+                    yield return false;
+                }
+
+                continue;
+            }
+
+            var run = RunLength(body, index, out var token);
+            next = index + run;
+            switch (token)
+            {
+                case 'd' or 'y' or 'e' or 'g':
+                    yield return true;
+                    break;
+                case 'h' or 's':
+                    minuteDue = true;
+                    yield return false;
+                    break;
+                case 'm' when run <= 2 && (minuteDue && !minuteShown || PrecedesSecond(body, next)):
+                    minuteShown = true;
+                    yield return false;
+                    break;
+                case 'm':
+                    yield return true;
+                    break;
+            }
+        }
+    }
+
     /// <summary>Whether the next token of a date code, from <paramref name="index"/>, is a second.</summary>
     static bool PrecedesSecond(string body, int index)
     {

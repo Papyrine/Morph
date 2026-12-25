@@ -223,10 +223,11 @@ static partial class WorkbookEditor
         readonly WorkbookMetadata metadata = new(workbookPart);
         FormulaNames? names;
 
+        FormulaNames Names => names ??= FormulaNames.Read(workbookPart);
+
         public void Put(S.Cell cell, string typed)
         {
-            names ??= FormulaNames.Read(workbookPart);
-            var (text, isArray) = FormulaText.ForFile(typed, names, sheet);
+            var (text, isArray) = FormulaText.ForFile(typed, Names, sheet);
             cell.CellFormula = new(ExcelEscapes.Encode(text));
             if (!isArray)
             {
@@ -236,6 +237,35 @@ static partial class WorkbookEditor
             cell.CellFormula.FormulaType = S.CellFormulaValues.Array;
             cell.CellFormula.Reference = cell.CellReference?.Value;
             cell.CellMetaIndex = metadata.Dynamic();
+        }
+
+        /// <summary>
+        /// The number format that one gives a cell of none, as a change to it; null where it gives none
+        /// (<see cref="FormulaFormat"/>).
+        /// </summary>
+        public CellFormatChange? Format(string typed, CellIndex cells, StyleBook styles)
+        {
+            var format = FormulaFormat.Of(
+                FormulaParser.Parse(typed),
+                Names,
+                sheet,
+                (row, column) =>
+                {
+                    var style = cells.Style(row, column);
+                    return new(styles.FormatCode(style), style);
+                });
+            return format switch
+            {
+                null => null,
+                {Style: { } style} => new()
+                {
+                    NumberFormatOf = style
+                },
+                _ => new()
+                {
+                    NumberFormat = format.Code
+                }
+            };
         }
     }
 }

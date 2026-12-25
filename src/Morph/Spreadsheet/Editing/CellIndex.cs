@@ -110,18 +110,33 @@ sealed class CellIndex(S.Worksheet worksheet)
         }
 
         var made = new S.Cell();
-        if (line.StyleIndex?.Value is { } rowStyle &&
-            line.CustomFormat?.Value == true)
+        if (NewStyle(line, column) is { } style)
         {
-            made.StyleIndex = rowStyle;
-        }
-        else if (ColumnStyle(column) is { } columnStyle)
-        {
-            made.StyleIndex = columnStyle;
+            made.StyleIndex = style;
         }
 
         Stand(made, line, before, row, column);
         return made;
+    }
+
+    /// <summary>The style of the cell at a place, or the one a new cell there would have. None is made.</summary>
+    public uint Style(int row, int column)
+    {
+        var place = Place(row);
+        if (place == rows.Count ||
+            rows[place].Number != row)
+        {
+            return ColumnStyle(column) ?? 0;
+        }
+
+        var line = rows[place].Row;
+        if (Before(line, column + 1) is { } cell &&
+            ColumnOf(cell) == column)
+        {
+            return cell.StyleIndex?.Value ?? 0;
+        }
+
+        return NewStyle(line, column) ?? 0;
     }
 
     /// <summary>Stands a cell at a place, which has none.</summary>
@@ -170,6 +185,18 @@ sealed class CellIndex(S.Worksheet worksheet)
 
     static int ColumnOf(S.Cell cell) =>
         CellReference.ColumnOf(cell.CellReference?.Value);
+
+    // How a cell that a row has none of yet looks.
+    uint? NewStyle(S.Row line, int column)
+    {
+        if (line.StyleIndex?.Value is { } style &&
+            line.CustomFormat?.Value == true)
+        {
+            return style;
+        }
+
+        return ColumnStyle(column);
+    }
 
     uint? ColumnStyle(int column) =>
         worksheet.GetFirstChild<S.Columns>()?

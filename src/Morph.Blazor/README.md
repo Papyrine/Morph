@@ -266,6 +266,10 @@ greyed in the formula bar and hold nothing themselves; anything put in one is in
 `#SPILL!` until that is cleared. `C2#` is what the formula in C2 fills. A formula from an older Excel, which
 takes one value of a range, is shown with an `@` there, as Excel shows it.
 
+A formula typed in a cell of no format takes the one Excel gives it: `=TODAY()` is a date, `=PMT(C2/12,36,C3)` is
+money, and `=SUM(B2:B9)` is a percentage where `B2` is one. A cell given a format keeps it, but for a percentage, an
+exponent, a fraction, a date or a time of Excel's own, which gives way to something of another kind.
+
 | key or gesture | what it does |
 | --- | --- |
 | Arrows, Tab, Enter, Home, Page Up/Down | Move, as Excel's do: Ctrl+arrow to the edge of the data, Shift to extend, Enter and Tab round a selection; Ctrl+Home, Ctrl+End; Ctrl+Page Up/Down change sheet. |

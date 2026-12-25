@@ -32,6 +32,9 @@ sealed record CellFormatChange
     /// <summary>A number format's code, <c>General</c> to take the format away.</summary>
     public string? NumberFormat { get; init; }
 
+    /// <summary>A style of the workbook's, by its index, to take the number format of.</summary>
+    public uint? NumberFormatOf { get; init; }
+
     /// <summary>The cells' outside edges (<c>outside</c>), every edge (<c>all</c>), or none (<c>none</c>).</summary>
     public string? Borders { get; init; }
 }

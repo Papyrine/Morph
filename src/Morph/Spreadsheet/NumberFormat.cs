@@ -305,6 +305,75 @@ static partial class NumberFormat
         return era;
     }
 
+    /// <summary>
+    /// What a code shows, as Excel divides them where it settles whether a cell's format gives way to that of what is
+    /// typed in it (<c>WorkbookEditor.StyleBook.GivesWay</c>).
+    /// </summary>
+    public static NumberFormatKind Kind(string formatCode)
+    {
+        var body = Split(formatCode)[0].Body;
+        if (IsDateTime(body))
+        {
+            using var tokens = DateTokens(body).GetEnumerator();
+            if (!tokens.MoveNext())
+            {
+                return NumberFormatKind.Other;
+            }
+
+            return tokens.Current ? NumberFormatKind.Date : NumberFormatKind.Time;
+        }
+
+        var bare = Bare(body).ToList();
+        if (!bare.Exists(_ => _.Character is '0' or '#' or '?') ||
+            bare.Exists(_ => _.Character == '$' || (_.Character == '[' && HasSymbol(body, _.Index))) ||
+            body.Contains("\"$\"", StringComparison.Ordinal) ||
+            HasFill(body))
+        {
+            return NumberFormatKind.Other;
+        }
+
+        foreach (var (ch, _) in bare)
+        {
+            switch (ch)
+            {
+                case '%':
+                    return NumberFormatKind.Percent;
+                case 'E' or 'e':
+                    return NumberFormatKind.Scientific;
+                case '/':
+                    return NumberFormatKind.Fraction;
+            }
+        }
+
+        return NumberFormatKind.Number;
+    }
+
+    // Whether a bracket group gives a currency's symbol, as [$€-2] does and [$-409] does not.
+    static bool HasSymbol(string body, int index) =>
+        LocaleGroup.Read(body.AsSpan((index + 1)..body.IndexOf(']', index))) is {Symbol.Length: > 0};
+
+    // Whether a section fills its cell's width with a character, as an accountant's does between a sign and its number.
+    static bool HasFill(string body)
+    {
+        var quoted = false;
+        for (var i = 0; i < body.Length; i++)
+        {
+            switch (body[i])
+            {
+                case '"':
+                    quoted = !quoted;
+                    break;
+                case '\\' or '_' when !quoted:
+                    i++;
+                    break;
+                case '*' when !quoted:
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether a bracket group is a total of hours, minutes or seconds: <c>[h]</c>, <c>[mm]</c>.</summary>
     static bool IsElapsed(CharSpan inner) =>
         inner is [var first, ..] &&

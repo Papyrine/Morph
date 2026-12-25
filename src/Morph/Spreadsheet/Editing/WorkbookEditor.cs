@@ -55,13 +55,10 @@ static partial class WorkbookEditor
 
                 shared.WriteOut(cell);
                 Write(cell, entry, strings, formulas);
-                if (entry.ImpliedFormat is { } implied &&
-                    styles.FormatCode(style) is null or "General")
+                if (Implied(entry) is { } implied &&
+                    styles.GivesWay(style, implied))
                 {
-                    cell.StyleIndex = styles.Changed(style, new()
-                    {
-                        NumberFormat = implied
-                    });
+                    cell.StyleIndex = styles.Changed(style, implied);
                 }
 
                 // Text typed over lines (Alt+Enter) wraps, as Excel turns wrapping on for it.
@@ -79,6 +76,18 @@ static partial class WorkbookEditor
 
             strings.Save();
             styles.Save();
+
+            // The number format of what is typed.
+            CellFormatChange? Implied(CellEntry entry) =>
+                entry switch
+                {
+                    {Kind: CellEntryKind.Formula} => formulas.Format(entry.Text, cells, styles),
+                    {ImpliedFormat: { } implied} => new()
+                    {
+                        NumberFormat = implied
+                    },
+                    _ => null
+                };
         });
 
     /// <summary>

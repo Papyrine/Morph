@@ -730,6 +730,14 @@ a grid rather than on pages. Three layers, as for Word documents:
   formula with a `cm`, and an ordinary one otherwise. The same rules say where an ordinary formula is shown with an
   `@`. `TypedFormulaTests` holds both to what Excel did with some 3,500 formulas. A function newly known to Excel needs
   a line in `ExcelFunctions.txt`, whether or not the engine has it.
+- **The number format a typed formula gives its cell** goes by what is written too (`FormulaFormat`, whose comment has
+  the rules): `=TODAY()` is a date, `=B2` and `=SUM(B2:B9)` are as `B2` is, `=B2-C2` of two dates is a number and
+  `=B2*2` has no format. `StyleBook.GivesWay` says which of a cell's own formats what is typed takes the place of,
+  whether a formula or a value: General, and a built-in percentage, exponent, fraction, date or time under one of
+  another kind. A cell's format is taken by its id and not by its code (`CellFormatChange.NumberFormatOf`), as
+  `m/d/yyyy` is one thing built in and another made for the workbook. `FormulaFormatTests` holds both to Excel, with
+  some 11,800 formulas and 3,300 cells typed over (`FormulaFormats/`). A function newly known that has a format of its
+  own, as `PMT` does, goes in `Own`.
 - **The cells a formula fills hold nothing** (`WorkbookEditor.Spilling.cs`), and every rule of Excel's for them comes
   of that. So an edit that changes values empties them first (`SpilledCells.Take`), is made as it would be on a sheet
   without them, and has them put back where the formula then is, before the workbook is worked out: an edit needs to

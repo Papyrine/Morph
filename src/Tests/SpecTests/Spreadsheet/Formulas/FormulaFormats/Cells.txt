@@ -1,0 +1,233 @@
+A1	m/d/yyyy
+A2	m/d/yyyy
+A3	m/d/yyyy
+B1	0%
+B2	0.00%
+B3	0%
+C1	"$"#,##0.00
+C2	"$"#,##0
+C3	"$"#,##0.00
+D1	General
+D2	General
+D3	General
+E1	h:mm
+E2	h:mm:ss
+E3	[h]:mm:ss
+F1	m/d/yyyy\ h:mm
+F2	m/d/yyyy\ h:mm
+G1	#,##0
+G2	#,##0.00
+G3	0
+H1	0.00
+H2	0.000
+I1	@
+I2	General
+I3	General
+J1	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)
+J2	_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)
+J3	_("$"* #,##0_);_("$"* \(#,##0\);_("$"* "-"_);_(@_)
+K1	0.00E+00
+K2	# ?/?
+K3	# ??/??
+L1	d-mmm-yy
+L2	d-mmm
+L3	mmm-yy
+M1	yyyy\-mm\-dd
+M2	[$-F800]dddd\,\ mmmm\ dd\,\ yyyy
+M3	dddd
+N1	0" units"
+N2	[Red]0.0
+N3	[$€-2]\ #,##0.00
+O1	m/d/yyyy
+O2	0%
+O3	"$"#,##0.00
+P1	h:mm AM/PM
+P2	mm:ss
+P3	mm:ss.0
+Q1	"$"#,##0.00_);[Red]\("$"#,##0.00\)
+Q2	#,##0_);\(#,##0\)
+Q3	#,##0.00_);[Red]\(#,##0.00\)
+X1	m/d/yyyy
+X2	yyyy
+X3	yy
+X4	mmm
+X5	mm
+X6	m
+X7	d
+X8	dd
+X9	ddd
+X10	dddd
+X11	m/d
+X12	d-mmm-yy
+X13	mmmm\ yyyy
+X14	h:mm
+X15	hh
+X16	h
+X17	s
+X18	ss
+X19	[h]
+X20	[h]:mm
+X21	[mm]
+X22	[mm]:ss
+X23	[ss]
+X24	mm:ss
+X25	mm:ss.0
+X26	h:mm AM/PM
+X27	h\ AM/PM
+X28	h:mm:ss AM/PM
+X29	m/d/yyyy\ h:mm
+X30	m/d/yy\ h:mm\ AM/PM
+X31	d\ h:mm
+X32	h:mm\ d
+X33	h:mm:ss\ m/d/yyyy
+X34	[h]:mm\ d
+X35	d\ "days"\ h\ "hours"
+X36	[$-409]d\-mmm\-yyyy
+X37	[$-F800]dddd\,\ mmmm\ dd\,\ yyyy
+X38	[$-F400]h:mm:ss\ AM/PM
+X39	[$-409]h:mm\ AM/PM
+X40	[$-409]General
+X41	[Red]m/d/yyyy
+X42	[Red]General
+X43	[Red]0
+X44	"Date: "m/d/yyyy
+X45	"d"0
+X46	0"d"
+X47	0\ "days"
+X48	\d0
+X49	General" d"
+X50	General
+X51	yyyy\-mm\-dd;@
+X52	m/d/yyyy;;
+X53	0;m/d/yyyy
+X54	m/d/yyyy;0
+X55	[<1]0;m/d/yyyy
+X56	[<1]m/d/yyyy;0
+X57	[=0]"";m/d/yyyy
+X58	[=0]"";General
+X59	;;;
+X60	""
+X61	"text"
+X62	@
+X63	@"x"
+X64	General;\-General
+X65	General;[Red]\-General
+X66	0;\-0;;@
+X67	0%
+X68	0.0%
+X69	#,##0
+X70	# ?/?
+X71	0.00E+00
+X72	##0.0E+0
+X73	[$$-409]#,##0.00
+X74	[$€-2]\ #,##0.00
+X75	_-* #,##0_-
+X76	gg
+X77	e
+X78	ge
+X79	bbbb
+X80	yyyy"y"
+X81	[Color10]d\-mmm
+X82	[h]:mm:ss;@
+X83	m/d/yyyy;@
+X84	[$-409]mmmm\ d\,\ yyyy;@
+X85	[$-409]h:mm:ss\ AM/PM;@
+X86	[$-409]m/d/yy\ h:mm\ AM/PM;@
+X87	d\.m\.yyyy
+X88	yyyy\-mm\-dd\Thh:mm:ss
+X89	mmm-yy
+X90	mmmmm
+X91	ddmmyy
+X92	hhmm
+X93	A/P
+X94	h\ A/P
+X95	hh:mm:ss
+X96	h:mm:ss
+X97	h:mm:ss;@
+X98	[$-409]h:mm:ss
+X99	h:mm:ss.0
+X100	ss.00
+X101	[Red]h:mm:ss
+X102	h:m:s
+X103	[h]:mm:ss
+X104	hh:mm
+X105	h:mm:ss\ h
+X106	"t"h:mm:ss
+X107	d\ h:mm:ss
+X108	m/d/yyyy\ h:mm:ss
+X109	h:mm;@
+X110	[hh]:mm:ss
+X111	h:mm:ss;\-h:mm:ss
+X112	h\-mm\-ss
+X113	0.00%
+X114	"$"#,##0.00
+X115	"$"#,##0
+X116	#,##0.00
+X117	0
+X118	0.00
+X119	0.000
+X120	_("$"* #,##0.00_);_("$"* \(#,##0.00\);_("$"* "-"??_);_(@_)
+X121	_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)
+X122	_("$"* #,##0_);_("$"* \(#,##0\);_("$"* "-"_);_(@_)
+X123	# ??/??
+X124	d-mmm
+X125	yyyy\-mm\-dd
+X126	0" units"
+X127	[Red]0.0
+X128	"$"#,##0.00_);[Red]\("$"#,##0.00\)
+X129	#,##0_);\(#,##0\)
+X130	#,##0.00_);[Red]\(#,##0.00\)
+X131	[$$-409]#,##0
+X132	"USD"\ 0
+X133	[$USD]\ #,##0.00
+X134	[$£-809]#,##0.00
+X135	\£#,##0
+X136	\€0
+X137	#,##0\ \€
+X138	[$-409]0.00
+X139	0.00"$"
+X140	"$"0%
+X141	0%" x"
+X142	0.00%;[Red]\-0.00%
+X143	[Red]0.00%
+X144	0.000%
+X145	0E+0
+X146	0.0E+00;\-0.0E+00
+X147	#\ ?/8
+X148	#\ ??/16
+X149	?/?
+X150	0\ ?/?
+X151	#" "?/?
+X152	@" $"
+X153	"$"@
+X154	"$"
+X155	General"$"
+X156	"$"General
+X157	0;0%
+X158	0%;0
+X159	"%"0
+X160	0"%"
+X161	h:mm;0%
+X162	#,##0.00;"$"0
+X163	0.00_);[Red]\(0.00\)
+X164	\(0\)
+X165	0,
+X166	0.0,,"M"
+X167	000\-00\-0000
+X168	\(000\)\ 000\-0000
+X169	00000
+X170	\¥#,##0
+X171	\k\r\ 0
+X172	"kr"\ #,##0
+X173	[$kr-41D]\ #,##0
+X174	#,##0"$"
+X175	\$0
+X176	0\%
+X177	[>1]"$"0;0
+X178	[>1]0%;0
+X179	[>1]0;0%
+X180	_-"$"* #,##0.00_-
+X181	_-* #,##0.00_-
+X182	\R0
+X183	"R"0
+X184	[$R-1C09]0

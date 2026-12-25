@@ -199,10 +199,41 @@ static partial class WorkbookEditor
             return code;
         }
 
+        uint FormatId(uint style) =>
+            stylesheet.CellFormats?
+                .Elements<S.CellFormat>()
+                .ElementAtOrDefault((int) style)?
+                .NumberFormatId?.Value ?? 0;
+
+        /// <summary>
+        /// Whether a cell of a style takes the number format of what is typed in it. One of no format (General) always
+        /// does. One that Excel has built in for a percentage, an exponent, a fraction, a date or a time does where the
+        /// other is of another kind and more than a plain number, so that <c>=TODAY()</c> typed over 5% is shown as a
+        /// date; and one that is a number or a sum of money, or made for the workbook, never does (asked of Excel over
+        /// COM, <c>FormulaFormatTests</c>).
+        /// </summary>
+        public bool GivesWay(uint style, CellFormatChange typed)
+        {
+            var own = FormatCode(style);
+            if (own is null or "General")
+            {
+                return true;
+            }
+
+            if (FormatId(style) is not (>= 9 and <= 22 or >= 45 and <= 48))
+            {
+                return false;
+            }
+
+            var code = typed.NumberFormat ?? FormatCode(typed.NumberFormatOf!.Value)!;
+            var kind = NumberFormat.Kind(code);
+            return kind != NumberFormatKind.Number &&
+                   kind != NumberFormat.Kind(own);
+        }
+
         string? ReadFormatCode(uint style)
         {
-            var format = stylesheet.CellFormats?.Elements<S.CellFormat>().ElementAtOrDefault((int) style);
-            var id = format?.NumberFormatId?.Value ?? 0;
+            var id = FormatId(style);
             if (BuiltinNumberFormats.Code((int) id) is { } builtin)
             {
                 return builtin;
@@ -292,7 +323,13 @@ static partial class WorkbookEditor
 
             if (change.NumberFormat is { } code)
             {
-                format.NumberFormatId = NumberFormat(code);
+                format.NumberFormatId = NumberFormatId(code);
+                format.ApplyNumberFormat = true;
+            }
+
+            if (change.NumberFormatOf is { } of)
+            {
+                format.NumberFormatId = formatsList[(int) of].NumberFormatId?.Value ?? 0;
                 format.ApplyNumberFormat = true;
             }
 
@@ -471,7 +508,7 @@ static partial class WorkbookEditor
             return new();
         }
 
-        uint NumberFormat(string code)
+        uint NumberFormatId(string code)
         {
             if (BuiltinNumberFormats.Id(code) is { } builtin)
             {

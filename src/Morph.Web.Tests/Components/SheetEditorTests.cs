@@ -179,6 +179,21 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(Value(changed!, 3, 3).Number).IsEqualTo(20);
     }
 
+    // A formula typed in a cell of no format is shown as what it gives: a date as a date, and a cell as that cell is.
+    [Test]
+    public async Task AFormulaTyped_IsShownInTheFormatItGives()
+    {
+        var cut = await Open(WorkbookEditor.Blank());
+        var grid = cut.FindComponent<SheetEditor>();
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("A1"));
+        await cut.InvokeAsync(() => grid.Instance.OnSheetPaste("=DATE(2024,3,5)\r\n12.5%\r\n=A2+A2\r\n=A2*4\r\n"));
+
+        await Assert.That(cut.Markup).Contains("3/5/2024");
+        await Assert.That(cut.Markup).DoesNotContain("45356");
+        await Assert.That(cut.Markup).Contains("25.00%");
+        await Assert.That(cut.Markup).DoesNotContain("50.00%");
+    }
+
     // Text pasted from elsewhere fills cells from the active one, a tab between columns.
     [Test]
     public async Task Pasting_Text_FillsTheCells()
