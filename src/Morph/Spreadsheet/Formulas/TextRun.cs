@@ -22,7 +22,7 @@ sealed class TextRun
         this.sheet = sheet;
         this.column = column;
         reached = firstRow - 1;
-        furthest = new(texts, FormulaCoercion.CompareTexts);
+        furthest = new(texts, TextOrder.Compare);
     }
 
     // How many texts there are down to a row.
@@ -64,7 +64,7 @@ sealed class TextRun
         {
             sorted.Clear();
             sorted.AddRange(texts.Take(count));
-            sorted.Sort(FormulaCoercion.CompareTexts);
+            sorted.Sort(TextOrder.Compare);
         }
 
         while (sorted.Count < count)
@@ -91,7 +91,7 @@ sealed class TextRun
         while (low < high)
         {
             var middle = (low + high) / 2;
-            var order = FormulaCoercion.CompareTexts(known[middle], text);
+            var order = TextOrder.Compare(known[middle], text);
             if (order < 0 ||
                 (order == 0 && same))
             {

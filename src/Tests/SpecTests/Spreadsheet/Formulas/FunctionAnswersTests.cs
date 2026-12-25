@@ -1,0 +1,145 @@
+/// <summary>
+/// What Excel 16 gave for some thousands of formulas that ask one function each, or a few within one another, asked
+/// over COM on the cells of <c>FunctionAnswers/Cells.txt</c>. The other files there hold the answers, a line for a
+/// formula: the formula, and what it comes to in AA50 written as it is (<c>Range.Formula</c>), as an array formula
+/// (<c>Range.FormulaArray</c>) and as Excel 365 keeps one typed (<c>Range.Formula2</c>), then the cells that the one
+/// typed fills and what is in them. One that Excel refused is left empty.
+/// </summary>
+public class FunctionAnswersTests
+{
+    static readonly string directory = ProjectFiles.ProjectDirectory + "SpecTests" + "Spreadsheet" + "Formulas" + "FunctionAnswers";
+
+    // What the engine is known to answer otherwise, however it is written.
+    static readonly HashSet<string> known =
+    [
+    ];
+
+    // And written as an older Excel has it, which no Excel that knows these functions writes in a cell.
+    static readonly HashSet<string> knownPlain =
+    [
+    ];
+
+    [Test]
+    [Arguments("TextOrder", 15)]
+    public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
+    {
+        var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");
+        var wrong = new List<string>();
+        var asked = 0;
+        foreach (var line in await File.ReadAllLinesAsync($"{directory}/{file}.txt"))
+        {
+            var parts = line.Split('\t');
+            for (var way = 0; way < 3; way++)
+            {
+                if (parts.Length <= way + 1 ||
+                    parts[way + 1].Length == 0 ||
+                    known.Contains(parts[0]) ||
+                    (way == 0 && knownPlain.Contains(parts[0])))
+                {
+                    continue;
+                }
+
+                asked++;
+                var (answer, filled) = Answer(cells, parts[0], way);
+                if (!IsSame(parts[way + 1], answer, digits))
+                {
+                    wrong.Add($"{ways[way]} {parts[0]}: {parts[way + 1]} but was {answer}");
+                }
+                else if (way == 2 &&
+                         parts.Length > 4 &&
+                         !IsSame(parts[4], filled, digits))
+                {
+                    wrong.Add($"filled {parts[0]}: {parts[4]} but was {filled}");
+                }
+            }
+        }
+
+        await Assert.That(asked).IsGreaterThan(50);
+        if (wrong.Count > 0)
+        {
+            Assert.Fail(string.Join('\n', wrong.Prepend($"{wrong.Count} of {asked}")));
+        }
+    }
+
+    static readonly string[] ways = ["plain", "array", "typed"];
+
+    // The same but for numbers that part after so many digits.
+    static bool IsSame(string expected, string answer, int digits)
+    {
+        if (expected == answer)
+        {
+            return true;
+        }
+
+        var left = expected.Split(' ');
+        var right = answer.Split(' ');
+        return left.Length == right.Length &&
+               left.Zip(right).All(
+                   pair => pair.First == pair.Second ||
+                           (double.TryParse(pair.First, NumberStyles.Float, CultureInfo.InvariantCulture, out var first) &&
+                            double.TryParse(pair.Second, NumberStyles.Float, CultureInfo.InvariantCulture, out var second) &&
+                            Math.Abs(first - second) <= Math.Max(Math.Abs(first) * Math.Pow(10, -digits), 1e-15)));
+    }
+
+    static (string Answer, string Filled) Answer(string[] cells, string formula, int way)
+    {
+        var book = new FormulaWorkbook(new(2026, 11, 10, 15, 30, 0));
+        var sheet = book.AddSheet("Sheet1");
+        foreach (var line in cells)
+        {
+            var parts = line.Split('\t');
+            var place = CellReference.ParseRange(parts[0])!.Value;
+            var cell = sheet.Add(place.FirstRow, place.FirstColumn);
+            if (parts[1].StartsWith('='))
+            {
+                cell.Formula = parts[1][1..];
+            }
+            else
+            {
+                cell.Value = Value(parts[1]);
+            }
+        }
+
+        // A parameter a LAMBDA can do without is typed in brackets, and a file has it with a prefix.
+        var asked = sheet.Add(50, 27);
+        asked.Formula = Regex.Replace(formula, @"(?<=[(,])\[(\w+)\]", "_xlop.$1");
+        if (way > 0)
+        {
+            asked.ArrayRange = CellReference.ParseRange("AA50");
+            asked.Dynamic = way == 2;
+        }
+
+        book.Recalculate();
+        if (asked.Unsupported)
+        {
+            return ("unsupported", "");
+        }
+
+        if (way < 2)
+        {
+            return (Show(asked.Value), "");
+        }
+
+        var block = asked.ArrayRange!.Value;
+        var values = Enumerable.Range(block.FirstRow, block.RowCount)
+            .SelectMany(_ => Enumerable.Range(block.FirstColumn, block.ColumnCount).Select(column => Show(sheet.Find(_, column)!.Value)));
+        return (
+            Show(asked.Value),
+            $"{CellReference.Format(block.FirstColumn, block.FirstRow)}:{CellReference.Format(block.LastColumn, block.LastRow)} {string.Join(' ', values)}");
+    }
+
+    static FormulaValue Value(string text) =>
+        text switch
+        {
+            "TRUE" => FormulaValue.True,
+            "FALSE" => FormulaValue.False,
+            ['\'', .. var rest] => FormulaValue.FromText(rest),
+            _ when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) => FormulaValue.FromNumber(number),
+            _ => FormulaValue.FromText(text)
+        };
+
+    static string Show(FormulaValue value) =>
+        value.IsNumber ? value.Number.ToString("R", CultureInfo.InvariantCulture) :
+        value.IsText ? $"\"{value.Text.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t")}\"" :
+        value.ToString();
+}

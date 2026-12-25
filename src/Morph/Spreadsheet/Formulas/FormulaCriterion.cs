@@ -167,7 +167,7 @@ sealed class FormulaCriterion
             case CriterionKind.Text:
                 if (value.IsText)
                 {
-                    return Holds(string.Compare(value.Text, Text, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase));
+                    return Holds(TextOrder.Compare(value.Text, Text));
                 }
 
                 break;
