@@ -53,8 +53,8 @@ sealed partial class FormulaWorkbook
         return cell.Value;
     }
 
-    /// <summary>Works out every formula in the workbook again.</summary>
-    public void Recalculate()
+    // Every formula once, those that fill cells filling those they have been given (Recalculate).
+    void WorkOut()
     {
         NeedsExcel = false;
         arrayMasters = [];
@@ -308,7 +308,12 @@ sealed partial class FormulaWorkbook
                 if (cell.ArrayRange is { } block)
                 {
                     result = evaluator.Arrayed(result);
-                    Spread(cell, block, result);
+
+                    // What the engine cannot work out leaves the cells it fills as they are.
+                    if (!evaluator.Unsupported)
+                    {
+                        Fill(cell, block, result, evaluator);
+                    }
                 }
 
                 result = evaluator.Final(result);
@@ -327,10 +332,21 @@ sealed partial class FormulaWorkbook
                 cell.Unsupported = true;
                 cell.Value = cell.Cached;
                 NeedsExcel = true;
-                return;
+                if (cell.Kept is { } kept)
+                {
+                    Spill(cell, kept);
+                }
+            }
+            else
+            {
+                cell.Value = result;
             }
 
-            cell.Value = result;
+            if (cell.IsBlocked &&
+                cell.Extent != (1, 1))
+            {
+                cell.Value = FormulaValue.FromError(FormulaError.Spill);
+            }
         }
         finally
         {
@@ -346,6 +362,21 @@ sealed partial class FormulaWorkbook
         block.LastRow == master.Row &&
         block.FirstColumn == master.Column &&
         block.LastColumn == master.Column;
+
+    void Fill(FormulaCell master, SheetRange block, FormulaValue result, FormulaEvaluator evaluator)
+    {
+        if (!master.Dynamic)
+        {
+            Spread(master, block, result);
+            return;
+        }
+
+        master.Extent = evaluator.Extent(result);
+        if (result.IsArray)
+        {
+            Spill(master, result.Array);
+        }
+    }
 
     // An array formula's result laid over its block: each cell its value, #N/A where the result is smaller.
     void Spread(FormulaCell master, SheetRange block, FormulaValue result)

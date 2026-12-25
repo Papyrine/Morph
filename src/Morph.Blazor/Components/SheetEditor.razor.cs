@@ -487,6 +487,12 @@ public partial class SheetEditor : IAsyncDisposable
 
     internal string BarText => ActiveCell?.Input ?? string.Empty;
 
+    // What typing in the active cell starts from: nothing in one that another's formula fills, which holds nothing.
+    string EditText => ActiveCell is {IsSpilled: false} cell ? cell.Input : string.Empty;
+
+    /// <summary>Whether the formula in the bar is another cell's, which fills the active one: it is shown greyed.</summary>
+    internal bool ShowsAnothers => editMode == null && ActiveCell is {IsSpilled: true};
+
     internal int BarVersion => barVersion;
 
     internal string ModeName =>
@@ -702,7 +708,7 @@ public partial class SheetEditor : IAsyncDisposable
             case "F2":
                 if (Editable)
                 {
-                    return BeginEditAsync("edit", BarText);
+                    return BeginEditAsync("edit", EditText);
                 }
 
                 break;
@@ -962,7 +968,7 @@ public partial class SheetEditor : IAsyncDisposable
                     Select(row, column, row, column);
                     if (Editable)
                     {
-                        await BeginEditAsync("edit", BarText);
+                        await BeginEditAsync("edit", EditText);
                     }
 
                     break;
@@ -1040,7 +1046,7 @@ public partial class SheetEditor : IAsyncDisposable
                 return;
             }
 
-            await BeginEditAsync("edit", BarText);
+            await BeginEditAsync("edit", EditText);
             StateHasChanged();
         });
 
@@ -1136,7 +1142,7 @@ public partial class SheetEditor : IAsyncDisposable
                 }
             }
         }
-        else if (text != (ActiveCell?.Input ?? string.Empty))
+        else if (text != EditText)
         {
             edits.Add(new(activeRow, activeColumn, text));
         }

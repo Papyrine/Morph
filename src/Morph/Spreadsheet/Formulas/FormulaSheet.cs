@@ -14,6 +14,9 @@ sealed class FormulaSheet(string name, int index)
 
     public HashSet<int> HiddenRows { get; } = [];
 
+    /// <summary>The cells merged into one.</summary>
+    public List<SheetRange> Merges { get; } = [];
+
     /// <summary>The last row and column holding a cell, which a whole-column reference is read to.</summary>
     public int MaxRow { get; private set; }
 
@@ -71,31 +74,64 @@ sealed class FormulaSheet(string name, int index)
     public FormulaCell? Find(int row, int column) =>
         Column(column)?.Find(row);
 
+    // A column to put a cell in, made where the sheet has none.
+    FormulaColumn Held(int column)
+    {
+        if (Column(column) is { } existing)
+        {
+            return existing;
+        }
+
+        var held = new FormulaColumn(column);
+        if (column >= byNumber.Length)
+        {
+            Array.Resize(ref byNumber, Math.Max(column + 1, byNumber.Length * 2));
+        }
+
+        byNumber[column] = held;
+        columns.Insert(From(columns, column), held);
+        return held;
+    }
+
     public FormulaCell Add(int row, int column)
     {
-        var held = Column(column);
-        if (held == null)
-        {
-            held = new(column);
-            if (column >= byNumber.Length)
-            {
-                Array.Resize(ref byNumber, Math.Max(column + 1, byNumber.Length * 2));
-            }
-
-            byNumber[column] = held;
-            columns.Insert(From(columns, column), held);
-        }
-        else if (held.Find(row) is { } existing)
+        var held = Held(column);
+        if (held.Find(row) is { } existing)
         {
             return existing;
         }
 
         var cell = new FormulaCell(row, column, Index);
-        cells.Add(cell);
-        held.Add(cell);
-        MaxRow = Math.Max(MaxRow, row);
-        MaxColumn = Math.Max(MaxColumn, column);
+        Stand(cell, held);
         return cell;
+    }
+
+    void Stand(FormulaCell cell, FormulaColumn column)
+    {
+        cells.Add(cell);
+        column.Add(cell);
+        MaxRow = Math.Max(MaxRow, cell.Row);
+        MaxColumn = Math.Max(MaxColumn, cell.Column);
+    }
+
+    /// <summary>Takes out the cells that hold nothing but what a formula has filled them with.</summary>
+    public void ForgetSpilled()
+    {
+        if (!cells.Exists(_ => _.SpilledFrom != null))
+        {
+            return;
+        }
+
+        var kept = cells.Where(_ => _.SpilledFrom == null).ToList();
+        cells.Clear();
+        columns.Clear();
+        byNumber = [];
+        MaxRow = 0;
+        MaxColumn = 0;
+        foreach (var cell in kept)
+        {
+            Stand(cell, Held(cell.Column));
+        }
     }
 
     public bool LeavesOut(FormulaCell cell, RangeFilter filter) =>

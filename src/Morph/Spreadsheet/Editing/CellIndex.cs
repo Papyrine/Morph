@@ -73,6 +73,27 @@ sealed class CellIndex(S.Worksheet worksheet)
         return low;
     }
 
+    /// <summary>The cells there are in a range, row by row.</summary>
+    public IEnumerable<S.Cell> In(SheetRange range)
+    {
+        for (var place = Place(range.FirstRow); place < rows.Count && rows[place].Number <= range.LastRow; place++)
+        {
+            foreach (var cell in rows[place].Row.Elements<S.Cell>())
+            {
+                var column = ColumnOf(cell);
+                if (column > range.LastColumn)
+                {
+                    break;
+                }
+
+                if (column >= range.FirstColumn)
+                {
+                    yield return cell;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// The cell at a place, made if the sheet has none there — in its place among its row's cells, its
     /// row among the sheet's — looking as its row or its column says a new cell there looks.

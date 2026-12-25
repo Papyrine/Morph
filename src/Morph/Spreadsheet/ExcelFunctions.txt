@@ -1,0 +1,511 @@
+# Excel's functions, asked of Excel 16 (365) over COM: the name, what it takes in each place (a letter for a place,
+# ArgumentPlace), "list" for one that always answers with a list, and the prefix that Excel writes it with in a file.
+# The places in brackets are those of all the arguments there are after them.
+ABS	v		
+ACCRINT	xxxxxxxx		
+ACCRINTM	xxxxx		
+ACOS	v		
+ACOSH	v		
+ACOT	v		_xlfn.
+ACOTH	v		_xlfn.
+ADDRESS	vvvvv		
+AGGREGATE	vvlx(r)		_xlfn.
+AMORDEGRC	xxxxxxx		
+AMORLINC	xxxxxxx		
+ANCHORARRAY	r		_xlfn.
+AND	(r)		
+ARABIC	v		_xlfn.
+AREAS	r		
+ARRAYTOTEXT	av		_xlfn.
+ASC	v		
+ASIN	v		
+ASINH	v		
+ATAN	v		
+ATAN2	vv		
+ATANH	v		
+AVEDEV	(r)		
+AVERAGE	(r)		
+AVERAGEA	(r)		
+AVERAGEIF	rvr		
+AVERAGEIFS	r(rv)		
+BAHTTEXT	v		
+BASE	vvv		_xlfn.
+BESSELI	xx		
+BESSELJ	xx		
+BESSELK	xx		
+BESSELY	xx		
+BETA.DIST	vvvvvv		_xlfn.
+BETA.INV	vvvvv		_xlfn.
+BETADIST	vvvvv		
+BETAINV	vvvvv		
+BIN2DEC	x		
+BIN2HEX	xx		
+BIN2OCT	xx		
+BINOM.DIST	vvvv		_xlfn.
+BINOM.DIST.RANGE	vvvv		_xlfn.
+BINOM.INV	vvv		_xlfn.
+BINOMDIST	vvvv		
+BITAND	vv		_xlfn.
+BITLSHIFT	vv		_xlfn.
+BITOR	vv		_xlfn.
+BITRSHIFT	vv		_xlfn.
+BITXOR	vv		_xlfn.
+BYCOL	fo	list	_xlfn.
+BYROW	fo	list	_xlfn.
+CEILING	vv		
+CEILING.MATH	vvv		_xlfn.
+CEILING.PRECISE	vv		_xlfn.
+CELL	ow		
+CHAR	v		
+CHIDIST	vv		
+CHIINV	vv		
+CHISQ.DIST	vvv		_xlfn.
+CHISQ.DIST.RT	vv		_xlfn.
+CHISQ.INV	vv		_xlfn.
+CHISQ.INV.RT	vv		_xlfn.
+CHISQ.TEST	aa		_xlfn.
+CHITEST	aa		
+CHOOSE	k(w)		
+CHOOSECOLS	f(k)	list	_xlfn.
+CHOOSEROWS	f(k)	list	_xlfn.
+CLEAN	v		
+CODE	v		
+COLUMN	w		
+COLUMNS	l		
+COMBIN	vv		
+COMBINA	vv		_xlfn.
+COMPLEX	xxx		
+CONCAT	(r)		_xlfn.
+CONCATENATE	(v)		
+CONFIDENCE	vvv		
+CONFIDENCE.NORM	vvv		_xlfn.
+CONFIDENCE.T	vvv		_xlfn.
+CONVERT	xxx		
+CORREL	aa		
+COS	v		
+COSH	v		
+COT	v		_xlfn.
+COTH	v		_xlfn.
+COUNT	(r)		
+COUNTA	(r)		
+COUNTBLANK	r		
+COUNTIF	rv		
+COUNTIFS	(rv)		
+COUPDAYBS	xxxx		
+COUPDAYS	xxxx		
+COUPDAYSNC	xxxx		
+COUPNCD	xxxx		
+COUPNUM	xxxx		
+COUPPCD	xxxx		
+COVAR	aa		
+COVARIANCE.P	aa		_xlfn.
+COVARIANCE.S	aa		_xlfn.
+CRITBINOM	vvv		
+CSC	v		_xlfn.
+CSCH	v		_xlfn.
+CUMIPMT	xxxxxx		
+CUMPRINC	xxxxxx		
+DATE	vvv		
+DATEDIF	vvv		
+DATEVALUE	v		
+DAVERAGE	rxx		
+DAY	v		
+DAYS	vv		_xlfn.
+DAYS360	vvv		
+DB	vvvvv		
+DBCS	v		
+DCOUNT	rxx		
+DCOUNTA	rxx		
+DDB	vvvvv		
+DEC2BIN	xx		
+DEC2HEX	xx		
+DEC2OCT	xx		
+DECIMAL	vv		_xlfn.
+DEGREES	v		
+DELTA	xx		
+DEVSQ	(r)		
+DGET	rxx		
+DISC	xxxxx		
+DMAX	rxx		
+DMIN	rxx		
+DOLLAR	vv		
+DOLLARDE	xx		
+DOLLARFR	xx		
+DPRODUCT	rxx		
+DROP	foo	list	_xlfn.
+DSTDEV	rxx		
+DSTDEVP	rxx		
+DSUM	rxx		
+DURATION	xxxxxx		
+DVAR	rxx		
+DVARP	rxx		
+ECMA.CEILING	vv		
+EDATE	xx		
+EFFECT	xx		
+ENCODEURL	v		_xlfn.
+EOMONTH	xx		
+ERF	xx		
+ERF.PRECISE	x		_xlfn.
+ERFC	x		
+ERFC.PRECISE	x		_xlfn.
+ERROR.TYPE	v		
+EVEN	v		
+EXACT	vv		
+EXP	v		
+EXPAND	aook	list	_xlfn.
+EXPON.DIST	vvv		_xlfn.
+EXPONDIST	vvv		
+F.DIST	vvvv		_xlfn.
+F.DIST.RT	vvv		_xlfn.
+F.INV	vvv		_xlfn.
+F.INV.RT	vvv		_xlfn.
+F.TEST	aa		_xlfn.
+FACT	v		
+FACTDOUBLE	x		
+FALSE			
+FDIST	vvv		
+FILTER	ffk	list	_xlfn._xlws.
+FILTERXML	oo		_xlfn.
+FIND	vvv		
+FINDB	vvv		
+FINV	vvv		
+FISHER	v		
+FISHERINV	v		
+FIXED	vvv		
+FLOOR	vv		
+FLOOR.MATH	vvv		_xlfn.
+FLOOR.PRECISE	vv		_xlfn.
+FORECAST	vaa		
+FORECAST.ETS	vllvvv		_xlfn.
+FORECAST.ETS.CONFINT	vllvvvv		_xlfn.
+FORECAST.ETS.SEASONALITY	llvv		_xlfn.
+FORECAST.ETS.STAT	llvvvv		_xlfn.
+FORECAST.LINEAR	vaa		_xlfn.
+FORMULATEXT	r		_xlfn.
+FREQUENCY	ff	list	
+FTEST	aa		
+FV	vvvvv		
+FVSCHEDULE	xr		
+GAMMA	v		_xlfn.
+GAMMA.DIST	vvvv		_xlfn.
+GAMMA.INV	vvv		_xlfn.
+GAMMADIST	vvvv		
+GAMMAINV	vvv		
+GAMMALN	v		
+GAMMALN.PRECISE	v		_xlfn.
+GAUSS	v		_xlfn.
+GCD	(r)		
+GEOMEAN	(r)		
+GESTEP	xx		
+GETPIVOTDATA	xx(v)		
+GROUPBY	faaooaao	list	_xlfn.
+GROWTH	fffg	list	
+HARMEAN	(r)		
+HEX2BIN	xx		
+HEX2DEC	x		
+HEX2OCT	xx		
+HLOOKUP	owho		
+HOUR	v		
+HSTACK	(f)	list	_xlfn.
+HYPERLINK	ok		
+HYPGEOM.DIST	vvvvv		_xlfn.
+HYPGEOMDIST	vvvv		
+IF	kww		
+IFERROR	kw		
+IFNA	kw		_xlfn.
+IFS	(kw)	list	_xlfn.
+IMABS	x		
+IMAGINARY	x		
+IMARGUMENT	x		
+IMCONJUGATE	x		
+IMCOS	x		
+IMCOSH	x		_xlfn.
+IMCOT	x		_xlfn.
+IMCSC	x		_xlfn.
+IMCSCH	x		_xlfn.
+IMDIV	xx		
+IMEXP	x		
+IMLN	x		
+IMLOG10	x		
+IMLOG2	x		
+IMPOWER	xx		
+IMPRODUCT	(r)		
+IMREAL	x		
+IMSEC	x		_xlfn.
+IMSECH	x		_xlfn.
+IMSIN	x		
+IMSINH	x		_xlfn.
+IMSQRT	x		
+IMSUB	xx		
+IMSUM	(r)		
+IMTAN	x		_xlfn.
+INDEX	fooo		
+INDIRECT	mm		
+INFO	v		
+INT	v		
+INTERCEPT	aa		
+INTRATE	xxxxx		
+IPMT	vvvvvv		
+IRR	lv		
+ISBLANK	v		
+ISERR	v		
+ISERROR	v		
+ISEVEN	x		
+ISFORMULA	r		_xlfn.
+ISLOGICAL	v		
+ISNA	v		
+ISNONTEXT	v		
+ISNUMBER	v		
+ISO.CEILING	vv		
+ISODD	x		
+ISOMITTED	r		_xlfn.
+ISOWEEKNUM	v		_xlfn.
+ISPMT	vvvv		
+ISREF	r		
+ISTEXT	v		
+KURT	(r)		
+LAMBDA	(w)		_xlfn.
+LARGE	rv		
+LCM	(r)		
+LEFT	vv		
+LEFTB	vv		
+LEN	v		
+LENB	v		
+LET	(w)		_xlfn.
+LINEST	ffgg	list	
+LN	v		
+LOG	vv		
+LOG10	v		
+LOGEST	ffgg	list	
+LOGINV	vvv		
+LOGNORM.DIST	vvvv		_xlfn.
+LOGNORM.INV	vvv		_xlfn.
+LOGNORMDIST	vvv		
+LOOKUP	vll		
+LOWER	v		
+MAKEARRAY	oow	list	_xlfn.
+MAP	f(w)	list	_xlfn.
+MATCH	vrx		
+MAX	(r)		
+MAXA	(r)		
+MAXIFS	r(rv)		_xlfn.
+MDETERM	a		
+MDURATION	xxxxxx		
+MEDIAN	(r)		
+MID	vvv		
+MIDB	vvv		
+MIN	(r)		
+MINA	(r)		
+MINIFS	r(rv)		_xlfn.
+MINUTE	v		
+MINVERSE	a	list	
+MIRR	lvv		
+MMULT	aa	list	
+MOD	vv		
+MODE	(a)		
+MODE.MULT	(a)	list	_xlfn.
+MODE.SNGL	(a)		_xlfn.
+MONTH	v		
+MROUND	xx		
+MULTINOMIAL	(r)		
+MUNIT	o	list	_xlfn.
+N	x		
+NA			
+NEGBINOM.DIST	vvvv		_xlfn.
+NEGBINOMDIST	vvv		
+NETWORKDAYS	xxr		
+NETWORKDAYS.INTL	xxvr		
+NOMINAL	xx		
+NORM.DIST	vvvv		_xlfn.
+NORM.INV	vvv		_xlfn.
+NORM.S.DIST	vv		_xlfn.
+NORM.S.INV	v		_xlfn.
+NORMDIST	vvvv		
+NORMINV	vvv		
+NORMSDIST	v		
+NORMSINV	v		
+NOT	v		
+NOW			
+NPER	vvvvv		
+NPV	v(r)		
+NUMBERVALUE	vvv		_xlfn.
+OCT2BIN	xx		
+OCT2DEC	x		
+OCT2HEX	xx		
+ODD	v		
+ODDFPRICE	xxxxxxxx		
+ODDFYIELD	xxxxxxxx		
+ODDLPRICE	xxxxxxxx		
+ODDLYIELD	xxxxxxxx		
+OFFSET	rmmmm		
+OR	(r)		
+PDURATION	vvv		_xlfn.
+PEARSON	aa		
+PERCENTILE	rv		
+PERCENTILE.EXC	rv		_xlfn.
+PERCENTILE.INC	rv		_xlfn.
+PERCENTOF	rr		_xlfn.
+PERCENTRANK	rvv		
+PERCENTRANK.EXC	rvv		_xlfn.
+PERCENTRANK.INC	rvv		_xlfn.
+PERMUT	vv		
+PERMUTATIONA	vv		_xlfn.
+PHI	v		_xlfn.
+PHONETIC	r		
+PI			
+PIVOTBY	ffaao	list	_xlfn.
+PMT	vvvvv		
+POISSON	vvv		
+POISSON.DIST	vvv		_xlfn.
+POWER	vv		
+PPMT	vvvvvv		
+PRICE	xxxxxxx		
+PRICEDISC	xxxxx		
+PRICEMAT	xxxxxx		
+PROB	aavv		
+PRODUCT	(r)		
+PROPER	v		
+PV	vvvvv		
+QUARTILE	rv		
+QUARTILE.EXC	rv		_xlfn.
+QUARTILE.INC	rv		_xlfn.
+QUOTIENT	xx		
+RADIANS	v		
+RAND			
+RANDARRAY	ooooo	list	_xlfn.
+RANDBETWEEN	xx		
+RANK	vrv		
+RANK.AVG	vrv		_xlfn.
+RANK.EQ	vrv		_xlfn.
+RATE	vvvvvv		
+RECEIVED	xxxxx		
+REDUCE	wfo	list	_xlfn.
+REGEXEXTRACT	oooo	list	_xlfn.
+REGEXREPLACE	vvvvv		_xlfn.
+REGEXTEST	vvv		_xlfn.
+REPLACE	vvvv		
+REPLACEB	vvvv		
+REPT	vv		
+RIGHT	vv		
+RIGHTB	vv		
+ROMAN	vv		
+ROUND	vv		
+ROUNDDOWN	vv		
+ROUNDUP	vv		
+ROW	w		
+ROWS	l		
+RRI	vvv		_xlfn.
+RSQ	aa		
+SCAN	wfo	list	_xlfn.
+SEARCH	vvv		
+SEARCHB	vvv		
+SEC	v		_xlfn.
+SECH	v		_xlfn.
+SECOND	v		
+SEQUENCE	oooo	list	_xlfn.
+SERIESSUM	xxxr		
+SHEET	r		_xlfn.
+SHEETS	l		_xlfn.
+SIGN	v		
+SIN	v		
+SINGLE	v		_xlfn.
+SINH	v		
+SKEW	(r)		
+SKEW.P	(r)		_xlfn.
+SLN	vvv		
+SLOPE	aa		
+SMALL	rv		
+SORT	aaao	list	_xlfn._xlws.
+SORTBY	a(ao)	list	_xlfn.
+SQRT	v		
+SQRTPI	x		
+STANDARDIZE	vvv		
+STDEV	(r)		
+STDEV.P	(r)		_xlfn.
+STDEV.S	(r)		_xlfn.
+STDEVA	(r)		
+STDEVP	(r)		
+STDEVPA	(r)		
+STEYX	aa		
+SUBSTITUTE	vvvv		
+SUBTOTAL	v(r)		
+SUM	(r)		
+SUMIF	rvr		
+SUMIFS	r(rv)		
+SUMPRODUCT	(a)		
+SUMSQ	(r)		
+SUMX2MY2	aa		
+SUMX2PY2	aa		
+SUMXMY2	aa		
+SWITCH	k(kw)	list	_xlfn.
+SYD	vvvv		
+T	x		
+T.DIST	vvv		_xlfn.
+T.DIST.2T	vv		_xlfn.
+T.DIST.RT	vv		_xlfn.
+T.INV	vv		_xlfn.
+T.INV.2T	vv		_xlfn.
+T.TEST	aavv		_xlfn.
+TAKE	foo	list	_xlfn.
+TAN	v		
+TANH	v		
+TBILLEQ	xxx		
+TBILLPRICE	xxx		
+TBILLYIELD	xxx		
+TDIST	vvv		
+TEXT	vv		
+TEXTAFTER	vtvvvv		_xlfn.
+TEXTBEFORE	vtvvvv		_xlfn.
+TEXTJOIN	rv(r)		_xlfn.
+TEXTSPLIT	okkook	list	_xlfn.
+TIME	vvv		
+TIMEVALUE	v		
+TINV	vv		
+TOCOL	foo	list	_xlfn.
+TODAY			
+TOROW	foo	list	_xlfn.
+TRANSPOSE	k	list	
+TREND	fffg	list	
+TRIM	v		
+TRIMMEAN	rv		
+TRIMRANGE	lmm		_xlfn.
+TRUE			
+TRUNC	vv		
+TTEST	aavv		
+TYPE	t		
+UNICHAR	v		_xlfn.
+UNICODE	v		_xlfn.
+UNIQUE	aoo	list	_xlfn.
+UPPER	v		
+USDOLLAR	vv		
+VALUE	v		
+VALUETOTEXT	vv		_xlfn.
+VAR	(r)		
+VAR.P	(r)		_xlfn.
+VAR.S	(r)		_xlfn.
+VARA	(r)		
+VARP	(r)		
+VARPA	(r)		
+VDB	vvvvvvv		
+VLOOKUP	owho		
+VSTACK	(f)	list	_xlfn.
+WEEKDAY	vv		
+WEEKNUM	xx		
+WEIBULL	vvvv		
+WEIBULL.DIST	vvvv		_xlfn.
+WORKDAY	xxr		
+WORKDAY.INTL	xxvr		
+WRAPCOLS	aoo	list	_xlfn.
+WRAPROWS	aoo	list	_xlfn.
+XIRR	rrx		
+XLOOKUP	offwoo		_xlfn.
+XMATCH	vlvv		_xlfn.
+XNPV	xrr		
+XOR	(r)		_xlfn.
+YEAR	v		
+YEARFRAC	xxx		
+YIELD	xxxxxxx		
+YIELDDISC	xxxxx		
+YIELDMAT	xxxxxx		
+Z.TEST	rvv		_xlfn.
+ZTEST	rvv		

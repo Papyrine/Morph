@@ -141,6 +141,8 @@ sealed class WorkbookGrid
                 return look;
             }
 
+            // Those that fill other cells than their own, each of which has the one formula.
+            var filling = new Dictionary<FormulaCell, GridFormula?>(ReferenceEqualityComparer.Instance);
             var data = worksheet.GetFirstChild<S.SheetData>();
             var rowNumber = 0;
             foreach (var line in data?.Elements<S.Row>() ?? [])
@@ -169,11 +171,15 @@ sealed class WorkbookGrid
                     var (display, formatColor) = Display(formulaCell.Value, code, book.DateSystem);
                     double? number = formulaCell.Value.IsNumber ? formulaCell.Value.Number : null;
                     var look = LookOf(style, rowNumber, columnNumber, display, number);
-                    sheet.Add(new(rowNumber, columnNumber, display, Input(formulaCell, look.NumberFormat, book.DateSystem), look)
+                    var formula = FormulaOf(formulaCell, filling, book);
+                    sheet.Add(new(rowNumber, columnNumber, display, look)
                     {
+                        Typed = formula == null ? Input(formulaCell.Value, look.NumberFormat, book.DateSystem) : string.Empty,
+                        Formula = formula,
                         Numeric = formulaCell.Value.IsNumber,
                         Centred = formulaCell.Value.IsBoolean || formulaCell.Value.IsError,
                         HasFormula = formulaCell.HasFormula,
+                        IsSpilled = formulaCell.SpilledFrom != null,
                         Number = number,
                         FormatColorHex = formatColor
                     });
@@ -319,18 +325,33 @@ sealed class WorkbookGrid
         }
     }
 
-    /// <summary>
-    /// What the formula bar shows for a cell, and editing starts from: its formula, or its value as it
-    /// would be typed — a date as a date, a percentage with its sign, any other number in full.
-    /// </summary>
-    static string Input(FormulaCell cell, string? code, DateSystem dateSystem)
+    // The formula that the formula bar shows for a cell, its own or that of the cell which fills it.
+    static GridFormula? FormulaOf(FormulaCell cell, Dictionary<FormulaCell, GridFormula?> filling, FormulaWorkbook book)
     {
-        if (cell.Formula is { } formula)
+        if (cell.SpilledFrom is { } source)
         {
-            return FormulaText.ForDisplay(formula);
+            if (!filling.TryGetValue(source, out var known))
+            {
+                filling[source] = known = FormulaOf(source, filling, book);
+            }
+
+            return known;
         }
 
-        var value = cell.Value;
+        if (cell.Formula is not { } formula)
+        {
+            return null;
+        }
+
+        return new(formula, cell.ArrayRange == null ? book.Names : null, cell.Sheet);
+    }
+
+    /// <summary>
+    /// What the formula bar shows for a value, and editing starts from: as it would be typed — a date as a date, a
+    /// percentage with its sign, any other number in full.
+    /// </summary>
+    static string Input(FormulaValue value, string? code, DateSystem dateSystem)
+    {
         switch (value.Kind)
         {
             case FormulaValueKind.Number:

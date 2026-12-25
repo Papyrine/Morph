@@ -579,11 +579,42 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
             return area;
         }
 
-        return area with
+        var bounded = area with
         {
             LastRow = Math.Min(area.LastRow, area.FirstRow + Book.MaxRow),
             LastColumn = Math.Min(area.LastColumn, area.FirstColumn + Book.MaxColumn)
         };
+        if (bounded.Rows < area.Rows)
+        {
+            cutRows = (bounded.Rows, area.Rows);
+        }
+
+        if (bounded.Columns < area.Columns)
+        {
+            cutColumns = (bounded.Columns, area.Columns);
+        }
+
+        return bounded;
+    }
+
+    // How many rows and columns were left of the last range that was cut, and how many it has.
+    (int Left, int All)? cutRows;
+    (int Left, int All)? cutColumns;
+
+    /// <summary>
+    /// How many rows and columns a formula's result has. One made of a whole column has as many as that, and not only
+    /// those that were worked out.
+    /// </summary>
+    public (int Rows, int Columns) Extent(FormulaValue result)
+    {
+        if (!result.IsArray)
+        {
+            return (1, 1);
+        }
+
+        var rows = result.Array.GetLength(0);
+        var columns = result.Array.GetLength(1);
+        return (rows == cutRows?.Left ? cutRows.Value.All : rows, columns == cutColumns?.Left ? cutColumns.Value.All : columns);
     }
 
     // The most cells a range is always taken whole with.

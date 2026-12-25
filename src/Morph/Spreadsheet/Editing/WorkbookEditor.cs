@@ -40,6 +40,7 @@ static partial class WorkbookEditor
 
             var cells = new CellIndex(worksheet);
             var shared = new SharedFormulas(worksheet);
+            var formulas = new TypedFormulas(_.WorkbookPart!, sheet);
             var serials = ExcelSerials.Read(_.WorkbookPart);
             foreach (var edit in edits)
             {
@@ -53,7 +54,7 @@ static partial class WorkbookEditor
                 }
 
                 shared.WriteOut(cell);
-                Write(cell, entry, strings);
+                Write(cell, entry, strings, formulas);
                 if (entry.ImpliedFormat is { } implied &&
                     styles.FormatCode(style) is null or "General")
                 {
@@ -97,6 +98,7 @@ static partial class WorkbookEditor
 
             var strings = new StringTable(_.WorkbookPart!);
             var shared = new SharedFormulas(worksheet);
+            var formulas = new TypedFormulas(_.WorkbookPart!, sheet);
             foreach (var cell in CellsIn(worksheet, range).ToList())
             {
                 var row = CellReference.RowOf(cell.CellReference?.Value);
@@ -116,7 +118,7 @@ static partial class WorkbookEditor
                 if (contents)
                 {
                     shared.WriteOut(cell);
-                    Write(cell, new(CellEntryKind.Clear), strings);
+                    Write(cell, new(CellEntryKind.Clear), strings, formulas);
                 }
 
                 if (formats)
@@ -158,17 +160,28 @@ static partial class WorkbookEditor
                 return;
             }
 
+            var landing = new SheetRange(toRow, toColumn, toRow + from.RowCount - 1, toColumn + from.ColumnCount - 1);
+            if (ArrayBlocks(target).Any(block => block.Overlaps(landing) && !Covers(landing, block)))
+            {
+                throw new InvalidOperationException("You can't change part of an array.");
+            }
+
             // Read whole before anything is written, as the two places may overlap.
             var shared = new SharedFormulas(source);
-            var copied = new List<(int Row, int Column, S.Cell Cell, string? Formula)>();
+            var arrays = ArrayFormulas(source).Where(array => array.Block.Overlaps(from)).ToList();
+            var copied = new List<(int Row, int Column, S.Cell Cell, S.CellFormula? Formula)>();
             foreach (var cell in CellsIn(source, from))
             {
                 var row = CellReference.RowOf(cell.CellReference?.Value);
                 var column = CellReference.ColumnOf(cell.CellReference?.Value);
-                string? formula = null;
-                if (shared.TextOf(cell) is { } text)
+                S.CellFormula? formula = null;
+                if (arrays.FirstOrDefault(array => Inside(array.Block, row, column)) is {Formula: { } array, Block: var filled})
                 {
-                    formula = FormulaShifter.Shift(text, rows, columns);
+                    formula = ArrayCopy(array, filled, from, row, column, rows, columns);
+                }
+                else if (shared.TextOf(cell) is { } text)
+                {
+                    formula = new(FormulaShifter.Shift(text, rows, columns));
                 }
 
                 copied.Add((row, column, (S.Cell) cell.CloneNode(true), formula));
@@ -179,7 +192,6 @@ static partial class WorkbookEditor
                 shared = new(target);
             }
 
-            var landing = new SheetRange(toRow, toColumn, toRow + from.RowCount - 1, toColumn + from.ColumnCount - 1);
             foreach (var cell in CellsIn(target, landing).ToList())
             {
                 shared.WriteOut(cell);
@@ -192,10 +204,12 @@ static partial class WorkbookEditor
                 var cell = cells.Cell(row + rows, column + columns);
                 cell.StyleIndex = clone.StyleIndex;
                 cell.DataType = clone.DataType;
+                cell.CellMetaIndex = clone.CellMetaIndex;
+                cell.ValueMetaIndex = clone.ValueMetaIndex;
                 cell.RemoveAllChildren();
                 if (formula != null)
                 {
-                    cell.CellFormula = new(formula);
+                    cell.CellFormula = formula;
                 }
 
                 if (clone.CellValue is { } value)
@@ -211,6 +225,29 @@ static partial class WorkbookEditor
                 Tidy(cell);
             }
         });
+
+    // An array formula copied with all the cells it fills fills as many again; of some of them alone, each is copied
+    // as a formula that fills its own (null for a cell that the first of them, copied too, fills).
+    static S.CellFormula? ArrayCopy(S.CellFormula formula, SheetRange filled, SheetRange from, int row, int column, int rows, int columns)
+    {
+        var place = new SheetRange(row + rows, column + columns, row + rows, column + columns);
+        if (Covers(from, filled))
+        {
+            if (row != filled.FirstRow ||
+                column != filled.FirstColumn)
+            {
+                return null;
+            }
+
+            place = new(place.FirstRow, place.FirstColumn, filled.LastRow + rows, filled.LastColumn + columns);
+        }
+
+        return new(FormulaShifter.Shift(formula.Text, row + rows - filled.FirstRow, column + columns - filled.FirstColumn))
+        {
+            FormulaType = S.CellFormulaValues.Array,
+            Reference = Spelled(place)
+        };
+    }
 
     /// <summary>Works a workbook's formulas out again and writes their values in.</summary>
     public static byte[] Recalculate(byte[] xlsx, DateTime now) =>
@@ -243,10 +280,17 @@ static partial class WorkbookEditor
         {
             using (var document = SpreadsheetDocument.Open(stream, true))
             {
-                edit(document);
                 if (now is { } time)
                 {
+                    var spilled = SpilledCells.Take(document);
+                    edit(document);
+                    spilled.PutBack();
                     WriteValues(document, time);
+                    spilled.Tidy();
+                }
+                else
+                {
+                    edit(document);
                 }
             }
 
@@ -257,35 +301,24 @@ static partial class WorkbookEditor
     static void WriteValues(SpreadsheetDocument document, DateTime now)
     {
         var workbookPart = document.WorkbookPart!;
+        var metadata = new WorkbookMetadata(workbookPart);
         var book = FormulaWorkbook.Read(workbookPart, now);
         book.Recalculate();
         foreach (var sheet in book.Sheets)
         {
             foreach (var cell in sheet.Cells)
             {
-                if (cell is not {HasFormula: true, Fixed: false, Unsupported: false, Element: { } element})
+                if (cell is not {HasFormula: true, Fixed: false, Element: { } element} ||
+                    cell is {Unsupported: true, IsBlocked: false})
                 {
                     continue;
                 }
 
-                WriteValue(element, cell.Value);
+                WriteValue(element, cell.Value, metadata);
             }
 
             // An array formula's other cells hold its results, as Excel caches them.
-            var blocks = sheet.Cells
-                .Where(_ => _ is {ArrayRange: not null, Unsupported: false})
-                .Select(_ => _.ArrayRange!.Value)
-                .ToList();
-            foreach (var block in blocks)
-            {
-                foreach (var cell in sheet.In(block.FirstRow, block.FirstColumn, block.LastRow, block.LastColumn))
-                {
-                    if (cell is {HasFormula: false, Element: { } element})
-                    {
-                        WriteValue(element, cell.Value);
-                    }
-                }
-            }
+            WriteBlocks(document, sheet, metadata);
         }
 
         if (workbookPart.CalculationChainPart is { } chain)
@@ -302,8 +335,9 @@ static partial class WorkbookEditor
     }
 
     // A formula's value as Excel caches it: text as t="str", a logical as t="b", an error as t="e".
-    static void WriteValue(S.Cell element, FormulaValue value)
+    static void WriteValue(S.Cell element, FormulaValue value, WorkbookMetadata metadata)
     {
+        element.ValueMetaIndex = null;
         switch (value.Kind)
         {
             case FormulaValueKind.Text:
@@ -313,6 +347,11 @@ static partial class WorkbookEditor
             case FormulaValueKind.Boolean:
                 element.DataType = S.CellValues.Boolean;
                 element.CellValue = new(value.Boolean ? "1" : "0");
+                break;
+            case FormulaValueKind.Error when metadata.Of(value.Error) is { } index:
+                element.DataType = S.CellValues.Error;
+                element.ValueMetaIndex = index;
+                element.CellValue = new(FormulaErrors.Text(FormulaError.Value));
                 break;
             case FormulaValueKind.Error:
                 element.DataType = S.CellValues.Error;
@@ -334,12 +373,9 @@ static partial class WorkbookEditor
         value.ToString("R", CultureInfo.InvariantCulture);
 
     // What a cell is to hold, written in. A formula's value is worked out once every edit is in.
-    static void Write(S.Cell cell, CellEntry entry, StringTable strings)
+    static void Write(S.Cell cell, CellEntry entry, StringTable strings, TypedFormulas formulas)
     {
-        cell.CellFormula = null;
-        cell.CellValue = null;
-        cell.InlineString = null;
-        cell.DataType = null;
+        Empty(cell);
         switch (entry.Kind)
         {
             case CellEntryKind.Number:
@@ -358,7 +394,7 @@ static partial class WorkbookEditor
                 cell.CellValue = new(FormulaErrors.Text(entry.Error));
                 break;
             case CellEntryKind.Formula:
-                cell.CellFormula = new(ExcelEscapes.Encode(FormulaText.ForFile(entry.Text)));
+                formulas.Put(cell, entry.Text);
                 break;
         }
     }
@@ -475,9 +511,12 @@ static partial class WorkbookEditor
     }
 
     // The blocks the sheet's array formulas fill.
-    static List<SheetRange> ArrayBlocks(S.Worksheet worksheet)
+    static List<SheetRange> ArrayBlocks(S.Worksheet worksheet) =>
+        ArrayFormulas(worksheet).ConvertAll(_ => _.Block);
+
+    static List<(S.CellFormula Formula, SheetRange Block)> ArrayFormulas(S.Worksheet worksheet)
     {
-        var blocks = new List<SheetRange>();
+        var formulas = new List<(S.CellFormula Formula, SheetRange Block)>();
         foreach (var cell in worksheet.Descendants<S.Cell>())
         {
             if (cell.CellFormula is
@@ -487,11 +526,11 @@ static partial class WorkbookEditor
                 type == S.CellFormulaValues.Array &&
                 CellReference.ParseRange(formula.Reference?.Value) is { } block)
             {
-                blocks.Add(block);
+                formulas.Add((formula, block));
             }
         }
 
-        return blocks;
+        return formulas;
     }
 
     static bool Inside(SheetRange range, int row, int column) =>
@@ -500,10 +539,7 @@ static partial class WorkbookEditor
         column <= range.LastColumn;
 
     static bool Overlaps(SheetRange a, SheetRange b) =>
-        a.FirstRow <= b.LastRow &&
-        a.LastRow >= b.FirstRow &&
-        a.FirstColumn <= b.LastColumn &&
-        a.LastColumn >= b.FirstColumn;
+        a.Overlaps(b);
 
     static bool Covers(SheetRange outer, SheetRange inner) =>
         outer.FirstRow <= inner.FirstRow &&

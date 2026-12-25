@@ -3560,6 +3560,11 @@ a.wopi-crumb:hover {
     font-size: 0.8125rem;
 }
 
+/* The formula of another cell, which fills this one. */
+.sheet-formula.spilled {
+    color: var(--morph-muted, #6c757d);
+}
+
 .sheet-find {
     flex: 0 1 20rem;
 }

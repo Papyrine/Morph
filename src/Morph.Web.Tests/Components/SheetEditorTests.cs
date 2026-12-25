@@ -12,8 +12,12 @@ public class SheetEditorTests : BunitTestContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         SetupViewerController();
         var module = JSInterop.SetupModule($"./{MorphAssets.SheetScript}");
-        module.SetupModule("attachSheet", _ => true).Mode = JSRuntimeMode.Loose;
+        sheet = module.SetupModule("attachSheet", _ => true);
+        sheet.Mode = JSRuntimeMode.Loose;
     }
+
+    // What the grid asks of its script.
+    readonly BunitJSModuleInterop sheet;
 
     async Task<IRenderedComponent<MorphEditor>> Open(byte[]? bytes = null, Action<ComponentParameterCollectionBuilder<MorphEditor>>? parameters = null)
     {
@@ -131,6 +135,48 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(cut.Instance.Dirty).IsFalse();
         await Assert.That(cut.Find(".sheet-note").TextContent).StartsWith("There's a problem with this formula");
         await Assert.That(cut.Find(".sheet-mode").TextContent).IsEqualTo("Enter");
+    }
+
+    // One formula typed fills the cells under it. Those show it greyed, and hold nothing: editing one starts from
+    // nothing, and only something typed in it is in the formula's way, as in Excel.
+    [Test]
+    public async Task AFormulaThatFillsCells_IsShownInEachOfThem()
+    {
+        byte[]? changed = null;
+        var cut = await Open(WorkbookEditor.Blank(), _ => _.Add(_ => _.OnDocumentChanged, _ => changed = _));
+        var grid = cut.FindComponent<SheetEditor>();
+        await cut.InvokeAsync(() => grid.Instance.OnSheetPaste("1\t\r\n2\t\r\n3\t\r\n"));
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("C2"));
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCommit("=A1:A3*10", "none"));
+        await Assert.That(cut.Find(".sheet-formula").GetAttribute("value")).IsEqualTo("=A1:A3*10");
+        await Assert.That(cut.Find(".sheet-formula").ClassList.Contains("spilled")).IsFalse();
+        await Assert.That(Value(changed!, 4, 3).Number).IsEqualTo(30);
+
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("C3"));
+        await Assert.That(cut.Find(".sheet-formula").GetAttribute("value")).IsEqualTo("=A1:A3*10");
+        await Assert.That(cut.Find(".sheet-formula").ClassList.Contains("spilled")).IsTrue();
+
+        // Opened, and left as it is.
+        changed = null;
+        await cut.InvokeAsync(() => grid.Instance.OnSheetKey("F2", false, false));
+        await Assert.That(sheet.Invocations["beginEdit"][^1].Arguments[0]).IsEqualTo(string.Empty);
+        await Assert.That(cut.Find(".sheet-formula").ClassList.Contains("spilled")).IsFalse();
+        await Assert.That(await cut.InvokeAsync(() => grid.Instance.OnSheetCommit(string.Empty, "none"))).IsTrue();
+        await Assert.That(changed).IsNull();
+
+        // Its own cell opens with it.
+        await cut.InvokeAsync(() => grid.Instance.OnSheetPointer(2, 3, false, "double"));
+        await Assert.That(sheet.Invocations["beginEdit"][^1].Arguments[0]).IsEqualTo("=A1:A3*10");
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCancel());
+
+        // Typed in, it is in the way, and cleared it is not.
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("C3"));
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCommit("99", "none"));
+        await Assert.That(cut.Find(".sheet-formula").GetAttribute("value")).IsEqualTo("99");
+        await Assert.That(cut.Markup).Contains("#SPILL!");
+        await cut.InvokeAsync(() => grid.Instance.OnSheetKey("Delete", false, false));
+        await Assert.That(cut.Markup).DoesNotContain("#SPILL!");
+        await Assert.That(Value(changed!, 3, 3).Number).IsEqualTo(20);
     }
 
     // Text pasted from elsewhere fills cells from the active one, a tab between columns.

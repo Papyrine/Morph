@@ -18,7 +18,7 @@ public class ExcelAnswersTests
     ];
 
     // What the engine is known to answer otherwise.
-    static readonly HashSet<string> known =
+    internal static readonly HashSet<string> known =
     [
         // Several ranges at once where a function takes them whole: Excel reads the first alone, or the first cell of
         // each, or none, by which function it is and how deep it stands.

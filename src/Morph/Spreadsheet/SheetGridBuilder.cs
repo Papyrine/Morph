@@ -9,7 +9,7 @@
 /// unit of length. And merges are declared once, in a separate list, for a region the grid must then
 /// be told about cell by cell.
 /// </summary>
-sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, string defaultFont, ColumnUnit columnUnit, ExcelRowHeights rowHeights, CultureInfo culture, DateSystem dateSystem, Func<string, bool, bool, FontMetrics?>? resolveFont = null, ThemeFonts? themeFonts = null, Cancel cancel = default)
+sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, string defaultFont, ColumnUnit columnUnit, ExcelRowHeights rowHeights, CultureInfo culture, DateSystem dateSystem, Func<string, bool, bool, FontMetrics?>? resolveFont = null, ThemeFonts? themeFonts = null, WorkbookMetadata? metadata = null, Cancel cancel = default)
 {
     const double pointsPerPixel = 72.0 / 96.0;
 
@@ -988,6 +988,14 @@ sealed class SheetGridBuilder(CellStyles styles, SharedStrings sharedStrings, st
         if (type == S.CellValues.Boolean)
         {
             return (raw == "1" ? "TRUE" : "FALSE", null);
+        }
+
+        // #SPILL! and #CALC!, which the file has as #VALUE!.
+        if (type == S.CellValues.Error &&
+            cell.ValueMetaIndex?.Value is { } newer &&
+            metadata?.ErrorOf(newer) is { } error)
+        {
+            return (FormulaErrors.Text(error), null);
         }
 
         if (type == S.CellValues.String || type == S.CellValues.Error)

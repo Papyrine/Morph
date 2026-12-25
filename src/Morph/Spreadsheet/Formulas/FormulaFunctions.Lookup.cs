@@ -18,6 +18,10 @@ static partial class FormulaFunctions
         add(Taking(new("COLUMN", 0, 1, _ => Position(_, false)), ArgumentKind.Chosen));
         add(Taking(new("ROWS", 1, 1, _ => Extent(_, true)), ArgumentKind.Array));
         add(Taking(new("COLUMNS", 1, 1, _ => Extent(_, false)), ArgumentKind.Array));
+        add(Taking(new("ANCHORARRAY", 1, 1, Filled), ArgumentKind.Cells) with
+        {
+            MakesReferences = true
+        });
         add(Taking(new("OFFSET", 3, 5, Offset), ArgumentKind.Whole, ArgumentKind.Each) with
         {
             Volatile = true,
@@ -614,6 +618,18 @@ static partial class FormulaFunctions
         }
 
         return Number(count);
+    }
+
+    // A1#: the cells that the formula of a cell fills.
+    static FormulaValue Filled(FunctionArguments args)
+    {
+        if (args.Area(0) is {IsSingleCell: true} cell &&
+            args.Evaluator.Book.Filled(cell.Sheet, cell.FirstRow, cell.FirstColumn, args.Evaluator) is { } filled)
+        {
+            return FormulaValue.FromArea(filled);
+        }
+
+        return Error(FormulaError.Reference);
     }
 
     static FormulaValue Offset(FunctionArguments args)

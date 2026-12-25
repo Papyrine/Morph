@@ -260,6 +260,12 @@ corpus's every formula is checked against Excel's cached values — so what depe
 it, and the file saved holds the new values. A function the engine lacks keeps the value Excel last gave
 the cell, and the file asks Excel to work everything out when it opens.
 
+A formula is kept as Excel 365 keeps one typed: `=A2:A9*2` fills as many cells as it comes to, from its own
+down and across, and `=SUM(LEN(A2:A9))` adds up the lengths of them all. The cells it fills show its formula
+greyed in the formula bar and hold nothing themselves; anything put in one is in the formula's way, and it is
+`#SPILL!` until that is cleared. `C2#` is what the formula in C2 fills. A formula from an older Excel, which
+takes one value of a range, is shown with an `@` there, as Excel shows it.
+
 | key or gesture | what it does |
 | --- | --- |
 | Arrows, Tab, Enter, Home, Page Up/Down | Move, as Excel's do: Ctrl+arrow to the edge of the data, Shift to extend, Enter and Tab round a selection; Ctrl+Home, Ctrl+End; Ctrl+Page Up/Down change sheet. |
@@ -276,9 +282,12 @@ decimal places), and offers AutoSum, Clear (all, formats, contents) and Find. Ty
 renames its column, and the structured references that name it, as Excel does — the two must agree or Excel
 repairs the file. Save, Export, Print and the drafts work on the workbook as edited.
 
-Not yet: inserting and deleting rows, columns and sheets, merging cells, freezing panes (a frozen pane
-scrolls with the rest), a chart or picture over the cells (a chart sheet says to open it in the viewer),
-and dynamic-array spilling.
+Rows and columns are inserted and deleted from the menu of a right click, or with Ctrl++ and Ctrl+-, and
+sheets are added, renamed, moved and deleted at their tabs.
+
+Not yet: merging cells, freezing panes (a frozen pane scrolls with the rest), a chart or picture over the
+cells (a chart sheet says to open it in the viewer), and some of Excel's functions, `SORT`, `FILTER`,
+`SEQUENCE` and `LET` among them.
 
 ### Typing
 

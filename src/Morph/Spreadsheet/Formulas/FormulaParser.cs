@@ -16,15 +16,24 @@ sealed class FormulaParser
     const int range = 8;
 
     readonly List<FormulaToken> tokens;
+    readonly Dictionary<FormulaNode, (int Start, int End)>? places;
     int position;
 
-    FormulaParser(List<FormulaToken> tokens) =>
+    FormulaParser(List<FormulaToken> tokens, Dictionary<FormulaNode, (int Start, int End)>? places)
+    {
         this.tokens = tokens;
+        this.places = places;
+    }
 
     /// <summary>Reads a formula's text, without its leading <c>=</c>.</summary>
-    public static FormulaNode Parse(string formula)
+    /// <param name="formula">The text.</param>
+    /// <param name="places">
+    /// Where to put, for a caller that is to change the text, what each part of the formula takes up in it. Two parts
+    /// can say the same, so it has to tell them apart by what they are and not by what they say.
+    /// </param>
+    public static FormulaNode Parse(string formula, Dictionary<FormulaNode, (int Start, int End)>? places = null)
     {
-        var parser = new FormulaParser(FormulaLexer.Tokenize(formula));
+        var parser = new FormulaParser(FormulaLexer.Tokenize(formula), places);
         if (parser.tokens.Count == 0)
         {
             throw new FormulaSyntaxException("The formula is empty.", 0);
@@ -73,8 +82,17 @@ sealed class FormulaParser
         }
     }
 
+    // A part of the formula that takes up the text from a token to the last one read.
+    T At<T>(int first, T node)
+        where T : FormulaNode
+    {
+        places?[node] = (tokens[first].Start, tokens[position - 1].Start + tokens[position - 1].Length);
+        return node;
+    }
+
     FormulaNode Expression(int least)
     {
+        var first = position;
         var left = Prefix();
         while (Peek() is {Kind: FormulaTokenKind.Operator} next)
         {
@@ -86,7 +104,15 @@ sealed class FormulaParser
                 }
 
                 position++;
-                left = new PercentNode(left);
+                left = At(first, new PercentNode(left));
+                continue;
+            }
+
+            // A1#, the cells that what is in A1 fills.
+            if (next.Text == "#")
+            {
+                position++;
+                left = At(first, new CallNode("ANCHORARRAY", [left]));
                 continue;
             }
 
@@ -100,7 +126,7 @@ sealed class FormulaParser
             position++;
             // Left-associative throughout, ^ included.
             var right = Expression(precedence + 1);
-            left = new BinaryNode(next.Text, left, right);
+            left = At(first, new BinaryNode(next.Text, left, right));
         }
 
         return left;
@@ -120,7 +146,32 @@ sealed class FormulaParser
 
     FormulaNode Prefix()
     {
+        var first = position;
         var token = Take();
+        switch (token.Kind)
+        {
+            // Its bracket, where it stands in one, is no part of it.
+            case FormulaTokenKind.Open:
+                var inner = Expression(0);
+                Expect(FormulaTokenKind.Close, "A closing bracket is missing.");
+                if (inner is not BinaryNode binary)
+                {
+                    return inner;
+                }
+
+                var bracketed = binary with
+                {
+                    Bracketed = true
+                };
+                places?[bracketed] = places[binary];
+                return bracketed;
+            default:
+                return At(first, Operand(token));
+        }
+    }
+
+    FormulaNode Operand(FormulaToken token)
+    {
         switch (token.Kind)
         {
             case FormulaTokenKind.Operator when token.Text is "-" or "+" or "@":
@@ -141,18 +192,6 @@ sealed class FormulaParser
                 return Structured(token);
             case FormulaTokenKind.Function:
                 return Call(token);
-            case FormulaTokenKind.Open:
-                var inner = Expression(0);
-                Expect(FormulaTokenKind.Close, "A closing bracket is missing.");
-                if (inner is BinaryNode binary)
-                {
-                    return binary with
-                    {
-                        Bracketed = true
-                    };
-                }
-
-                return inner;
             case FormulaTokenKind.OpenBrace:
                 return Array();
             default:
@@ -179,7 +218,20 @@ sealed class FormulaParser
         return new(table, StructuredSpecifier.Parse(brackets));
     }
 
-    CallNode Call(FormulaToken token)
+    FormulaNode Call(FormulaToken token)
+    {
+        var call = Called(token);
+
+        // Excel writes @x in a file as _xlfn.SINGLE(x), where it is not what the formula says without it.
+        if (call is {Name: "SINGLE", Arguments: [not MissingNode and var single]})
+        {
+            return new UnaryNode("@", single);
+        }
+
+        return call;
+    }
+
+    CallNode Called(FormulaToken token)
     {
         Expect(FormulaTokenKind.Open, "An opening bracket is missing.");
         var arguments = new List<FormulaNode>();

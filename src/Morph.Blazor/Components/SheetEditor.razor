@@ -176,7 +176,7 @@
         <input @key="ActiveName" class="sheet-name-box" aria-label="Name box" title="Name box: type a cell or a range, then Enter" value="@ActiveName" spellcheck="false" autocomplete="off" />
         <span class="sheet-fx" aria-hidden="true">fx</span>
         @* The script owns its value while a cell is being edited; a new key puts the cell's back once it is not. *@
-        <input @key="BarKey" class="sheet-formula" aria-label="Formula bar" value="@BarText" readonly="@(!Editable)" spellcheck="false" autocomplete="off" />
+        <input @key="BarKey" class="@(ShowsAnothers ? "sheet-formula spilled" : "sheet-formula")" aria-label="Formula bar" value="@BarText" readonly="@(!Editable)" spellcheck="false" autocomplete="off" />
     </div>
 
     @if (findOpen)

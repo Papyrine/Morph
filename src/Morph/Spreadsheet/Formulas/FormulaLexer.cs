@@ -73,6 +73,13 @@ static class FormulaLexer
                     };
                 }
 
+                // A1#, with nothing between the two.
+                if (previous is {Kind: FormulaTokenKind.Reference or FormulaTokenKind.Name or FormulaTokenKind.Close} &&
+                    previous.Start + previous.Length == start)
+                {
+                    return new(FormulaTokenKind.Operator, "#", start, 1);
+                }
+
                 throw new FormulaSyntaxException($"'{ch}' is not understood here.", start);
             case '\'':
                 return QuotedSheet(text, start);

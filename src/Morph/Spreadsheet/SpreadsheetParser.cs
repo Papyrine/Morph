@@ -108,7 +108,7 @@ sealed class SpreadsheetParser(
         // Row heights are the body font's too: Excel prints a row through the ratio of the body
         // font's standard heights on its printer and its screen (ExcelRowHeights)
         var rowHeights = new ExcelRowHeights(bodyFamily, bodySize, LayoutFonts.ToDelegate(fontResolver));
-        var builder = new SheetGridBuilder(styles, new(workbookPart), defaultFont, columnUnit, rowHeights, culture ?? CultureInfo.InvariantCulture, ExcelSerials.Read(workbookPart), LayoutFonts.ToDelegate(fontResolver), themeFonts, cancel);
+        var builder = new SheetGridBuilder(styles, new(workbookPart), defaultFont, columnUnit, rowHeights, culture ?? CultureInfo.InvariantCulture, ExcelSerials.Read(workbookPart), LayoutFonts.ToDelegate(fontResolver), themeFonts, new(workbookPart), cancel);
         var drawings = new SheetDrawingParser(
             themeColors,
             themeFonts,

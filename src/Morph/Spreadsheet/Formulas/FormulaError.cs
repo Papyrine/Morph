@@ -75,12 +75,13 @@ static class FormulaErrors
     }
 
     // The longest spelling that starts the text at an offset, for the lexer: "#N/A" is a prefix of
-    // nothing else, but "#NUM!" and "#NULL!" share "#NU".
+    // nothing else, but "#NUM!" and "#NULL!" share "#NU". No formula has #SPILL! or #CALC! in it: Excel takes neither.
     public static (FormulaError Error, int Length)? At(string text, int offset)
     {
         foreach (var (each, spelling) in spellings)
         {
-            if (string.Compare(text, offset, spelling, 0, spelling.Length, StringComparison.OrdinalIgnoreCase) == 0)
+            if (each is not (FormulaError.Spill or FormulaError.Calc) &&
+                string.Compare(text, offset, spelling, 0, spelling.Length, StringComparison.OrdinalIgnoreCase) == 0)
             {
                 return (each, spelling.Length);
             }

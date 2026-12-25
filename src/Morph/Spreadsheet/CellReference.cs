@@ -225,6 +225,10 @@ readonly record struct SheetRange(int FirstRow, int FirstColumn, int LastRow, in
     public bool ContainsRow(int row) => row >= FirstRow &&
                                         row <= LastRow;
 
+    /// <summary>Whether some cell is in both.</summary>
+    public bool Overlaps(SheetRange other) =>
+        !Intersect(other).IsEmpty;
+
     /// <summary>The smallest range holding both.</summary>
     public SheetRange Union(SheetRange other) =>
         new(

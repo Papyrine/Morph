@@ -24,9 +24,22 @@ sealed class FormulaCell(int row, int column, int sheet)
 
     /// <summary>
     /// Whether an array formula is one Excel 365 keeps so because it could have come to an array (<c>cm</c>), and
-    /// not one entered with Ctrl+Shift+Enter: the two take a list of values in a lookup differently.
+    /// not one entered with Ctrl+Shift+Enter: it fills as many cells as it comes to, and the two take a list of
+    /// values in a lookup differently.
     /// </summary>
     public bool Dynamic { get; set; }
+
+    /// <summary>The formula that fills this cell, which has nothing of its own in it (<see cref="Dynamic"/>).</summary>
+    public FormulaCell? SpilledFrom { get; set; }
+
+    /// <summary>How many rows and columns what a <see cref="Dynamic"/> formula came to has, whether it fills them or not.</summary>
+    internal (int Rows, int Columns) Extent { get; set; }
+
+    /// <summary>Whether something is in the way of filling them, which is <c>#SPILL!</c>.</summary>
+    internal bool IsBlocked { get; set; }
+
+    /// <summary>What was in the cells it fills, for a formula that the engine cannot work out.</summary>
+    internal FormulaValue[,]? Kept { get; set; }
 
     /// <summary>A formula the engine leaves alone: a data table's, or one in a block an array formula fills.</summary>
     public bool Fixed { get; set; }

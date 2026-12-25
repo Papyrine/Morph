@@ -14,15 +14,15 @@ using S = DocumentFormat.OpenXml.Spreadsheet;
 /// </summary>
 sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 {
-    Dictionary<string, int> sheetsByName = [with(StringComparer.OrdinalIgnoreCase)];
-    Dictionary<string, FormulaTable> tables = [with(StringComparer.OrdinalIgnoreCase)];
-    Dictionary<(int Scope, string Name), string> names = [];
     Dictionary<string, FormulaNode?> parsed = [with(StringComparer.Ordinal)];
     List<FormulaSheet> sheets = [];
 
     public IReadOnlyList<FormulaSheet> Sheets => sheets;
 
-    public IEnumerable<FormulaTable> Tables => tables.Values;
+    /// <summary>What its formulas can name.</summary>
+    public FormulaNames Names { get; private init; } = new();
+
+    public IEnumerable<FormulaTable> Tables => Names.Tables;
 
     /// <summary>What TODAY and NOW say.</summary>
     public DateTime Now { get; } = now;
@@ -79,41 +79,30 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     {
         var sheet = new FormulaSheet(name, sheets.Count);
         sheets.Add(sheet);
-        sheetsByName.TryAdd(name, sheet.Index);
+        Names.AddSheet(name, sheet.Index);
         return sheet;
     }
 
     public void AddTable(FormulaTable table) =>
-        tables.TryAdd(table.Name, table);
+        Names.AddTable(table);
 
     /// <summary>A defined name: scope -1 for the workbook's, or the index of the sheet it is local to.</summary>
     public void AddName(int scope, string name, string formula) =>
-        names.TryAdd((scope, name.ToUpperInvariant()), formula);
+        Names.AddName(scope, name, formula);
 
     public int SheetIndex(string name) =>
-        sheetsByName.GetValueOrDefault(name, -1);
+        Names.SheetIndex(name);
 
     public FormulaTable? Table(string name) =>
-        tables.GetValueOrDefault(name);
+        Names.Table(name);
 
     /// <summary>The table a cell stands in, for a structured reference that names none.</summary>
     public FormulaTable? TableAt(int sheet, int row, int column) =>
-        tables.Values.FirstOrDefault(_ => _.Sheet == sheet &&
-                                          _.Range.ContainsRow(row) &&
-                                          column >= _.Range.FirstColumn &&
-                                          column <= _.Range.LastColumn);
+        Names.TableAt(sheet, row, column);
 
     /// <summary>A defined name's formula, the sheet's own before the workbook's.</summary>
-    public string? Name(int sheet, string name)
-    {
-        var key = name.ToUpperInvariant();
-        if (names.TryGetValue((sheet, key), out var local))
-        {
-            return local;
-        }
-
-        return names.GetValueOrDefault((-1, key));
-    }
+    public string? Name(int sheet, string name) =>
+        Names.Name(sheet, name);
 
     /// <summary>A formula's tree, read once however many cells hold the same text; null when it cannot be read.</summary>
     public FormulaNode? Parse(string formula)
@@ -161,69 +150,41 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     {
         var book = new FormulaWorkbook(now, culture)
         {
-            DateSystem = ExcelSerials.Read(workbookPart)
+            DateSystem = ExcelSerials.Read(workbookPart),
+            Names = FormulaNames.Read(workbookPart)
         };
         var strings = new SharedStrings(workbookPart);
+        var metadata = new WorkbookMetadata(workbookPart);
         var sheetElements = workbookPart.Workbook?.Sheets?.Elements<S.Sheet>().ToList() ?? [];
         foreach (var element in sheetElements)
         {
-            var sheet = book.AddSheet(element.Name?.Value ?? $"Sheet{book.sheets.Count + 1}");
+            var sheet = book.AddSheet(FormulaNames.NameOf(element, book.sheets.Count));
             if (element.Id?.Value is not { } id ||
                 !workbookPart.TryGetPartById(id, out var found) ||
                 found is not WorksheetPart
                 {
                     Worksheet: { } worksheet
-                } part)
+                })
             {
                 continue;
             }
 
-            ReadCells(sheet, worksheet, strings, book.DateSystem);
-            foreach (var tablePart in part.TableDefinitionParts)
-            {
-                if (tablePart.Table is { } table &&
-                    CellReference.ParseRange(table.Reference?.Value) is { } range)
-                {
-                    var columns = table.TableColumns?.Elements<S.TableColumn>()
-                        .Select(_ => ExcelEscapes.Decode(_.Name?.Value ?? string.Empty))
-                        .ToList() ?? [];
-                    var name = table.DisplayName?.Value ?? table.Name?.Value;
-                    if (name != null)
-                    {
-                        book.AddTable(new(
-                            name,
-                            sheet.Index,
-                            range,
-                            (int) (table.HeaderRowCount?.Value ?? 1),
-                            (int) (table.TotalsRowCount?.Value ?? 0),
-                            columns));
-                    }
-                }
-            }
-        }
-
-        foreach (var name in workbookPart.Workbook?.DefinedNames?.Elements<S.DefinedName>() ?? [])
-        {
-            if (name.Name?.Value is not { } key ||
-                string.IsNullOrWhiteSpace(name.Text))
-            {
-                continue;
-            }
-
-            var scope = -1;
-            if (name.LocalSheetId?.Value is { } local)
-            {
-                scope = (int) local;
-            }
-
-            book.AddName(scope, key, ExcelEscapes.Decode(name.Text));
+            ReadCells(sheet, worksheet, strings, metadata, book.DateSystem);
         }
 
         return book;
     }
 
-    static void ReadCells(FormulaSheet sheet, S.Worksheet worksheet, SharedStrings strings, DateSystem dateSystem)
+    static void ReadCells(FormulaSheet sheet, S.Worksheet worksheet, SharedStrings strings, WorkbookMetadata metadata, DateSystem dateSystem)
     {
+        foreach (var merge in worksheet.GetFirstChild<S.MergeCells>()?.Elements<S.MergeCell>() ?? [])
+        {
+            if (CellReference.ParseRange(merge.Reference?.Value) is { } merged)
+            {
+                sheet.Merges.Add(merged);
+            }
+        }
+
         if (worksheet.GetFirstChild<S.SheetData>() is not { } data)
         {
             return;
@@ -231,6 +192,7 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 
         var shared = new Dictionary<uint, (string Formula, int Row, int Column)>();
         var members = new List<(FormulaCell Cell, uint Index)>();
+        var spilling = new List<FormulaCell>();
         var rowNumber = 0;
         foreach (var row in data.Elements<S.Row>())
         {
@@ -245,7 +207,7 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
             {
                 var statedColumn = CellReference.ColumnOf(element.CellReference?.Value);
                 columnNumber = statedColumn == 0 ? columnNumber + 1 : statedColumn;
-                var value = CachedValue(element, strings, dateSystem);
+                var value = CachedValue(element, strings, dateSystem, metadata);
                 var formula = element.CellFormula;
                 if (value.IsBlank &&
                     formula == null)
@@ -298,6 +260,23 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
                 {
                     cell.ArrayRange = block;
                     cell.Dynamic = element.CellMetaIndex != null;
+                    if (cell.Dynamic &&
+                        !IsOwn(cell, block))
+                    {
+                        spilling.Add(cell);
+                    }
+                }
+            }
+        }
+
+        foreach (var master in spilling)
+        {
+            var block = master.ArrayRange!.Value;
+            foreach (var cell in sheet.In(block.FirstRow, block.FirstColumn, block.LastRow, block.LastColumn))
+            {
+                if (!cell.HasFormula)
+                {
+                    cell.SpilledFrom = master;
                 }
             }
         }
@@ -320,7 +299,7 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     }
 
     /// <summary>The value a cell element holds, as Excel cached it.</summary>
-    public static FormulaValue CachedValue(S.Cell element, SharedStrings strings, DateSystem dateSystem)
+    public static FormulaValue CachedValue(S.Cell element, SharedStrings strings, DateSystem dateSystem, WorkbookMetadata? metadata = null)
     {
         var raw = element.CellValue?.Text;
         var type = element.DataType?.Value;
@@ -361,6 +340,12 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 
         if (type == S.CellValues.Error)
         {
+            if (element.ValueMetaIndex?.Value is { } index &&
+                metadata?.ErrorOf(index) is { } newer)
+            {
+                return FormulaValue.FromError(newer);
+            }
+
             if (FormulaErrors.TryParse(raw.AsSpan().Trim(), out var error))
             {
                 return FormulaValue.FromError(error);

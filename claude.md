@@ -492,7 +492,7 @@ plan's body was ~580ms, twice per hand-in. Opening a Word document (and an undo)
 the other end: the viewer opens the file for editing first (`DocumentReading.Prepare`), so the parse,
 the reading of its review and outline (`DocumentReading.Read`) and the first edit share that one
 tree, and a read-only viewer lets it go once read. **The parser must therefore leave the tree as it found
-it**: its three writes (`DropRedefinedStyles`, `FoldRelativeSizes`, `SmartTags.Unwrap`) are journalled and undone when it
+it**: its four writes (`DropRedefinedStyles`, `FoldRelativeSizes`, `SmartTags.Unwrap`, `ContentBindings`) are journalled and undone when it
 parses a borrowed package (`DocumentParser.Parse(WordprocessingDocument)`), and it reads part
 streams read-only, since a read-write stream of a package open for writing is deflated again on
 every save. A new write to the tree in the parser has to join the journal: `LivePackageTests` parses
@@ -625,6 +625,13 @@ a grid rather than on pages. Three layers, as for Word documents:
   `#VALUE!`, and an array formula works everything so. A new function has to say what each argument is.
   `ExcelAnswersTests` holds some 2,800 formulas to what Excel gave when asked over COM, each as it is written, as
   an array formula and as Excel 365 keeps one typed (`cm`), but for a couple of dozen listed there as known to differ.
+  **A formula that fills other cells than its own** (spilling, `FormulaWorkbook.Spilling.cs`) is one the file has
+  as a dynamic array: `t="array"` with a `cm` that `WorkbookMetadata` reads. How many it fills is known once it is
+  worked out, and others read them, so `Recalculate` works the workbook out in rounds, eight at the most, until each
+  formula has the cells it needs. One that something is in the way of (`Room`: anything in a cell, a merge, a table,
+  another's block, the sheet's edge) comes to `#SPILL!`. Of a block to the sheet's edge (`=A:A*1`) only the rows with
+  something in them are made, and Excel is asked to fill the rest. What a function the engine lacks had filled stays
+  (`FormulaCell.Kept`).
   **A formula filled down must not read its range through in every row**: every value-changing edit works the
   whole workbook out, on one WebAssembly thread, and 8,000 running totals took seconds and 4.8 GB. So a
   sheet keeps its cells by column (`FormulaColumn`; `FormulaSheet.In` goes through a range with nothing
@@ -703,6 +710,22 @@ a grid rather than on pages. Three layers, as for Word documents:
   (`NumberFormat`), formula-bar text, the look (the cell's style over its table's, a conditional format over
   both, as `SheetGridBuilder` composes them), Excel's pixel geometry. `WorkbookEditorTests` includes an
   `OpenXmlValidator` check over every corpus workbook edited.
+- **A formula typed** is kept as Excel 365 keeps one, which turns on what it says and not on what it comes to:
+  `FormulaNarrowing` finds whether it has a place where one value is taken of what could be several, by what each
+  function takes in each of its places (`ExcelFunctions.txt`, all of Excel's, asked over COM), and if so it is an array
+  formula with a `cm`, and an ordinary one otherwise. The same rules say where an ordinary formula is shown with an
+  `@`. `TypedFormulaTests` holds both to what Excel did with some 3,500 formulas. A function newly known to Excel needs
+  a line in `ExcelFunctions.txt`, whether or not the engine has it.
+- **The cells a formula fills hold nothing** (`WorkbookEditor.Spilling.cs`), and every rule of Excel's for them comes
+  of that. So an edit that changes values empties them first (`SpilledCells.Take`), is made as it would be on a sheet
+  without them, and has them put back where the formula then is, before the workbook is worked out: an edit needs to
+  know nothing of them. `SpillTests` replays 84 edits made in Excel (`Spilling.txt`, a small script for each).
+- **`#SPILL!` and `#CALC!` are never written out in a cell**: Excel does not open a file that has one. The cell has
+  `#VALUE!` and a `vm`, which leads through `metadata.xml` to a rich value that says which it is
+  (`WorkbookMetadata`), and a cell that comes to anything else has to lose its `vm`, or Excel goes on showing the
+  error. `FormulaErrors.At` reads neither in a formula and `CellEntry` keeps both as text, as Excel does. The SDK puts
+  a child added with `AddChild` in the place of one of its type, and reads what is in an extension as elements of no
+  type: both have to be allowed for in `metadata.xml`.
 - **Rows and columns inserted and deleted** (`WorkbookEditor.Shift.cs`: `InsertRows`, `DeleteRows`,
   `InsertColumns`, `DeleteColumns`): `SheetShift` is what a change does to a reference — moved, grown,
   shrunk or `#REF!` — and the editor applies it to everything that names the sheet's cells: formulas on
@@ -756,7 +779,7 @@ in `.github/workflows/deploy-blazor.yml` passes `RunAOTCompilation` (main only),
 tests' own publish and pull requests stay interpreted — never set it in a csproj, or every test build
 becomes a 15-minute AOT publish. **After a local AOT publish, delete `src/Morph.Web/obj/Release` before the
 next interpreted one**: the interpreted publish reuses the AOT build's assemblies, whose IL AOT stripped, and
-the tests then serve an app that never starts. The workaround AOT needs is in `Morph.Blazor/build/Morph.Blazor.targets`,
+the tests then serve an app that never starts. The two workarounds AOT needs are in `Morph.Blazor/build/Morph.Blazor.targets`,
 and the deploy's `test-aot` job runs the browser tests against the AOT app
 (`Morph.Web.Tests -p:SkipBlazorPublish=true` serves whatever is in `bin/Release/blazor-publish`). See
 `src/Morph.Web/README.md`.

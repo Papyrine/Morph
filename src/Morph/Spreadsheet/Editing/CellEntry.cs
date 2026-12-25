@@ -68,7 +68,9 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return new(CellEntryKind.Boolean);
         }
 
-        if (FormulaErrors.TryParse(trimmed, out var error))
+        // #SPILL! typed is text, as Excel has it, and so is #CALC!: a formula alone comes to one.
+        if (FormulaErrors.TryParse(trimmed, out var error) &&
+            error is not (FormulaError.Spill or FormulaError.Calc))
         {
             return new(CellEntryKind.Error, Error: error);
         }
