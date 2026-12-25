@@ -234,6 +234,13 @@ static partial class FormulaFunctions
         }
 
         var remembered = evaluator.Remembered(node);
+        if (remembered == null &&
+            type.Number == 0 &&
+            Place(evaluator, node, wanted) is { } among)
+        {
+            return among < 0 ? Error(FormulaError.NotAvailable) : Number(among + 1);
+        }
+
         var lookIn = remembered?.Values ?? args.Raw(1);
         if (lookIn.IsError)
         {
@@ -258,6 +265,29 @@ static partial class FormulaFunctions
         }
 
         return Number(found + 1);
+    }
+
+    // The first place, counted from 0, of a number among those that operators make of ranges in an array formula,
+    // MATCH(0,ABS(A2:A9-A2),0), or -1 where it is none of them; null where they make something else.
+    static int? Place(FormulaEvaluator evaluator, FormulaNode node, FormulaValue wanted)
+    {
+        if (!wanted.IsNumber ||
+            !evaluator.ArrayMode ||
+            !evaluator.Book.Remembers)
+        {
+            return null;
+        }
+
+        var unsupported = evaluator.Unsupported;
+        using var numbers = new ProductNumbers(evaluator);
+        if (numbers.Array(node) is not { } array ||
+            (array.Rows > 1 && array.Columns > 1))
+        {
+            evaluator.Unsupported = unsupported;
+            return null;
+        }
+
+        return array.Numbers.Span.IndexOf(wanted.Number);
     }
 
     // INDEX of a range is a reference, so INDEX(A1:C9, 2, 3):C9 is a range, and ROW(INDEX(...)) a row.

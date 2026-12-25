@@ -14,6 +14,16 @@ sealed class OrderedKey(OrderedKey.Part[] parts) : IEquatable<OrderedKey>
     {
         public static Part Of(string role, FormulaValue value, FormulaArea area = default) =>
             new(role, area, (int) value.Kind, value.IsError ? (int) value.Error : value.Number, value.Text);
+
+        /// <summary>What a range is that is looked in whole for each cell of others, as COUNTIF's is.</summary>
+        public const string LookedIn = "looked in";
+
+        /// <summary>
+        /// The same of every range that starts where this does. One row is that and no more, and one that is looked in
+        /// whole gives other answers when it goes further down.
+        /// </summary>
+        public Part Started() =>
+            Area.Rows == 1 || Role == LookedIn ? this : this with {Area = Area with {LastRow = 0}};
     }
 
     readonly Part[] parts = parts;

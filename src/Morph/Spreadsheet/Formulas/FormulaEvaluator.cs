@@ -681,6 +681,141 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
         return index;
     }
 
+    /// <summary>
+    /// The same of a range some columns wide; null as well for one that is wider than it is high, of which there is
+    /// little to know.
+    /// </summary>
+    public WideIndex? Wide(FormulaArea area)
+    {
+        if (area.Columns == 1 ||
+            area.Rows <= RangeRun.Short ||
+            area.Rows < area.Columns)
+        {
+            return null;
+        }
+
+        var sheet = Book.Sheets[area.Sheet];
+        var columns = new List<(int, ColumnIndex)>();
+        for (var column = area.FirstColumn; column <= Math.Min(area.LastColumn, sheet.MaxColumn); column++)
+        {
+            if (sheet.Column(column) == null)
+            {
+                continue;
+            }
+
+            if (Index(area with {FirstColumn = column, LastColumn = column}) is not { } index)
+            {
+                return null;
+            }
+
+            columns.Add((column - area.FirstColumn, index));
+        }
+
+        return new(area, columns);
+    }
+
+    /// <summary>
+    /// How many rows of some ranges meet the criteria in each row of others, or the one there is for all, as COUNTIFS
+    /// counts them; null while they are to be counted, and where a range is not one column or goes on past the last
+    /// row there is, all those being blank.
+    /// </summary>
+    public RowCounts? Counts(IReadOnlyList<FormulaArea> ranges, IReadOnlyList<ProductOperand> criteria)
+    {
+        var asked = criteria.Where(_ => _.Area != null).Select(_ => _.Area!.Value).ToList();
+        if (!Book.Remembers ||
+            asked.Count == 0 ||
+            !ranges.All(_ => IsColumnBeside(_, ranges[0])) ||
+            !asked.TrueForAll(_ => IsColumnBeside(_, asked[0]) && Tally(_, RangePart.Counts).Error == null))
+        {
+            return null;
+        }
+
+        foreach (var range in ranges)
+        {
+            Tally(range, RangePart.Counts);
+        }
+
+        return Book.Memory.Counts(
+            [.. ranges.Select(Whole)],
+            [.. criteria.Select(_ => _.Area is { } area ? ProductOperand.Of(Whole(area)) : _)]);
+    }
+
+    /// <summary>Whether a comparison with one value holds in each row of a range, as a number, on the same terms.</summary>
+    public ReadOnlyMemory<double>? Compared(string op, FormulaArea area, FormulaValue single)
+    {
+        if (!Book.Remembers ||
+            !IsColumnBeside(area, area) ||
+            Book.Memory.Compared(op, Whole(area), single) is not { } held)
+        {
+            return null;
+        }
+
+        return held.AsMemory(area.FirstRow - 1, area.Rows);
+    }
+
+    /// <summary>
+    /// Where MATCH finds each value of one column in another, counted from the range's first row, on the same terms: 0
+    /// or a place past the range for nowhere, and less for a value that is not looked for so.
+    /// </summary>
+    public ReadOnlyMemory<double>? Placed(FormulaArea values, FormulaArea range)
+    {
+        if (!Book.Remembers ||
+            !IsColumnBeside(values, values) ||
+            !IsColumnBeside(range, range) ||
+            Book.Memory.Placed(Whole(values), Whole(range) with {FirstRow = range.FirstRow}) is not { } found)
+        {
+            return null;
+        }
+
+        Tally(values, RangePart.Counts);
+        Tally(range, RangePart.Counts);
+        return found.AsMemory(values.FirstRow - 1, values.Rows);
+    }
+
+    // Whether an area is one column of the same rows as another, in a column that has been worked out.
+    bool IsColumnBeside(FormulaArea area, FormulaArea other) =>
+        area.Columns == 1 &&
+        area.FirstRow == other.FirstRow &&
+        area.LastRow == other.LastRow &&
+        IsWhollySettled(area);
+
+    bool IsWhollySettled(FormulaArea area) =>
+        area.Sheet >= 0 &&
+        area.Sheet < Book.Sheets.Count &&
+        area.LastRow <= Book.Sheets[area.Sheet].MaxRow &&
+        Book.IsSettled(Whole(area));
+
+    // An area with every row its sheet has.
+    FormulaArea Whole(FormulaArea area) =>
+        area with {FirstRow = 1, LastRow = Book.Sheets[area.Sheet].MaxRow};
+
+    /// <summary>Which rows of a range's columns are the same, on the same terms.</summary>
+    public DistinctRows? Distinct(FormulaArea area)
+    {
+        if (!Book.Remembers ||
+            !IsWhollySettled(area))
+        {
+            return null;
+        }
+
+        Tally(area, RangePart.Counts);
+        var all = Whole(area);
+        return Book.Memory.Distinct(all, () => ToArray(FormulaValue.FromArea(all)));
+    }
+
+    /// <summary>
+    /// The numbers of one column by their size, for a range that starts wherever it does, and which of them are in it;
+    /// null on the same terms.
+    /// </summary>
+    public (SizedNumbers Numbers, (int From, int To) Within)? SizedBeside(FormulaArea area) =>
+        Book.Remembers &&
+        area.Columns == 1 &&
+        IsWhollySettled(area) &&
+        Tally(area, RangePart.Counts).Error == null &&
+        Book.Memory.SizedBeside(area) is { } numbers
+            ? (numbers, numbers.Within(area.FirstRow, area.LastRow))
+            : null;
+
     /// <summary>What a range comes to, as far as a part of it is wanted.</summary>
     public RangeTally Tally(FormulaArea area, RangePart part, RangeFilter filter = RangeFilter.None)
     {

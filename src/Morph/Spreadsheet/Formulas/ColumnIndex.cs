@@ -14,7 +14,9 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
     RowsByKey<double>? rounded;
     RowsByKey<double>? readings;
     RowsByKey<string>? words;
+    RowsByKey<string>? written;
     TextPieces? pieces;
+    TextPieces? writtenPieces;
     (string Pattern, int FirstRow, int LastRow, int[] Rows) alike = ("", 0, 0, []);
 
     /// <summary>How many texts have been held against a pattern so far.</summary>
@@ -39,6 +41,40 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
     /// <summary>The rows a text stands in as <c>=</c> has it, an é however it is written.</summary>
     public ReadOnlySpan<int> Words(string text, int firstRow, int lastRow) =>
         (words ??= Fill(new RowsByKey<string>(StringComparer.InvariantCultureIgnoreCase), AddText)).Rows(text, firstRow, lastRow);
+
+    /// <summary>The rows with a value that is written so, character for character, a number or a logical too.</summary>
+    public ReadOnlySpan<int> Exactly(string text, int firstRow, int lastRow) =>
+        (written ??= Fill(new RowsByKey<string>(StringComparer.Ordinal), AddWritten)).Rows(text, firstRow, lastRow);
+
+    /// <summary>
+    /// The rows with a value in which a text might stand somewhere as it is written, whatever its case, and with
+    /// <paramref name="isPattern"/> its wildcards standing for others; false where all of them have to be looked at.
+    /// </summary>
+    public bool TryHold(string text, bool isPattern, int firstRow, int lastRow, out ReadOnlySpan<int> rows)
+    {
+        rows = [];
+        if (isPattern)
+        {
+            // It would take the star after it for one that is looked for.
+            if (text.EndsWith('~'))
+            {
+                return false;
+            }
+        }
+        else
+        {
+            text = text.Replace("~", "~~").Replace("*", "~*").Replace("?", "~?");
+        }
+
+        writtenPieces ??= Fill(new TextPieces(), AddWritten);
+        if (!writtenPieces.TryFind($"*{text}*", firstRow, lastRow, out var might))
+        {
+            return false;
+        }
+
+        rows = might.ToSpan();
+        return true;
+    }
 
     /// <summary>The rows with a text that matches a pattern with wildcards, or null where all of them have to be looked at.</summary>
     public int[]? Alike(string pattern, Regex regex, int firstRow, int lastRow)
@@ -88,25 +124,7 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
         return -1;
     }
 
-    TextPieces Pieces
-    {
-        get
-        {
-            if (pieces == null)
-            {
-                pieces = new();
-                foreach (var cell in column.Cells)
-                {
-                    if (cell is {State: CellState.Computed, Value.IsText: true})
-                    {
-                        pieces.Add(cell.Value.Text, cell.Row);
-                    }
-                }
-            }
-
-            return pieces;
-        }
-    }
+    TextPieces Pieces => pieces ??= Fill(new TextPieces(), AddText);
 
     bool IsAlike(Regex regex, int row)
     {
@@ -114,8 +132,7 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
         return regex.IsMatch(column.Find(row)!.Value.Text);
     }
 
-    RowsByKey<TKey> Fill<TKey>(RowsByKey<TKey> rows, Action<RowsByKey<TKey>, FormulaCell> add)
-        where TKey : notnull
+    TRows Fill<TRows>(TRows rows, Action<TRows, FormulaCell> add)
     {
         foreach (var cell in column.Cells)
         {
@@ -156,6 +173,16 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
             AddText(words, cell);
         }
 
+        if (written != null)
+        {
+            AddWritten(written, cell);
+        }
+
+        if (writtenPieces != null)
+        {
+            AddWritten(writtenPieces, cell);
+        }
+
         if (cell.Value.IsText)
         {
             pieces?.Add(cell.Value.Text, cell.Row);
@@ -193,6 +220,30 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
         if (cell.Value.IsText)
         {
             rows.Add(cell.Value.Text, cell.Row);
+        }
+    }
+
+    static void AddText(TextPieces pieces, FormulaCell cell)
+    {
+        if (cell.Value.IsText)
+        {
+            pieces.Add(cell.Value.Text, cell.Row);
+        }
+    }
+
+    static void AddWritten(RowsByKey<string> rows, FormulaCell cell)
+    {
+        if (FormulaCoercion.ToText(cell.Value) is {IsText: true} text)
+        {
+            rows.Add(text.Text, cell.Row);
+        }
+    }
+
+    static void AddWritten(TextPieces pieces, FormulaCell cell)
+    {
+        if (FormulaCoercion.ToText(cell.Value) is {IsText: true} text)
+        {
+            pieces.Add(text.Text, cell.Row);
         }
     }
 }

@@ -33,6 +33,10 @@ sealed class RangeRun
 
     readonly Dictionary<Summarise, (int Count, FormulaValue Value)> summaries = [];
 
+    // How often each of the first so many numbers comes, and the one that comes most often.
+    readonly Dictionary<double, int> counts = [];
+    (int Count, int Most, double Number) commonest;
+
     RangeTally tally;
     int reached;
 
@@ -154,6 +158,32 @@ sealed class RangeRun
         var value = summarise(inOrder ? Sorted(count) : Numbers(count));
         summaries[summarise] = (count, value);
         return value;
+    }
+
+    /// <summary>
+    /// The one of the first so many numbers that comes most often, the first to come so often where several do; null
+    /// where none comes twice. The next range's is had from the last one's and the numbers there are more.
+    /// </summary>
+    public double? Commonest(int count)
+    {
+        if (count < commonest.Count)
+        {
+            counts.Clear();
+            commonest = default;
+        }
+
+        foreach (var number in Numbers(count)[commonest.Count..])
+        {
+            ref var times = ref CollectionsMarshal.GetValueRefOrAddDefault(counts, number, out _);
+            times++;
+            if (times > commonest.Most)
+            {
+                commonest = commonest with {Most = times, Number = number};
+            }
+        }
+
+        commonest.Count = count;
+        return commonest.Most > 1 ? commonest.Number : null;
     }
 
     /// <summary>

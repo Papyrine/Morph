@@ -10,7 +10,7 @@ static partial class FormulaFunctions
             using var numbers = new ProductNumbers(evaluator);
             if (numbers.Sum(args) is { } sum)
             {
-                return Number(sum);
+                return sum;
             }
 
             // What it met may be past where the formula stops at an error.

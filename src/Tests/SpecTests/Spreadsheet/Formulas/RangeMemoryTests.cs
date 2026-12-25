@@ -28,6 +28,7 @@ public class RangeMemoryTests
             yield return (first, RandomWorkbookKind.Circular);
             yield return (first, RandomWorkbookKind.Ordered);
             yield return (first, RandomWorkbookKind.Each);
+            yield return (first, RandomWorkbookKind.Together);
         }
     }
 
@@ -242,6 +243,8 @@ public class RangeMemoryTests
     [Arguments("SUMPRODUCT((A$1:AROW#>AROW#)*F$1:FROW#*GROW#)", 0.35)]
     [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*FROW#)", 0.6)]
     [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#*DROW#)", 0.15)]
+    [Arguments("SUMPRODUCT((A$1:AROW#>AROW#)*F$1:GROW#)", 0.35)]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*(D$1:D$ROWS#<DROW#)*F$1:G$ROWS#)", 0.65)]
     public async Task SeveralAmountsInEveryRow_AreNotLookedForThroughEveryRow(string formula, double most)
     {
         const int rows = 4000;
@@ -478,6 +481,9 @@ public class RangeMemoryTests
     [Arguments("SUM(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#))")]
     [Arguments("SUM(IF(B$1:B$ROWS#<>BROW#,J$1:J$ROWS#))")]
     [Arguments("SUM(IF(J$1:J$ROWS#=JROW#,J$1:J$ROWS#,0))")]
+
+    // Ranges that come again and again, each counted in as far as it goes and no less.
+    [Arguments("SUM(IF(E$1:INDEX(E:E,150+90*MOD(ROW#,4))<>\"\",1/COUNTIF(E$1:INDEX(E:E,150+90*MOD(ROW#,4)),E$1:INDEX(E:E,150+90*MOD(ROW#,4)))))")]
     [Arguments("MIN(IF(A$1:A$ROWS#>AROW#,J$1:J$ROWS#))-MAX(IF(H$1:H$ROWS#=HROW#,J$1:J$ROWS#,0))")]
     [Arguments("SUM(IF((A$1:A$ROWS#>=AROW#)*(A$1:A$ROWS#<AROW#+30),J$1:J$ROWS#))")]
     [Arguments("SUM(IF(A$1:A$ROWS#>AROW#,J$1:J$ROWS#,0))-AVERAGE(IF(A$1:A$ROWS#>=AROW#,F$1:F$ROWS#,0))")]
@@ -495,6 +501,12 @@ public class RangeMemoryTests
     [Arguments("MATCH(1,(H$1:H$ROWS#=HROW#)*(J$1:J$ROWS#=JROW#),0)")]
     [Arguments("INDEX(G$1:G$ROWS#,MATCH(HROW#&JROW#,H$1:H$ROWS#&J$1:J$ROWS#,0))")]
     [Arguments("XLOOKUP(1,(H$1:H$ROWS#=HROW#)*(J$1:J$ROWS#=JROW#),G$1:G$ROWS#,0,0,-1)")]
+
+    // Of numbers that come again the first counts for them all, and where some are past every limit there is one more
+    // place than there are rows to pick from, which is #N/A.
+    [Arguments("SUM(IF(FREQUENCY(E$1:EROW#,E$1:EROW#)>0,F$1:FROW#))")]
+    [Arguments("SUM(IF(FREQUENCY(E$1:E$ROWS#,E$1:EROW#)>0,F$1:FROW#))")]
+    [Arguments("SUM(IF(FREQUENCY(MATCH(E$1:EROW#,E$1:EROW#,0),MATCH(E$1:EROW#,E$1:EROW#,0))>0,F$1:FROW#))")]
     public async Task AnArrayFormulaThatPicksRows_ComesToWhatMakingTheArraysDoes(string formula) =>
         await Assert.That(Described(formula, 600, true, true)).IsEqualTo(Described(formula, 600, false, true));
 
@@ -561,13 +573,85 @@ public class RangeMemoryTests
         await Assert.That(Described(formula, 300, true, arrays)).IsEqualTo(Described(formula, 300, false, arrays));
     }
 
-    // What SEARCH looks for is made into a pattern once for a formula, and not again for each cell it looks in.
+    // How far numbers lie apart and which is there most often, over ranges that grow, shrink and slide; what is asked
+    // of several columns at once; the cells that a text is the same as, or is in; a table of cents beside amounts that
+    // change; and how many different values there are: nothing is gone through again in every row.
     [Test]
     [NotInParallel]
-    public async Task APattern_IsMadeOnceForTheCellsItIsLookedForIn()
+    [Arguments("STDEV(FROW#:F$ROWS#)-VAR.P(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)", false)]
+    [Arguments("IFERROR(MODE(E$1:EROW#),0)-IFERROR(MODE(F$1:FROW#),0)", false)]
+    [Arguments("MODE(E$1:E$ROWS#)-IFERROR(MODE(EROW#:E$ROWS#),0)-IFERROR(MODE(FROW#:F$ROWS#),0)", false)]
+    [Arguments("IFERROR(MODE(INDEX(E:E,MAX(1,ROW#-QUARTER#)):EROW#),0)", false)]
+    [Arguments("SUMIF(A$1:B$ROWS#,AROW#,F$1:G$ROWS#)", false)]
+    [Arguments("SUMIF(A$1:B$ROWS#,\"<>\"&BROW#,F$1:G$ROWS#)", false)]
+    [Arguments("COUNTIFS(A$1:BROW#,BROW#,F$1:GROW#,\">0\")", false)]
+    [Arguments("SUMPRODUCT((A$1:B$ROWS#=AROW#)*(F$1:G$ROWS#>GROW#))", false)]
+    [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*F$1:G$ROWS#)", false)]
+    [Arguments("SUMPRODUCT(--EXACT(B$1:B$ROWS#,BROW#),F$1:F$ROWS#)", false)]
+    [Arguments("SUMPRODUCT(ISNUMBER(SEARCH(MROW#,M$1:M$ROWS#))*(C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)", false)]
+    [Arguments("SUM(IF(ISNUMBER(FIND(MROW#,M$1:M$ROWS#)),F$1:F$ROWS#))", true)]
+    [Arguments("SUM(IF(EXACT(M$1:M$ROWS#,MROW#),F$1:F$ROWS#,0))", true)]
+    [Arguments("MATCH(TRUE,EXACT(M$1:M$ROWS#,MROW#),0)", true)]
+    [Arguments("ROWS(UNIQUE(C$1:CROW#))-ROWS(UNIQUE(HROW#:H$ROWS#))", false)]
+    public async Task WhatIsAskedOfARangeInEveryRow_IsNotReadThroughInEachRow(string formula, bool arrays)
+    {
+        await Assert.That(Read(formula, 8000, arrays) / (double) Read(formula, 2000, arrays)).IsLessThan(9);
+        Allocated(formula, 100, arrays);
+        await Assert.That(Allocated(formula, 4000, arrays) / (double) Allocated(formula, 1000, arrays)).IsLessThan(6);
+        await Assert.That(Described(formula, 300, true, arrays)).IsEqualTo(Described(formula, 300, false, arrays));
+    }
+
+    // What functions make of every row together with the formula's own is another array in each formula. It is of plain
+    // numbers, in arrays used again and again, where a value for each took a hundred bytes and more; and a pair of
+    // values is counted once, where it was looked for in every row for each of them.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT(--(ABS(A$1:A$ROWS#-AROW#)<5))", false)]
+    [Arguments("SUMPRODUCT(ROUND(F$1:F$ROWS#*GROW#,1)*MOD(A$1:A$ROWS#-DROW#,7))", false)]
+    [Arguments("SUMPRODUCT(--(SQRT(ABS(F$1:F$ROWS#-GROW#))<3),F$1:F$ROWS#)", false)]
+    [Arguments("SUMPRODUCT(--NOT(ISNUMBER(SEARCH(MROW#,M$1:M$ROWS#))))", false)]
+    [Arguments("SUMPRODUCT((A$1:B$ROWS#=BROW#)*F$1:F$ROWS#)", false)]
+    [Arguments("MIN(ABS(F$1:F$ROWS#-GROW#))", true)]
+    [Arguments("MATCH(MIN(ABS(F$1:F$ROWS#-GROW#)),ABS(F$1:F$ROWS#-GROW#),0)", true)]
+    [Arguments("MEDIAN(IF(ABS(A$1:A$ROWS#-AROW#)<50,F$1:F$ROWS#))", true)]
+    [Arguments("SUM(IF(A$1:A$ROWS#<>AROW#,F$1:F$ROWS#/(A$1:A$ROWS#-AROW#)))", true)]
+    [Arguments("LARGE((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#,3)-STDEV(F$1:F$ROWS#-GROW#)", true)]
+    [Arguments("SUM(IF(H$1:HROW#<>\"\",1/COUNTIF(H$1:HROW#,H$1:HROW#)))", true)]
+    [Arguments("SUMPRODUCT(1/COUNTIF(CROW#:C$ROWS#,CROW#:C$ROWS#))", false)]
+    [Arguments("SUMPRODUCT((C$1:CROW#=CROW#)/COUNTIFS(C$1:CROW#,C$1:CROW#,H$1:HROW#,H$1:HROW#))", false)]
+    [Arguments("SUM(--(FREQUENCY(E$1:EROW#,E$1:EROW#)>0))", false)]
+    [Arguments("SUM(IF(FREQUENCY(E$1:EROW#,E$1:EROW#)>0,1))", false)]
+    [Arguments("SUMPRODUCT(--(FREQUENCY(MATCH(C$1:CROW#,C$1:CROW#,0),ROW(C$1:CROW#)-ROW(C$1)+1)>0))", false)]
+    [Arguments("SUM(IF(FREQUENCY(IF(LEN(C$1:CROW#)>0,MATCH(C$1:CROW#,C$1:CROW#,0),\"\"),IF(LEN(C$1:CROW#)>0,MATCH(C$1:CROW#,C$1:CROW#,0),\"\"))>0,1))", true)]
+    [Arguments("SUM(IF(FREQUENCY(MATCH(C$1:CROW#,C$1:CROW#,0),ROW(C$1:CROW#)-ROW(C$1)+1)>0,F$1:FROW#))", true)]
+    public async Task WhatIsMadeOfARangeInEveryRow_IsMadeInPlainNumbers(string formula, bool arrays)
+    {
+        const int rows = 1500;
+        Allocated(formula, 100, arrays);
+        await Assert.That(Allocated(formula, rows, arrays) / (double) (rows * rows)).IsLessThan(45);
+        await Assert.That(Described(formula, 200, true, arrays)).IsEqualTo(Described(formula, 200, false, arrays));
+    }
+
+    // A column is held against one value once, and not again in every formula that asks the same.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT((M$1:MROW#<>\"\")/COUNTIF(M$1:MROW#,M$1:MROW#&\"\"))")]
+    public async Task AComparisonWithOneValue_IsMadeOnce(string formula)
+    {
+        const int rows = 2000;
+
+        await Assert.That(Read(formula, rows) / (double) rows / rows).IsLessThan(1.75);
+    }
+
+    // What SEARCH looks for is made into a pattern once for a formula, and not again for each cell it looks in, a few
+    // that it looks for by turns as well.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT(--ISNUMBER(SEARCH(BROW#,B$1:B$ROWS#)))")]
+    [Arguments("SUMPRODUCT(--ISNUMBER(SEARCH({\"y1\",\"y2\"},B$1:B$ROWS#)))")]
+    public async Task APattern_IsMadeOnceForTheCellsItIsLookedForIn(string formula)
     {
         const int rows = 300;
-        const string formula = "SUMPRODUCT(--ISNUMBER(SEARCH(BROW#,B$1:B$ROWS#)))";
         Allocated(formula, 100);
 
         await Assert.That(Allocated(formula, rows) / (rows * rows)).IsLessThan(1000);

@@ -19,8 +19,8 @@ static partial class FormulaFunctions
         add(TakingPairs(new("MINIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Min)), 1));
         add(TakingPairs(new("MAXIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Max)), 1));
         add(new("MEDIAN", 1, 255, Median));
-        add(Taking(new("MODE", 1, 255, _ => Summary(_, Mode)), ArgumentKind.Array));
-        add(Taking(new("MODE.SNGL", 1, 255, _ => Summary(_, Mode)), ArgumentKind.Array));
+        add(Taking(new("MODE", 1, 255, Mode), ArgumentKind.Array));
+        add(Taking(new("MODE.SNGL", 1, 255, Mode), ArgumentKind.Array));
         add(new("STDEV", 1, 255, _ => Summary(_, SampleDeviation)));
         add(new("STDEV.S", 1, 255, _ => Summary(_, SampleDeviation)));
         add(new("STDEVP", 1, 255, _ => Summary(_, PopulationDeviation)));
@@ -164,12 +164,8 @@ static partial class FormulaFunctions
 
     static FormulaValue Median(FunctionArguments args)
     {
-        // An IF might pick the numbers, which Summary sees to.
-        var evaluator = args.Evaluator;
-        if (args.Count > 1 ||
-            args.Node(0) is CallNode {Name: "IF"} ||
-            args.Raw(0) is not {IsReference: true} range ||
-            evaluator.Sized(range.Area) is not var (numbers, within, error))
+        if (Only(args) is not { } range ||
+            args.Evaluator.Sized(range) is not var (numbers, within, error))
         {
             return Summary(args, Median, true);
         }
@@ -200,6 +196,35 @@ static partial class FormulaFunctions
     // The middle one, or what is halfway between the two there are.
     static FormulaValue Median(double? before, double middle) =>
         Number(before is { } other ? (other + middle) / 2 : middle);
+
+    static FormulaValue Mode(FunctionArguments args)
+    {
+        var evaluator = args.Evaluator;
+        if (Only(args) is not { } range)
+        {
+            return Summary(args, Mode);
+        }
+
+        double? commonest;
+        FormulaError? error;
+        if (evaluator.Run(range) is { } run)
+        {
+            var tally = evaluator.Tally(run, range.LastRow);
+            error = tally.Error;
+            commonest = error == null ? run.Commonest(tally.Numbers) : null;
+        }
+        else if (evaluator.Sized(range) is var (numbers, within, first))
+        {
+            error = first;
+            commonest = error == null ? numbers.Commonest(within) : null;
+        }
+        else
+        {
+            return Summary(args, Mode);
+        }
+
+        return error is { } wrong ? Error(wrong) : commonest is { } number ? Number(number) : Error(FormulaError.NotAvailable);
+    }
 
     // The value that comes most often, the first to come so often if several do; #N/A if none repeats.
     static FormulaValue Mode(ReadOnlySpan<double> numbers)
@@ -275,66 +300,77 @@ static partial class FormulaFunctions
             return picked.Error is { } first ? Error(first) : Kth(picked.Sorted, args.Number(1), largest);
         }
 
-        var raw = args.Raw(0);
-        if (raw.IsReference &&
-            evaluator.Run(raw.Area) is { } run)
+        var numbers = evaluator.Book.Memory.Rent();
+        try
         {
-            var tally = evaluator.Tally(run, raw.Area.LastRow);
-            if (tally.Error is { } error)
+            if (TryArray(args, numbers))
             {
-                return Error(error);
+                return Kth(numbers, args.Number(1), largest);
+            }
+
+            var raw = args.Raw(0);
+            if (raw.IsReference)
+            {
+                return Kth(args, raw.Area, numbers, largest);
+            }
+
+            foreach (var value in evaluator.ToArray(raw))
+            {
+                if (value.IsError)
+                {
+                    return value;
+                }
+
+                if (value.IsNumber)
+                {
+                    numbers.Add(value.Number);
+                }
+            }
+
+            return Kth(numbers, args.Number(1), largest);
+        }
+        finally
+        {
+            evaluator.Book.Memory.Return(numbers);
+        }
+    }
+
+    static FormulaValue Kth(FunctionArguments args, FormulaArea area, List<double> numbers, bool largest)
+    {
+        var evaluator = args.Evaluator;
+        if (evaluator.Run(area) is { } run)
+        {
+            var tally = evaluator.Tally(run, area.LastRow);
+            if (tally.Error is { } failed)
+            {
+                return Error(failed);
             }
 
             // Worked out first: it can be a formula that asks for the numbers in order of size itself.
-            var place = args.Number(1);
-            return Kth(run.Sorted(tally.Numbers), place, largest);
+            var k = args.Number(1);
+            return Kth(run.Sorted(tally.Numbers), k, largest);
         }
 
-        if (raw.IsReference &&
-            evaluator.Sized(raw.Area) is var (sized, within, wrong))
+        if (evaluator.Sized(area) is var (sized, within, wrong))
         {
-            if (wrong is { } error)
+            if (wrong is { } known)
             {
-                return Error(error);
+                return Error(known);
             }
 
             var place = Place(within.To - within.From, args.Number(1), largest);
             return place.IsError ? place : Number(sized.At(within, (int) place.Number));
         }
 
-        var numbers = evaluator.Book.Memory.Rent();
-        try
-        {
-            if (raw.IsReference)
-            {
-                if (evaluator.Numbers(raw.Area, RangeFilter.None, numbers) is { } error)
-                {
-                    return Error(error);
-                }
-            }
-            else
-            {
-                foreach (var value in evaluator.ToArray(raw))
-                {
-                    if (value.IsError)
-                    {
-                        return value;
-                    }
+        return evaluator.Numbers(area, RangeFilter.None, numbers) is { } error
+            ? Error(error)
+            : Kth(numbers, args.Number(1), largest);
+    }
 
-                    if (value.IsNumber)
-                    {
-                        numbers.Add(value.Number);
-                    }
-                }
-            }
-
-            numbers.Sort();
-            return Kth(CollectionsMarshal.AsSpan(numbers), args.Number(1), largest);
-        }
-        finally
-        {
-            evaluator.Book.Memory.Return(numbers);
-        }
+    static FormulaValue Kth(List<double> numbers, FormulaValue k, bool largest)
+    {
+        var place = Place(numbers.Count, k, largest);
+        return place.IsError ? place : Number(SortedNumbers.At(CollectionsMarshal.AsSpan(numbers), (int) place.Number));
     }
 
     static FormulaValue Kth(ReadOnlySpan<double> sorted, FormulaValue k, bool largest)

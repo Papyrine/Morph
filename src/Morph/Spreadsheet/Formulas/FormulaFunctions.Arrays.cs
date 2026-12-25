@@ -117,7 +117,31 @@ static partial class FormulaFunctions
             return once;
         }
 
-        var values = args.Evaluator.ToArray(raw);
+        var evaluator = args.Evaluator;
+        if (raw.IsReference &&
+            !byColumn.Boolean &&
+            evaluator.Distinct(raw.Area) is { } distinct)
+        {
+            var area = raw.Area;
+            var rows = distinct.Among(area.FirstRow, area.LastRow, once.Boolean);
+            if (rows.Count == 0)
+            {
+                return Error(FormulaError.Calc);
+            }
+
+            var taken = new FormulaValue[rows.Count, area.Columns];
+            for (var r = 0; r < rows.Count; r++)
+            {
+                for (var c = 0; c < area.Columns; c++)
+                {
+                    taken[r, c] = evaluator.Book.Sheets[area.Sheet].Find(rows[r], area.FirstColumn + c)?.Value ?? FormulaValue.Blank;
+                }
+            }
+
+            return FormulaValue.FromArray(taken);
+        }
+
+        var values = evaluator.ToArray(raw);
         var lines = new ArrayLines(values, byColumn.Boolean);
         var seen = new Dictionary<int, int>(lines);
         var order = new List<int>();

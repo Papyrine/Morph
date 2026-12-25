@@ -11,6 +11,24 @@ ref struct MatchingRows(ReadOnlySpan<int> first, ReadOnlySpan<int> second)
 
     public int Current { get; private set; }
 
+    /// <summary>All of them.</summary>
+    public readonly ReadOnlySpan<int> ToSpan()
+    {
+        if (second.IsEmpty)
+        {
+            return first;
+        }
+
+        var rows = new int[Count];
+        var count = 0;
+        foreach (var row in this)
+        {
+            rows[count++] = row;
+        }
+
+        return rows;
+    }
+
     public readonly MatchingRows GetEnumerator() => this;
 
     public readonly bool IsEmpty => first.IsEmpty && second.IsEmpty;

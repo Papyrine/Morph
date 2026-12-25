@@ -12,6 +12,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
     IConditionalRows
 {
     readonly ColumnIndex?[] indexes = new ColumnIndex?[ranges.Count];
+    readonly bool[] areWide = new bool[ranges.Count];
 
     /// <summary>What so many of the ranges' rows come to.</summary>
     public ConditionalTally Tally(int rows)
@@ -64,6 +65,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         for (var index = 0; index < ranges.Count; index++)
         {
             indexes[index] = evaluator.Index(Rows(index, 0, rows));
+            areWide[index] = columns > 1 && IsOther(index) && evaluator.Wide(Within(ranges[index].Area, 0, rows)) != null;
         }
 
         if (values == null &&
@@ -74,7 +76,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             return tally;
         }
 
-        var least = Fewest(0, rows, out var matching) < 0 ? rows : matching.Count;
+        var least = Fewest(0, rows, out var matching) >= 0 ? matching.Count : FewestAcross(0, rows)?.Count ?? rows;
         if (least > RangeRun.Short)
         {
             if (Ordered(rows) is { } ordered)
@@ -218,7 +220,10 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
 
     // Whether a criterion asks for any other than one number or text, and an index knows where that stands.
     bool IsLeftOut(int index) =>
-        indexes[index] != null &&
+        (indexes[index] != null || areWide[index]) &&
+        IsOther(index);
+
+    bool IsOther(int index) =>
         ranges[index].Criterion is {Test: CriterionTest.NotEqual, Kind: CriterionKind.Number or CriterionKind.Text};
 
     // The places of an area with the number or the text that is not to be there. The text that reads as a number
@@ -227,6 +232,13 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         () =>
         {
             var criterion = ranges[index].Criterion;
+            if (areWide[index])
+            {
+                return evaluator.Wide(area)!.Places(criterion.Kind == CriterionKind.Number
+                    ? FormulaValue.FromNumber(criterion.Number)
+                    : FormulaValue.FromText(criterion.Text));
+            }
+
             var rows = criterion.Kind == CriterionKind.Number
                 ? indexes[index]!.Rounded(criterion.Number, area.FirstRow, area.LastRow)
                 : indexes[index]!.Words(criterion.Text, area.FirstRow, area.LastRow);
@@ -246,7 +258,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
         var driver = Fewest(from, to, out var matching);
         if (driver < 0)
         {
-            return null;
+            return FewestAcross(from, to) is var (across, _, index) ? index.Places(ranges[across].Criterion) : null;
         }
 
         var places = new int[matching.Count];
@@ -272,6 +284,37 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             {
                 fewest = index;
                 rows = matching;
+            }
+        }
+
+        return fewest;
+    }
+
+    // The same of ranges some columns wide, with how many places it holds in; null when none does.
+    (int Driver, int Count, WideIndex Index)? FewestAcross(int from, int to)
+    {
+        if (columns == 1 ||
+            to - from <= RangeRun.Short)
+        {
+            return null;
+        }
+
+        var fewest = default((int Driver, int Count, WideIndex Index)?);
+        for (var index = 0; index < ranges.Count; index++)
+        {
+            if (ranges[index].Criterion.Test != CriterionTest.Equal ||
+                evaluator.Wide(Within(ranges[index].Area, -from, to - from)) is not { } wide)
+            {
+                continue;
+            }
+
+            var before = wide.Work;
+            var count = wide.Count(ranges[index].Criterion);
+            evaluator.WentThrough(wide.Work - before);
+            if (count is { } holding &&
+                (fewest is not { } known || holding < known.Count))
+            {
+                fewest = (index, holding, wide);
             }
         }
 
@@ -415,6 +458,18 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             return;
         }
 
+        if (FewestAcross(from, to) is var (across, _, index) &&
+            index.Places(ranges[across].Criterion) is { } places)
+        {
+            evaluator.WentThrough(places.Length);
+            foreach (var place in places)
+            {
+                Add(from + place / columns, place % columns, across, ref tally);
+            }
+
+            return;
+        }
+
         // The cells there are of a range whose criterion no blank meets, or of every range every place.
         for (driver = 0; driver < ranges.Count; driver++)
         {
@@ -435,6 +490,7 @@ sealed class Conditions(FormulaEvaluator evaluator, IReadOnlyList<(FormulaArea A
             return;
         }
 
+        evaluator.WentThrough((long) (to - from) * columns);
         for (var row = from; row < to; row++)
         {
             for (var column = 0; column < columns; column++)

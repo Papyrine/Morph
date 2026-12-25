@@ -86,8 +86,11 @@ sealed class PickedValues : IConditionalRows
             values = array.Values;
             parts.AddRange(array.Parts);
         }
-        else if (ProductNumbers.IsOperation(node))
+        else if (ProductNumbers.IsOperation(node) ||
+                 ProductNumbers.IsOfNumbers(evaluator, node) ||
+                 node is CallNode {Name: "MATCH"})
         {
+            // An array of its own in every formula, which ProductNumbers might pick from without a value for each.
             return false;
         }
         else
@@ -144,7 +147,7 @@ sealed class PickedValues : IConditionalRows
         new([
             new("IF"),
             .. comparisons.Key(starts),
-            .. starts ? parts.Select(_ => _ with {Area = _.Area with {LastRow = 0}}) : parts
+            .. starts ? parts.Select(_ => _.Started()) : parts
         ]);
 
     /// <summary>What a function that adds the numbers up, or looks for the least or the largest, makes of them.</summary>

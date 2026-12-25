@@ -658,9 +658,12 @@ a grid rather than on pages. Three layers, as for Word documents:
   the bits are, unless one of two amounts is the row itself (`RunSums`).
   **Other formulas filled down** go through no rows either. A range that starts in another row in each
   (`SUM(A2:A$9)`, a long window) is put together from stretches that are read once (`Stretches`, and
-  `SizedNumbers` for MEDIAN, LARGE and RANK). The rows with the formula's own value, or all but those, come
-  from the index and `MatchedRows`, and a pattern with wildcards is held against the texts that have its
-  rarest few characters (`TextPieces`). A number of its own row that a SUMPRODUCT multiplies by,
+  `SizedNumbers` for MEDIAN, LARGE, RANK and MODE). The rows with the formula's own value, or all but those,
+  come from the index and `MatchedRows`, whether asked for with `=`, `EXACT` or `ISNUMBER(SEARCH(A2,B2:B9))`
+  (`ComparisonKind`), or in a range several columns wide (`WideIndex`), and a pattern with wildcards is held
+  against the texts that have its rarest few characters (`TextPieces`). How many rows meet the criteria of
+  each row down to the formula's own, `SUM(1/COUNTIF(A$2:A9,A$2:A9))`, is carried on from the last formula's
+  (`RowCounts`, and `DistinctRows` for UNIQUE). A number of its own row that a SUMPRODUCT multiplies by,
   `(A2:A9>A2)*C2:C9*D2`, is left until the rows are added up, where neither is ever rounded
   (`WholeNumbers`). A table whose columns are picked by what stands above them is narrowed to those
   (`HeadedColumns`). An array formula that picks rows (`{=MAX(IF(A2:A9=A2,C2:C9))}`,
@@ -672,12 +675,13 @@ a grid rather than on pages. Three layers, as for Word documents:
   `FormulaEvaluator.Derived`, `FormulaWorkbook.Beside`): the index, the conditions and the orders then read it as
   they read cells. So a function whose arguments are all `ArgumentKind.Each` has to go by their values and by
   nothing else.
-  Some still go through their rows in every formula, which `NumberArrays` does several at a time for a
-  SUMPRODUCT of numbers: decimals with two amounts that both change, or times another number in each row; a
-  table of decimals with an amount that changes; STDEV, VAR and MODE over ranges that grow or slide; what is
-  made of a range and the formula's own value together (`ABS(A2:A9-A2)<5`, `EXACT(A2:A9,A2)`,
-  `SEARCH(A2,B2:B9)`); a SUMIF of more than one column; and how many different values there are down to the
-  formula's own row.
+  Some still go through their rows in every formula: what is made of a range and the formula's own value
+  together (`ABS(A2:A9-A2)<5`, `MIN(ABS(A2:A9-A2))`), a sum over counts (`1/COUNTIF`, `FREQUENCY`), and a
+  comparison of several columns beside one column. `NumberArrays` does them several rows at a time, in
+  columns of `double` that `ProductNumbers` works out and gives back (`ProductOperand`; a cell that comes to
+  `#DIV/0!` or `#N/A` stands as NaN beside which of the two it is). A function that takes one number or two
+  and gives a number (`ABS`, `ROUND`, `MOD`) is worked so once its registration says what it makes of them
+  (`FormulaFunction.OfNumber`, `OfNumbers`). `RandomWorkbookKind.Together` makes random workbooks of these.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),

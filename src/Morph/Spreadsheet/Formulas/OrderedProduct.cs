@@ -197,7 +197,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
 
         // Ranges that run to the formula's own row are others in every row, and the factor is no less its own.
         OrderedKey.Part[] parts = [.. rest.Take(from), new("own"), .. rest.Skip(to)];
-        if (!evaluator.Book.Memory.IsOwn(new([.. parts.Select(Started)]), number.Number))
+        if (!evaluator.Book.Memory.IsOwn(new([.. parts.Select(_ => _.Started())]), number.Number))
         {
             return;
         }
@@ -230,8 +230,8 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     // What is left of the rows comes to this with no comparison for more or less.
     ConditionalTally Unordered()
     {
-        if (comparisons.Fewest(0, comparisons.Size.Rows, out var rows) >= 0 &&
-            rows.Length <= RangeRun.Short)
+        if (comparisons.Fewest(0, comparisons.Size.Rows, out var count) >= 0 &&
+            count <= RangeRun.Short)
         {
             var tally = new ConditionalTally();
             Add(0, comparisons.Places, ref tally);
@@ -246,12 +246,8 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     OrderedKey Key()
     {
         var isWhole = rest.Exists(_ => _.Role == counted);
-        return new([.. comparisons.Key(!isWhole), .. isWhole ? rest : rest.Select(Started)]);
+        return new([.. comparisons.Key(!isWhole), .. isWhole ? rest : rest.Select(_ => _.Started())]);
     }
-
-    // The same of every range that starts where it does; one row is that and no more.
-    static OrderedKey.Part Started(OrderedKey.Part part) =>
-        part.Area.Rows == 1 ? part : part with {Area = part.Area with {LastRow = 0}};
 
     /// <summary>What so many places come to where some comparison is with a value that is not to be there.</summary>
     public ConditionalTally? Known(int rows) =>
@@ -322,19 +318,21 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     // What the rows come to where a few of them are known to be all there can be, or they are in order.
     double? Sum(ProductTerms terms, int further)
     {
-        if (comparisons.Fewest(0, comparisons.Size.Rows, out var rows) >= 0 &&
-            rows.Length <= RangeRun.Short)
+        if (comparisons.Fewest(0, comparisons.Size.Rows, out var count) >= 0 &&
+            count <= RangeRun.Short)
         {
             return SumWhereHeld(terms);
         }
 
-        if (terms.Together(factor, comparisons.Places) is not { } together)
-        {
-            return null;
-        }
-
+        // The decimals of a table come to something else unless they are added one after the other.
+        var beside = terms.Together(factor, comparisons.Places) ?? terms;
         (int, int)? window = further == 0 ? null : (0, comparisons.Places);
-        var conditions = comparisons.Conditions(further, Rest(further), _ => FormulaValue.FromNumber(together[_]), window);
+        var conditions = comparisons.Conditions(
+            further,
+            [.. Rest(further), new("each", Number: beside.Each)],
+            _ => FormulaValue.FromNumber(beside[_]),
+            window,
+            beside.Each);
         if (factorNode != null &&
             !terms.AddUpTimes(factor, comparisons.Places))
         {
@@ -416,10 +414,10 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
             case BinaryNode {Operator: "+" or "-", Right: NumberNode {Value: 0}} nothing:
                 // (A2:A9>A2)+0, which is written to make it a number.
                 return Read(nothing.Left, true) && Add("+0");
-            case BinaryNode compared when comparisons.TryRead(compared):
+            case BinaryNode or CallNode when comparisons.TryRead(node):
                 if (comparisons.TryDropHeadings())
                 {
-                    return isNumber && ReadRest(compared);
+                    return isNumber && ReadRest(node);
                 }
 
                 ranges++;

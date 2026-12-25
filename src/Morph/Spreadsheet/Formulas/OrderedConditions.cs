@@ -20,13 +20,15 @@
 /// <param name="places">The places a condition is known to hold in, where one is, so that no others are gone through.</param>
 /// <param name="beside">What stands in a place to be added up, or null where the places are only counted.</param>
 /// <param name="window">From which place until which the formula reads where the ranges have been taken further, or null.</param>
+/// <param name="each">How many are added up in a place, one after the other, which are then counted so from the first.</param>
 sealed class OrderedConditions(
     FormulaEvaluator evaluator,
     IReadOnlyList<OrderedCondition> conditions,
     IReadOnlyList<OrderedKey.Part> rest,
     Func<int[]?> places,
     Func<int, FormulaValue>? beside,
-    (int From, int To)? window = null)
+    (int From, int To)? window = null,
+    int each = 1)
 {
     readonly IReadOnlyList<OrderedCondition> conditions = window switch
     {
@@ -256,14 +258,20 @@ sealed class OrderedConditions(
                 continue;
             }
 
-            for (var order = 0; order < row.Length; order++)
+            for (var part = 0; part < each; part++)
             {
-                keys[order].Add(row[order]);
-            }
+                for (var order = 0; order < row.Length; order++)
+                {
+                    // In the order of the places those of one stay as they are, and come before the next place.
+                    keys[order].Add(part > 0 && conditions[orders[order]].Area == OrderedCondition.Places
+                        ? FormulaValue.FromNumber(place + (double) part / each)
+                        : row[order]);
+                }
 
-            if (beside != null)
-            {
-                values.Add(beside(place));
+                if (beside != null)
+                {
+                    values.Add(beside(place * each + part));
+                }
             }
         }
 

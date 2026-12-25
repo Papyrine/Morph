@@ -60,8 +60,7 @@ sealed class HeadedColumns(FormulaEvaluator evaluator, ProductNumbers numbers, F
                 continue;
             }
 
-            var binary = (BinaryNode) condition.Node;
-            Narrow(numbers.Work(binary.Left) is {Area: not null} ? binary.Left : binary.Right, condition.Area, first, last);
+            Narrow(condition.Side, condition.Area, first, last);
         }
 
         LeftOut = rows * (columns - (last - first + 1));
@@ -130,6 +129,8 @@ sealed class HeadedColumns(FormulaEvaluator evaluator, ProductNumbers numbers, F
                 return Read(nothing.Left);
             case BinaryNode binary when ProductCondition.TestOf(binary.Operator) != null:
                 return comparisons.TryRead(binary) && Take(comparisons.All[^1].Area);
+            case CallNode call when comparisons.TryRead(call):
+                return comparisons.All[^1].Area is {Rows: > 1} area && Take(area);
             case ReferenceNode or NameNode or StructuredNode:
                 return ReadRange(node, numbers.Work(node), true);
             default:

@@ -55,6 +55,9 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, OrderedRows? Known)> ordered = [];
     readonly Dictionary<OrderedKey, (int Asked, OrderedSets? Known)> sets = [];
     readonly Dictionary<OrderedKey, (int Asked, SizedNumbers? Known)> sized = [];
+    readonly Dictionary<OrderedKey, (int Asked, RowCounts? Known)> counts = [];
+    readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> compared = [];
+    readonly Dictionary<OrderedKey, (int Asked, DistinctRows? Known)> distinct = [];
     readonly Dictionary<OrderedKey, (int Asked, ProductTerms? Known)> terms = [];
     readonly Dictionary<OrderedKey, (double First, HashSet<double>? More)> factors = [];
     readonly Dictionary<OrderedKey, (long Asked, int Column)> derived = [];
@@ -77,6 +80,9 @@ sealed class RangeMemory(FormulaWorkbook book)
         ordered.Clear();
         sets.Clear();
         sized.Clear();
+        counts.Clear();
+        compared.Clear();
+        distinct.Clear();
         terms.Clear();
         factors.Clear();
         derived.Clear();
@@ -204,12 +210,26 @@ sealed class RangeMemory(FormulaWorkbook book)
             LastRow = sheet.MaxRow,
             LastColumn = start.LastColumn
         };
-        if (Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow < shortest ||
-            !book.IsSettled(all))
+        if (Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow < shortest)
         {
             return null;
         }
 
+        return SizedIn(all);
+    }
+
+    /// <summary>The same for a range of one column that starts wherever it does, however few rows it has.</summary>
+    public SizedNumbers? SizedBeside(FormulaArea area) =>
+        SizedIn(area with {FirstRow = 1, LastRow = book.Sheets[area.Sheet].MaxRow});
+
+    SizedNumbers? SizedIn(FormulaArea all)
+    {
+        if (!book.IsSettled(all))
+        {
+            return null;
+        }
+
+        var sheet = book.Sheets[all.Sheet];
         return Learnt(
             sized,
             new([new("by size", all)]),
@@ -231,6 +251,137 @@ sealed class RangeMemory(FormulaWorkbook book)
             },
             _ => _.Count);
     }
+
+    /// <summary>
+    /// How many rows of some columns meet the criteria that stand in others, or the one there is for all, null while
+    /// they are better counted. All that is in the columns has to have been worked out.
+    /// </summary>
+    public RowCounts? Counts(IReadOnlyList<FormulaArea> ranges, IReadOnlyList<ProductOperand> criteria) =>
+        Learnt(
+            counts,
+            new([
+                .. ranges.Select(_ => new OrderedKey.Part("counted", _)),
+                .. criteria.Select(_ => _.Area is { } area ? new("by", area) : OrderedKey.Part.Of("by", _.Single))
+            ]),
+            seldom,
+            () =>
+            {
+                var indexes = ranges.Select(Indexed).ToArray();
+                var rows = ranges.Min(_ => _.LastRow);
+                return RowCounts.Make(
+                    rows,
+                    [.. criteria.Select(Criteria)],
+                    (range, criterion) => indexes[range] is { } index && MatchingRows.TryFind(index, criterion, 1, rows, out var found)
+                        ? found.ToSpan().ToArray()
+                        : null,
+                    (range, row) => Value(ranges[range], row));
+            },
+            _ => _.Count);
+
+    /// <summary>
+    /// Whether a comparison with one value holds in each row of a column, as a number, null while it is better asked of
+    /// each. All that is in the column has to have been worked out.
+    /// </summary>
+    public double[]? Compared(string op, FormulaArea all, FormulaValue single) =>
+        Learnt(
+            compared,
+            new([OrderedKey.Part.Of(op, single, all)]),
+            seldom,
+            () =>
+            {
+                var held = new double[all.LastRow];
+                for (var row = 1; row <= held.Length; row++)
+                {
+                    held[row - 1] = NumberArrays.Holds(op, FormulaCoercion.Compare(Value(all, row), single));
+                }
+
+                return held;
+            },
+            _ => _.Length);
+
+    /// <summary>
+    /// The place MATCH finds the value of each row of a column in, from the first row of a range in another to the last
+    /// row there is, on the same terms: 0 for nowhere, and less for a value that is not looked for so.
+    /// </summary>
+    public double[]? Placed(FormulaArea all, FormulaArea range) =>
+        Learnt(
+            compared,
+            new([new("value", all), new("place", range)]),
+            seldom,
+            () =>
+            {
+                if (Indexed(range) is not { } index)
+                {
+                    return null;
+                }
+
+                var found = new double[all.LastRow];
+                for (var row = 1; row <= found.Length; row++)
+                {
+                    // A blank cell's value is 0 to it.
+                    var value = Value(all, row);
+                    var isText = value.IsText && !value.Text.AsSpan().ContainsAny('*', '?', '~');
+                    if (!isText &&
+                        !value.IsNumber &&
+                        !value.IsBlank)
+                    {
+                        found[row - 1] = -1;
+                        continue;
+                    }
+
+                    var rows = isText
+                        ? index.Texts(value.Text, range.FirstRow, range.LastRow)
+                        : index.Numbers(value.IsBlank ? 0 : value.Number, range.FirstRow, range.LastRow);
+                    found[row - 1] = rows.IsEmpty ? 0 : rows[0] - range.FirstRow + 1;
+                }
+
+                return found;
+            },
+            _ => _.Length);
+
+    // The criteria in the rows of a column from the first on, or the one there is.
+    FormulaCriterion[] Criteria(ProductOperand operand)
+    {
+        if (operand.Area is not { } area)
+        {
+            return [FormulaCriterion.Parse(operand.Single, book.DateSystem)];
+        }
+
+        var criteria = new FormulaCriterion[area.LastRow];
+        for (var row = 1; row <= criteria.Length; row++)
+        {
+            criteria[row - 1] = FormulaCriterion.Parse(Value(area, row), book.DateSystem);
+        }
+
+        return criteria;
+    }
+
+    FormulaValue Value(FormulaArea area, int row) =>
+        book.Sheets[area.Sheet].Find(row, area.FirstColumn)?.Value ?? FormulaValue.Blank;
+
+    // Where the values of a column stand, however seldom it has been asked for. One without cells has none.
+    ColumnIndex? Indexed(FormulaArea area)
+    {
+        if (book.Sheets[area.Sheet].Column(area.FirstColumn) is not { } column)
+        {
+            return null;
+        }
+
+        if (column.Asked == 0)
+        {
+            columns.Add(column);
+        }
+
+        column.Asked = Math.Max(column.Asked, seldom);
+        return column.Index ??= new(column, book.DateSystem);
+    }
+
+    /// <summary>
+    /// Which rows of some columns are the same, or null while they are better told apart for the range alone. All that
+    /// is in the columns has to have been worked out.
+    /// </summary>
+    public DistinctRows? Distinct(FormulaArea all, Func<FormulaValue[,]> values) =>
+        Learnt(distinct, new([new("distinct", all)]), seldom, () => new(values()), _ => _.Count);
 
     /// <summary>
     /// Where the values stand in the column an area is of, or null while it is better gone through. As

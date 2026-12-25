@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 /// <summary>
@@ -21,6 +22,108 @@ static class NumberArrays
             "^" when right.Length == 1 && right[0] == 2 => Work<Multiplication>(left, left, result),
             _ => Raise(left, right, result)
         };
+
+    /// <summary>
+    /// Puts no number where something has been divided by 0, or was no number before, in what <see cref="Work(string,
+    /// ReadOnlySpan{double}, ReadOnlySpan{double}, Span{double})"/> has made; false where a result is none for any
+    /// other reason.
+    /// </summary>
+    public static bool IsDivided(string op, ReadOnlySpan<double> left, ReadOnlySpan<double> right, Span<double> result, out bool byZero)
+    {
+        byZero = false;
+        for (var index = 0; index < result.Length; index++)
+        {
+            if (double.IsFinite(result[index]))
+            {
+                continue;
+            }
+
+            var by = right[right.Length == 1 ? 0 : index];
+            if (!double.IsNaN(by) &&
+                !double.IsNaN(left[left.Length == 1 ? 0 : index]))
+            {
+                if (op != "/" ||
+                    by != 0)
+                {
+                    return false;
+                }
+
+                byZero = true;
+            }
+
+            result[index] = double.NaN;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// How many numbers there are up to each of some limits and past the one before it, in the order the limits are
+    /// given, and last how many are past them all. One that is given again has none. The limits are put in order.
+    /// </summary>
+    public static void Frequencies(ReadOnlySpan<double> numbers, Span<double> limits, Span<double> result)
+    {
+        var rented = ArrayPool<int>.Shared.Rent(limits.Length);
+        var places = rented.AsSpan(0, limits.Length);
+        var isInOrder = true;
+        for (var index = 0; index < places.Length; index++)
+        {
+            places[index] = index;
+            isInOrder &= index == 0 || limits[index - 1] < limits[index];
+        }
+
+        if (!isInOrder)
+        {
+            limits.Sort(places);
+            for (var index = places.Length - 1; index > 0; index--)
+            {
+                // The first given of those that are the same counts for them all, and stands first among them.
+                if (limits[index - 1] == limits[index])
+                {
+                    places[index - 1] = Math.Min(places[index - 1], places[index]);
+                }
+            }
+        }
+
+        result.Clear();
+        foreach (var number in numbers)
+        {
+            var place = SortedNumbers.Below(limits, number);
+            result[place < places.Length ? places[place] : places.Length]++;
+        }
+
+        ArrayPool<int>.Shared.Return(rented);
+    }
+
+    /// <summary>What a function makes of each two numbers; false where it makes something else of some.</summary>
+    public static bool Work(Func<double, double, FormulaValue> map, ReadOnlySpan<double> left, ReadOnlySpan<double> right, Span<double> result)
+    {
+        for (var index = 0; index < result.Length; index++)
+        {
+            var value = map(left[left.Length == 1 ? 0 : index], right[right.Length == 1 ? 0 : index]);
+            if (!value.IsNumber)
+            {
+                return false;
+            }
+
+            result[index] = value.Number;
+        }
+
+        return true;
+    }
+
+    /// <summary>What a function makes of each number; false where it makes no number of one.</summary>
+    public static bool Work(Func<double, double> map, ReadOnlySpan<double> numbers, Span<double> result)
+    {
+        var finite = true;
+        for (var index = 0; index < result.Length; index++)
+        {
+            result[index] = map(numbers[index]);
+            finite &= double.IsFinite(result[index]);
+        }
+
+        return finite;
+    }
 
     /// <summary>Compares, for 1 where it holds and 0 where it does not.</summary>
     public static void Compare(string op, ReadOnlySpan<double> left, ReadOnlySpan<double> right, Span<double> result)

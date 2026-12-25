@@ -108,7 +108,7 @@ sealed class CellByCell(FormulaEvaluator evaluator)
             }
 
             looked.Add(area);
-            Parts.Add(new("looked in", area));
+            Parts.Add(new(OrderedKey.Part.LookedIn, area));
         }
 
         return Add(call.Name, call.Arguments.Count);

@@ -13,7 +13,7 @@ static class ComparedPlaces
     {
         if (!evaluator.ArrayMode ||
             !evaluator.Book.Remembers ||
-            !ProductNumbers.IsOperation(node) ||
+            !(ProductNumbers.IsOperation(node) || node is CallNode) ||
             wanted is not ({IsNumber: true, Number: 1} or {IsBoolean: true, Boolean: true}) ||
             !evaluator.IsSettled(node))
         {
@@ -33,8 +33,8 @@ static class ComparedPlaces
     /// <summary>The first place where they all hold, counted from 0, or the last; -1 when there is none.</summary>
     public static int Find(FormulaEvaluator evaluator, Comparisons comparisons, bool last)
     {
-        if (comparisons.Fewest(0, comparisons.Size.Rows, out var rows) >= 0 &&
-            rows.Length <= RangeRun.Short)
+        if (comparisons.Fewest(0, comparisons.Size.Rows, out var count) >= 0 &&
+            count <= RangeRun.Short)
         {
             return comparisons.First(last);
         }

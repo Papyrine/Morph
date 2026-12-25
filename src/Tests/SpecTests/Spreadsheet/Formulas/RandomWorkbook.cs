@@ -35,19 +35,22 @@ sealed class RandomWorkbook
     readonly bool cycles;
     readonly bool ordered;
     readonly bool each;
+    readonly bool together;
 
     RandomWorkbook(FormulaWorkbook book, int seed, RandomWorkbookKind kind)
     {
         ordered = kind == RandomWorkbookKind.Ordered;
         each = kind == RandomWorkbookKind.Each;
+        together = kind == RandomWorkbookKind.Together;
         random = new(seed);
-        cycles = kind == RandomWorkbookKind.Circular || (each && random.Next(6) == 0);
+        cycles = kind == RandomWorkbookKind.Circular || ((each || together) && random.Next(6) == 0);
         sheet = book.AddSheet("Sheet1");
-        rows = ordered || each
-            ? 80 + random.Next(200)
+        // Those together are slow over many rows, where nothing is remembered.
+        rows = together ? 60 + random.Next(70)
+            : ordered || each ? 80 + random.Next(200)
             : 10 + random.Next(random.Next(4) == 0 ? 400 : 120);
         columns = 5 + random.Next(6);
-        downward = !ordered && !each && random.Next(3) == 0;
+        downward = !ordered && !each && !together && random.Next(3) == 0;
         book.AddName(-1, "Rates", $"Sheet1!$A$1:$A${rows}");
     }
 
@@ -189,6 +192,12 @@ sealed class RandomWorkbook
         {
             arrays = random.Next(2) == 0;
             formula = Each(column, arrays);
+        }
+
+        if (together)
+        {
+            arrays = random.Next(2) == 0;
+            formula = Together(column, arrays);
         }
 
         for (var row = 1; row <= rows; row++)
@@ -535,6 +544,118 @@ sealed class RandomWorkbook
 
         return Of;
     }
+
+    // A formula to be filled down a column that works a range together with what is in its own row, looks in a table
+    // of several columns, or counts how many different values there are.
+    Func<int, string?> Together(int column, bool arrays)
+    {
+        var shape = random.Next(3) == 0 ? RandomRangeShape.Fixed : random.Next(3) == 0 ? Shape() : RandomRangeShape.Running;
+        var most = cycles ? columns : column - 1;
+        var first = Read(column);
+        var range = new RandomRange(first, 1, most, shape, rows, 1 + random.Next(12), false);
+        var second = random.Next(4) == 0 ? range : range.Beside(Read(column), OtherShape());
+        var third = range.Beside(Read(column), null);
+        var width = 2 + random.Next(2);
+        var table = new RandomRange(1 + random.Next(Math.Max(1, most - width + 1)), Math.Min(width, most), most, shape, rows, 1 + random.Next(12), false);
+        var otherTable = table.Beside(1 + random.Next(Math.Max(1, most - width + 1)), null);
+        var value = random.Next(4) > 0 ? _ => $"{Name(first)}{_}" : Value(column);
+        var other = Value(column);
+        var criterion = Criterion(value);
+        var otherCriterion = Criterion(other);
+        var comparison = random.Next(2) == 0 ? "=" : operators[random.Next(operators.Length)];
+        var order = operators[random.Next(2, operators.Length)];
+        var otherOrder = operators[random.Next(2, operators.Length)];
+        string[] functions = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "MEDIAN", "STDEV", "MODE", "SUMSQ"];
+        var function = functions[random.Next(functions.Length)];
+        string[] spreads = ["STDEV", "VAR", "STDEV.P", "VAR.P", "MODE", "MEDIAN"];
+        var spread = spreads[random.Next(spreads.Length)];
+        var spreadShape = new RandomRange(first, random.Next(6) == 0 && first < most ? 2 : 1, most, Shape(), rows, 1 + random.Next(30), false);
+        var held = Held();
+        var number = random.Next(1, 6);
+        var made = Made(number);
+        var kind = random.Next(arrays ? 34 : 22);
+        string? Of(int row)
+        {
+            if (range.At(row) is not { } cells ||
+                second.At(row) is not { } beside ||
+                third.At(row) is not { } further ||
+                table.At(row) is not { } under ||
+                otherTable.At(row) is not { } values ||
+                spreadShape.At(row) is not { } all)
+            {
+                return null;
+            }
+
+            var one = value(row);
+            var two = other(row);
+            var from = $"ROW({cells})-ROW(INDEX({cells},1))+1";
+            return kind switch
+            {
+                < 2 => $"{spread}({all})",
+                2 => $"SUBTOTAL({(number % 2 == 0 ? 7 : 10)},{all})",
+                3 => $"SUMIF({under},{criterion(row)},{values})",
+                4 => $"COUNTIFS({under},{criterion(row)},{values},{otherCriterion(row)})",
+                5 => $"SUMIFS({values},{under},{criterion(row)})",
+                6 => $"SUMPRODUCT(({under}{comparison}{one})*{further})",
+                7 => $"SUMPRODUCT(({under}{comparison}{one})*({values}{otherOrder}{two}))",
+                8 => $"SUMPRODUCT(({cells}{order}{one})*{under})",
+                9 => $"SUMPRODUCT(({cells}{order}{one})*({beside}{otherOrder}{two})*{under})",
+                10 => $"SUMPRODUCT(--({made(cells, one)}<{number}),{further})",
+                11 => $"SUMPRODUCT({made(cells, one)}*{further})",
+                12 => $"SUMPRODUCT(--{held(cells, one)},{further})",
+                13 => $"SUMPRODUCT({held(cells, one)}*({beside}{comparison}{two})*{further})",
+                14 => $"SUMPRODUCT(--NOT({held(cells, one)}))",
+                15 => $"SUMPRODUCT(({cells}<>\"\")/COUNTIF({cells},{cells}&\"\"))",
+                16 => $"SUMPRODUCT(({cells}{comparison}{one})/COUNTIFS({cells},{cells},{beside},{beside}))",
+                17 => $"SUMPRODUCT(--(FREQUENCY({cells},{(number % 2 == 0 ? cells : beside)})>0))",
+                18 => $"SUM(IF(FREQUENCY({cells},{(number % 2 == 0 ? cells : beside)})>0,1))",
+                19 => $"SUMPRODUCT(--(FREQUENCY(MATCH({cells},{cells},0),{from})>0))",
+                20 => $"SUMPRODUCT(--(MATCH({cells},{(number % 2 == 0 ? cells : beside)},0)={from}))",
+                21 => $"COUNTA(UNIQUE({(number % 2 == 0 ? cells : under)}))",
+                22 => $"{function}(IF({made(cells, one)}<{number},{further}))",
+                23 => $"{function}(IF({held(cells, one)},{further},0))",
+                24 => $"{function}(IF({made(cells, one)}{order}{number},IF({beside}<>\"\",{made(further, two)})))",
+                25 => $"{function}({made(cells, one)})",
+                26 => $"MATCH(MIN(ABS({cells}-{one})),ABS({cells}-{one}),0)",
+                27 => $"IFERROR(LARGE(({cells}{comparison}{one})*{further},{number}),-1)",
+                28 => $"SUM(IF({cells}<>\"\",1/COUNTIF({cells},{cells})))",
+                29 => $"SUM(IF(FREQUENCY(IF(LEN({cells})>0,MATCH({cells},{cells},0),\"\"),IF(LEN({cells})>0,MATCH({cells},{cells},0),\"\"))>0,1))",
+                30 => $"SUM(IF(FREQUENCY(MATCH({cells},{cells},0),{from})>0,{further}))",
+                31 => $"{function}(IF({cells}{comparison}{one},{further}/({cells}-{one})))",
+                32 => $"MATCH(TRUE,{held(cells, one)},0)",
+                _ => $"{function}(IF({cells}{comparison}{one},MATCH({cells},{beside},0),\"\"))"
+            };
+        }
+
+        return Of;
+    }
+
+    // Whether a text is that of each value of a range, or in it.
+    Func<string, string, string> Held() =>
+        random.Next(6) switch
+        {
+            0 => (cells, one) => $"EXACT({cells},{one})",
+            1 => (cells, one) => $"EXACT({one},{cells})",
+            2 => (cells, one) => $"ISNUMBER(SEARCH({one},{cells}))",
+            3 => (cells, one) => $"ISNUMBER(FIND({one},{cells}))",
+            4 => (cells, one) => $"ISERROR(SEARCH({one},{cells}))",
+            _ => (cells, one) => $"ISNUMBER(SEARCH({cells},{one}))"
+        };
+
+    // What a function makes of a range and one value together.
+    Func<string, string, string> Made(int number) =>
+        random.Next(11) switch
+        {
+            0 or 1 or 2 => (cells, one) => $"ABS({cells}-{one})",
+            3 => (cells, one) => $"INT({cells}/({one}+1))",
+            4 => (cells, one) => $"SQRT(ABS({cells}-{one}))",
+            5 => (cells, one) => $"SIGN({cells}-{one})",
+            6 => (cells, one) => $"ROUND({cells}*{one},{number - 3})",
+            7 => (cells, one) => $"MOD({cells}-{one},{number})",
+            8 => (cells, one) => $"POWER({cells}-{one},2)",
+            9 => (cells, one) => $"ROUNDDOWN({one}-{cells},{number - 1})",
+            _ => (cells, one) => $"EVEN({cells}*{one})"
+        };
 
     // What a function or an operator makes of one value, or two, and of a range what it makes of each.
     Func<string, string, string> Worked()

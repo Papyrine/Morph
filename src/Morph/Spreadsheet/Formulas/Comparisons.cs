@@ -21,17 +21,22 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     public bool HasLeftOut => Enumerable.Range(0, all.Count).Any(IsLeftOut);
 
     /// <summary>Whether every one is for its value, so that a place holds for one set of values and no other.</summary>
-    public bool AreEqual => all.TrueForAll(_ => _.Test == CriterionTest.Equal);
+    public bool AreEqual => all.TrueForAll(_ => _.IsEqual);
 
     /// <summary>
     /// Whether they are known to hold in no more than a few of the places, going to which costs less than comparing
     /// every place in plain numbers does: some fifteen times as much each.
     /// </summary>
-    public bool AreFew => Fewest(0, Size.Rows, out var rows) >= 0 && rows.Length < Math.Max(Places / 16, RangeRun.Short);
+    public bool AreFew => Fewest(0, Size.Rows, out var count) >= 0 && count < Math.Max(Places / 16, RangeRun.Short);
 
     /// <summary>Takes in a comparison of cells with one value; false when it is of something else.</summary>
     public bool TryRead(FormulaNode node)
     {
+        if (node is CallNode call)
+        {
+            return TryRead(call);
+        }
+
         if (node is not BinaryNode binary ||
             ProductCondition.TestOf(binary.Operator) is not { } test)
         {
@@ -42,14 +47,52 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
         var isRight = IsSingle(binary.Right);
         var side = isLeft ? binary.Right : binary.Left;
         if (isLeft == isRight ||
-            side is CallNode {Name: "COUNTIF"} ||
+            side is CallNode {Name: "COUNTIF" or "FREQUENCY"} ||
             Cells(side) is not { } area ||
             numbers.Work(isLeft ? binary.Left : binary.Right) is not { } single)
         {
             return false;
         }
 
-        all.Add(new(node, area, isLeft ? ProductCondition.Turned(test) : test, single.Single));
+        all.Add(new(node, side, area, isLeft ? ProductCondition.Turned(test) : test, single.Single));
+        return true;
+    }
+
+    // A function that holds for a text or does not, where functions are worked out cell by cell.
+    bool TryRead(CallNode call) =>
+        evaluator.Work == ArrayWork.All &&
+        call switch
+        {
+            {Name: "EXACT", Arguments: [var left, var right]} =>
+                IsSingle(left) ? TryRead(call, right, left, ComparisonKind.Exact) : TryRead(call, left, right, ComparisonKind.Exact),
+            {Name: "ISNUMBER", Arguments: [CallNode {Name: "SEARCH", Arguments: [var wanted, var within]}]} =>
+                TryRead(call, within, wanted, ComparisonKind.Search),
+            {Name: "ISNUMBER", Arguments: [CallNode {Name: "FIND", Arguments: [var wanted, var within]}]} =>
+                TryRead(call, within, wanted, ComparisonKind.Find),
+            _ => false
+        };
+
+    bool TryRead(CallNode call, FormulaNode side, FormulaNode text, ComparisonKind kind)
+    {
+        if (side is MissingNode ||
+            text is MissingNode ||
+            !IsSingle(text) ||
+            IsSingle(side) ||
+            Cells(side) is not { } area ||
+            numbers.Work(text) is not { } single)
+        {
+            return false;
+        }
+
+        var value = FormulaCoercion.ToText(single.Single);
+        all.Add(new(
+            call,
+            side,
+            area,
+            CriterionTest.Equal,
+            value,
+            kind,
+            kind == ComparisonKind.Search && value.IsText ? evaluator.Anywhere(value.Text) : null));
         return true;
     }
 
@@ -80,6 +123,7 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
             PercentNode percent => IsSingle(percent.Operand),
             BinaryNode {Operator: not ":"} binary => IsSingle(binary.Left) && IsSingle(binary.Right),
             CallNode {Name: "COUNTIF", Arguments: [_, var criteria]} => IsSingle(criteria),
+            CallNode {Name: "FREQUENCY"} => false,
             _ => numbers.Work(node) is {IsSingle: true}
         };
 
@@ -127,12 +171,15 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     public List<int> Holding(int from, int to)
     {
         var places = new List<int>();
-        if (Fewest(from, to, out var rows) is var driver and >= 0)
+        if (from % Size.Columns == 0 &&
+            to % Size.Columns == 0 &&
+            Fewest(from / Size.Columns, to / Size.Columns, out _) is var driver and >= 0 &&
+            TryFind(driver, from / Size.Columns, to / Size.Columns, out var known))
         {
-            evaluator.WentThrough(rows.Length);
-            foreach (var row in rows)
+            evaluator.WentThrough(known.Count);
+            for (var index = 0; index < known.Count; index++)
             {
-                var place = row - all[driver].Area.FirstRow;
+                var place = known[index];
                 if (Hold(place))
                 {
                     places.Add(place);
@@ -157,11 +204,12 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     /// <summary>The first place all of them hold in, or the last; -1 when there is none.</summary>
     public int First(bool last)
     {
-        if (Fewest(0, Size.Rows, out var rows) is var driver and >= 0)
+        if (Fewest(0, Size.Rows, out _) is var driver and >= 0 &&
+            TryFind(driver, 0, Size.Rows, out var known))
         {
-            for (var index = 0; index < rows.Length; index++)
+            for (var index = 0; index < known.Count; index++)
             {
-                var place = rows[last ? rows.Length - 1 - index : index] - all[driver].Area.FirstRow;
+                var place = known[last ? known.Count - 1 - index : index];
                 if (Hold(place))
                 {
                     evaluator.WentThrough(index);
@@ -169,7 +217,7 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
                 }
             }
 
-            evaluator.WentThrough(rows.Length);
+            evaluator.WentThrough(known.Count);
             return -1;
         }
 
@@ -188,27 +236,21 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     }
 
     /// <summary>
-    /// The one whose rows an index knows, being with one number or text, the fewest where several are; -1 when
-    /// none is.
+    /// The one whose places in some rows an index knows, being with one number or text, and how many there are at
+    /// most; the one of the fewest where several are, and -1 when none is.
     /// </summary>
-    public int Fewest(int from, int to, out ReadOnlySpan<int> rows)
+    public int Fewest(int from, int to, out int count)
     {
         var fewest = -1;
-        rows = [];
+        count = 0;
         for (var index = 0; index < all.Count; index++)
         {
-            if (all[index].Test != CriterionTest.Equal ||
-                !IsIndexed(index))
-            {
-                continue;
-            }
-
-            var found = Rows(index, from, to);
-            if (fewest < 0 ||
-                found.Length < rows.Length)
+            if (all[index].Test == CriterionTest.Equal &&
+                Count(index, from, to) is { } places &&
+                (fewest < 0 || places < count))
             {
                 fewest = index;
-                rows = found;
+                count = places;
             }
         }
 
@@ -217,13 +259,13 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
 
     /// <summary>What they ask, as parts of a key; for ranges that start where these do, how far down each goes left out.</summary>
     public IEnumerable<OrderedKey.Part> Key(bool starts) =>
-        all.Select(_ => OrderedKey.Part.Of(_.Test.ToString(), _.Value, starts ? _.Area with {LastRow = 0} : _.Area));
+        all.Select(_ => OrderedKey.Part.Of(_.Role, _.Value, starts ? _.Area with {LastRow = 0} : _.Area));
 
     /// <summary>
     /// The same to be answered from rows in order, on ranges so much further down than they are written, of
     /// which the formula reads the places of a window.
     /// </summary>
-    public OrderedConditions Conditions(int further, IReadOnlyList<OrderedKey.Part> rest, Func<int, FormulaValue> beside, (int From, int To)? window) =>
+    public OrderedConditions Conditions(int further, IReadOnlyList<OrderedKey.Part> rest, Func<int, FormulaValue> beside, (int From, int To)? window, int each = 1) =>
         new(
             evaluator,
             [
@@ -235,28 +277,21 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
                         area,
                         condition.Test,
                         Limit(condition),
-                        OrderedKey.Part.Of(condition.Test.ToString(), condition.Value, area),
+                        OrderedKey.Part.Of(condition.Role, condition.Value, area),
                         condition.Holds,
                         // A blank cell is compared as the 0, the empty text or the FALSE that the value's kind makes it.
                         (cell, limit) => FormulaCoercion.Fill(cell, limit),
-                        IsLeftOut(_) ? () => PlacesOf(Rows(_, 0, area.Rows), area) : null);
+                        IsLeftOut(_) ? () => Known(_, area.Rows)! : null);
                 })
             ],
             rest,
-            () => Fewest(0, Size.Rows + further, out var rows) is var driver and >= 0 ? PlacesOf(rows, all[driver].Area) : null,
+            () => Fewest(0, Size.Rows + further, out _) is var driver and >= 0 ? Known(driver, Size.Rows + further) : null,
             beside,
-            window);
+            window,
+            each);
 
-    static int[] PlacesOf(ReadOnlySpan<int> rows, FormulaArea area)
-    {
-        var places = rows.ToArray();
-        foreach (ref var place in places.AsSpan())
-        {
-            place -= area.FirstRow;
-        }
-
-        return places;
-    }
+    int[]? Known(int index, int rows) =>
+        TryFind(index, 0, rows, out var places) ? places.ToArray() : null;
 
     static bool IsOrder(CriterionTest test) =>
         test is not (CriterionTest.Equal or CriterionTest.NotEqual);
@@ -292,18 +327,80 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
     // the same as a 0 and as an empty text.
     bool IsIndexed(int index)
     {
-        var (_, area, _, value) = all[index];
-        return value.IsNumber | value.IsText &&
-               FormulaCoercion.Compare(FormulaValue.Blank, value) != 0 &&
-               evaluator.Index(area) != null;
+        var condition = all[index];
+        return CanStand(condition.Value) &&
+               (evaluator.Index(condition.Area) != null || evaluator.Wide(condition.Area) != null);
     }
 
-    // The rows the value of a comparison stands in, from one row of the range, counted from 0, until another.
-    ReadOnlySpan<int> Rows(int index, int from, int to)
+    static bool CanStand(FormulaValue value) =>
+        value.IsNumber | value.IsText &&
+        FormulaCoercion.Compare(FormulaValue.Blank, value) != 0;
+
+    // In how many places a condition can hold, from one row, counted from 0, until another; null where no index knows.
+    int? Count(int index, int from, int to)
     {
-        var (_, area, _, value) = all[index];
-        var known = evaluator.Index(area)!;
+        var condition = all[index];
+        if (condition.Area.Columns == 1)
+        {
+            return TryFind(index, from, to, out var places) ? places.Count : null;
+        }
+
+        return CanStand(condition.Value) ? Wide(condition, from, to)?.Count(condition.Value) : null;
+    }
+
+    WideIndex? Wide(ProductCondition condition, int from, int to) =>
+        condition.Kind == ComparisonKind.Operator
+            ? evaluator.Wide(condition.Area with {FirstRow = condition.Area.FirstRow + from, LastRow = condition.Area.FirstRow + to - 1})
+            : null;
+
+    // Those places, which are the ones the value of a comparison stands in. A text found in others may stand in some
+    // of them and not in all.
+    bool TryFind(int index, int from, int to, out HeldPlaces places)
+    {
+        places = default;
+        var condition = all[index];
+        var (area, value) = (condition.Area, condition.Value);
+        if (!CanStand(value))
+        {
+            return false;
+        }
+
+        if (area.Columns > 1)
+        {
+            if (Wide(condition, from, to) is not { } wide)
+            {
+                return false;
+            }
+
+            places = new(wide.Places(value), -from * area.Columns);
+            return true;
+        }
+
+        if (evaluator.Index(area) is not { } known)
+        {
+            return false;
+        }
+
         var (first, last) = (area.FirstRow + from, area.FirstRow + to - 1);
-        return value.IsNumber ? known.Rounded(value.Number, first, last) : known.Words(value.Text, first, last);
+        ReadOnlySpan<int> rows;
+        switch (condition.Kind)
+        {
+            case ComparisonKind.Exact:
+                rows = known.Exactly(value.Text, first, last);
+                break;
+            case ComparisonKind.Search or ComparisonKind.Find:
+                if (!known.TryHold(value.Text, condition.Kind == ComparisonKind.Search, first, last, out rows))
+                {
+                    return false;
+                }
+
+                break;
+            default:
+                rows = value.IsNumber ? known.Rounded(value.Number, first, last) : known.Words(value.Text, first, last);
+                break;
+        }
+
+        places = new(rows, area.FirstRow);
+        return true;
     }
 }

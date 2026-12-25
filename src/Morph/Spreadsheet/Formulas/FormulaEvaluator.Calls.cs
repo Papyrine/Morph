@@ -10,21 +10,26 @@ sealed partial class FormulaEvaluator
     // How many defined names the part being worked out is within.
     int names;
 
-    // What SEARCH looked for last, which it looks for in each cell of a range.
-    (string Text, Regex Pattern)? searched;
+    // What SEARCH has looked for, which it looks for in each cell of a range.
+    Dictionary<string, Regex>? searched;
 
     /// <summary>A text with wildcards as SEARCH looks for it, anywhere in another.</summary>
     public Regex Anywhere(string text)
     {
-        if (searched is not var (known, pattern) ||
-            known != text)
+        searched ??= [];
+        if (searched.TryGetValue(text, out var known))
         {
-            var whole = FormulaCriterion.Wildcard(text).ToString();
-            pattern = new(whole[1..^1], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
-            searched = (text, pattern);
+            return known;
         }
 
-        return pattern;
+        // A formula looks for a few in many texts, or for many in a few.
+        if (searched.Count == 16)
+        {
+            searched.Clear();
+        }
+
+        var whole = FormulaCriterion.Wildcard(text).ToString();
+        return searched[text] = new(whole[1..^1], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
     }
 
     /// <summary>
