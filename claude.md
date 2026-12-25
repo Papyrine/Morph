@@ -736,8 +736,10 @@ a grid rather than on pages. Three layers, as for Word documents:
   whether a formula or a value: General, and a built-in percentage, exponent, fraction, date or time under one of
   another kind. A cell's format is taken by its id and not by its code (`CellFormatChange.NumberFormatOf`), as
   `m/d/yyyy` is one thing built in and another made for the workbook. `FormulaFormatTests` holds both to Excel, with
-  some 11,800 formulas and 3,300 cells typed over (`FormulaFormats/`). A function newly known that has a format of its
-  own, as `PMT` does, goes in `Own`.
+  some 11,800 formulas and 3,500 cells typed over (`FormulaFormats/`). A function newly known that has a format of its
+  own, as `PMT` does, goes in `Own`. An amount typed is formatted by the first of these it is written with: an exponent,
+  a percent sign, a dollar sign, a comma (`CellEntry.AmountFormat`; `TypedAmountTests`, some 2,700 amounts). Money gets
+  Excel's own formats 6 and 8 by their numbers, which Excel then shows as the reader's region writes money.
 - **The cells a formula fills hold nothing** (`WorkbookEditor.Spilling.cs`), and every rule of Excel's for them comes
   of that. So an edit that changes values empties them first (`SpilledCells.Take`), is made as it would be on a sheet
   without them, and has them put back where the formula then is, before the workbook is worked out: an edit needs to

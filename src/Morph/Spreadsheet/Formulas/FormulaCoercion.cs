@@ -90,8 +90,8 @@ static class FormulaCoercion
     /// <summary>
     /// Text read as a number the way Excel reads it typed into a cell: <c>1,234.5</c>, <c>50%</c>,
     /// <c>$12</c>, <c>(5)</c>, <c>1E3</c>, a date or a time. Null when it is not one. What goes with a number is there
-    /// once at the most and in any order, <c>$-5</c> and <c>%5</c> too, but that one in brackets has no sign, and only
-    /// spaces stand beside them: a tab or a space that does not break makes it text.
+    /// once at the most and in any order, <c>$-5</c> and <c>%5</c> too, but that one in brackets has no sign, one of
+    /// dollars is no percentage, and only spaces stand beside them: a tab or a space that does not break makes it text.
     /// </summary>
     public static double? ParseNumber(CharSpan text, DateSystem dateSystem)
     {
@@ -103,7 +103,16 @@ static class FormulaCoercion
             return null;
         }
 
-        var unsigned = trimmed;
+        return ParseAmount(trimmed) ?? ParseDate(trimmed, dateSystem);
+    }
+
+    /// <summary>
+    /// <see cref="ParseNumber"/> of what is a number as it stands, and no date or time: <c>$1,234.50</c>, <c>50%</c>,
+    /// <c>1E3</c>.
+    /// </summary>
+    public static double? ParseAmount(CharSpan text)
+    {
+        var unsigned = text.Trim(' ');
         var sign = 0d;
         var hasDollar = false;
         var isHundredths = false;
@@ -163,7 +172,8 @@ static class FormulaCoercion
             unsigned = unsigned[..^1].TrimEnd(' ');
         }
 
-        if (isOpen)
+        if (isOpen ||
+            (hasDollar && isHundredths))
         {
             return null;
         }
@@ -190,13 +200,7 @@ static class FormulaCoercion
             return result;
         }
 
-        if (isHundredths ||
-            isBracketed)
-        {
-            return null;
-        }
-
-        return ParseDate(trimmed, dateSystem);
+        return null;
     }
 
     // Whether a number's text has a digit other than 0 before its exponent.
@@ -207,7 +211,7 @@ static class FormulaCoercion
         return mantissa.ContainsAnyInRange('1', '9');
     }
 
-    // "1,234" is a thousand and more; "1,2" is not a number at all.
+    // "1,234" is a thousand and more, and "1,2345" ten thousand and more; "1,23" and "0,123" are not numbers at all.
     static bool ThousandsInPlace(CharSpan text)
     {
         var point = text.IndexOfAny('.', 'e', 'E');
@@ -218,11 +222,16 @@ static class FormulaCoercion
             return true;
         }
 
-        // Every group after the first is three digits.
+        if (!whole[..comma].ContainsAnyInRange('1', '9'))
+        {
+            return false;
+        }
+
+        // Every group after the first is three digits or more.
         var rest = whole[(comma + 1)..];
         foreach (var range in rest.Split(','))
         {
-            if (rest[range].Length != 3)
+            if (rest[range].Length < 3)
             {
                 return false;
             }

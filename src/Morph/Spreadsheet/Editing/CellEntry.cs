@@ -15,14 +15,13 @@ enum CellEntryKind
 /// formula, <c>'</c> keeps what follows as text, <c>TRUE</c> is a logical, <c>#N/A</c> an error, and
 /// anything that reads as a number is one — with the format the typing implies, where the cell has
 /// none of its own: <c>50%</c> is 0.5 shown as a percentage, <c>$1,200</c> is 1200 shown as
-/// currency, <c>3/14/2026</c> is a date. A cell formatted as text (<c>@</c>) keeps what is typed as text.
+/// currency, <c>3/14/2026</c> is a date. A cell formatted as text (<c>@</c>) keeps what is typed as text. What
+/// Excel makes of each way to write an amount is in <c>TypedAmountTests</c>.
 /// </summary>
 sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "", FormulaError Error = FormulaError.Value)
 {
     /// <summary>The format typing a number implies (<c>0%</c>, <c>m/d/yyyy</c>), for a General cell to take.</summary>
     public string? ImpliedFormat { get; init; }
-
-    static readonly Regex currency = new(@"^\(?-?\$\s?-?[\d,]*\.?\d*\)?$", RegexOptions.CultureInvariant);
 
     public static CellEntry Read(string? typed, DateSystem dateSystem, string? formatCode = null)
     {
@@ -49,9 +48,9 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             var formula = typed.AsSpan(1).Trim();
             // +5 typed is the number 5, as Excel reads it; +A1 is a formula.
             if (typed[0] == '+' &&
-                FormulaCoercion.ParseNumber(formula, dateSystem) is { } signed)
+                ReadNumber(formula.ToString(), dateSystem) is { } signed)
             {
-                return new(CellEntryKind.Number, signed);
+                return signed;
             }
 
             return new(CellEntryKind.Formula, Text: formula.ToString());
@@ -75,40 +74,63 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return new(CellEntryKind.Error, Error: error);
         }
 
-        if (FormulaCoercion.ParseNumber(trimmed, dateSystem) is { } number)
+        return ReadNumber(trimmed, dateSystem) ??
+               new CellEntry(CellEntryKind.Text, Text: typed);
+    }
+
+    // A number, a date or a time, with the format its shape asks for.
+    static CellEntry? ReadNumber(string typed, DateSystem dateSystem)
+    {
+        if (FormulaCoercion.ParseAmount(typed) is { } amount)
         {
-            return new(CellEntryKind.Number, number)
+            return new(CellEntryKind.Number, amount)
             {
-                ImpliedFormat = Implied(trimmed, dateSystem)
+                ImpliedFormat = AmountFormat(typed)
             };
         }
 
-        return new(CellEntryKind.Text, Text: typed);
+        if (FormulaCoercion.ParseDate(typed, dateSystem) is { } serial)
+        {
+            return new(CellEntryKind.Number, serial)
+            {
+                ImpliedFormat = DateFormat(typed)
+            };
+        }
+
+        return null;
     }
 
-    // The format the shape of a typed number asks for; null for a plain number, which General shows.
-    static string? Implied(string typed, DateSystem dateSystem)
+    // The first of these that a number is written with, wherever it has it, and null for a plain one, which General shows.
+    // A decimal point asks for two places whatever follows it.
+    static string? AmountFormat(string typed)
     {
-        if (typed.EndsWith('%'))
+        if (typed.Contains('E', StringComparison.OrdinalIgnoreCase))
         {
-            if (typed.Contains('.'))
-            {
-                return "0.00%";
-            }
-
-            return "0%";
+            return "0.00E+00";
         }
 
-        if (currency.IsMatch(typed))
+        var hasPoint = typed.Contains('.');
+        if (typed.Contains('%'))
         {
-            if (typed.Contains('.'))
-            {
-                return "\"$\"#,##0.00";
-            }
-
-            return "\"$\"#,##0";
+            return hasPoint ? "0.00%" : "0%";
         }
 
+        // Excel's own for money, which shows an amount owed in red and in brackets.
+        if (typed.Contains('$'))
+        {
+            return BuiltinNumberFormats.Code(hasPoint ? 8 : 6);
+        }
+
+        if (typed.Contains(','))
+        {
+            return hasPoint ? "#,##0.00" : "#,##0";
+        }
+
+        return null;
+    }
+
+    static string DateFormat(string typed)
+    {
         // AM and PM can be written A and P.
         var hasHalf = char.IsAsciiLetter(typed[^1]);
         if (FormulaCoercion.ParseTime(typed) is { } time)
@@ -132,35 +154,12 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return "h:mm";
         }
 
-        if (FormulaCoercion.ParseDate(typed, dateSystem) != null)
+        if (hasHalf ||
+            typed.Contains(':'))
         {
-            if (hasHalf ||
-                typed.Contains(':'))
-            {
-                return "m/d/yyyy h:mm";
-            }
-
-            return "m/d/yyyy";
+            return "m/d/yyyy h:mm";
         }
 
-        if (typed.Contains(',') &&
-            !typed.Contains('E') &&
-            !typed.Contains('e'))
-        {
-            if (typed.Contains('.'))
-            {
-                return "#,##0.00";
-            }
-
-            return "#,##0";
-        }
-
-        if (typed.Contains('E') ||
-            typed.Contains('e'))
-        {
-            return "0.00E+00";
-        }
-
-        return null;
+        return "m/d/yyyy";
     }
 }

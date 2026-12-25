@@ -255,10 +255,11 @@ more than a short one.
 
 Typing into a cell sets it when the reader moves on, read as Excel reads typing: `=` starts a formula,
 `'` keeps text as text, `50%`, `$1,200`, `3/14/2026` and `10:30` are numbers in the format their shape
-says. Every formula in the workbook is then worked out again — by Morph's own formula engine, which the
-corpus's every formula is checked against Excel's cached values — so what depends on the cell changes with
-it, and the file saved holds the new values. A function the engine lacks keeps the value Excel last gave
-the cell, and the file asks Excel to work everything out when it opens.
+says, an amount owed (`-$1,200`) in red and in brackets. Every formula in the workbook is then worked out
+again — by Morph's own formula engine, which the corpus's every formula is checked against Excel's cached
+values — so what depends on the cell changes with it, and the file saved holds the new values. A function the
+engine lacks keeps the value Excel last gave the cell, and the file asks Excel to work everything out when it
+opens.
 
 A formula is kept as Excel 365 keeps one typed: `=A2:A9*2` fills as many cells as it comes to, from its own
 down and across, and `=SUM(LEN(A2:A9))` adds up the lengths of them all. The cells it fills show its formula
