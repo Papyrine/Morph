@@ -36,6 +36,9 @@ static partial class FormulaFunctions
         RegisterEngineering(Add);
         RegisterComplex(Add);
         RegisterAggregate(Add);
+        RegisterDistributions(Add);
+        RegisterSummaries(Add);
+        RegisterRegression(Add);
         return all;
     }
 

@@ -37,6 +37,16 @@ sealed class FunctionArguments(FormulaEvaluator evaluator, IReadOnlyList<Formula
     public FormulaEvaluator.Within Within(int index) =>
         Evaluator.Enter(Evaluator.WorkIn(function, function.Kind(index), around));
 
+    /// <summary>
+    /// The argument as it evaluated, with <c>{TRUE}</c> an array still: the functions that go through numbers leave out
+    /// what is no number in an array, and read a value given by itself as one.
+    /// </summary>
+    public FormulaValue Whole(int index) =>
+        index < nodes.Count &&
+        nodes[index] is ArrayNode array
+            ? FormulaValue.FromWhole(array.Values)
+            : Raw(index);
+
     /// <summary>The argument as it evaluated: a reference stays a reference.</summary>
     public FormulaValue Raw(int index)
     {

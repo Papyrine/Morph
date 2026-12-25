@@ -14,6 +14,21 @@ public class FunctionAnswersTests
     [
         // In the last digits.
         "MULTINOMIAL(C2:C5)",
+
+        // Excel stops looking after some seven digits, so far out.
+        "T.INV(1E-10,60)",
+        "T.INV(1E-10,1000)",
+        "T.INV.2T(1E-10,1000)",
+        "TINV(1E-10,1000)",
+        "CHISQ.INV.RT(1E-10,1)",
+        "CHISQ.INV.RT(1E-10,1.9)",
+        "CHIINV(1E-10,1)",
+        "CHIINV(1E-10,1.9)",
+
+        // What is left over of a line that goes through every number, or of one with nothing to go by.
+        "LINEST(D2:D9,C2:D9,TRUE,TRUE)",
+        "LINEST({1,2,3},{1,1,1},TRUE,TRUE)",
+        "LOGEST({1,2,3},{1,1,1},TRUE,TRUE)",
         "MINVERSE({1,2;3,4})",
         "MINVERSE({1,2,3;4,5,6;7,8,10})",
 
@@ -62,6 +77,8 @@ public class FunctionAnswersTests
     [Arguments("Maths", 14)]
     [Arguments("Engineering", 13)]
     [Arguments("Units", 14)]
+    [Arguments("Statistics", 12)]
+    [Arguments("Distributions", 12)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {
         var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");

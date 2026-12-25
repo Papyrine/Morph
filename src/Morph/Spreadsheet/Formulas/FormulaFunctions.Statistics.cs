@@ -88,7 +88,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var raw = args.Raw(index);
+            var raw = args.Whole(index);
             if (raw.IsReference)
             {
                 count += args.Evaluator.Tally(raw.Area, RangePart.Counts).Numbers;
@@ -196,7 +196,8 @@ static partial class FormulaFunctions
         var evaluator = args.Evaluator;
         if (Only(args) is not { } range)
         {
-            return Summary(args, Mode);
+            // Unlike the others it takes no place left empty.
+            return Enumerable.Range(0, args.Count).Any(args.IsMissing) ? Error(FormulaError.Value) : Summary(args, Mode);
         }
 
         double? commonest;

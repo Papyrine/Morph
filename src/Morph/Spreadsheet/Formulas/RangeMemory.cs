@@ -59,6 +59,7 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, double[]? Known)> compared = [];
     readonly Dictionary<OrderedKey, (int Asked, DistinctRows? Known)> distinct = [];
     readonly Dictionary<OrderedKey, (int Asked, ProductTerms? Known)> terms = [];
+    readonly Dictionary<(FormulaArea, FormulaArea), PairedMoments?> moments = [];
     readonly Dictionary<OrderedKey, (double First, HashSet<double>? More)> factors = [];
     readonly Dictionary<OrderedKey, (long Asked, int Column)> derived = [];
     readonly List<FormulaColumn> columns = [];
@@ -84,6 +85,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         compared.Clear();
         distinct.Clear();
         terms.Clear();
+        moments.Clear();
         factors.Clear();
         derived.Clear();
         book.ForgetBeside();
@@ -611,6 +613,29 @@ sealed class RangeMemory(FormulaWorkbook book)
         area.Sheet < 0 ||
         area.Sheet >= book.Sheets.Count ||
         Math.Min(area.LastRow, book.Sheets[area.Sheet].MaxRow) - area.FirstRow < RangeRun.Short;
+
+    /// <summary>
+    /// What there is to know of the numbers of two ranges in pairs, for the next formula that asks for the same two, as
+    /// each of a column's FORECASTs does. All that is in them has to have been worked out.
+    /// </summary>
+    public PairedMoments? Moments((FormulaArea First, FormulaArea Second) areas, Func<PairedMoments?> work)
+    {
+        if (moments.TryGetValue(areas, out var known))
+        {
+            return known;
+        }
+
+        var found = work();
+
+        // Not an error, which is told by reading them.
+        if (found != null &&
+            book.Remembers)
+        {
+            moments[areas] = found;
+        }
+
+        return found;
+    }
 
     /// <summary>A list for a formula to put a range's numbers in, to be handed back once it is done.</summary>
     public List<double> Rent()

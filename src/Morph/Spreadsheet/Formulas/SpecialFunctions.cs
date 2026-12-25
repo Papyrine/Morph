@@ -107,9 +107,32 @@ static class SpecialFunctions
         -176.61502916214059906584551354, 12.507343278686904814458936853, -0.13857109526572011689554707, 9.984369578019570859563e-6, 1.50563273514931155834e-7
     ];
 
+    // How far Riemann's zeta function of 2, 3 and on is above 1, over the same number.
+    static readonly double[] zeta =
+    [
+        3.224670334241132182e-1, 6.735230105319809513e-2, 2.058080842778454787e-2, 7.385551028673985266e-3, 2.890510330741523285e-3, 1.192753911703260977e-3,
+        5.096695247430424223e-4, 2.231547584535793797e-4, 9.945751278180853371e-5, 4.492623673813314170e-5, 2.050721277567069155e-5, 9.439488275268395903e-6,
+        4.374866789907487804e-6, 2.039215753801366236e-6, 9.551412130407419832e-7, 4.492469198764566043e-7, 2.120718480555466586e-7, 1.004322482396809960e-7,
+        4.769810169363980565e-8, 2.271109460894316491e-8, 1.083865921489695409e-8, 5.183475041970046655e-9, 2.483674543802478317e-9, 1.192140140586091207e-9,
+        5.731367241678862013e-10, 2.759522885124233145e-10
+    ];
+
     /// <summary>The logarithm of the gamma function of a number above 0.</summary>
     public static double LogGamma(double value)
     {
+        // By its series around 2, which loses no digits where it comes to nearly nothing.
+        if (value is > 0.5 and < 2.5)
+        {
+            var past = value < 1.5 ? value - 1 : value - 2;
+            var sum = 0d;
+            for (var i = zeta.Length - 1; i >= 0; i--)
+            {
+                sum = zeta[i] - past * sum;
+            }
+
+            return past * (0.42278433509846713939 + past * sum) - (value < 1.5 ? double.LogP1(past) : 0);
+        }
+
         // Stirling's series, exact to the last digit from 10 up; below, what it takes to get there is divided out.
         var product = 1d;
         while (value < 10)
@@ -173,7 +196,7 @@ static class SpecialFunctions
             return above ? 1 : 0;
         }
 
-        var front = Math.Exp(shape * Math.Log(value) - value - LogGamma(shape));
+        var front = shape * Distributions.Poisson(shape, value);
         if (value < shape + 1)
         {
             var term = 1 / shape;
@@ -235,7 +258,7 @@ static class SpecialFunctions
             return 1;
         }
 
-        var front = Math.Exp(first * Math.Log(value) + second * Math.Log(rest) - LogBeta(first, second));
+        var front = first * second / (first + second) * Distributions.Binomial(first, first + second, value, rest);
         return value < (first + 1) / (first + second + 2)
             ? front * BetaFraction(first, second, value) / first
             : 1 - front * BetaFraction(second, first, rest) / second;

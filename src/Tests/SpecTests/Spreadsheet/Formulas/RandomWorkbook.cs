@@ -6,6 +6,12 @@
 /// </summary>
 sealed class RandomWorkbook
 {
+    // Of a range and a number that says how much of it.
+    static readonly string[] parts = ["PERCENTILE", "PERCENTILE.EXC", "QUARTILE", "QUARTILE.EXC", "TRIMMEAN"];
+
+    // Of the numbers of two ranges in pairs.
+    static readonly string[] pairs = ["CORREL", "SLOPE", "INTERCEPT", "RSQ", "STEYX", "COVARIANCE.P", "COVARIANCE.S"];
+
     static readonly string[] summaries =
     [
         "SUM", "SUM", "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ", "STDEV", "VAR.P",
@@ -235,7 +241,7 @@ sealed class RandomWorkbook
         var other = Value(column);
         var criterion = Criterion(value);
         var otherCriterion = Criterion(other);
-        var kind = random.Next(36);
+        var kind = random.Next(40);
         var number = random.Next(1, 12);
         var summary = summaries[random.Next(summaries.Length)];
         var otherSummary = summaries[random.Next(summaries.Length)];
@@ -314,6 +320,10 @@ sealed class RandomWorkbook
                     < 10 => $"{one}={two}",
                     _ => $"{one}/3-{two}"
                 },
+                35 => $"{parts[number % parts.Length]}({cells},{number}/{(number % 2 == 0 ? 12 : 4)})",
+                36 => $"{(number % 2 == 0 ? "PERCENTRANK" : "PERCENTRANK.EXC")}({cells},{one})",
+                37 => $"{(number % 2 == 0 ? "FORECAST" : "FORECAST.LINEAR")}({two},{cells},{beside})",
+                38 => $"{pairs[number % pairs.Length]}({cells},{beside})",
                 _ => $"SUM({cells})/COUNT({cells})-AVERAGE({cells})"
             };
         }

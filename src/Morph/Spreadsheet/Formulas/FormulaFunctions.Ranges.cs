@@ -26,7 +26,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var raw = args.Raw(index);
+            var raw = args.Whole(index);
             if (raw.IsReference)
             {
                 Tally(args.Evaluator, raw.Area, part, RangeFilter.None, index == 0, ref tally);
@@ -275,7 +275,7 @@ static partial class FormulaFunctions
             return null;
         }
 
-        var raw = args.Raw(index);
+        var raw = args.Whole(index);
         if (raw.IsReference)
         {
             return args.Evaluator.Numbers(raw.Area, RangeFilter.None, into);

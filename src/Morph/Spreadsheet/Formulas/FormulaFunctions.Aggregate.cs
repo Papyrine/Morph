@@ -152,13 +152,13 @@ static partial class FormulaFunctions
         numbers.Sort();
         return code switch
         {
-            12 => numbers.Count == 0 ? Error(FormulaError.Number) : Percentile(numbers, 0.5, false),
+            12 => numbers.Count == 0 ? Error(FormulaError.Number) : Percentile(new(numbers), 0.5, false),
             14 => Placed(numbers, numbers.Count - (int) Math.Clamp(Math.Ceiling(second), -1, int.MaxValue)),
             15 => Placed(numbers, (int) Math.Clamp(Math.Ceiling(second), 0, int.MaxValue) - 1),
-            16 => Percentile(numbers, second, false),
-            17 => Quartile(numbers, second, false),
-            18 => Percentile(numbers, second, true),
-            _ => Quartile(numbers, second, true)
+            16 => Percentile(new(numbers), second, false),
+            17 => Quartile(new(numbers), second, false),
+            18 => Percentile(new(numbers), second, true),
+            _ => Quartile(new(numbers), second, true)
         };
     }
 
@@ -192,7 +192,7 @@ static partial class FormulaFunctions
     /// What so much of the numbers is below, from 0 to 1, between two of them where it is at neither:
     /// PERCENTILE.INC's, or with <paramref name="exclusive"/> PERCENTILE.EXC's.
     /// </summary>
-    static FormulaValue Percentile(List<double> sorted, double part, bool exclusive)
+    static FormulaValue Percentile(NumbersBySize sorted, double part, bool exclusive)
     {
         var place = exclusive ? part * (sorted.Count + 1) - 1 : part * (sorted.Count - 1);
         if (sorted.Count == 0 ||
@@ -205,10 +205,10 @@ static partial class FormulaFunctions
 
         var low = (int) Math.Floor(place);
         var past = place - low;
-        return Number(past == 0 ? sorted[low] : sorted[low] + past * (sorted[low + 1] - sorted[low]));
+        return Number(past == 0 ? sorted.At(low) : sorted.At(low) + past * (sorted.At(low + 1) - sorted.At(low)));
     }
 
-    static FormulaValue Quartile(List<double> sorted, double quarter, bool exclusive)
+    static FormulaValue Quartile(NumbersBySize sorted, double quarter, bool exclusive)
     {
         var whole = Math.Truncate(quarter);
         return whole < 0 || whole > 4 ? Error(FormulaError.Number) : Percentile(sorted, whole / 4, exclusive);

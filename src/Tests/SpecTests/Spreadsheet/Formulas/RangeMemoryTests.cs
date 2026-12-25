@@ -138,6 +138,9 @@ public class RangeMemoryTests
     [Arguments("MEDIAN(A$1:AROW#)")]
     [Arguments("LARGE(A$1:A$ROWS#,ROW#)")]
     [Arguments("RANK(AROW#,A$1:A$ROWS#)")]
+    [Arguments("PERCENTILE(A$1:A$ROWS#,0.9)-QUARTILE.EXC(A$1:A$ROWS#,1)")]
+    [Arguments("PERCENTRANK(A$1:A$ROWS#,AROW#)")]
+    [Arguments("FORECAST(AROW#,A$1:A$ROWS#,F$1:F$ROWS#)-SLOPE(A$1:A$ROWS#,F$1:F$ROWS#)*CORREL(F$1:F$ROWS#,A$1:A$ROWS#)")]
     [Arguments("VLOOKUP(\"key\"&ROW#,B$1:C$ROWS#,2,FALSE)")]
     [Arguments("IFERROR(VLOOKUP(ROW#+0.5,A$1:C$ROWS#,3,FALSE),0)")]
     [Arguments("MATCH(AROW#,A$1:A$ROWS#,0)")]
@@ -360,6 +363,9 @@ public class RangeMemoryTests
     [Arguments("IFERROR(LARGE(JROW#:J$ROWS#,EROW#/2),-1)-IFERROR(SMALL(JROW#:J$ROWS#,EROW#/2),-1)")]
     [Arguments("IFERROR(LARGE(KROW#:K$ROWS#,2),-1)-IFERROR(SMALL(FROW#:F$ROWS#,JROW#),-1)")]
     [Arguments("IFERROR(RANK(JROW#,JROW#:J$ROWS#),-1)-IFERROR(RANK.AVG(JROW#,JROW#:K$ROWS#,1),-1)")]
+    [Arguments("IFERROR(PERCENTILE(JROW#:J$ROWS#,0.3),-1)-IFERROR(QUARTILE.EXC(FROW#:F$ROWS#,3),-1)")]
+    [Arguments("IFERROR(PERCENTRANK(JROW#:J$ROWS#,JROW#),-1)-IFERROR(PERCENTRANK.EXC(FROW#:G$ROWS#,GROW#,5),-1)")]
+    [Arguments("IFERROR(TRIMMEAN(FROW#:F$ROWS#,0.2),-1)-IFERROR(TRIMMEAN(J$1:JROW#,0.4),-1)")]
     public async Task ARangeThatStartsInEveryRow_ComesToWhatReadingItThroughDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 

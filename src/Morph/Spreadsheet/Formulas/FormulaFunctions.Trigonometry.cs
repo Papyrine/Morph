@@ -105,7 +105,7 @@ static partial class FormulaFunctions
                     continue;
                 }
 
-                var number = strict[index] ? Strict(args, index) : args.Number(index);
+                var number = strict[index] ? Strict(args, index) : index == logicalPlaces.GetValueOrDefault(name, -1) ? Told(args, index) : args.Number(index);
                 if (number.IsError)
                 {
                     return number;

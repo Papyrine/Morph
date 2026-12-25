@@ -141,6 +141,10 @@ readonly struct FormulaValue
         return new(FormulaValueKind.Array, content: values);
     }
 
+    /// <summary>An array as it is, of one value too.</summary>
+    public static FormulaValue FromWhole(FormulaValue[,] values) =>
+        new(FormulaValueKind.Array, content: values);
+
     public static FormulaValue FromArea(FormulaArea area) =>
         new(FormulaValueKind.Reference, content: area);
 
