@@ -343,10 +343,10 @@ the review pane, and so is a field that begins in one paragraph and ends in anot
 ### Unsaved work
 
 While the document has edits that have not been saved, the page asks before it is closed or reloaded,
-and the file is kept as a draft in the browser's own storage (IndexedDB) a moment after each edit. After
-a reload, a crash or a closed tab, the editor's start page offers it back: Recover opens it, still marked
-as edited; Discard lets it go. Saving a copy, or discarding the edits for a new document, removes the
-draft. Each tab keeps its own draft, so a document edited in another tab never takes its place; the
+and the file is kept as a draft in the browser's own storage (IndexedDB) a moment after each edit, or as
+the page is left. After a reload, a crash or a closed tab, the editor's start page offers it back: Recover
+opens it, still marked as edited; Discard lets it go. Saving a copy, or discarding the edits for a new
+document, removes the draft. Each tab keeps its own draft, so a document edited in another tab never takes its place; the
 start page offers the tab's own, or else the newest a closed or crashed tab left, and like the document
 a draft never leaves the device. Where the browser refuses storage — a private window, blocked site data — there is
 no draft, and the prompt before leaving is all there is. `KeepDrafts="false"` keeps no draft either —

@@ -242,15 +242,13 @@ public partial class SnapshotTests
         await page.Keyboard.TypeAsync("!");
         await HandInAsync(page);
         await page.WaitForSelectorAsync(".editor-dirty");
-        await page.WaitForFunctionAsync(
-            $"async () => ({draftKept})",
-            timeout: 30000);
+        await DraftAsync(page, kept: true);
 
         await page.ReloadAsync();
         await page.WaitForSelectorAsync(".editor-recover", timeout: 120000);
         await page.ClickAsync(".editor-recover .editor-button:text-is('Discard')");
         await page.WaitForSelectorAsync(".editor-recover", state: WaitForSelectorState.Detached);
-        await page.WaitForFunctionAsync($"async () => !({draftKept})");
+        await DraftAsync(page, kept: false);
 
         await page.ReloadAsync();
         await page.WaitForSelectorAsync(".editor-start");
@@ -315,10 +313,26 @@ public partial class SnapshotTests
         await page.WaitForSelectorAsync(".viewer[data-presenting]", state: WaitForSelectorState.Detached);
     }
 
-    // Whether the editor's draft is in IndexedDB, as an expression for an async function.
+    // Waits until the tab's draft is in the browser's storage, or no longer is. It is asked here, over and over, and
+    // not with WaitForFunctionAsync, which takes the promise an async function gives for a yes and waits for nothing.
+    static async Task DraftAsync(IPage page, bool kept)
+    {
+        var watch = Stopwatch.StartNew();
+        while (await page.EvaluateAsync<bool>(draftKept) != kept)
+        {
+            if (watch.Elapsed > TimeSpan.FromSeconds(30))
+            {
+                throw new(kept ? "No draft was kept." : "The draft was not dropped.");
+            }
+
+            await Task.Delay(50);
+        }
+    }
+
+    // The tab's own draft is under the key its session storage holds (morph-draft.js).
     const string draftKept =
         """
-        await (async () => {
+        async () => {
             if (!(await indexedDB.databases()).some(_ => _.name === 'morph-editor')) {
                 return false;
             }
@@ -334,7 +348,7 @@ public partial class SnapshotTests
                         return;
                     }
 
-                    const reading = database.transaction('drafts').objectStore('drafts').get('last');
+                    const reading = database.transaction('drafts').objectStore('drafts').get(sessionStorage.getItem('morph-draft-key'));
                     reading.onsuccess = () => {
                         database.close();
                         resolve(!!reading.result);
@@ -345,7 +359,7 @@ public partial class SnapshotTests
                     };
                 };
             });
-        })()
+        }
         """;
 
     static Task CurrentPageAsync(IPage page, string number) =>

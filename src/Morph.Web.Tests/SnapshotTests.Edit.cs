@@ -674,39 +674,7 @@ public partial class SnapshotTests
         await page.Keyboard.TypeAsync("!");
         await HandInAsync(page);
         await page.WaitForSelectorAsync(".editor-dirty");
-        await page.WaitForFunctionAsync(
-            """
-            async () => {
-                if (!(await indexedDB.databases()).some(_ => _.name === 'morph-editor')) {
-                    return false;
-                }
-
-                return await new Promise(resolve => {
-                    const opening = indexedDB.open('morph-editor');
-                    opening.onerror = () => resolve(false);
-                    opening.onsuccess = () => {
-                        const database = opening.result;
-                        if (!database.objectStoreNames.contains('drafts')) {
-                            database.close();
-                            resolve(false);
-                            return;
-                        }
-
-                        // The tab's own draft (morph-draft.js), under the key its session storage holds.
-                        const reading = database.transaction('drafts').objectStore('drafts').get(sessionStorage.getItem('morph-draft-key'));
-                        reading.onsuccess = () => {
-                            database.close();
-                            resolve(!!reading.result);
-                        };
-                        reading.onerror = () => {
-                            database.close();
-                            resolve(false);
-                        };
-                    };
-                });
-            }
-            """,
-            timeout: 30000);
+        await DraftAsync(page, kept: true);
 
         await page.ReloadAsync();
         await Assert.That(asked).IsEquivalentTo(["beforeunload"]);
@@ -720,6 +688,45 @@ public partial class SnapshotTests
         await page.WaitForSelectorAsync(".editor-dirty");
 
         await Assert.That(Read(await SaveAsync(page))[2]).IsEqualTo("[Third and last.!]");
+    }
+
+    // A draft waits half a second to be written, and a page can be left before that: the write is then asked for whole
+    // while the page is told that it is being left, as nothing it does afterwards is sure to happen: opening the
+    // database only then lost the draft now and then, and most times on a slow processor.
+    [Test]
+    public async Task Edit_LeftAtOnce_WritesItsDraftFirst()
+    {
+        var page = await browser!.NewPageAsync();
+        await page.GotoAsync($"http://localhost:{port}/edit");
+        var written = await page.EvaluateAsync<string[]>(
+            $$"""
+            async () => {
+                const { DraftKeeper } = await import('/{{MorphAssets.ContentRoot}}/morph-draft.js');
+                const keeper = new DraftKeeper(() => false);
+                keeper.keep('first.docx', new Uint8Array([1]));
+                for (let tries = 0; !keeper.database && tries < 500; tries++) {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+
+                // What has been asked of the browser by the time the event has been handled.
+                const asked = [];
+                for (const [type, name] of [[IDBObjectStore, 'put'], [IDBTransaction, 'commit']]) {
+                    const own = type.prototype[name];
+                    type.prototype[name] = function (...args) {
+                        asked.push(name === 'put' ? args[0].name : name);
+                        return own.apply(this, args);
+                    };
+                }
+
+                keeper.keep('second.docx', new Uint8Array([2]));
+                window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+                const before = [...asked];
+                const { name } = await keeper.describe();
+                keeper.dispose();
+                return [...before, name];
+            }
+            """);
+        await Assert.That(written).IsEquivalentTo(["second.docx", "commit", "second.docx"], CollectionOrdering.Matching);
     }
 
     // HTML on the clipboard — a heading, emphasis, a link — pasted with Ctrl+V into a new paragraph

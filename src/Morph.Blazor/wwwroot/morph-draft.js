@@ -100,6 +100,10 @@ export class DraftKeeper {
         this.pending = null;
         this.timer = 0;
         this.key = tabKey();
+        // The database, open from the first draft on.
+        this.database = null;
+        this.connecting = false;
+        this.disposed = false;
         // The key of the draft the start page offered (describe), which read and drop act on.
         this.offered = null;
         this.onBeforeUnload = event => {
@@ -119,16 +123,67 @@ export class DraftKeeper {
 
     keep(name, bytes) {
         this.pending = { name, bytes, savedAt: Date.now() };
+        this.connect();
         clearTimeout(this.timer);
         this.timer = setTimeout(() => this.flush(), writeDelay);
     }
 
+    // Opens the database, for flush to find open: opening it waits for the browser, and a page being left
+    // waits for nothing, so that on a busy machine it was gone before its draft was written.
+    async connect() {
+        if (this.database || this.connecting) {
+            return;
+        }
+
+        this.connecting = true;
+        try {
+            const database = await openDatabase();
+            if (this.disposed) {
+                database.close();
+                return;
+            }
+
+            // Another tab making the store (openDatabase) waits for every connection to go.
+            database.onversionchange = () => this.disconnect();
+            database.onclose = () => this.disconnect();
+            this.database = database;
+        } catch {
+            // No storage, so no draft.
+        } finally {
+            this.connecting = false;
+        }
+    }
+
+    disconnect() {
+        this.database?.close();
+        this.database = null;
+    }
+
+    // Writes the draft that waits to be written. With the database open the whole of the write is asked for
+    // before this returns, which is all that a page being left has time for.
     flush() {
         clearTimeout(this.timer);
         const draft = this.pending;
         this.pending = null;
         if (!draft) {
             return Promise.resolve();
+        }
+
+        if (this.database) {
+            try {
+                const transaction = this.database.transaction(storeName, 'readwrite');
+                transaction.objectStore(storeName).put(draft, this.key);
+                // Not left to the browser, which commits once the page has heard that the draft is in.
+                transaction.commit();
+                return new Promise(resolve => {
+                    transaction.oncomplete = resolve;
+                    transaction.onerror = resolve;
+                    transaction.onabort = resolve;
+                });
+            } catch {
+                // The browser closed it.
+                this.disconnect();
+            }
         }
 
         return transact('readwrite', store => store.put(draft, this.key)).catch(() => {});
@@ -203,6 +258,8 @@ export class DraftKeeper {
 
     dispose() {
         this.flush();
+        this.disposed = true;
+        this.disconnect();
         window.removeEventListener('beforeunload', this.onBeforeUnload);
     }
 }
