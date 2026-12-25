@@ -2,38 +2,39 @@ static partial class FormulaFunctions
 {
     static void RegisterMath(Action<FormulaFunction> add)
     {
+        var each = Each(add);
         add(new("SUM", 1, 255, _ => Added(_, RangePart.Sum)));
         add(new("PRODUCT", 1, 255, _ => Added(_, RangePart.Product)));
         add(new("SUMSQ", 1, 255, _ => Added(_, RangePart.Squares)));
-        add(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
-        add(new("INT", 1, 1, _ => Unary(_, Int)));
-        add(new("SIGN", 1, 1, _ => Unary(_, Sign)));
-        add(new("SQRT", 1, 1, _ => Unary(_, Root)));
-        add(new("EXP", 1, 1, _ => Unary(_, Math.Exp)));
-        add(new("LN", 1, 1, _ => Unary(_, Ln)));
-        add(new("LOG10", 1, 1, _ => Unary(_, Log10)));
-        add(new("LOG", 1, 2, Log));
+        each(new("ABS", 1, 1, _ => Unary(_, Math.Abs)));
+        each(new("INT", 1, 1, _ => Unary(_, Int)));
+        each(new("SIGN", 1, 1, _ => Unary(_, Sign)));
+        each(new("SQRT", 1, 1, _ => Unary(_, Root)));
+        each(new("EXP", 1, 1, _ => Unary(_, Math.Exp)));
+        each(new("LN", 1, 1, _ => Unary(_, Ln)));
+        each(new("LOG10", 1, 1, _ => Unary(_, Log10)));
+        each(new("LOG", 1, 2, Log));
         add(new("PI", 0, 0, _ => Number(Math.PI)));
-        add(new("POWER", 2, 2, Power));
-        add(new("MOD", 2, 2, Mod));
-        add(new("QUOTIENT", 2, 2, Quotient));
-        add(new("TRUNC", 1, 2, _ => Rounding(_, 0, RoundingKind.Down)));
-        add(new("ROUND", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Nearest)));
-        add(new("ROUNDUP", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Up)));
-        add(new("ROUNDDOWN", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Down)));
-        add(new("MROUND", 2, 2, MRound));
-        add(new("CEILING", 2, 2, _ => Ceiling(_, false)));
-        add(new("FLOOR", 2, 2, _ => Ceiling(_, true)));
-        add(new("CEILING.MATH", 1, 3, _ => MathRounding(_, false)));
-        add(new("FLOOR.MATH", 1, 3, _ => MathRounding(_, true)));
-        add(new("EVEN", 1, 1, _ => Unary(_, Even)));
-        add(new("ODD", 1, 1, _ => Unary(_, Odd)));
-        add(new("FACT", 1, 1, Fact));
+        each(new("POWER", 2, 2, Power));
+        each(new("MOD", 2, 2, Mod));
+        add(Taking(new("QUOTIENT", 2, 2, Quotient), ArgumentKind.EachOfArray));
+        each(new("TRUNC", 1, 2, _ => Rounding(_, 0, RoundingKind.Down)));
+        each(new("ROUND", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Nearest)));
+        each(new("ROUNDUP", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Up)));
+        each(new("ROUNDDOWN", 1, 2, _ => Rounding(_, double.NaN, RoundingKind.Down)));
+        add(Taking(new("MROUND", 2, 2, MRound), ArgumentKind.EachOfArray));
+        each(new("CEILING", 2, 2, _ => Ceiling(_, false)));
+        each(new("FLOOR", 2, 2, _ => Ceiling(_, true)));
+        each(new("CEILING.MATH", 1, 3, _ => MathRounding(_, false)));
+        each(new("FLOOR.MATH", 1, 3, _ => MathRounding(_, true)));
+        each(new("EVEN", 1, 1, _ => Unary(_, Even)));
+        each(new("ODD", 1, 1, _ => Unary(_, Odd)));
+        each(new("FACT", 1, 1, Fact));
         add(new("RAND", 0, 0, _ => Number(Random.Shared.NextDouble()))
         {
             Volatile = true
         });
-        add(new("RANDBETWEEN", 2, 2, RandBetween)
+        add(Taking(new("RANDBETWEEN", 2, 2, RandBetween), ArgumentKind.EachOfArray) with
         {
             Volatile = true
         });
@@ -56,17 +57,16 @@ static partial class FormulaFunctions
         });
     }
 
-    static FormulaValue Unary(FunctionArguments args, Func<double, double> map) =>
-        FormulaEvaluator.Map(args.Evaluator.Operand(args.Raw(0)), _ =>
+    static FormulaValue Unary(FunctionArguments args, Func<double, double> map)
+    {
+        var number = args.Number(0);
+        if (number.IsError)
         {
-            var number = FormulaCoercion.ToNumber(_, args.DateSystem);
-            if (number.IsError)
-            {
-                return number;
-            }
+            return number;
+        }
 
-            return Number(map(number.Number));
-        });
+        return Number(map(number.Number));
+    }
 
     // A number that reads as the whole number above it to fifteen digits is that number: 4.35*100 is
     // 434.99999999999994 and its INT 435.
@@ -163,19 +163,7 @@ static partial class FormulaFunctions
             return y;
         }
 
-        if (x.Number == 0 &&
-            y.Number == 0)
-        {
-            return Error(FormulaError.Number);
-        }
-
-        if (x.Number == 0 &&
-            y.Number < 0)
-        {
-            return Error(FormulaError.DivideByZero);
-        }
-
-        return Number(FormulaPower.Of(x.Number, y.Number));
+        return FormulaPower.Raise(x.Number, y.Number);
     }
 
     static FormulaValue Mod(FunctionArguments args)

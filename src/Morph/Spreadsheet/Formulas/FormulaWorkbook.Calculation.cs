@@ -298,7 +298,8 @@ sealed partial class FormulaWorkbook
 
             var evaluator = new FormulaEvaluator(this, cell.Sheet, cell.Row, cell.Column)
             {
-                ArrayFormula = cell.ArrayRange != null
+                ArrayFormula = cell.ArrayRange != null,
+                Spills = cell.Dynamic || cell.ArrayRange is { } filled && !IsOwn(cell, filled)
             };
             FormulaValue result;
             try
@@ -376,23 +377,14 @@ sealed partial class FormulaWorkbook
                     continue;
                 }
 
-                var r = row - block.FirstRow;
-                var c = column - block.FirstColumn;
+                // One row is repeated down the block, one column across it, and one value all over it.
+                var r = rows == 1 ? 0 : row - block.FirstRow;
+                var c = columns == 1 ? 0 : column - block.FirstColumn;
                 var value = FormulaValue.FromError(FormulaError.NotAvailable);
                 if (r < rows &&
                     c < columns)
                 {
                     value = values[r, c];
-                }
-                else if (rows == 1 &&
-                         c < columns)
-                {
-                    value = values[0, c];
-                }
-                else if (columns == 1 &&
-                         r < rows)
-                {
-                    value = values[r, 0];
                 }
 
                 var member = sheets[master.Sheet].Add(row, column);

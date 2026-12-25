@@ -3,6 +3,7 @@ static partial class FormulaFunctions
     static FormulaValue SumProduct(FunctionArguments args)
     {
         var evaluator = args.Evaluator;
+        using var within = args.Within(0);
         if (evaluator.Book.Remembers)
         {
             var unsupported = evaluator.Unsupported;

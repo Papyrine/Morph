@@ -29,7 +29,7 @@ sealed class PickedValues : IConditionalRows
     public static PickedValues? Read(FormulaEvaluator evaluator, FormulaNode node)
     {
         if (node is not CallNode {Name: "IF"} ||
-            !evaluator.ArrayMode ||
+            !evaluator.IsArrayFormula ||
             !evaluator.Book.Remembers ||
             !evaluator.IsSettled(node))
         {

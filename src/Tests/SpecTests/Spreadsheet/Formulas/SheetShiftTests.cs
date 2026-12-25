@@ -154,6 +154,19 @@ public class SheetShiftTests
         await Assert.That(Formula(xlsx, 0, "B1")).IsEqualTo("SUM(A1:A6)");
     }
 
+    // Whole rows that are locked, $1:$1, as a lookup of a heading has them.
+    [Test]
+    public async Task LockedRows_MoveAsOthersDo()
+    {
+        var xlsx = Type(Book("Data"), 0, ("B1", "x"), ("C2", "3"), ("C4", "4"), ("F9", "=MATCH(\"x\",$1:$1,0)+SUM($2:$4)"));
+        await Assert.That(Read(xlsx).Cell(0, 9, 6)!.Value.Number).IsEqualTo(9);
+
+        xlsx = WorkbookEditor.InsertRows(xlsx, 0, 3, 1, now);
+
+        await Assert.That(Formula(xlsx, 0, "F10")).IsEqualTo("MATCH(\"x\",$1:$1,0)+SUM($2:$5)");
+        await Assert.That(Read(xlsx).Cell(0, 10, 6)!.Value.Number).IsEqualTo(9);
+    }
+
     [Test]
     public async Task DeletedRows_LeaveREF_WhereTheirCellsWere()
     {

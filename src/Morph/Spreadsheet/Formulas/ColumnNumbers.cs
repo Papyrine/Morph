@@ -5,7 +5,7 @@
 /// </summary>
 sealed class ColumnNumbers
 {
-    readonly double[] numbers;
+    double[] numbers;
 
     public ColumnNumbers(FormulaColumn column, int lastRow)
     {
@@ -27,6 +27,14 @@ sealed class ColumnNumbers
         }
     }
 
-    public ReadOnlyMemory<double> Rows(int firstRow, int lastRow) =>
-        numbers.AsMemory(firstRow, lastRow - firstRow + 1);
+    /// <summary>The numbers of some rows, of which the last can be past the last with a cell.</summary>
+    public ReadOnlyMemory<double> Rows(int firstRow, int lastRow)
+    {
+        if (lastRow >= numbers.Length)
+        {
+            Array.Resize(ref numbers, lastRow + 1);
+        }
+
+        return numbers.AsMemory(firstRow, lastRow - firstRow + 1);
+    }
 }

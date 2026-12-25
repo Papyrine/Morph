@@ -22,6 +22,12 @@ sealed class FormulaCell(int row, int column, int sheet)
     /// <summary>An array formula's cells (<c>t="array"</c>), this cell their first.</summary>
     public SheetRange? ArrayRange { get; set; }
 
+    /// <summary>
+    /// Whether an array formula is one Excel 365 keeps so because it could have come to an array (<c>cm</c>), and
+    /// not one entered with Ctrl+Shift+Enter: the two take a list of values in a lookup differently.
+    /// </summary>
+    public bool Dynamic { get; set; }
+
     /// <summary>A formula the engine leaves alone: a data table's, or one in a block an array formula fills.</summary>
     public bool Fixed { get; set; }
 

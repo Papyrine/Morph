@@ -27,6 +27,7 @@ public class RangeMemoryTests
             yield return (first, RandomWorkbookKind.Straight);
             yield return (first, RandomWorkbookKind.Circular);
             yield return (first, RandomWorkbookKind.Ordered);
+            yield return (first, RandomWorkbookKind.Each);
         }
     }
 
@@ -531,6 +532,60 @@ public class RangeMemoryTests
     public async Task ALookupOfWhatIsNotThere_ComesToWhatGoingDownTheColumnDoes(string formula) =>
         await Assert.That(Described(formula, 600, true)).IsEqualTo(Described(formula, 600, false));
 
+    // What a function or an operator makes of a column is worked out once and then looked through as cells are.
+    [Test]
+    [NotInParallel]
+    [Arguments("SUMPRODUCT((MONTH(D$1:D$ROWS#)=MONTH(DROW#))*F$1:F$ROWS#)", false)]
+    [Arguments("SUMPRODUCT((YEAR(D$1:D$ROWS#)*100+MONTH(D$1:D$ROWS#)=190001)*(C$1:C$ROWS#=CROW#))", false)]
+    [Arguments("SUMPRODUCT((LEFT(B$1:B$ROWS#,4)=LEFT(BROW#,4))*F$1:F$ROWS#)", false)]
+    [Arguments("SUMPRODUCT((MONTH(D$1:DROW#)=MONTH(DROW#))*F$1:FROW#)", false)]
+    [Arguments("SUMPRODUCT(--(ROUND(F$1:F$ROWS#,0)>FROW#))", false)]
+    [Arguments("SUMPRODUCT((C$1:C$ROWS#&H$1:H$ROWS#=CROW#&HROW#)*F$1:F$ROWS#)", false)]
+    [Arguments("SUMPRODUCT(--ISNUMBER(MATCH(C$1:C$ROWS#,H$1:H$ROWS#,0)))", false)]
+    [Arguments("SUMPRODUCT((MOD(ROW(F$1:F$ROWS#),7)=MOD(ROW#,7))*F$1:F$ROWS#)", false)]
+    [Arguments("SUM((MONTH(D$1:D$ROWS#)=MONTH(DROW#))*F$1:F$ROWS#)", true)]
+    [Arguments("MAX(IF(TRIM(B$1:B$ROWS#)=BROW#,F$1:F$ROWS#))", true)]
+    [Arguments("MATCH(BROW#,TRIM(B$1:B$ROWS#),0)", true)]
+    [Arguments("MATCH(1,(LEFT(B$1:B$ROWS#,5)=LEFT(BROW#,5))*(C$1:C$ROWS#=CROW#),0)", true)]
+    [Arguments("IFERROR(INDEX(F$1:F$ROWS#,SMALL(IF(C$1:C$ROWS#=C$1,ROW(F$1:F$ROWS#)),ROW#)),0)", true)]
+    [Arguments("IFERROR(INDEX(UNIQUE(C$1:C$ROWS#),ROW#),0)", true)]
+    [Arguments("INDEX(FREQUENCY(D$1:D$ROWS#,E$1:E$ROWS#),ROW#)", true)]
+    [Arguments("LOOKUP(2,1/((B$1:B$ROWS#=BROW#)*(C$1:C$ROWS#=CROW#)),F$1:F$ROWS#)", false)]
+    [Arguments("SUM(COUNTIFS(C$1:C$ROWS#,{\"group1\",\"group2\"},B$1:B$ROWS#,BROW#))", false)]
+    [Arguments("XMATCH(BROW#,B$1:B$ROWS#)", false)]
+    public async Task AFunctionOfARange_IsNotWorkedOutInEveryRow(string formula, bool arrays)
+    {
+        await Assert.That(Read(formula, 4000, arrays) / (double) Read(formula, 1000, arrays)).IsLessThan(6);
+        Allocated(formula, 100, arrays);
+        await Assert.That(Allocated(formula, 4000, arrays) / (double) Allocated(formula, 1000, arrays)).IsLessThan(6);
+        await Assert.That(Described(formula, 300, true, arrays)).IsEqualTo(Described(formula, 300, false, arrays));
+    }
+
+    // What SEARCH looks for is made into a pattern once for a formula, and not again for each cell it looks in.
+    [Test]
+    [NotInParallel]
+    public async Task APattern_IsMadeOnceForTheCellsItIsLookedForIn()
+    {
+        const int rows = 300;
+        const string formula = "SUMPRODUCT(--ISNUMBER(SEARCH(BROW#,B$1:B$ROWS#)))";
+        Allocated(formula, 100);
+
+        await Assert.That(Allocated(formula, rows) / (rows * rows)).IsLessThan(1000);
+    }
+
+    // A column that counts itself is in a circle, and its cells are read one by one as they are worked out: those
+    // there are, and not the million that a whole column has.
+    [Test]
+    [Arguments("COUNTIF(I:I,\"<>\"&AROW#)")]
+    [Arguments("COUNTIFS(I:I,\"<>\"&AROW#,B:B,\"\")")]
+    [Arguments("SUMPRODUCT((I:I<AROW#)/COUNTIF(I:I,I:I&\"\"))")]
+    public async Task AWholeColumnThatReadsItself_IsReadAsFarAsThereAreCells(string formula)
+    {
+        const int rows = 40;
+
+        await Assert.That(Read(formula, rows)).IsBetween(rows * rows, rows * rows * rows * 2);
+    }
+
     static string Described(string formula, int rows, bool remembers, bool arrays = false)
     {
         var book = FilledDown(formula, rows, remembers, arrays);
@@ -543,7 +598,7 @@ public class RangeMemoryTests
     {
         var book = FilledDown(formula, rows, arrays: arrays);
         book.Recalculate();
-        return book.Sheets[0].RowsRead;
+        return book.Sheets.Sum(_ => _.RowsRead);
     }
 
     static FormulaWorkbook FilledDown(string formula, int rows, bool remembers = true, bool arrays = false)

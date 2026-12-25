@@ -612,12 +612,19 @@ a grid rather than on pages. Three layers, as for Word documents:
   chain thousands long and the WebAssembly stack is small — and works anything OFFSET or INDIRECT makes on
   demand, bounded. Structured references (`Table[[#This Row],[Price]]`) resolve against `FormulaTable`s;
   defined names are worked as array formulas, as Excel works them (wedding-invitation-tracker's
-  `SUM(IF(...))`). The functions are `FormulaFunctions.*.cs` (~150); one the engine lacks makes the cell
+  `SUM(IF(...))`). The functions are `FormulaFunctions.*.cs` (~160); one the engine lacks makes the cell
   keep its cached value and the workbook ask Excel to recalculate on load (`NeedsExcel`,
   `fullCalcOnLoad`). `FormulaCorpusTests` works out every corpus workbook and compares every formula with
   Excel's cached value — **a new function or rule must keep it green** — `FormulaEngineTests` pins the
   rules one by one, and `FormulaResultTests` (a file for each rule) the values Excel gave when asked over COM.
-  A whole power is multiplied out as Excel does it (`FormulaPower`): `Math.Pow` parts from it in the last bit.
+  A whole power is multiplied out as Excel does it, and any other is e to the logarithm times the power
+  (`FormulaPower`): `Math.Pow` parts from both in the last bit.
+  **What a function does with a range or a list where it takes one value** goes by the argument
+  (`ArgumentKind`, given beside each function) and by where in the formula it stands (`ArrayWork`):
+  `SUMPRODUCT((MONTH(A2:A9)=1)*1)` works out a month for every cell, `SUMPRODUCT(MAX(LEN(A2:A9)))` is
+  `#VALUE!`, and an array formula works everything so. A new function has to say what each argument is.
+  `ExcelAnswersTests` holds some 2,800 formulas to what Excel gave when asked over COM, each as it is written, as
+  an array formula and as Excel 365 keeps one typed (`cm`), but for a couple of dozen listed there as known to differ.
   **A formula filled down must not read its range through in every row**: every value-changing edit works the
   whole workbook out, on one WebAssembly thread, and 8,000 running totals took seconds and 4.8 GB. So a
   sheet keeps its cells by column (`FormulaColumn`; `FormulaSheet.In` goes through a range with nothing
@@ -659,11 +666,18 @@ a grid rather than on pages. Three layers, as for Word documents:
   (`HeadedColumns`). An array formula that picks rows (`{=MAX(IF(A2:A9=A2,C2:C9))}`,
   `{=MATCH(1,(A2:A9=A2)*(B2:B9=B2),0)}`) makes no arrays (`PickedValues`, `ComparedPlaces`,
   `RememberedArray`).
+  What a function or an operator makes of columns alone (`MONTH(A2:A9)`, `LEFT(A2:A9,3)`, `A2:A9&B2:B9`) is
+  worked out once for every row there is, when formulas have asked for it in as many rows as go twice through
+  the sheet, and kept in a column of a sheet beside the workbook's own (`CellByCell`,
+  `FormulaEvaluator.Derived`, `FormulaWorkbook.Beside`): the index, the conditions and the orders then read it as
+  they read cells. So a function whose arguments are all `ArgumentKind.Each` has to go by their values and by
+  nothing else.
   Some still go through their rows in every formula, which `NumberArrays` does several at a time for a
   SUMPRODUCT of numbers: decimals with two amounts that both change, or times another number in each row; a
-  table of decimals with an amount that changes; STDEV, VAR and MODE over ranges that grow or slide; columns
-  joined to be compared (`A2:A9&B2:B9=A2&B2`); a SUMIF of more than one column; and how many different values
-  there are down to the formula's own row.
+  table of decimals with an amount that changes; STDEV, VAR and MODE over ranges that grow or slide; what is
+  made of a range and the formula's own value together (`ABS(A2:A9-A2)<5`, `EXACT(A2:A9,A2)`,
+  `SEARCH(A2,B2:B9)`); a SUMIF of more than one column; and how many different values there are down to the
+  formula's own row.
 - **The workbook editor** (core, internal): `WorkbookEditor` takes bytes and returns bytes — `SetCells`
   (what was typed, read by `CellEntry` as Excel reads typing, implied formats included), `Clear`, `Copy`
   (formulas moved by `FormulaShifter`), `Format` (`StyleBook` makes or reuses the xf, font, fill, border),

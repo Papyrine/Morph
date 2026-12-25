@@ -74,6 +74,31 @@ public class WorkbookEditorTests
         await Assert.That(book.Cell(0, 3, 1)!.Formula).IsEqualTo("_xlfn.IFS(A1=1,\"one\")");
         await Assert.That(Cached(xlsx, 3, 1).Text).IsEqualTo("one");
         await Assert.That(FormulaText.ForDisplay(book.Cell(0, 3, 1)!.Formula!)).IsEqualTo("=IFS(A1=1,\"one\")");
+
+        xlsx = Type(xlsx, ("B1", "=counta(unique(a1:a3))+xmatch(1,a1:a3)+lookup(1,a1:a3)"));
+        await Assert.That(Read(xlsx).Cell(0, 1, 2)!.Formula).IsEqualTo("COUNTA(_xlfn.UNIQUE(A1:A3))+_xlfn.XMATCH(1,A1:A3)+LOOKUP(1,A1:A3)");
+        await Assert.That(Cached(xlsx, 1, 2).Number).IsEqualTo(5);
+    }
+
+    // An array formula entered in one cell is one, though it fills no other: written as an ordinary formula it would
+    // take the value of its own row. One that Excel 365 marks (cm) finds something for each value that INDEX is asked
+    // for, and one entered with Ctrl+Shift+Enter for the first alone.
+    [Test]
+    public async Task AnArrayFormulaOfOneCell_IsWorkedOutAsOne()
+    {
+        var cells = WrittenWorkbook.Cells(
+            3,
+            3,
+            ("B1", "<f t=\"array\" ref=\"B1\">SUM(IF(A1:A3&gt;15,A1:A3))</f>"),
+            ("C1", "<f t=\"array\" ref=\"C1\">SUM(INDEX(A1:A3,{1,3}+0))</f>"),
+            ("C2", "<f t=\"array\" ref=\"C2\">SUM(INDEX(A1:A3,{1,3}+0))</f>"));
+        var xlsx = WrittenWorkbook.Create([("Data", cells.Replace("<c r=\"C2\">", "<c r=\"C2\" cm=\"1\">"))]);
+
+        xlsx = Type(xlsx, ("A2", "25"));
+
+        await Assert.That(Cached(xlsx, 1, 2).Number).IsEqualTo(55);
+        await Assert.That(Cached(xlsx, 1, 3).Number).IsEqualTo(10);
+        await Assert.That(Cached(xlsx, 2, 3).Number).IsEqualTo(40);
     }
 
     [Test]

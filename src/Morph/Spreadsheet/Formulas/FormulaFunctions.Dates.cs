@@ -2,6 +2,7 @@ static partial class FormulaFunctions
 {
     static void RegisterDates(Action<FormulaFunction> add)
     {
+        var each = Each(add);
         add(new("TODAY", 0, 0, _ => Number(Math.Floor(FormulaCoercion.ToSerial(_.Evaluator.Book.Now.Date, _.DateSystem))))
         {
             Volatile = true
@@ -10,25 +11,25 @@ static partial class FormulaFunctions
         {
             Volatile = true
         });
-        add(new("DATE", 3, 3, Date));
-        add(new("TIME", 3, 3, Time));
-        add(new("YEAR", 1, 1, _ => DatePart(_, Year)));
-        add(new("MONTH", 1, 1, _ => DatePart(_, Month)));
-        add(new("DAY", 1, 1, _ => DatePart(_, Day)));
-        add(new("HOUR", 1, 1, _ => TimePart(_, 3_600, 24)));
-        add(new("MINUTE", 1, 1, _ => TimePart(_, 60, 60)));
-        add(new("SECOND", 1, 1, _ => TimePart(_, 1, 60)));
-        add(new("WEEKDAY", 1, 2, Weekday));
-        add(new("WEEKNUM", 1, 2, WeekNumber));
-        add(new("ISOWEEKNUM", 1, 1, IsoWeekNumber));
-        add(new("EDATE", 2, 2, _ => MonthsOn(_, false)));
-        add(new("EOMONTH", 2, 2, _ => MonthsOn(_, true)));
-        add(new("DAYS", 2, 2, Days));
-        add(new("DATEDIF", 3, 3, DateDifference));
-        add(new("DATEVALUE", 1, 1, DateValue));
-        add(new("TIMEVALUE", 1, 1, TimeValue));
-        add(new("NETWORKDAYS", 2, 3, NetworkDays));
-        add(new("WORKDAY", 2, 3, WorkDay));
+        each(new("DATE", 3, 3, Date));
+        each(new("TIME", 3, 3, Time));
+        each(new("YEAR", 1, 1, _ => DatePart(_, Year)));
+        each(new("MONTH", 1, 1, _ => DatePart(_, Month)));
+        each(new("DAY", 1, 1, _ => DatePart(_, Day)));
+        each(new("HOUR", 1, 1, _ => TimePart(_, 3_600, 24)));
+        each(new("MINUTE", 1, 1, _ => TimePart(_, 60, 60)));
+        each(new("SECOND", 1, 1, _ => TimePart(_, 1, 60)));
+        each(new("WEEKDAY", 1, 2, Weekday));
+        add(Taking(new("WEEKNUM", 1, 2, WeekNumber), ArgumentKind.EachOfArray));
+        each(new("ISOWEEKNUM", 1, 1, IsoWeekNumber));
+        add(Taking(new("EDATE", 2, 2, _ => MonthsOn(_, false)), ArgumentKind.EachOfArray));
+        add(Taking(new("EOMONTH", 2, 2, _ => MonthsOn(_, true)), ArgumentKind.EachOfArray));
+        each(new("DAYS", 2, 2, Days));
+        each(new("DATEDIF", 3, 3, DateDifference));
+        each(new("DATEVALUE", 1, 1, DateValue));
+        each(new("TIMEVALUE", 1, 1, TimeValue));
+        add(Taking(new("NETWORKDAYS", 2, 3, NetworkDays), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
+        add(Taking(new("WORKDAY", 2, 3, WorkDay), ArgumentKind.EachOfArray, ArgumentKind.EachOfArray, ArgumentKind.Whole));
     }
 
     // A serial argument as a date; before day 0 or past 9999 it is #NUM!.
@@ -407,8 +408,9 @@ static partial class FormulaFunctions
         return Error(FormulaError.Value);
     }
 
-    static HashSet<double> Holidays(FunctionArguments args, int index)
+    static HashSet<double> Holidays(FunctionArguments args, int index, out FormulaValue error)
     {
+        error = default;
         var holidays = new HashSet<double>();
         if (args.IsMissing(index))
         {
@@ -417,6 +419,12 @@ static partial class FormulaFunctions
 
         foreach (var value in args.Array(index))
         {
+            if (value.IsError)
+            {
+                error = value;
+                break;
+            }
+
             if (value.IsNumber)
             {
                 holidays.Add(Math.Floor(value.Number));
@@ -443,7 +451,12 @@ static partial class FormulaFunctions
             return last;
         }
 
-        var holidays = Holidays(args, 2);
+        var holidays = Holidays(args, 2, out var error);
+        if (error.IsError)
+        {
+            return error;
+        }
+
         var sign = 1;
         if (end < start)
         {
@@ -478,7 +491,12 @@ static partial class FormulaFunctions
             return days;
         }
 
-        var holidays = Holidays(args, 2);
+        var holidays = Holidays(args, 2, out var error);
+        if (error.IsError)
+        {
+            return error;
+        }
+
         var step = Math.Sign(days.Number);
         var remaining = Math.Abs(days.Number);
         var day = start.Date;

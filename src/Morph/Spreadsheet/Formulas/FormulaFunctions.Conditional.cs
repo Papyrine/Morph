@@ -1,43 +1,9 @@
 // COUNTIF, SUMIFS and the rest: what stands where a criterion holds.
 static partial class FormulaFunctions
 {
-    // An array of criteria counts for each: SUMPRODUCT(1/COUNTIF(r, r&"")) is how many different values
-    // r holds, as inventory-list-accessibility-guide counts its bins.
     static FormulaValue CountIf(FunctionArguments args)
     {
-        var criteria = args.Evaluator.Operand(args.Raw(1));
-        if (!criteria.IsArray)
-        {
-            return CountMatching(args, args.Evaluator.Scalar(criteria));
-        }
-
-        if (!args.Evaluator.Book.Remembers)
-        {
-            return FormulaEvaluator.Map(criteria, _ => CountMatching(args, _));
-        }
-
-        // A value that stands in the range more than once is asked for as often.
-        var counts = new Dictionary<(FormulaValueKind, double, string), FormulaValue>();
-        return FormulaEvaluator.Map(
-            criteria,
-            _ =>
-            {
-                ref var count = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(
-                    counts,
-                    (_.Kind, _.IsError ? (int) _.Error : _.Number, _.Text),
-                    out var isKnown);
-                if (!isKnown)
-                {
-                    count = CountMatching(args, _);
-                }
-
-                return count;
-            });
-    }
-
-    static FormulaValue CountMatching(FunctionArguments args, FormulaValue criterion)
-    {
-        var wanted = FormulaCriterion.Parse(criterion, args.DateSystem);
+        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateSystem);
         var raw = args.Raw(0);
         if (raw is
             {
@@ -48,8 +14,6 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        // Every cell of the range as it is written, down to the last of a whole column, counts where the
-        // criterion matches blank.
         var (rows, columns) = Declared(raw);
         return Number(Matching(args.Evaluator, [raw], [wanted], null, rows, columns, ConditionalKind.Count).Matched);
     }
@@ -96,25 +60,20 @@ static partial class FormulaFunctions
             }
         }
 
-        // Only as far as any of the ranges has cells: past that every range is blank.
         var (rows, columns) = Declared(ranges[0]);
-        var (filledRows, filledColumns) = (0, 0);
         foreach (var range in values is { } valueRange ? [.. ranges, valueRange] : ranges)
         {
             if (Declared(range) != (rows, columns))
             {
                 return Error(FormulaError.Value);
             }
-
-            var size = Size(evaluator, range);
-            filledRows = Math.Max(filledRows, size.Rows);
-            filledColumns = Math.Max(filledColumns, size.Columns);
         }
 
-        return Result(kind, Matching(evaluator, ranges, criteria, values, Math.Min(rows, filledRows), Math.Min(columns, filledColumns), kind));
+        return Result(kind, Matching(evaluator, ranges, criteria, values, rows, columns, kind));
     }
 
-    // What stands where every criterion holds, in the first rows and columns of ranges that have as many.
+    // What stands where every criterion holds, in the first rows and columns of ranges that have as many. Every cell
+    // of a range as it is written, down to the last of a whole column, counts where the criterion matches blank.
     static ConditionalTally Matching(
         FormulaEvaluator evaluator,
         IReadOnlyList<FormulaValue> ranges,
@@ -124,18 +83,37 @@ static partial class FormulaFunctions
         int columns,
         ConditionalKind kind)
     {
-        if (ranges.All(_ => Settled(evaluator, _)) &&
-            (values is not { } wanted || Settled(evaluator, wanted)))
+        var read = ranges;
+        if (values is { } beside)
         {
+            read = [.. ranges, beside];
+        }
+
+        var countsBlanks = values == null && criteria.All(_ => _.Matches(FormulaValue.Blank));
+        var tally = new ConditionalTally();
+        if (read.All(_ => Settled(evaluator, _)))
+        {
+            var across = Math.Max(1, Filled(evaluator, read, rows, columns).Columns);
             var pairs = ranges.Zip(criteria, (range, criterion) => (range.Area, criterion)).ToList();
-            return new Conditions(evaluator, pairs, values?.Area, columns, kind).Tally(rows);
+            tally = new Conditions(evaluator, pairs, values?.Area, across, kind).Tally(rows);
+            tally.Matched += countsBlanks ? (long) rows * (columns - across) : 0;
+            return tally;
         }
 
         // An array, or cells that are only worked out as they are come to.
-        var tally = new ConditionalTally();
         for (var row = 0; row < rows; row++)
         {
-            for (var column = 0; column < columns; column++)
+            // Asked in every row, as an array formula that is worked out here can put cells further down.
+            var (last, across) = Filled(evaluator, read, rows, columns);
+            if (row >= last)
+            {
+                tally.Matched += countsBlanks ? (long) (rows - row) * columns : 0;
+                break;
+            }
+
+            evaluator.WentThrough(1);
+            tally.Matched += countsBlanks ? columns - across : 0;
+            for (var column = 0; column < across; column++)
             {
                 var all = true;
                 for (var index = 0; index < ranges.Count && all; index++)
@@ -161,6 +139,31 @@ static partial class FormulaFunctions
         }
 
         return tally;
+    }
+
+    // How many of the rows and the columns of some ranges there is anything in: past the last cell that any of the
+    // sheets has there is only blank, and a whole column that reads itself is not to be gone down to its end.
+    static (int Rows, int Columns) Filled(FormulaEvaluator evaluator, IReadOnlyList<FormulaValue> ranges, int rows, int columns)
+    {
+        var (filledRows, filledColumns) = (0, 0);
+        foreach (var range in ranges)
+        {
+            if (!range.IsReference)
+            {
+                return (rows, columns);
+            }
+
+            var area = range.Area;
+            if (area.Sheet >= 0 &&
+                area.Sheet < evaluator.Book.Sheets.Count)
+            {
+                var sheet = evaluator.Book.Sheets[area.Sheet];
+                filledRows = Math.Max(filledRows, sheet.MaxRow - area.FirstRow + 1);
+                filledColumns = Math.Max(filledColumns, sheet.MaxColumn - area.FirstColumn + 1);
+            }
+        }
+
+        return (Math.Min(rows, filledRows), Math.Min(columns, filledColumns));
     }
 
     static bool Settled(FormulaEvaluator evaluator, FormulaValue range) =>
@@ -240,7 +243,7 @@ static partial class FormulaFunctions
             }
         }
 
-        var (rows, columns) = Size(args.Evaluator, range);
+        var (rows, columns) = Declared(range);
         return Result(kind, Matching(args.Evaluator, [range], [wanted], values, rows, columns, kind));
     }
 }

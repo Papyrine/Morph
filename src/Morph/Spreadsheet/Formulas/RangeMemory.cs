@@ -36,6 +36,11 @@ sealed class RangeMemory(FormulaWorkbook book)
     // every row on.
     const int starts = 64;
 
+    // How many cells may be kept of what formulas make of columns, some hundred and fifty bytes each.
+    const int roomBeside = 1 << 18;
+    int heldBeside;
+    int columnsBeside;
+
     readonly Dictionary<RangeStart, (int Asked, RangeRun? Run)> runs = [];
     readonly Dictionary<RangeStart, long> kept = [];
     readonly Dictionary<RangeStart, (int Asked, Stretches? Known)> stretches = [];
@@ -52,6 +57,7 @@ sealed class RangeMemory(FormulaWorkbook book)
     readonly Dictionary<OrderedKey, (int Asked, SizedNumbers? Known)> sized = [];
     readonly Dictionary<OrderedKey, (int Asked, ProductTerms? Known)> terms = [];
     readonly Dictionary<OrderedKey, (double First, HashSet<double>? More)> factors = [];
+    readonly Dictionary<OrderedKey, (long Asked, int Column)> derived = [];
     readonly List<FormulaColumn> columns = [];
     readonly Stack<List<double>> lists = [];
 
@@ -73,7 +79,11 @@ sealed class RangeMemory(FormulaWorkbook book)
         sized.Clear();
         terms.Clear();
         factors.Clear();
+        derived.Clear();
+        book.ForgetBeside();
         held = 0;
+        heldBeside = 0;
+        columnsBeside = 0;
         foreach (var column in columns)
         {
             column.Forget();
@@ -315,6 +325,40 @@ sealed class RangeMemory(FormulaWorkbook book)
     /// <summary>The array that operators make of ranges in an array formula.</summary>
     public RememberedArray? Array(OrderedKey key, Func<RememberedArray?> make) =>
         Learnt(arrays, key, seldom, make, _ => _.Values.Array.Length);
+
+    /// <summary>
+    /// The column that holds what a function or an operator comes to in each row, and the sheet it is in
+    /// (<see cref="FormulaWorkbook.Beside"/>), or null while it is better worked out: until formulas have asked for it
+    /// in as many rows as go twice through all there are.
+    /// </summary>
+    public (int Sheet, int Column)? Derived(OrderedKey key, int asked, int rows, Func<FormulaValue[,]?> work)
+    {
+        derived.TryGetValue(key, out var known);
+        if (known.Asked > (long) seldom * rows)
+        {
+            return known.Column > 0 ? (book.Beside.Index, known.Column) : null;
+        }
+
+        known.Asked += asked;
+        if (known.Asked > (long) seldom * rows &&
+            heldBeside + rows <= roomBeside &&
+            work() is { } values)
+        {
+            known.Column = ++columnsBeside;
+            heldBeside += rows;
+            var sheet = book.Beside;
+            for (var row = 0; row < rows; row++)
+            {
+                if (values[row, 0] is {IsBlank: false} value)
+                {
+                    sheet.Add(row + 1, known.Column).Value = value;
+                }
+            }
+        }
+
+        derived[key] = known;
+        return known.Column > 0 ? (book.Beside.Index, known.Column) : null;
+    }
 
     /// <summary>
     /// How many rows above the one that some columns' ranges start in the others have begun to, so that all of

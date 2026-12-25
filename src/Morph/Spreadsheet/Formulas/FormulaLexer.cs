@@ -131,6 +131,12 @@ static class FormulaLexer
                 return Reference(text, start, columnMatch.Length, null, start);
             }
 
+            if (ch == '$' &&
+                rows.Match(text, start) is {Success: true} lockedMatch)
+            {
+                return Reference(text, start, lockedMatch.Length, null, start);
+            }
+
             var name = identifier.Match(text, start);
             if (!name.Success)
             {

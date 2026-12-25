@@ -28,8 +28,21 @@ static partial class FormulaFunctions
         RegisterText(Add);
         RegisterDates(Add);
         RegisterLookup(Add);
+        RegisterArrays(Add);
         return all;
     }
+
+    // Adds functions that take one value of each of their arguments.
+    static Action<FormulaFunction> Each(Action<FormulaFunction> add) =>
+        _ => add(Taking(_, ArgumentKind.Each));
+
+    // A function with the kinds of its arguments, the last being that of all there are after it.
+    static FormulaFunction Taking(FormulaFunction function, params ArgumentKind[] kinds) =>
+        function with {Kinds = _ => kinds[Math.Min(_, kinds.Length - 1)]};
+
+    // One that takes pairs of a range and what is asked of it, after so many ranges.
+    static FormulaFunction TakingPairs(FormulaFunction function, int first) =>
+        function with {Kinds = _ => _ >= first && (_ - first) % 2 == 1 ? ArgumentKind.Each : ArgumentKind.Cells};
 
     static FormulaValue Error(FormulaError error) =>
         FormulaValue.FromError(error);
@@ -105,18 +118,22 @@ static partial class FormulaFunctions
         return source;
     }
 
+    // How many rows and columns there are to go along in a range or an array: of a whole column as many as have cells.
     static (int Rows, int Columns) Size(FormulaEvaluator evaluator, FormulaValue source)
     {
         if (source.IsReference)
         {
-            var area = evaluator.Bounded(source.Area);
-            if (source.Area.LastRow == CellReference.MaxRow ||
-                source.Area.LastColumn == CellReference.MaxColumn)
+            var area = source.Area;
+            if (area.Sheet < 0 ||
+                area.Sheet >= evaluator.Book.Sheets.Count)
             {
                 return (area.Rows, area.Columns);
             }
 
-            return (source.Area.Rows, source.Area.Columns);
+            var sheet = evaluator.Book.Sheets[area.Sheet];
+            return (
+                area.LastRow == CellReference.MaxRow ? Math.Max(1, Math.Min(area.LastRow, sheet.MaxRow) - area.FirstRow + 1) : area.Rows,
+                area.LastColumn == CellReference.MaxColumn ? Math.Max(1, Math.Min(area.LastColumn, sheet.MaxColumn) - area.FirstColumn + 1) : area.Columns);
         }
 
         if (source.IsArray)

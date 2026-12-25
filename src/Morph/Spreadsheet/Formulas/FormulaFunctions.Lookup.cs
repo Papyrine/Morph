@@ -2,25 +2,35 @@ static partial class FormulaFunctions
 {
     static void RegisterLookup(Action<FormulaFunction> add)
     {
-        add(new("VLOOKUP", 3, 4, _ => TableLookup(_, true)));
-        add(new("HLOOKUP", 3, 4, _ => TableLookup(_, false)));
-        add(new("MATCH", 2, 3, Match));
-        add(new("INDEX", 2, 4, Index));
-        add(new("XLOOKUP", 3, 6, XLookup));
-        add(new("CHOOSE", 2, 255, Choose));
-        add(new("ROW", 0, 1, _ => Position(_, true)));
-        add(new("COLUMN", 0, 1, _ => Position(_, false)));
-        add(new("ROWS", 1, 1, _ => Extent(_, true)));
-        add(new("COLUMNS", 1, 1, _ => Extent(_, false)));
-        add(new("OFFSET", 3, 5, Offset)
+        var each = Each(add);
+        add(Taking(new("VLOOKUP", 3, 4, _ => TableLookup(_, true)), ArgumentKind.One, ArgumentKind.Chosen, ArgumentKind.EachWithin, ArgumentKind.One));
+        add(Taking(new("HLOOKUP", 3, 4, _ => TableLookup(_, false)), ArgumentKind.One, ArgumentKind.Chosen, ArgumentKind.EachWithin, ArgumentKind.One));
+        add(Taking(new("MATCH", 2, 3, Match), ArgumentKind.Each, ArgumentKind.Whole, ArgumentKind.Each));
+        add(Taking(new("INDEX", 2, 4, Index), ArgumentKind.Array, ArgumentKind.One) with
         {
-            Volatile = true
+            Picks = true
         });
-        add(new("INDIRECT", 1, 2, Indirect)
+        add(Taking(new("XLOOKUP", 3, 6, XLookup), ArgumentKind.One, ArgumentKind.Array, ArgumentKind.Array, ArgumentKind.Chosen, ArgumentKind.One));
+        add(Taking(new("XMATCH", 2, 4, XMatch), ArgumentKind.One, ArgumentKind.Array, ArgumentKind.One));
+        add(Taking(new("LOOKUP", 2, 3, Lookup), ArgumentKind.Each, ArgumentKind.Array));
+        add(Picking(new("CHOOSE", 2, 255, Choose)));
+        add(Taking(new("ROW", 0, 1, _ => Position(_, true)), ArgumentKind.Chosen));
+        add(Taking(new("COLUMN", 0, 1, _ => Position(_, false)), ArgumentKind.Chosen));
+        add(Taking(new("ROWS", 1, 1, _ => Extent(_, true)), ArgumentKind.Array));
+        add(Taking(new("COLUMNS", 1, 1, _ => Extent(_, false)), ArgumentKind.Array));
+        add(Taking(new("OFFSET", 3, 5, Offset), ArgumentKind.Whole, ArgumentKind.Each) with
         {
-            Volatile = true
+            Volatile = true,
+            MakesReferences = true,
+            Picks = true
         });
-        add(new("ADDRESS", 2, 5, Address));
+        add(Taking(new("INDIRECT", 1, 2, Indirect), ArgumentKind.Each, ArgumentKind.One) with
+        {
+            Volatile = true,
+            MakesReferences = true,
+            Picks = true
+        });
+        each(new("ADDRESS", 2, 5, Address));
     }
 
     // What VLOOKUP, HLOOKUP and MATCH look for: a blank cell's is 0.
@@ -117,6 +127,87 @@ static partial class FormulaFunctions
         return null;
     }
 
+    // LOOKUP finds the last value that is not past the one wanted, and answers with what stands there in its results
+    // or, where it has none, at the end of the row or column it was found in: the first row of a table wider than it
+    // is tall, and else the first column. An error among what it goes along is passed over, so
+    // LOOKUP(2,1/((A2:A9=A2)*(B2:B9=B2)),C2:C9) finds the last row where both hold.
+    static FormulaValue Lookup(FunctionArguments args)
+    {
+        var wanted = Wanted(args);
+        if (wanted.IsError)
+        {
+            return wanted;
+        }
+
+        var hasResults = args.Count > 2;
+        if (args.IsMissing(1) ||
+            (hasResults && args.IsMissing(2)))
+        {
+            return Error(FormulaError.Value);
+        }
+
+        var evaluator = args.Evaluator;
+        using var within = args.Within(1);
+        var comparisons = LastHeld(evaluator, args.Node(1), wanted);
+        var remembered = comparisons == null ? evaluator.Remembered(args.Node(1)) : null;
+        var lookIn = comparisons == null ? remembered?.Values ?? args.Raw(1) : FormulaValue.FromArea(comparisons.Size);
+        if (lookIn.IsError)
+        {
+            return lookIn;
+        }
+
+        var (rows, columns) = Size(evaluator, lookIn);
+        var down = rows >= columns;
+        var found = comparisons == null
+            ? new LookupVector(evaluator, lookIn, down ? rows : columns, down, remembered).Approximate(wanted, false)
+            : ComparedPlaces.Find(evaluator, comparisons, true);
+        if (found < 0)
+        {
+            return Error(FormulaError.NotAvailable);
+        }
+
+        if (!hasResults)
+        {
+            return down ? At(evaluator, lookIn, found, columns - 1) : At(evaluator, lookIn, rows - 1, found);
+        }
+
+        var results = args.Raw(2);
+        if (results.IsError)
+        {
+            return results;
+        }
+
+        var (tall, wide) = results.IsReference ? (results.Area.Rows, results.Area.Columns) : Size(evaluator, results);
+        if ((tall > 1 && wide > 1) ||
+            (!results.IsReference && found >= Math.Max(tall, wide)))
+        {
+            return Error(FormulaError.NotAvailable);
+        }
+
+        // Results that lie the other way are gone along all the same, and cells past their end.
+        return tall > 1 || (wide == 1 && down) ? At(evaluator, results, found, 0) : At(evaluator, results, 0, found);
+    }
+
+    // The comparisons in 1/((A2:A9=A2)*(B2:B9=B2)), whose last place that is no error is where they all hold.
+    static Comparisons? LastHeld(FormulaEvaluator evaluator, FormulaNode node, FormulaValue wanted) =>
+        node is BinaryNode {Operator: "/", Left: NumberNode {Value: 1}, Right: var held} &&
+        wanted is {IsNumber: true, Number: >= 1}
+            ? ComparedPlaces.Read(evaluator, held, Number(1)) ?? ComparedPlaces.Read(evaluator, held, FormulaValue.True)
+            : null;
+
+    // What INDEX(x,0) and INDEX(x,) are of, which is all of x: they stand in MATCH and SUMPRODUCT to have x worked
+    // cell by cell in an ordinary formula.
+    static FormulaNode? Whole(FormulaNode node)
+    {
+        if (node is not CallNode {Name: "INDEX", Arguments: {Count: 2 or 3} arguments} ||
+            arguments.Skip(1).Any(_ => _ is not (MissingNode or NumberNode {Value: 0})))
+        {
+            return null;
+        }
+
+        return arguments[0];
+    }
+
     static FormulaValue Match(FunctionArguments args)
     {
         var wanted = Wanted(args);
@@ -132,15 +223,24 @@ static partial class FormulaFunctions
         }
 
         var evaluator = args.Evaluator;
+        var node = Whole(args.Node(1));
+        using var within = node == null ? args.Within(1) : evaluator.Enter(ArrayWork.All);
+        node ??= args.Node(1);
         if (type.Number == 0 &&
-            ComparedPlaces.Read(evaluator, args.Node(1), wanted) is { } comparisons)
+            ComparedPlaces.Read(evaluator, node, wanted) is { } comparisons)
         {
             var place = ComparedPlaces.Find(evaluator, comparisons, false);
             return place < 0 ? Error(FormulaError.NotAvailable) : Number(place + 1);
         }
 
-        var remembered = evaluator.Remembered(args.Node(1));
-        if (Vector(evaluator, remembered?.Values ?? args.Raw(1), remembered) is not { } vector)
+        var remembered = evaluator.Remembered(node);
+        var lookIn = remembered?.Values ?? args.Raw(1);
+        if (lookIn.IsError)
+        {
+            return lookIn;
+        }
+
+        if (Vector(evaluator, lookIn, remembered) is not { } vector)
         {
             return Error(FormulaError.NotAvailable);
         }
@@ -182,7 +282,7 @@ static partial class FormulaFunctions
         }
 
         var evaluator = args.Evaluator;
-        var (rows, columns) = Size(evaluator, source);
+        var (rows, columns) = source.IsReference ? (source.Area.Rows, source.Area.Columns) : Size(evaluator, source);
         var r = (int) row.Number;
         var c = (int) column.Number;
 
@@ -275,33 +375,13 @@ static partial class FormulaFunctions
         }
 
         var evaluator = args.Evaluator;
-        var isExact = args.IsMissing(4) || args.Node(4) is NumberNode {Value: 0};
-        var comparisons = isExact ? ComparedPlaces.Read(evaluator, args.Node(1), wanted) : null;
-        var remembered = comparisons == null ? evaluator.Remembered(args.Node(1)) : null;
-        var lookIn = comparisons == null ? remembered?.Values ?? args.Raw(1) : FormulaValue.FromArea(comparisons.Size);
+        using var within = args.Within(1);
         var results = args.Raw(2);
-        if (Vector(evaluator, lookIn, remembered) is not { } vector)
+        if (Sought(args, wanted, 4, out var found, out var lookIn) is { } error)
         {
-            return Error(FormulaError.Value);
+            return error;
         }
 
-        var mode = Integer(args, 4, 0);
-        if (mode.IsError)
-        {
-            return mode;
-        }
-
-        var search = Integer(args, 5, 1);
-        if (search.IsError)
-        {
-            return search;
-        }
-
-        var backwards = search.Number < 0;
-        var side = mode.Number is -1 or 1 ? (int) mode.Number : 0;
-        var found = comparisons == null
-            ? vector.Nearest(wanted, side, mode.Number == 2, backwards)
-            : ComparedPlaces.Find(evaluator, comparisons, backwards);
         if (found < 0)
         {
             if (!args.IsMissing(3))
@@ -314,8 +394,8 @@ static partial class FormulaFunctions
 
         // The row or column of the results that stands where the match does.
         var (rows, columns) = Size(evaluator, results);
-        var (lookRows, _) = Size(evaluator, lookIn);
-        var vertical = lookRows > 1 || (vector.Count == 1 && rows > 1);
+        var (lookRows, lookColumns) = Size(evaluator, lookIn);
+        var vertical = lookRows > 1 || (lookColumns == 1 && rows > 1);
         if (results.IsReference)
         {
             var area = results.Area;
@@ -345,22 +425,85 @@ static partial class FormulaFunctions
         return At(evaluator, results, 0, found);
     }
 
-    static FormulaValue Choose(FunctionArguments args)
+    // Where XLOOKUP and XMATCH find something in their second argument, by how it is to match and to be searched, which
+    // are two arguments one after the other; or the error they are instead.
+    static FormulaValue? Sought(FunctionArguments args, FormulaValue wanted, int modeIndex, out int found, out FormulaValue lookIn)
     {
-        var which = Integer(args, 0, 0);
-        if (which.IsError)
+        found = -1;
+        var evaluator = args.Evaluator;
+        var isExact = args.IsMissing(modeIndex) || args.Node(modeIndex) is NumberNode {Value: 0};
+        var comparisons = isExact ? ComparedPlaces.Read(evaluator, args.Node(1), wanted) : null;
+        var remembered = comparisons == null ? evaluator.Remembered(args.Node(1)) : null;
+        lookIn = comparisons == null ? remembered?.Values ?? args.Raw(1) : FormulaValue.FromArea(comparisons.Size);
+        if (lookIn.IsError)
         {
-            return which;
+            return lookIn;
         }
 
-        var index = (int) which.Number;
-        if (index < 1 ||
-            index >= args.Count)
+        if (Vector(evaluator, lookIn, remembered) is not { } vector)
         {
             return Error(FormulaError.Value);
         }
 
-        return args.Raw(index);
+        var mode = Integer(args, modeIndex, 0);
+        if (mode.IsError)
+        {
+            return mode;
+        }
+
+        var search = Integer(args, modeIndex + 1, 1);
+        if (search.IsError)
+        {
+            return search;
+        }
+
+        var backwards = search.Number < 0;
+        var side = mode.Number is -1 or 1 ? (int) mode.Number : 0;
+        found = comparisons == null
+            ? vector.Nearest(wanted, side, mode.Number == 2, backwards)
+            : ComparedPlaces.Find(evaluator, comparisons, backwards);
+        return null;
+    }
+
+    static FormulaValue XMatch(FunctionArguments args)
+    {
+        var wanted = args.Scalar(0);
+        if (wanted.IsError)
+        {
+            return wanted;
+        }
+
+        using var within = args.Within(1);
+        if (Sought(args, wanted, 2, out var found, out _) is { } error)
+        {
+            return error;
+        }
+
+        return found < 0 ? Error(FormulaError.NotAvailable) : Number(found + 1);
+    }
+
+    static FormulaValue Choose(FunctionArguments args)
+    {
+        var picks = FormulaEvaluator.Map(
+            args.Operand(0),
+            _ =>
+            {
+                var which = FormulaCoercion.ToNumber(_, args.DateSystem);
+                if (which.IsError)
+                {
+                    return which;
+                }
+
+                var index = Math.Truncate(which.Number);
+                return index < 1 || index >= args.Count ? Error(FormulaError.Value) : Number(index);
+            });
+        if (picks.IsArray ||
+            IsList(args))
+        {
+            return Picked(args, picks);
+        }
+
+        return picks.IsError ? picks : args.Raw((int) picks.Number);
     }
 
     static FormulaValue Position(FunctionArguments args, bool row)
@@ -376,17 +519,46 @@ static partial class FormulaFunctions
             return Number(evaluator.Column);
         }
 
-        if (args.Area(0) is not { } area)
+        var raw = args.Raw(0);
+        if (raw.IsReferences)
         {
-            return Error(FormulaError.Value);
+            return FormulaEvaluator.Map(
+                FormulaValue.FromArray(raw.Array),
+                _ => _.IsReference ? Number(row ? _.Area.FirstRow : _.Area.FirstColumn) : _);
         }
 
-        if (row)
+        if (!raw.IsReference)
         {
-            return Number(area.FirstRow);
+            return raw.IsError ? raw : Error(FormulaError.Value);
         }
 
-        return Number(area.FirstColumn);
+        var area = raw.Area;
+        return row
+            ? Positions(args, area, area.Rows, 1, (number, _) => Number(number))
+            : Positions(args, area, 1, area.Columns, (_, number) => Number(number));
+    }
+
+    // What there is to say of each cell of a range where ranges are worked cell by cell, and elsewhere of its first.
+    // A whole column goes as far as its values do.
+    static FormulaValue Positions(FunctionArguments args, FormulaArea area, int rows, int columns, Func<int, int, FormulaValue> of)
+    {
+        if (args.IsOrdinary ||
+            (rows == 1 && columns == 1))
+        {
+            return of(area.FirstRow, area.FirstColumn);
+        }
+
+        var bounded = args.Evaluator.Bounded(area with {LastRow = area.FirstRow + rows - 1, LastColumn = area.FirstColumn + columns - 1});
+        var values = new FormulaValue[bounded.Rows, bounded.Columns];
+        for (var r = 0; r < values.GetLength(0); r++)
+        {
+            for (var c = 0; c < values.GetLength(1); c++)
+            {
+                values[r, c] = of(area.FirstRow + r, area.FirstColumn + c);
+            }
+        }
+
+        return FormulaValue.FromArray(values);
     }
 
     static FormulaValue Extent(FunctionArguments args, bool rows)
@@ -433,28 +605,25 @@ static partial class FormulaFunctions
             return across;
         }
 
-        var height = Integer(args, 3, area.Rows);
+        var height = args.Number(3, area.Rows);
         if (height.IsError)
         {
             return height;
         }
 
-        var width = Integer(args, 4, area.Columns);
+        var width = args.Number(4, area.Columns);
         if (width.IsError)
         {
             return width;
         }
 
-        if (height.Number < 1 ||
-            width.Number < 1)
+        // So many rows and columns from there on, and with fewer than none back from there.
+        if (Stretch(area.FirstRow + (int) down.Number, height.Number) is not var (firstRow, lastRow) ||
+            Stretch(area.FirstColumn + (int) across.Number, width.Number) is not var (firstColumn, lastColumn))
         {
             return Error(FormulaError.Reference);
         }
 
-        var firstRow = area.FirstRow + (int) down.Number;
-        var firstColumn = area.FirstColumn + (int) across.Number;
-        var lastRow = firstRow + (int) height.Number - 1;
-        var lastColumn = firstColumn + (int) width.Number - 1;
         if (firstRow < 1 ||
             firstColumn < 1 ||
             lastRow > CellReference.MaxRow ||
@@ -464,6 +633,20 @@ static partial class FormulaFunctions
         }
 
         return FormulaValue.FromArea(new(area.Sheet, firstRow, firstColumn, lastRow, lastColumn));
+    }
+
+    // The first and the last of so many rows from one on, or of so many back from it where that is less than none, a
+    // part of one left out; null where it comes to none. Less than one back is two, the one it is from and the next.
+    static (int First, int Last)? Stretch(int from, double size)
+    {
+        var whole = (int) Math.Truncate(size);
+        if (size < 0)
+        {
+            var to = from + whole + 1;
+            return (Math.Min(from, to), Math.Max(from, to));
+        }
+
+        return whole == 0 ? null : (from, from + whole - 1);
     }
 
     // INDIRECT reads its text as a formula would read it: a reference, perhaps on a named sheet, or a

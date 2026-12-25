@@ -2,12 +2,11 @@
 /// Works out one formula, in the cell it is in: references resolve against that cell's sheet, <c>[#This
 /// Row]</c> against its row, and a range where one value is wanted is narrowed to the cell's own row or
 /// column (implicit intersection) — unless the formula is an array formula, or the range is an argument
-/// of a function that takes arrays (SUMPRODUCT), where an operation over ranges is worked cell by cell.
+/// of a function that takes arrays (SUMPRODUCT), where an operation over ranges is worked cell by cell
+/// (<see cref="ArrayWork"/>).
 /// </summary>
-sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int column)
+sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int column)
 {
-    int arrays;
-
     public FormulaWorkbook Book { get; } = book;
 
     public int Sheet { get; } = sheet;
@@ -17,7 +16,15 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     public int Column { get; } = column;
 
     /// <summary>Set for an array formula (<c>t="array"</c>), where every operation works cell by cell.</summary>
-    public bool ArrayFormula { get; init; }
+    public bool ArrayFormula
+    {
+        get;
+        init
+        {
+            field = value;
+            Work = value ? ArrayWork.All : ArrayWork.None;
+        }
+    }
 
     /// <summary>Whether a function was met that the engine has not got.</summary>
     public bool Unsupported { get; set; }
@@ -30,7 +37,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         Book.Sheets[Sheet].RowsRead += rows;
 
     /// <summary>Whether an operation over ranges is worked cell by cell here.</summary>
-    public bool ArrayMode => ArrayFormula || arrays > 0;
+    public bool ArrayMode => Work != ArrayWork.None;
 
     public FormulaValue Evaluate(FormulaNode node)
     {
@@ -57,7 +64,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             case UnaryNode unary:
                 return Unary(unary);
             case PercentNode percent:
-                return Map(Operand(Evaluate(percent.Operand)), _ => Arithmetic(_, FormulaValue.FromNumber(100), "/"));
+                return Map(Operand(percent.Operand), _ => Arithmetic(_, FormulaValue.FromNumber(100), "/"));
             case BinaryNode binary:
                 return Binary(binary);
             case CallNode call:
@@ -83,8 +90,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             return Evaluate(node);
         }
 
-        var left = Operand(Evaluate(binary.Left));
-        var right = Operand(Evaluate(binary.Right));
+        var left = Operand(binary.Left);
+        var right = Operand(binary.Right);
         if (left.IsArray ||
             right.IsArray)
         {
@@ -128,6 +135,13 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     /// <summary>What a formula's result puts in its cell: one value, a blank one being 0.</summary>
     public FormulaValue Final(FormulaValue value)
     {
+        // The ranges of OFFSET(A1,{0,1},0) are no values to fill cells with.
+        if (value.IsReferences &&
+            Spills)
+        {
+            return FormulaValue.FromError(FormulaError.Value);
+        }
+
         var scalar = Scalar(value);
         if (scalar.IsBlank)
         {
@@ -137,12 +151,18 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return scalar;
     }
 
-    /// <summary>An array formula's result as an array: a range read whole.</summary>
+    /// <summary>An array formula's result as an array: a range read whole, and for each of several ranges #VALUE!.</summary>
     public FormulaValue Arrayed(FormulaValue value)
     {
         if (value.IsReference)
         {
             return FormulaValue.FromArray(Values(value.Area));
+        }
+
+        if (value.IsReferences &&
+            Spills)
+        {
+            return Map(FormulaValue.FromArray(value.Array), _ => FormulaValue.FromError(FormulaError.Value));
         }
 
         return value;
@@ -196,14 +216,17 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             // A defined name is worked as an array formula is, whatever cell reads it: wedding-invitation-
             // tracker's TotalAttending, SUM(IF(tblInvites[RSVP]="Yes", tblInvites['# IN PARTY])), sums the
             // rows that say Yes (17), where narrowed to the reading cell's row it summed them all (20).
-            arrays++;
+            names++;
             try
             {
-                return Evaluate(parsed);
+                using (Enter(ArrayWork.All))
+                {
+                    return Evaluate(parsed);
+                }
             }
             finally
             {
-                arrays--;
+                names--;
                 Book.LeaveName();
             }
         }
@@ -400,78 +423,6 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return true;
     }
 
-    /// <summary>
-    /// The array that operators make of ranges and values in an array formula, where others have asked for the
-    /// same one; null where they have not, or it goes by more than those.
-    /// </summary>
-    public RememberedArray? Remembered(FormulaNode node)
-    {
-        var parts = new List<OrderedKey.Part>();
-        if (!ArrayMode ||
-            !Book.Remembers ||
-            !ProductNumbers.IsOperation(node) ||
-            !IsSettled(node) ||
-            !Read(node, parts) ||
-            !parts.Exists(_ => _.Area.Rows >= RangeRun.Short))
-        {
-            return null;
-        }
-
-        foreach (var part in parts)
-        {
-            if (part.Role == "cells")
-            {
-                // What rests on TODAY or RAND in it makes the result rest on it too.
-                Tally(part.Area, RangePart.Counts);
-            }
-        }
-
-        return Book.Memory.Array(
-            new([.. parts]),
-            () => Evaluate(node) is {IsArray: true} array ? new RememberedArray(array, parts) : null);
-    }
-
-    // Reads such an operation as parts of a key, each operator after what it is between.
-    bool Read(FormulaNode node, List<OrderedKey.Part> parts)
-    {
-        switch (node)
-        {
-            case UnaryNode {Operator: not "@"} unary:
-                parts.Add(new(unary.Operator));
-                return Read(unary.Operand, parts);
-            case PercentNode percent:
-                parts.Add(new("%"));
-                return Read(percent.Operand, parts);
-            case BinaryNode {Operator: not ":"} binary:
-                if (!Read(binary.Left, parts) ||
-                    !Read(binary.Right, parts))
-                {
-                    return false;
-                }
-
-                parts.Add(new(binary.Operator));
-                return true;
-            case NumberNode or TextNode or BooleanNode or ErrorNode or ReferenceNode or StructuredNode or NameNode:
-                var value = Evaluate(node);
-                if (value.IsReference)
-                {
-                    var area = Bounded(value.Area);
-                    if (!area.IsSingleCell)
-                    {
-                        parts.Add(new("cells", area));
-                        return true;
-                    }
-
-                    value = CellValue(area.Sheet, area.FirstRow, area.FirstColumn);
-                }
-
-                parts.Add(OrderedKey.Part.Of("value", value));
-                return !value.IsArray;
-            default:
-                return false;
-        }
-    }
-
     // Values
 
     /// <summary>A cell's value, read through the workbook so its formula is worked out first.</summary>
@@ -484,6 +435,12 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     /// </summary>
     public FormulaValue Operand(FormulaValue value)
     {
+        if (value.IsReferences)
+        {
+            // OFFSET(E1,{1,2},0)*1: the first of them, or in an array formula #VALUE!.
+            return ArrayMode ? FormulaValue.FromError(FormulaError.Value) : Scalar(value);
+        }
+
         if (!value.IsReference)
         {
             return value;
@@ -503,9 +460,32 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return Intersect(area);
     }
 
+    // The same of a part of the formula, of which an operator takes the first of an array where it is what IF
+    // and the like answer with.
+    FormulaValue Operand(FormulaNode node) =>
+        Operand(node, Evaluate(node));
+
+    /// <summary>The same, of what that part of the formula has come to.</summary>
+    public FormulaValue Operand(FormulaNode node, FormulaValue value)
+    {
+        if (value.IsArray &&
+            !ArrayMode &&
+            IsPicked(node))
+        {
+            return Scalar(value);
+        }
+
+        return Operand(value);
+    }
+
     /// <summary>One value: a range narrowed to this cell, an array's first.</summary>
     public FormulaValue Scalar(FormulaValue value)
     {
+        if (value.IsReferences)
+        {
+            return Scalar(value.Array[0, 0]);
+        }
+
         if (value.IsReference)
         {
             var area = value.Area;
@@ -552,8 +532,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
     }
 
     /// <summary>
-    /// A range's values as an array. A whole column or row is read only as far as the sheet has cells,
-    /// as Excel itself reads it.
+    /// A range's values as an array, those of a whole column or row as far as there are any (<see cref="Bounded"/>).
     /// </summary>
     public FormulaValue[,] Values(FormulaArea area)
     {
@@ -587,22 +566,28 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         return values;
     }
 
-    /// <summary>An area cut to the cells its sheet has, keeping at least its first row and column.</summary>
+    /// <summary>
+    /// A range to be worked cell by cell, whole but where that is more cells than there is sense in making: a whole
+    /// column goes to the row after the last that any sheet has something in. The blank cells of a range count,
+    /// <c>SUMPRODUCT(--(A1:A99=""))</c>, and of two ranges as long as one another as much is left, whatever rows and
+    /// sheets they are of.
+    /// </summary>
     public FormulaArea Bounded(FormulaArea area)
     {
-        if (area.Sheet < 0 ||
-            area.Sheet >= Book.Sheets.Count)
+        if ((long) area.Rows * area.Columns <= roomForAll)
         {
             return area;
         }
 
-        var sheetCells = Book.Sheets[area.Sheet];
         return area with
         {
-            LastRow = Math.Max(area.FirstRow, Math.Min(area.LastRow, sheetCells.MaxRow)),
-            LastColumn = Math.Max(area.FirstColumn, Math.Min(area.LastColumn, sheetCells.MaxColumn))
+            LastRow = Math.Min(area.LastRow, area.FirstRow + Book.MaxRow),
+            LastColumn = Math.Min(area.LastColumn, area.FirstColumn + Book.MaxColumn)
         };
     }
+
+    // The most cells a range is always taken whole with.
+    const int roomForAll = 1 << 17;
 
     /// <summary>A value as an array: a range read whole, a single value one by one.</summary>
     public FormulaValue[,] ToArray(FormulaValue value)
@@ -612,7 +597,8 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
             return Values(value.Area);
         }
 
-        if (value.IsArray)
+        if (value.IsArray ||
+            value.IsReferences)
         {
             return value.Array;
         }
@@ -787,15 +773,15 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
 
     FormulaValue Unary(UnaryNode node)
     {
-        var value = Evaluate(node.Operand);
         switch (node.Operator)
         {
             case "@":
-                return Scalar(value);
+                return Scalar(Evaluate(node.Operand));
             case "+":
-                return Operand(value);
+                var same = Evaluate(node.Operand);
+                return same.IsReferences ? same : Operand(node.Operand, same);
             default:
-                return Map(Operand(value), _ =>
+                return Map(Operand(node.Operand), _ =>
                 {
                     var number = FormulaCoercion.ToNumber(_, Book.DateSystem);
                     if (number.IsError)
@@ -810,15 +796,13 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
 
     FormulaValue Binary(BinaryNode node)
     {
-        var left = Evaluate(node.Left);
-        var right = Evaluate(node.Right);
         if (node.Operator == ":")
         {
-            return Span(left, right);
+            return Span(Evaluate(node.Left), Evaluate(node.Right));
         }
 
-        var leftValue = Operand(left);
-        var rightValue = Operand(right);
+        var leftValue = Operand(node.Left);
+        var rightValue = Operand(node.Right);
         if (leftValue.IsArray ||
             rightValue.IsArray)
         {
@@ -876,7 +860,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
                     return rightText;
                 }
 
-                return FormulaValue.FromText(leftText.Text + rightText.Text);
+                return FormulaValue.FromText(FormulaCoercion.Join(leftText.Text, rightText.Text));
             case "=" or "<>" or "<" or ">" or "<=" or ">=":
                 if (left.IsError)
                 {
@@ -935,19 +919,7 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
 
                 return FormulaValue.FromNumber(x / y);
             case "^":
-                if (x == 0 &&
-                    y == 0)
-                {
-                    return FormulaValue.FromError(FormulaError.Number);
-                }
-
-                if (x == 0 &&
-                    y < 0)
-                {
-                    return FormulaValue.FromError(FormulaError.DivideByZero);
-                }
-
-                return FormulaValue.FromNumber(FormulaPower.Of(x, y));
+                return FormulaPower.Raise(x, y);
             default:
                 return FormulaValue.FromError(FormulaError.Value);
         }
@@ -1038,58 +1010,5 @@ sealed class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, int colu
         }
 
         return values[r, c];
-    }
-
-    // Functions
-
-    FormulaValue Call(CallNode node)
-    {
-        if (!FormulaFunctions.TryGet(node.Name, out var function))
-        {
-            Unsupported = true;
-            return FormulaValue.FromError(FormulaError.Name);
-        }
-
-        if (function.Volatile)
-        {
-            Volatile = true;
-        }
-
-        if (node.Arguments.Count < function.Least ||
-            node.Arguments.Count > function.Most)
-        {
-            return FormulaValue.FromError(FormulaError.Value);
-        }
-
-        if (function.TakesArrays)
-        {
-            arrays++;
-        }
-
-        try
-        {
-            return function.Invoke(new(this, node.Arguments));
-        }
-        finally
-        {
-            if (function.TakesArrays)
-            {
-                arrays--;
-            }
-        }
-    }
-
-    /// <summary>Evaluates an argument with ranges in it read whole, as SUMPRODUCT's are.</summary>
-    public FormulaValue EvaluateArray(FormulaNode node)
-    {
-        arrays++;
-        try
-        {
-            return Evaluate(node);
-        }
-        finally
-        {
-            arrays--;
-        }
     }
 }

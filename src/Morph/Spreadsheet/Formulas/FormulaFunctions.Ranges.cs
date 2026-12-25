@@ -62,8 +62,13 @@ static partial class FormulaFunctions
     {
         var evaluator = args.Evaluator;
         if (args.Count != 1 ||
-            !evaluator.ArrayMode ||
             !evaluator.Book.Remembers)
+        {
+            return null;
+        }
+
+        using var within = args.Within(0);
+        if (!evaluator.ArrayMode)
         {
             return null;
         }

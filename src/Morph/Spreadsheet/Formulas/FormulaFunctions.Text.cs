@@ -2,37 +2,38 @@ static partial class FormulaFunctions
 {
     static void RegisterText(Action<FormulaFunction> add)
     {
-        add(new("CONCATENATE", 1, 255, Concatenate));
+        var each = Each(add);
+        each(new("CONCATENATE", 1, 255, Concatenate));
         add(new("CONCAT", 1, 255, Concat));
-        add(new("TEXTJOIN", 3, 255, TextJoin));
-        add(new("LEN", 1, 1, _ => TextMap(_, Length)));
-        add(new("UPPER", 1, 1, _ => TextMap(_, Upper)));
-        add(new("LOWER", 1, 1, _ => TextMap(_, Lower)));
-        add(new("PROPER", 1, 1, _ => TextMap(_, Proper)));
-        add(new("TRIM", 1, 1, _ => TextMap(_, Trim)));
-        add(new("CLEAN", 1, 1, _ => TextMap(_, Clean)));
-        add(new("LEFT", 1, 2, _ => Slice(_, SliceKind.Left)));
-        add(new("RIGHT", 1, 2, _ => Slice(_, SliceKind.Right)));
-        add(new("MID", 3, 3, _ => Slice(_, SliceKind.Middle)));
-        add(new("TEXT", 2, 2, Text));
-        add(new("VALUE", 1, 1, Value));
-        add(new("FIND", 2, 3, _ => Find(_, false)));
-        add(new("SEARCH", 2, 3, _ => Find(_, true)));
-        add(new("SUBSTITUTE", 3, 4, Substitute));
-        add(new("REPLACE", 4, 4, Replace));
-        add(new("REPT", 2, 2, Repeat));
-        add(new("EXACT", 2, 2, Exact));
-        add(new("CHAR", 1, 1, Char));
-        add(new("UNICHAR", 1, 1, UniChar));
-        add(new("CODE", 1, 1, Code));
-        add(new("UNICODE", 1, 1, Unicode));
-        add(new("FIXED", 1, 3, Fixed));
-        add(new("DOLLAR", 1, 2, Dollar));
+        add(Taking(new("TEXTJOIN", 3, 255, TextJoin), ArgumentKind.Whole, ArgumentKind.Each, ArgumentKind.Whole));
+        each(new("LEN", 1, 1, _ => TextMap(_, Length)));
+        each(new("UPPER", 1, 1, _ => TextMap(_, Upper)));
+        each(new("LOWER", 1, 1, _ => TextMap(_, Lower)));
+        each(new("PROPER", 1, 1, _ => TextMap(_, Proper)));
+        each(new("TRIM", 1, 1, _ => TextMap(_, Trim)));
+        each(new("CLEAN", 1, 1, _ => TextMap(_, Clean)));
+        each(new("LEFT", 1, 2, _ => Slice(_, SliceKind.Left)));
+        each(new("RIGHT", 1, 2, _ => Slice(_, SliceKind.Right)));
+        each(new("MID", 3, 3, _ => Slice(_, SliceKind.Middle)));
+        each(new("TEXT", 2, 2, Text));
+        each(new("VALUE", 1, 1, Value));
+        each(new("FIND", 2, 3, _ => Find(_, false)));
+        each(new("SEARCH", 2, 3, _ => Find(_, true)));
+        each(new("SUBSTITUTE", 3, 4, Substitute));
+        each(new("REPLACE", 4, 4, Replace));
+        each(new("REPT", 2, 2, Repeat));
+        each(new("EXACT", 2, 2, Exact));
+        each(new("CHAR", 1, 1, Char));
+        each(new("UNICHAR", 1, 1, UniChar));
+        each(new("CODE", 1, 1, Code));
+        each(new("UNICODE", 1, 1, Unicode));
+        each(new("FIXED", 1, 3, Fixed));
+        each(new("DOLLAR", 1, 2, Dollar));
     }
 
     static FormulaValue Concatenate(FunctionArguments args)
     {
-        var builder = new StringBuilder();
+        var joined = string.Empty;
         for (var index = 0; index < args.Count; index++)
         {
             var text = args.Text(index);
@@ -41,13 +42,13 @@ static partial class FormulaFunctions
                 return text;
             }
 
-            builder.Append(text.Text);
+            joined = FormulaCoercion.Join(joined, text.Text);
         }
 
-        return FormulaValue.FromText(builder.ToString());
+        return FormulaValue.FromText(joined);
     }
 
-    // CONCAT, unlike CONCATENATE, reads a range whole.
+    // CONCAT, unlike CONCATENATE, reads a range whole, and is an error where there is more than a text holds.
     static FormulaValue Concat(FunctionArguments args)
     {
         var builder = new StringBuilder();
@@ -60,17 +61,28 @@ static partial class FormulaFunctions
             }
 
             builder.Append(text.Text);
+            if (builder.Length > FormulaCoercion.LongestText)
+            {
+                return Error(FormulaError.Calc);
+            }
         }
 
         return FormulaValue.FromText(builder.ToString());
     }
 
+    // Several delimiters are taken in turn.
     static FormulaValue TextJoin(FunctionArguments args)
     {
-        var delimiter = args.Text(0);
-        if (delimiter.IsError)
+        var delimiters = new List<string>();
+        foreach (var value in args.Array(0))
         {
-            return delimiter;
+            var delimiter = FormulaCoercion.ToText(value);
+            if (delimiter.IsError)
+            {
+                return delimiter;
+            }
+
+            delimiters.Add(delimiter.Text);
         }
 
         var ignoreEmpty = args.Boolean(1);
@@ -79,7 +91,8 @@ static partial class FormulaFunctions
             return ignoreEmpty;
         }
 
-        var parts = new List<string>();
+        var joined = new StringBuilder();
+        var parts = 0;
         foreach (var value in (ignoreEmpty.Boolean ? Filled(args, 2) : null) ?? Values(args, 2))
         {
             var text = FormulaCoercion.ToText(value);
@@ -94,10 +107,20 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            parts.Add(text.Text);
+            if (parts > 0)
+            {
+                joined.Append(delimiters[(parts - 1) % delimiters.Count]);
+            }
+
+            joined.Append(text.Text);
+            parts++;
+            if (joined.Length > FormulaCoercion.LongestText)
+            {
+                return Error(FormulaError.Calc);
+            }
         }
 
-        return FormulaValue.FromText(string.Join(delimiter.Text, parts));
+        return FormulaValue.FromText(joined.ToString());
     }
 
     // What there is but for empty texts in one argument that picks its rows, TEXTJOIN(",",TRUE,IF(A2:A9=A2,B2:B9,"")),
@@ -121,17 +144,16 @@ static partial class FormulaFunctions
         return filled;
     }
 
-    static FormulaValue TextMap(FunctionArguments args, Func<string, FormulaValue> map) =>
-        FormulaEvaluator.Map(args.Evaluator.Operand(args.Raw(0)), _ =>
+    static FormulaValue TextMap(FunctionArguments args, Func<string, FormulaValue> map)
+    {
+        var text = args.Text(0);
+        if (text.IsError)
         {
-            var text = FormulaCoercion.ToText(_);
-            if (text.IsError)
-            {
-                return text;
-            }
+            return text;
+        }
 
-            return map(text.Text);
-        });
+        return map(text.Text);
+    }
 
     static FormulaValue Length(string text) => Number(text.Length);
 
@@ -258,6 +280,12 @@ static partial class FormulaFunctions
             return format;
         }
 
+        // The most a format has.
+        if (format.Text.Length > 255)
+        {
+            return Error(FormulaError.Value);
+        }
+
         // A logical is the word it is, through the format's section for text: TEXT(TRUE, "0") is TRUE.
         var code = format.Text;
         if (value.IsBoolean)
@@ -361,10 +389,7 @@ static partial class FormulaFunctions
             return Number(found + 1);
         }
 
-        var pattern = FormulaCriterion.Wildcard(wanted.Text).ToString();
-        // Not anchored: SEARCH finds the pattern anywhere.
-        var loose = new Regex(pattern[1..^1], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
-        var match = loose.Match(within.Text, from - 1);
+        var match = args.Evaluator.Anywhere(wanted.Text).Match(within.Text, from - 1);
         if (!match.Success)
         {
             return Error(FormulaError.Value);
@@ -400,7 +425,11 @@ static partial class FormulaFunctions
 
         if (args.IsMissing(3))
         {
-            return FormulaValue.FromText(text.Text.Replace(old.Text, replacement.Text, StringComparison.Ordinal));
+            // Every one replaced can be by a text as long as there is.
+            var most = text.Text.Length + (long) text.Text.AsSpan().Count(old.Text) * (replacement.Text.Length - old.Text.Length);
+            return most > FormulaCoercion.LongestText
+                ? Error(FormulaError.Value)
+                : FormulaValue.FromText(text.Text.Replace(old.Text, replacement.Text, StringComparison.Ordinal));
         }
 
         var instance = args.Number(3);
@@ -425,7 +454,7 @@ static partial class FormulaFunctions
             }
         }
 
-        return FormulaValue.FromText(string.Concat(text.Text.AsSpan(0, index), replacement.Text, text.Text.AsSpan(index + old.Text.Length)));
+        return Fitting(string.Concat(text.Text.AsSpan(0, index), replacement.Text, text.Text.AsSpan(index + old.Text.Length)));
     }
 
     static FormulaValue Replace(FunctionArguments args)
@@ -465,8 +494,12 @@ static partial class FormulaFunctions
         var value = text.Text;
         var left = value[..Math.Min(from - 1, value.Length)];
         var rightStart = Math.Min(from - 1 + length, value.Length);
-        return FormulaValue.FromText(left + replacement.Text + value[rightStart..]);
+        return Fitting(left + replacement.Text + value[rightStart..]);
     }
+
+    // A text a function changed, which is an error where it has come to more than a text holds.
+    static FormulaValue Fitting(string text) =>
+        text.Length > FormulaCoercion.LongestText ? Error(FormulaError.Value) : FormulaValue.FromText(text);
 
     static FormulaValue Repeat(FunctionArguments args)
     {
@@ -484,7 +517,7 @@ static partial class FormulaFunctions
 
         var count = (int) Math.Truncate(times.Number);
         if (count < 0 ||
-            (long) count * text.Text.Length > 32767)
+            (long) count * text.Text.Length > FormulaCoercion.LongestText)
         {
             return Error(FormulaError.Value);
         }

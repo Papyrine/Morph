@@ -39,6 +39,42 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     /// </summary>
     public bool NeedsExcel { get; private set; }
 
+    /// <summary>The last row that any sheet has a cell in.</summary>
+    public int MaxRow => sheets.Max(_ => _ == beside ? 0 : _.MaxRow);
+
+    /// <summary>The last column that any sheet has a cell in.</summary>
+    public int MaxColumn => sheets.Max(_ => _ == beside ? 0 : _.MaxColumn);
+
+    // A sheet that is not the workbook's, after those that are.
+    FormulaSheet? beside;
+
+    /// <summary>
+    /// The sheet that what formulas make of whole columns is kept in (<see cref="RangeMemory.Derived"/>), so that it is
+    /// read as cells are. No formula can name it, and nothing is written of it.
+    /// </summary>
+    public FormulaSheet Beside
+    {
+        get
+        {
+            if (beside == null)
+            {
+                beside = new(string.Empty, sheets.Count);
+                sheets.Add(beside);
+            }
+
+            return beside;
+        }
+    }
+
+    /// <summary>Empties that sheet.</summary>
+    public void ForgetBeside()
+    {
+        if (beside != null)
+        {
+            beside = sheets[beside.Index] = new(string.Empty, beside.Index);
+        }
+    }
+
     public FormulaSheet AddSheet(string name)
     {
         var sheet = new FormulaSheet(name, sheets.Count);
@@ -258,10 +294,10 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 
                 cell.Formula = text;
                 if (type == S.CellFormulaValues.Array &&
-                    CellReference.ParseRange(formula.Reference?.Value) is { } block &&
-                    (block.RowCount > 1 || block.ColumnCount > 1))
+                    CellReference.ParseRange(formula.Reference?.Value) is { } block)
                 {
                     cell.ArrayRange = block;
+                    cell.Dynamic = element.CellMetaIndex != null;
                 }
             }
         }

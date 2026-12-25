@@ -9,18 +9,18 @@ static partial class FormulaFunctions
         add(new("MAX", 1, 255, _ => Extreme(_, true)));
         add(new("COUNT", 1, 255, Count));
         add(new("COUNTA", 1, 255, CountA));
-        add(new("COUNTBLANK", 1, 1, CountBlank));
-        add(new("COUNTIF", 2, 2, CountIf));
-        add(new("COUNTIFS", 2, 254, _ => Conditional(_, 0, ConditionalKind.Count)));
-        add(new("SUMIF", 2, 3, SumIf));
-        add(new("SUMIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Sum)));
-        add(new("AVERAGEIF", 2, 3, AverageIf));
-        add(new("AVERAGEIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Average)));
-        add(new("MINIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Min)));
-        add(new("MAXIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Max)));
+        add(Taking(new("COUNTBLANK", 1, 1, CountBlank), ArgumentKind.Cells));
+        add(Taking(new("COUNTIF", 2, 2, CountIf), ArgumentKind.Cells, ArgumentKind.Each));
+        add(TakingPairs(new("COUNTIFS", 2, 254, _ => Conditional(_, 0, ConditionalKind.Count)), 0));
+        add(Taking(new("SUMIF", 2, 3, SumIf), ArgumentKind.Cells, ArgumentKind.Each, ArgumentKind.Cells));
+        add(TakingPairs(new("SUMIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Sum)), 1));
+        add(Taking(new("AVERAGEIF", 2, 3, AverageIf), ArgumentKind.Cells, ArgumentKind.Each, ArgumentKind.Cells));
+        add(TakingPairs(new("AVERAGEIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Average)), 1));
+        add(TakingPairs(new("MINIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Min)), 1));
+        add(TakingPairs(new("MAXIFS", 3, 255, _ => Conditional(_, 1, ConditionalKind.Max)), 1));
         add(new("MEDIAN", 1, 255, Median));
-        add(new("MODE", 1, 255, _ => Summary(_, Mode)));
-        add(new("MODE.SNGL", 1, 255, _ => Summary(_, Mode)));
+        add(Taking(new("MODE", 1, 255, _ => Summary(_, Mode)), ArgumentKind.Array));
+        add(Taking(new("MODE.SNGL", 1, 255, _ => Summary(_, Mode)), ArgumentKind.Array));
         add(new("STDEV", 1, 255, _ => Summary(_, SampleDeviation)));
         add(new("STDEV.S", 1, 255, _ => Summary(_, SampleDeviation)));
         add(new("STDEVP", 1, 255, _ => Summary(_, PopulationDeviation)));
@@ -29,16 +29,13 @@ static partial class FormulaFunctions
         add(new("VAR.S", 1, 255, _ => Summary(_, SampleVariance)));
         add(new("VARP", 1, 255, _ => Summary(_, PopulationVariance)));
         add(new("VAR.P", 1, 255, _ => Summary(_, PopulationVariance)));
-        add(new("LARGE", 2, 2, _ => Kth(_, true)));
-        add(new("SMALL", 2, 2, _ => Kth(_, false)));
-        add(new("RANK", 2, 3, _ => Rank(_, false)));
-        add(new("RANK.EQ", 2, 3, _ => Rank(_, false)));
-        add(new("RANK.AVG", 2, 3, _ => Rank(_, true)));
-        add(new("SUBTOTAL", 2, 255, Subtotal));
-        add(new("SUMPRODUCT", 1, 255, SumProduct)
-        {
-            TakesArrays = true
-        });
+        add(Taking(new("LARGE", 2, 2, _ => Kth(_, true)), ArgumentKind.Whole, ArgumentKind.Each));
+        add(Taking(new("SMALL", 2, 2, _ => Kth(_, false)), ArgumentKind.Whole, ArgumentKind.Each));
+        add(Taking(new("RANK", 2, 3, _ => Rank(_, false)), ArgumentKind.Each, ArgumentKind.Cells, ArgumentKind.Each));
+        add(Taking(new("RANK.EQ", 2, 3, _ => Rank(_, false)), ArgumentKind.Each, ArgumentKind.Cells, ArgumentKind.Each));
+        add(Taking(new("RANK.AVG", 2, 3, _ => Rank(_, true)), ArgumentKind.Each, ArgumentKind.Cells, ArgumentKind.Each));
+        add(Taking(new("SUBTOTAL", 2, 255, Subtotal), ArgumentKind.Each, ArgumentKind.Cells));
+        add(Taking(new("SUMPRODUCT", 1, 255, SumProduct), ArgumentKind.Array));
     }
 
     static FormulaValue Average(FunctionArguments args)
@@ -459,9 +456,10 @@ static partial class FormulaFunctions
 
         for (var index = 1; index < args.Count; index++)
         {
-            if (!args.Raw(index).IsReference)
+            var raw = args.Raw(index);
+            if (!raw.IsReference)
             {
-                return Error(FormulaError.Value);
+                return raw.IsError ? raw : Error(FormulaError.Value);
             }
         }
 

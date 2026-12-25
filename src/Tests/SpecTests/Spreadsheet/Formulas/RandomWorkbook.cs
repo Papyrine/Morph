@@ -34,18 +34,20 @@ sealed class RandomWorkbook
     readonly bool downward;
     readonly bool cycles;
     readonly bool ordered;
+    readonly bool each;
 
     RandomWorkbook(FormulaWorkbook book, int seed, RandomWorkbookKind kind)
     {
-        cycles = kind == RandomWorkbookKind.Circular;
         ordered = kind == RandomWorkbookKind.Ordered;
+        each = kind == RandomWorkbookKind.Each;
         random = new(seed);
+        cycles = kind == RandomWorkbookKind.Circular || (each && random.Next(6) == 0);
         sheet = book.AddSheet("Sheet1");
-        rows = ordered
+        rows = ordered || each
             ? 80 + random.Next(200)
             : 10 + random.Next(random.Next(4) == 0 ? 400 : 120);
         columns = 5 + random.Next(6);
-        downward = !ordered && random.Next(3) == 0;
+        downward = !ordered && !each && random.Next(3) == 0;
         book.AddName(-1, "Rates", $"Sheet1!$A$1:$A${rows}");
     }
 
@@ -183,6 +185,12 @@ sealed class RandomWorkbook
             formula = Array(column);
         }
 
+        if (each)
+        {
+            arrays = random.Next(2) == 0;
+            formula = Each(column, arrays);
+        }
+
         for (var row = 1; row <= rows; row++)
         {
             var chance = random.Next(30);
@@ -229,7 +237,6 @@ sealed class RandomWorkbook
         var exact = random.Next(3) == 0 ? "TRUE" : "FALSE";
         var mode = random.Next(-1, 3);
         var search = random.Next(2) == 0 ? 1 : -1;
-        var isCounted = IsCounted(range);
         string? Of(int row)
         {
             if (range.At(row) is not { } cells ||
@@ -250,8 +257,8 @@ sealed class RandomWorkbook
                 11 => $"{one}-{summary}({cells})",
                 12 => $"{summary}({cells})+{otherSummary}({beside})",
                 13 => $"SUBTOTAL({number + hidden},{cells})",
-                14 when isCounted => $"COUNTIF({cells},{criterion(row)})",
-                15 when isCounted => $"COUNTIF({cells},{criterion(row)})+{one}",
+                14 => $"COUNTIF({cells},{criterion(row)})",
+                15 => $"COUNTIF({cells},{criterion(row)})+{one}",
                 16 => $"SUMIF({cells},{criterion(row)},{beside})",
                 17 => $"AVERAGEIF({cells},{criterion(row)},{beside})",
                 18 => $"SUMIFS({further},{cells},{criterion(row)},{beside},{otherCriterion(row)})",
@@ -331,7 +338,6 @@ sealed class RandomWorkbook
         var order = operators[random.Next(2, operators.Length)];
         var otherOrder = operators[random.Next(2, operators.Length)];
         var comparison = operators[random.Next(operators.Length)];
-        var isCounted = IsCounted(range);
         string? Of(int row)
         {
             if (range.At(row) is not { } cells ||
@@ -362,7 +368,7 @@ sealed class RandomWorkbook
                 12 => $"SUMIF({cells},\"{order}\"&{one},{beside})",
                 13 => $"SUMIF({cells},\"{order}\"&{one})",
                 14 => $"AVERAGEIF({cells},\"{order}\"&{one},{beside})",
-                15 when isCounted => $"COUNTIF({cells},\"{order}\"&{one})",
+                15 => $"COUNTIF({cells},\"{order}\"&{one})",
                 16 => $"SUMIFS({further},{cells},\"{order}\"&{one},{beside},{two})",
                 17 => $"SUMIFS({further},{cells},\"{order}\"&{one},{beside},\"{otherOrder}\"&{two})",
                 18 => $"SUMIFS({further},{cells},\"{order}\"&{one},{cells},\"{otherOrder}\"&{two})",
@@ -463,11 +469,107 @@ sealed class RandomWorkbook
         return Of;
     }
 
-    // Whether COUNTIF may be asked of a range: of a whole column that reads itself it looks at every row there
-    // could be, which is a million of them in each.
-    bool IsCounted(RandomRange range) =>
-        !cycles ||
-        !range.IsWhole;
+    // A formula to be filled down a column that gives a function a range where it takes one value.
+    Func<int, string?> Each(int column, bool arrays)
+    {
+        var shape = random.Next(5) switch
+        {
+            0 => Shape(),
+            1 => RandomRangeShape.Running,
+            _ => RandomRangeShape.Fixed
+        };
+        var most = cycles ? columns : column - 1;
+        var first = Read(column);
+        var range = new RandomRange(first, random.Next(12) == 0 && first < most ? 2 : 1, most, shape, rows, 1 + random.Next(12), false);
+        var second = range.Beside(Read(column), OtherShape());
+        var third = range.Beside(Read(column), null);
+        var value = random.Next(3) > 0 ? _ => $"{Name(first)}{_}" : Value(column);
+        var other = Value(column);
+        var worked = Worked();
+        var otherWorked = Worked();
+        var isLogical = operators[random.Next(operators.Length)];
+        var comparison = random.Next(3) > 0 ? "=" : isLogical;
+        string[] functions = ["SUM", "MAX", "MIN", "AVERAGE", "COUNT", "MEDIAN"];
+        var function = functions[random.Next(functions.Length)];
+        var kind = random.Next(arrays ? 22 : 15);
+        var number = random.Next(1, 6);
+        var mode = random.Next(-1, 2);
+        var search = random.Next(2) == 0 ? 1 : -1;
+        string? Of(int row)
+        {
+            if (range.At(row) is not { } cells ||
+                second.At(row) is not { } beside ||
+                third.At(row) is not { } further)
+            {
+                return null;
+            }
+
+            var one = value(row);
+            var two = other(row);
+            var made = worked(cells, beside);
+            var same = worked(one, two);
+            return kind switch
+            {
+                < 3 => $"SUMPRODUCT(({made}{comparison}{same})*{further})",
+                3 => $"SUMPRODUCT(--({made}{comparison}{same}))",
+                4 => $"SUMPRODUCT(({made}={same})*({otherWorked(beside, cells)}={otherWorked(two, one)})*{further})",
+                5 => $"SUMPRODUCT({made})",
+                6 => $"SUMPRODUCT({made},{further})",
+                7 => $"SUMPRODUCT(({made}{comparison}{number})*({beside}{isLogical}{two}))",
+                8 => $"SUMPRODUCT(--ISNUMBER(SEARCH({two},{cells})),{further})",
+                9 => $"IFERROR(LOOKUP(2,1/(({made}={same})*({beside}{isLogical}{two})),{further}),\"none\")",
+                10 => $"IFERROR(LOOKUP({one},{cells},{beside}),\"none\")",
+                11 => $"SUM({(number % 2 == 0 ? "COUNTIFS(" : $"SUMIFS({further},")}{cells},{{\"k1\",\"k2\",3}},{beside},{two}))",
+                12 => $"IFERROR(XMATCH({one},{cells},{mode},{search}),0)",
+                13 => $"COUNTIFS({cells},\"{isLogical}\"&{one},{beside},\"<>\"&{two})",
+                14 => $"SUMPRODUCT(({made}{comparison}{same})*{further}*{two})",
+                15 => $"{function}(IF({made}{comparison}{same},{further}))",
+                16 => $"{function}(({made}={same})*{further})",
+                17 => $"IFERROR(MATCH({same},{made},0),0)",
+                18 => $"IFERROR(MATCH(1,({made}={same})*({beside}{isLogical}{two}),0),0)",
+                19 => $"IFERROR(SMALL(IF({made}={same},ROW({cells})),{number}),0)",
+                20 => $"IFERROR(INDEX(UNIQUE({cells}),{number}),0)",
+                _ => $"IFERROR({function}(FREQUENCY({cells},{beside})),0)"
+            };
+        }
+
+        return Of;
+    }
+
+    // What a function or an operator makes of one value, or two, and of a range what it makes of each.
+    Func<string, string, string> Worked()
+    {
+        var number = random.Next(1, 4);
+        return random.Next(26) switch
+        {
+            0 => (one, _) => $"LEFT({one},{number})",
+            1 => (one, _) => $"RIGHT({one})",
+            2 => (one, _) => $"UPPER({one})",
+            3 => (one, _) => $"LEN({one})",
+            4 => (one, _) => $"TRIM({one})",
+            5 => (one, _) => $"MONTH({one})",
+            6 => (one, _) => $"TEXT({one},\"yyyymm\")",
+            7 => (one, _) => $"ROUND({one},{number - 1})",
+            8 => (one, _) => $"INT({one})",
+            9 => (one, _) => $"ABS({one})",
+            10 => (one, _) => $"MOD({one},{number})",
+            11 => (one, _) => $"ISNUMBER({one})",
+            12 => (one, _) => $"IFERROR({one},0)",
+            13 => (one, other) => $"IFERROR({one}/{other},{number})",
+            14 => (one, other) => $"{one}&{other}",
+            15 => (one, other) => $"{one}*{other}",
+            16 => (one, other) => $"{one}+{other}*{number}",
+            17 => (one, other) => $"EXACT({one},{other})",
+            18 => (one, _) => $"COUNTIF(A$1:A${rows},{one})",
+            19 => (one, _) => $"ISNUMBER(MATCH({one},B$1:B${rows},0))",
+            20 => (one, _) => $"MOD(ROW({(char.IsLetter(one[0]) ? one : "A1")}),{number})",
+            21 => (one, _) => $"SUBSTITUTE({one},\"k\",\"x\")",
+            22 => (one, other) => $"MAX($A$1,2)*{one}-{other}",
+            23 => (one, other) => $"LEFT({one},1)&LEN({other})",
+            24 => (one, _) => $"DATE(2026,{one},1)",
+            _ => (one, _) => $"N(+{one})"
+        };
+    }
 
     // The last row a formula in a row may read of any column it may read.
     int Reach(int row)

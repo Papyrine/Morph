@@ -2,37 +2,42 @@ static partial class FormulaFunctions
 {
     static void RegisterLogical(Action<FormulaFunction> add)
     {
-        add(new("IF", 1, 3, If));
-        add(new("IFS", 2, 254, Ifs));
-        add(new("IFERROR", 2, 2, _ => Catch(_, null)));
-        add(new("IFNA", 2, 2, _ => Catch(_, FormulaError.NotAvailable)));
+        var each = Each(add);
+        add(Picking(new("IF", 1, 3, If)));
+        add(Taking(new("IFS", 2, 254, Ifs), ArgumentKind.Chosen));
+        add(Picking(new("IFERROR", 2, 2, _ => Catch(_, null))));
+        add(Picking(new("IFNA", 2, 2, _ => Catch(_, FormulaError.NotAvailable))));
         add(new("AND", 1, 255, _ => Logic(_, LogicKind.And)));
         add(new("OR", 1, 255, _ => Logic(_, LogicKind.Or)));
         add(new("XOR", 1, 255, _ => Logic(_, LogicKind.Xor)));
-        add(new("NOT", 1, 1, Not));
+        each(new("NOT", 1, 1, Not));
         add(new("TRUE", 0, 0, _ => FormulaValue.True));
         add(new("FALSE", 0, 0, _ => FormulaValue.False));
-        add(new("SWITCH", 3, 254, Switch));
+        add(Taking(new("SWITCH", 3, 254, Switch), ArgumentKind.Chosen));
     }
+
+    static FormulaFunction Picking(FormulaFunction function) =>
+        Taking(function, ArgumentKind.Chosen) with {Picks = true};
 
     static void RegisterInformation(Action<FormulaFunction> add)
     {
-        add(new("ISBLANK", 1, 1, _ => Is(_, IsBlank)));
-        add(new("ISNUMBER", 1, 1, _ => Is(_, IsNumber)));
-        add(new("ISTEXT", 1, 1, _ => Is(_, IsText)));
-        add(new("ISNONTEXT", 1, 1, _ => Is(_, IsNonText)));
-        add(new("ISLOGICAL", 1, 1, _ => Is(_, IsLogical)));
-        add(new("ISERROR", 1, 1, _ => Is(_, IsError)));
-        add(new("ISERR", 1, 1, _ => Is(_, IsErr)));
-        add(new("ISNA", 1, 1, _ => Is(_, IsNotAvailable)));
-        add(new("ISEVEN", 1, 1, _ => Parity(_, 0)));
-        add(new("ISODD", 1, 1, _ => Parity(_, 1)));
-        add(new("ISREF", 1, 1, _ => FormulaValue.FromBoolean(_.Raw(0).IsReference)));
-        add(new("ISFORMULA", 1, 1, IsFormula));
+        var each = Each(add);
+        each(new("ISBLANK", 1, 1, _ => Is(_, IsBlank)));
+        each(new("ISNUMBER", 1, 1, _ => Is(_, IsNumber)));
+        each(new("ISTEXT", 1, 1, _ => Is(_, IsText)));
+        each(new("ISNONTEXT", 1, 1, _ => Is(_, IsNonText)));
+        each(new("ISLOGICAL", 1, 1, _ => Is(_, IsLogical)));
+        each(new("ISERROR", 1, 1, _ => Is(_, IsError)));
+        each(new("ISERR", 1, 1, _ => Is(_, IsErr)));
+        each(new("ISNA", 1, 1, _ => Is(_, IsNotAvailable)));
+        add(Taking(new("ISEVEN", 1, 1, _ => Parity(_, 0)), ArgumentKind.EachOfArray));
+        add(Taking(new("ISODD", 1, 1, _ => Parity(_, 1)), ArgumentKind.EachOfArray));
+        add(Taking(new("ISREF", 1, 1, _ => FormulaValue.FromBoolean(_.Raw(0) is {IsReference: true} or {IsReferences: true})), ArgumentKind.Chosen));
+        add(Taking(new("ISFORMULA", 1, 1, IsFormula), ArgumentKind.Chosen));
         add(new("NA", 0, 0, _ => Error(FormulaError.NotAvailable)));
-        add(new("ERROR.TYPE", 1, 1, ErrorType));
-        add(new("N", 1, 1, ToN));
-        add(new("T", 1, 1, ToT));
+        each(new("ERROR.TYPE", 1, 1, ErrorType));
+        add(Taking(new("N", 1, 1, ToN), ArgumentKind.FirstCell));
+        add(Taking(new("T", 1, 1, ToT), ArgumentKind.FirstCell));
         add(new("TYPE", 1, 1, TypeOf));
     }
 
@@ -41,13 +46,22 @@ static partial class FormulaFunctions
     static FormulaValue If(FunctionArguments args)
     {
         // Over an array of conditions, value by value: each picks from its own place in the branches.
-        var conditions = args.Evaluator.Operand(args.Raw(0));
-        if (conditions.IsArray)
+        var conditions = args.Operand(0);
+        if (conditions.IsArray ||
+            IsList(args))
         {
-            return Choices(conditions.Array, Branch(args, 1), Branch(args, 2));
+            return Picked(
+                args,
+                FormulaEvaluator.Map(
+                    conditions,
+                    _ =>
+                    {
+                        var truth = FormulaCoercion.ToBoolean(_);
+                        return truth.IsError ? truth : Number(truth.Boolean ? 1 : 2);
+                    }));
         }
 
-        var condition = args.Boolean(0);
+        var condition = FormulaCoercion.ToBoolean(conditions);
         if (condition.IsError)
         {
             return condition;
@@ -73,7 +87,56 @@ static partial class FormulaFunctions
         return args.Raw(branch);
     }
 
-    // A branch of IF as an array or a value: a left-out else is FALSE, a written-but-empty branch 0.
+    // Whether what IF or CHOOSE goes by is written as an array, if only of one: IF({1},A1:A9) is an array of the cells
+    // where IF(1,A1:A9) is the range.
+    static bool IsList(FunctionArguments args) =>
+        args.Node(0) is ArrayNode;
+
+    // What each of several values picks: the arguments of those numbers, or an error. Each is taken from its own
+    // place in the argument it picks, a single row, column or value standing for every place, and there are as many
+    // places as the largest has: CHOOSE({1,2},D1:D5,E1:E5) is a table of the two columns.
+    static FormulaValue Picked(FunctionArguments args, FormulaValue picks)
+    {
+        if (!picks.IsArray)
+        {
+            return picks.IsError ? picks : Branch(args, (int) picks.Number);
+        }
+
+        var branches = new FormulaValue?[args.Count + 1];
+        var rows = picks.Array.GetLength(0);
+        var columns = picks.Array.GetLength(1);
+        foreach (var pick in picks.Array)
+        {
+            if (pick.IsError ||
+                branches[(int) pick.Number] != null)
+            {
+                continue;
+            }
+
+            var branch = Branch(args, (int) pick.Number);
+            branches[(int) pick.Number] = branch;
+            if (branch.IsArray)
+            {
+                rows = Math.Max(rows, branch.Array.GetLength(0));
+                columns = Math.Max(columns, branch.Array.GetLength(1));
+            }
+        }
+
+        var result = new FormulaValue[rows, columns];
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < columns; c++)
+            {
+                var pick = Stretched(picks, r, c);
+                result[r, c] = pick.IsError ? pick : Stretched(branches[(int) pick.Number]!.Value, r, c);
+            }
+        }
+
+        return FormulaValue.FromArray(result);
+    }
+
+    // An argument that is picked from, as an array or a value: a left-out else is FALSE, and one that is written but
+    // left empty 0.
     static FormulaValue Branch(FunctionArguments args, int index)
     {
         if (index >= args.Count)
@@ -86,38 +149,13 @@ static partial class FormulaFunctions
             return Number(0);
         }
 
-        return args.Evaluator.Operand(args.Raw(index));
-    }
-
-    // IF over an array of conditions: the branches stretched to the conditions' size as an operation
-    // stretches its operands, a single row, column or value standing for every place.
-    static FormulaValue Choices(FormulaValue[,] conditions, FormulaValue then, FormulaValue otherwise)
-    {
-        var rows = conditions.GetLength(0);
-        var columns = conditions.GetLength(1);
-        var result = new FormulaValue[rows, columns];
-        for (var r = 0; r < rows; r++)
+        var branch = args.Raw(index);
+        if (branch.IsReferences)
         {
-            for (var c = 0; c < columns; c++)
-            {
-                var truth = FormulaCoercion.ToBoolean(conditions[r, c]);
-                if (truth.IsError)
-                {
-                    result[r, c] = truth;
-                    continue;
-                }
-
-                var branch = otherwise;
-                if (truth.Boolean)
-                {
-                    branch = then;
-                }
-
-                result[r, c] = Stretched(branch, r, c);
-            }
+            return args.Evaluator.Read(branch);
         }
 
-        return FormulaValue.FromArray(result);
+        return branch.IsReference ? FormulaValue.FromArray(args.Evaluator.Values(branch.Area)) : branch;
     }
 
     static FormulaValue Stretched(FormulaValue value, int r, int c)
@@ -148,7 +186,13 @@ static partial class FormulaFunctions
 
         for (var index = 0; index < args.Count; index += 2)
         {
-            var condition = args.Boolean(index);
+            var conditions = args.Operand(index);
+            if (conditions.IsArray)
+            {
+                return Picked(args, Firsts(args, conditions, index, true, FormulaCoercion.ToBoolean));
+            }
+
+            var condition = FormulaCoercion.ToBoolean(conditions);
             if (condition.IsError)
             {
                 return condition;
@@ -163,21 +207,79 @@ static partial class FormulaFunctions
         return Error(FormulaError.NotAvailable);
     }
 
-    // IFERROR and IFNA, over an array value by value.
+    // Which argument IFS or SWITCH picks in each place, from one of the arguments it goes by on: the one after the
+    // first that holds there, or where none does what it falls back on.
+    static FormulaValue Firsts(FunctionArguments args, FormulaValue given, int from, bool isIfs, Func<FormulaValue, FormulaValue> holds)
+    {
+        var tested = new List<(int Pick, FormulaValue Values)>();
+        var rows = given.IsArray ? given.Array.GetLength(0) : 1;
+        var columns = given.IsArray ? given.Array.GetLength(1) : 1;
+        var index = from;
+        for (; index + 1 < args.Count; index += 2)
+        {
+            var values = args.Operand(index);
+            tested.Add((index + 1, values));
+            if (values.IsArray)
+            {
+                rows = Math.Max(rows, values.Array.GetLength(0));
+                columns = Math.Max(columns, values.Array.GetLength(1));
+            }
+        }
+
+        var otherwise = !isIfs && index < args.Count ? Number(index) : Error(FormulaError.NotAvailable);
+        var picks = new FormulaValue[rows, columns];
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < columns; c++)
+            {
+                picks[r, c] = otherwise;
+                foreach (var (pick, values) in tested)
+                {
+                    var truth = isIfs ? holds(Stretched(values, r, c)) : Same(Stretched(given, r, c), Stretched(values, r, c));
+                    if (truth.IsError ||
+                        truth.Boolean)
+                    {
+                        picks[r, c] = truth.IsError ? truth : Number(pick);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return FormulaValue.FromArray(picks);
+    }
+
+    // IFERROR and IFNA. Over an array they go value by value, but in an ordinary formula they take its first.
     static FormulaValue Catch(FunctionArguments args, FormulaError? only)
     {
-        var value = args.Evaluator.Operand(args.Raw(0));
-        return FormulaEvaluator.Map(value, _ =>
+        var value = args.Operand(0);
+        if (value.IsArray &&
+            args.IsOrdinary)
         {
-            if (_.IsError &&
-                (only == null || _.Error == only))
-            {
-                return args.Scalar(1);
-            }
+            value = args.Evaluator.Scalar(value);
+        }
 
-            return _;
-        });
+        if (!value.IsArray)
+        {
+            return IsCaught(value, only) ? args.Scalar(1) : value;
+        }
+
+        var values = value.Array;
+        var result = new FormulaValue[values.GetLength(0), values.GetLength(1)];
+        for (var r = 0; r < values.GetLength(0); r++)
+        {
+            for (var c = 0; c < values.GetLength(1); c++)
+            {
+                result[r, c] = IsCaught(values[r, c], only) ? Stretched(args.Operand(1), r, c) : values[r, c];
+            }
+        }
+
+        return FormulaValue.FromArray(result);
     }
+
+    static bool IsCaught(FormulaValue value, FormulaError? only) =>
+        value.IsError &&
+        (only == null || value.Error == only);
 
     enum LogicKind
     {
@@ -241,21 +343,25 @@ static partial class FormulaFunctions
         };
     }
 
-    static FormulaValue Not(FunctionArguments args) =>
-        FormulaEvaluator.Map(args.Evaluator.Operand(args.Raw(0)), _ =>
+    static FormulaValue Not(FunctionArguments args)
+    {
+        var truth = args.Boolean(0);
+        if (truth.IsError)
         {
-            var truth = FormulaCoercion.ToBoolean(_);
-            if (truth.IsError)
-            {
-                return truth;
-            }
+            return truth;
+        }
 
-            return FormulaValue.FromBoolean(!truth.Boolean);
-        });
+        return FormulaValue.FromBoolean(!truth.Boolean);
+    }
 
     static FormulaValue Switch(FunctionArguments args)
     {
-        var value = args.Scalar(0);
+        var value = args.Operand(0);
+        if (value.IsArray)
+        {
+            return Picked(args, Firsts(args, value, 1, false, FormulaCoercion.ToBoolean));
+        }
+
         if (value.IsError)
         {
             return value;
@@ -264,14 +370,19 @@ static partial class FormulaFunctions
         var index = 1;
         for (; index + 1 < args.Count; index += 2)
         {
-            var candidate = args.Scalar(index);
-            if (candidate.IsError)
+            var candidate = args.Operand(index);
+            if (candidate.IsArray)
             {
-                return candidate;
+                return Picked(args, Firsts(args, value, index, false, FormulaCoercion.ToBoolean));
             }
 
-            if (candidate.Kind == value.Kind &&
-                FormulaCoercion.Compare(candidate, value) == 0)
+            var same = Same(value, candidate);
+            if (same.IsError)
+            {
+                return same;
+            }
+
+            if (same.Boolean)
             {
                 return args.Raw(index + 1);
             }
@@ -285,9 +396,25 @@ static partial class FormulaFunctions
         return Error(FormulaError.NotAvailable);
     }
 
+    // Whether SWITCH takes one value for another, an error in either being the answer.
+    static FormulaValue Same(FormulaValue value, FormulaValue candidate)
+    {
+        if (value.IsError)
+        {
+            return value;
+        }
+
+        if (candidate.IsError)
+        {
+            return candidate;
+        }
+
+        return FormulaValue.FromBoolean(candidate.Kind == value.Kind && FormulaCoercion.Compare(candidate, value) == 0);
+    }
+
     // The IS functions read a cell as it is: ISBLANK of a formula's "" is FALSE.
     static FormulaValue Is(FunctionArguments args, Func<FormulaValue, bool> test) =>
-        FormulaEvaluator.Map(args.Evaluator.Operand(args.Raw(0)), _ => FormulaValue.FromBoolean(test(_)));
+        FormulaValue.FromBoolean(test(args.Scalar(0)));
 
     static bool IsBlank(FormulaValue value) => value.IsBlank;
 
@@ -327,8 +454,8 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var cell = args.Evaluator.Book.Cell(area.Sheet, area.FirstRow, area.FirstColumn);
-        return FormulaValue.FromBoolean(cell?.HasFormula == true);
+        var book = args.Evaluator.Book;
+        return Positions(args, area, area.Rows, area.Columns, (row, column) => FormulaValue.FromBoolean(book.Cell(area.Sheet, row, column)?.HasFormula == true));
     }
 
     static FormulaValue ErrorType(FunctionArguments args)
@@ -373,7 +500,7 @@ static partial class FormulaFunctions
 
     static FormulaValue TypeOf(FunctionArguments args)
     {
-        var value = args.Evaluator.Operand(args.Raw(0));
+        var value = args.Operand(0);
         return Number(value.Kind switch
         {
             FormulaValueKind.Text => 2,

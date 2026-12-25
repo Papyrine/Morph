@@ -33,6 +33,23 @@ static class FormulaCoercion
     // Below the smallest number a double holds in full, 2.2250738585072014E-308, is 0.
     const double smallest = 2.2250738585072014E-308;
 
+    /// <summary>The most characters a text has.</summary>
+    public const int LongestText = 32_767;
+
+    /// <summary>
+    /// Two texts put together as &amp; and CONCATENATE do it, which leave out what there is past the most characters a
+    /// text has. What a formula doubles in every row of a column comes to no more than that either.
+    /// </summary>
+    public static string Join(string left, string right)
+    {
+        if (left.Length + right.Length <= LongestText)
+        {
+            return left + right;
+        }
+
+        return string.Concat(left, right.AsSpan(0, LongestText - left.Length));
+    }
+
     /// <summary>The serial day Excel keeps a date as, in the workbook's date system (<see cref="ExcelSerials.ToSerial"/>).</summary>
     public static double ToSerial(DateTime date, DateSystem dateSystem) =>
         ExcelSerials.ToSerial(date, dateSystem);

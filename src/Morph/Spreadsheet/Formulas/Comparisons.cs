@@ -42,9 +42,8 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
         var isRight = IsSingle(binary.Right);
         var side = isLeft ? binary.Right : binary.Left;
         if (isLeft == isRight ||
-            ProductNumbers.IsOperation(side) ||
             side is CallNode {Name: "COUNTIF"} ||
-            numbers.Work(side) is not {Area: { } area} ||
+            Cells(side) is not { } area ||
             numbers.Work(isLeft ? binary.Left : binary.Right) is not { } single)
         {
             return false;
@@ -53,6 +52,10 @@ sealed class Comparisons(FormulaEvaluator evaluator, ProductNumbers numbers)
         all.Add(new(node, area, isLeft ? ProductCondition.Turned(test) : test, single.Single));
         return true;
     }
+
+    // The cells that are compared, or that hold what an operator makes of some.
+    FormulaArea? Cells(FormulaNode side) =>
+        ProductNumbers.IsOperation(side) ? evaluator.Derived(side) : numbers.Work(side)?.Area;
 
     /// <summary>
     /// Leaves out the last one taken in where it is of one row, the headings of a table that the others are beside:

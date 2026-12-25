@@ -17,7 +17,8 @@ static class FormulaText
     [
         "IFS", "IFNA", "SWITCH", "XOR", "CONCAT", "TEXTJOIN", "MAXIFS", "MINIFS", "XLOOKUP", "XMATCH",
         "RANK.EQ", "RANK.AVG", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "MODE.SNGL", "CEILING.MATH",
-        "FLOOR.MATH", "ISOWEEKNUM", "DAYS", "UNICHAR", "UNICODE", "ISFORMULA", "AGGREGATE", "NUMBERVALUE"
+        "FLOOR.MATH", "ISOWEEKNUM", "DAYS", "UNICHAR", "UNICODE", "ISFORMULA", "AGGREGATE", "NUMBERVALUE",
+        "UNIQUE"
     ];
 
     /// <summary>The formula as the file is to hold it, from what was typed (without its <c>=</c>).</summary>

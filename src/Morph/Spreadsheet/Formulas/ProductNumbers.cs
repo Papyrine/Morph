@@ -233,7 +233,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
 
         if (!worked.TryGetValue(node, out var operand))
         {
-            operand = Operand(args.Raw(index));
+            operand = Derived(node) ?? Operand(args.Raw(index));
             worked[node] = operand;
         }
 
@@ -296,11 +296,18 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
 
                 return Combine(binary.Operator, left, Work(binary.Right));
             default:
-                var operand = Operand(evaluator.Evaluate(node));
+                var operand = Derived(node) ?? Operand(evaluator.Evaluate(node));
                 worked[node] = operand;
                 return operand;
         }
     }
+
+    // What a function makes of a column, or texts joined, as cells of their own.
+    ProductOperand? Derived(FormulaNode node) =>
+        node is CallNode or BinaryNode {Operator: "&"} &&
+        evaluator.Derived(node) is { } area
+            ? ProductOperand.Of(area)
+            : null;
 
     ProductOperand? Operand(FormulaValue value)
     {

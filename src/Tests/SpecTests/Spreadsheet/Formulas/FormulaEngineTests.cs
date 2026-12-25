@@ -292,14 +292,20 @@ public class FormulaEngineTests
         await Assert.That(second.Value.IsNumber).IsTrue();
     }
 
-    // A function the engine has not got keeps the value Excel gave the cell, and asks Excel to work it out.
+    // A function the engine has not got keeps the value Excel gave the cell, and asks Excel to work it out, wherever
+    // it is met.
     [Test]
-    public async Task AnUnknownFunction_KeepsTheCachedValue()
+    [Arguments("NOSUCHFUNCTION(1)")]
+    [Arguments("SUMPRODUCT((NOSUCHFUNCTION(B1:B3)=1)*1)")]
+    [Arguments("SUMPRODUCT(--(NOSUCHFUNCTION(B1:B3)=1),C1:C3)")]
+    [Arguments("SUMPRODUCT(NOSUCHFUNCTION(1)*B1:B3)")]
+    [Arguments("IFERROR(NOSUCHFUNCTION(1),0)")]
+    public async Task AnUnknownFunction_KeepsTheCachedValue(string formula)
     {
         var book = new FormulaWorkbook(new(2026, 11, 10));
         var sheet = book.AddSheet("Sheet1");
         var cell = sheet.Add(1, 1);
-        cell.Formula = "NOSUCHFUNCTION(1)";
+        cell.Formula = formula;
         cell.Cached = FormulaValue.FromNumber(42);
         book.Recalculate();
 
@@ -316,6 +322,8 @@ public class FormulaEngineTests
         ("Sheet2!A1*'My sheet'!B2", 1, 0, "Sheet2!A2*'My sheet'!B3"),
         ("SUM(A:A)", 5, 1, "SUM(B:B)"),
         ("SUM(1:1)", 2, 5, "SUM(3:3)"),
+        ("SUM($1:$5)", 2, 5, "SUM($1:$5)"),
+        ("MATCH(\"x\",$1:$1,0)+SUM($1:2)", 3, 0, "MATCH(\"x\",$1:$1,0)+SUM($1:5)"),
         ("A1", -1, 0, "#REF!"),
         ("Table1[Price]*2", 3, 3, "Table1[Price]*2"),
         ("\"A1\"&A1", 1, 0, "\"A1\"&A2")

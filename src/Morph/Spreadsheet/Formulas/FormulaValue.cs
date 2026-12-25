@@ -15,7 +15,10 @@ enum FormulaValueKind : byte
     /// from <c>SUM(1, 2)</c> — it counts text and logicals typed as arguments but not ones in cells — and
     /// <c>ROW</c> or <c>ISBLANK</c> can see the cell rather than what is in it.
     /// </summary>
-    Reference
+    Reference,
+
+    /// <summary>A rectangle of references, which OFFSET and INDIRECT make of one of values, with an error for one there is not.</summary>
+    References
 }
 
 /// <summary>
@@ -77,6 +80,8 @@ readonly struct FormulaValue
 
     public bool IsReference => Kind == FormulaValueKind.Reference;
 
+    public bool IsReferences => Kind == FormulaValueKind.References;
+
     public static FormulaValue Blank => default;
 
     public static FormulaValue True { get; } = new(FormulaValueKind.Boolean, 1);
@@ -133,6 +138,17 @@ readonly struct FormulaValue
     public static FormulaValue FromArea(FormulaArea area) =>
         new(FormulaValueKind.Reference, content: area);
 
+    public static FormulaValue FromReferences(FormulaValue[,] references)
+    {
+        if (references.GetLength(0) == 1 &&
+            references.GetLength(1) == 1)
+        {
+            return references[0, 0];
+        }
+
+        return new(FormulaValueKind.References, content: references);
+    }
+
     public override string ToString() =>
         Kind switch
         {
@@ -142,7 +158,7 @@ readonly struct FormulaValue
             FormulaValueKind.Boolean when Boolean => "TRUE",
             FormulaValueKind.Boolean => "FALSE",
             FormulaValueKind.Error => FormulaErrors.Text(Error),
-            FormulaValueKind.Array => $"{{{Array.GetLength(0)}x{Array.GetLength(1)}}}",
+            FormulaValueKind.Array or FormulaValueKind.References => $"{{{Array.GetLength(0)}x{Array.GetLength(1)}}}",
             _ => Area.ToString()
         };
 }
