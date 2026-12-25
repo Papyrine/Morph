@@ -815,7 +815,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.Reference);
         }
 
-        var value = args.Evaluator.Evaluate(node);
+        var value = args.Evaluator.EvaluateAlone(node);
         if (!value.IsReference)
         {
             return Error(FormulaError.Reference);

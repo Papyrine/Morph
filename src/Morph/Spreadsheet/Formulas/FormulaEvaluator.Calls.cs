@@ -84,6 +84,11 @@ sealed partial class FormulaEvaluator
     {
         if (!FormulaFunctions.TryGet(node.Name, out var function))
         {
+            if (Function(node.Name) is { } made)
+            {
+                return Invoke(made, node.Arguments);
+            }
+
             Unsupported = true;
             return FormulaValue.FromError(FormulaError.Name);
         }
@@ -136,8 +141,16 @@ sealed partial class FormulaEvaluator
                 continue;
             }
 
+            // LET(x,SORT(A2:A9),COUNTIF(x,5)): what is looked through has to be cells, and is #VALUE! in each place.
+            if (value.IsArray &&
+                kind == ArgumentKind.Cells)
+            {
+                (stretched ??= []).Add((index, Map(value, _ => FormulaValue.FromError(FormulaError.Value)).Array));
+                continue;
+            }
+
             if (value.IsReferences ||
-                (value.IsArray && kind != ArgumentKind.Cells))
+                value.IsArray)
             {
                 (stretched ??= []).Add((index, value.Array));
                 continue;
@@ -319,10 +332,14 @@ sealed partial class FormulaEvaluator
     static bool IsDrawnOut(FormulaNode node) =>
         node is CallNode {Name: "N" or "T", Arguments: [CallNode {Name: "IF"}]};
 
-    static bool IsPicked(FormulaNode node) =>
-        node is CallNode call &&
-        FormulaFunctions.TryGet(call.Name, out var function) &&
-        function.Picks;
+    // What a LET or a LAMBDA gives a name, and what a function of theirs answers with, could be a range too.
+    bool IsPicked(FormulaNode node) =>
+        node switch
+        {
+            CallNode call => FormulaFunctions.TryGet(call.Name, out var function) ? function.Picks : Given(call.Name) != null,
+            NameNode {Sheet: null, Name: var name} => Given(name) != null,
+            _ => node is InvokeNode
+        };
 
     /// <summary>Whether something could come to an array, or to more cells than one, without working it out.</summary>
     public static bool CanBeArray(FormulaNode node) =>

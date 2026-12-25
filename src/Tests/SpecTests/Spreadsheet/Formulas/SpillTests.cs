@@ -178,7 +178,7 @@ public class SpillTests
         [
             ("Sheet1", """
                        <sheetData>
-                       <row r="1"><c r="A1"><v>3</v></c><c r="C1" cm="1"><f t="array" ref="C1:C3">_xlfn._xlws.SORT(A1:A3)</f><v>1</v></c></row>
+                       <row r="1"><c r="A1"><v>3</v></c><c r="C1" cm="1"><f t="array" ref="C1:C3">_xlfn.GROUPBY(A1:A3,A1:A3,_xleta.SUM)</f><v>1</v></c></row>
                        <row r="2"><c r="A2"><v>1</v></c><c r="C2"><v>2</v></c></row>
                        <row r="3"><c r="A3"><v>2</v></c><c r="C3"><v>3</v></c><c r="D3"><f>SUM(_xlfn.ANCHORARRAY(C1))</f><v>6</v></c></row>
                        </sheetData>
@@ -190,7 +190,7 @@ public class SpillTests
 
         await Assert.That(string.Join('\n', State(edited, 1))).IsEqualTo(
             """
-            D1	=SORT(A1:A3)	1	SPILLS D1:D3
+            D1	=GROUPBY(A1:A3,A1:A3,SUM)	1	SPILLS D1:D3
             G1	=D2+1	3
             D2		2	spill D1
             D3		3	spill D1

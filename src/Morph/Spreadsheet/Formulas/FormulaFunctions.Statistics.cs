@@ -132,16 +132,10 @@ static partial class FormulaFunctions
                 continue;
             }
 
+            // A blank cell that a SORT or the like has put in an array is one of its values.
             if (raw.IsArray)
             {
-                foreach (var value in raw.Array)
-                {
-                    if (!value.IsBlank)
-                    {
-                        count++;
-                    }
-                }
-
+                count += raw.Array.Length;
                 continue;
             }
 

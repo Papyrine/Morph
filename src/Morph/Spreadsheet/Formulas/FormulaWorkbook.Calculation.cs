@@ -4,6 +4,12 @@ sealed partial class FormulaWorkbook
     const int onDemandDepth = 64;
     const int nameDepth = 16;
 
+    // How deep Excel goes into a LAMBDA that asks itself before it gives the formula up.
+    const int lambdaDepth = 4096;
+
+    // And how deep there is room for in a browser, whose one thread has a small stack.
+    const int browserDepth = 128;
+
     int depth;
 
     // The array formulas that fill a block of cells, which their results are laid over. One that fills its own
@@ -432,7 +438,7 @@ sealed partial class FormulaWorkbook
             return FormulaValue.FromNumber(0);
         }
 
-        return value;
+        return value.Lambda == null ? value : FormulaValue.FromError(FormulaError.Calc);
     }
 
     static bool CallsSubtotal(FormulaNode node) =>
@@ -443,6 +449,7 @@ sealed partial class FormulaWorkbook
             UnaryNode unary => CallsSubtotal(unary.Operand),
             PercentNode percent => CallsSubtotal(percent.Operand),
             BinaryNode binary => CallsSubtotal(binary.Left) || CallsSubtotal(binary.Right),
+            InvokeNode invoke => CallsSubtotal(invoke.Function) || invoke.Arguments.Any(CallsSubtotal),
             _ => false
         };
 
@@ -460,4 +467,27 @@ sealed partial class FormulaWorkbook
 
     internal void LeaveName() =>
         depth--;
+
+    // How many LAMBDAs the part being worked out is within.
+    int lambdas;
+
+    /// <summary>
+    /// Goes into a LAMBDA, which one that goes along a text or a list does for every place in it. False where it is as
+    /// deep as Excel goes, and <paramref name="noRoom"/> where Excel would go on and there is no room to.
+    /// </summary>
+    internal bool EnterLambda(out bool noRoom)
+    {
+        noRoom = lambdas >= browserDepth && OperatingSystem.IsBrowser();
+        if (noRoom ||
+            lambdas >= lambdaDepth)
+        {
+            return false;
+        }
+
+        lambdas++;
+        return true;
+    }
+
+    internal void LeaveLambda() =>
+        lambdas--;
 }

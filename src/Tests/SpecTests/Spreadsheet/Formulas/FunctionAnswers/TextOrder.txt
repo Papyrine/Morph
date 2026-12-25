@@ -35,6 +35,12 @@
 "a‑b">"ab"	TRUE	TRUE	TRUE
 "a­b"="ab"	TRUE	TRUE	TRUE
 "a­b">"ab"	FALSE	FALSE	FALSE
+SORT({"-b";"a";"-a";"b";"'a";"'b";"a-";"-";"'";"--"})	"'"	"'"	"'"	AA50:AA59 "'" "-" "--" "a" "a-" "'a" "-a" "b" "'b" "-b"
+SORT({"a-b";"ab";"a'b";"ac";"a-c";"aa";"a b";"a_b";"a.b"})	"a b"	"a b"	"a b"	AA50:AA58 "a b" "a.b" "a_b" "aa" "ab" "a'b" "a-b" "ac" "a-c"
+SORT({"é";"e";"É";"f";"E";"è";"ea";"éa"})	"e"	"e"	"e"	AA50:AA57 "e" "E" "é" "É" "è" "ea" "éa" "f"
+SORT({"ß";"ss";"sz";"st"})	"ß"	"ß"	"ß"	AA50:AA53 "ß" "ss" "st" "sz"
+SORT({"æ";"ae";"af";"ad"})	"ad"	"ad"	"ad"	AA50:AA53 "ad" "æ" "ae" "af"
+SORT({"x-1";"x1";"x-2";"x2";"X1";"x 1"})	"x 1"	"x 1"	"x 1"	AA50:AA55 "x 1" "x1" "X1" "x-1" "x2" "x-2"
 MATCH("coop",{"co op","co-op","coop"},0)	3	3	3
 MATCH("cop",{"a","b","-c"},1)	3	3	3
 MATCH("co",{"a","b","-c"},1)	3	3	3

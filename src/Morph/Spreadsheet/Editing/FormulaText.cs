@@ -19,6 +19,9 @@ static class FormulaText
 {
     const string parameter = "_xlpm.";
 
+    // The same where a LAMBDA can be asked without it: LAMBDA(x,[y],x).
+    const string optional = "_xlop.";
+
     // A function that is given to another by its name: BYROW(A1:B5,SUM).
     const string given = "_xleta.";
 
@@ -33,6 +36,12 @@ static class FormulaText
         var places = Places();
         var formula = FormulaParser.Parse(typed, places);
         Arguments(formula);
+        var parameters = Parameters(places.Keys, out var optionals);
+        if (Between(typed, places, parameters) is { } between)
+        {
+            return ForFile(between, names, sheet);
+        }
+
         var isArray = FormulaNarrowing.IsArray(formula, names, sheet);
         var implied = new HashSet<FormulaNode>(ReferenceEqualityComparer.Instance);
         if (!isArray)
@@ -41,7 +50,6 @@ static class FormulaText
         }
 
         var changes = Changes(typed, _ => _.Prefix + _.Name, Stored);
-        var parameters = Parameters(places.Keys);
         foreach (var (node, (start, end)) in places)
         {
             switch (node)
@@ -60,6 +68,14 @@ static class FormulaText
                 case NameNode {Sheet: null, Name: var name} when parameters.Contains(name):
                     changes.Add((start, 0, parameter));
                     break;
+
+                // LET(f,LAMBDA(x,x+1),f(4)), where Excel has no function of that name.
+                case CallNode call when parameters.Contains(call.Name) && ExcelFunction.Find(call.Name) == null:
+                    changes.Add((start, 0, parameter));
+                    break;
+                case StructuredNode when Parameter(node) is var (name, _) && optionals.Contains(node):
+                    changes.Add((start, end - start, optional + name));
+                    break;
                 case NameNode name when IsFunction(name, names, sheet):
                     changes.Add((start, name.Name.Length, given + name.Name.ToUpperInvariant()));
                     break;
@@ -72,12 +88,32 @@ static class FormulaText
         return (Rewritten(typed, changes), isArray);
     }
 
+    // The formula with the names a file has where x:y, which reads as columns, is of two that a LET gives; null where
+    // there is none.
+    static string? Between(string typed, Dictionary<FormulaNode, (int Start, int End)> places, HashSet<string> parameters)
+    {
+        var changes = new List<(int Start, int Length, string Text)>();
+        foreach (var (node, (start, end)) in places)
+        {
+            if (node is ReferenceNode &&
+                typed[start..end].Split(':') is [var first, var last] &&
+                parameters.Contains(first) &&
+                parameters.Contains(last))
+            {
+                changes.Add((start, end - start, parameter + first + ":" + parameter + last));
+            }
+        }
+
+        return changes.Count == 0 ? null : Rewritten(typed, changes);
+    }
+
     static Dictionary<FormulaNode, (int Start, int End)> Places() =>
         new(ReferenceEqualityComparer.Instance);
 
     // The names that a formula's LETs and LAMBDAs give, which a file has with a prefix.
-    static HashSet<string> Parameters(IEnumerable<FormulaNode> nodes)
+    static HashSet<string> Parameters(IEnumerable<FormulaNode> nodes, out HashSet<FormulaNode> optionals)
     {
+        optionals = new(ReferenceEqualityComparer.Instance);
         var parameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var call in nodes.OfType<CallNode>())
         {
@@ -89,9 +125,15 @@ static class FormulaText
             };
             for (var index = 0; step > 0 && index < call.Arguments.Count - 1; index += step)
             {
-                if (call.Arguments[index] is NameNode {Sheet: null} name)
+                if (Parameter(call.Arguments[index]) is not var (name, isOptional))
                 {
-                    parameters.Add(name.Name);
+                    continue;
+                }
+
+                parameters.Add(name);
+                if (isOptional)
+                {
+                    optionals.Add(call.Arguments[index]);
                 }
             }
         }
@@ -99,10 +141,22 @@ static class FormulaText
         return parameters;
     }
 
+    /// <summary>
+    /// The name that a LET or a LAMBDA gives in one of its places, without a prefix, and whether a LAMBDA can be asked
+    /// without it: <c>[y]</c> as it is typed, <c>_xlop.y</c> in a file. Null where there is something else.
+    /// </summary>
+    public static (string Name, bool IsOptional)? Parameter(FormulaNode node) =>
+        node switch
+        {
+            NameNode {Sheet: null, Name: var name} => (WithoutPrefix(name), name.StartsWith(optional, StringComparison.OrdinalIgnoreCase)),
+            StructuredNode {Table: "", Specifier: {Items: StructuredItems.Data, FirstColumn: { } name, LastColumn: var last}} when last == name => (name, true),
+            _ => null
+        };
+
     /// <summary>A name that a LET or a LAMBDA gives, or a function's that is given by its name, as it is typed.</summary>
     public static string WithoutPrefix(string name)
     {
-        foreach (var prefix in (ReadOnlySpan<string>) [parameter, given])
+        foreach (var prefix in (ReadOnlySpan<string>) [parameter, optional, given])
         {
             if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -233,6 +287,7 @@ static class FormulaText
             switch (pending.Pop())
             {
                 case CallNode call:
+                    Named(call);
                     if (FormulaFunctions.TryGet(call.Name, out var function))
                     {
                         if (call.Arguments.Count < function.Least)
@@ -252,6 +307,14 @@ static class FormulaText
                     }
 
                     break;
+                case InvokeNode invoke:
+                    pending.Push(invoke.Function);
+                    foreach (var argument in invoke.Arguments)
+                    {
+                        pending.Push(argument);
+                    }
+
+                    break;
                 case UnaryNode unary:
                     pending.Push(unary.Operand);
                     break;
@@ -262,6 +325,39 @@ static class FormulaText
                     pending.Push(binary.Left);
                     pending.Push(binary.Right);
                     break;
+            }
+        }
+    }
+
+    // The names that a LET or a LAMBDA gives have to be names, each another, and a LET has something after the last.
+    static void Named(CallNode call)
+    {
+        var step = call.Name switch
+        {
+            "LET" => 2,
+            "LAMBDA" => 1,
+            _ => 0
+        };
+        if (step == 0)
+        {
+            return;
+        }
+
+        if (step == 2 &&
+            call.Arguments.Count % 2 == 0)
+        {
+            throw new FormulaSyntaxException("LET needs a value for each name, and something to work out after them.", 0);
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < call.Arguments.Count - 1; index += step)
+        {
+            if (Parameter(call.Arguments[index]) is not var (name, isOptional) ||
+                (isOptional && step == 2) ||
+                name.Contains('.') ||
+                !seen.Add(name))
+            {
+                throw new FormulaSyntaxException($"{call.Name} needs a name of its own for each value.", 0);
             }
         }
     }
@@ -324,7 +420,10 @@ static class FormulaText
                     changes.Add((end - 1, 1, "#"));
                     break;
                 case NameNode {Sheet: null, Name: var name} when WithoutPrefix(name) is var bare && bare.Length < name.Length:
-                    changes.Add((start, name.Length, bare));
+                    changes.Add((start, name.Length, Parameter(node) is {IsOptional: true} ? $"[{bare}]" : bare));
+                    break;
+                case CallNode when stored.AsSpan(start).StartsWith(parameter, StringComparison.OrdinalIgnoreCase):
+                    changes.Add((start, parameter.Length, string.Empty));
                     break;
             }
         }

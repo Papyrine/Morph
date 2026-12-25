@@ -18,7 +18,10 @@ enum FormulaValueKind : byte
     Reference,
 
     /// <summary>A rectangle of references, which OFFSET and INDIRECT make of one of values, with an error for one there is not.</summary>
-    References
+    References,
+
+    /// <summary>A function (<see cref="FormulaLambda"/>), which can be given to another. A cell that comes to one has <c>#CALC!</c>.</summary>
+    Lambda
 }
 
 /// <summary>
@@ -82,6 +85,9 @@ readonly struct FormulaValue
 
     public bool IsReferences => Kind == FormulaValueKind.References;
 
+    /// <summary>The function that it is, null where it is none.</summary>
+    public FormulaLambda? Lambda => content as FormulaLambda;
+
     public static FormulaValue Blank => default;
 
     public static FormulaValue True { get; } = new(FormulaValueKind.Boolean, 1);
@@ -138,6 +144,9 @@ readonly struct FormulaValue
     public static FormulaValue FromArea(FormulaArea area) =>
         new(FormulaValueKind.Reference, content: area);
 
+    public static FormulaValue FromLambda(FormulaLambda lambda) =>
+        new(FormulaValueKind.Lambda, content: lambda);
+
     public static FormulaValue FromReferences(FormulaValue[,] references)
     {
         if (references.GetLength(0) == 1 &&
@@ -159,6 +168,7 @@ readonly struct FormulaValue
             FormulaValueKind.Boolean => "FALSE",
             FormulaValueKind.Error => FormulaErrors.Text(Error),
             FormulaValueKind.Array or FormulaValueKind.References => $"{{{Array.GetLength(0)}x{Array.GetLength(1)}}}",
+            FormulaValueKind.Lambda => FormulaErrors.Text(FormulaError.Calc),
             _ => Area.ToString()
         };
 }

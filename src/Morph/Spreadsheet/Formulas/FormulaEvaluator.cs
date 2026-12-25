@@ -29,6 +29,9 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
     /// <summary>Whether a function was met that the engine has not got.</summary>
     public bool Unsupported { get; set; }
 
+    /// <summary>Whether a LAMBDA asked itself deeper than Excel goes, which makes the whole formula <c>#NUM!</c>.</summary>
+    public bool TooDeep { get; private set; }
+
     /// <summary>Whether the result rests on TODAY, NOW, RAND or the like.</summary>
     public bool Volatile { get; set; }
 
@@ -69,6 +72,10 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
                 return Binary(binary);
             case CallNode call:
                 return Call(call);
+            case InvokeNode invoke:
+                return Invoke(Evaluate(invoke.Function), invoke.Arguments);
+            case ValueNode known:
+                return known.Value;
             default:
                 return FormulaValue.FromError(FormulaError.Value);
         }
@@ -135,6 +142,11 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
     /// <summary>What a formula's result puts in its cell: one value, a blank one being 0.</summary>
     public FormulaValue Final(FormulaValue value)
     {
+        if (TooDeep)
+        {
+            return FormulaValue.FromError(FormulaError.Number);
+        }
+
         // The ranges of OFFSET(A1,{0,1},0) are no values to fill cells with.
         if (value.IsReferences &&
             Spills)
@@ -146,6 +158,12 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
         if (scalar.IsBlank)
         {
             return FormulaValue.FromNumber(0);
+        }
+
+        // =LAMBDA(x,x+1), a function that nothing asks.
+        if (scalar.Lambda != null)
+        {
+            return FormulaValue.FromError(FormulaError.Calc);
         }
 
         return scalar;
@@ -195,17 +213,21 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
 
     FormulaValue Name(NameNode node)
     {
-        var scope = Sheet;
+        var on = Sheet;
         if (node.Sheet is { } sheetName)
         {
-            scope = Book.SheetIndex(sheetName);
-            if (scope < 0)
+            on = Book.SheetIndex(sheetName);
+            if (on < 0)
             {
                 return FormulaValue.FromError(FormulaError.Reference);
             }
         }
+        else if (Given(node.Name) is { } given)
+        {
+            return given.Value;
+        }
 
-        if (Book.Name(scope, node.Name) is { } formula)
+        if (Book.Name(on, node.Name) is { } formula)
         {
             if (Book.Parse(formula) is not { } parsed ||
                 !Book.EnterName())
@@ -221,7 +243,7 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
             {
                 using (Enter(ArrayWork.All))
                 {
-                    return Evaluate(parsed);
+                    return EvaluateAlone(parsed);
                 }
             }
             finally
@@ -236,6 +258,12 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
             Book.Table(node.Name) is { } table)
         {
             return Structured(new(table.Name, new(StructuredItems.Data, null, null)));
+        }
+
+        if (node.Sheet == null &&
+            FunctionGiven(node.Name) is { } function)
+        {
+            return function;
         }
 
         return FormulaValue.FromError(FormulaError.Name);
@@ -370,10 +398,17 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
                     }
 
                     break;
+                case NameNode {Sheet: null, Name: var given} when Given(given) is { } known:
+                    if (known.Value.IsReference)
+                    {
+                        yield return known.Value.Area;
+                    }
+
+                    break;
                 case NameNode name:
-                    var scope = name.Sheet is { } sheetName ? Book.SheetIndex(sheetName) : Sheet;
+                    var on = name.Sheet is { } sheetName ? Book.SheetIndex(sheetName) : Sheet;
                     if (names++ < 64 &&
-                        Book.Name(scope, name.Name) is { } formula &&
+                        Book.Name(on, name.Name) is { } formula &&
                         Book.Parse(formula) is { } parsed)
                     {
                         pending.Push(parsed);
@@ -396,7 +431,21 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
                     pending.Push(binary.Right);
                     break;
                 case CallNode call:
+                    // One that is a defined name, whose LAMBDA can read cells itself.
+                    if (!FormulaFunctions.TryGet(call.Name, out _))
+                    {
+                        pending.Push(new NameNode(null, call.Name));
+                    }
+
                     foreach (var argument in call.Arguments)
+                    {
+                        pending.Push(argument);
+                    }
+
+                    break;
+                case InvokeNode invoke:
+                    pending.Push(invoke.Function);
+                    foreach (var argument in invoke.Arguments)
                     {
                         pending.Push(argument);
                     }
@@ -1017,6 +1066,13 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
     /// <summary>An operator between two single values.</summary>
     public FormulaValue Scalar(string op, FormulaValue left, FormulaValue right)
     {
+        // A function is nothing to be worked with or compared.
+        if (left.Lambda != null ||
+            right.Lambda != null)
+        {
+            return FormulaValue.FromError(FormulaError.Value);
+        }
+
         switch (op)
         {
             case "&":

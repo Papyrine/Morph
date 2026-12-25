@@ -34,6 +34,15 @@ sealed record BinaryNode(string Operator, FormulaNode Left, FormulaNode Right) :
 /// <summary>A function, by its name in capitals with Excel's <c>_xlfn.</c> prefix taken off.</summary>
 sealed record CallNode(string Name, IReadOnlyList<FormulaNode> Arguments) : FormulaNode;
 
+/// <summary>
+/// A function that is worked out itself, asked with some arguments: <c>LAMBDA(x,x+1)(5)</c>, and the second of
+/// <c>f(2)(3)</c>.
+/// </summary>
+sealed record InvokeNode(FormulaNode Function, IReadOnlyList<FormulaNode> Arguments) : FormulaNode;
+
+/// <summary>What an argument has come to, for a function that another asks. No formula is read into one.</summary>
+sealed record ValueNode(FormulaValue Value) : FormulaNode;
+
 sealed record ArrayNode(FormulaValue[,] Values) : FormulaNode;
 
 /// <summary>An argument left out: the second of <c>IF(A1,,2)</c>.</summary>

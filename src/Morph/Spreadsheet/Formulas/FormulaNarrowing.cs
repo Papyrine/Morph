@@ -213,6 +213,14 @@ sealed class FormulaNarrowing
                 return Worked(left.IsSeveral ? left : right);
             case CallNode call:
                 return Call(call, around);
+            case InvokeNode invoke:
+                Visit(invoke.Function, around);
+                foreach (var argument in invoke.Arguments)
+                {
+                    Take(argument, ArgumentPlace.Chosen, around);
+                }
+
+                return new(FormulaExtent.Picked, true);
             default:
                 return one;
         }
@@ -429,7 +437,8 @@ sealed class FormulaNarrowing
             var part = Take(arguments[index + 1], ArgumentPlace.Chosen, around);
             if (arguments[index] is NameNode name)
             {
-                given[FormulaText.WithoutPrefix(name.Name)] = part;
+                // SUM(x*2) takes one value of x, whether it is a range or a list.
+                given[FormulaText.WithoutPrefix(name.Name)] = part.IsSeveral ? new(FormulaExtent.Cells, part.IsReference) : part;
             }
         }
 
@@ -444,9 +453,12 @@ sealed class FormulaNarrowing
     // What a LAMBDA is given can be anything.
     Part Lambda(IReadOnlyList<FormulaNode> arguments, Around around)
     {
-        foreach (var name in arguments.Take(arguments.Count - 1).OfType<NameNode>())
+        foreach (var argument in arguments.Take(arguments.Count - 1))
         {
-            given[FormulaText.WithoutPrefix(name.Name)] = new(FormulaExtent.Cells);
+            if (FormulaText.Parameter(argument) is var (name, _))
+            {
+                given[name] = new(FormulaExtent.Cells);
+            }
         }
 
         if (arguments.Count > 0)

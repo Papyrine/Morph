@@ -12,14 +12,51 @@ public class FunctionAnswersTests
     // What the engine is known to answer otherwise, however it is written.
     static readonly HashSet<string> known =
     [
+        // A number written with more digits than Excel reads, which it cuts off after fifteen.
+        "SORT({0.3;0.30000000000000004;0.29999999999999999})",
+
+        // In the last bit.
+        "MINVERSE({1,2;3,4})",
+        "MINVERSE({1,2,3;4,5,6;7,8,10})",
+
+        // A whole column is put in order only as far as there are cells.
+        "ROWS(SORT(A:A))",
+        "ROWS(HSTACK(A:A,1))",
+        "ROWS(TOCOL(A:A))",
+
+        // A name that is a cell's too, which Excel's own window refuses.
+        "LET(a1,5,a1)",
+        "LET(y,5,f,LAMBDA(x,x+y),y2,6,f(1))",
+
+        // IF makes a blank cell in an array something that is neither blank nor 0.
+        "SUM(--ISBLANK(IF({1;1;1;1;1;1;1;1},I2:I9)))",
+
+        // One of the two letters that stand for one is before the two.
+        "SORT({\"ß\";\"ss\";\"sz\";\"st\"})",
+        "SORT({\"æ\";\"ae\";\"af\";\"ad\"})",
+
+        // As many times #VALUE! as there are values, where the engine has it once.
+        "LET(x,C2:C9*1,ROW(x))",
+        "LET(x,C2:C9*1,COLUMN(x))",
+        "LET(x,C2:C9*1,OFFSET(x,1,0))",
+        "MAP(P1:Q1,IF)",
+
+        // The error that one end of a range is.
+        "COUNTIF(XLOOKUP(\"Cat\",A2:A9,C2:C9):C9,\">5\")"
     ];
 
     // And written as an older Excel has it, which no Excel that knows these functions writes in a cell.
     static readonly HashSet<string> knownPlain =
     [
+        "MAP(P1:R1,LAMBDA(x,ROW(x)))",
+        "BYROW(P1:R3,LAMBDA(r,ROW(r)))",
+        "LAMBDA(x,ROW(x))(C5)",
+        "SUM(--ISBLANK(TAKE(I2:I9,8)))"
     ];
 
     [Test]
+    [Arguments("Arrays", 15)]
+    [Arguments("Lambdas", 15)]
     [Arguments("TextOrder", 15)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {

@@ -29,7 +29,27 @@ static partial class FormulaFunctions
         RegisterDates(Add);
         RegisterLookup(Add);
         RegisterArrays(Add);
+        RegisterShaping(Add);
+        RegisterLambdas(Add);
         return all;
+    }
+
+    // A function that takes in each place what Excel does (ExcelFunctions.txt).
+    static FormulaFunction Placed(FormulaFunction function)
+    {
+        ExcelFunction? known = null;
+        return function with {Kinds = Kind};
+
+        ArgumentKind Kind(int index) =>
+            (known ??= ExcelFunction.Find(function.Name)!).Place(index, index + 1) switch
+            {
+                ArgumentPlace.Value or ArgumentPlace.Move => ArgumentKind.Each,
+                ArgumentPlace.ValueOrRange => ArgumentKind.EachOfArray,
+                ArgumentPlace.Array or ArgumentPlace.Source or ArgumentPlace.Counted => ArgumentKind.Array,
+                ArgumentPlace.One => ArgumentKind.One,
+                ArgumentPlace.Choice or ArgumentPlace.Chosen => ArgumentKind.Chosen,
+                _ => ArgumentKind.Whole
+            };
     }
 
     // Adds functions that take one value of each of their arguments.

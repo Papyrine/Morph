@@ -522,6 +522,7 @@ static partial class FormulaFunctions
             FormulaValueKind.Boolean => 4,
             FormulaValueKind.Error => 16,
             FormulaValueKind.Array => 64,
+            FormulaValueKind.Lambda => 128,
             _ => 1
         });
     }

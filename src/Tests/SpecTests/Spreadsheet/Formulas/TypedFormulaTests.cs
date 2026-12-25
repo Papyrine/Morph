@@ -146,6 +146,21 @@ public class TypedFormulaTests
         AssertNone(wrong);
     }
 
+    // A LET or a LAMBDA whose names are none, or not one for each value, is not kept.
+    [Test]
+    [Arguments("LET(x,5)")]
+    [Arguments("LET(x,1,y,2)")]
+    [Arguments("LET(5,1,2)")]
+    [Arguments("LET(A1,1,A1)")]
+    [Arguments("LET(x,1,X,2,x)")]
+    [Arguments("LET([x],1,x)")]
+    [Arguments("LET(x.y,1,2)")]
+    [Arguments("LAMBDA(x,x,x+1)(1,2)")]
+    [Arguments("LAMBDA(1,2)")]
+    [Arguments("SUM(LET(x+1,2,x))")]
+    public async Task AValueWithoutANameOfItsOwn_IsRefused(string typed) =>
+        await Assert.That(() => FormulaText.ForFile(typed, Names(), 1)).Throws<FormulaSyntaxException>();
+
     static void AssertNone(List<string> wrong)
     {
         if (wrong.Count > 0)
@@ -154,7 +169,7 @@ public class TypedFormulaTests
         }
     }
 
-    // A union, an intersection, and a LAMBDA called where it stands, which the parser does not read.
+    // A union and an intersection, which the parser does not read.
     static bool IsRefused(string typed)
     {
         try

@@ -156,7 +156,7 @@ sealed class FormulaParser
                 Expect(FormulaTokenKind.Close, "A closing bracket is missing.");
                 if (inner is not BinaryNode binary)
                 {
-                    return inner;
+                    return Asked(first, inner);
                 }
 
                 var bracketed = binary with
@@ -166,8 +166,22 @@ sealed class FormulaParser
                 places?[bracketed] = places[binary];
                 return bracketed;
             default:
-                return At(first, Operand(token));
+                return Asked(first, At(first, Operand(token)));
         }
+    }
+
+    // The arguments that a function which is worked out itself is asked with, right after it: LAMBDA(x,x+1)(5).
+    FormulaNode Asked(int first, FormulaNode node)
+    {
+        while (node is CallNode or InvokeNode &&
+               Peek() is {Kind: FormulaTokenKind.Open} open &&
+               open.Start == tokens[position - 1].Start + tokens[position - 1].Length)
+        {
+            position++;
+            node = At(first, new InvokeNode(node, Arguments()));
+        }
+
+        return node;
     }
 
     FormulaNode Operand(FormulaToken token)
@@ -234,11 +248,17 @@ sealed class FormulaParser
     CallNode Called(FormulaToken token)
     {
         Expect(FormulaTokenKind.Open, "An opening bracket is missing.");
+        return new(FunctionName(token.Text), Arguments());
+    }
+
+    // What is in the brackets of a function, after the one that opens them.
+    List<FormulaNode> Arguments()
+    {
         var arguments = new List<FormulaNode>();
         if (Peek() is {Kind: FormulaTokenKind.Close})
         {
             position++;
-            return new(FunctionName(token.Text), arguments);
+            return arguments;
         }
 
         while (true)
@@ -255,7 +275,7 @@ sealed class FormulaParser
             var next = Take();
             if (next.Kind == FormulaTokenKind.Close)
             {
-                return new(FunctionName(token.Text), arguments);
+                return arguments;
             }
 
             if (next.Kind != FormulaTokenKind.Comma)
