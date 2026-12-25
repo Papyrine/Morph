@@ -75,6 +75,9 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
         }
     }
 
+    /// <summary>How many sheets the workbook has.</summary>
+    public int SheetCount => beside == null ? sheets.Count : sheets.Count - 1;
+
     public FormulaSheet AddSheet(string name)
     {
         var sheet = new FormulaSheet(name, sheets.Count);
@@ -124,6 +127,26 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
 
         parsed[formula] = node;
         return node;
+    }
+
+    // What REGEXTEST and the like have looked for, by whether that goes by case and by what texts it was looked for in.
+    readonly Dictionary<(string Text, bool IgnoreCase, bool HasPairs), PerlPattern> patterns = [];
+
+    /// <summary>A regular expression, read once for as long as formulas look for few others in between.</summary>
+    public PerlPattern Pattern(string text, bool ignoreCase, bool hasPairs)
+    {
+        var key = (text, ignoreCase, hasPairs);
+        if (patterns.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        if (patterns.Count == 64)
+        {
+            patterns.Clear();
+        }
+
+        return patterns[key] = PerlPattern.Read(text, ignoreCase, hasPairs);
     }
 
     public FormulaCell? Cell(int sheet, int row, int column)

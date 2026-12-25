@@ -243,7 +243,8 @@ static partial class FormulaFunctions
             return FormulaValue.FromText(value.Substring(from - 1, Math.Min(length, value.Length - from + 1)));
         }
 
-        var characters = args.Number(1, 1);
+        // Nothing after the comma is none: LEFT("abc",) is empty.
+        var characters = args.Count < 2 ? Number(1) : args.Number(1);
         if (characters.IsError)
         {
             return characters;
@@ -365,7 +366,7 @@ static partial class FormulaFunctions
             return within;
         }
 
-        var start = args.Number(2, 1);
+        var start = args.Count < 3 ? Number(1) : args.Number(2);
         if (start.IsError)
         {
             return start;
@@ -683,7 +684,7 @@ static partial class FormulaFunctions
             numericFormat += "." + new string('0', digits);
         }
 
-        return FormulaValue.FromText(rounded.ToString(numericFormat, CultureInfo.InvariantCulture));
+        return Shortened(rounded.ToString(numericFormat, CultureInfo.InvariantCulture));
     }
 
     static FormulaValue Dollar(FunctionArguments args)
@@ -700,9 +701,22 @@ static partial class FormulaFunctions
             return decimals;
         }
 
-        var digits = Math.Max(0, (int) Math.Truncate(decimals.Number));
+        // The most places there are; below 0 they are those before the point: DOLLAR(1234,-2) is $1,200.
+        if (decimals.Number >= 128)
+        {
+            return Error(FormulaError.Value);
+        }
+
+        var digits = (int) Math.Max(-400, Math.Truncate(decimals.Number));
         var places = digits > 0 ? "." + new string('0', digits) : string.Empty;
         var code = $"\"$\"#,##0{places};(\"$\"#,##0{places})";
-        return FormulaValue.FromText(NumberFormat.Format(Round(number.Number, digits, RoundingKind.Nearest), code, args.DateSystem).Text);
+
+        // One below nothing is so written though it comes to 0.00, but not one that comes to none of its hundreds.
+        var amount = digits < 0 ? Round(number.Number, digits, RoundingKind.Nearest) : number.Number;
+        return Shortened(NumberFormat.Format(amount, code, args.DateSystem).Text);
     }
+
+    // What FIXED and DOLLAR write, which is no longer than this.
+    static FormulaValue Shortened(string text) =>
+        text.Length > 255 ? Error(FormulaError.Value) : FormulaValue.FromText(text);
 }

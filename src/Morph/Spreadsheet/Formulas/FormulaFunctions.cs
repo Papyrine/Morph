@@ -41,6 +41,11 @@ static partial class FormulaFunctions
         RegisterRegression(Add);
         RegisterFinance(Add);
         RegisterSecurities(Add);
+        RegisterSplitting(Add);
+        RegisterPatterns(Add);
+        RegisterWording(Add);
+        RegisterWorkbook(Add);
+        RegisterDatabase(Add);
         return all;
     }
 

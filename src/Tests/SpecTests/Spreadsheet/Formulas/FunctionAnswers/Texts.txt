@@ -1,0 +1,791 @@
+TEXTBEFORE("a-b-c-d","-",1)	"a"	"a"	"a"
+TEXTBEFORE("a-b-c-d","-",2)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a-b-c-d","-",3)	"a-b-c"	"a-b-c"	"a-b-c"
+TEXTBEFORE("a-b-c-d","-",4)	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b-c-d","-",0)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b-c-d","-",-1)	"a-b-c"	"a-b-c"	"a-b-c"
+TEXTBEFORE("a-b-c-d","-",-2)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a-b-c-d","-",-3)	"a"	"a"	"a"
+TEXTBEFORE("a-b-c-d","-",-4)	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b-c-d","-",1.9)	"a"	"a"	"a"
+TEXTBEFORE("a-b-c-d","-",-1.9)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a-b-c-d","-",)	"a"	"a"	"a"
+TEXTBEFORE("a-b-c-d","-")	"a"	"a"	"a"
+TEXTBEFORE("abc","x")	#N/A	#N/A	#N/A
+TEXTBEFORE("abc","")	""	""	""
+TEXTBEFORE("abc","",-1)	"abc"	"abc"	"abc"
+TEXTBEFORE("abc","",2)	""	""	""
+TEXTBEFORE("","-")	#N/A	#N/A	#N/A
+TEXTBEFORE("","")	""	""	""
+TEXTBEFORE("aXbxc","x")	"aXb"	"aXb"	"aXb"
+TEXTBEFORE("aXbxc","x",1,1)	"a"	"a"	"a"
+TEXTBEFORE("aXbxc","x",2,1)	"aXb"	"aXb"	"aXb"
+TEXTBEFORE("aXbxc","x",1,0)	"aXb"	"aXb"	"aXb"
+TEXTBEFORE("aXbxc","x",1,2)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("aXbxc","x",1,TRUE)	"a"	"a"	"a"
+TEXTBEFORE("aXbxc","x",1,-1)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("abc","x",1,0,1)	"abc"	"abc"	"abc"
+TEXTBEFORE("abc","x",1,0,0)	#N/A	#N/A	#N/A
+TEXTBEFORE("abc","x",2,0,1)	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b","-",2,0,1)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a-b","-",3,0,1)	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b","-",-2,0,1)	""	""	""
+TEXTBEFORE("a-b","-",-3,0,1)	#N/A	#N/A	#N/A
+TEXTBEFORE("abc","x",1,0,2)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("abc","x",,,1)	"abc"	"abc"	"abc"
+TEXTBEFORE("abc","x",1,0,0,"none")	"none"	"none"	"none"
+TEXTBEFORE("abc","x",1,0,0,5)	"5"	"5"	"5"
+TEXTBEFORE("abc","x",1,0,0,)	#N/A	#N/A	#N/A
+TEXTBEFORE("abc","x",1,0,1,"none")	"abc"	"abc"	"abc"
+TEXTBEFORE("abc","x",,,,"none")	"none"	"none"	"none"
+TEXTBEFORE("a-b_c",{"-","_"})	"a"	"a"	"a"
+TEXTBEFORE("a-b_c",{"-","_"},2)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a-b_c",{"-","_"},-1)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("a--b",{"-","--"})	"a"	"a"	"a"
+TEXTBEFORE("a--b",{"--","-"})	"a"	"a"	"a"
+TEXTBEFORE("a--b","-",2)	"a-"	"a-"	"a-"
+TEXTBEFORE("aaa","aa")	""	""	""
+TEXTBEFORE("aaa","aa",2)	#N/A	#N/A	#N/A
+TEXTBEFORE("aaa","aa",-1)	"a"	"a"	"a"
+TEXTBEFORE("aaa","a",3)	"aa"	"aa"	"aa"
+TEXTBEFORE(123.45,".")	"123"	"123"	"123"
+TEXTBEFORE(TRUE,"R")	"T"	"T"	"T"
+TEXTBEFORE(A2:A5,"a")	#VALUE!	#N/A	#N/A	AA50:AA53 #N/A "B" #N/A #N/A
+TEXTBEFORE(A2:A5,"e",1,1)	#VALUE!	"Appl"	"Appl"	AA50:AA53 "Appl" #N/A "Ch" "Appl"
+TEXTBEFORE(AZ1,"a")	#N/A	#N/A	#N/A
+TEXTBEFORE("a b",AZ1)	""	""	""
+TEXTBEFORE("a b"," ")	"a"	"a"	"a"
+TEXTBEFORE(#N/A,"a")	#N/A	#N/A	#N/A
+TEXTBEFORE("a1b",1)	"a"	"a"	"a"
+TEXTBEFORE("a-b-c","-",{1,2})	"a"	"a"	"a"	AA50:AB50 "a" "a-b"
+TEXTBEFORE("a-b","-","1")	"a"	"a"	"a"
+TEXTBEFORE("a-b","-","x")	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("straße","SS",1,1)	#N/A	#N/A	#N/A
+TEXTBEFORE("a*b*c","*")	"a"	"a"	"a"
+TEXTBEFORE("abc","c")	"ab"	"ab"	"ab"
+TEXTBEFORE("abc","a")	""	""	""
+TEXTBEFORE("-a","-")	""	""	""
+TEXTBEFORE("a-","-")	"a"	"a"	"a"
+TEXTBEFORE(A2:A4,{"p","n"})	#VALUE!	"A"	"A"	AA50:AA52 "A" "Ba" #N/A
+TEXTBEFORE("abc","B",1,1)	"a"	"a"	"a"
+TEXTBEFORE("a"&CHAR(10)&"b",CHAR(10))	"a"	"a"	"a"
+TEXTBEFORE("a-b-c","-",-1,0,1)	"a-b"	"a-b"	"a-b"
+TEXTBEFORE("abc",{"","b"})	""	""	""
+TEXTBEFORE("x","x")	""	""	""
+TEXTBEFORE("a-b","-",1,"1")	"a"	"a"	"a"
+TEXTAFTER("a-b-c-d","-",1)	"b-c-d"	"b-c-d"	"b-c-d"
+TEXTAFTER("a-b-c-d","-",2)	"c-d"	"c-d"	"c-d"
+TEXTAFTER("a-b-c-d","-",3)	"d"	"d"	"d"
+TEXTAFTER("a-b-c-d","-",4)	#N/A	#N/A	#N/A
+TEXTAFTER("a-b-c-d","-",0)	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("a-b-c-d","-",-1)	"d"	"d"	"d"
+TEXTAFTER("a-b-c-d","-",-2)	"c-d"	"c-d"	"c-d"
+TEXTAFTER("a-b-c-d","-",-3)	"b-c-d"	"b-c-d"	"b-c-d"
+TEXTAFTER("a-b-c-d","-",-4)	#N/A	#N/A	#N/A
+TEXTAFTER("a-b-c-d","-",1.9)	"b-c-d"	"b-c-d"	"b-c-d"
+TEXTAFTER("a-b-c-d","-",-1.9)	"c-d"	"c-d"	"c-d"
+TEXTAFTER("a-b-c-d","-",)	"b-c-d"	"b-c-d"	"b-c-d"
+TEXTAFTER("a-b-c-d","-")	"b-c-d"	"b-c-d"	"b-c-d"
+TEXTAFTER("abc","x")	#N/A	#N/A	#N/A
+TEXTAFTER("abc","")	"abc"	"abc"	"abc"
+TEXTAFTER("abc","",-1)	""	""	""
+TEXTAFTER("abc","",2)	"abc"	"abc"	"abc"
+TEXTAFTER("","-")	#N/A	#N/A	#N/A
+TEXTAFTER("","")	""	""	""
+TEXTAFTER("aXbxc","x")	"c"	"c"	"c"
+TEXTAFTER("aXbxc","x",1,1)	"bxc"	"bxc"	"bxc"
+TEXTAFTER("aXbxc","x",2,1)	"c"	"c"	"c"
+TEXTAFTER("aXbxc","x",1,0)	"c"	"c"	"c"
+TEXTAFTER("aXbxc","x",1,2)	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("aXbxc","x",1,TRUE)	"bxc"	"bxc"	"bxc"
+TEXTAFTER("aXbxc","x",1,-1)	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("abc","x",1,0,1)	""	""	""
+TEXTAFTER("abc","x",1,0,0)	#N/A	#N/A	#N/A
+TEXTAFTER("abc","x",2,0,1)	#N/A	#N/A	#N/A
+TEXTAFTER("a-b","-",2,0,1)	""	""	""
+TEXTAFTER("a-b","-",3,0,1)	#N/A	#N/A	#N/A
+TEXTAFTER("a-b","-",-2,0,1)	"a-b"	"a-b"	"a-b"
+TEXTAFTER("a-b","-",-3,0,1)	#N/A	#N/A	#N/A
+TEXTAFTER("abc","x",1,0,2)	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("abc","x",,,1)	""	""	""
+TEXTAFTER("abc","x",1,0,0,"none")	"none"	"none"	"none"
+TEXTAFTER("abc","x",1,0,0,5)	"5"	"5"	"5"
+TEXTAFTER("abc","x",1,0,0,)	#N/A	#N/A	#N/A
+TEXTAFTER("abc","x",1,0,1,"none")	""	""	""
+TEXTAFTER("abc","x",,,,"none")	"none"	"none"	"none"
+TEXTAFTER("a-b_c",{"-","_"})	"b_c"	"b_c"	"b_c"
+TEXTAFTER("a-b_c",{"-","_"},2)	"c"	"c"	"c"
+TEXTAFTER("a-b_c",{"-","_"},-1)	"c"	"c"	"c"
+TEXTAFTER("a--b",{"-","--"})	"b"	"b"	"b"
+TEXTAFTER("a--b",{"--","-"})	"b"	"b"	"b"
+TEXTAFTER("a--b","-",2)	"b"	"b"	"b"
+TEXTAFTER("aaa","aa")	"a"	"a"	"a"
+TEXTAFTER("aaa","aa",2)	#N/A	#N/A	#N/A
+TEXTAFTER("aaa","aa",-1)	""	""	""
+TEXTAFTER("aaa","a",3)	""	""	""
+TEXTAFTER(123.45,".")	"45"	"45"	"45"
+TEXTAFTER(TRUE,"R")	"UE"	"UE"	"UE"
+TEXTAFTER(A2:A5,"a")	#VALUE!	#N/A	#N/A	AA50:AA53 #N/A "nana" #N/A #N/A
+TEXTAFTER(A2:A5,"e",1,1)	#VALUE!	""	""	AA50:AA53 "" #N/A "rry" ""
+TEXTAFTER(AZ1,"a")	#N/A	#N/A	#N/A
+TEXTAFTER("a b",AZ1)	"a b"	"a b"	"a b"
+TEXTAFTER("a b"," ")	"b"	"b"	"b"
+TEXTAFTER(#N/A,"a")	#N/A	#N/A	#N/A
+TEXTAFTER("a1b",1)	"b"	"b"	"b"
+TEXTAFTER("a-b-c","-",{1,2})	"b-c"	"b-c"	"b-c"	AA50:AB50 "b-c" "c"
+TEXTAFTER("a-b","-","1")	"b"	"b"	"b"
+TEXTAFTER("a-b","-","x")	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("straße","SS",1,1)	#N/A	#N/A	#N/A
+TEXTAFTER("a*b*c","*")	"b*c"	"b*c"	"b*c"
+TEXTAFTER("abc","c")	""	""	""
+TEXTAFTER("abc","a")	"bc"	"bc"	"bc"
+TEXTAFTER("-a","-")	"a"	"a"	"a"
+TEXTAFTER("a-","-")	""	""	""
+TEXTAFTER(A2:A4,{"p","n"})	#VALUE!	"ple"	"ple"	AA50:AA52 "ple" "ana" #N/A
+TEXTAFTER("abc","B",1,1)	"c"	"c"	"c"
+TEXTAFTER("a"&CHAR(10)&"b",CHAR(10))	"b"	"b"	"b"
+TEXTAFTER("a-b-c","-",-1,0,1)	"c"	"c"	"c"
+TEXTAFTER("abc",{"","b"})	"abc"	"abc"	"abc"
+TEXTAFTER("x","x")	""	""	""
+TEXTAFTER("a-b","-",1,"1")	"b"	"b"	"b"
+TEXTSPLIT("a,b,c",",")	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("a,b;c,d",",",";")	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "d"
+TEXTSPLIT("a,b;c",",",";")	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" #N/A
+TEXTSPLIT("a,b;c",",",";",,,"-")	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "-"
+TEXTSPLIT("a,b;c",",",";",FALSE,0,0)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" 0
+TEXTSPLIT("a,,b",",")	"a"	"a"	"a"	AA50:AC50 "a" "" "b"
+TEXTSPLIT("a,,b",",",,TRUE)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a,,b",",",,FALSE)	"a"	"a"	"a"	AA50:AC50 "a" "" "b"
+TEXTSPLIT("a,,b",",",,1)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a;b;c",,";")	"a"	"a"	"a"	AA50:AA52 "a" "b" "c"
+TEXTSPLIT("a;;b",,";",TRUE)	"a"	"a"	"a"	AA50:AA51 "a" "b"
+TEXTSPLIT("a,b;;c,d",",",";",TRUE)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "d"
+TEXTSPLIT("a,b;,;c,d",",",";",TRUE)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "d"
+TEXTSPLIT("abc","")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("abc",",")	"abc"	"abc"	"abc"
+TEXTSPLIT("",",")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a,b",)	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a,b",,)	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("aXbxc","x")	"aXb"	"aXb"	"aXb"	AA50:AB50 "aXb" "c"
+TEXTSPLIT("aXbxc","x",,,1)	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("aXbxc","x",,,0)	"aXb"	"aXb"	"aXb"	AA50:AB50 "aXb" "c"
+TEXTSPLIT("a-b_c",{"-","_"})	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("a--b",{"-","--"})	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a--b",{"--","-"})	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("1,2,3",",")	"1"	"1"	"1"	AA50:AC50 "1" "2" "3"
+TEXTSPLIT(1.5,".")	"1"	"1"	"1"	AA50:AB50 "1" "5"
+TEXTSPLIT(A2:A4,"a")	#VALUE!	"Apple"	"Apple"	AA50:AA52 "Apple" "B" "Cherry"
+TEXTSPLIT(A2:A4,"e")	#VALUE!	"Appl"	"Appl"	AA50:AA52 "Appl" "Banana" "Ch"
+TEXTSPLIT(TRUE,"U")	"TR"	"TR"	"TR"	AA50:AB50 "TR" "E"
+TEXTSPLIT(AZ1,",")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a b c"," ")	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT(",a,",",")	""	""	""	AA50:AC50 "" "a" ""
+TEXTSPLIT(",a,",",",,TRUE)	"a"	"a"	"a"
+TEXTSPLIT(",,",",",,TRUE)	#CALC!	#CALC!	#CALC!
+TEXTSPLIT("a,b;c",",",";",,,)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" 0
+TEXTSPLIT("a,b;c",",",";",,,5)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" 5
+TEXTSPLIT("a,b;c",",",";",,,TRUE)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" TRUE
+TEXTSPLIT("a,b;c",",",";",,,#N/A)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" #N/A
+TEXTSPLIT("a,b",",",",")	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a,b,c",",",{";","|"})	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("a.b.c",{",","."})	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("a1b1c",1)	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("aaa","aa")	""	""	""	AA50:AB50 "" "a"
+TEXTSPLIT(#N/A,",")	#N/A	#N/A	#N/A
+TEXTSPLIT("a,b",#N/A)	#N/A	#N/A	#N/A
+TEXTSPLIT("a b"&CHAR(10)&"c"," ",CHAR(10))	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" #N/A
+TEXTSPLIT("a,b",",",,"x")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a,b",",",,,2)	#VALUE!	#VALUE!	#VALUE!
+SUM(--TEXTSPLIT("1,2,3",","))	6	6	6
+COUNTA(TEXTSPLIT("a,b,c",","))	3	3	3
+INDEX(TEXTSPLIT("a,b,c",","),2)	"b"	"b"	"b"
+TEXTJOIN("-",TRUE,TEXTSPLIT("a b c"," "))	"a-b-c"	"a-b-c"	"a-b-c"
+TEXTBEFORE(TEXTAFTER("x[y]z","["),"]")	"y"	"y"	"y"
+NUMBERVALUE("1234.5")	1234.5	1234.5	1234.5
+NUMBERVALUE("1,234.5")	1234.5	1234.5	1234.5
+NUMBERVALUE("1.234,5",",",".")	1234.5	1234.5	1234.5
+NUMBERVALUE("1 234,5",","," ")	1234.5	1234.5	1234.5
+NUMBERVALUE("5%")	0.05	0.05	0.05
+NUMBERVALUE("5%%")	0.0005	0.0005	0.0005
+NUMBERVALUE("%5")	0.05	0.05	0.05
+NUMBERVALUE("")	0	0	0
+NUMBERVALUE(" ")	0	0	0
+NUMBERVALUE("a")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1,2,3")	123	123	123
+NUMBERVALUE("1.2,3")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1.2.3")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE(5)	5	5	5
+NUMBERVALUE(TRUE)	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE(AZ1)	0	0	0
+NUMBERVALUE("$5")	5	5	5
+NUMBERVALUE("1e3")	1000	1000	1000
+NUMBERVALUE("-5")	-5	-5	-5
+NUMBERVALUE("+5")	5	5	5
+NUMBERVALUE("(5)")	-5	-5	-5
+NUMBERVALUE("5-")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("3 5")	35	35	35
+NUMBERVALUE("2024-01-31")	45322	45322	45322
+NUMBERVALUE("10:30")	0.4375	0.4375	0.4375
+NUMBERVALUE("5",".")	5	5	5
+NUMBERVALUE("1;5",";")	1.5	1.5	1.5
+NUMBERVALUE("1ab5","ab")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("15","")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1.5",".",".")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1.5",".","")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("0x10")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1,234.5,6")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1.5",,",")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1_000.5",".","_")	1000.5	1000.5	1000.5
+NUMBERVALUE(A2:A3)	#VALUE!	#VALUE!	#VALUE!	AA50:AA51 #VALUE! #VALUE!
+NUMBERVALUE({"1.5","2%"})	1.5	1.5	1.5	AA50:AB50 1.5 0.02
+NUMBERVALUE("  12  ")	12	12	12
+NUMBERVALUE("1.5",",",",")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE(".5")	0.5	0.5	0.5
+NUMBERVALUE("5.")	5	5	5
+NUMBERVALUE("-.5")	-0.5	-0.5	-0.5
+NUMBERVALUE("1/2")	46054	46054	46054
+NUMBERVALUE("50 %")	0.5	0.5	0.5
+NUMBERVALUE("1E+3")	1000	1000	1000
+NUMBERVALUE("1E-3%")	1E-05	1E-05	1E-05
+NUMBERVALUE("--5")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5"&CHAR(160))	#VALUE!	#VALUE!	#VALUE!
+VALUETOTEXT(5)	"5"	"5"	"5"
+VALUETOTEXT(1.5)	"1.5"	"1.5"	"1.5"
+VALUETOTEXT("a")	"a"	"a"	"a"
+VALUETOTEXT("a",1)	""a""	""a""	""a""
+VALUETOTEXT("a",0)	"a"	"a"	"a"
+VALUETOTEXT(TRUE)	"TRUE"	"TRUE"	"TRUE"
+VALUETOTEXT(TRUE,1)	"TRUE"	"TRUE"	"TRUE"
+VALUETOTEXT(1/3)	"0.333333333333333"	"0.333333333333333"	"0.333333333333333"
+VALUETOTEXT(#N/A)	"#N/A"	"#N/A"	"#N/A"
+VALUETOTEXT(#N/A,1)	"#N/A"	"#N/A"	"#N/A"
+VALUETOTEXT("a""b",1)	""a""b""	""a""b""	""a""b""
+VALUETOTEXT(AZ1)	""	""	""
+VALUETOTEXT(AZ1,1)	""	""	""
+VALUETOTEXT(E2)	"45292"	"45292"	"45292"
+VALUETOTEXT(E2,1)	"45292"	"45292"	"45292"
+VALUETOTEXT(A1:A3)	"#VALUE!"	"Name"	"Name"	AA50:AA52 "Name" "Apple" "Banana"
+VALUETOTEXT(A1:A3,1)	"#VALUE!"	""Name""	""Name""	AA50:AA52 ""Name"" ""Apple"" ""Banana""
+VALUETOTEXT(5,2)	#VALUE!	#VALUE!	#VALUE!
+VALUETOTEXT(5,1)	"5"	"5"	"5"
+VALUETOTEXT(1E20)	"1E+20"	"1E+20"	"1E+20"
+VALUETOTEXT(-0.00001)	"-0.00001"	"-0.00001"	"-0.00001"
+VALUETOTEXT("",1)	""""	""""	""""
+VALUETOTEXT("a",TRUE)	""a""	""a""	""a""
+VALUETOTEXT("a","1")	""a""	""a""	""a""
+VALUETOTEXT("a",)	"a"	"a"	"a"
+VALUETOTEXT(123456789012)	"123456789012"	"123456789012"	"123456789012"
+VALUETOTEXT(1234567890123456)	"1234567890123450"	"1234567890123450"	"1234567890123450"
+ARRAYTOTEXT(5)	"5"	"5"	"5"
+ARRAYTOTEXT(A1:B3)	"Name, Region, Apple, North, Banana, South"	"Name, Region, Apple, North, Banana, South"	"Name, Region, Apple, North, Banana, South"
+ARRAYTOTEXT(A1:B3,1)	"{"Name","Region";"Apple","North";"Banana","South"}"	"{"Name","Region";"Apple","North";"Banana","South"}"	"{"Name","Region";"Apple","North";"Banana","South"}"
+ARRAYTOTEXT(A1:D2,1)	"{"Name","Region","Units","Price";"Apple","North",10,1.5}"	"{"Name","Region","Units","Price";"Apple","North",10,1.5}"	"{"Name","Region","Units","Price";"Apple","North",10,1.5}"
+ARRAYTOTEXT({1,2;3,4})	"1, 2, 3, 4"	"1, 2, 3, 4"	"1, 2, 3, 4"
+ARRAYTOTEXT({1,2;3,4},1)	"{1,2;3,4}"	"{1,2;3,4}"	"{1,2;3,4}"
+ARRAYTOTEXT({"a",TRUE;#N/A,1.5})	"a, TRUE, #N/A, 1.5"	"a, TRUE, #N/A, 1.5"	"a, TRUE, #N/A, 1.5"
+ARRAYTOTEXT({"a",TRUE;#N/A,1.5},1)	"{"a",TRUE;#N/A,1.5}"	"{"a",TRUE;#N/A,1.5}"	"{"a",TRUE;#N/A,1.5}"
+ARRAYTOTEXT("a",1)	"{"a"}"	"{"a"}"	"{"a"}"
+ARRAYTOTEXT(AZ1:AZ2)	", "	", "	", "
+ARRAYTOTEXT(AZ1:AZ2,1)	"{;}"	"{;}"	"{;}"
+ARRAYTOTEXT(A1:B3,2)	#VALUE!	#VALUE!	#VALUE!
+ARRAYTOTEXT(C2:C4)	"10, 25, 5"	"10, 25, 5"	"10, 25, 5"
+ARRAYTOTEXT(E2:E3)	"45292, 45322"	"45292, 45322"	"45292, 45322"
+ARRAYTOTEXT(1/3)	"0.333333333333333"	"0.333333333333333"	"0.333333333333333"
+ARRAYTOTEXT({"a""b"},1)	"{"a""b"}"	"{"a""b"}"	"{"a""b"}"
+ARRAYTOTEXT(I2:I7,1)	"{1;TRUE;"text";;"7";3.5}"	"{1;TRUE;"text";;"7";3.5}"	"{1;TRUE;"text";;"7";3.5}"
+ARRAYTOTEXT(I2:I7)	"1, TRUE, text, , 7, 3.5"	"1, TRUE, text, , 7, 3.5"	"1, TRUE, text, , 7, 3.5"
+ARRAYTOTEXT(SEQUENCE(2,2),1)	"{1,2;3,4}"	"{1,2;3,4}"	"{1,2;3,4}"
+ARRAYTOTEXT(5,TRUE)	"{5}"	"{5}"	"{5}"
+ENCODEURL("a b")	"a%20b"	"a%20b"	"a%20b"
+ENCODEURL("a+b&c=d")	"a%2Bb%26c%3Dd"	"a%2Bb%26c%3Dd"	"a%2Bb%26c%3Dd"
+ENCODEURL("é")	"%C3%A9"	"%C3%A9"	"%C3%A9"
+ENCODEURL("日本")	"%E6%97%A5%E6%9C%AC"	"%E6%97%A5%E6%9C%AC"	"%E6%97%A5%E6%9C%AC"
+ENCODEURL("http://x.y/z?q=1#a")	"http%3A%2F%2Fx.y%2Fz%3Fq%3D1%23a"	"http%3A%2F%2Fx.y%2Fz%3Fq%3D1%23a"	"http%3A%2F%2Fx.y%2Fz%3Fq%3D1%23a"
+ENCODEURL("-_.~!*'()")	"-_.%7E%21%2A%27%28%29"	"-_.%7E%21%2A%27%28%29"	"-_.%7E%21%2A%27%28%29"
+ENCODEURL("")	""	""	""
+ENCODEURL(5)	"5"	"5"	"5"
+ENCODEURL(TRUE)	"TRUE"	"TRUE"	"TRUE"
+ENCODEURL(1.5)	"1.5"	"1.5"	"1.5"
+ENCODEURL(AZ1)	""	""	""
+ENCODEURL(A2:A3)	#VALUE!	"Apple"	"Apple"	AA50:AA51 "Apple" "Banana"
+ENCODEURL("%")	"%25"	"%25"	"%25"
+ENCODEURL("😀")	"%F0%9F%98%80"	"%F0%9F%98%80"	"%F0%9F%98%80"
+ENCODEURL("a/b\c")	"a%2Fb%5Cc"	"a%2Fb%5Cc"	"a%2Fb%5Cc"
+ENCODEURL("<>""{}|^`[]")	"%3C%3E%22%7B%7D%7C%5E%60%5B%5D"	"%3C%3E%22%7B%7D%7C%5E%60%5B%5D"	"%3C%3E%22%7B%7D%7C%5E%60%5B%5D"
+ENCODEURL("@$,;:")	"%40%24%2C%3B%3A"	"%40%24%2C%3B%3A"	"%40%24%2C%3B%3A"
+ENCODEURL(CHAR(10))	"%0A"	"%0A"	"%0A"
+ENCODEURL(#N/A)	#N/A	#N/A	#N/A
+HYPERLINK("http://x.y")	"http://x.y"	"http://x.y"	"http://x.y"
+HYPERLINK("http://x.y","there")	"there"	"there"	"there"
+HYPERLINK("http://x.y",5)	5	5	5
+HYPERLINK("http://x.y",C2)	10	10	10
+HYPERLINK("http://x.y",AZ1)	0	0	0
+HYPERLINK("http://x.y",)	0	0	0
+HYPERLINK(5)	"5"	"5"	"5"
+HYPERLINK("#A1","go")	"go"	"go"	"go"
+HYPERLINK(A2:A3)	#VALUE!	"Apple"	"Apple"	AA50:AA51 "Apple" "Banana"
+HYPERLINK(A2:A3,B2:B3)	#VALUE!	"North"	"North"	AA50:AA51 "North" "North"
+HYPERLINK("x",#N/A)	#N/A	#N/A	#N/A
+HYPERLINK(#N/A,"x")	#N/A	#N/A	#N/A
+HYPERLINK(AZ1)	""	""	""
+HYPERLINK("x",TRUE)	TRUE	TRUE	TRUE
+HYPERLINK("","x")	"x"	"x"	"x"
+HYPERLINK("")	""	""	""
+LEN(HYPERLINK("http://x.y","there"))	5	5	5
+HYPERLINK("http://x.y",5)+1	6	6	6
+LEFTB("abc",2)	"ab"	"ab"	"ab"
+LEFTB("abc")	"a"	"a"	"a"
+LEFTB("日本語",2)	"日本"	"日本"	"日本"
+LEFTB("日本語",3)	"日本語"	"日本語"	"日本語"
+LEFTB("abc",0)	""	""	""
+LEFTB("abc",-1)	#VALUE!	#VALUE!	#VALUE!
+LEFTB("abc",9)	"abc"	"abc"	"abc"
+LEFTB(123,2)	"12"	"12"	"12"
+LEFTB(A2:A3,2)	#VALUE!	"Ap"	"Ap"	AA50:AA51 "Ap" "Ba"
+LEFTB("abc",)	""	""	""
+LEFTB("é",1)	"é"	"é"	"é"
+LEFTB("a日b",2)	"a日"	"a日"	"a日"
+RIGHTB("abc",2)	"bc"	"bc"	"bc"
+RIGHTB("abc")	"c"	"c"	"c"
+RIGHTB("日本語",2)	"本語"	"本語"	"本語"
+RIGHTB("日本語",3)	"日本語"	"日本語"	"日本語"
+RIGHTB("abc",0)	""	""	""
+RIGHTB("abc",-1)	#VALUE!	#VALUE!	#VALUE!
+RIGHTB("abc",9)	"abc"	"abc"	"abc"
+RIGHTB(123,2)	"23"	"23"	"23"
+RIGHTB("a日b",2)	"日b"	"日b"	"日b"
+MIDB("abc",2,1)	"b"	"b"	"b"
+MIDB("abcdef",2,3)	"bcd"	"bcd"	"bcd"
+MIDB("日本語",2,2)	"本語"	"本語"	"本語"
+MIDB("日本語",3,2)	"語"	"語"	"語"
+MIDB("abc",0,1)	#VALUE!	#VALUE!	#VALUE!
+MIDB("abc",9,1)	""	""	""
+MIDB("abc",1,-1)	#VALUE!	#VALUE!	#VALUE!
+MIDB(123,2,1)	"2"	"2"	"2"
+MIDB("abc",2,9)	"bc"	"bc"	"bc"
+LENB("abc")	3	3	3
+LENB("日本語")	3	3	3
+LENB("é")	1	1	1
+LENB("")	0	0	0
+LENB(123)	3	3	3
+LENB(TRUE)	4	4	4
+LENB(AZ1)	0	0	0
+LENB(A2:A3)	#VALUE!	5	5	AA50:AA51 5 6
+LENB("😀")	2	2	2
+FINDB("b","abc")	2	2	2
+FINDB("B","abc")	#VALUE!	#VALUE!	#VALUE!
+FINDB("語","日本語")	3	3	3
+FINDB("x","abc")	#VALUE!	#VALUE!	#VALUE!
+FINDB("b","abcb",3)	4	4	4
+FINDB("","abc")	1	1	1
+FINDB("b","abc",0)	#VALUE!	#VALUE!	#VALUE!
+FINDB("b?","abc")	#VALUE!	#VALUE!	#VALUE!
+FINDB("b","日b")	2	2	2
+FINDB(2,123)	2	2	2
+SEARCHB("b","abc")	2	2	2
+SEARCHB("B","abc")	2	2	2
+SEARCHB("語","日本語")	3	3	3
+SEARCHB("x","abc")	#VALUE!	#VALUE!	#VALUE!
+SEARCHB("b","abcb",3)	4	4	4
+SEARCHB("","abc")	1	1	1
+SEARCHB("b","abc",0)	#VALUE!	#VALUE!	#VALUE!
+SEARCHB("b?","abc")	2	2	2
+SEARCHB("b","日b")	2	2	2
+SEARCHB(2,123)	2	2	2
+REPLACEB("abcdef",2,3,"x")	"axef"	"axef"	"axef"
+REPLACEB("日本語",3,2,"x")	"日本x"	"日本x"	"日本x"
+REPLACEB("abc",0,1,"x")	#VALUE!	#VALUE!	#VALUE!
+REPLACEB("abc",9,1,"x")	"abcx"	"abcx"	"abcx"
+REPLACEB("abc",1,-1,"x")	#VALUE!	#VALUE!	#VALUE!
+REPLACEB(123,2,1,"x")	"1x3"	"1x3"	"1x3"
+ASC("abc")	"abc"	"abc"	"abc"
+ASC("ａｂｃ")	"ａｂｃ"	"ａｂｃ"	"ａｂｃ"
+ASC("カタカナ")	"カタカナ"	"カタカナ"	"カタカナ"
+ASC("ｶﾀｶﾅ")	"ｶﾀｶﾅ"	"ｶﾀｶﾅ"	"ｶﾀｶﾅ"
+ASC(123)	"123"	"123"	"123"
+ASC(TRUE)	"TRUE"	"TRUE"	"TRUE"
+ASC(AZ1)	""	""	""
+ASC("a b")	"a b"	"a b"	"a b"
+ASC("　")	"　"	"　"	"　"
+ASC(A2:A3)	#VALUE!	"Apple"	"Apple"	AA50:AA51 "Apple" "Banana"
+ASC("ガ")	"ガ"	"ガ"	"ガ"
+ASC("é")	"é"	"é"	"é"
+ASC("！")	"！"	"！"	"！"
+DBCS("abc")	"abc"	"abc"	"abc"
+DBCS("ａｂｃ")	"ａｂｃ"	"ａｂｃ"	"ａｂｃ"
+DBCS("カタカナ")	"カタカナ"	"カタカナ"	"カタカナ"
+DBCS("ｶﾀｶﾅ")	"ｶﾀｶﾅ"	"ｶﾀｶﾅ"	"ｶﾀｶﾅ"
+DBCS(123)	"123"	"123"	"123"
+DBCS(TRUE)	"TRUE"	"TRUE"	"TRUE"
+DBCS(AZ1)	""	""	""
+DBCS("a b")	"a b"	"a b"	"a b"
+DBCS("　")	"　"	"　"	"　"
+DBCS(A2:A3)	#VALUE!	"Apple"	"Apple"	AA50:AA51 "Apple" "Banana"
+DBCS("ガ")	"ガ"	"ガ"	"ガ"
+DBCS("é")	"é"	"é"	"é"
+DBCS("！")	"！"	"！"	"！"
+BAHTTEXT(1)	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"
+BAHTTEXT(0)	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"
+BAHTTEXT(1234.56)	"หนึ่งพันสองร้อยสามสิบสี่บาทห้าสิบหกสตางค์"	"หนึ่งพันสองร้อยสามสิบสี่บาทห้าสิบหกสตางค์"	"หนึ่งพันสองร้อยสามสิบสี่บาทห้าสิบหกสตางค์"
+BAHTTEXT(-5)	"ลบห้าบาทถ้วน"	"ลบห้าบาทถ้วน"	"ลบห้าบาทถ้วน"
+BAHTTEXT(11)	"สิบเอ็ดบาทถ้วน"	"สิบเอ็ดบาทถ้วน"	"สิบเอ็ดบาทถ้วน"
+BAHTTEXT(21)	"ยี่สิบเอ็ดบาทถ้วน"	"ยี่สิบเอ็ดบาทถ้วน"	"ยี่สิบเอ็ดบาทถ้วน"
+BAHTTEXT(100)	"หนึ่งร้อยบาทถ้วน"	"หนึ่งร้อยบาทถ้วน"	"หนึ่งร้อยบาทถ้วน"
+BAHTTEXT(101)	"หนึ่งร้อยเอ็ดบาทถ้วน"	"หนึ่งร้อยเอ็ดบาทถ้วน"	"หนึ่งร้อยเอ็ดบาทถ้วน"
+BAHTTEXT(0.25)	"ยี่สิบห้าสตางค์"	"ยี่สิบห้าสตางค์"	"ยี่สิบห้าสตางค์"
+BAHTTEXT(0.255)	"ยี่สิบหกสตางค์"	"ยี่สิบหกสตางค์"	"ยี่สิบหกสตางค์"
+BAHTTEXT(1000000)	"หนึ่งล้านบาทถ้วน"	"หนึ่งล้านบาทถ้วน"	"หนึ่งล้านบาทถ้วน"
+BAHTTEXT(1000001)	"หนึ่งล้านเอ็ดบาทถ้วน"	"หนึ่งล้านเอ็ดบาทถ้วน"	"หนึ่งล้านเอ็ดบาทถ้วน"
+BAHTTEXT(11000011)	"สิบเอ็ดล้านสิบเอ็ดบาทถ้วน"	"สิบเอ็ดล้านสิบเอ็ดบาทถ้วน"	"สิบเอ็ดล้านสิบเอ็ดบาทถ้วน"
+BAHTTEXT(25)	"ยี่สิบห้าบาทถ้วน"	"ยี่สิบห้าบาทถ้วน"	"ยี่สิบห้าบาทถ้วน"
+BAHTTEXT(10)	"สิบบาทถ้วน"	"สิบบาทถ้วน"	"สิบบาทถ้วน"
+BAHTTEXT(20)	"ยี่สิบบาทถ้วน"	"ยี่สิบบาทถ้วน"	"ยี่สิบบาทถ้วน"
+BAHTTEXT(1E12)	"หนึ่งล้านล้านบาทถ้วน"	"หนึ่งล้านล้านบาทถ้วน"	"หนึ่งล้านล้านบาทถ้วน"
+BAHTTEXT(1234567890.12)	"หนึ่งพันสองร้อยสามสิบสี่ล้านห้าแสนหกหมื่นเจ็ดพันแปดร้อยเก้าสิบบาทสิบสองสตางค์"	"หนึ่งพันสองร้อยสามสิบสี่ล้านห้าแสนหกหมื่นเจ็ดพันแปดร้อยเก้าสิบบาทสิบสองสตางค์"	"หนึ่งพันสองร้อยสามสิบสี่ล้านห้าแสนหกหมื่นเจ็ดพันแปดร้อยเก้าสิบบาทสิบสองสตางค์"
+BAHTTEXT("5")	"ห้าบาทถ้วน"	"ห้าบาทถ้วน"	"ห้าบาทถ้วน"
+BAHTTEXT("a")	#VALUE!	#VALUE!	#VALUE!
+BAHTTEXT(AZ1)	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"
+BAHTTEXT(TRUE)	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"
+BAHTTEXT(0.5)	"ห้าสิบสตางค์"	"ห้าสิบสตางค์"	"ห้าสิบสตางค์"
+BAHTTEXT(0.01)	"หนึ่งสตางค์"	"หนึ่งสตางค์"	"หนึ่งสตางค์"
+BAHTTEXT(0.21)	"ยี่สิบเอ็ดสตางค์"	"ยี่สิบเอ็ดสตางค์"	"ยี่สิบเอ็ดสตางค์"
+BAHTTEXT(101.11)	"หนึ่งร้อยเอ็ดบาทสิบเอ็ดสตางค์"	"หนึ่งร้อยเอ็ดบาทสิบเอ็ดสตางค์"	"หนึ่งร้อยเอ็ดบาทสิบเอ็ดสตางค์"
+BAHTTEXT(1E15)	"หนึ่งพันล้านล้านบาทถ้วน"	"หนึ่งพันล้านล้านบาทถ้วน"	"หนึ่งพันล้านล้านบาทถ้วน"
+BAHTTEXT(C2:C4)	#VALUE!	"สิบบาทถ้วน"	"สิบบาทถ้วน"	AA50:AA52 "สิบบาทถ้วน" "ยี่สิบห้าบาทถ้วน" "ห้าบาทถ้วน"
+BAHTTEXT(1000)	"หนึ่งพันบาทถ้วน"	"หนึ่งพันบาทถ้วน"	"หนึ่งพันบาทถ้วน"
+BAHTTEXT(10000)	"หนึ่งหมื่นบาทถ้วน"	"หนึ่งหมื่นบาทถ้วน"	"หนึ่งหมื่นบาทถ้วน"
+BAHTTEXT(100000)	"หนึ่งแสนบาทถ้วน"	"หนึ่งแสนบาทถ้วน"	"หนึ่งแสนบาทถ้วน"
+BAHTTEXT(1100000)	"หนึ่งล้านหนึ่งแสนบาทถ้วน"	"หนึ่งล้านหนึ่งแสนบาทถ้วน"	"หนึ่งล้านหนึ่งแสนบาทถ้วน"
+BAHTTEXT(21000021)	"ยี่สิบเอ็ดล้านยี่สิบเอ็ดบาทถ้วน"	"ยี่สิบเอ็ดล้านยี่สิบเอ็ดบาทถ้วน"	"ยี่สิบเอ็ดล้านยี่สิบเอ็ดบาทถ้วน"
+BAHTTEXT(-0.004)	"ลบศูนย์บาทถ้วน"	"ลบศูนย์บาทถ้วน"	"ลบศูนย์บาทถ้วน"
+BAHTTEXT(201)	"สองร้อยเอ็ดบาทถ้วน"	"สองร้อยเอ็ดบาทถ้วน"	"สองร้อยเอ็ดบาทถ้วน"
+BAHTTEXT(1E6*1E6+1)	"หนึ่งล้านล้านเอ็ดบาทถ้วน"	"หนึ่งล้านล้านเอ็ดบาทถ้วน"	"หนึ่งล้านล้านเอ็ดบาทถ้วน"
+USDOLLAR(1234.567)	"$1,234.57"	"$1,234.57"	"$1,234.57"
+USDOLLAR(1234.567,2)	"$1,234.57"	"$1,234.57"	"$1,234.57"
+USDOLLAR(1234.567,0)	"$1,235"	"$1,235"	"$1,235"
+USDOLLAR(1234.567,-2)	"$1,200"	"$1,200"	"$1,200"
+USDOLLAR(1234.567,1)	"$1,234.6"	"$1,234.6"	"$1,234.6"
+USDOLLAR(-1234.567,2)	"-$1,234.57"	"-$1,234.57"	"-$1,234.57"
+USDOLLAR(0)	"$0.00"	"$0.00"	"$0.00"
+USDOLLAR("5")	"$5.00"	"$5.00"	"$5.00"
+USDOLLAR("a")	#VALUE!	#VALUE!	#VALUE!
+USDOLLAR(TRUE)	"$1.00"	"$1.00"	"$1.00"
+USDOLLAR(AZ1)	"$0.00"	"$0.00"	"$0.00"
+USDOLLAR(0.005)	"$0.01"	"$0.01"	"$0.01"
+USDOLLAR(-0.001)	"-$0.00"	"-$0.00"	"-$0.00"
+USDOLLAR(5,)	"$5"	"$5"	"$5"
+USDOLLAR(1234.567,3.9)	"$1,234.567"	"$1,234.567"	"$1,234.567"
+USDOLLAR(1E10)	"$10,000,000,000.00"	"$10,000,000,000.00"	"$10,000,000,000.00"
+USDOLLAR(C2:C4)	#VALUE!	"$10.00"	"$10.00"	AA50:AA52 "$10.00" "$25.00" "$5.00"
+FORMULATEXT(S1)	"=1+2"	"=1+2"	"=1+2"
+FORMULATEXT(S2)	"=SUM(P1:R1)"	"=SUM(P1:R1)"	"=SUM(P1:R1)"
+FORMULATEXT(A1)	#N/A	#N/A	#N/A
+FORMULATEXT(AZ1)	#N/A	#N/A	#N/A
+FORMULATEXT(S1:S2)	"=1+2"	"=1+2"	"=1+2"	AA50:AA51 "=1+2" "=SUM(P1:R1)"
+FORMULATEXT(5)			
+FORMULATEXT("a")			
+FORMULATEXT(AA50)	"=FORMULATEXT(AA50)"	"{=FORMULATEXT(AA50)}"	"=FORMULATEXT(AA50)"
+FORMULATEXT(A1:A2)	#N/A	#N/A	#N/A	AA50:AA51 #N/A #N/A
+NUMBERVALUE("1,5",",")	1.5	1.5	1.5
+NUMBERVALUE("1.5",",")	15	15	15
+NUMBERVALUE("1 5"," ")	15	15	15
+NUMBERVALUE("1 5",",","5")	1	1	1
+NUMBERVALUE("-(5)")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("(-5)")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5%-")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("%5%")	0.0005	0.0005	0.0005
+NUMBERVALUE("%")	0	0	0
+NUMBERVALUE("5 % %")	0.0005	0.0005	0.0005
+NUMBERVALUE("$-5")	-5	-5	-5
+NUMBERVALUE("-$5")	-5	-5	-5
+NUMBERVALUE("5$")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("€5")	5	5	5
+NUMBERVALUE("1 Jan 2024")	45292	45292	45292
+NUMBERVALUE("Jan 1, 2024")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1.5.2024",".")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("10:30 PM")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1 1/2")	46064	46064	46064
+NUMBERVALUE("1e400")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1e-400")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("TRUE")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5",,)	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5",AZ1)	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5",5)	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5","5")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("1,5","-")	15	15	15
+NUMBERVALUE("1-5","-")	1.5	1.5	1.5
+NUMBERVALUE("1e5","e")	1.5	1.5	1.5
+NUMBERVALUE("1"&CHAR(9)&"5")	15	15	15
+NUMBERVALUE("1"&CHAR(10)&"5")	15	15	15
+NUMBERVALUE(CHAR(9))	0	0	0
+NUMBERVALUE("+-5")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE("5e")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE(".")	#VALUE!	#VALUE!	#VALUE!
+NUMBERVALUE(",")	0	0	0
+NUMBERVALUE(",5")	5	5	5
+NUMBERVALUE(",,5")	5	5	5
+NUMBERVALUE("5,")	5	5	5
+NUMBERVALUE("5,%")	0.05	0.05	0.05
+NUMBERVALUE("1234567890123456789")	1.23456789012345E+18	1.23456789012345E+18	1.23456789012345E+18
+NUMBERVALUE("1.5","..",",,")	1.5	1.5	1.5
+NUMBERVALUE(1.5,",")	15	15	15
+NUMBERVALUE(1.5,",",".")	15	15	15
+DOLLAR(1234.567)	"$1,234.57"	"$1,234.57"	"$1,234.57"
+DOLLAR(1234.567,-2)	"$1,200"	"$1,200"	"$1,200"
+DOLLAR(-1234.567,2)	"-$1,234.57"	"-$1,234.57"	"-$1,234.57"
+DOLLAR(-1234.567,-2)	"-$1,200"	"-$1,200"	"-$1,200"
+DOLLAR(-0.001)	"-$0.00"	"-$0.00"	"-$0.00"
+DOLLAR(0.005)	"$0.01"	"$0.01"	"$0.01"
+DOLLAR(5,)	"$5"	"$5"	"$5"
+DOLLAR(1E10)	"$10,000,000,000.00"	"$10,000,000,000.00"	"$10,000,000,000.00"
+DOLLAR(5,127)	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+DOLLAR(5,128)	#VALUE!	#VALUE!	#VALUE!
+DOLLAR(5,-400)	"$0"	"$0"	"$0"
+DOLLAR(1E300)	#VALUE!	#VALUE!	#VALUE!
+USDOLLAR(5,127)	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"	"$5.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+USDOLLAR(5,128)	#VALUE!	#VALUE!	#VALUE!
+USDOLLAR(5,-400)	"$0"	"$0"	"$0"
+USDOLLAR(1E300)	#VALUE!	#VALUE!	#VALUE!
+USDOLLAR(1E15,2)	"$1,000,000,000,000,000.00"	"$1,000,000,000,000,000.00"	"$1,000,000,000,000,000.00"
+USDOLLAR(123456789012345678,2)	"$123,456,789,012,345,000.00"	"$123,456,789,012,345,000.00"	"$123,456,789,012,345,000.00"
+USDOLLAR(-5,-2)	"$0"	"$0"	"$0"
+USDOLLAR(0,-2)	"$0"	"$0"	"$0"
+FIXED(1234.567,-2)	"1,200"	"1,200"	"1,200"
+FIXED(-0.001)	"0.00"	"0.00"	"0.00"
+FIXED(-0.5,0)	"-1"	"-1"	"-1"
+FIXED(1E20)	"100,000,000,000,000,000,000.00"	"100,000,000,000,000,000,000.00"	"100,000,000,000,000,000,000.00"
+FIXED(123456789012345678)	"123,456,789,012,345,000.00"	"123,456,789,012,345,000.00"	"123,456,789,012,345,000.00"
+ENCODEURL(UNICHAR(55357))	#N/A	#N/A	#N/A
+ENCODEURL("a"&CHAR(0+1)&"b")	"a%01b"	"a%01b"	"a%01b"
+ENCODEURL(CHAR(127))	"%7F"	"%7F"	"%7F"
+ENCODEURL(REPT("é",6000))	#VALUE!	#VALUE!	#VALUE!
+BAHTTEXT(1E16)	"หนึ่งหมื่นล้านล้านบาทถ้วน"	"หนึ่งหมื่นล้านล้านบาทถ้วน"	"หนึ่งหมื่นล้านล้านบาทถ้วน"
+BAHTTEXT(1E20)	"หนึ่งร้อยล้านล้านล้านบาทถ้วน"	"หนึ่งร้อยล้านล้านล้านบาทถ้วน"	"หนึ่งร้อยล้านล้านล้านบาทถ้วน"
+BAHTTEXT(1E300)	"หนึ่งล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านบาทถ้วน"	"หนึ่งล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านบาทถ้วน"	"หนึ่งล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านล้านบาทถ้วน"
+BAHTTEXT(0.004)	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"	"ศูนย์บาทถ้วน"
+BAHTTEXT(0.005)	"หนึ่งสตางค์"	"หนึ่งสตางค์"	"หนึ่งสตางค์"
+BAHTTEXT(0.995)	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"	"หนึ่งบาทถ้วน"
+BAHTTEXT(-0.5)	"ลบห้าสิบสตางค์"	"ลบห้าสิบสตางค์"	"ลบห้าสิบสตางค์"
+BAHTTEXT(-0.01)	"ลบหนึ่งสตางค์"	"ลบหนึ่งสตางค์"	"ลบหนึ่งสตางค์"
+BAHTTEXT(1.005)	"หนึ่งบาทหนึ่งสตางค์"	"หนึ่งบาทหนึ่งสตางค์"	"หนึ่งบาทหนึ่งสตางค์"
+BAHTTEXT(123456789012345)	"หนึ่งร้อยยี่สิบสามล้านสี่แสนห้าหมื่นหกพันเจ็ดร้อยแปดสิบเก้าล้านหนึ่งหมื่นสองพันสามร้อยสี่สิบห้าบาทถ้วน"	"หนึ่งร้อยยี่สิบสามล้านสี่แสนห้าหมื่นหกพันเจ็ดร้อยแปดสิบเก้าล้านหนึ่งหมื่นสองพันสามร้อยสี่สิบห้าบาทถ้วน"	"หนึ่งร้อยยี่สิบสามล้านสี่แสนห้าหมื่นหกพันเจ็ดร้อยแปดสิบเก้าล้านหนึ่งหมื่นสองพันสามร้อยสี่สิบห้าบาทถ้วน"
+BAHTTEXT(111111111.11)	"หนึ่งร้อยสิบเอ็ดล้านหนึ่งแสนหนึ่งหมื่นหนึ่งพันหนึ่งร้อยสิบเอ็ดบาทสิบเอ็ดสตางค์"	"หนึ่งร้อยสิบเอ็ดล้านหนึ่งแสนหนึ่งหมื่นหนึ่งพันหนึ่งร้อยสิบเอ็ดบาทสิบเอ็ดสตางค์"	"หนึ่งร้อยสิบเอ็ดล้านหนึ่งแสนหนึ่งหมื่นหนึ่งพันหนึ่งร้อยสิบเอ็ดบาทสิบเอ็ดสตางค์"
+BAHTTEXT(1000011)	"หนึ่งล้านสิบเอ็ดบาทถ้วน"	"หนึ่งล้านสิบเอ็ดบาทถ้วน"	"หนึ่งล้านสิบเอ็ดบาทถ้วน"
+BAHTTEXT(10000001)	"สิบล้านเอ็ดบาทถ้วน"	"สิบล้านเอ็ดบาทถ้วน"	"สิบล้านเอ็ดบาทถ้วน"
+BAHTTEXT(20000000)	"ยี่สิบล้านบาทถ้วน"	"ยี่สิบล้านบาทถ้วน"	"ยี่สิบล้านบาทถ้วน"
+BAHTTEXT(1E12+1E6)	"หนึ่งล้านเอ็ดล้านบาทถ้วน"	"หนึ่งล้านเอ็ดล้านบาทถ้วน"	"หนึ่งล้านเอ็ดล้านบาทถ้วน"
+BAHTTEXT(999999999999999)	"เก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าบาทถ้วน"	"เก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าบาทถ้วน"	"เก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าล้านเก้าแสนเก้าหมื่นเก้าพันเก้าร้อยเก้าสิบเก้าบาทถ้วน"
+VALUETOTEXT(LAMBDA(x,x))	"λ"	"λ"	"λ"
+VALUETOTEXT({1,"a"},1)	"1"	"1"	"1"	AA50:AB50 "1" ""a""
+VALUETOTEXT("a",-1)	#VALUE!	#VALUE!	#VALUE!
+VALUETOTEXT("a",0.9)	"a"	"a"	"a"
+VALUETOTEXT("a",1.9)	""a""	""a""	""a""
+VALUETOTEXT("a","x")	#VALUE!	#VALUE!	#VALUE!
+VALUETOTEXT("a",#N/A)	#N/A	#N/A	#N/A
+VALUETOTEXT(#DIV/0!,2)	#VALUE!	#VALUE!	#VALUE!
+VALUETOTEXT("a"&CHAR(10)&"b",1)	""a\nb""	""a\nb""	""a\nb""
+VALUETOTEXT(-0.5)	"-0.5"	"-0.5"	"-0.5"
+VALUETOTEXT(1E-10)	"0.0000000001"	"0.0000000001"	"0.0000000001"
+VALUETOTEXT(1.23456789012345E-7)	"1.23456789012345E-07"	"1.23456789012345E-07"	"1.23456789012345E-07"
+VALUETOTEXT(1E15)	"1000000000000000"	"1000000000000000"	"1000000000000000"
+VALUETOTEXT(1E21)	"1E+21"	"1E+21"	"1E+21"
+VALUETOTEXT(123456789.123456789)	"123456789.123456"	"123456789.123456"	"123456789.123456"
+ARRAYTOTEXT(1E20)	"1E+20"	"1E+20"	"1E+20"
+ARRAYTOTEXT("a",0.9)	"a"	"a"	"a"
+ARRAYTOTEXT("a",-1)	#VALUE!	#VALUE!	#VALUE!
+ARRAYTOTEXT("a",)	"a"	"a"	"a"
+ARRAYTOTEXT("a","x")	#VALUE!	#VALUE!	#VALUE!
+ARRAYTOTEXT("a",#N/A)	#N/A	#N/A	#N/A
+ARRAYTOTEXT({"a,b","c;d"})	"a,b, c;d"	"a,b, c;d"	"a,b, c;d"
+ARRAYTOTEXT({"a,b","c;d"},1)	"{"a,b","c;d"}"	"{"a,b","c;d"}"	"{"a,b","c;d"}"
+ARRAYTOTEXT({"a","b"},{0,1})	"a, b"	"a, b"	"a, b"	AA50:AB50 "a, b" "{"a","b"}"
+ARRAYTOTEXT(#N/A)	#N/A	#N/A	#N/A
+ARRAYTOTEXT(#N/A,1)	#N/A	#N/A	#N/A
+ARRAYTOTEXT(AZ1)	#VALUE!	#VALUE!	#VALUE!
+ARRAYTOTEXT(AZ1,1)	#VALUE!	#VALUE!	#VALUE!
+ARRAYTOTEXT(REPT("a",32767),1)	#CALC!	#CALC!	#CALC!
+ARRAYTOTEXT(IF({1,0},"a",""),1)	"{"a",""}"	"{"a",""}"	"{"a",""}"
+FORMULATEXT(INDEX(S1:S2,2))	"=SUM(P1:R1)"	"=SUM(P1:R1)"	"=SUM(P1:R1)"
+FORMULATEXT(S1:T1)	"=1+2"	"=1+2"	"=1+2"	AA50:AB50 "=1+2" #N/A
+FORMULATEXT(S2:S1)	"=1+2"	"=1+2"	"=1+2"	AA50:AA51 "=1+2" "=SUM(P1:R1)"
+FORMULATEXT(OFFSET(S1,1,0))	"=SUM(P1:R1)"	"=SUM(P1:R1)"	"=SUM(P1:R1)"
+FORMULATEXT(#N/A)			
+LEN(FORMULATEXT(S2))	11	11	11
+TEXTBEFORE("a-b-c","-",{1;2},0)	"a"	"a"	"a"	AA50:AA51 "a" "a-b"
+TEXTBEFORE({"a-b","c-d"},"-")	"a"	"a"	"a"	AA50:AB50 "a" "c"
+TEXTBEFORE("ab","",3)	""	""	""
+TEXTBEFORE("ab","",-2)	"ab"	"ab"	"ab"
+TEXTBEFORE("ab","",-3)	"ab"	"ab"	"ab"
+TEXTBEFORE("ab","",1,0,1)	""	""	""
+TEXTBEFORE("ab","",2,0,1)	""	""	""
+TEXTAFTER("ab","",1)	"ab"	"ab"	"ab"
+TEXTAFTER("ab","",2)	"ab"	"ab"	"ab"
+TEXTAFTER("ab","",3)	"ab"	"ab"	"ab"
+TEXTAFTER("ab","",-1)	""	""	""
+TEXTAFTER("ab","",-2)	""	""	""
+TEXTAFTER("ab","",-3)	""	""	""
+TEXTAFTER("ab","",2,0,1)	"ab"	"ab"	"ab"
+TEXTBEFORE("a-b","-",1E10)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",0.5)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",-0.5)	"a"	"a"	"a"
+TEXTBEFORE("a-b","-",32767)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",1,0.5)	"a"	"a"	"a"
+TEXTBEFORE("a-b","-",1,1.5)	"a"	"a"	"a"
+TEXTBEFORE("a-b","-",1,0,1.5)	"a"	"a"	"a"
+TEXTBEFORE("a-b","-",1,0,-1)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",1,0,"x")	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",1,"x")	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a-b","-",#N/A)	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b",{"-",#N/A})	#N/A	#N/A	#N/A
+TEXTBEFORE("a-b","x",1,0,0,#DIV/0!)	#DIV/0!	#DIV/0!	#DIV/0!
+TEXTBEFORE("a-b","-",1,0,0,#DIV/0!)	"a"	"a"	"a"
+TEXTBEFORE("a-b","x",1,0,0,TRUE)	"TRUE"	"TRUE"	"TRUE"
+TEXTBEFORE("a-b","x",1,0,0,AZ1)	""	""	""
+TEXTBEFORE("a-b","x",1,0,0,{"p","q"})	"p"	"p"	"p"	AA50:AB50 "p" "q"
+TEXTBEFORE("a-b","x",1,0,0,"")	""	""	""
+TEXTBEFORE("","-",1,0,1)	#VALUE!	#VALUE!	#VALUE!
+TEXTAFTER("","-",1,0,1)	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("","-",1,0,0,"none")	#VALUE!	#VALUE!	#VALUE!
+TEXTBEFORE("a---b","--",1)	"a"	"a"	"a"
+TEXTBEFORE("a---b","--",2)	#N/A	#N/A	#N/A
+TEXTBEFORE("a---b","--",-1)	"a-"	"a-"	"a-"
+TEXTBEFORE("a---b","--",-2)	#N/A	#N/A	#N/A
+TEXTAFTER("a---b","--",-1)	"b"	"b"	"b"
+TEXTAFTER("a---b",{"-","--"},-1)	"b"	"b"	"b"
+TEXTBEFORE("a---b",{"-","--"},-1)	"a--"	"a--"	"a--"
+TEXTBEFORE("a---b",{"--","-"},2)	"a--"	"a--"	"a--"
+TEXTAFTER("a---b",{"--","-"},2)	"b"	"b"	"b"
+TEXTBEFORE("aÉb","é",1,1)	"a"	"a"	"a"
+TEXTBEFORE("aéb","é")	"a"	"a"	"a"
+TEXTBEFORE("a"&UNICHAR(101)&UNICHAR(769)&"b","é")	#N/A	#N/A	#N/A
+TEXTSPLIT("a-b","-",,,2)	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b","-",,2)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a-b","-",,"TRUE")	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a-b","-",,"x")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b","-",,0.5)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a-b","-",,,0.5)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a-b","-","")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b","","-")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b",{"","-"})	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b",AZ1)	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b",AZ1:AZ2,"-")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a-b",{"-",#N/A})	#N/A	#N/A	#N/A
+TEXTSPLIT("a-b;c","-",";",,,AZ1)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" 0
+TEXTSPLIT("a-b;c","-",";",,,TRUE)	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" TRUE
+TEXTSPLIT("a-b;c","-",";",,,{1,2})	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a---b",{"-","--"})	"a"	"a"	"a"	AA50:AC50 "a" "" "b"
+TEXTSPLIT("a---b",{"-","--"},,TRUE)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("-;-","-",";",TRUE)	#CALC!	#CALC!	#CALC!
+TEXTSPLIT(";a",,";")	""	""	""	AA50:AA51 "" "a"
+TEXTSPLIT(";a",,";",TRUE)	"a"	"a"	"a"
+TEXTSPLIT("",,";")	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("",,";",TRUE)	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT({"a-b","c-d"},"-")	"a"	"a"	"a"	AA50:AB50 "a" "c"
+TEXTSPLIT({"a-b";"c-d"},{"-";"x"})	"a"	"a"	"a"	AA50:AA51 "a" "c"
+TEXTSPLIT({"a-b","c;d"},"-",";")	"a"	"a"	"a"	AA50:AB50 "a" "c"
+TEXTSPLIT("a-b",{"-";"x"},{"b","c"})	"a"	"a"	"a"	AA50:AB51 "a" "" "" #N/A
+TEXTSPLIT("a-b-c;d","-",";")	"a"	"a"	"a"	AA50:AC51 "a" "b" "c" "d" #N/A #N/A
+TEXTSPLIT("a;b","-",";")	"a"	"a"	"a"	AA50:AA51 "a" "b"
+TEXTSPLIT("a-b;c","-;","-")	"a"	"a"	"a"	AA50:AA51 "a" "b;c"
+TEXTSPLIT("aXb","x",,,TRUE)	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("aXb","x",,,"1")	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT(12345,3)	"12"	"12"	"12"	AA50:AB50 "12" "45"
+TEXTSPLIT(1/3,".")	"0"	"0"	"0"	AA50:AB50 "0" "333333333333333"
+TEXTSPLIT("a,b;c",",",";",#N/A)	#N/A	#N/A	#N/A
+TEXTSPLIT("a,b;c",",",#N/A)	#N/A	#N/A	#N/A
+HYPERLINK("a",{1,2})	1	1	1	AA50:AB50 1 2
+HYPERLINK({"a","b"})	"a"	"a"	"a"	AA50:AB50 "a" "b"
+HYPERLINK("a",)&"x"	"0x"	"0x"	"0x"
+HYPERLINK("a","b",5)			
+HYPERLINK(1/3)	"0.333333333333333"	"0.333333333333333"	"0.333333333333333"
+HYPERLINK(REPT("a",300))	#VALUE!	#VALUE!	#VALUE!
+HYPERLINK("a",REPT("b",300))	"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"	"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"	"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+LEFTB("abc",1.9)	"a"	"a"	"a"
+MIDB("abc",1.9,1)	"a"	"a"	"a"
+FINDB("a",#N/A)	#N/A	#N/A	#N/A
+REPLACEB("abc",2,9,"x")	"ax"	"ax"	"ax"
+ASC(#N/A)	#N/A	#N/A	#N/A
+ASC(1/3)	"0.333333333333333"	"0.333333333333333"	"0.333333333333333"
+FORMULATEXT(BR1)	#N/A	#N/A	#N/A
+LEFT("abc",)	""	""	""
+RIGHT("abc",)	""	""	""
+MID("abc",,1)	#VALUE!	#VALUE!	#VALUE!
+MID("abc",1,)	""	""	""
+FIND("a","abc",)	#VALUE!	#VALUE!	#VALUE!
+SEARCH("a","abc",)	#VALUE!	#VALUE!	#VALUE!
+REPLACE("abc",1,,"x")	"xabc"	"xabc"	"xabc"
+REPT("a",)	""	""	""
+VALUE("(-5)")	#VALUE!	#VALUE!	#VALUE!
+VALUE("$-5")	-5	-5	-5
+VALUE("-$5")	-5	-5	-5
+VALUE("$ 5")	5	5	5
+VALUE("$(5)")	-5	-5	-5
+VALUE("($5)")	-5	-5	-5
+VALUE("-(5)")	#VALUE!	#VALUE!	#VALUE!
+VALUE("(5)%")	-0.05	-0.05	-0.05
+VALUE("(5%)")	-0.05	-0.05	-0.05
+VALUE("5%%")	#VALUE!	#VALUE!	#VALUE!
+VALUE("%5")	0.05	0.05	0.05
+VALUE("% 5")	0.05	0.05	0.05
+VALUE("1Jan2024")	45292	45292	45292
+VALUE("1Jan24")	45292	45292	45292
+VALUE("1 Jan 2024")	45292	45292	45292
+VALUE("5"&CHAR(160))	#VALUE!	#VALUE!	#VALUE!
+VALUE(CHAR(160)&"5")	#VALUE!	#VALUE!	#VALUE!
+VALUE("1"&CHAR(9))	#VALUE!	#VALUE!	#VALUE!
+VALUE("+$5")	5	5	5
+VALUE("$+5")	5	5	5
+VALUE("(+5)")	#VALUE!	#VALUE!	#VALUE!
+"(-5)"+0	#VALUE!	#VALUE!	#VALUE!
+"$-5"+0	-5	-5	-5
+"%5"+0	0.05	0.05	0.05
+ROUND(5,-400)	0	0	0
+ROUND(5,400)	5	5	5
+ROUNDUP(5,-400)	#NUM!	#NUM!	#NUM!
+ROUNDDOWN(5,-400)	0	0	0
+ROUND(1E300,-280)	1E+300	1E+300	1E+300
+ROUND(1E300,-301)	0	0	0
+ROUND(9E300,-301)	1E+301	1E+301	1E+301
+ROUND(1.5E300,-300)	2E+300	2E+300	2E+300
+DOLLAR(1E50)	"$100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$100,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"
+DOLLAR(1E100)	"$10,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$10,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$10,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"
+DOLLAR(1E150)	"$1,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$1,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"	"$1,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000,000.00"
+DOLLAR(1E190)	#VALUE!	#VALUE!	#VALUE!
+DOLLAR(1E200)	#VALUE!	#VALUE!	#VALUE!
+DOLLAR(1E250)	#VALUE!	#VALUE!	#VALUE!
+LEN(DOLLAR(1E180))	245	245	245
+LEN(DOLLAR(1E185))	251	251	251
+LEN(DOLLAR(1E187))	254	254	254
+LEN(DOLLAR(1E188,0))	252	252	252
+LEN(DOLLAR(1E189,0))	254	254	254
+LEN(DOLLAR(1E190,0))	255	255	255
+LEN(DOLLAR(1E191,0))	#VALUE!	#VALUE!	#VALUE!
+LEN(DOLLAR(1E186,5))	#VALUE!	#VALUE!	#VALUE!
+LEN(FIXED(1E150))	204	204	204
+LEN(FIXED(1E190))	#VALUE!	#VALUE!	#VALUE!
+LEN(FIXED(1E250))	#VALUE!	#VALUE!	#VALUE!
+LEN(FIXED(1E300))	#VALUE!	#VALUE!	#VALUE!
+LEN(FIXED(1E300,0,TRUE))	#VALUE!	#VALUE!	#VALUE!
+LEN(SUBSTITUTE(REPT("a",20000),"a","bb"))	#VALUE!	#VALUE!	#VALUE!
+LEN(ENCODEURL(REPT(" ",10922)))	32766	32766	32766
+LEN(ENCODEURL(REPT(" ",10923)))	#VALUE!	#VALUE!	#VALUE!
+TEXTSPLIT("a--b-c","-","--")	"a"	"a"	"a"	AA50:AD50 "a" "" "b" "c"
+TEXTSPLIT("a--b-c","--","-")	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" #N/A
+TEXTSPLIT("a--b---c-d","-","--")	"a"	"a"	"a"	AA50:AG50 "a" "" "b" "" "" "c" "d"
+TEXTSPLIT("a--b---c-d","--","-")	"a"	"a"	"a"	AA50:AC52 "a" "b" "" "c" #N/A #N/A "d" #N/A #N/A
+TEXTSPLIT("abcabd","ab","abc")	""	""	""	AA50:AC50 "" "c" "d"
+TEXTSPLIT("abcabd","abc","ab")	""	""	""	AA50:AB51 "" "" "d" #N/A
+TEXTSPLIT("abcabd","bc","ab")	""	""	""	AA50:AA52 "" "c" "d"
+TEXTSPLIT("abcabd","ab","bc")	""	""	""	AA50:AC50 "" "c" "d"
+TEXTSPLIT("a,;b",",",",;")	"a"	"a"	"a"	AA50:AB50 "a" ";b"
+TEXTSPLIT("a,;b",",;",",")	"a"	"a"	"a"	AA50:AB50 "a" "b"
+TEXTSPLIT("a,b;c,d",{",",";"},";")	"a"	"a"	"a"	AA50:AD50 "a" "b" "c" "d"
+TEXTSPLIT("a,b;c,d",",",{",",";"})	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "d"
+TEXTSPLIT("a--b","-","-")	"a"	"a"	"a"	AA50:AC50 "a" "" "b"
+TEXTSPLIT("a,b,,c",",",",",TRUE)	"a"	"a"	"a"	AA50:AC50 "a" "b" "c"
+TEXTSPLIT("a b"&CHAR(13)&CHAR(10)&"c d"," ",CHAR(13)&CHAR(10))	"a"	"a"	"a"	AA50:AB51 "a" "b" "c" "d"
+TEXTSPLIT("a=1;b=2;c","=",";")	"a"	"a"	"a"	AA50:AB52 "a" "1" "b" "2" "c" #N/A
+TEXTSPLIT("a=1;;c","=",";")	"a"	"a"	"a"	AA50:AB52 "a" "1" "" #N/A "c" #N/A
+TEXTSPLIT("a=1;;c","=",";",TRUE)	"a"	"a"	"a"	AA50:AB51 "a" "1" "c" #N/A
+TEXTSPLIT("a=1;;c","=",";",TRUE,,"")	"a"	"a"	"a"	AA50:AB51 "a" "1" "c" ""
+TEXTSPLIT(";;",";")	""	""	""	AA50:AC50 "" "" ""

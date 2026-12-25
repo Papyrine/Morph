@@ -32,6 +32,30 @@ sealed partial class FormulaEvaluator
         return searched[text] = new(whole[1..^1], RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
     }
 
+    /// <summary>What a cell's formula would come to so many rows further down, asked for where the cell itself is.</summary>
+    public FormulaValue MovedDown(FormulaCell cell, int rows)
+    {
+        FormulaNode node;
+        try
+        {
+            node = FormulaParser.Parse(FormulaShifter.Shift(cell.Formula!, rows, 0));
+        }
+        catch (FormulaSyntaxException)
+        {
+            Unsupported = true;
+            return FormulaValue.FromError(FormulaError.Value);
+        }
+
+        var evaluator = new FormulaEvaluator(Book, cell.Sheet, cell.Row, cell.Column)
+        {
+            ArrayFormula = cell.ArrayRange != null
+        };
+        var value = evaluator.Final(evaluator.EvaluateCell(node));
+        Unsupported |= evaluator.Unsupported;
+        Volatile |= evaluator.Volatile;
+        return value;
+    }
+
     /// <summary>
     /// Set for an array formula that fills more than its own cell, or that Excel 365 keeps as one because it could
     /// (<c>cm</c>). INDEX and the lookups then find something for each of the values asked for, where in a formula

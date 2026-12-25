@@ -118,6 +118,20 @@ sealed class FormulaCriterion
         return Make(CriterionKind.Text, test, text: text);
     }
 
+    /// <summary>
+    /// A criterion as DSUM and Excel's advanced filter read one: a text by itself is what others begin with, so
+    /// <c>ab</c> asks for abc too, and <c>=ab</c> for ab alone.
+    /// </summary>
+    public static FormulaCriterion ParseFilter(FormulaValue criterion, DateSystem dateSystem)
+    {
+        var read = Parse(criterion, dateSystem);
+        return criterion.IsText &&
+               Leading(criterion.Text).Length == 0 &&
+               read.Kind is CriterionKind.Text or CriterionKind.Pattern or CriterionKind.Empty
+            ? new(CriterionKind.Pattern, CriterionTest.Equal, 0, criterion.Text + "*", dateSystem)
+            : read;
+    }
+
     // The comparison a criterion starts with, and how long it is.
     static (CriterionTest Test, int Length) Leading(string text)
     {

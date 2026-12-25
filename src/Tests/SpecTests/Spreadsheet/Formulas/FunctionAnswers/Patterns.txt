@@ -1,0 +1,531 @@
+REGEXTEST("abc","b")	TRUE	TRUE	TRUE
+REGEXTEST("abc","B")	FALSE	FALSE	FALSE
+REGEXTEST("abc","B",1)	TRUE	TRUE	TRUE
+REGEXTEST("abc","B",0)	FALSE	FALSE	FALSE
+REGEXTEST("abc","^c")	FALSE	FALSE	FALSE
+REGEXTEST("abc","\d")	FALSE	FALSE	FALSE
+REGEXTEST("a1","\d")	TRUE	TRUE	TRUE
+REGEXTEST("","a")	FALSE	FALSE	FALSE
+REGEXTEST("abc","")	TRUE	TRUE	TRUE
+REGEXTEST("abc","(")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("abc","B",2)	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST(123,"2")	TRUE	TRUE	TRUE
+REGEXTEST(TRUE,"RU")	TRUE	TRUE	TRUE
+REGEXTEST(AZ1,"^$")	TRUE	TRUE	TRUE
+REGEXTEST(A2:A5,"an")	#VALUE!	FALSE	FALSE	AA50:AA53 FALSE TRUE FALSE FALSE
+REGEXTEST("abc",{"a","x"})	TRUE	TRUE	TRUE	AA50:AB50 TRUE FALSE
+REGEXTEST("a"&CHAR(10)&"b","a.b")	FALSE	FALSE	FALSE
+REGEXTEST("a"&CHAR(10)&"b","^b")	FALSE	FALSE	FALSE
+REGEXTEST("abc","(?i)B")	TRUE	TRUE	TRUE
+REGEXTEST("aaa","a{3}")	TRUE	TRUE	TRUE
+REGEXTEST("aaa","^a{2}$")	FALSE	FALSE	FALSE
+REGEXTEST(#N/A,"a")	#N/A	#N/A	#N/A
+REGEXTEST("é","\w")	TRUE	TRUE	TRUE
+REGEXTEST("abc","[[:alpha:]]+")	TRUE	TRUE	TRUE
+REGEXTEST("ab12","\p{L}+\d+")	TRUE	TRUE	TRUE
+REGEXTEST("foobar","foo(?=bar)")	TRUE	TRUE	TRUE
+REGEXTEST("foobar","(?<=foo)bar")	TRUE	TRUE	TRUE
+REGEXTEST("abc","a|x")	TRUE	TRUE	TRUE
+REGEXTEST("(a)","\(a\)")	TRUE	TRUE	TRUE
+REGEXTEST("abab","(ab)\1")	TRUE	TRUE	TRUE
+REGEXTEST("x y","\s")	TRUE	TRUE	TRUE
+REGEXTEST("abc","\Aabc\z")	TRUE	TRUE	TRUE
+REGEXEXTRACT("abc123","\d+")	"123"	"123"	"123"
+REGEXEXTRACT("abc123def45","\d+")	"123"	"123"	"123"
+REGEXEXTRACT("abc123def45","\d+",1)	"123"	"123"	"123"	AA50:AB50 "123" "45"
+REGEXEXTRACT("abc123def45","\d+",0)	"123"	"123"	"123"
+REGEXEXTRACT("abc123def45","([a-z]+)(\d+)",2)	"abc"	"abc"	"abc"	AA50:AB50 "abc" "123"
+REGEXEXTRACT("abc123def45","([a-z]+)(\d+)",1)	"abc123"	"abc123"	"abc123"	AA50:AB50 "abc123" "def45"
+REGEXEXTRACT("abc123def45","([a-z]+)(\d+)",0)	"abc123"	"abc123"	"abc123"
+REGEXEXTRACT("abc","\d")	#N/A	#N/A	#N/A
+REGEXEXTRACT("abc","\d",1)	#N/A	#N/A	#N/A
+REGEXEXTRACT("abc","\d",2)	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("ABC","b")	#N/A	#N/A	#N/A
+REGEXEXTRACT("ABC","b",0,1)	"B"	"B"	"B"
+REGEXEXTRACT("ABC","b",0,0)	#N/A	#N/A	#N/A
+REGEXEXTRACT("abc","b",2)	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("abc","b",3)	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("abc","(")	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("a1b2","[a-z](\d)",2)	"1"	"1"	"1"
+REGEXEXTRACT("a1","(a)(x)?(1)",2)	"a"	"a"	"a"	AA50:AC50 "a" #N/A "1"
+REGEXEXTRACT(A2:A5,"[aeiou]")	#VALUE!	"e"	"e"	AA50:AA53 "e" "a" "e" "e"
+REGEXEXTRACT("abc","")	""	""	""
+REGEXEXTRACT(123,"\d")	"1"	"1"	"1"
+REGEXEXTRACT("DylanWilliams","[A-Z][a-z]+",1)	"Dylan"	"Dylan"	"Dylan"	AA50:AB50 "Dylan" "Williams"
+REGEXEXTRACT("DylanWilliams","([A-Z][a-z]+)([A-Z][a-z]+)",2)	"Dylan"	"Dylan"	"Dylan"	AA50:AB50 "Dylan" "Williams"
+REGEXEXTRACT(#N/A,"a")	#N/A	#N/A	#N/A
+REGEXEXTRACT("tel 555-1234","(\d{3})-(\d{4})",2)	"555"	"555"	"555"	AA50:AB50 "555" "1234"
+REGEXREPLACE("abc","b","x")	"axc"	"axc"	"axc"
+REGEXREPLACE("abab","b","x")	"axax"	"axax"	"axax"
+REGEXREPLACE("abab","b","x",0)	"axax"	"axax"	"axax"
+REGEXREPLACE("abab","b","x",1)	"axab"	"axab"	"axab"
+REGEXREPLACE("abab","b","x",2)	"abax"	"abax"	"abax"
+REGEXREPLACE("abab","b","x",3)	"abab"	"abab"	"abab"
+REGEXREPLACE("abab","b","x",-1)	"abax"	"abax"	"abax"
+REGEXREPLACE("abab","b","x",-2)	"axab"	"axab"	"axab"
+REGEXREPLACE("abab","b","x",-3)	"abab"	"abab"	"abab"
+REGEXREPLACE("ABAB","b","x")	"ABAB"	"ABAB"	"ABAB"
+REGEXREPLACE("ABAB","b","x",0,1)	"AxAx"	"AxAx"	"AxAx"
+REGEXREPLACE("abc","(a)(b)","$2$1")	"bac"	"bac"	"bac"
+REGEXREPLACE("abc","(a)(b)","\2\1")	"bac"	"bac"	"bac"
+REGEXREPLACE("abc","(?<x>b)","[${x}]")	"a[b]c"	"a[b]c"	"a[b]c"
+REGEXREPLACE("abc","b","$0$0")	"abbc"	"abbc"	"abbc"
+REGEXREPLACE("abc","b","$$")	"a$c"	"a$c"	"a$c"
+REGEXREPLACE("abc","b","$5")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","\d","x")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(","x")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","","-")	"-a-b-c-"	"-a-b-c-"	"-a-b-c-"
+REGEXREPLACE("abc","b","")	"ac"	"ac"	"ac"
+REGEXREPLACE(123,"2","x")	"1x3"	"1x3"	"1x3"
+REGEXREPLACE(A2:A4,"[aeiou]","*")	#VALUE!	"Appl*"	"Appl*"	AA50:AA52 "Appl*" "B*n*n*" "Ch*rry"
+REGEXREPLACE("555-1234","(\d+)-(\d+)","$2-$1")	"1234-555"	"1234-555"	"1234-555"
+REGEXREPLACE("abc","b","x",0,2)	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b",5)	"a5c"	"a5c"	"a5c"
+REGEXREPLACE("abc","B","x",1,1)	"axc"	"axc"	"axc"
+REGEXREPLACE("a b","\s","\n")	"a\nb"	"a\nb"	"a\nb"
+REGEXREPLACE("abc","b","\t")	"a\tc"	"a\tc"	"a\tc"
+REGEXREPLACE("abc","(b)","\U$1")	"aBc"	"aBc"	"aBc"
+REGEXREPLACE(#N/A,"a","b")	#N/A	#N/A	#N/A
+REGEXREPLACE("abc","b","$")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","a$")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","\\")	"a\c"	"a\c"	"a\c"
+REGEXREPLACE("abc","(b)","$1x")	"abxc"	"abxc"	"abxc"
+REGEXREPLACE("abc","(b)","${1}x")	"abxc"	"abxc"	"abxc"
+REGEXREPLACE("abc","(b)","$1$1")	"abbc"	"abbc"	"abbc"
+REGEXEXTRACT("a1b2","(?<n>[a-z])(\d)",2)	"a"	"a"	"a"	AA50:AB50 "a" "1"
+REGEXEXTRACT("a1b2","([a-z])(?<n>\d)",2)	"a"	"a"	"a"	AA50:AB50 "a" "1"
+REGEXREPLACE("a1","(?<n>[a-z])(\d)","$1|$2")	"a|1"	"a|1"	"a|1"
+REGEXREPLACE("a1","(?<n>[a-z])(\d)","$n|$2")	"a|1"	"a|1"	"a|1"
+REGEXREPLACE("a1","(?P<n>[a-z])(\d)","${n}|${2}")	"a|1"	"a|1"	"a|1"
+REGEXTEST("aa","(?P<n>a)(?P=n)")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(?<n>a)\k<n>")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(?<n>a)\k{n}")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(?<n>a)\k'n'")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(?'n'a)\g{n}")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(a)\g1")	TRUE	TRUE	TRUE
+REGEXTEST("aa","(a)\g{-1}")	TRUE	TRUE	TRUE
+REGEXTEST("aa1","(a)\g{1}1")	TRUE	TRUE	TRUE
+REGEXTEST("(a(b)c)","\((?:[^()]|(?R))*\)")	TRUE	TRUE	TRUE
+REGEXTEST("abcabc","(abc)(?1)")	TRUE	TRUE	TRUE
+REGEXTEST("aaa","a++a")	FALSE	FALSE	FALSE
+REGEXTEST("aaab","a++b")	TRUE	TRUE	TRUE
+REGEXTEST("aaab","a*+b")	TRUE	TRUE	TRUE
+REGEXTEST("ab","a?+b")	TRUE	TRUE	TRUE
+REGEXTEST("aab","a{1,2}+b")	TRUE	TRUE	TRUE
+REGEXTEST("aab","(?>a+)b")	TRUE	TRUE	TRUE
+REGEXTEST("a b","a\hb")	TRUE	TRUE	TRUE
+REGEXTEST("ab","a\Hb")	FALSE	FALSE	FALSE
+REGEXTEST("axb","a\Hb")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(13)&CHAR(10)&"b","a\Rb")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10)&"b","a\Rb")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10)&"b","a\vb")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10)&"b","a\Nb")	FALSE	FALSE	FALSE
+REGEXTEST("axb","a\Nb")	TRUE	TRUE	TRUE
+REGEXEXTRACT("foobar","foo\Kbar")	"bar"	"bar"	"bar"
+REGEXREPLACE("foobar","foo\Kbar","x")	"foox"	"foox"	"foox"
+REGEXTEST("a.b","\Qa.b\E")	TRUE	TRUE	TRUE
+REGEXTEST("axb","\Qa.b\E")	FALSE	FALSE	FALSE
+REGEXTEST("é","\X")	TRUE	TRUE	TRUE
+REGEXTEST("A","\x41")	TRUE	TRUE	TRUE
+REGEXTEST("A","\x{41}")	TRUE	TRUE	TRUE
+REGEXTEST("A","\u0041")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("A","\o{101}")	TRUE	TRUE	TRUE
+REGEXTEST("A","\101")	TRUE	TRUE	TRUE
+REGEXTEST("abc","[[:digit:]]")	FALSE	FALSE	FALSE
+REGEXTEST("abc","[[:^digit:]]")	TRUE	TRUE	TRUE
+REGEXTEST("abc","[[:upper:]]")	FALSE	FALSE	FALSE
+REGEXTEST("ab1","^[[:alnum:]]+$")	TRUE	TRUE	TRUE
+REGEXTEST("ab1","^[[:alpha:][:digit:]]+$")	TRUE	TRUE	TRUE
+REGEXTEST(" ","[[:space:]]")	TRUE	TRUE	TRUE
+REGEXTEST(",","[[:punct:]]")	TRUE	TRUE	TRUE
+REGEXTEST("é","[[:alpha:]]")	TRUE	TRUE	TRUE
+REGEXTEST("f","[[:xdigit:]]")	TRUE	TRUE	TRUE
+REGEXTEST("_","[[:word:]]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[[:nosuch:]]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("α","\p{Greek}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{Greek}")	FALSE	FALSE	FALSE
+REGEXTEST("a","\p{Ll}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{Nosuch}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\P{L}")	FALSE	FALSE	FALSE
+REGEXTEST("a","\pL")	TRUE	TRUE	TRUE
+REGEXTEST("a","[a-z-[aeiou]]")	TRUE	TRUE	TRUE
+REGEXTEST("b","[a-z-[aeiou]]")	TRUE	TRUE	TRUE
+REGEXTEST("b]","[a-z-[aeiou]]")	TRUE	TRUE	TRUE
+REGEXTEST("a]","[]a]")	TRUE	TRUE	TRUE
+REGEXTEST("]","[]a]")	TRUE	TRUE	TRUE
+REGEXTEST("[","[[]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a)")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","*a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a**")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a{","a{")	TRUE	TRUE	TRUE
+REGEXTEST("a{,2}","a{,2}")	TRUE	TRUE	TRUE
+REGEXTEST("aa","^a{,2}$")	TRUE	TRUE	TRUE
+REGEXTEST("a","a{2,1}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\y")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\i")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?#comment)a")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(?x)a b")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10)&"b","(?s)a.b")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10)&"b","(?m)^b")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(?i:A)b")	TRUE	TRUE	TRUE
+REGEXTEST("aB","(?i)a(?-i)b")	FALSE	FALSE	FALSE
+REGEXTEST("ab","(?|(a)|(b))\1")	FALSE	FALSE	FALSE
+REGEXTEST("aa","(?|(a)|(b))\1")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(a)?(?(1)b|c)")	TRUE	TRUE	TRUE
+REGEXTEST("abc","(*UCP)\w")	TRUE	TRUE	TRUE
+REGEXTEST("٣","\d")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10),"a$")	TRUE	TRUE	TRUE
+REGEXTEST("a"&CHAR(10),"a\z")	FALSE	FALSE	FALSE
+REGEXTEST("a"&CHAR(10),"a\Z")	TRUE	TRUE	TRUE
+REGEXTEST("ab","a\Bb")	TRUE	TRUE	TRUE
+REGEXTEST("a b","a\b")	TRUE	TRUE	TRUE
+REGEXTEST("é a","é\b")	TRUE	TRUE	TRUE
+REGEXTEST("İ","i",1)	FALSE	FALSE	FALSE
+REGEXTEST("ſ","s",1)	TRUE	TRUE	TRUE
+REGEXTEST("ß","SS",1)	FALSE	FALSE	FALSE
+REGEXTEST("K","k",1)	TRUE	TRUE	TRUE
+REGEXTEST("É","é",1)	TRUE	TRUE	TRUE
+REGEXTEST("😀","^.$")	TRUE	TRUE	TRUE
+REGEXTEST("😀","^..$")	FALSE	FALSE	FALSE
+REGEXEXTRACT("a😀b",".",1)	"a"	"a"	"a"	AA50:AC50 "a" "😀" "b"
+REGEXTEST(REPT("a",25)&"b","^(a|aa)+$")	FALSE	FALSE	FALSE
+REGEXTEST(REPT("a",2000),"^(a|b)*$")	TRUE	TRUE	TRUE
+REGEXREPLACE("abc","(b)","\u$1")	"aBc"	"aBc"	"aBc"
+REGEXREPLACE("abc","(b)","\U$1\E$1")	"aBbc"	"aBbc"	"aBbc"
+REGEXREPLACE("aBC","(B)","\L$1\E$1")	"abBC"	"abBC"	"abBC"
+REGEXREPLACE("abc","(bc)","\u$1")	"aBc"	"aBc"	"aBc"
+REGEXREPLACE("ABC","(BC)","\l$1")	"AbC"	"AbC"	"AbC"
+REGEXREPLACE("abc","(bc)","\Ux$1")	"aXBC"	"aXBC"	"aXBC"
+REGEXREPLACE("abc","(bc)","\Qa$1\E")	"aa$1"	"aa$1"	"aa$1"
+REGEXREPLACE("abc","b","\x41")	"aAc"	"aAc"	"aAc"
+REGEXREPLACE("abc","b","\x{41}")	"aAc"	"aAc"	"aAc"
+REGEXREPLACE("abc","b","\r")	"a\rc"	"a\rc"	"a\rc"
+REGEXREPLACE("abc","b","\y")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","\")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","\$1")	"a$1c"	"a$1c"	"a$1c"
+REGEXREPLACE("abc","b","\0")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\1")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(b)","\12")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$12")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","${1}2")	"ab2c"	"ab2c"	"ab2c"
+REGEXREPLACE("abc","(b)","$1_")	"ab_c"	"ab_c"	"ab_c"
+REGEXREPLACE("abc","(b)(x)?","[$2]")	"a[]c"	"a[]c"	"a[]c"
+REGEXREPLACE("abc","(b)(x)?","[${2:-none}]")	"a[none]c"	"a[none]c"	"a[none]c"
+REGEXREPLACE("abc","(b)(x)?","[${1:+yes:no}]")	"a[yes]c"	"a[yes]c"	"a[yes]c"
+REGEXREPLACE("abc","(b)(x)?","[${2:+yes:no}]")	"a[no]c"	"a[no]c"	"a[no]c"
+REGEXREPLACE("abc","b","${0}")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","b","${")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","${x}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","$x")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","$&")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","b","$`")	"aac"	"aac"	"aac"
+REGEXREPLACE("abc","b","$'")	"acc"	"acc"	"acc"
+REGEXREPLACE("abc","b","$*MARK")	"ac"	"ac"	"ac"
+REGEXREPLACE("abc","b","a}b{")	"aa}b{c"	"aa}b{c"	"aa}b{c"
+REGEXREPLACE("abcb","b?","-")	"-a--c--"	"-a--c--"	"-a--c--"
+REGEXREPLACE("baac","a*","x")	"xbxxcx"	"xbxxcx"	"xbxxcx"
+REGEXREPLACE("abc","$","x")	"abcx"	"abcx"	"abcx"
+REGEXREPLACE("abc","^","x")	"xabc"	"xabc"	"xabc"
+REGEXREPLACE("","","x")	"x"	"x"	"x"
+REGEXREPLACE("","a","x")	""	""	""
+REGEXREPLACE("aaa","a","x",{1,2,3})	"xaa"	"xaa"	"xaa"	AA50:AC50 "xaa" "axa" "aax"
+REGEXREPLACE("aaa","a","x",1.9)	"xaa"	"xaa"	"xaa"
+REGEXREPLACE("aaa","a","x",-1.9)	"aax"	"aax"	"aax"
+REGEXREPLACE("aaa","a","x",)	"xxx"	"xxx"	"xxx"
+REGEXREPLACE("aaa","a","x",TRUE)	"xaa"	"xaa"	"xaa"
+REGEXREPLACE("aaa","a","x","1")	"xaa"	"xaa"	"xaa"
+REGEXREPLACE("aaa","a","x","z")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE(AZ1,"a","x")	""	""	""
+REGEXREPLACE("abc",AZ1,"x")	"xaxbxcx"	"xaxbxcx"	"xaxbxcx"
+REGEXREPLACE("abc","b",AZ1)	"ac"	"ac"	"ac"
+REGEXREPLACE("abc","b",TRUE)	"aTRUEc"	"aTRUEc"	"aTRUEc"
+REGEXREPLACE("a b c"," ","",2)	"a bc"	"a bc"	"a bc"
+REGEXREPLACE({"ab","cb"},"b","x")	"ax"	"ax"	"ax"	AA50:AB50 "ax" "cx"
+REGEXEXTRACT({"a1","b2"},"\d")	"1"	"1"	"1"	AA50:AB50 "1" "2"
+REGEXEXTRACT({"a1b2","c3"},"\d",1)	"1"	"1"	"1"	AA50:AB50 "1" "3"
+REGEXEXTRACT(A2:A4,"(.)(.)",2)	#VALUE!	"A"	"A"	AA50:AA52 "A" "B" "C"
+REGEXEXTRACT("a1b2",{"\d","[a-z]"})	"1"	"1"	"1"	AA50:AB50 "1" "a"
+REGEXEXTRACT("a1b2",{"\d","[a-z]"},1)	"1"	"1"	"1"	AA50:AB50 "1" "a"
+REGEXEXTRACT("a1b2","\d",{0,1})	"1"	"1"	"1"	AA50:AB50 "1" "1"
+REGEXEXTRACT("a1b2","\d",1.9)	"1"	"1"	"1"	AA50:AB50 "1" "2"
+REGEXEXTRACT("a1b2","\d",-1)	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("a1b2","\d",)	"1"	"1"	"1"
+REGEXEXTRACT("a1b2","\d",TRUE)	"1"	"1"	"1"	AA50:AB50 "1" "2"
+REGEXEXTRACT("a1b2","\d",0,TRUE)	"1"	"1"	"1"
+REGEXEXTRACT("a1b2","\d",0,2)	#VALUE!	#VALUE!	#VALUE!
+REGEXEXTRACT("a1b2","\d",0,)	"1"	"1"	"1"
+REGEXEXTRACT("a","(a)(x)?",2)	"a"	"a"	"a"	AA50:AB50 "a" #N/A
+REGEXEXTRACT("abc","x*",1)	""	""	""	AA50:AD50 "" "" "" ""
+REGEXEXTRACT("","")	""	""	""
+REGEXEXTRACT("","a*")	""	""	""
+REGEXEXTRACT(AZ1,"a")	#N/A	#N/A	#N/A
+REGEXTEST("abc","b",1.9)	TRUE	TRUE	TRUE
+REGEXTEST("abc","b",-1)	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("abc","b",)	TRUE	TRUE	TRUE
+REGEXTEST("abc","B",TRUE)	TRUE	TRUE	TRUE
+REGEXTEST({"abc","xyz"},"b")	TRUE	TRUE	TRUE	AA50:AB50 TRUE FALSE
+REGEXTEST(1.5,"^1\.5$")	TRUE	TRUE	TRUE
+REGEXTEST(1/3,"^0\.3{15}$")	TRUE	TRUE	TRUE
+REGEXTEST("abc",AZ1)	TRUE	TRUE	TRUE
+REGEXTEST("abc",#N/A)	#N/A	#N/A	#N/A
+REGEXTEST("(",#DIV/0!)	#DIV/0!	#DIV/0!	#DIV/0!
+REGEXTEST("a"&CHAR(13)&"b","a.b")	FALSE	FALSE	FALSE
+REGEXTEST("a"&CHAR(13),"a$")	TRUE	TRUE	TRUE
+REGEXTEST("²","\w")	TRUE	TRUE	TRUE
+REGEXTEST("½","\d")	FALSE	FALSE	FALSE
+REGEXTEST(UNICHAR(769),"\w")	TRUE	TRUE	TRUE
+REGEXTEST("a","[\W]")	FALSE	FALSE	FALSE
+REGEXTEST("²","[\W]")	FALSE	FALSE	FALSE
+REGEXTEST("ab","(?<=a+)b")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("ab","(?<=a|bc)b")	TRUE	TRUE	TRUE
+REGEXTEST("aab","(?<=a{1,2})b")	TRUE	TRUE	TRUE
+REGEXTEST("aab","(?<!a*)b")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","^*a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\b*a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a$*")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?=a)*a")	TRUE	TRUE	TRUE
+REGEXTEST("aaaaaa","^a{2}{3}$")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a{65536}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a{ 1, 2 }")	TRUE	TRUE	TRUE
+REGEXTEST("aa","^a{ 1, 2 }$")	TRUE	TRUE	TRUE
+REGEXTEST("a","(a)\2")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(a)|\2")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?<a-b>a)")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?<1a>a)")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("aa","(?<x>a)(?<x>a)")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?<>a)")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("aXb","a\Xb")	TRUE	TRUE	TRUE
+REGEXTEST("a","()")	TRUE	TRUE	TRUE
+REGEXTEST("a","(?:)")	TRUE	TRUE	TRUE
+REGEXTEST("a","|")	TRUE	TRUE	TRUE
+REGEXTEST("a","(?")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?<")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?y)a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?-i)a")	TRUE	TRUE	TRUE
+REGEXTEST("A","(?-i)a",1)	FALSE	FALSE	FALSE
+REGEXTEST("ab","(?x)a # c")	TRUE	TRUE	TRUE
+REGEXTEST("a b","(?x)a\ b")	TRUE	TRUE	TRUE
+REGEXTEST("a b","(?x)a[ ]b")	TRUE	TRUE	TRUE
+REGEXTEST("aab","(?x)a {2} b")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(?U)a")	TRUE	TRUE	TRUE
+REGEXTEST("a","(?n)(a)")	TRUE	TRUE	TRUE
+REGEXTEST("a","(?^)a")	TRUE	TRUE	TRUE
+REGEXTEST("a","[a--b]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[a&&b]")	FALSE	FALSE	FALSE
+REGEXTEST("a","[a||b]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[z-a]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("-","[\w-z]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("-","[a-\d]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("-","[a-]")	TRUE	TRUE	TRUE
+REGEXTEST("-","[-a]")	TRUE	TRUE	TRUE
+REGEXTEST("^","[a^]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[^]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[^]]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[\]a]")	TRUE	TRUE	TRUE
+REGEXTEST("\","[\\]")	TRUE	TRUE	TRUE
+REGEXTEST("\","[a\]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("b","[\b]")	FALSE	FALSE	FALSE
+REGEXTEST(CHAR(8),"[\b]")	TRUE	TRUE	TRUE
+REGEXTEST("B","[\B]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[\x41-\x5a]",1)	TRUE	TRUE	TRUE
+REGEXTEST("Q","[\Qa-z\E]")	FALSE	FALSE	FALSE
+REGEXTEST("-","[\Qa-z\E]")	TRUE	TRUE	TRUE
+REGEXTEST("1","[\101]")	FALSE	FALSE	FALSE
+REGEXTEST("A","[\101]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[\h]")	FALSE	FALSE	FALSE
+REGEXTEST("a","[\H]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[^\H]")	FALSE	FALSE	FALSE
+REGEXTEST("a","[\R]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[\N]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[\X]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST(" ","[[:blank:]]")	TRUE	TRUE	TRUE
+REGEXTEST("$","[[:punct:]]")	TRUE	TRUE	TRUE
+REGEXTEST("€","[[:punct:]]")	FALSE	FALSE	FALSE
+REGEXTEST("a","[[:graph:]]")	TRUE	TRUE	TRUE
+REGEXTEST(" ","[[:graph:]]")	FALSE	FALSE	FALSE
+REGEXTEST(" ","[[:print:]]")	TRUE	TRUE	TRUE
+REGEXTEST(CHAR(1),"[[:cntrl:]]")	TRUE	TRUE	TRUE
+REGEXTEST(CHAR(1),"[[:print:]]")	FALSE	FALSE	FALSE
+REGEXTEST("é","[[:ascii:]]")	FALSE	FALSE	FALSE
+REGEXTEST("a","[[:ascii:]]")	TRUE	TRUE	TRUE
+REGEXTEST("²","[[:alnum:]]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[:alpha:]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("x","[:alpha:]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[a[:]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\p{L&}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{^L}")	FALSE	FALSE	FALSE
+REGEXTEST("a","\p{Any}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{Letter}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\p{ll}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{Alphabetic}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{IsGreek}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\p{Lowercase_Letter}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\p{Latin}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\pLl")	FALSE	FALSE	FALSE
+REGEXTEST("A","\p{Ll}",1)	TRUE	TRUE	TRUE
+REGEXTEST("A","\p{Lu}")	TRUE	TRUE	TRUE
+REGEXTEST("a","\p{Lu}",1)	TRUE	TRUE	TRUE
+REGEXTEST("A","[[:lower:]]",1)	FALSE	FALSE	FALSE
+REGEXTEST("a","\p")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\x")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\x{}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\x{110000}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\x{D800}")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\xg")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST(CHAR(7),"\a")	TRUE	TRUE	TRUE
+REGEXTEST(CHAR(27),"\e")	TRUE	TRUE	TRUE
+REGEXTEST(CHAR(1),"\cA")	TRUE	TRUE	TRUE
+REGEXTEST(CHAR(1),"\ca")	TRUE	TRUE	TRUE
+REGEXTEST("a","\c")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("8","\8")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\1")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","\01")	FALSE	FALSE	FALSE
+REGEXTEST(CHAR(1),"\01")	TRUE	TRUE	TRUE
+REGEXTEST("a","\é")	FALSE	FALSE	FALSE
+REGEXTEST("é","\é")	TRUE	TRUE	TRUE
+REGEXTEST("a","\-a")	FALSE	FALSE	FALSE
+REGEXTEST("-a","\-a")	TRUE	TRUE	TRUE
+REGEXTEST("a","\Ea")	TRUE	TRUE	TRUE
+REGEXTEST("a","\Qa")	TRUE	TRUE	TRUE
+REGEXTEST("a_","\_")	TRUE	TRUE	TRUE
+REGEXTEST("a<","\<")	TRUE	TRUE	TRUE
+REGEXTEST("a","\Ga")	TRUE	TRUE	TRUE
+REGEXTEST("ba","\Ga")	FALSE	FALSE	FALSE
+REGEXEXTRACT("aab","\Ga",1)	"a"	"a"	"a"	AA50:AB50 "a" "a"
+REGEXTEST("a","\Ca")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("ab","(?=a)ab")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(?!b)ab")	TRUE	TRUE	TRUE
+REGEXTEST("ab","(?>a|ab)$")	FALSE	FALSE	FALSE
+REGEXTEST("ab","(?(?=a)ab|c)")	TRUE	TRUE	TRUE
+REGEXTEST("aba","(?<n>a)b(?(<n>)a|c)")	TRUE	TRUE	TRUE
+REGEXTEST("aba","(?<n>a)b(?(n)a|c)")	TRUE	TRUE	TRUE
+REGEXTEST("a","(*FAIL)|a")	TRUE	TRUE	TRUE
+REGEXTEST("a","(*ACCEPT)")	TRUE	TRUE	TRUE
+REGEXTEST("a","(*LIMIT_MATCH=1)a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(*nosuch)a")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a😀b","a.b")	TRUE	TRUE	TRUE
+REGEXTEST("a😀b","a[^x]b")	TRUE	TRUE	TRUE
+REGEXTEST("a😀b","a\Wb")	TRUE	TRUE	TRUE
+REGEXTEST("a😀b","a\Sb")	TRUE	TRUE	TRUE
+REGEXTEST("a😀b","a[😀😁]b")	TRUE	TRUE	TRUE
+REGEXTEST("a😀b","a[^😀😁]b")	FALSE	FALSE	FALSE
+REGEXTEST("a😀b","a[😀-😂]b")	TRUE	TRUE	TRUE
+REGEXTEST("😀😀","^😀{2}$")	TRUE	TRUE	TRUE
+REGEXTEST("😀","\x{1F600}")	TRUE	TRUE	TRUE
+REGEXTEST("😀","\p{So}")	TRUE	TRUE	TRUE
+REGEXTEST("😀","^\P{L}$")	TRUE	TRUE	TRUE
+REGEXREPLACE("😀","","-")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("a😀b","","-")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\u\L$1")	"aBc"	"aBc"	"aBc"
+REGEXREPLACE("ABC","(BC)","\u\L$1")	"ABc"	"ABc"	"ABc"
+REGEXREPLACE("ABC","(BC)","\L\u$1")	"ABC"	"ABC"	"ABC"
+REGEXREPLACE("abc","(bc)","\l\U$1")	"abC"	"abC"	"abC"
+REGEXREPLACE("abc","(bc)","\Ua\Lb$1")	"aAbbc"	"aAbbc"	"aAbbc"
+REGEXREPLACE("abc","(bc)","\u")	"a"	"a"	"a"
+REGEXREPLACE("abc","(b)(c)","\u$1$2")	"aBc"	"aBc"	"aBc"
+REGEXREPLACE("abc","(b)(c)","\uxy")	"aXy"	"aXy"	"aXy"
+REGEXREPLACE("abc","b","\Q$0")	"a$0c"	"a$0c"	"a$0c"
+REGEXREPLACE("abc","b","\Ex")	"axc"	"axc"	"axc"
+REGEXREPLACE("abc","b","\n")	"a\nc"	"a\nc"	"a\nc"
+REGEXREPLACE("abc","b","\o{101}")	"aAc"	"aAc"	"aAc"
+REGEXREPLACE("abc","b","\d")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","\w")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","\-")	"a-c"	"a-c"	"a-c"
+REGEXREPLACE("abc","b","\é")	"aéc"	"aéc"	"aéc"
+REGEXREPLACE("abc","b","\g{0}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\g{1}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\g<1>")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(?<n>b)","\g<n>")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(?<n>b)","\g{n}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\g1")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","\k{1}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$+")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)(x)?","$+")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$_")	"aabcc"	"aabcc"	"aabcc"
+REGEXREPLACE("abc","(b)","$1$")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$$1")	"a$1c"	"a$1c"	"a$1c"
+REGEXREPLACE("abc","(b)","$ 1")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$-1")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","${ 1 }")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","${1")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","${1x}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)","$01")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(b)","${01}")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(b)","$1a")	"abac"	"abac"	"abac"
+REGEXREPLACE("abc","(?<n>b)","$nx")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(?<n>b)","$n x")	"ab xc"	"ab xc"	"ab xc"
+REGEXREPLACE("abc","(?<n>b)","${n:-z}")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(b)(x)?","${2:-a$1}")	"aabc"	"aabc"	"aabc"
+REGEXREPLACE("abc","(b)(x)?","${2:-a\}b}")	"aa}bc"	"aa}bc"	"aa}bc"
+REGEXREPLACE("abc","(b)(x)?","${1:+$1$1:no}")	"abbc"	"abbc"	"abbc"
+REGEXREPLACE("abc","(b)(x)?","${1:+y}")	"ayc"	"ayc"	"ayc"
+REGEXREPLACE("abc","(b)(x)?","${2:+y}")	"ac"	"ac"	"ac"
+REGEXREPLACE("abc","(b)(x)?","${2:-}")	"ac"	"ac"	"ac"
+REGEXREPLACE("abc","(b)(x)?","${2:=y}")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","(b)(x)?","${2:-\Uq$1}z")	"aQBZc"	"aQBZc"	"aQBZc"
+REGEXREPLACE("abc","\d","$5")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","\d","$")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","\d","\y")	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","b","$5",3)	"abc"	"abc"	"abc"
+REGEXREPLACE("abc","(b)|c","[$1]")	"a[b][]"	"a[b][]"	"a[b][]"
+REGEXREPLACE("abc","b","$*MARK2")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","$*X")	#VALUE!	#VALUE!	#VALUE!
+REGEXREPLACE("abc","b","${*MARK}")	"ac"	"ac"	"ac"
+REGEXREPLACE("straße","(ß)","\U$1")	"straße"	"straße"	"straße"
+REGEXREPLACE("abc","(é)?b","\U$1é")	"aÉc"	"aÉc"	"aÉc"
+REGEXREPLACE("aab","(?<=a)\Kb","x")	"aax"	"aax"	"aax"
+REGEXEXTRACT("foobar","(foo)\K(bar)",2)	"foo"	"foo"	"foo"	AA50:AB50 "foo" "bar"
+REGEXEXTRACT("foobarfoobar","foo\Kbar",1)	"bar"	"bar"	"bar"	AA50:AB50 "bar" "bar"
+REGEXREPLACE("abcabc","b","x",{0;1;2})	"axcaxc"	"axcaxc"	"axcaxc"	AA50:AA52 "axcaxc" "axcabc" "abcaxc"
+REGEXTEST("ab"&CHAR(10)&"cd","^cd$")	FALSE	FALSE	FALSE
+REGEXTEST("ab"&CHAR(10)&"cd","b$")	FALSE	FALSE	FALSE
+REGEXTEST("Straße","strasse",1)	FALSE	FALSE	FALSE
+REGEXTEST("ΑΣ","ας",1)	TRUE	TRUE	TRUE
+REGEXTEST("Å","å",1)	TRUE	TRUE	TRUE
+REGEXTEST("ı","I",1)	FALSE	FALSE	FALSE
+REGEXTEST("ǅ","ǆ",1)	TRUE	TRUE	TRUE
+REGEXTEST("µ","μ",1)	TRUE	TRUE	TRUE
+REGEXTEST("Ω","ω",1)	TRUE	TRUE	TRUE
+REGEXTEST("a","[^A]",1)	FALSE	FALSE	FALSE
+REGEXTEST("ſ","[a-z]",1)	TRUE	TRUE	TRUE
+REGEXTEST("a b","\bb")	TRUE	TRUE	TRUE
+REGEXTEST("a.b","a[.]b")	TRUE	TRUE	TRUE
+REGEXTEST("a","a?*")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a+*")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","a???")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","(?:a+)+b")	FALSE	FALSE	FALSE
+REGEXTEST("2024-01-31","^\d{4}-\d{2}-\d{2}$")	TRUE	TRUE	TRUE
+REGEXTEST("john@x.org","^[\w.+-]+@[\w-]+\.[\w.-]+$")	TRUE	TRUE	TRUE
+REGEXEXTRACT("john@x.org","[^@]+$")	"x.org"	"x.org"	"x.org"
+REGEXEXTRACT("(555) 123-4567 x89","\(?\d{3}\)?[ -]?\d{3}-\d{4}")	"(555) 123-4567"	"(555) 123-4567"	"(555) 123-4567"
+REGEXREPLACE("  a   b  ","\s+"," ")	" a b "	" a b "	" a b "
+REGEXREPLACE("John Smith","(\w+) (\w+)","$2, $1")	"Smith, John"	"Smith, John"	"Smith, John"
+REGEXREPLACE("1234567","(?<=\d)(?=(\d{3})+$)",",")	"1,234,567"	"1,234,567"	"1,234,567"
+REGEXEXTRACT("a=1;b=2;c=3","(\w)=(\d)",1)	"a=1"	"a=1"	"a=1"	AA50:AC50 "a=1" "b=2" "c=3"
+REGEXEXTRACT("a=1;b=2;c=3","(?<=b=)\d+")	"2"	"2"	"2"
+REGEXREPLACE("hello world","\b(\w)","\u$1")	"Hello World"	"Hello World"	"Hello World"
+REGEXREPLACE("hello world","\b\w","\U$0")	"Hello World"	"Hello World"	"Hello World"
+LEN(REGEXREPLACE(REPT("a",20000),"a","bb"))	40000	40000	40000
+LEN(REGEXREPLACE(REPT("a",20000),"a","bbb"))	60000	60000	60000
+REGEXTEST("a","[.a.]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[=a=]")	#VALUE!	#VALUE!	#VALUE!
+REGEXTEST("a","[:a]")	TRUE	TRUE	TRUE
+REGEXTEST(":","[:a]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[a:]")	TRUE	TRUE	TRUE
+REGEXTEST("a","[[:^alnum:]]")	FALSE	FALSE	FALSE
+REGEXTEST(".","[[:^alnum:]]")	TRUE	TRUE	TRUE
+REGEXTEST("ΟΔΟΣ","οδος",1)	TRUE	TRUE	TRUE
+REGEXTEST("ς","[σ]",1)	TRUE	TRUE	TRUE
+REGEXTEST("ς","Σ",1)	TRUE	TRUE	TRUE
+REGEXTEST("ẞ","ß",1)	TRUE	TRUE	TRUE
+REGEXTEST("θ","ϑ",1)	TRUE	TRUE	TRUE
+REGEXTEST("a","[^\W]")	TRUE	TRUE	TRUE
+REGEXTEST(" ","[^\S]")	TRUE	TRUE	TRUE
+REGEXTEST("½","[^\W]")	TRUE	TRUE	TRUE
+REGEXTEST(".","[^\w]")	TRUE	TRUE	TRUE
+REGEXTEST("½","[^\w]")	FALSE	FALSE	FALSE
+REGEXTEST("ab","\X\X")	TRUE	TRUE	TRUE
+REGEXTEST("a"&UNICHAR(769)&"b","^\X\X$")	TRUE	TRUE	TRUE

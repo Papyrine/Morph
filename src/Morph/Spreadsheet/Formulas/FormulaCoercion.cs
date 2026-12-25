@@ -15,6 +15,8 @@ static class FormulaCoercion
         "d-MMM-yyyy",
         "d-MMM-yy",
         "d MMM yyyy",
+        "dMMMyyyy",
+        "dMMMyy",
         "MMM d, yyyy",
         "MMMM d, yyyy",
         "d MMMM yyyy",
@@ -87,44 +89,83 @@ static class FormulaCoercion
 
     /// <summary>
     /// Text read as a number the way Excel reads it typed into a cell: <c>1,234.5</c>, <c>50%</c>,
-    /// <c>$12</c>, <c>(5)</c>, <c>1E3</c>, a date or a time. Null when it is not one.
+    /// <c>$12</c>, <c>(5)</c>, <c>1E3</c>, a date or a time. Null when it is not one. What goes with a number is there
+    /// once at the most and in any order, <c>$-5</c> and <c>%5</c> too, but that one in brackets has no sign, and only
+    /// spaces stand beside them: a tab or a space that does not break makes it text.
     /// </summary>
     public static double? ParseNumber(CharSpan text, DateSystem dateSystem)
     {
-        var trimmed = text.Trim();
-        if (trimmed.Length == 0)
+        var trimmed = text.Trim(' ');
+        if (trimmed.Length == 0 ||
+            char.IsWhiteSpace(trimmed[0]) ||
+            char.IsWhiteSpace(trimmed[^1]))
         {
             return null;
         }
 
-        var negative = false;
-        if (trimmed.Length > 2 &&
-            trimmed[0] == '(' &&
-            trimmed[^1] == ')')
-        {
-            negative = true;
-            trimmed = trimmed[1..^1].Trim();
-        }
-
-        var scale = 1d;
-        if (trimmed.EndsWith('%'))
-        {
-            scale = 0.01;
-            trimmed = trimmed[..^1].TrimEnd();
-        }
-
         var unsigned = trimmed;
-        var sign = 1d;
-        if (unsigned.StartsWith('-') ||
-            unsigned.StartsWith('+'))
+        var sign = 0d;
+        var hasDollar = false;
+        var isHundredths = false;
+        var isBracketed = false;
+        while (unsigned.Length > 0)
         {
-            sign = unsigned[0] == '-' ? -1 : 1;
-            unsigned = unsigned[1..].TrimStart();
+            var ch = unsigned[0];
+            if (ch is '-' or '+' &&
+                sign == 0 &&
+                !isBracketed)
+            {
+                sign = ch == '-' ? -1 : 1;
+            }
+            else if (ch == '$' &&
+                     !hasDollar)
+            {
+                hasDollar = true;
+            }
+            else if (ch == '%' &&
+                     !isHundredths)
+            {
+                isHundredths = true;
+            }
+            else if (ch == '(' &&
+                     sign == 0 &&
+                     !isBracketed)
+            {
+                isBracketed = true;
+            }
+            else
+            {
+                break;
+            }
+
+            unsigned = unsigned[1..].TrimStart(' ');
         }
 
-        if (unsigned.StartsWith('$'))
+        var isOpen = isBracketed;
+        while (unsigned.Length > 0)
         {
-            unsigned = unsigned[1..].TrimStart();
+            var ch = unsigned[^1];
+            if (ch == '%' &&
+                !isHundredths)
+            {
+                isHundredths = true;
+            }
+            else if (ch == ')' &&
+                     isOpen)
+            {
+                isOpen = false;
+            }
+            else
+            {
+                break;
+            }
+
+            unsigned = unsigned[..^1].TrimEnd(' ');
+        }
+
+        if (isOpen)
+        {
+            return null;
         }
 
         if (unsigned.Length > 0 &&
@@ -132,11 +173,7 @@ static class FormulaCoercion
             double.TryParse(FormulaLexer.Cut(unsigned), NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var number) &&
             ThousandsInPlace(unsigned))
         {
-            var result = sign * number * scale;
-            if (negative)
-            {
-                result = -result;
-            }
+            var result = (sign < 0 || isBracketed ? -1 : 1) * number * (isHundredths ? 0.01 : 1);
 
             // Too large for a cell, or too small to be told from 0, it is text: 1E+308, 1E-400.
             if (Math.Abs(result) > largest ||
@@ -153,8 +190,8 @@ static class FormulaCoercion
             return result;
         }
 
-        if (scale != 1 ||
-            negative)
+        if (isHundredths ||
+            isBracketed)
         {
             return null;
         }
@@ -203,7 +240,7 @@ static class FormulaCoercion
         var trimmed = text.Trim();
         if (trimmed.Length is < 2 or > longestDate ||
             !trimmed.ContainsAnyInRange('0', '9') ||
-            !trimmed.ContainsAny(":/- "))
+            (!trimmed.ContainsAny(":/- ") && !(trimmed[0] is >= '0' and <= '9' && char.IsAsciiDigit(trimmed[^1]) && trimmed.ContainsAnyInRange('A', 'z'))))
         {
             return null;
         }

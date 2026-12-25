@@ -323,6 +323,13 @@ static partial class FormulaFunctions
             return (double) (scaled * scale);
         }
 
+        // More places before the point than a number has.
+        if (digits < -308 &&
+            kind != RoundingKind.Up)
+        {
+            return 0;
+        }
+
         var factor = Math.Pow(10, digits);
         var shifted = value * factor;
         shifted = kind switch

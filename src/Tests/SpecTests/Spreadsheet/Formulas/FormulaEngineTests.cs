@@ -314,6 +314,44 @@ public class FormulaEngineTests
         await Assert.That(book.NeedsExcel).IsTrue();
     }
 
+    // A pattern that would take for ever is given up on after a second, and the cell is as if the function were unknown.
+    [Test]
+    public async Task APatternThatTakesTooLong_KeepsTheCachedValue()
+    {
+        var book = new FormulaWorkbook(new(2026, 11, 10));
+        var cell = book.AddSheet("Sheet1").Add(1, 1);
+        cell.Formula = "REGEXTEST(REPT(\"a\",40)&\"b\",\"^(a+)+$\")";
+        cell.Cached = FormulaValue.True;
+        book.Recalculate();
+
+        await Assert.That(cell.Value.IsError).IsFalse();
+        await Assert.That(cell.Value.Boolean).IsTrue();
+        await Assert.That(cell.Unsupported).IsTrue();
+    }
+
+    // FORMULATEXT gives a formula as the formula bar has it: in braces where it was entered with Ctrl+Shift+Enter, and
+    // with an @ where an ordinary one takes one value of several. What Excel gave over COM.
+    [Test]
+    [Arguments("SUM(A1:A2*2)", false, false, "=SUM(@A1:A2*2)")]
+    [Arguments("SUM(A1:A2*2)", true, false, "{=SUM(A1:A2*2)}")]
+    [Arguments("A1:A2*2", true, true, "=A1:A2*2")]
+    [Arguments("LEN(A1:A2)", false, false, "=LEN(@A1:A2)")]
+    [Arguments("SUM(_xlfn.ANCHORARRAY(D1))", false, false, "=SUM(D1#)")]
+    public async Task FormulaText_IsAsTheFormulaBarHasIt(string formula, bool array, bool dynamic, string expected)
+    {
+        var book = new FormulaWorkbook(new(2026, 11, 10));
+        var sheet = book.AddSheet("Sheet1");
+        var asked = sheet.Add(1, 6);
+        asked.Formula = formula;
+        asked.ArrayRange = array ? CellReference.ParseRange("F1") : null;
+        asked.Dynamic = dynamic;
+        var cell = sheet.Add(1, 8);
+        cell.Formula = "FORMULATEXT(F1)";
+        book.Recalculate();
+
+        await Assert.That(cell.Value.Text).IsEqualTo(expected);
+    }
+
     public static IEnumerable<(string Formula, int Rows, int Columns, string Expected)> Shifts() =>
     [
         ("A1+B2", 1, 1, "B2+C3"),

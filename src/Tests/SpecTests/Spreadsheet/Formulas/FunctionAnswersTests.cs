@@ -1,9 +1,10 @@
 /// <summary>
 /// What Excel 16 gave for some thousands of formulas that ask one function each, or a few within one another, asked
-/// over COM on the cells of <c>FunctionAnswers/Cells.txt</c>. The other files there hold the answers, a line for a
-/// formula: the formula, and what it comes to in AA50 written as it is (<c>Range.Formula</c>), as an array formula
-/// (<c>Range.FormulaArray</c>) and as Excel 365 keeps one typed (<c>Range.Formula2</c>), then the cells that the one
-/// typed fills and what is in them. One that Excel refused is left empty.
+/// over COM on the cells of <c>FunctionAnswers/Cells.txt</c>, and those of <c>DatabasesCells.txt</c> beside them for
+/// DSUM and its like. The other files there hold the answers, a line for a formula: the formula, and what it comes to
+/// in AA50 written as it is (<c>Range.Formula</c>), as an array formula (<c>Range.FormulaArray</c>) and as Excel 365
+/// keeps one typed (<c>Range.Formula2</c>), then the cells that the one typed fills and what is in them. One that
+/// Excel refused is left empty.
 /// </summary>
 public class FunctionAnswersTests
 {
@@ -107,7 +108,67 @@ public class FunctionAnswersTests
         "AGGREGATE(14,6,C2:C9,C2:C3)",
 
         // The error that one end of a range is.
-        "COUNTIF(XLOOKUP(\"Cat\",A2:A9,C2:C9):C9,\">5\")"
+        "COUNTIF(XLOOKUP(\"Cat\",A2:A9,C2:C9):C9,\">5\")",
+
+        // A day and a month where the day comes first, and the sign of another money.
+        "NUMBERVALUE(\"1/2\")",
+        "NUMBERVALUE(\"1 1/2\")",
+        "NUMBERVALUE(\"€5\")",
+
+        // In brackets where Windows has it so, as it does in the United States.
+        "USDOLLAR(-1234.567,2)",
+        "USDOLLAR(-0.001)",
+        "DOLLAR(-1234.567,2)",
+        "DOLLAR(-1234.567,-2)",
+        "DOLLAR(-0.001)",
+
+        // Letters that are of both cases where case does not count, and a long s.
+        "REGEXTEST(\"A\",\"[[:lower:]]\",1)",
+        "REGEXTEST(\"ſ\",\"[a-z]\",1)",
+
+        // Excel comes to a stop halfway through a character.
+        "REGEXREPLACE(\"😀\",\"\",\"-\")",
+        "REGEXREPLACE(\"a😀b\",\"\",\"-\")",
+
+        // Longer than what a file can hold in a cell, which Excel lets pass here alone.
+        "LEN(REGEXREPLACE(REPT(\"a\",20000),\"a\",\"bb\"))",
+        "LEN(REGEXREPLACE(REPT(\"a\",20000),\"a\",\"bbb\"))"
+    ];
+
+    // What is left to Excel: how a cell looks, what machine it is on, several ranges at once, and what its regular
+    // expressions have and .NET's have not.
+    static readonly HashSet<string> left =
+    [
+        "CELL(\"format\",A2)",
+        "CELL(\"width\",A2)",
+        "INFO(\"osversion\")",
+        "AREAS((A1,B2))",
+        "VALUETOTEXT(LAMBDA(x,x))",
+        "REGEXTEST(\"(a(b)c)\",\"\\((?:[^()]|(?R))*\\)\")",
+        "REGEXTEST(\"abcabc\",\"(abc)(?1)\")",
+        "REGEXTEST(\"α\",\"\\p{Greek}\")",
+        "REGEXTEST(\"a\",\"\\p{Greek}\")",
+        "REGEXTEST(\"a\",\"\\p{Nosuch}\")",
+        "REGEXTEST(\"a\",\"[a-z-[aeiou]]\")",
+        "REGEXTEST(\"b\",\"[a-z-[aeiou]]\")",
+        "REGEXTEST(\"b]\",\"[a-z-[aeiou]]\")",
+        "REGEXTEST(\"ab\",\"(?|(a)|(b))\\1\")",
+        "REGEXTEST(\"aa\",\"(?|(a)|(b))\\1\")",
+        "REGEXTEST(\"ab\",\"(?U)a\")",
+        "REGEXTEST(\"a\",\"[a--b]\")",
+        "REGEXTEST(\"a\",\"[a&&b]\")",
+        "REGEXTEST(\"a\",\"[a||b]\")",
+        "REGEXTEST(\"a\",\"\\p{Letter}\")",
+        "REGEXTEST(\"a\",\"\\p{Alphabetic}\")",
+        "REGEXTEST(\"a\",\"\\p{IsGreek}\")",
+        "REGEXTEST(\"a\",\"\\p{Lowercase_Letter}\")",
+        "REGEXTEST(\"a\",\"\\p{Latin}\")",
+        "REGEXTEST(\"a\",\"(*FAIL)|a\")",
+        "REGEXTEST(\"a\",\"(*ACCEPT)\")",
+        "REGEXTEST(\"a\",\"(*LIMIT_MATCH=1)a\")",
+        "REGEXTEST(\"a\",\"(*nosuch)a\")",
+        "REGEXTEST(\"😀\",\"\\p{So}\")",
+        "REGEXTEST(\"😀\",\"^\\P{L}$\")"
     ];
 
     // And written as an older Excel has it, which no Excel that knows these functions writes in a cell.
@@ -132,9 +193,18 @@ public class FunctionAnswersTests
     [Arguments("Securities", 11)]
     [Arguments("Rates", 7)]
     [Arguments("Dates", 13)]
+    [Arguments("Texts", 14)]
+    [Arguments("Patterns", 14)]
+    [Arguments("Workbook", 14)]
+    [Arguments("Databases", 14)]
     public async Task EveryFormula_IsWhatExcelGives(string file, int digits)
     {
         var cells = await File.ReadAllLinesAsync(directory + "/Cells.txt");
+        if (File.Exists($"{directory}/{file}Cells.txt"))
+        {
+            cells = [.. cells, .. await File.ReadAllLinesAsync($"{directory}/{file}Cells.txt")];
+        }
+
         var wrong = new List<string>();
         var asked = 0;
         foreach (var line in await File.ReadAllLinesAsync($"{directory}/{file}.txt"))
@@ -152,6 +222,16 @@ public class FunctionAnswersTests
 
                 asked++;
                 var (answer, filled) = Answer(cells, parts[0], way);
+                if (left.Contains(parts[0]))
+                {
+                    if (answer != "unsupported")
+                    {
+                        wrong.Add($"{ways[way]} {parts[0]}: left to Excel but was {answer}");
+                    }
+
+                    continue;
+                }
+
                 if (!IsSame(parts[way + 1], answer, digits))
                 {
                     wrong.Add($"{ways[way]} {parts[0]}: {parts[way + 1]} but was {answer}");

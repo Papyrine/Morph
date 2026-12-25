@@ -110,7 +110,7 @@ BE2	>=10
 BF1	Units
 BF2	<>25
 BG1	Date
-BG2	>1/31/2024
+BG2	>2024-01-31
 BH1	Name
 BH2	<>
 BI1	Name
