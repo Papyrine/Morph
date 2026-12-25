@@ -118,6 +118,7 @@ sealed partial class FormulaEvaluator
     FormulaValue? Stretch(FormulaFunction function, FunctionArguments arguments)
     {
         List<(int Index, FormulaValue[,] Values)>? stretched = null;
+        var within = -1;
         for (var index = 0; index < arguments.Count; index++)
         {
             var kind = function.Kind(index);
@@ -128,6 +129,13 @@ sealed partial class FormulaEvaluator
             }
 
             var value = Several(kind, arguments, index);
+            if (kind == ArgumentKind.EachWithin)
+            {
+                within = index;
+                arguments.Put(index, value.IsReferences ? Read(value) : value);
+                continue;
+            }
+
             if (value.IsReferences ||
                 (value.IsArray && kind != ArgumentKind.Cells))
             {
@@ -147,6 +155,12 @@ sealed partial class FormulaEvaluator
         if (stretched == null)
         {
             return null;
+        }
+
+        // VLOOKUP({"a";"b"},D1:E5,{1,2},FALSE) is an answer for each that is looked up, in the first of the columns.
+        if (within >= 0)
+        {
+            arguments.Put(within, First(arguments.Raw(within)));
         }
 
         var rows = stretched.Max(_ => _.Values.GetLength(0));
@@ -219,9 +233,10 @@ sealed partial class FormulaEvaluator
         return result;
     }
 
-    // One of the values of an array: a function that makes references leaves it one.
+    // One of the values of an array: a function that makes references leaves it one, and of several cells that any
+    // other answers with it is the first in an array formula.
     FormulaValue One(FormulaValue value, FormulaFunction function) =>
-        function.MakesReferences ? value : Scalar(value);
+        function.MakesReferences ? value : First(value);
 
     // An argument that a function takes one value of, as an array or as several ranges where it is to be worked
     // out for each of them, and otherwise as it is, or as the one value it is taken for.
@@ -309,8 +324,8 @@ sealed partial class FormulaEvaluator
         FormulaFunctions.TryGet(call.Name, out var function) &&
         function.Picks;
 
-    // Whether something could come to an array, or to more cells than one, without working it out.
-    static bool CanBeArray(FormulaNode node) =>
+    /// <summary>Whether something could come to an array, or to more cells than one, without working it out.</summary>
+    public static bool CanBeArray(FormulaNode node) =>
         node switch
         {
             NumberNode or TextNode or BooleanNode or ErrorNode or MissingNode => false,

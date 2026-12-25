@@ -3,7 +3,8 @@
 /// asked over COM: nearly every function, in SUMPRODUCT, in SUM and alone. The answers are in
 /// <c>ExcelAnswers.txt</c>, a line for a formula: the cell it was asked in, the formula, and what it comes to
 /// written as it is (<c>Range.Formula</c>), as an array formula (<c>Range.FormulaArray</c>) and as Excel 365 keeps
-/// one typed there (<c>Range.Formula2</c>). One that was not asked, or that Excel refused, is left empty.
+/// one typed there (<c>Range.Formula2</c>). One that was not asked, or that Excel refused, is left empty. After
+/// those, for some, are the cells that the one typed fills and what is in them.
 /// </summary>
 public class ExcelAnswersTests
 {
@@ -30,6 +31,9 @@ public class ExcelAnswersTests
         "SUMPRODUCT(LARGE(OFFSET(E1,ROW(E1:E5)-1,0),1))",
         "SUMPRODUCT(LARGE(OFFSET(E1,0,0,{3,4,5}),1))",
         "SUMPRODUCT(VLOOKUP(4,OFFSET(E1,0,0,{3,4,5}),1,FALSE))",
+        "SUM(OFFSET(E1,{0,1},0,2))",
+        "OFFSET(E1,{0,1},0,2)",
+        "SUBTOTAL(9,INDEX(C1:E5,0,{1,3}))",
 
         // An operator at the top of an array formula takes the first of several ranges, and #VALUE! anywhere else.
         "INDIRECT({\"E3\",\"E4\"})*1",
@@ -48,6 +52,14 @@ public class ExcelAnswersTests
         "SUMPRODUCT(MATCH(4,E1:E5,E1:E2)*1)",
         "SUM(MATCH(4,E1:E5,E1:E2)*1)",
         "MATCH(4,E1:E5,E1:E2)*1",
+
+        // An array of one is the value in it, and text in it is taken for a number.
+        "SUM({\"5\"})",
+        "SUM(INDEX({\"5\",\"6\"},0,1))",
+        "SUM(INDEX({\"5\";\"6\"},1,0))",
+
+        // The last that is not past the one sought, in a column that is in no order.
+        "VLOOKUP(\"a\",D1:E5,2,{FALSE,TRUE})",
 
         // A whole column is worked cell by cell only as far as there are cells.
         "SUMPRODUCT(--(E:E=\"\"))",
@@ -92,6 +104,39 @@ public class ExcelAnswersTests
         if (wrong.Count > 0)
         {
             Assert.Fail(string.Join('\n', wrong.Prepend($"{wrong.Count} of {asked}")));
+        }
+    }
+
+    // A formula typed is as many cells as Excel makes it, and what each of them is.
+    [Test]
+    public async Task EveryFormulaTyped_FillsAsManyCells()
+    {
+        var wrong = new List<string>();
+        var asked = 0;
+        foreach (var line in await File.ReadAllLinesAsync(ProjectFiles.ProjectDirectory + "SpecTests" + "Spreadsheet" + "Formulas" + "ExcelAnswers.txt"))
+        {
+            if (line.Split('\t') is not [var at, var formula, _, _, _, var filled] ||
+                known.Contains(formula))
+            {
+                continue;
+            }
+
+            asked++;
+            var (book, cell) = Worked(at, formula, 2);
+            var block = cell.ArrayRange!.Value;
+            var values = Enumerable.Range(block.FirstRow, block.RowCount)
+                .SelectMany(_ => Enumerable.Range(block.FirstColumn, block.ColumnCount).Select(column => Show(book.Sheets[0].Find(_, column)!.Value)));
+            var answer = $"{CellReference.Format(block.FirstColumn, block.FirstRow)}:{CellReference.Format(block.LastColumn, block.LastRow)} {string.Join(' ', values)}";
+            if (answer != filled)
+            {
+                wrong.Add($"{formula}: {filled} but was {answer}");
+            }
+        }
+
+        await Assert.That(asked).IsGreaterThan(40);
+        if (wrong.Count > 0)
+        {
+            Assert.Fail(string.Join('\n', wrong));
         }
     }
 
@@ -184,6 +229,17 @@ public class ExcelAnswersTests
 
     static string Answer(string at, string formula, int way)
     {
+        var (_, asked) = Worked(at, formula, way);
+        if (asked.Unsupported)
+        {
+            return "unsupported";
+        }
+
+        return Show(asked.Value);
+    }
+
+    static (FormulaWorkbook Book, FormulaCell Cell) Worked(string at, string formula, int way)
+    {
         var book = Book();
         var place = CellReference.ParseRange(at)!.Value;
         var asked = book.Sheets[0].Add(place.FirstRow, place.FirstColumn);
@@ -195,12 +251,7 @@ public class ExcelAnswersTests
         }
 
         book.Recalculate();
-        if (asked.Unsupported)
-        {
-            return "unsupported";
-        }
-
-        return Show(asked.Value);
+        return (book, asked);
     }
 
     // The answer as the file has it: a number to its last digit, text in quotes and long text by its length.

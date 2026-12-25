@@ -623,7 +623,7 @@ a grid rather than on pages. Three layers, as for Word documents:
   (`ArgumentKind`, given beside each function) and by where in the formula it stands (`ArrayWork`):
   `SUMPRODUCT((MONTH(A2:A9)=1)*1)` works out a month for every cell, `SUMPRODUCT(MAX(LEN(A2:A9)))` is
   `#VALUE!`, and an array formula works everything so. A new function has to say what each argument is.
-  `ExcelAnswersTests` holds some 2,800 formulas to what Excel gave when asked over COM, each as it is written, as
+  `ExcelAnswersTests` holds some 3,000 formulas to what Excel gave when asked over COM, each as it is written, as
   an array formula and as Excel 365 keeps one typed (`cm`), but for a couple of dozen listed there as known to differ.
   **A formula that fills other cells than its own** (spilling, `FormulaWorkbook.Spilling.cs`) is one the file has
   as a dynamic array: `t="array"` with a `cm` that `WorkbookMetadata` reads. How many it fills is known once it is

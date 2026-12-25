@@ -72,10 +72,15 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var which = Integer(args, 2, 0);
-        if (which.IsError)
+        // A list of columns is one lookup, answered for each of them.
+        var which = args.Raw(2);
+        if (!which.IsArray)
         {
-            return which;
+            which = Integer(args, 2, 0);
+            if (which.IsError)
+            {
+                return which;
+            }
         }
 
         var approximate = args.Boolean(3, true);
@@ -87,17 +92,6 @@ static partial class FormulaFunctions
         var evaluator = args.Evaluator;
         var (rows, columns) = Size(evaluator, table);
         var across = vertical ? columns : rows;
-        var offset = (int) which.Number - 1;
-        if (offset < 0)
-        {
-            return Error(FormulaError.Value);
-        }
-
-        if (offset >= across)
-        {
-            return Error(FormulaError.Reference);
-        }
-
         var keys = new LookupVector(evaluator, table, vertical ? rows : columns, vertical);
         var found = approximate.Boolean ? keys.Approximate(wanted, false) : keys.Exact(wanted);
 
@@ -106,12 +100,44 @@ static partial class FormulaFunctions
             return Error(FormulaError.NotAvailable);
         }
 
-        if (vertical)
+        var places = FormulaEvaluator.Map(
+            which,
+            _ =>
+            {
+                var place = FormulaCoercion.ToNumber(_, args.DateSystem);
+                if (place.IsError)
+                {
+                    return which.IsArray && _.IsText ? Error(FormulaError.Reference) : place;
+                }
+
+                return Math.Truncate(place.Number) switch
+                {
+                    < 1 => Error(FormulaError.Value),
+                    var number when number > across => Error(FormulaError.Reference),
+                    var number => Number(number)
+                };
+            });
+
+        // Typed, one that is none of the table's columns is the answer to them all.
+        if (evaluator.Spills &&
+            places.IsArray &&
+            places.Array.Cast<FormulaValue>().FirstOrDefault(_ => _.IsError) is {IsError: true} wrong)
         {
-            return At(evaluator, table, found, offset);
+            return wrong;
         }
 
-        return At(evaluator, table, offset, found);
+        return FormulaEvaluator.Map(
+            places,
+            _ =>
+            {
+                if (_.IsError)
+                {
+                    return _;
+                }
+
+                var offset = (int) _.Number - 1;
+                return vertical ? At(evaluator, table, found, offset) : At(evaluator, table, offset, found);
+            });
     }
 
     // A one-row or one-column range or array, null for one that is neither.
@@ -303,16 +329,30 @@ static partial class FormulaFunctions
             return source;
         }
 
-        var row = Integer(args, 1, 0);
+        var row = args.Number(1, 0);
         if (row.IsError)
         {
             return row;
         }
 
-        var column = Integer(args, 2, 0);
+        var column = args.Number(2, 0);
         if (column.IsError)
         {
             return column;
+        }
+
+        // Which of several ranges, of which there is never more than one here.
+        var which = args.Number(3, args.Count > 3 ? 0 : 1);
+        if (which.IsError)
+        {
+            return which;
+        }
+
+        if (row.Number < 0 ||
+            column.Number < 0 ||
+            which.Number < 1)
+        {
+            return Error(FormulaError.Value);
         }
 
         var evaluator = args.Evaluator;
@@ -320,19 +360,28 @@ static partial class FormulaFunctions
         var r = (int) row.Number;
         var c = (int) column.Number;
 
-        // A single row or column takes its one number as the position along it.
-        if (args.IsMissing(2) &&
-            rows == 1 &&
-            columns > 1)
+        // One number alone is the place along a row or a column. A range with several of both has no such place, while
+        // an array has a row there.
+        if (args.Count == 2)
         {
-            c = r;
-            r = 1;
+            if (rows == 1)
+            {
+                c = r;
+                r = 1;
+            }
+            else if (columns == 1)
+            {
+                c = 1;
+            }
+            else if (source.IsReference)
+            {
+                return Error(FormulaError.Reference);
+            }
         }
 
-        if (r < 0 ||
-            c < 0 ||
-            r > rows ||
-            c > columns)
+        if (r > rows ||
+            c > columns ||
+            which.Number >= 2)
         {
             return Error(FormulaError.Reference);
         }
@@ -340,64 +389,64 @@ static partial class FormulaFunctions
         if (source.IsReference)
         {
             var area = source.Area;
-            var firstRow = area.FirstRow;
-            var lastRow = area.FirstRow + rows - 1;
             if (r > 0)
             {
-                firstRow = area.FirstRow + r - 1;
-                lastRow = firstRow;
+                area = area with
+                {
+                    FirstRow = area.FirstRow + r - 1,
+                    LastRow = area.FirstRow + r - 1
+                };
             }
 
-            var firstColumn = area.FirstColumn;
-            var lastColumn = area.FirstColumn + columns - 1;
             if (c > 0)
             {
-                firstColumn = area.FirstColumn + c - 1;
-                lastColumn = firstColumn;
-            }
-            else if (columns == 1)
-            {
-                lastColumn = firstColumn;
+                area = area with
+                {
+                    FirstColumn = area.FirstColumn + c - 1,
+                    LastColumn = area.FirstColumn + c - 1
+                };
             }
 
-            return FormulaValue.FromArea(new(area.Sheet, firstRow, firstColumn, lastRow, lastColumn));
+            return FormulaValue.FromArea(area);
         }
 
-        var values = evaluator.ToArray(source);
         if (r == 0 &&
             c == 0)
         {
             return source;
         }
 
-        if (r == 0)
+        var values = evaluator.ToArray(source);
+        if (r > 0 &&
+            c > 0)
         {
-            var columnValues = new FormulaValue[rows, 1];
-            for (var index = 0; index < rows; index++)
-            {
-                columnValues[index, 0] = values[index, c - 1];
-            }
-
-            return FormulaValue.FromArray(columnValues);
+            return values[r - 1, c - 1];
         }
 
-        if (c == 0)
+        return FormulaValue.FromArray(c == 0 ? RowOf(values, r - 1) : ColumnOf(values, c - 1));
+    }
+
+    // A row of an array, and a column, by its place from 0.
+    static FormulaValue[,] RowOf(FormulaValue[,] values, int row)
+    {
+        var picked = new FormulaValue[1, values.GetLength(1)];
+        for (var column = 0; column < picked.GetLength(1); column++)
         {
-            if (columns == 1)
-            {
-                return values[r - 1, 0];
-            }
-
-            var rowValues = new FormulaValue[1, columns];
-            for (var index = 0; index < columns; index++)
-            {
-                rowValues[0, index] = values[r - 1, index];
-            }
-
-            return FormulaValue.FromArray(rowValues);
+            picked[0, column] = values[row, column];
         }
 
-        return values[r - 1, c - 1];
+        return picked;
+    }
+
+    static FormulaValue[,] ColumnOf(FormulaValue[,] values, int column)
+    {
+        var picked = new FormulaValue[values.GetLength(0), 1];
+        for (var row = 0; row < picked.GetLength(0); row++)
+        {
+            picked[row, 0] = values[row, column];
+        }
+
+        return picked;
     }
 
     static FormulaValue XLookup(FunctionArguments args)
@@ -411,9 +460,26 @@ static partial class FormulaFunctions
         var evaluator = args.Evaluator;
         using var within = args.Within(1);
         var results = args.Raw(2);
-        if (Sought(args, wanted, 4, out var found, out var lookIn) is { } error)
+        if (Sought(args, wanted, 4, out var found, out var lookIn, out var isMade) is { } error)
         {
             return error;
+        }
+
+        if (results.IsError)
+        {
+            return results;
+        }
+
+        // The results are to have a row for each value of a column that is looked in, or a column for each of a row's,
+        // whether it is found or not. Of a single cell they are one row or one column, which is the answer whole.
+        var (lookRows, lookColumns) = Stated(lookIn);
+        var (rows, columns) = Stated(results);
+        var isSingle = lookRows == 1 && lookColumns == 1;
+        var vertical = lookRows > 1 || (isSingle && rows == 1);
+        var isAlike = isSingle ? rows == 1 || columns == 1 : AreAsLong(evaluator, lookIn, results, isMade || !lookIn.IsReference || !results.IsReference, vertical);
+        if (!isAlike)
+        {
+            return Error(FormulaError.Value);
         }
 
         if (found < 0)
@@ -426,10 +492,6 @@ static partial class FormulaFunctions
             return Error(FormulaError.NotAvailable);
         }
 
-        // The row or column of the results that stands where the match does.
-        var (rows, columns) = Size(evaluator, results);
-        var (lookRows, lookColumns) = Size(evaluator, lookIn);
-        var vertical = lookRows > 1 || (lookColumns == 1 && rows > 1);
         if (results.IsReference)
         {
             var area = results.Area;
@@ -438,36 +500,57 @@ static partial class FormulaFunctions
                 return FormulaValue.FromArea(area with
                 {
                     FirstRow = area.FirstRow + found,
-                    LastRow = area.FirstRow + found,
-                    LastColumn = area.FirstColumn + columns - 1
+                    LastRow = area.FirstRow + found
                 });
             }
 
             return FormulaValue.FromArea(area with
             {
                 FirstColumn = area.FirstColumn + found,
-                LastColumn = area.FirstColumn + found,
-                LastRow = area.FirstRow + rows - 1
+                LastColumn = area.FirstColumn + found
             });
         }
 
-        if (vertical)
+        var values = evaluator.ToArray(results);
+        var picked = vertical ? RowOf(values, found) : ColumnOf(values, found);
+        return picked.Length == 1 ? picked[0, 0] : FormulaValue.FromArray(picked);
+    }
+
+    // How many rows and columns something has, a whole column as many as there are in a sheet.
+    static (int Rows, int Columns) Stated(FormulaValue value)
+    {
+        if (value.IsReference)
         {
-            return At(evaluator, results, found, 0);
+            return (value.Area.Rows, value.Area.Columns);
         }
 
-        return At(evaluator, results, 0, found);
+        return value.IsArray ? (value.Array.GetLength(0), value.Array.GetLength(1)) : (1, 1);
+    }
+
+    // Whether there are as many rows in one as in the other, or columns. Of a whole column that something was made of
+    // there are only those that were worked out, and then as many are counted of the other, if it is one as it was.
+    static bool AreAsLong(FormulaEvaluator evaluator, FormulaValue one, FormulaValue other, bool isMade, bool vertical)
+    {
+        return Length(one) == Length(other);
+
+        int Length(FormulaValue value)
+        {
+            var (rows, columns) = value.IsReference && isMade ? Stated(FormulaValue.FromArea(evaluator.Cut(value.Area))) : Stated(value);
+            return vertical ? rows : columns;
+        }
     }
 
     // Where XLOOKUP and XMATCH find something in their second argument, by how it is to match and to be searched, which
-    // are two arguments one after the other; or the error they are instead.
-    static FormulaValue? Sought(FunctionArguments args, FormulaValue wanted, int modeIndex, out int found, out FormulaValue lookIn)
+    // are two arguments one after the other; or the error they are instead. What it looks in is something made of
+    // ranges where comparisons are gone through instead, and is then of their size alone.
+    static FormulaValue? Sought(FunctionArguments args, FormulaValue wanted, int modeIndex, out int found, out FormulaValue lookIn, out bool isMade)
     {
         found = -1;
         var evaluator = args.Evaluator;
         var isExact = args.IsMissing(modeIndex) || args.Node(modeIndex) is NumberNode {Value: 0};
         var comparisons = isExact ? ComparedPlaces.Read(evaluator, args.Node(1), wanted) : null;
         var remembered = comparisons == null ? evaluator.Remembered(args.Node(1)) : null;
+        isMade = comparisons != null;
         lookIn = comparisons == null ? remembered?.Values ?? args.Raw(1) : FormulaValue.FromArea(comparisons.Size);
         if (lookIn.IsError)
         {
@@ -508,7 +591,7 @@ static partial class FormulaFunctions
         }
 
         using var within = args.Within(1);
-        if (Sought(args, wanted, 2, out var found, out _) is { } error)
+        if (Sought(args, wanted, 2, out var found, out _, out _) is { } error)
         {
             return error;
         }

@@ -574,16 +574,7 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
     /// </summary>
     public FormulaArea Bounded(FormulaArea area)
     {
-        if ((long) area.Rows * area.Columns <= roomForAll)
-        {
-            return area;
-        }
-
-        var bounded = area with
-        {
-            LastRow = Math.Min(area.LastRow, area.FirstRow + Book.MaxRow),
-            LastColumn = Math.Min(area.LastColumn, area.FirstColumn + Book.MaxColumn)
-        };
+        var bounded = Cut(area);
         if (bounded.Rows < area.Rows)
         {
             cutRows = (bounded.Rows, area.Rows);
@@ -595,6 +586,21 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
         }
 
         return bounded;
+    }
+
+    /// <summary>What <see cref="Bounded"/> leaves of a range, for one that is not to be worked.</summary>
+    public FormulaArea Cut(FormulaArea area)
+    {
+        if ((long) area.Rows * area.Columns <= roomForAll)
+        {
+            return area;
+        }
+
+        return area with
+        {
+            LastRow = Math.Min(area.LastRow, area.FirstRow + Book.MaxRow),
+            LastColumn = Math.Min(area.LastColumn, area.FirstColumn + Book.MaxColumn)
+        };
     }
 
     // How many rows and columns were left of the last range that was cut, and how many it has.

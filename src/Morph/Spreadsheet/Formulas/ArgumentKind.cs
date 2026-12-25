@@ -14,7 +14,10 @@ enum ArgumentKind
     /// <summary>The same, but that a range of more than one cell is <c>#VALUE!</c>: EOMONTH and those that came with it.</summary>
     EachOfArray,
 
-    /// <summary>The same, but written in an ordinary formula it is the first of an array: a lookup's column.</summary>
+    /// <summary>
+    /// One value, or an array that the function answers by itself, for it is looked up once: a lookup's columns. In an
+    /// ordinary formula it is the first of one, and so where another argument is an array.
+    /// </summary>
     EachWithin,
 
     /// <summary>All of it, with every range in it worked cell by cell in an ordinary formula too: INDEX's first.</summary>

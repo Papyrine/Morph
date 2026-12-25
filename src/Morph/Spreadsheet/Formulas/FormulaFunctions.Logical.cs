@@ -249,28 +249,43 @@ static partial class FormulaFunctions
         return FormulaValue.FromArray(picks);
     }
 
-    // IFERROR and IFNA. Over an array they go value by value, but in an ordinary formula they take its first.
+    // IFERROR and IFNA. Over an array they go value by value, in as many places as it and what is given for an error
+    // have between them, and past its end is an error. In an ordinary formula each of the two is its first.
     static FormulaValue Catch(FunctionArguments args, FormulaError? only)
     {
         var value = args.Operand(0);
-        if (value.IsArray &&
-            args.IsOrdinary)
+        if (args.IsOrdinary)
         {
-            value = args.Evaluator.Scalar(value);
+            if (value.IsArray)
+            {
+                value = args.Evaluator.Scalar(value);
+            }
+
+            return IsCaught(value, only) ? args.Scalar(1) : value;
         }
 
         if (!value.IsArray)
         {
-            return IsCaught(value, only) ? args.Scalar(1) : value;
+            return IsCaught(value, only) ? Branch(args, 1) : value;
         }
 
-        var values = value.Array;
-        var result = new FormulaValue[values.GetLength(0), values.GetLength(1)];
-        for (var r = 0; r < values.GetLength(0); r++)
+        FormulaValue? given = null;
+        var (rows, columns) = Size(args.Evaluator, value);
+        if (FormulaEvaluator.CanBeArray(args.Node(1)))
         {
-            for (var c = 0; c < values.GetLength(1); c++)
+            given = Branch(args, 1);
+            var (givenRows, givenColumns) = Size(args.Evaluator, given.Value);
+            rows = Math.Max(rows, givenRows);
+            columns = Math.Max(columns, givenColumns);
+        }
+
+        var result = new FormulaValue[rows, columns];
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < columns; c++)
             {
-                result[r, c] = IsCaught(values[r, c], only) ? Stretched(args.Operand(1), r, c) : values[r, c];
+                var each = Stretched(value, r, c);
+                result[r, c] = IsCaught(each, only) ? Stretched(given ??= Branch(args, 1), r, c) : each;
             }
         }
 
