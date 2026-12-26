@@ -23,7 +23,7 @@ public class PasteTests
         var outline = DocumentOutline.Read(docx);
         return string.Join(" | ", outline.Paragraphs.Select(paragraph =>
         {
-            var style = Read(docx, _ => _.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Paragraph>()
+            var style = Read(docx, _ => _.MainDocumentPart!.Document!.Body!.Descendants<OfficeOpenXml.Wordprocessing.Paragraph>()
                 .ElementAt(paragraph.Ordinal).ParagraphProperties?.ParagraphStyleId?.Val?.Value) ?? "";
             if (paragraph.ListLevel is not { } level)
             {
@@ -156,7 +156,7 @@ public class PasteTests
         await Assert.That(Shape(result.Document)).IsEqualTo(expected);
         var links = Read(
             result.Document,
-            document => document.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Hyperlink>()
+            document => document.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Hyperlink>()
                 .Where(_ => _.Id != null)
                 .Select(_ => $"{_.InnerText} {_.Id!.Value} {document.MainDocumentPart.HyperlinkRelationships.First(link => link.Id == _.Id!.Value).Uri}")
                 .ToList());

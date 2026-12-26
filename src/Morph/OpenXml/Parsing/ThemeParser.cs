@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Parses theme information (colors and fonts) out of a <see cref="ThemePart"/>.

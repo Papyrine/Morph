@@ -1,6 +1,6 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using WPG = DocumentFormat.OpenXml.Office2010.Word.DrawingGroup;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+using A = OfficeOpenXml.Drawing;
+using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 /// <summary>
 /// What a Word shape is filled with when it is not a picture: the fill its own properties hold, or else the

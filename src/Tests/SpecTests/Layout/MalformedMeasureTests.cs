@@ -1,4 +1,4 @@
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Pins the two independent bounds that keep a malformed measure from turning into unbounded work.

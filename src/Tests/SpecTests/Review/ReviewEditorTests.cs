@@ -399,7 +399,7 @@ public class ReviewEditorTests
             string.Join(
                 ' ',
                 package.MainDocumentPart!.WordprocessingCommentsPart!.Comments!
-                    .Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>()
+                    .Elements<OfficeOpenXml.Wordprocessing.Comment>()
                     .Select(_ => _.Date!.InnerText));
 
         // Each comment's last paragraph is given a durable id, and the durable id its date.
@@ -407,16 +407,16 @@ public class ReviewEditorTests
         {
             var main = package.MainDocumentPart!;
             var durable = main.WordprocessingCommentsIdsPart!.CommentsIds!
-                .Elements<DocumentFormat.OpenXml.Office2019.Word.Cid.CommentId>()
+                .Elements<OfficeOpenXml.Office2019.Word.Cid.CommentId>()
                 .ToDictionary(_ => _.ParaId!.Value!, _ => _.DurableId!.Value!);
             var stamped = main.WordCommentsExtensiblePart!.CommentsExtensible!
-                .Elements<DocumentFormat.OpenXml.Office2021.Word.CommentsExt.CommentExtensible>()
+                .Elements<OfficeOpenXml.Office2021.Word.CommentsExt.CommentExtensible>()
                 .ToDictionary(_ => _.DurableId!.Value!, _ => _.DateUtc!.InnerText!);
             return string.Join(
                 ' ',
                 main.WordprocessingCommentsPart!.Comments!
-                    .Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>()
-                    .Select(_ => _.Elements<DocumentFormat.OpenXml.Wordprocessing.Paragraph>().Last().ParagraphId!.Value!)
+                    .Elements<OfficeOpenXml.Wordprocessing.Comment>()
+                    .Select(_ => _.Elements<OfficeOpenXml.Wordprocessing.Paragraph>().Last().ParagraphId!.Value!)
                     .Select(_ => stamped[durable[_]]));
         }
     }
@@ -443,7 +443,7 @@ public class ReviewEditorTests
         var edited = ReviewEditor.AddComment(docx, new(1, 0), new(1, 4), "Ann", "Note", now);
 
         await Assert.That(Describe(edited)).IsEqualTo("one [0:two :0](0)three¶");
-        await Assert.That(Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>().Count())).IsEqualTo(4);
+        await Assert.That(Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Run>().Count())).IsEqualTo(4);
     }
 
     [Test]
@@ -651,7 +651,7 @@ public class ReviewEditorTests
 
         await Assert.That(DocumentReview.Read(edited).Comments).IsEmpty();
         await Assert.That(Describe(edited)).IsEqualTo("Some text with a review note attached.¶");
-        await Assert.That(Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>().Count())).IsEqualTo(1);
+        await Assert.That(Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Run>().Count())).IsEqualTo(1);
         await Assert.That(Read(edited, _ => _.MainDocumentPart!.WordprocessingCommentsExPart!.CommentsEx!.ChildElements.Count)).IsEqualTo(0);
     }
 

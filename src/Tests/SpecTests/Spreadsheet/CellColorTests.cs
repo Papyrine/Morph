@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The colours a cell's style comes to. Every expectation but a pattern's is Excel's own (16.0 build 20625,

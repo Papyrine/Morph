@@ -1,14 +1,14 @@
-using OoxmlComment = DocumentFormat.OpenXml.Wordprocessing.Comment;
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
-using W16Cid = DocumentFormat.OpenXml.Office2019.Word.Cid;
-using W16Cex = DocumentFormat.OpenXml.Office2021.Word.CommentsExt;
+using OoxmlComment = OfficeOpenXml.Wordprocessing.Comment;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
+using W15 = OfficeOpenXml.Office2013.Word;
+using W16Cid = OfficeOpenXml.Office2019.Word.Cid;
+using W16Cex = OfficeOpenXml.Office2021.Word.CommentsExt;
 
 /// <summary>
 /// The edits a reviewer makes: accepting and rejecting tracked changes, and adding, answering, rewording,

@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// One <c>a:path</c> of a shape's own geometry, worked out for a shape of a size: its contours, in the unit

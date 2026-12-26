@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using X14 = DocumentFormat.OpenXml.Office2010.Excel;
-using XM = DocumentFormat.OpenXml.Office.Excel;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
+using X14 = OfficeOpenXml.Office2010.Excel;
+using XM = OfficeOpenXml.Office.Excel;
 
 /// <summary>
 /// Conditional formats, validations and calculated columns after rows and columns are inserted and deleted:

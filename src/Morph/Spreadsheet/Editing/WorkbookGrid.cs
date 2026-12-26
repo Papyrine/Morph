@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A workbook read for the grid the editor shows it in: each sheet's cells as they read and look, sized

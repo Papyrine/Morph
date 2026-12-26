@@ -1,5 +1,5 @@
 using TUnit.Assertions.Enums;
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 using static EditDocuments;
 using static ReviewDocuments;
 
@@ -134,7 +134,7 @@ public class ParagraphIdTests
         using var stream = new MemoryStream(edited);
         using var package = WordprocessingDocument.Open(stream, false);
         var body = package.MainDocumentPart!.Document!.Body!;
-        var rows = body.Descendants<DocumentFormat.OpenXml.Wordprocessing.TableRow>()
+        var rows = body.Descendants<OfficeOpenXml.Wordprocessing.TableRow>()
             .Select(_ => _.ParagraphId?.Value).ToList();
         await Assert.That(rows.Count).IsEqualTo(2);
         await AssertValid([.. rows, .. Ids(edited)]);

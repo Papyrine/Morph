@@ -1,5 +1,5 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// The HTML document's head says what the page is: its language (screen readers, hyphenation, the

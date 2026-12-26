@@ -1,6 +1,6 @@
-﻿using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
+﻿using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlEmbeddedObject = OfficeOpenXml.Wordprocessing.EmbeddedObject;
+using W14 = OfficeOpenXml.Office2010.Word;
 
 /// <summary>
 /// A run: its properties, revisions, hints, text effects and content controls.
@@ -164,7 +164,7 @@ sealed partial class DocumentParser
 
     // w:textAlignment as the vertical placement of a line's smaller runs; null when absent. Auto is the
     // baseline for horizontal text.
-    static FontAlignment? FontAlignmentOf(DocumentFormat.OpenXml.Wordprocessing.TextAlignment? alignment)
+    static FontAlignment? FontAlignmentOf(OfficeOpenXml.Wordprocessing.TextAlignment? alignment)
     {
         var value = alignment?.Val?.Value;
         if (value == null)
@@ -567,7 +567,7 @@ sealed partial class DocumentParser
 
             foreach (var chosen in alternate.SelectedBranch()?.ChildElements ?? [])
             {
-                if (chosen is not (Drawing or Picture or DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject))
+                if (chosen is not (Drawing or Picture or OfficeOpenXml.Wordprocessing.EmbeddedObject))
                 {
                     yield return (chosen, false);
                 }
@@ -1039,7 +1039,7 @@ sealed partial class DocumentParser
                     break;
                 // w:ptab — an absolute position tab. Carried through as a tab run with the position
                 // attached, since where it lands depends on the measure the paragraph ends up in.
-                case DocumentFormat.OpenXml.Wordprocessing.PositionalTab positionalTab:
+                case OfficeOpenXml.Wordprocessing.PositionalTab positionalTab:
                     FlushText();
                     result.Add(
                         new()

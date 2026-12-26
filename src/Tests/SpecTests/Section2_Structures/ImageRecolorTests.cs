@@ -23,7 +23,7 @@ public class ImageRecolorTests
         // row, which is what makes it grey.
         var (red, green, blue) = ImageColorMatrix.Grayscale;
 
-        await Assert.That(red).IsEqualTo(new ImageColorRow(0.2126f, 0.7152f, 0.0722f, 0));
+        await Assert.That(red).IsEqualTo(new(0.2126f, 0.7152f, 0.0722f, 0));
         await Assert.That(green).IsEqualTo(red);
         await Assert.That(blue).IsEqualTo(red);
 
@@ -67,8 +67,8 @@ public class ImageRecolorTests
     [Arguments(1, 0, new[] { 255, 255, 255, 255, 255, 255, 255, 255, 255 })]
     [Arguments(0, 1, new[] { 0, 0, 0, 0, 255, 255, 255, 255, 255 })]
     [Arguments(0, -1, new[] { 127, 127, 127, 127, 127, 127, 127, 127, 127 })]
-    public async Task Brightness_and_contrast_make_the_greys_Word_makes(double brightness, double contrast, int[] made) =>
-        await AssertPixels(
+    public Task Brightness_and_contrast_make_the_greys_Word_makes(double brightness, double contrast, int[] made) =>
+        AssertPixels(
             ImageRecolor.For(ImageColorMatrix.Brightness(brightness, contrast)!),
             [.. new[] { 0, 32, 64, 96, 128, 160, 192, 224, 255 }.Select(Grey)],
             [.. made.Select(Grey)]);
@@ -77,9 +77,9 @@ public class ImageRecolorTests
         string.Concat(Enumerable.Repeat(level.ToString("X2"), 3));
 
     [Test]
-    public async Task Washout_lightens_every_channel_without_mixing_them() =>
+    public Task Washout_lightens_every_channel_without_mixing_them() =>
         // Word's Washout, brightness 70% and contrast -70%.
-        await AssertPixels(ImageRecolor.For(ImageColorMatrix.Brightness(0.7, -0.7)!), [key, "000000", "00FF00", "008000"], ["FFEBDC", "CDCDCD", "CDFFCD", "CDF3CD"]);
+        AssertPixels(ImageRecolor.For(ImageColorMatrix.Brightness(0.7, -0.7)!), [key, "000000", "00FF00", "008000"], ["FFEBDC", "CDCDCD", "CDFFCD", "CDF3CD"]);
 
     [Test]
     public async Task No_brightness_and_no_contrast_is_no_step() =>
@@ -88,8 +88,8 @@ public class ImageRecolorTests
     // The picture was the key with red, green and blue each stepped a level at a time either way, alone and
     // together: 199 to 201 were replaced, and 198 and 202 were not.
     [Test]
-    public async Task A_colour_change_takes_each_channel_within_a_level() =>
-        await AssertPixels(
+    public Task A_colour_change_takes_each_channel_within_a_level() =>
+        AssertPixels(
             ImageRecolor.For(new ImageColorChange(key, "00FF00")),
             [key, "C76432", "C96432", "C66432", "CA6432", "C86532", "C86632", "C86431", "C86430", "C76331", "C96533", "C96534"],
             ["00FF00", "00FF00", "00FF00", "C66432", "CA6432", "00FF00", "C86632", "00FF00", "C86430", "00FF00", "00FF00", "C96534"]);
@@ -106,8 +106,8 @@ public class ImageRecolorTests
 
     // Alpha 127 to 129 of the key at 50.196%, and at 128 the reds a level of 100 either side: 199 to 202.
     [Test]
-    public async Task A_colour_change_from_a_half_clear_colour_compares_the_colours_multiplied_by_it() =>
-        await AssertPixels(
+    public Task A_colour_change_from_a_half_clear_colour_compares_the_colours_multiplied_by_it() =>
+        AssertPixels(
             ImageRecolor.For(new ImageColorChange(key.WithOpacity(0.50196), "00FF00")),
             ["80" + key, "7F" + key, "81" + key, "7E" + key, "82" + key, key, "80C76432", "80CA6432", "80CB6432", "80C66432"],
             ["00FF00", "00FF00", "00FF00", "7E" + key, "82" + key, key, "00FF00", "00FF00", "80CB6432", "80C66432"]);
@@ -135,18 +135,18 @@ public class ImageRecolorTests
     [Arguments(1, "FFFFFF", "FEFEFE")]
     [Arguments(0.5, "00B300", "FF6000")]
     [Arguments(0.25, "005A00", "FF0100")]
-    public async Task Black_and_white_cuts_at_the_threshold(double threshold, string white, string black)
+    public Task Black_and_white_cuts_at_the_threshold(double threshold, string white, string black)
     {
         var recolor = ImageRecolor.For(new ImageBlackAndWhite(threshold));
 
         // At no threshold there is no black.
-        await AssertPixels(recolor, [white, black], ["FFFFFF", threshold == 0 ? "FFFFFF" : "000000"]);
+        return AssertPixels(recolor, [white, black], ["FFFFFF", threshold == 0 ? "FFFFFF" : "000000"]);
     }
 
     [Test]
-    public async Task Black_and_white_keeps_the_opacity_and_does_not_count_it() =>
+    public Task Black_and_white_keeps_the_opacity_and_does_not_count_it() =>
         // 135 is white at an alpha of 32, and at one of 8 Office has 127 of it, which is black.
-        await AssertPixels(ImageRecolor.For(new ImageBlackAndWhite(0.5)), ["20878787", "08878787", "407F7F7F", "01FFFFFF"], ["20FFFFFF", "08000000", "40000000", "01FFFFFF"]);
+        AssertPixels(ImageRecolor.For(new ImageBlackAndWhite(0.5)), ["20878787", "08878787", "407F7F7F", "01FFFFFF"], ["20FFFFFF", "08000000", "40000000", "01FFFFFF"]);
 
     [Test]
     public async Task Colours_change_first_then_go_black_and_white_and_the_matrices_follow_in_their_order()

@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Covers the orientation a worksheet does NOT state (<c>pageSetup/@orientation</c>,

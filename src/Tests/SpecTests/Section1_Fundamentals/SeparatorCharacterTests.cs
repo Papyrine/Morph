@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OfficeOpenXml.Wordprocessing;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// U+2028 LINE SEPARATOR and U+2029 PARAGRAPH SEPARATOR reaching a backend as literal characters

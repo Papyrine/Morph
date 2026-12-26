@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Covers <c>w:cnfStyle</c> parsing and the table-style cascade that resolves

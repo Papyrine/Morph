@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using P = DocumentFormat.OpenXml.Presentation;
+using A = OfficeOpenXml.Drawing;
+using P = OfficeOpenXml.Presentation;
 
 /// <summary>
 /// The slide rules a review of Basic.pptx (a stock PowerPoint template) turned up against

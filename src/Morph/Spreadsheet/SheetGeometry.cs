@@ -1,4 +1,4 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A sheet's column and row extents in points, so cell positions can be resolved the same way twice:

@@ -1,6 +1,6 @@
 using static EditDocuments;
 using static ReviewDocuments;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A picture inside a <c>w:hyperlink</c> (a logo, a social icon) is drawn as it is anywhere else: an inline

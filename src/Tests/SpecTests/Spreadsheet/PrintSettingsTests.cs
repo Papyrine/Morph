@@ -1,5 +1,5 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
 
 /// <summary>
 /// Where a sheet's own settings divide its pages: page breaks put in by hand, a print area of several

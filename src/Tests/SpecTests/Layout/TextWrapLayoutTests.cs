@@ -352,7 +352,7 @@ public class TextWrapLayoutTests
         stream.Write(file);
         using (var package = WordprocessingDocument.Open(stream, true))
         {
-            package.MainDocumentPart!.Document!.Body!.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>()!.InnerXml += columns.Replace("<w:cols", """<w:cols xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" """);
+            package.MainDocumentPart!.Document!.Body!.GetFirstChild<OfficeOpenXml.Wordprocessing.SectionProperties>()!.InnerXml += columns.Replace("<w:cols", """<w:cols xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" """);
         }
 
         var rows = Rows(WrapProbe.Layout(new DocumentParser().Parse(new MemoryStream(stream.ToArray())))[0], skip: 0);
@@ -367,8 +367,8 @@ public class TextWrapLayoutTests
         stream.Write(file);
         using (var package = WordprocessingDocument.Open(stream, true))
         {
-            package.MainDocumentPart!.Document!.Body!.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>()!
-                .AppendChild(new DocumentFormat.OpenXml.Wordprocessing.LineNumberType { CountBy = 1 });
+            package.MainDocumentPart!.Document!.Body!.GetFirstChild<OfficeOpenXml.Wordprocessing.SectionProperties>()!
+                .AppendChild(new OfficeOpenXml.Wordprocessing.LineNumberType { CountBy = 1 });
         }
 
         var lines = WrapProbe.TextLines(WrapProbe.Layout(new DocumentParser().Parse(new MemoryStream(stream.ToArray())))[0]);

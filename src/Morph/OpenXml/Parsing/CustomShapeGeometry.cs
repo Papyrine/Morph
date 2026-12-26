@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The geometry a shape has of its own (<c>a:custGeom</c>), worked out at the size it is drawn at, as

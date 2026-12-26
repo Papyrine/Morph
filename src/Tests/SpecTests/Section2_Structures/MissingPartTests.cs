@@ -63,7 +63,7 @@ public class MissingPartTests
         await Assert.That(Text(RawDocx.Parse(second))).IsEqualTo("Earlier|Later");
 
         using var package = WordprocessingDocument.Open(new MemoryStream(second), false);
-        var picture = package.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Drawing.Blip>().Single();
+        var picture = package.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Drawing.Blip>().Single();
         await Assert.That(picture.Embed?.Value).IsEqualTo("rMissing");
 
         using var zip = new ZipArchive(new MemoryStream(second));

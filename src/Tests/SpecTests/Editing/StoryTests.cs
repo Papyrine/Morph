@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 using static EditDocuments;
 using static ReviewDocuments;
 

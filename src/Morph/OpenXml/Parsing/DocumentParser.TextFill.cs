@@ -1,4 +1,4 @@
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
+using W14 = OfficeOpenXml.Office2010.Word;
 
 /// <summary>
 /// Reads <c>w14:textFill</c>, the fill of a run's glyphs that Word 2010 added beside <c>w:color</c>.

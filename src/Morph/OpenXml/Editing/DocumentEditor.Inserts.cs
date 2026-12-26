@@ -1,12 +1,12 @@
-﻿using DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using DrawingMl = DocumentFormat.OpenXml.Drawing;
-using Pictures = DocumentFormat.OpenXml.Drawing.Pictures;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableProperties = DocumentFormat.OpenXml.Wordprocessing.TableProperties;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+﻿using OfficeOpenXml.Drawing.Wordprocessing;
+using DrawingMl = OfficeOpenXml.Drawing;
+using Pictures = OfficeOpenXml.Drawing.Pictures;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableProperties = OfficeOpenXml.Wordprocessing.TableProperties;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 using Unit = ParagraphContent.Unit;
 
 // What is put into a document's text rather than typed: a page break, a table, a picture, a link —
@@ -284,7 +284,7 @@ static partial class DocumentEditor
             var paragraph = new Paragraph();
             if (like?.ParagraphProperties is { } properties)
             {
-                var copy = (DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties) properties.CloneNode(true);
+                var copy = (OfficeOpenXml.Wordprocessing.ParagraphProperties) properties.CloneNode(true);
                 copy.RemoveAllChildren<SectionProperties>();
                 copy.RemoveAllChildren<ParagraphPropertiesChange>();
                 if (copy.ParagraphMarkRunProperties is { } mark)

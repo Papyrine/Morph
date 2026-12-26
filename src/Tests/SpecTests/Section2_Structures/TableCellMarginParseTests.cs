@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 // Morph has its own TableRow, TableCell, TableProperties and Run in scope here, so the OOXML
 // ones are qualified through this alias where the names collide.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Covers <c>TableStyleParser.ParseTableCellMargin</c> and <c>ParseCellMargin</c>.

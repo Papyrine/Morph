@@ -1,5 +1,5 @@
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 // What a paragraph is, rather than what it says: its style, its place in a list, its indent and its
 // spacing. Each is a change to the paragraph's properties, so tracked, each is recorded the way
@@ -122,7 +122,7 @@ static partial class DocumentEditor
         var byStyle = new Dictionary<string, bool>(StringComparer.Ordinal);
         return paragraph =>
         {
-            var properties = paragraph.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties>();
+            var properties = paragraph.GetFirstChild<OfficeOpenXml.Wordprocessing.ParagraphProperties>();
             if (properties?.GetFirstChild<NumberingProperties>() != null ||
                 properties?.GetFirstChild<Indentation>() != null)
             {
@@ -434,32 +434,11 @@ static partial class DocumentEditor
 
         // Whether two properties say the same thing, compared without writing out their markup. A
         // prefix says nothing, and the property compared against may have been removed already.
-        // DocumentFormat.OpenXml 3.5.1's comparer throws for an attribute value that does not parse,
-        // and takes unknown elements as equal whatever their name or text (dotnet/Open-XML-SDK#2179),
-        // so those are compared by markup instead.
-        static bool Same(OpenXmlElement first, OpenXmlElement second)
-        {
-            if (HasUnknown(first) || HasUnknown(second))
-            {
-                return first.OuterXml == second.OuterXml;
-            }
-
-            try
-            {
-                return propertyComparer.Equals(first, second);
-            }
-            catch (Exception exception) when (exception is FormatException or OverflowException)
-            {
-                return first.OuterXml == second.OuterXml;
-            }
-        }
+        static bool Same(OpenXmlElement first, OpenXmlElement second) =>
+            propertyComparer.Equals(first, second);
 
         static readonly IEqualityComparer<OpenXmlElement> propertyComparer =
             OpenXmlElementComparers.Create(new() { SkipPrefixComparison = true });
-
-        static bool HasUnknown(OpenXmlElement element) =>
-            element is OpenXmlUnknownElement ||
-            element.Descendants<OpenXmlUnknownElement>().Any();
 
         // An edit that left a paragraph's properties empty leaves no trace of them.
         static void Unclutter(Paragraph paragraph)
@@ -798,7 +777,7 @@ static partial class DocumentEditor
                              instance.Elements<LevelOverride>()
                                  .Select(_ => _.Level)
                                  .OfType<Level>())
-                         .SelectMany(_ => _.PreviousParagraphProperties?.Tabs?.Elements<DocumentFormat.OpenXml.Wordprocessing.TabStop>() ?? []))
+                         .SelectMany(_ => _.PreviousParagraphProperties?.Tabs?.Elements<OfficeOpenXml.Wordprocessing.TabStop>() ?? []))
             {
                 if (tab.Position?.Value is { } position)
                 {

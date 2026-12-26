@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The outlines of DrawingML's preset shapes. Every one was laid over PowerPoint 16's own picture of it, at

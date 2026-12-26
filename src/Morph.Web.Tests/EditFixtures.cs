@@ -1,6 +1,6 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 
 /// <summary>
 /// The small documents the editing tests type into, written as the markup under test, and the reading

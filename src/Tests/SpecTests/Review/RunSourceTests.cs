@@ -131,7 +131,7 @@ public class RunSourceTests
             docx,
             package =>
             {
-                var run = package.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>().Single();
+                var run = package.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Run>().Single();
                 return (SourceRuns.Length(run), SourceRuns.Text(run));
             });
 

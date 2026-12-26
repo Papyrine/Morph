@@ -126,7 +126,7 @@ the compute begins — the spinner shows, then a short freeze, then the result. 
 that's a blink.
 
 Trimming is **on** (`PublishTrimmed=true`) for everything: the BCL, the Components framework, Morph's own
-assemblies and the conversion libraries (DocumentFormat.OpenXml, AngleSharp, ImageSharp), which all
+assemblies and the conversion libraries (OfficeOpenXml, AngleSharp, ImageSharp), which all
 declare themselves trimmable. They were once rooted whole; dropping the roots took 926 KB (Brotli) off the
 download with every browser test still passing. What a publish of the package needs (for AOT) lives in
 `Morph.Blazor/build/Morph.Blazor.targets` and ships inside that package, so every consuming app gets it;

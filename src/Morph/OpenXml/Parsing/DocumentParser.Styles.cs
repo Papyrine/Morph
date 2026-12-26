@@ -398,17 +398,17 @@ sealed partial class DocumentParser
                 }
 
                 // A style's own effect replaces the inherited one, an inert one (w14:noFill) included.
-                if (W14Effect(runProps, "textOutline", _ => new DocumentFormat.OpenXml.Office2010.Word.TextOutlineEffect(_)) is { } outlineElement)
+                if (W14Effect(runProps, "textOutline", _ => new OfficeOpenXml.Office2010.Word.TextOutlineEffect(_)) is { } outlineElement)
                 {
                     outline = ParseTextOutline(outlineElement, color);
                 }
 
-                if (W14Effect(runProps, "shadow", _ => new DocumentFormat.OpenXml.Office2010.Word.Shadow(_)) is { } shadowElement)
+                if (W14Effect(runProps, "shadow", _ => new OfficeOpenXml.Office2010.Word.Shadow(_)) is { } shadowElement)
                 {
                     shadow = ParseTextShadow(shadowElement);
                 }
 
-                if (W14Effect(runProps, "glow", _ => new DocumentFormat.OpenXml.Office2010.Word.Glow(_)) is { } glowElement)
+                if (W14Effect(runProps, "glow", _ => new OfficeOpenXml.Office2010.Word.Glow(_)) is { } glowElement)
                 {
                     glow = ParseTextGlow(glowElement);
                 }
@@ -926,7 +926,7 @@ sealed partial class DocumentParser
                     Frame = frame,
                     PageBreakBefore = pageBreakBefore,
                     SnapToGrid = paraProps.GetFirstChild<SnapToGrid>() is { } styleSnap ? styleSnap.IsOn() : baseProps?.SnapToGrid ?? true,
-                    FontAlignment = FontAlignmentOf(paraProps.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TextAlignment>()) ?? baseProps?.FontAlignment ?? FontAlignment.Baseline
+                    FontAlignment = FontAlignmentOf(paraProps.GetFirstChild<OfficeOpenXml.Wordprocessing.TextAlignment>()) ?? baseProps?.FontAlignment ?? FontAlignment.Baseline
                 };
                 processed.Add(styleId);
             }

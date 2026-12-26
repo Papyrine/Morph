@@ -1,4 +1,4 @@
-using OoxmlDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
+using OoxmlDocument = OfficeOpenXml.Wordprocessing.Document;
 
 /// <summary>
 /// What a parse needs of the whole body before it reads the body's first block: each section's

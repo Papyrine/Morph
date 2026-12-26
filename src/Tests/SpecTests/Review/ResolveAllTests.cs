@@ -411,7 +411,7 @@ public partial class ResolveAllTests
             docx,
             _ => string.Join(
                 ' ',
-                _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.TableCell>()
+                _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.TableCell>()
                     .Select(cell => cell.TableCellProperties?.VerticalMerge is { } merge ? merge.Val?.InnerText ?? "continue" : "-")));
 
     // The body as the package writes it, to compare an edited one with.

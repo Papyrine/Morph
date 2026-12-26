@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A cell with <c>alignment/@shrinkToFit</c>: text wider than the cell is set smaller until it fits,

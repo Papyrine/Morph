@@ -1,4 +1,4 @@
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A Word parse keeps one record of each run, paragraph and cell properties value and hands it to every
@@ -336,10 +336,10 @@ public class SharedRecordsTests
 
     static W.Paragraph DisplayMath(string text) =>
         new(
-            new DocumentFormat.OpenXml.Math.Paragraph(
-                new DocumentFormat.OpenXml.Math.OfficeMath(
-                    new DocumentFormat.OpenXml.Math.Run(
-                        new DocumentFormat.OpenXml.Math.Text(text)))));
+            new OfficeOpenXml.Math.Paragraph(
+                new OfficeOpenXml.Math.OfficeMath(
+                    new OfficeOpenXml.Math.Run(
+                        new OfficeOpenXml.Math.Text(text)))));
 
     static W.Paragraph RightToLeft(string text) =>
         new(

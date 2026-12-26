@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The look a slide table takes from its table style, PowerPoint's own above all, which a deck names

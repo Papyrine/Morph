@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// A blurred DrawingML outer shadow (<c>a:outerShdw</c> with a <c>blurRad</c>) under a rectangular

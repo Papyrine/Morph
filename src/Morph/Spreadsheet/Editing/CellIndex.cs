@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A sheet's rows by number, read once for an edit of many cells, with those it lacks made as they are

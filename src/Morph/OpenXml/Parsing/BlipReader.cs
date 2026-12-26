@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Reads what a DrawingML <c>a:blip</c> and its <c>a:blipFill</c> say about a picture beyond the

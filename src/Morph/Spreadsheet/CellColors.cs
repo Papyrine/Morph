@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A workbook's colours: what a SpreadsheetML colour comes to under its theme and its palette, and the one

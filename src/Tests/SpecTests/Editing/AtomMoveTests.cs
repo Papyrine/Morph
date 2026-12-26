@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using OoxmlFootnote = DocumentFormat.OpenXml.Wordprocessing.Footnote;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using OoxmlFootnote = OfficeOpenXml.Wordprocessing.Footnote;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using Wp = OfficeOpenXml.Drawing.Wordprocessing;
 using static EditDocuments;
 using static ReviewDocuments;
 

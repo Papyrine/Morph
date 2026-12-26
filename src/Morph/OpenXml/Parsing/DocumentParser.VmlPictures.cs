@@ -1,4 +1,4 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// The pictures VML holds: the preview an OLE object stores (<see cref="OlePreviewParser"/>), and the picture of

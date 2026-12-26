@@ -1,5 +1,5 @@
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>Builds Word documents, slides and sheets that hold pictures and shapes, out of the markup of what is done to them.</summary>
 static class PictureFiles

@@ -1,5 +1,5 @@
 using static ShapeFiles;
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Shapes with a geometry of their own (<c>a:custGeom</c>), as PowerPoint 16, Word 16 and Excel 16 draw them

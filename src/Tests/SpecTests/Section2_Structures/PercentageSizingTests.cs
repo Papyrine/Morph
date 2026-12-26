@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using DocumentFormat.OpenXml.Office2010.Word.Drawing;
+using OfficeOpenXml.Drawing.Wordprocessing;
+using OfficeOpenXml.Office2010.Word.Drawing;
 
 /// <summary>
 /// Covers <c>wp14:pctWidth</c> / <c>wp14:pctHeight</c> + <c>wp14:sizeRelH</c> /

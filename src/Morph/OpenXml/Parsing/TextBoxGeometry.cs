@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+using A = OfficeOpenXml.Drawing;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 /// <summary>
 /// The preset geometry of a text box that takes its size from its text: its outline and the room it has for

@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Soft edges (<c>a:softEdge</c>) and blur (<c>a:blur</c>) of a picture: how they are read, the pixels they make

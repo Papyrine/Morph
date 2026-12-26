@@ -1,5 +1,5 @@
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>One shape, 200 by 100pt in the page's corner, in a file of each of Office's programs.</summary>
 static class ShapeFiles

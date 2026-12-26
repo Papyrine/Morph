@@ -123,7 +123,7 @@ public class EditCorpusTests
     {
         using var stream = new MemoryStream(docx);
         using var package = WordprocessingDocument.Open(stream, false);
-        var validator = new DocumentFormat.OpenXml.Validation.OpenXmlValidator(FileFormatVersions.Microsoft365);
+        var validator = new OfficeOpenXml.Validation.OpenXmlValidator(FileFormatVersions.Microsoft365);
         return validator.Validate(package)
             .Where(_ => _.Part?.Uri.OriginalString is "/word/document.xml" or "/word/styles.xml" or "/word/numbering.xml")
             .Select(_ => $"{_.Part!.Uri} {_.Description}")

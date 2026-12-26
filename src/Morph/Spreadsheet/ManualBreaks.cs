@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The page breaks put into a sheet by hand (<c>rowBreaks</c>, <c>colBreaks</c>), as the rows and columns

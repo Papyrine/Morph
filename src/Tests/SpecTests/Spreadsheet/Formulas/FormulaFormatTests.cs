@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The number format that Excel 16 gave a cell when a formula was typed in it, asked over COM and read from the file

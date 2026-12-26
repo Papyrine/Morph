@@ -119,8 +119,8 @@ public class ListKeyTests
 
     static string Levels(byte[] docx) =>
         string.Join(' ', Read(docx, _ => _.MainDocumentPart!.NumberingDefinitionsPart!.Numbering!
-            .Elements<DocumentFormat.OpenXml.Wordprocessing.AbstractNum>()
-            .Select(definition => string.Join(',', definition.Elements<DocumentFormat.OpenXml.Wordprocessing.Level>()
+            .Elements<OfficeOpenXml.Wordprocessing.AbstractNum>()
+            .Select(definition => string.Join(',', definition.Elements<OfficeOpenXml.Wordprocessing.Level>()
                 .Take(3)
                 .Select(level => level.PreviousParagraphProperties!.Indentation!.Left!.Value)))
             .ToList()));
@@ -271,18 +271,18 @@ public class ListKeyTests
         using (var package = WordprocessingDocument.Open(stream, true))
         {
             var numbering = package.MainDocumentPart!.NumberingDefinitionsPart!.Numbering!;
-            var first = numbering.Elements<DocumentFormat.OpenXml.Wordprocessing.NumberingInstance>().Single();
-            var second = (DocumentFormat.OpenXml.Wordprocessing.NumberingInstance) first.CloneNode(true);
+            var first = numbering.Elements<OfficeOpenXml.Wordprocessing.NumberingInstance>().Single();
+            var second = (OfficeOpenXml.Wordprocessing.NumberingInstance) first.CloneNode(true);
             second.NumberID = 2;
             first.InsertAfterSelf(second);
-            var other = package.MainDocumentPart.Document!.Body!.Elements<DocumentFormat.OpenXml.Wordprocessing.Paragraph>().Last();
-            other.PrependChild(new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties(
-                new DocumentFormat.OpenXml.Wordprocessing.NumberingProperties(
-                    new DocumentFormat.OpenXml.Wordprocessing.NumberingLevelReference
+            var other = package.MainDocumentPart.Document!.Body!.Elements<OfficeOpenXml.Wordprocessing.Paragraph>().Last();
+            other.PrependChild(new OfficeOpenXml.Wordprocessing.ParagraphProperties(
+                new OfficeOpenXml.Wordprocessing.NumberingProperties(
+                    new OfficeOpenXml.Wordprocessing.NumberingLevelReference
                     {
                         Val = 0
                     },
-                    new DocumentFormat.OpenXml.Wordprocessing.NumberingId
+                    new OfficeOpenXml.Wordprocessing.NumberingId
                     {
                         Val = 2
                     })));

@@ -1,5 +1,5 @@
-﻿using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableProperties = DocumentFormat.OpenXml.Wordprocessing.TableProperties;
+﻿using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableProperties = OfficeOpenXml.Wordprocessing.TableProperties;
 
 /// <summary>
 /// A table: its grid, rows, cells and the borders they declare.
@@ -78,9 +78,9 @@ sealed partial class DocumentParser
     /// cells against an 11-column grid. Order is preserved so a row that mixes plain and wrapped cells
     /// keeps its left-to-right layout.
     /// </summary>
-    static IEnumerable<DocumentFormat.OpenXml.Wordprocessing.TableCell> RowCells(
-        DocumentFormat.OpenXml.Wordprocessing.TableRow row) =>
-        row.UnwrappedChildren().OfType<DocumentFormat.OpenXml.Wordprocessing.TableCell>();
+    static IEnumerable<OfficeOpenXml.Wordprocessing.TableCell> RowCells(
+        OfficeOpenXml.Wordprocessing.TableRow row) =>
+        row.UnwrappedChildren().OfType<OfficeOpenXml.Wordprocessing.TableCell>();
 
     TableElement? ParseTableCore(Table table, MainDocumentPart mainPart)
     {
@@ -88,7 +88,7 @@ sealed partial class DocumentParser
         var tableProps = table.GetFirstChild<OoxmlTableProperties>();
         // A row can stand in a content control too: each of a repeating section's does, in one of its own
         // within the section's.
-        var rowList = table.UnwrappedChildren().OfType<DocumentFormat.OpenXml.Wordprocessing.TableRow>().ToList();
+        var rowList = table.UnwrappedChildren().OfType<OfficeOpenXml.Wordprocessing.TableRow>().ToList();
         var totalRows = rowList.Count;
 
         // Look up table style border info (including conditional formatting) early,
@@ -735,7 +735,7 @@ sealed partial class DocumentParser
         }
 
         var isAutoFit = true;
-        var tableLayoutEl = tableProps?.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TableLayout>();
+        var tableLayoutEl = tableProps?.GetFirstChild<OfficeOpenXml.Wordprocessing.TableLayout>();
         if (tableLayoutEl?.Type?.Value is { } layoutType)
         {
             isAutoFit = layoutType != TableLayoutValues.Fixed;

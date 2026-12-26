@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// What a table style hands the rows and paragraphs inside it beyond borders and padding: a row's

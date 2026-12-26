@@ -1,5 +1,5 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
 
 /// <summary>
 /// Word files embedded in a document (<c>w:altChunk</c>). Each is parsed by a parser of its own, which is

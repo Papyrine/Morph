@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 using static ReviewDocuments;
 
 // The document read once for an edit of many paragraphs: the same paragraphs, runs and units an edit of
@@ -33,7 +33,7 @@ public class StoryIndexTests
                 var paragraphs = stories.SelectMany(_ => _.Descendants<Paragraph>()).ToList();
                 return (
                     paragraphs.Select((paragraph, ordinal) => $"{ReferenceEquals(index.ParagraphAt(ordinal), paragraph)} {Describe(index.Units(paragraph))}").ToList(),
-                    paragraphs.Select(paragraph => $"True {Describe(ParagraphContent.Read(paragraph.Ancestors<DocumentFormat.OpenXml.OpenXmlPartRootElement>().First(), paragraph)!)}").ToList());
+                    paragraphs.Select(paragraph => $"True {Describe(ParagraphContent.Read(paragraph.Ancestors<OfficeOpenXml.OpenXmlPartRootElement>().First(), paragraph)!)}").ToList());
             });
 
         await Assert.That(indexed).IsEquivalentTo(walked);

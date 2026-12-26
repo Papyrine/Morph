@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Covers <c>TableStyleParser.ResolveStyleConditionals</c> — a table style's <c>w:tblStylePr</c> regions

@@ -1,4 +1,4 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Where a sheet's merged regions fall, indexed for the per-cell questions the grid builder asks.

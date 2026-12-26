@@ -99,7 +99,7 @@ public class InlineTextBoxTests
     {
         var content = Paragraph(Run("Hx one", ten), """<w:jc w:val="center"/>""") +
                       Paragraph(Run("Hx two", ten), """<w:jc w:val="right"/>""") +
-                      Paragraph(Run("Hx ", ten + """<w:color w:val="FF0000"/>""") + Run("three", ten + """<w:b/>"""), """<w:ind w:left="720"/>""");
+                      Paragraph(Run("Hx ", ten + """<w:color w:val="FF0000"/>""") + Run("three", ten + "<w:b/>"), """<w:ind w:left="720"/>""");
         var page = Layout(Around(Inline(content, 200, 60, cream)))[0];
         var lines = Lines(page);
 

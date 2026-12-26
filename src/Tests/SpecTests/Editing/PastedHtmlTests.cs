@@ -52,12 +52,12 @@ public class PastedHtmlTests
                 marks.Append('s');
             }
 
-            if (format.Vertical == DocumentFormat.OpenXml.Wordprocessing.VerticalPositionValues.Superscript)
+            if (format.Vertical == OfficeOpenXml.Wordprocessing.VerticalPositionValues.Superscript)
             {
                 marks.Append('^');
             }
 
-            if (format.Vertical == DocumentFormat.OpenXml.Wordprocessing.VerticalPositionValues.Subscript)
+            if (format.Vertical == OfficeOpenXml.Wordprocessing.VerticalPositionValues.Subscript)
             {
                 marks.Append('_');
             }

@@ -7,4 +7,4 @@ global using MsgReader;
 global using MsgReader.Mime;
 global using MsgReader.Mime.Header;
 global using MsgReader.Outlook;
-global using OpenXmlHtml;
+global using OfficeOpenXml.Html;

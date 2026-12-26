@@ -1,6 +1,6 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using S = OfficeOpenXml.Spreadsheet;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// With <see cref="HtmlExportOptions.Pages"/> the HTML export writes what the layout puts on those

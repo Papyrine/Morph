@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Cell text is ST_Xstring (ECMA-376 §22.9.2.19): a character XML cannot hold is written

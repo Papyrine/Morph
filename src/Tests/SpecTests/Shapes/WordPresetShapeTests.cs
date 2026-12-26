@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Preset shapes in Word and Excel files. Word 16's PDF of a page of them, floating, inline, in a group and

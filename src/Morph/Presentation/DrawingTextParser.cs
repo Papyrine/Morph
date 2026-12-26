@@ -1,4 +1,4 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
+﻿using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Converts a DrawingML text body (<c>p:txBody</c>, <c>a:txBody</c> or <c>dsp:txBody</c>) into the

@@ -1,5 +1,5 @@
 using System.Security;
-using C = DocumentFormat.OpenXml.Drawing.Charts;
+using C = OfficeOpenXml.Drawing.Charts;
 
 /// <summary>
 /// Chart parts written the way the chart tests need them, and drawn through the reader and the composer

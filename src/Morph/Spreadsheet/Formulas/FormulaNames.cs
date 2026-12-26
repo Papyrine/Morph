@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>What a workbook's formulas can name: its sheets, its tables and its defined names.</summary>
 sealed class FormulaNames

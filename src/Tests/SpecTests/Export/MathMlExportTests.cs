@@ -15,7 +15,7 @@ public class MathMlExportTests
         $"<m:r>{(properties.Length > 0 ? $"<m:rPr>{properties}</m:rPr>" : "")}<m:t>{text}</m:t></m:r>";
 
     static string Convert(string content, bool display = false) =>
-        OmmlToMathMl.Convert(new DocumentFormat.OpenXml.Math.OfficeMath(Omml(content)), display);
+        OmmlToMathMl.Convert(new OfficeOpenXml.Math.OfficeMath(Omml(content)), display);
 
     [Test]
     public async Task ARun_IsIdentifiersNumbersAndOperators() =>

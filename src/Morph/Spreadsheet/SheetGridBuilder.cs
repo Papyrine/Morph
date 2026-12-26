@@ -1,4 +1,4 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Turns a worksheet's sparse cell soup into the dense table the layout engine expects.

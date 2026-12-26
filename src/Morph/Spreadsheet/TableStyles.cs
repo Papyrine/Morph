@@ -1,4 +1,4 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The table styles of a sheet's tables (<c>xl/tables/table*.xml</c>, ECMA-376 §18.5): the banding,

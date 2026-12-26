@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Spec tests for Excel's column-width unit (ECMA-376 §18.3.1.13), probed at A4 against printed

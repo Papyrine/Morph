@@ -249,7 +249,7 @@ sealed class DocumentOutline
         int fallbacks;
         int links;
 
-        public Dictionary<DocumentFormat.OpenXml.Wordprocessing.Run, int> Runs { get; } = [with(ReferenceEqualityComparer.Instance)];
+        public Dictionary<OfficeOpenXml.Wordprocessing.Run, int> Runs { get; } = [with(ReferenceEqualityComparer.Instance)];
         public HashSet<OpenXmlElement> Linked { get; } = [with(ReferenceEqualityComparer.Instance)];
         public List<Place> Paragraphs { get; } = [];
 
@@ -274,7 +274,7 @@ sealed class DocumentOutline
         {
             switch (element)
             {
-                case DocumentFormat.OpenXml.Wordprocessing.Run run:
+                case OfficeOpenXml.Wordprocessing.Run run:
                     Runs[run] = Runs.Count;
                     if (links > 0)
                     {
@@ -312,7 +312,7 @@ sealed class DocumentOutline
 
                     return;
 
-                case DocumentFormat.OpenXml.Wordprocessing.TableCell:
+                case OfficeOpenXml.Wordprocessing.TableCell:
                     cells++;
                     Children(element);
                     cells--;
@@ -338,9 +338,9 @@ sealed class DocumentOutline
                     (story, flow) = (outerStory, outerFlow);
                     return;
 
-                case DocumentFormat.OpenXml.Wordprocessing.Footnote or
-                    DocumentFormat.OpenXml.Wordprocessing.Endnote or
-                    DocumentFormat.OpenXml.Wordprocessing.Comment:
+                case OfficeOpenXml.Wordprocessing.Footnote or
+                    OfficeOpenXml.Wordprocessing.Endnote or
+                    OfficeOpenXml.Wordprocessing.Comment:
                     var outer = story;
                     story = element;
                     Children(element);
@@ -355,7 +355,7 @@ sealed class DocumentOutline
     }
 
     // Where each bookmark of a paragraph starts: at the next run's first place, or at the paragraph's end.
-    static IEnumerable<BookmarkPlace> BookmarksIn(Paragraph paragraph, EditParagraph read, Dictionary<DocumentFormat.OpenXml.Wordprocessing.Run, int> runs)
+    static IEnumerable<BookmarkPlace> BookmarksIn(Paragraph paragraph, EditParagraph read, Dictionary<OfficeOpenXml.Wordprocessing.Run, int> runs)
     {
         var waiting = new List<string>();
         foreach (var element in paragraph.Descendants())
@@ -367,7 +367,7 @@ sealed class DocumentOutline
             }
 
             if (waiting.Count == 0 ||
-                element is not DocumentFormat.OpenXml.Wordprocessing.Run run ||
+                element is not OfficeOpenXml.Wordprocessing.Run run ||
                 !runs.TryGetValue(run, out var ordinal) ||
                 read.OffsetOf(new(ordinal, 0)) is not { } offset)
             {
@@ -392,7 +392,7 @@ sealed class DocumentOutline
     // of 0 says the paragraph is in none, whatever its style says.
     static int? ListLevel(Paragraph paragraph, Dictionary<string, Style> styles, string defaultStyle, Dictionary<string, int?> byStyle)
     {
-        var properties = paragraph.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties>();
+        var properties = paragraph.GetFirstChild<OfficeOpenXml.Wordprocessing.ParagraphProperties>();
         if (properties?.GetFirstChild<NumberingProperties>() != null)
         {
             return ListLevel(paragraph, styles, defaultStyle);
@@ -441,7 +441,7 @@ sealed class DocumentOutline
     // own, not inherited through w:basedOn, and a paragraph that names no style follows itself.
     static string? NextStyle(Paragraph paragraph, Dictionary<string, Style> styles)
     {
-        if (paragraph.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties>()?.GetFirstChild<ParagraphStyleId>()?.Val?.Value is not { } styleId ||
+        if (paragraph.GetFirstChild<OfficeOpenXml.Wordprocessing.ParagraphProperties>()?.GetFirstChild<ParagraphStyleId>()?.Val?.Value is not { } styleId ||
             !styles.TryGetValue(styleId, out var style) ||
             style.NextParagraphStyle?.Val?.Value is not { } next ||
             next == styleId)
@@ -477,7 +477,7 @@ sealed class DocumentOutline
 
     // The author of the insertion nearest a run, within its paragraph, as DocumentEditor finds the
     // insertion it decides by.
-    static string? InsertionAuthor(DocumentFormat.OpenXml.Wordprocessing.Run run)
+    static string? InsertionAuthor(OfficeOpenXml.Wordprocessing.Run run)
     {
         for (var parent = run.Parent; parent != null && parent is not Paragraph; parent = parent.Parent)
         {
@@ -515,9 +515,9 @@ sealed class DocumentOutline
     // grow with the square of its length.
     static EditCell? CellOf(Paragraph paragraph, Dictionary<Table, int> tables, Dictionary<OpenXmlElement, int> places)
     {
-        if (paragraph.Parent is not DocumentFormat.OpenXml.Wordprocessing.TableCell
+        if (paragraph.Parent is not OfficeOpenXml.Wordprocessing.TableCell
             {
-                Parent: DocumentFormat.OpenXml.Wordprocessing.TableRow
+                Parent: OfficeOpenXml.Wordprocessing.TableRow
                 {
                     Parent: Table table
                 } row
@@ -532,7 +532,7 @@ sealed class DocumentOutline
             var down = 0;
             for (var each = table.FirstChild; each != null; each = each.NextSibling())
             {
-                if (each is not DocumentFormat.OpenXml.Wordprocessing.TableRow)
+                if (each is not OfficeOpenXml.Wordprocessing.TableRow)
                 {
                     continue;
                 }
@@ -541,7 +541,7 @@ sealed class DocumentOutline
                 var across = 0;
                 for (var within = each.FirstChild; within != null; within = within.NextSibling())
                 {
-                    if (within is DocumentFormat.OpenXml.Wordprocessing.TableCell)
+                    if (within is OfficeOpenXml.Wordprocessing.TableCell)
                     {
                         places[within] = across++;
                     }

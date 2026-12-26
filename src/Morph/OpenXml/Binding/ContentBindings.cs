@@ -1,12 +1,12 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
+using A = OfficeOpenXml.Drawing;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using W14 = OfficeOpenXml.Office2010.Word;
+using W15 = OfficeOpenXml.Office2013.Word;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
 
 /// <summary>
 /// Fills a document's bound content controls (<c>w:dataBinding</c>, <c>w15:dataBinding</c>) with what their

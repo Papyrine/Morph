@@ -16,7 +16,7 @@ public class FieldTests
         "<w:r><w:fldChar w:fldCharType=\"end\" /></w:r>";
 
     static string Body(byte[] docx) =>
-        Xml(docx).Replace(Bare(Read(docx, _ => _.MainDocumentPart!.Document!.Body!.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>()?.OuterXml ?? "")), "");
+        Xml(docx).Replace(Bare(Read(docx, _ => _.MainDocumentPart!.Document!.Body!.GetFirstChild<OfficeOpenXml.Wordprocessing.SectionProperties>()?.OuterXml ?? "")), "");
 
     // Word-probed 2026-10-23: Insert > Page Number > Current Position > Plain Number.
     [Test]

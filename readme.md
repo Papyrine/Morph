@@ -555,7 +555,7 @@ var pdf = PdfEmailConverter.ConvertToPdf("message.msg");
 
 The date in the header is written in `PdfExportOptions.Culture`, in the time of whoever sent it (in UTC from a `.msg`, which keeps no offset, and from an `.eml` that names no zone); one that is missing or cannot be read is left out. `EmailConverter.ConvertToHtml` and `EmailConverter.ConvertToDocx` give the document itself, to show or to open in the editor.
 
-The reader is [MsgReader](https://www.nuget.org/packages/MsgReader/) and the HTML import is [OpenXmlHtml](https://www.nuget.org/packages/OpenXmlHtml/), which is why this is a package of its own rather than part of `Morph.Pdf`: `Morph.Blazor.Pdf` ships `Morph.Pdf` to the browser, and these stay on the server.
+The reader is [MsgReader](https://www.nuget.org/packages/MsgReader/) and the HTML import is [OfficeOpenXml.Html](https://www.nuget.org/packages/OfficeOpenXml.Html/), which is why this is a package of its own rather than part of `Morph.Pdf`: `Morph.Blazor.Pdf` ships `Morph.Pdf` to the browser, and these stay on the server.
 
 
 ### Bookmark page numbers

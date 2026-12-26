@@ -1,4 +1,4 @@
-using OoxmlDocument = DocumentFormat.OpenXml.Wordprocessing.Document;
+using OoxmlDocument = OfficeOpenXml.Wordprocessing.Document;
 
 /// <summary>
 /// Loads WordprocessingML into the SDK's tree as the SDK loads a package's main part, through the main part

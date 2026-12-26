@@ -1,9 +1,9 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlTable = DocumentFormat.OpenXml.Wordprocessing.Table;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlTable = OfficeOpenXml.Wordprocessing.Table;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 // Cells dragged and dropped on a cell. A selection from one cell into another is the rectangle of cells
 // between them, as Word selects it (WordProbe T-07), and dropped on a cell Word pastes them as cells

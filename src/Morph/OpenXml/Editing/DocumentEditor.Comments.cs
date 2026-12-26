@@ -1,4 +1,4 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 // A comment whose whole anchor is deleted goes with it, as Word's does (WordProbe H-17, R-H-4: the
 // anchor "quick" selected and deleted leaves "The brown fox…" and no comment). Backspace at the anchor's
@@ -56,7 +56,7 @@ static partial class DocumentEditor
                             if (open.Count > 0 &&
                                 element.Parent is OoxmlRun &&
                                 (SourceRuns.Length(element) > 0 ||
-                                 element is Drawing or DocumentFormat.OpenXml.Wordprocessing.Picture or DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject))
+                                 element is Drawing or OfficeOpenXml.Wordprocessing.Picture or OfficeOpenXml.Wordprocessing.EmbeddedObject))
                             {
                                 found.UnionWith(open);
                             }

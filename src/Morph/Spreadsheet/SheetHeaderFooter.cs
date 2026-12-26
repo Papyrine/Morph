@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A worksheet's printed page header and footer (<c>headerFooter</c>, ECMA-376 §18.3.1.46) as the

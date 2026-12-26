@@ -1,4 +1,4 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// Legacy VML text boxes. Word 2007, and later Words saving in Word 97-2003 compatibility mode,

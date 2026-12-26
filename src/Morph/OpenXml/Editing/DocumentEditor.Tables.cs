@@ -1,8 +1,8 @@
-using OoxmlTable = DocumentFormat.OpenXml.Wordprocessing.Table;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableProperties = DocumentFormat.OpenXml.Wordprocessing.TableProperties;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using OoxmlTable = OfficeOpenXml.Wordprocessing.Table;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableProperties = OfficeOpenXml.Wordprocessing.TableProperties;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 // Rows and columns added to the table a caret is in, or taken from it, and the table itself deleted.
 // A table is a grid (w:tblGrid) its cells each span one or more columns of (w:gridSpan), so a column

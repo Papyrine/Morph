@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using OfficeOpenXml.Drawing.Wordprocessing;
 
 /// <summary>
 /// <c>wp14:sizeRelH</c> / <c>wp14:sizeRelV</c>: an anchor sized as a fraction of the page or of a
@@ -38,7 +38,7 @@ public class RelativeSizeTests
                  """)
         ];
         // The fold walks a part's content for the anchors in it.
-        new DocumentFormat.OpenXml.Wordprocessing.Drawing(anchor).FoldRelativeSizes(page);
+        new OfficeOpenXml.Wordprocessing.Drawing(anchor).FoldRelativeSizes(page);
         return (anchor.Extent!.Cx!.Value / 12700.0, anchor.Extent.Cy!.Value / 12700.0);
     }
 

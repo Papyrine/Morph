@@ -1,4 +1,4 @@
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Pins where Word draws a tab leader's glyphs (<see cref="LeaderTiling"/>), against the numbers read

@@ -1,5 +1,5 @@
 using TUnit.Assertions.Enums;
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 using static EditDocuments;
 using static ReviewDocuments;
 
@@ -54,6 +54,32 @@ public class MergeTests
 
         await Assert.That(Texts(await Merged(outcome))).IsEquivalentTo(["A", "B mine", "C", "D theirs"], CollectionOrdering.Matching);
         await Assert.That(outcome.Rebased).IsTrue();
+    }
+
+    // Every paragraph has its id already, and the XML is not as the SDK writes it: its attributes are in
+    // another order. An edit writes the whole part again, so without StampAll writing it first, both edits
+    // seem to have changed the paragraph only one of them did.
+    [Test]
+    public async Task EditsToAFileThatHadItsIds_AreBothKept()
+    {
+        const string asWritten = "<w:spacing w:before=\"0\" w:after=\"120\"/>";
+        const string reordered = "<w:spacing w:after=\"120\" w:before=\"0\"/>";
+        var entries = PackageEntries.Read(
+            Build(
+                Identified("0000000A", "A") +
+                Identified("0000000B", "B") +
+                section));
+        var xml = Encoding.UTF8.GetString(entries["word/document.xml"]);
+        await Assert.That(xml).Contains(asWritten);
+        entries["word/document.xml"] = Encoding.UTF8.GetBytes(xml.Replace(asWritten, reordered));
+        var original = ParagraphIds.StampAll(PackageEntries.Write(entries));
+
+        var outcome = DocumentMerge.Merge(original, Typed(original, 0, "A mine"), Typed(original, 1, "B theirs"));
+
+        await Assert.That(Texts(await Merged(outcome))).IsEquivalentTo(["A mine", "B theirs"], CollectionOrdering.Matching);
+
+        static string Identified(string id, string text) =>
+            $"<w:p w14:paraId=\"{id}\"><w:pPr>{asWritten}</w:pPr>{R(text)}</w:p>";
     }
 
     [Test]
@@ -319,7 +345,7 @@ public class MergeTests
         using var stream = new MemoryStream(merged);
         using var package = WordprocessingDocument.Open(stream, false);
         var main = package.MainDocumentPart!;
-        var embedded = main.Document!.Descendants<DocumentFormat.OpenXml.Drawing.Blip>()
+        var embedded = main.Document!.Descendants<OfficeOpenXml.Drawing.Blip>()
             .Select(_ => main.GetPartById(_.Embed!.Value!))
             .Select(_ =>
             {
@@ -330,7 +356,7 @@ public class MergeTests
         await Assert.That(embedded).IsEquivalentTo([5L, 6L]);
         var drawings = main
             .Document
-            .Descendants<DocumentFormat.OpenXml.Drawing.Wordprocessing.DocProperties>()
+            .Descendants<OfficeOpenXml.Drawing.Wordprocessing.DocProperties>()
             .Select(_ => _.Id!.Value)
             .ToList();
         await Assert.That(drawings.Distinct().Count()).IsEqualTo(2);

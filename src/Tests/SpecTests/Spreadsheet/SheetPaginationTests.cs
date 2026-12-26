@@ -1,5 +1,5 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
 
 /// <summary>
 /// Covers <see cref="SheetPagination.OnePagePerSheet"/>: a workbook drawn a sheet to an image

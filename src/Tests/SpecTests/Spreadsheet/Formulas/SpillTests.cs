@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Formulas that fill more cells than their own, and what becomes of them as the workbook is edited. Each of the edits

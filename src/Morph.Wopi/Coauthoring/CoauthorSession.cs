@@ -172,7 +172,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
         {
             return DocumentOutline.Read(bytes).AllowsEditing;
         }
-        catch (Exception exception) when (exception is InvalidDataException or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException or IOException)
+        catch (Exception exception) when (exception is InvalidDataException or OfficeOpenXml.Packaging.OpenXmlPackageException or IOException)
         {
             return false;
         }

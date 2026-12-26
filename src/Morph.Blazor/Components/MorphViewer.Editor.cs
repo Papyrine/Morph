@@ -1,4 +1,4 @@
-using VerticalPositionValues = DocumentFormat.OpenXml.Wordprocessing.VerticalPositionValues;
+using VerticalPositionValues = OfficeOpenXml.Wordprocessing.VerticalPositionValues;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Metadata;
 using Image = SixLabors.ImageSharp.Image;

@@ -1,13 +1,13 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
-using OoxmlTabStop = DocumentFormat.OpenXml.Wordprocessing.TabStop;
-using OoxmlTabs = DocumentFormat.OpenXml.Wordprocessing.Tabs;
-using WPG = DocumentFormat.OpenXml.Office2010.Word.DrawingGroup;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+﻿using A = OfficeOpenXml.Drawing;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlEmbeddedObject = OfficeOpenXml.Wordprocessing.EmbeddedObject;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
+using OoxmlTabStop = OfficeOpenXml.Wordprocessing.TabStop;
+using OoxmlTabs = OfficeOpenXml.Wordprocessing.Tabs;
+using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 /// <summary>
 /// The body walk and a paragraph: its properties, tabs, numbering state and fields.
@@ -508,7 +508,7 @@ sealed partial class DocumentParser
         }
 
         // A cell that ends in the chunk, as no cell should but Word lets it, ends in its last paragraph.
-        var endsCell = altChunk.Parent is DocumentFormat.OpenXml.Wordprocessing.TableCell &&
+        var endsCell = altChunk.Parent is OfficeOpenXml.Wordprocessing.TableCell &&
                        altChunk.NextSibling() == null;
         var contentType = MimeHeader.Parse(part.ContentType);
         var kind = EmbeddedKinds.Of(contentType);
@@ -834,7 +834,7 @@ sealed partial class DocumentParser
 
         var paragraphStyleId = DefinedStyle(paraProps?.ParagraphStyleId?.Val?.Value);
         var inScopedPart = standsInScopedPart ||
-                           para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any() ||
+                           para.Ancestors<OfficeOpenXml.Wordprocessing.TableCell>().Any() ||
                            para.Ancestors<Header>().Any() ||
                            para.Ancestors<Footer>().Any();
         var (formatStyleId, markStyleId) = EmbeddedFormatOf(para, paragraphStyleId);
@@ -1305,7 +1305,7 @@ sealed partial class DocumentParser
                 // pair. Body-level groups keep the dual-parser + dedup: there ShapeParser's
                 // flat scaling is right (agendas-minutes/02, newsletters/01/12, wedding/11).
                 var cellGroup = hasGroup &&
-                                para.Ancestors<DocumentFormat.OpenXml.Wordprocessing.TableCell>().Any();
+                                para.Ancestors<OfficeOpenXml.Wordprocessing.TableCell>().Any();
 
                 // ShapeParser's flat anchor-extent scaling is only meaningful when the
                 // group's nesting is identity (chOff==off, chExt==ext, no rotation) —
@@ -1711,7 +1711,7 @@ sealed partial class DocumentParser
                     linkUrl = outerUrl;
                     break;
 
-                case DocumentFormat.OpenXml.Math.OfficeMath inlineMath:
+                case OfficeOpenXml.Math.OfficeMath inlineMath:
                     // Office Math (OMML) — render the textual content of m:t descendants as a fallback.
                     // Proper math layout (radicals, fractions, sub/superscripts, big operators) is
                     // not modelled, so symbols and structure are lost; equations like "a²+b²=c²"
@@ -1719,7 +1719,7 @@ sealed partial class DocumentParser
                     AddMath(inlineMath);
                     break;
 
-                case DocumentFormat.OpenXml.Math.Paragraph mathPara:
+                case OfficeOpenXml.Math.Paragraph mathPara:
                     AddMath(mathPara);
 
                     // m:oMathPara is display math: Word centres the equation block — OMML's
@@ -1728,15 +1728,15 @@ sealed partial class DocumentParser
                     if (paraProps?.GetFirstChild<Justification>() == null)
                     {
                         var mathJustification = mathPara.ParagraphProperties?
-                            .GetFirstChild<DocumentFormat.OpenXml.Math.Justification>()?.Val?.Value;
+                            .GetFirstChild<OfficeOpenXml.Math.Justification>()?.Val?.Value;
                         var mathAlignment = TextAlignment.Center;
                         if (mathJustification != null)
                         {
-                            if (mathJustification == DocumentFormat.OpenXml.Math.JustificationValues.Left)
+                            if (mathJustification == OfficeOpenXml.Math.JustificationValues.Left)
                             {
                                 mathAlignment = TextAlignment.Left;
                             }
-                            else if (mathJustification == DocumentFormat.OpenXml.Math.JustificationValues.Right)
+                            else if (mathJustification == OfficeOpenXml.Math.JustificationValues.Right)
                             {
                                 mathAlignment = TextAlignment.Right;
                             }
@@ -2150,7 +2150,7 @@ sealed partial class DocumentParser
 
                 switch (block.Parent)
                 {
-                    case DocumentFormat.OpenXml.Wordprocessing.TableCell:
+                    case OfficeOpenXml.Wordprocessing.TableCell:
                         return true;
                     case SdtContentBlock {Parent: SdtBlock control}:
                         block = control;
@@ -2551,7 +2551,7 @@ sealed partial class DocumentParser
         }
 
         var snapToGrid = props.GetFirstChild<SnapToGrid>() is { } snapElement ? snapElement.IsOn() : styleDefaults?.SnapToGrid ?? true;
-        var fontAlignment = FontAlignmentOf(props.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.TextAlignment>()) ?? styleDefaults?.FontAlignment ?? FontAlignment.Baseline;
+        var fontAlignment = FontAlignmentOf(props.GetFirstChild<OfficeOpenXml.Wordprocessing.TextAlignment>()) ?? styleDefaults?.FontAlignment ?? FontAlignment.Baseline;
 
         // A mirror paragraph keeps its declared indents in the model. Which side each indent lands
         // on is a PAGE-PARITY question the Fragmenter answers at placement (Word-measured,
@@ -2625,7 +2625,7 @@ sealed partial class DocumentParser
         var markLadder = ParseRunProperties(
             markStyle == null
                 ? null
-                : new DocumentFormat.OpenXml.Wordprocessing.RunProperties(markStyle.CloneNode(true)),
+                : new OfficeOpenXml.Wordprocessing.RunProperties(markStyle.CloneNode(true)),
             mainPart,
             markStyleId ?? styleId);
         if (paragraphMarkRunProps != null)
@@ -2774,10 +2774,10 @@ sealed partial class DocumentParser
             {
                 case Header:
                 case Footer:
-                case DocumentFormat.OpenXml.Wordprocessing.Footnote:
-                case DocumentFormat.OpenXml.Wordprocessing.Endnote:
+                case OfficeOpenXml.Wordprocessing.Footnote:
+                case OfficeOpenXml.Wordprocessing.Endnote:
                     return false;
-                case DocumentFormat.OpenXml.Wordprocessing.TableCell when !adjustLineHeightInTable:
+                case OfficeOpenXml.Wordprocessing.TableCell when !adjustLineHeightInTable:
                     return false;
             }
         }

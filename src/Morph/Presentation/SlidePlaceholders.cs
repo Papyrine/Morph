@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using P = DocumentFormat.OpenXml.Presentation;
+using A = OfficeOpenXml.Drawing;
+using P = OfficeOpenXml.Presentation;
 
 /// <summary>
 /// Resolves a slide shape's inherited state up the slide → slideLayout → slideMaster chain.

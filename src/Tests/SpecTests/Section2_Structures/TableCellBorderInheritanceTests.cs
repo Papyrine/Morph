@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A cell's <c>w:tcBorders</c> speaks only for the sides it names: the others keep the table-level

@@ -43,15 +43,15 @@ static class MathParser
         {
             switch (child)
             {
-                case DocumentFormat.OpenXml.Math.Run mathRun:
+                case OfficeOpenXml.Math.Run mathRun:
                     EmitMathRun(mathRun, runs, props);
                     break;
 
-                case DocumentFormat.OpenXml.Math.Subscript sSub:
+                case OfficeOpenXml.Math.Subscript sSub:
                 {
-                    var b = sSub.GetFirstChild<DocumentFormat.OpenXml.Math.Base>();
+                    var b = sSub.GetFirstChild<OfficeOpenXml.Math.Base>();
                     if (b != null) WalkMath(b, runs, props);
-                    var sub = sSub.GetFirstChild<DocumentFormat.OpenXml.Math.SubArgument>();
+                    var sub = sSub.GetFirstChild<OfficeOpenXml.Math.SubArgument>();
                     if (sub != null)
                         WalkMath(sub, runs, props with
                         {
@@ -60,11 +60,11 @@ static class MathParser
                     break;
                 }
 
-                case DocumentFormat.OpenXml.Math.Superscript sSup:
+                case OfficeOpenXml.Math.Superscript sSup:
                 {
-                    var b = sSup.GetFirstChild<DocumentFormat.OpenXml.Math.Base>();
+                    var b = sSup.GetFirstChild<OfficeOpenXml.Math.Base>();
                     if (b != null) WalkMath(b, runs, props);
-                    var sup = sSup.GetFirstChild<DocumentFormat.OpenXml.Math.SuperArgument>();
+                    var sup = sSup.GetFirstChild<OfficeOpenXml.Math.SuperArgument>();
                     if (sup != null)
                         WalkMath(sup, runs, props with
                         {
@@ -73,17 +73,17 @@ static class MathParser
                     break;
                 }
 
-                case DocumentFormat.OpenXml.Math.SubSuperscript sSubSup:
+                case OfficeOpenXml.Math.SubSuperscript sSubSup:
                 {
-                    var b = sSubSup.GetFirstChild<DocumentFormat.OpenXml.Math.Base>();
+                    var b = sSubSup.GetFirstChild<OfficeOpenXml.Math.Base>();
                     if (b != null) WalkMath(b, runs, props);
-                    var sub = sSubSup.GetFirstChild<DocumentFormat.OpenXml.Math.SubArgument>();
+                    var sub = sSubSup.GetFirstChild<OfficeOpenXml.Math.SubArgument>();
                     if (sub != null)
                         WalkMath(sub, runs, props with
                         {
                             VerticalAlignment = VerticalRunAlignment.Subscript
                         });
-                    var sup = sSubSup.GetFirstChild<DocumentFormat.OpenXml.Math.SuperArgument>();
+                    var sup = sSubSup.GetFirstChild<OfficeOpenXml.Math.SuperArgument>();
                     if (sup != null)
                         WalkMath(sup, runs, props with
                         {
@@ -92,25 +92,25 @@ static class MathParser
                     break;
                 }
 
-                case DocumentFormat.OpenXml.Math.Fraction frac when BuiltUp(frac):
+                case OfficeOpenXml.Math.Fraction frac when BuiltUp(frac):
                 {
                     // A bar (or bar-less) fraction is built up: its levels stacked about the math axis,
                     // at Cambria Math's script scale of 73% (_probe_math: 8.4pt digits for 12pt math,
                     // 17.4 for 24, on Word's 120-dpi grid; its widths are the unrounded 8.76 and 17.52).
                     var numerator = new List<Run>();
                     var denominator = new List<Run>();
-                    if (frac.GetFirstChild<DocumentFormat.OpenXml.Math.Numerator>() is { } numeratorElement)
+                    if (frac.GetFirstChild<OfficeOpenXml.Math.Numerator>() is { } numeratorElement)
                     {
                         WalkMath(numeratorElement, numerator, props);
                     }
 
-                    if (frac.GetFirstChild<DocumentFormat.OpenXml.Math.Denominator>() is { } denominatorElement)
+                    if (frac.GetFirstChild<OfficeOpenXml.Math.Denominator>() is { } denominatorElement)
                     {
                         WalkMath(denominatorElement, denominator, props);
                     }
 
                     var size = numerator.Concat(denominator).FirstOrDefault()?.Properties.FontSizePoints ?? props.FontSizePoints;
-                    var hasBar = frac.FractionProperties?.FractionType?.Val?.Value != DocumentFormat.OpenXml.Math.FractionTypeValues.NoBar;
+                    var hasBar = frac.FractionProperties?.FractionType?.Val?.Value != OfficeOpenXml.Math.FractionTypeValues.NoBar;
                     runs.Add(
                         new()
                         {
@@ -121,10 +121,10 @@ static class MathParser
                     break;
                 }
 
-                case DocumentFormat.OpenXml.Math.Fraction frac:
+                case OfficeOpenXml.Math.Fraction frac:
                 {
                     // A linear or skewed fraction stays inline: numerator "/" denominator.
-                    var num = frac.GetFirstChild<DocumentFormat.OpenXml.Math.Numerator>();
+                    var num = frac.GetFirstChild<OfficeOpenXml.Math.Numerator>();
                     if (num != null)
                     {
                         WalkMath(num, runs, props);
@@ -139,7 +139,7 @@ static class MathParser
                                 Italic = false
                             }
                         });
-                    var den = frac.GetFirstChild<DocumentFormat.OpenXml.Math.Denominator>();
+                    var den = frac.GetFirstChild<OfficeOpenXml.Math.Denominator>();
                     if (den != null)
                     {
                         WalkMath(den, runs, props);
@@ -161,9 +161,9 @@ static class MathParser
         }
     }
 
-    static void EmitMathRun(DocumentFormat.OpenXml.Math.Run mathRun, List<Run> runs, RunProperties props)
+    static void EmitMathRun(OfficeOpenXml.Math.Run mathRun, List<Run> runs, RunProperties props)
     {
-        foreach (var mathText in mathRun.Elements<DocumentFormat.OpenXml.Math.Text>())
+        foreach (var mathText in mathRun.Elements<OfficeOpenXml.Math.Text>())
         {
             var text = mathText.Text;
             if (string.IsNullOrEmpty(text))
@@ -197,10 +197,10 @@ static class MathParser
     }
 
     // A fraction is built up unless its m:fPr/m:type says it is set on the line (lin) or skewed (skw).
-    static bool BuiltUp(DocumentFormat.OpenXml.Math.Fraction fraction) =>
+    static bool BuiltUp(OfficeOpenXml.Math.Fraction fraction) =>
         fraction.FractionProperties?.FractionType?.Val?.Value is not { } type ||
-        type == DocumentFormat.OpenXml.Math.FractionTypeValues.Bar ||
-        type == DocumentFormat.OpenXml.Math.FractionTypeValues.NoBar;
+        type == OfficeOpenXml.Math.FractionTypeValues.Bar ||
+        type == OfficeOpenXml.Math.FractionTypeValues.NoBar;
 
     // A fraction's level in Cambria Math's script size, 73% of the math it stands in.
     static List<Run> ScriptLevel(List<Run> runs) =>

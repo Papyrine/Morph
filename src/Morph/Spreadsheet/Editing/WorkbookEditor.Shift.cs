@@ -1,8 +1,8 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using X14 = DocumentFormat.OpenXml.Office2010.Excel;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
-using XM = DocumentFormat.OpenXml.Office.Excel;
-using TC = DocumentFormat.OpenXml.Office2019.Excel.ThreadedComments;
+using S = OfficeOpenXml.Spreadsheet;
+using X14 = OfficeOpenXml.Office2010.Excel;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
+using XM = OfficeOpenXml.Office.Excel;
+using TC = OfficeOpenXml.Office2019.Excel.ThreadedComments;
 
 static partial class WorkbookEditor
 {

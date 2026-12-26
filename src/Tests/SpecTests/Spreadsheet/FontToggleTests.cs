@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A cell font's <c>b</c>, <c>i</c>, <c>strike</c> (CT_BooleanProperty) and <c>u</c> (CT_UnderlineProperty)

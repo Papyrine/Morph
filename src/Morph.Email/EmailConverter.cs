@@ -4,7 +4,7 @@ namespace Morph;
 /// Reads an email, <c>.eml</c> or Outlook <c>.msg</c>, as a document: a header block with the sender, the
 /// date, the recipients, the subject and the names of the attachments, then the body. The body is the
 /// message's HTML (its text when it has none), the pictures it shows by <c>cid:</c> inlined, and the
-/// document is a <c>.docx</c> (OpenXmlHtml), which Morph lays out with the inline styles and images an
+/// document is a <c>.docx</c> (OfficeOpenXml.Html), which Morph lays out with the inline styles and images an
 /// email body relies on. <see cref="PdfEmailConverter"/> renders it to PDF.
 /// </summary>
 public static class EmailConverter

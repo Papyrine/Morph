@@ -1,4 +1,4 @@
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A parse of a package no one else holds (<c>DocumentParser.ParseOwned</c>, which <c>Parse(Stream)</c>

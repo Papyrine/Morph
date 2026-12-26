@@ -669,7 +669,7 @@ To take the ~940KB off the first render's critical path, preload them during the
 
 ## Trimming
 
-Nothing to configure: `PublishTrimmed=true` trims Morph and everything it brings, DocumentFormat.OpenXml,
+Nothing to configure: `PublishTrimmed=true` trims Morph and everything it brings, OfficeOpenXml,
 AngleSharp and ImageSharp included, since all of them declare themselves trimmable.
 
 ## AOT

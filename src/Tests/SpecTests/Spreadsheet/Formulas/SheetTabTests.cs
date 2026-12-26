@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Sheets added, renamed, deleted and moved, as Excel does it: what Excel made of the same workbook and

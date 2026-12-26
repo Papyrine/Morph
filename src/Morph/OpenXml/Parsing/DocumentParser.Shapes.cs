@@ -1,10 +1,10 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
-using WPG = DocumentFormat.OpenXml.Office2010.Word.DrawingGroup;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+﻿using A = OfficeOpenXml.Drawing;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using PIC = OfficeOpenXml.Drawing.Pictures;
+using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 /// <summary>
 /// DrawingML shapes: text boxes, filled shapes, lines and WordArt.

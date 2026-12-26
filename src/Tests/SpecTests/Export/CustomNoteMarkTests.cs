@@ -1,5 +1,5 @@
 // Morph has its own Run, Paragraph and Footnote in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A note cited with a mark of the author's own (<c>w:customMarkFollows</c>) shows that mark, the

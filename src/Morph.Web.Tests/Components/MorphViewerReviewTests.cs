@@ -632,7 +632,7 @@ public class MorphViewerReviewTests : BunitTestContext
         using var package = WordprocessingDocument.Open(stream, false);
         return string.Concat(
             package.MainDocumentPart!.Document!
-                .Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>()
+                .Descendants<OfficeOpenXml.Wordprocessing.Run>()
                 .Where(_ => !_.Ancestors<DeletedRun>().Any())
                 .Select(SourceRuns.Text));
     }

@@ -1,6 +1,6 @@
-using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
+using Wp = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 using Cell = ParagraphContent.Cell;
 using Unit = ParagraphContent.Unit;
 
@@ -778,13 +778,13 @@ static partial class DocumentEditor
                 // start of the paragraph after.
                 var paragraph = chain[index];
                 var keeping = index == 0 ? last : chain[0];
-                var leftover = paragraph.ChildElements.Where(_ => _ is not DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties).ToList();
+                var leftover = paragraph.ChildElements.Where(_ => _ is not OfficeOpenXml.Wordprocessing.ParagraphProperties).ToList();
                 foreach (var child in leftover.AsEnumerable().Reverse())
                 {
                     child.Remove();
                     if (index == 0)
                     {
-                        var properties = keeping.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties>();
+                        var properties = keeping.GetFirstChild<OfficeOpenXml.Wordprocessing.ParagraphProperties>();
                         if (properties != null)
                         {
                             properties.InsertAfterSelf(child);
@@ -809,7 +809,7 @@ static partial class DocumentEditor
             closed.ParagraphProperties?.Remove();
             if (source.ParagraphProperties is { } properties)
             {
-                var copy = (DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties) properties.CloneNode(true);
+                var copy = (OfficeOpenXml.Wordprocessing.ParagraphProperties) properties.CloneNode(true);
                 copy.RemoveAllChildren<SectionProperties>();
                 copy.RemoveAllChildren<ParagraphPropertiesChange>();
                 if (copy.ParagraphMarkRunProperties is { } mark)

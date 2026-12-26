@@ -1,5 +1,5 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A <c>w:ruby</c> — a phonetic guide over its base text — keeps its base text in every output (the

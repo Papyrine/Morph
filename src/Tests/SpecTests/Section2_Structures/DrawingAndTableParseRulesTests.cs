@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Parse rules settled against Word's own pages 2026-10-11: what a floating drawing's anchor does to the

@@ -1,4 +1,4 @@
-﻿using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+﻿using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// Parses DOCX files using OpenXML.

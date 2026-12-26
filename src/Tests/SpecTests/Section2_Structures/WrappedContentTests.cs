@@ -25,8 +25,8 @@ public class WrappedContentTests
 
     // The spaces around it are the sentence's own, and those in it the tag's.
     [Test]
-    public async Task ASmartTagsSpaces_AreKept() =>
-        await Reads(P(R("on ") + Smart(R("May ") + R(" 3")) + R(" at noon")), "[on |May | 3| at noon]");
+    public Task ASmartTagsSpaces_AreKept() =>
+        Reads(P(R("on ") + Smart(R("May ") + R(" 3")) + R(" at noon")), "[on |May | 3| at noon]");
 
     [Test]
     public async Task InlineWrappers_KeepTheirText()
@@ -159,8 +159,8 @@ public class WrappedContentTests
     }
 
     [Test]
-    public async Task ARunsAlternateContent_KeepsItsPlaceInTheText() =>
-        await Reads(
+    public Task ARunsAlternateContent_KeepsItsPlaceInTheText() =>
+        Reads(
             P($"<w:r><w:t>AB</w:t>{Alternate("<w:t>CD</w:t>", "<w:t>not this</w:t>")}<w:t>EF</w:t></w:r>"),
             "[AB|CD|EF]");
 
@@ -175,8 +175,8 @@ public class WrappedContentTests
     }
 
     [Test]
-    public async Task ACellsWrappers_KeepTheirParagraphs() =>
-        await Reads(
+    public Task ACellsWrappers_KeepTheirParagraphs() =>
+        Reads(
             Table($"<w:tr>{Cell(CustomXml(P(R("A"))) + Control(CustomXml(P(R("B")))) + Alternate(P(R("C")), P(R("not this"))) + P(R("D")))}</w:tr>") + P(""),
             "table(A+B+C+D) []");
 
@@ -193,24 +193,24 @@ public class WrappedContentTests
     }
 
     [Test]
-    public async Task ARowsWrappers_KeepTheirCells() =>
-        await Reads(
+    public Task ARowsWrappers_KeepTheirCells() =>
+        Reads(
             Table($"<w:tr>{Control(Cell(P(R("A"))))}{Control(Control(Cell(P(R("B")))))}{CustomXml(Cell(P(R("C"))))}{Control(CustomXml(Cell(P(R("D"))) + Cell(P(R("E")))))}</w:tr>") + P(""),
             "table(A,B,C,D,E) []");
 
     // The paragraph that ends a section need not follow a paragraph of the body's own.
     [Test]
-    public async Task ASectionsEnd_ComesAfterAWrappedParagraph() =>
-        await Reads(
+    public Task ASectionsEnd_ComesAfterAWrappedParagraph() =>
+        Reads(
             CustomXml(P(R("A"))) + "<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:t>B</w:t></w:r></w:p>" + Control(CustomXml(P(R("C")))),
             "[A] [B] section [C]");
 
     [Test]
-    public async Task AHeader_KeepsWhatItsWrappersHold()
+    public Task AHeader_KeepsWhatItsWrappersHold()
     {
         var header = CustomXml(P(R("A"))) + Control(CustomXml(P(Smart(R("B"))))) + P(CustomXml(R("C")) + Smart(R("D")));
         var docx = Document(P(R("body")), header: header);
-        await ReadsAlike(docx, _ => Describe(_.Header!.Elements), "[A] [B] [C|D]");
+        return ReadsAlike(docx, _ => Describe(_.Header!.Elements), "[A] [B] [C|D]");
     }
 
     [Test]

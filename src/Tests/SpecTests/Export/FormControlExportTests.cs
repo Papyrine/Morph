@@ -1,6 +1,6 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
+using W = OfficeOpenXml.Wordprocessing;
+using W14 = OfficeOpenXml.Office2010.Word;
 
 /// <summary>
 /// With <see cref="HtmlExportOptions.WriteFormControls"/>, a checkbox, drop-down, combo box or date

@@ -1,6 +1,6 @@
-using OoxmlFootnote = DocumentFormat.OpenXml.Wordprocessing.Footnote;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlEndnote = DocumentFormat.OpenXml.Wordprocessing.Endnote;
+using OoxmlFootnote = OfficeOpenXml.Wordprocessing.Footnote;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlEndnote = OfficeOpenXml.Wordprocessing.Endnote;
 
 // Headers, footers and footnotes: the parts of a document beside its body that an editor writes in
 // too. Their paragraphs are numbered after the body's (SourceRuns.Stories), so everything that edits
@@ -61,7 +61,7 @@ static partial class DocumentEditor
 
             var style = footer ? "Footer" : "Header";
             Define(style);
-            var paragraph = new Paragraph(new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties(new ParagraphStyleId
+            var paragraph = new Paragraph(new OfficeOpenXml.Wordprocessing.ParagraphProperties(new ParagraphStyleId
             {
                 Val = style
             }));
@@ -150,7 +150,7 @@ static partial class DocumentEditor
             Add(point, new(Referenced(kind), reference));
 
             var note = new Paragraph(
-                new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties(new ParagraphStyleId
+                new OfficeOpenXml.Wordprocessing.ParagraphProperties(new ParagraphStyleId
                 {
                     Val = $"{kind}Text"
                 }));
@@ -180,7 +180,7 @@ static partial class DocumentEditor
             notes.AppendChild(made);
             return (note, int.MaxValue);
 
-            static DocumentFormat.OpenXml.Wordprocessing.RunProperties Referenced(string kind) =>
+            static OfficeOpenXml.Wordprocessing.RunProperties Referenced(string kind) =>
             [
                 with(new RunStyle
                 {
@@ -245,7 +245,7 @@ static partial class DocumentEditor
                     Id = id
                 };
                 separator.AppendChild(new Paragraph(
-                    new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties(new SpacingBetweenLines
+                    new OfficeOpenXml.Wordprocessing.ParagraphProperties(new SpacingBetweenLines
                     {
                         After = "0",
                         Line = "240",

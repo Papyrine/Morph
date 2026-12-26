@@ -153,7 +153,7 @@ public class TableColumnFitTests
                 [4000, 4000],
                 [
                     Raw(
-                        $"""<w:p><w:pPr><w:ind {indent}/></w:pPr><w:r><w:t>Alpha two three</w:t></w:r></w:p>""",
+                        $"<w:p><w:pPr><w:ind {indent}/></w:pPr><w:r><w:t>Alpha two three</w:t></w:r></w:p>",
                         stated is { } twips ? Points(twips) : ""),
                     Cell("Bravo two")
                 ]),
@@ -204,7 +204,7 @@ public class TableColumnFitTests
     public async Task VerticalText(string spacing, double first)
     {
         var vertical = Raw(
-            $"""<w:p><w:pPr>{spacing}</w:pPr><w:r><w:t>Alpha two</w:t></w:r></w:p>""",
+            $"<w:p><w:pPr>{spacing}</w:pPr><w:r><w:t>Alpha two</w:t></w:r></w:p>",
             """<w:textDirection w:val="btLr"/>""");
         var widths = Widths(Table(auto, [4000, 4000], [vertical, Cell("Bravo two")]));
         await Assert.That((double) widths[0]).IsEqualTo(first).Within(0.7);

@@ -1,5 +1,5 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
+﻿using A = OfficeOpenXml.Drawing;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
 
 /// <summary>
 /// Parses a worksheet's drawing part — the pictures and shapes floating over the grid rather than

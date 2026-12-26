@@ -1,4 +1,4 @@
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// <c>w:spacing/@w:before</c>, <c>w:ind/@w:left</c> and the other twip attributes are

@@ -1,10 +1,10 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlTable = DocumentFormat.OpenXml.Wordprocessing.Table;
-using OoxmlTableBorders = DocumentFormat.OpenXml.Wordprocessing.TableBorders;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableProperties = DocumentFormat.OpenXml.Wordprocessing.TableProperties;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlTable = OfficeOpenXml.Wordprocessing.Table;
+using OoxmlTableBorders = OfficeOpenXml.Wordprocessing.TableBorders;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableProperties = OfficeOpenXml.Wordprocessing.TableProperties;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 // How a table looks and how its cells lie: its borders, its cells' shading, cells merged and split,
 // and the widths of its columns. Word-probed 2026-10-19 (Word 365 over COM, a 3x3 Table Grid table):

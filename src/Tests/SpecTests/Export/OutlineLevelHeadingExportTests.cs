@@ -1,5 +1,5 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A paragraph's outline level (<c>w:outlineLvl</c>) is what makes a heading in Word — its

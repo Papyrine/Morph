@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The numbers an <c>a:custGeom</c> names: DrawingML's own names for a shape's box and the guides its

@@ -1,5 +1,5 @@
 using static ParseCancellationTests;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A workbook's parse checks its cancellation before it starts, before each sheet, whose XML the SDK

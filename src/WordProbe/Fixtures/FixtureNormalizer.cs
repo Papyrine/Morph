@@ -3,9 +3,9 @@
 // with fixed timestamps. The content Word wrote is otherwise untouched.
 
 using System.IO.Compression;
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml;
+using OfficeOpenXml.Packaging;
+using OfficeOpenXml.Wordprocessing;
 
 static class FixtureNormalizer
 {

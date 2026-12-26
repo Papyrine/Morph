@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// What Excel 16 makes of an amount as it is typed, asked over COM: of some two and a half thousand, with a dollar sign,

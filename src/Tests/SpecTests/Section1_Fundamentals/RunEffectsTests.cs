@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlOutline = DocumentFormat.OpenXml.Wordprocessing.Outline;
+using OfficeOpenXml.Wordprocessing;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlOutline = OfficeOpenXml.Wordprocessing.Outline;
 
 /// <summary>
 /// Covers the run-formatting bundle: <c>w:vanish</c> (and <c>w:specVanish</c>, which hides nothing on a text run),
@@ -134,7 +134,7 @@ public class RunEffectsTests
     public async Task W14Shadow_WithAnyProperty_KeepsDefaultsForTheRest()
     {
         var run = ParseSingleParagraph(rPr => rPr.AppendChild(
-                new DocumentFormat.OpenXml.Office2010.Word.Shadow
+                new OfficeOpenXml.Office2010.Word.Shadow
                 {
                     DirectionAngle = 5400000
                 }))

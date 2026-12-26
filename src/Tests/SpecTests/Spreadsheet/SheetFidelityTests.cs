@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using A = OfficeOpenXml.Drawing;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Sheet rules read off Excel's own prints of the corpus workbooks, or probed in Excel 16 over COM

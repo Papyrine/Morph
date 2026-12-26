@@ -1,9 +1,9 @@
-﻿using DocumentFormat.OpenXml.Wordprocessing;
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+﻿using OfficeOpenXml.Wordprocessing;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 /// <summary>
 /// Builds the small documents the review tests edit, from the markup under test, and reads an edited

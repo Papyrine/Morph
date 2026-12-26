@@ -1,4 +1,4 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
+﻿using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Reads a chart part (<c>c:chartSpace</c>) into a <see cref="ChartModel"/>: the first plot of its plot

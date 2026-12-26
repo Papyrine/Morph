@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+using A = OfficeOpenXml.Drawing;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 public class ExtractPolygonPointsTests
 {

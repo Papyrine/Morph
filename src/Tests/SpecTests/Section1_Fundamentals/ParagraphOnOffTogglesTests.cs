@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// <c>w:keepNext</c>, <c>w:keepLines</c> and <c>w:contextualSpacing</c> are on/off toggles

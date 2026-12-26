@@ -1,4 +1,4 @@
-using P = DocumentFormat.OpenXml.Presentation;
+using P = OfficeOpenXml.Presentation;
 
 /// <summary>
 /// Parses a PPTX package into the shared <see cref="ParsedDocument"/> model, so slides reach every

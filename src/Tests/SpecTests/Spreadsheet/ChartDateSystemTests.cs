@@ -1,4 +1,4 @@
-using C = DocumentFormat.OpenXml.Drawing.Charts;
+using C = OfficeOpenXml.Drawing.Charts;
 
 /// <summary>
 /// A chart keeps a date system of its own (<c>c:date1904</c>), apart from its workbook's, and its date

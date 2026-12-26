@@ -1,7 +1,7 @@
-﻿using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlPageBorders = DocumentFormat.OpenXml.Wordprocessing.PageBorders;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
+﻿using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlPageBorders = OfficeOpenXml.Wordprocessing.PageBorders;
+using W15 = OfficeOpenXml.Office2013.Word;
 
 /// <summary>
 /// What stands beside the body: page setup and section bands, headers and footers, notes, comments, bookmarks and watermarks.
@@ -20,7 +20,7 @@ sealed partial class DocumentParser
                 continue;
             }
 
-            foreach (var shape in headerPart.Header.Descendants<DocumentFormat.OpenXml.Vml.Shape>())
+            foreach (var shape in headerPart.Header.Descendants<OfficeOpenXml.Vml.Shape>())
             {
                 if (!IsWatermarkShape(shape))
                 {
@@ -34,7 +34,7 @@ sealed partial class DocumentParser
                     continue;
                 }
 
-                var imageData = shape.GetFirstChild<DocumentFormat.OpenXml.Vml.ImageData>();
+                var imageData = shape.GetFirstChild<OfficeOpenXml.Vml.ImageData>();
                 if (imageData != null)
                 {
                     var pictureWatermark = ParsePictureWatermark(imageData, headerPart);
@@ -46,7 +46,7 @@ sealed partial class DocumentParser
                     continue;
                 }
 
-                var textPath = shape.GetFirstChild<DocumentFormat.OpenXml.Vml.TextPath>();
+                var textPath = shape.GetFirstChild<OfficeOpenXml.Vml.TextPath>();
                 if (textPath?.String?.Value is {Length: > 0} textValue)
                 {
                     result.Add(ParseTextWatermark(textPath, textValue, shape));
@@ -57,7 +57,7 @@ sealed partial class DocumentParser
         return result;
     }
 
-    Watermark? ParsePictureWatermark(DocumentFormat.OpenXml.Vml.ImageData imageData, HeaderPart headerPart)
+    Watermark? ParsePictureWatermark(OfficeOpenXml.Vml.ImageData imageData, HeaderPart headerPart)
     {
         var relId = imageData.RelationshipId?.Value
                     ?? imageData.GetAttributes()
@@ -87,7 +87,7 @@ sealed partial class DocumentParser
         };
     }
 
-    static Watermark ParseTextWatermark(DocumentFormat.OpenXml.Vml.TextPath textPath, string text, DocumentFormat.OpenXml.Vml.Shape shape)
+    static Watermark ParseTextWatermark(OfficeOpenXml.Vml.TextPath textPath, string text, OfficeOpenXml.Vml.Shape shape)
     {
         // textpath @style is a CSS-like string: "font:bold 36pt Calibri"
         var fontFamily = "Calibri";
@@ -364,7 +364,7 @@ sealed partial class DocumentParser
 
         var threads = CommentThreads(mainPart, commentsPart.Comments);
         var result = new List<Comment>();
-        foreach (var ooxmlComment in commentsPart.Comments.Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>())
+        foreach (var ooxmlComment in commentsPart.Comments.Elements<OfficeOpenXml.Wordprocessing.Comment>())
         {
             if (ooxmlComment.Id?.Value is not { } id)
             {
@@ -429,7 +429,7 @@ sealed partial class DocumentParser
 
         var idByParaId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var paraIdById = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var comment in comments.Elements<DocumentFormat.OpenXml.Wordprocessing.Comment>())
+        foreach (var comment in comments.Elements<OfficeOpenXml.Wordprocessing.Comment>())
         {
             if (comment.Id?.Value is { } id &&
                 DocumentReview.ThreadParagraphId(comment) is { } paraId)
@@ -466,7 +466,7 @@ sealed partial class DocumentParser
         return result;
     }
 
-    string? CommentFont(DocumentFormat.OpenXml.Wordprocessing.Comment comment, MainDocumentPart mainPart)
+    string? CommentFont(OfficeOpenXml.Wordprocessing.Comment comment, MainDocumentPart mainPart)
     {
         var run = comment.Descendants<OoxmlRun>().FirstOrDefault();
         if (run == null)

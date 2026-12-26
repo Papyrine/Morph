@@ -1,6 +1,6 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using A = OfficeOpenXml.Drawing;
+using OoxmlEmbeddedObject = OfficeOpenXml.Wordprocessing.EmbeddedObject;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// The preview picture an embedded OLE object stores, which is how Word draws one: the server that

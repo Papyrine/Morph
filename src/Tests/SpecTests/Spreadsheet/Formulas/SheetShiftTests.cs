@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
-using XM = DocumentFormat.OpenXml.Office.Excel;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
+using XM = OfficeOpenXml.Office.Excel;
 
 /// <summary>
 /// Rows and columns inserted and deleted, as Excel does it: every formula, name, range and table that
@@ -444,7 +444,7 @@ public class SheetShiftTests
         // The chart's series, the print titles and a name.
         var series = Look(xlsx, _ => _.WorkbookPart!.WorksheetParts
             .SelectMany(part => part.DrawingsPart?.ChartParts ?? [])
-            .SelectMany(chart => chart.ChartSpace!.Descendants<DocumentFormat.OpenXml.Drawing.Charts.Formula>())
+            .SelectMany(chart => chart.ChartSpace!.Descendants<OfficeOpenXml.Drawing.Charts.Formula>())
             .Select(formula => formula.Text)
             .ToList());
         await Assert.That(series).Contains("'Shopping list'!$E$6");
@@ -521,7 +521,7 @@ public class SheetShiftTests
             var link = drawings.AddHyperlinkRelationship(new("https://example.com/"), true);
             var anchor = Anchor(null, 9, 14);
             anchor.Descendants<XDR.NonVisualDrawingProperties>().Single()
-                .AppendChild(new DocumentFormat.OpenXml.Drawing.HyperlinkOnClick
+                .AppendChild(new OfficeOpenXml.Drawing.HyperlinkOnClick
                 {
                     Id = link.Id
                 });

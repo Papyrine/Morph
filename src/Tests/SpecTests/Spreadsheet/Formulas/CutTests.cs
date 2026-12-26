@@ -1,7 +1,7 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using X14 = DocumentFormat.OpenXml.Office2010.Excel;
-using XM = DocumentFormat.OpenXml.Office.Excel;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
+using X14 = OfficeOpenXml.Office2010.Excel;
+using XM = OfficeOpenXml.Office.Excel;
 
 /// <summary>
 /// Cells cut and pasted elsewhere, and what that does to all that names them. What is expected is what Excel
@@ -601,7 +601,7 @@ public class CutTests
         static List<string> Series(byte[] xlsx) =>
             WrittenWorkbook.Look(xlsx, _ => _.WorkbookPart!.WorksheetParts
                 .SelectMany(part => part.DrawingsPart?.ChartParts ?? [])
-                .SelectMany(chart => chart.ChartSpace!.Descendants<DocumentFormat.OpenXml.Drawing.Charts.Formula>())
+                .SelectMany(chart => chart.ChartSpace!.Descendants<OfficeOpenXml.Drawing.Charts.Formula>())
                 .Select(formula => formula.Text)
                 .ToList());
     }

@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using OfficeOpenXml.Drawing.Wordprocessing;
 
 /// <summary>
 /// Covers <c>wp14:pctPosHOffset</c> / <c>wp14:pctPosVOffset</c> percentage *positioning* on

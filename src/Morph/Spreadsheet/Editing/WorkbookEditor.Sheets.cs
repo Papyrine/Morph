@@ -1,5 +1,5 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
-using XM = DocumentFormat.OpenXml.Office.Excel;
+using S = OfficeOpenXml.Spreadsheet;
+using XM = OfficeOpenXml.Office.Excel;
 
 static partial class WorkbookEditor
 {

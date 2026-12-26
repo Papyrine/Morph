@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A <c>sheet</c> whose <c>r:id</c> names no relationship of the workbook part. Excel repairs such a

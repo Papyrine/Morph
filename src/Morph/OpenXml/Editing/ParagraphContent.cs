@@ -1,6 +1,6 @@
-using DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// What a paragraph holds, read off the markup in the order it holds it, for editing: the text that can
@@ -315,7 +315,7 @@ static class ParagraphContent
                     case FieldChar mark:
                         Field(run, mark, position);
                         break;
-                    case Drawing or Picture or DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject or AlternateContent when fields.Count == 0:
+                    case Drawing or Picture or OfficeOpenXml.Wordprocessing.EmbeddedObject or AlternateContent when fields.Count == 0:
                         Fixed(EditUnitKind.Drawing, run, child, position, "");
                         break;
                     case Break when length == 0 &&
@@ -442,7 +442,7 @@ static class ParagraphContent
             DeletedText text => SourceRuns.EffectiveText(text.Text, text.Space?.Value),
             SoftHyphen => "­",
             NoBreakHyphen => "‑",
-            TabChar or DocumentFormat.OpenXml.Wordprocessing.PositionalTab => "\t",
+            TabChar or OfficeOpenXml.Wordprocessing.PositionalTab => "\t",
             Break => "\n",
             _ => "￼"
         };

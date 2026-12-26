@@ -1,7 +1,7 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using WPG = DocumentFormat.OpenXml.Office2010.Word.DrawingGroup;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+using A = OfficeOpenXml.Drawing;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 static class ShapeParser
 {

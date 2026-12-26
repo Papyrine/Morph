@@ -198,10 +198,10 @@ per-backend Parse → Render path is deleted. The text exporters (HTML/Markdown)
 and never paginate.
 
 **Core** (`src/Morph/`): the model (`ParsedDocument` and the `DocumentElement` hierarchy, one type per file under `src/Morph/Parsing/`), shared rendering base (`RenderContextBase`, `FontCacheLoader`, `FontHelpers`, `TableLayout`), the `ExportOptions` records, `ConversionResult`, the text exporters (HTML/Markdown), **and both parsers**:
-- **DOCX** (`src/Morph/OpenXml/`): `DocumentParser` reads OOXML via DocumentFormat.OpenXml and builds a `ParsedDocument`. It is a partial class split by subject — `DocumentParser.cs` holds the state, the entry points and the document-level settings, and `.Styles`, `.Sections`, `.Paragraphs`, `.Tables`, `.Runs`, `.Drawings`, `.Shapes` and `.Embedded` (a Word or RTF file in a `w:altChunk`) the rest — and the pure helpers beside it are static classes of their own: `TableStyleParser` (a table style's basedOn chain and conditional flags), `BorderParser`, `BlipReader` (opacity, duotone, crop, tile, clip — shared with the PowerPoint shape parser), `NumberingParser`, `FieldParser`, `MathParser`, `AccumulatedTransform` (nested-group transforms), plus `ShapeParser`, `InkParser`, `ThemeParser` (which also resolves scheme colours) and HTML (AltChunk). `Embedding/` reads the files of a `w:altChunk`, with `src/Morph/Mime/` for an MHT one and `src/Morph/Rtf/` for an RTF one, which it makes a Word file of (`WordDraft`).
+- **DOCX** (`src/Morph/OpenXml/`): `DocumentParser` reads OOXML via OfficeOpenXml and builds a `ParsedDocument`. It is a partial class split by subject — `DocumentParser.cs` holds the state, the entry points and the document-level settings, and `.Styles`, `.Sections`, `.Paragraphs`, `.Tables`, `.Runs`, `.Drawings`, `.Shapes` and `.Embedded` (a Word or RTF file in a `w:altChunk`) the rest — and the pure helpers beside it are static classes of their own: `TableStyleParser` (a table style's basedOn chain and conditional flags), `BorderParser`, `BlipReader` (opacity, duotone, crop, tile, clip — shared with the PowerPoint shape parser), `NumberingParser`, `FieldParser`, `MathParser`, `AccumulatedTransform` (nested-group transforms), plus `ShapeParser`, `InkParser`, `ThemeParser` (which also resolves scheme colours) and HTML (AltChunk). `Embedding/` reads the files of a `w:altChunk`, with `src/Morph/Mime/` for an MHT one and `src/Morph/Rtf/` for an RTF one, which it makes a Word file of (`WordDraft`).
 - **HTML** (`src/Morph/Html/`): `HtmlParser` converts HTML to `DocumentElement` trees via AngleSharp. `HtmlConverter` is the abstract base for HTML→raster converters.
 
-Because both parsers live in core, `Morph` depends on both `DocumentFormat.OpenXml` and `AngleSharp`, and every downstream assembly transitively drags both.
+Because both parsers live in core, `Morph` depends on both `OfficeOpenXml` and `AngleSharp`, and every downstream assembly transitively drags both.
 
 **The layout engine** (`src/Morph/Layout/`): one backend-independent pagination —
 `CanonicalParagraphMeasurer` measures from the font's own OpenType metrics, `Fragmenter` paginates into a
@@ -229,7 +229,7 @@ there too.
 
 **Email** (`src/Morph.Email/`): `EmailConverter` reads `.eml` / Outlook `.msg` (MsgReader) into an
 HTML document — a header block with the sender, date, recipients, subject and attachment names, then the
-body with its `cid:` images inlined — and imports that as a `.docx` (OpenXmlHtml); `PdfEmailConverter`
+body with its `cid:` images inlined — and imports that as a `.docx` (OfficeOpenXml.Html); `PdfEmailConverter`
 renders it through `PdfDocumentConverter`. A package of its own so the readers stay out of `Morph.Blazor.Pdf`'s
 browser payload. `PdfEmailConverterTests`: the HTML snapshots and the PDF's text run on any machine, the PDF
 snapshots only in the container.

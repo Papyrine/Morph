@@ -1,4 +1,4 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// Legacy VML WordArt: a <c>w:pict</c> holding a <c>v:shape</c> whose <c>v:textpath</c> is on, the text set

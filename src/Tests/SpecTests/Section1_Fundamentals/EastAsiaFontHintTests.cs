@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// <c>w:rFonts/@w:hint="eastAsia"</c> switches a run made of script-ambiguous characters (the symbol

@@ -1,5 +1,5 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
 
 /// <summary>
 /// Reads complex fields: the field codes of the body and a legacy form field's

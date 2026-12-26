@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// What <see cref="BlipReader"/> reads of the children of an <c>a:blip</c> that change its picture's colours

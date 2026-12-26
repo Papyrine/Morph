@@ -61,7 +61,7 @@ sealed class FormulaCell(int row, int column, int sheet)
     internal int Place { get; set; }
 
     /// <summary>The cell's element in the sheet it was read from, which the results are written back to.</summary>
-    public DocumentFormat.OpenXml.Spreadsheet.Cell? Element { get; set; }
+    public OfficeOpenXml.Spreadsheet.Cell? Element { get; set; }
 
     public bool HasFormula => Formula != null;
 }

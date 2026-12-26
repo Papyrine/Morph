@@ -1,4 +1,4 @@
-using OoxmlTabStop = DocumentFormat.OpenXml.Wordprocessing.TabStop;
+using OoxmlTabStop = OfficeOpenXml.Wordprocessing.TabStop;
 
 /// <summary>
 /// What a tracked formatting change did, in Word's words: the text of its revision balloon after

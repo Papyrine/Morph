@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// An <c>a:headEnd</c> / <c>a:tailEnd</c> decoration as PowerPoint draws it, probed in PowerPoint 16

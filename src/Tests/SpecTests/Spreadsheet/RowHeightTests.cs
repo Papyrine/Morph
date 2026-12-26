@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The heights Excel prints rows at (<see cref="ExcelRowHeights"/>). Every expected value is what

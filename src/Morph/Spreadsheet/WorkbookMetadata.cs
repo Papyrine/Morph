@@ -1,6 +1,6 @@
-using DocumentFormat.OpenXml.Office2019.Excel.DynamicArray;
-using DocumentFormat.OpenXml.Office2019.Excel.RichData;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using OfficeOpenXml.Office2019.Excel.DynamicArray;
+using OfficeOpenXml.Office2019.Excel.RichData;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// What a workbook says of its cells beside what is in them, which a cell names by number: that its formula fills as

@@ -1,5 +1,5 @@
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using W14 = OfficeOpenXml.Office2010.Word;
 
 static class OpenXmlExtensions
 {
@@ -500,7 +500,7 @@ static class OpenXmlExtensions
     {
         foreach (var ancestor in anchor.Ancestors())
         {
-            if (ancestor is DocumentFormat.OpenXml.Wordprocessing.TableCell
+            if (ancestor is OfficeOpenXml.Wordprocessing.TableCell
                 or TextBoxContent)
             {
                 return true;

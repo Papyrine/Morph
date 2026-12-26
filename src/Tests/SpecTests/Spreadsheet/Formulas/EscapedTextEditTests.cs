@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Text typed that the file cannot hold as it is, or would read back as something else: SpreadsheetML escapes

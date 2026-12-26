@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The outline of an <c>a:prstGeom</c> shape, worked out from its <see cref="PresetShapeDefinition"/> with

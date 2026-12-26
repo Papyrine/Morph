@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Covers <c>TableStyleParser.ResolveStyleBorders</c> — a table style's <c>w:tblBorders</c> resolved

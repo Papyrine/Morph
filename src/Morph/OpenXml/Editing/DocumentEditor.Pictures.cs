@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
+using A = OfficeOpenXml.Drawing;
+using Wp = OfficeOpenXml.Drawing.Wordprocessing;
 
 // A picture in the text made larger or smaller. Word-probed 2026-10-19 (Word 365 over COM, a 150pt
 // by 75pt picture doubled in width with its aspect locked, then made 30pt high with it free): the

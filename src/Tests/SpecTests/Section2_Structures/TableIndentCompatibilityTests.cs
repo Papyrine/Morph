@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Where a table's left border sits, by compatibility mode — the XPS-read rule on

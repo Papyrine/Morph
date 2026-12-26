@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Audits the OpenXml SDK's catalogue of WordprocessingML element types against the tags

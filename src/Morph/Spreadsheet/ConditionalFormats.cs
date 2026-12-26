@@ -1,4 +1,4 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// A sheet's conditional formatting, resolved against cached cell values.

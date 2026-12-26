@@ -1,4 +1,4 @@
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
 
 /// <summary>
 /// Gives every paragraph and table row a <c>w14:paraId</c> of its own, as Word does. Coauthoring names a
@@ -37,7 +37,11 @@ static class ParagraphIds
             stamping = previous;
     }
 
-    /// <summary>Stamps every part of the document that holds paragraphs, loading each.</summary>
+    /// <summary>
+    /// Stamps every part of the document that holds paragraphs, loading each, and writes them all again, one
+    /// that had all its ids too. The file is what later edits are compared with, and they write a part as the
+    /// SDK does: a part left as its author wrote it would have paragraphs nobody touched look changed.
+    /// </summary>
     public static byte[] StampAll(byte[] docx) =>
         DocumentReading.Edit(docx, _ => Stamp(_, loadedOnly: false));
 
@@ -71,9 +75,16 @@ static class ParagraphIds
                 continue;
             }
 
-            if (part.RootElement is { } root)
+            if (part.RootElement is not { } root)
             {
-                Stamp(root, seen);
+                continue;
+            }
+
+            // Saving the package writes the parts that changed, so one it did not stamp is written here.
+            if (!Stamp(root, seen) &&
+                !loadedOnly)
+            {
+                ((OpenXmlPartRootElement) root).Save();
             }
         }
     }
@@ -108,7 +119,8 @@ static class ParagraphIds
         }
     }
 
-    static void Stamp(OpenXmlElement root, HashSet<string> seen)
+    // Whether any paragraph or row was given an id.
+    static bool Stamp(OpenXmlElement root, HashSet<string> seen)
     {
         var stamped = false;
         foreach (var element in Blocks(root))
@@ -136,6 +148,8 @@ static class ParagraphIds
         {
             Declare(root);
         }
+
+        return stamped;
     }
 
     // The paragraphs and rows in document order, past the copies under mc:Fallback.

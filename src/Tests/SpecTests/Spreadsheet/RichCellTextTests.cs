@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Rich text in a cell — <c>CT_Rst</c> carrying a sequence of formatted <c>r</c> runs instead of one

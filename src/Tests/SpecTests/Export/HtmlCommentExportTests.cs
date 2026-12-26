@@ -1,6 +1,6 @@
 // Morph has its own Run, Paragraph and Comment in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
+using W = OfficeOpenXml.Wordprocessing;
+using W15 = OfficeOpenXml.Office2013.Word;
 
 /// <summary>
 /// A comment in the HTML says who wrote it and when (as data and as a byline, the way Word's comments

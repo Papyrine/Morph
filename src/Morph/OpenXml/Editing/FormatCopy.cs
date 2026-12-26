@@ -1,5 +1,5 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 
 /// <summary>
 /// What Format Painter picked up (<see cref="DocumentEditor.CopyFormat"/>): a run's character

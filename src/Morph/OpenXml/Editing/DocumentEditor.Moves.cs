@@ -1,7 +1,7 @@
-using Wp = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
+using Wp = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 using Unit = ParagraphContent.Unit;
 
 // What is not text, moved past another of its kind: a picture, a break, a field or a note's reference

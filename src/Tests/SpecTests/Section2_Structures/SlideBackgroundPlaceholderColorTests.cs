@@ -1,5 +1,5 @@
-using A = DocumentFormat.OpenXml.Drawing;
-using P = DocumentFormat.OpenXml.Presentation;
+using A = OfficeOpenXml.Drawing;
+using P = OfficeOpenXml.Presentation;
 
 /// <summary>
 /// Covers a slide background whose colour is a literal <c>phClr</c>.

@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The fills a theme's format scheme offers, which a shape style's <c>a:fillRef</c> and a background's

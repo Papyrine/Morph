@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The day a workbook counts its date serials from (ECMA-376 §18.2.28, <c>workbookPr date1904</c>).

@@ -1,5 +1,5 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
-using P = DocumentFormat.OpenXml.Presentation;
+﻿using A = OfficeOpenXml.Drawing;
+using P = OfficeOpenXml.Presentation;
 
 /// <summary>
 /// Walks a slide's <c>p:spTree</c> and emits one absolutely-positioned float per shape.

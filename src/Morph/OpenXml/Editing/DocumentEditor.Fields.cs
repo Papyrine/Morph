@@ -1,8 +1,8 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
-using OoxmlTabStop = DocumentFormat.OpenXml.Wordprocessing.TabStop;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
+using OoxmlTabStop = OfficeOpenXml.Wordprocessing.TabStop;
 
 // Fields put in at the caret — the page's number, the number of pages, the date — and a table of
 // contents. Word-probed 2026-10-23 (Word 365 over COM, a blank document with two headings):

@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Wordprocessing;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A page dimension (<c>w:pgSz w:w</c>/<c>@w:h</c>) is an unbounded twips measure in the file. Left raw

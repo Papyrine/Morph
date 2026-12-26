@@ -462,7 +462,7 @@ public class SourceIndexTests
         using var package = WordprocessingDocument.Open(stream, false);
         // The runs of every part sources are numbered across: the body, the headers and footers, the notes.
         return SourceRuns.Stories(package)
-            .SelectMany(_ => _.Descendants<DocumentFormat.OpenXml.Wordprocessing.Run>())
+            .SelectMany(_ => _.Descendants<OfficeOpenXml.Wordprocessing.Run>())
             .Select(SourceRuns.Text)
             .ToList();
     }

@@ -1,6 +1,6 @@
 using static EditDocuments;
 using static ReviewDocuments;
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// A picture in the line that a tracked change inserted or deleted, drawn as Word prints it with All Markup

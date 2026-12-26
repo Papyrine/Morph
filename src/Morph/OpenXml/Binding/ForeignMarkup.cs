@@ -1,5 +1,5 @@
-using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
+using OoxmlEmbeddedObject = OfficeOpenXml.Wordprocessing.EmbeddedObject;
+using W14 = OfficeOpenXml.Office2010.Word;
 
 /// <summary>
 /// Markup that names something of the part it was written in: a picture or a link by its relationship, a list

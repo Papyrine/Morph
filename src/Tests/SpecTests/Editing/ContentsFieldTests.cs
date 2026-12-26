@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 using static EditDocuments;
 using static ReviewDocuments;
 
@@ -64,7 +64,7 @@ public class ContentsFieldTests
                 .Select(_ => _ switch
                 {
                     Text text => text.Text,
-                    TabChar when _.Parent is DocumentFormat.OpenXml.Wordprocessing.Run => ">",
+                    TabChar when _.Parent is OfficeOpenXml.Wordprocessing.Run => ">",
                     Break => "/",
                     _ => ""
                 }));

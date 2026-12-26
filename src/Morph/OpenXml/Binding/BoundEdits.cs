@@ -1,5 +1,5 @@
-using W14 = DocumentFormat.OpenXml.Office2010.Word;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
+using W14 = OfficeOpenXml.Office2010.Word;
+using W15 = OfficeOpenXml.Office2013.Word;
 
 /// <summary>
 /// Writes what an edit leaves in a bound content control back to the XML it is bound to, as Word does when

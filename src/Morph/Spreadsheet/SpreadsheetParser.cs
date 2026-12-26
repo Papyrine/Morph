@@ -1,5 +1,5 @@
-﻿using S = DocumentFormat.OpenXml.Spreadsheet;
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
+﻿using S = OfficeOpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
 
 /// <summary>
 /// Parses an XLSX package into the shared <see cref="ParsedDocument"/> model.

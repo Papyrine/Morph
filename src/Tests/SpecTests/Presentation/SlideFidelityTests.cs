@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Slide rules read off PowerPoint's own exports of the corpus decks, or probed in PowerPoint 16

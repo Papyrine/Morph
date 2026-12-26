@@ -1,5 +1,5 @@
 // Morph has its own Run and Paragraph in scope here, so the OOXML ones are qualified.
-using W = DocumentFormat.OpenXml.Wordprocessing;
+using W = OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Cover for <see cref="DocumentConverter.GetPageTexts(Stream, ImageExportOptions)"/> — the text of

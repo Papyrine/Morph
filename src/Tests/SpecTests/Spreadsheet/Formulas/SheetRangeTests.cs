@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// References to the same cells of a range of sheets, <c>Jan:Mar!A1</c>, when the sheets are renamed, deleted

@@ -128,5 +128,5 @@ public class HtmlTableWidthTests
     [Arguments("cellpadding=5", 3, 3, 3, 3)]
     [Arguments("", 0.75, 0.75, 0.75, 0.75)]
     public async Task ATablesPadding_IsItsCells(string attributes, double top, double right, double bottom, double left) =>
-        await Assert.That(Table($"<table {attributes}>{row}</table>").Properties.DefaultCellPadding).IsEqualTo(new CellSpacing(top, right, bottom, left));
+        await Assert.That(Table($"<table {attributes}>{row}</table>").Properties.DefaultCellPadding).IsEqualTo(new(top, right, bottom, left));
 }

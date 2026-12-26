@@ -1,5 +1,5 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = DocumentFormat.OpenXml.Wordprocessing.RunProperties;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 
 // Typing over text selected across paragraphs (WordProbe E-10, E-10b, E-10c, R-E-4). Unlike Backspace and
 // Delete, which leave the paragraphs at either end apart (Delete), a typed character joins them: what is

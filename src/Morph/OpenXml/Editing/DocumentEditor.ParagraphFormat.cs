@@ -1,4 +1,4 @@
-using OoxmlParagraphProperties = DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties;
+using OoxmlParagraphProperties = OfficeOpenXml.Wordprocessing.ParagraphProperties;
 
 // Word's Paragraph dialog: alignment, indents, spacing, and how a paragraph breaks across pages.
 // Word-probed 2026-10-21 (Word 365 over COM, ParagraphFormat set on one paragraph):

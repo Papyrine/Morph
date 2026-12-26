@@ -1,7 +1,7 @@
-using OoxmlEndnote = DocumentFormat.OpenXml.Wordprocessing.Endnote;
-using OoxmlFieldCode = DocumentFormat.OpenXml.Wordprocessing.FieldCode;
-using OoxmlFootnote = DocumentFormat.OpenXml.Wordprocessing.Footnote;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlEndnote = OfficeOpenXml.Wordprocessing.Endnote;
+using OoxmlFieldCode = OfficeOpenXml.Wordprocessing.FieldCode;
+using OoxmlFootnote = OfficeOpenXml.Wordprocessing.Footnote;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 using Unit = ParagraphContent.Unit;
 
 // What is not text, deleted: a picture, a page or column break, a field, a note's reference. The

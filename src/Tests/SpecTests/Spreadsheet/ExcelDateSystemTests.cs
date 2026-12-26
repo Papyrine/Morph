@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The two date systems a workbook can count its serials in (ECMA-376 §18.2.28 <c>date1904</c>),

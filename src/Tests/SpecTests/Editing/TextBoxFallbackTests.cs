@@ -34,7 +34,7 @@ public class TextBoxFallbackTests
     {
         var edited = DocumentEditor.Rewrite(Fixture(), 2, [EditDocuments.Reads(T(0, "Box line 2"))], Plain).Document;
 
-        var shapes = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Vml.TextBox>().Count());
+        var shapes = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Vml.TextBox>().Count());
         await Assert.That(shapes).IsEqualTo(1);
         await Assert.That(Reads(edited, 4)).IsEqualTo("Box line 2");
     }

@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// The parts of an <c>a:gradFill</c> that say where it runs besides its angle: its path, the focus of that,

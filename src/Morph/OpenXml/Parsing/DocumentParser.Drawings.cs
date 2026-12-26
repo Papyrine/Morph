@@ -1,9 +1,9 @@
-﻿using A = DocumentFormat.OpenXml.Drawing;
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using PIC = DocumentFormat.OpenXml.Drawing.Pictures;
-using WPG = DocumentFormat.OpenXml.Office2010.Word.DrawingGroup;
-using WPS = DocumentFormat.OpenXml.Office2010.Word.DrawingShape;
+﻿using A = OfficeOpenXml.Drawing;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using PIC = OfficeOpenXml.Drawing.Pictures;
+using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
+using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 
 /// <summary>
 /// A drawing: inline and anchored pictures, charts and groups, and how they wrap.

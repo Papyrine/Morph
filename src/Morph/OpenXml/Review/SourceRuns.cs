@@ -1,4 +1,4 @@
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// The coordinate system a <see cref="RunSource"/> is written in, shared by the two sides that must agree
@@ -85,7 +85,7 @@ static class SourceRuns
         {
             Text text => EffectiveText(text.Text, text.Space?.Value).Length,
             DeletedText text => EffectiveText(text.Text, text.Space?.Value).Length,
-            SoftHyphen or NoBreakHyphen or TabChar or DocumentFormat.OpenXml.Wordprocessing.PositionalTab => 1,
+            SoftHyphen or NoBreakHyphen or TabChar or OfficeOpenXml.Wordprocessing.PositionalTab => 1,
             Break lineBreak when IsLineBreak(lineBreak) => 1,
             FootnoteReference {Id: not null} => 1,
             EndnoteReference {Id: not null} => 1,
@@ -115,7 +115,7 @@ static class SourceRuns
                 case NoBreakHyphen:
                     builder.Append('‑');
                     break;
-                case TabChar or DocumentFormat.OpenXml.Wordprocessing.PositionalTab:
+                case TabChar or OfficeOpenXml.Wordprocessing.PositionalTab:
                     builder.Append('\t');
                     break;
                 case Break lineBreak when IsLineBreak(lineBreak):

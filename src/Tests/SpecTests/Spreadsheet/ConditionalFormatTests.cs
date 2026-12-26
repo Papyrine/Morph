@@ -1,5 +1,5 @@
 using System.Security;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Which cells a conditional rule holds for. Every expectation is Excel's own (16.0 build 20625,

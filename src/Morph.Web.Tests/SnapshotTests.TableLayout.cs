@@ -1,6 +1,6 @@
-using WordRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
-using WordCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using WordTable = DocumentFormat.OpenXml.Wordprocessing.Table;
+using WordRow = OfficeOpenXml.Wordprocessing.TableRow;
+using WordCell = OfficeOpenXml.Wordprocessing.TableCell;
+using WordTable = OfficeOpenXml.Wordprocessing.Table;
 using static EditFixtures;
 
 // The Table and Layout tabs end to end: each press acts on the table or the section the caret is in,

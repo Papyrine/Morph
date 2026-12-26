@@ -1,4 +1,4 @@
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Covers <see cref="ExportOptions.UseLetterPageSize"/> against a worksheet that states no

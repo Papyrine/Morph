@@ -12,7 +12,7 @@ public class InsertTests
     const string pageBreak = "<w:p><w:r><w:br w:type=\"page\" /></w:r></w:p>";
 
     static string Body(byte[] docx) =>
-        Xml(docx).Replace(Bare(Read(docx, _ => _.MainDocumentPart!.Document!.Body!.GetFirstChild<DocumentFormat.OpenXml.Wordprocessing.SectionProperties>()?.OuterXml ?? "")), "");
+        Xml(docx).Replace(Bare(Read(docx, _ => _.MainDocumentPart!.Document!.Body!.GetFirstChild<OfficeOpenXml.Wordprocessing.SectionProperties>()?.OuterXml ?? "")), "");
 
     // Page breaks
 
@@ -99,9 +99,9 @@ public class InsertTests
             "<w:tblGrid><w:gridCol w:w=\"3005\" /><w:gridCol w:w=\"3005\" /><w:gridCol w:w=\"3006\" /></w:tblGrid>" +
             "<w:tr><w:tc><w:tcPr><w:tcW w:w=\"3005\" w:type=\"dxa\" /></w:tcPr><w:p /></w:tc>");
         await Assert.That(body).EndsWith("</w:tbl><w:p><w:r><w:t xml:space=\"preserve\"> here</w:t></w:r></w:p>");
-        await Assert.That(Read(result.Document, _ => _.MainDocumentPart!.Document!.Body!.Descendants<DocumentFormat.OpenXml.Wordprocessing.TableRow>().Count())).IsEqualTo(2);
+        await Assert.That(Read(result.Document, _ => _.MainDocumentPart!.Document!.Body!.Descendants<OfficeOpenXml.Wordprocessing.TableRow>().Count())).IsEqualTo(2);
         await Assert.That((result.Paragraph, result.Offset)).IsEqualTo((1, 0));
-        await Assert.That(Read(result.Document, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<DocumentFormat.OpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value!).ToList())).IsEquivalentTo(["TableGrid", "TableNormal"]);
+        await Assert.That(Read(result.Document, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<OfficeOpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value!).ToList())).IsEquivalentTo(["TableGrid", "TableNormal"]);
     }
 
     // Word-probed 2026-10-18: at an empty paragraph the table goes before it, and the paragraph
@@ -218,7 +218,7 @@ public class InsertTests
         await Assert.That(body).StartsWith("<w:p><w:hyperlink xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" w:history=\"1\" r:id=\"rId1\">");
         await Assert.That(body).Contains("<w:r><w:rPr><w:rStyle w:val=\"Hyperlink\" /></w:rPr><w:t xml:space=\"preserve\">Link</w:t></w:r></w:hyperlink>");
         await Assert.That(Read(edited, _ => _.MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())).IsEqualTo("https://example.com/");
-        await Assert.That(Read(edited, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<DocumentFormat.OpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value!).ToList())).Contains("Hyperlink");
+        await Assert.That(Read(edited, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<OfficeOpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value!).ToList())).Contains("Hyperlink");
     }
 
     // Word's Insert Link with nothing selected: the text to display goes in at the caret, linked.
@@ -258,7 +258,7 @@ public class InsertTests
         var edited = DocumentEditor.Link(docx, At(0, 0), At(1, 8), "https://example.com/", Plain);
 
         await Assert.That(Shape(edited)).IsEqualTo("<[Visit ]{+[our site]+}>{+[ today]+} ¶");
-        var insertions = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.InsertedRun>().Select(inserted => inserted.Author!.Value + inserted.Id!.Value).ToList());
+        var insertions = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.InsertedRun>().Select(inserted => inserted.Author!.Value + inserted.Id!.Value).ToList());
         await Assert.That(insertions).HasDistinctItems();
         await Assert.That(insertions.All(_ => _.StartsWith("Bob", StringComparison.Ordinal))).IsTrue();
     }
@@ -273,7 +273,7 @@ public class InsertTests
         var edited = DocumentEditor.Link(docx, At(1, 0), At(1, 3), "#end", Plain);
 
         await Assert.That(Shape(edited)).IsEqualTo("<[old ]><{+[new]+}> ¶");
-        var anchors = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<DocumentFormat.OpenXml.Wordprocessing.Hyperlink>().Select(link => link.Anchor!.Value!).ToList());
+        var anchors = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Hyperlink>().Select(link => link.Anchor!.Value!).ToList());
         await Assert.That(string.Join(' ', anchors)).IsEqualTo("top end");
     }
 

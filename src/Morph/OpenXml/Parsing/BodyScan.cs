@@ -1,6 +1,6 @@
-using DW = DocumentFormat.OpenXml.Drawing.Wordprocessing;
-using OoxmlEmbeddedObject = DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
+using DW = OfficeOpenXml.Drawing.Wordprocessing;
+using OoxmlEmbeddedObject = OfficeOpenXml.Wordprocessing.EmbeddedObject;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 
 /// <summary>
 /// What <see cref="DocumentParser"/> reads off the body beside its block structure: the fields, the

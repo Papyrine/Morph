@@ -1,4 +1,4 @@
-using A = DocumentFormat.OpenXml.Drawing;
+using A = OfficeOpenXml.Drawing;
 
 /// <summary>
 /// Resolves a DrawingML table style (<c>a:tblStyle</c>, one of PowerPoint's own or one the deck defines)

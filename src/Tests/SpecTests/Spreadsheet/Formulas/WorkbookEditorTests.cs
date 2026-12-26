@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// The workbook editor: typing into cells as Excel reads typing, the formulas worked out again and their

@@ -1,9 +1,9 @@
-using OoxmlComment = DocumentFormat.OpenXml.Wordprocessing.Comment;
-using OoxmlRun = DocumentFormat.OpenXml.Wordprocessing.Run;
-using OoxmlTableCellProperties = DocumentFormat.OpenXml.Wordprocessing.TableCellProperties;
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
-using OoxmlTableRow = DocumentFormat.OpenXml.Wordprocessing.TableRow;
-using W15 = DocumentFormat.OpenXml.Office2013.Word;
+using OoxmlComment = OfficeOpenXml.Wordprocessing.Comment;
+using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
+using OoxmlTableCellProperties = OfficeOpenXml.Wordprocessing.TableCellProperties;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
+using OoxmlTableRow = OfficeOpenXml.Wordprocessing.TableRow;
+using W15 = OfficeOpenXml.Office2013.Word;
 
 /// <summary>
 /// A Word document's comments and tracked changes, read for a reviewer: each comment with its thread and
@@ -897,7 +897,7 @@ sealed class DocumentReview
 
         static bool HasContent(OoxmlRun run, string text) =>
             text.Length > 0 ||
-            run.ChildElements.Any(_ => _ is Break or Drawing or Picture or DocumentFormat.OpenXml.Wordprocessing.EmbeddedObject or SymbolChar);
+            run.ChildElements.Any(_ => _ is Break or Drawing or Picture or OfficeOpenXml.Wordprocessing.EmbeddedObject or SymbolChar);
 
         // The revisions on the paragraph's mark take their place here, after its runs.
         void EndParagraph()

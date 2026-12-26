@@ -1,4 +1,4 @@
-using OoxmlTableCell = DocumentFormat.OpenXml.Wordprocessing.TableCell;
+using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;
 
 // A section's page — its margins, its size, which way up it is — and section breaks. Word-probed
 // 2026-10-19 (Word 365 over COM, a two-paragraph document from the blank template):
@@ -296,7 +296,7 @@ static partial class DocumentEditor
                 return null;
             }
 
-            IEnumerable<FootnoteEndnoteReferenceType> references = owner is DocumentFormat.OpenXml.Wordprocessing.Endnote
+            IEnumerable<FootnoteEndnoteReferenceType> references = owner is OfficeOpenXml.Wordprocessing.Endnote
                 ? body.Descendants<EndnoteReference>()
                 : body.Descendants<FootnoteReference>();
             if (references.FirstOrDefault(_ => _.Id?.Value == note)?.Ancestors<Paragraph>().FirstOrDefault() is not { } referring)
@@ -333,14 +333,14 @@ static partial class DocumentEditor
             {
                 ending = paragraph;
                 if (paragraph.ParagraphProperties?.SectionProperties != null ||
-                    paragraph.NextSibling() is not (Paragraph or DocumentFormat.OpenXml.Wordprocessing.Table))
+                    paragraph.NextSibling() is not (Paragraph or OfficeOpenXml.Wordprocessing.Table))
                 {
                     // Something has to follow the break for the section after it to hold.
                     after = NewParagraphLike(paragraph);
                     if (paragraph.ParagraphProperties?.SectionProperties is { } own)
                     {
                         own.Remove();
-                        (after.ParagraphProperties ?? after.PrependChild(new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties())).AppendChild(own);
+                        (after.ParagraphProperties ?? after.PrependChild(new OfficeOpenXml.Wordprocessing.ParagraphProperties())).AppendChild(own);
                     }
 
                     paragraph.InsertAfterSelf(after);
@@ -355,7 +355,7 @@ static partial class DocumentEditor
                 ending = Split(At(paragraph, offset));
             }
 
-            var properties = ending.ParagraphProperties ?? ending.PrependChild(new DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties());
+            var properties = ending.ParagraphProperties ?? ending.PrependChild(new OfficeOpenXml.Wordprocessing.ParagraphProperties());
             properties.SectionProperties = copy;
             if (options.Track &&
                 !ReferenceEquals(ending, paragraph))
@@ -381,7 +381,7 @@ static partial class DocumentEditor
         Paragraph NewParagraphLike(Paragraph like)
         {
             var paragraph = new Paragraph();
-            if (like.ParagraphProperties?.CloneNode(true) is DocumentFormat.OpenXml.Wordprocessing.ParagraphProperties copy)
+            if (like.ParagraphProperties?.CloneNode(true) is OfficeOpenXml.Wordprocessing.ParagraphProperties copy)
             {
                 copy.RemoveAllChildren<SectionProperties>();
                 copy.RemoveAllChildren<ParagraphPropertiesChange>();

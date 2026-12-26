@@ -423,7 +423,7 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(cut.FindAll(".sheet-tab-rename")).IsEmpty();
         using var stream = new MemoryStream(changed!);
         using var document = SpreadsheetDocument.Open(stream, false);
-        await Assert.That(document.WorkbookPart!.Workbook!.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().Single().Name!.Value).IsEqualTo("March invoice");
+        await Assert.That(document.WorkbookPart!.Workbook!.Sheets!.Elements<OfficeOpenXml.Spreadsheet.Sheet>().Single().Name!.Value).IsEqualTo("March invoice");
     }
 
     // A name Excel would refuse keeps the box open, and the status bar says why; Escape gives up.

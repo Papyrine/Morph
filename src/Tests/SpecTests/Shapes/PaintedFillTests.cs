@@ -1,5 +1,5 @@
-using XDR = DocumentFormat.OpenXml.Drawing.Spreadsheet;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using XDR = OfficeOpenXml.Drawing.Spreadsheet;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// Pattern fills and gradients in Word's and Excel's shapes. Word 16's own page of them has the same cells,

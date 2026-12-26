@@ -1,5 +1,5 @@
-using DocumentFormat.OpenXml.Validation;
-using S = DocumentFormat.OpenXml.Spreadsheet;
+using OfficeOpenXml.Validation;
+using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>
 /// What-if data tables when rows and columns are inserted and deleted and cells are cut: what Excel made of the

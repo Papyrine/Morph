@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Wordprocessing;
+using OfficeOpenXml.Wordprocessing;
 
 /// <summary>
 /// Every <c>input.docx</c> scenario under <c>Tests\Inputs\</c> must declare an explicit
