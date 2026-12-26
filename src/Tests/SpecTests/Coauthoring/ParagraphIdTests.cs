@@ -41,7 +41,7 @@ public class ParagraphIdTests
         foreach (var id in ids)
         {
             await Assert.That(id).IsNotNull();
-            await Assert.That(id!).Matches("^[0-9A-F]{8}$");
+            await Assert.That(id).Matches("^[0-9A-F]{8}$");
             await Assert.That(int.Parse(id!, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).IsGreaterThan(0);
         }
     }

@@ -55,7 +55,7 @@ public partial class SnapshotTests
         var now = DateTime.Now;
         string[] days = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
         var label = await page.TextContentAsync(".editor-dialog [data-format='dddd d MMMM yyyy']");
-        await Assert.That(label!).StartsWith(days[(int) now.DayOfWeek]);
+        await Assert.That(label).StartsWith(days[(int) now.DayOfWeek]);
     }
 
     [Test]

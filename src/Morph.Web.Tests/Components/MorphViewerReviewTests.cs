@@ -320,7 +320,7 @@ public class MorphViewerReviewTests : BunitTestContext
         await Assert.That(cut.Find("button[aria-label=Redo]").HasAttribute("disabled")).IsTrue();
 
         await cut.Find("button[aria-label=Undo]").ClickAsync(new());
-        await Assert.That(reported!.AsSpan().SequenceEqual(Tracked)).IsTrue();
+        await Assert.That(reported.AsSpan().SequenceEqual(Tracked)).IsTrue();
         await Assert.That(cut.FindAll(".review-card").Count).IsEqualTo(2);
         await Assert.That(cut.Find("button[aria-label=Undo]").HasAttribute("disabled")).IsTrue();
 

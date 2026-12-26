@@ -159,7 +159,7 @@ public class NumberingTests
         foreach (var para in numbered)
         {
             await Assert.That(para.Properties.Numbering!.Text).IsNotNull();
-            await Assert.That(para.Properties.Numbering!.Text.Length).IsGreaterThan(0);
+            await Assert.That(para.Properties.Numbering.Text.Length).IsGreaterThan(0);
         }
     }
 

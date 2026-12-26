@@ -990,7 +990,7 @@ static class PdfPainter
     static void ShadeCell(PdfRenderContext context, Surface surface, PlacedTableRow row, PlacedCell cell)
     {
         var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
-        PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(cell.BackgroundColorHex!), x, cell.Y, width, cell.Height);
+        PdfShapeDrawing.FillRectangle(context, surface, PdfRenderContext.ParseColor(cell.BackgroundColorHex), x, cell.Y, width, cell.Height);
     }
 
     // Each cell: shading first, then its content, then its borders on top — Word's cell paint order.

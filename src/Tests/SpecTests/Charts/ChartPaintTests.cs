@@ -47,7 +47,7 @@ public class ChartPaintTests
         foreach (var shape in filled)
         {
             await Assert.That(shape.Shape.Gradient!.StartColorHex).IsEqualTo("FF0000");
-            await Assert.That(shape.Shape.Gradient!.DirectionDegrees).IsEqualTo(90);
+            await Assert.That(shape.Shape.Gradient.DirectionDegrees).IsEqualTo(90);
         }
     }
 
@@ -70,7 +70,7 @@ public class ChartPaintTests
         foreach (var shape in drawing.Shapes)
         {
             await Assert.That(shape.Shape.Pattern!.Preset).IsEqualTo("wdUpDiag");
-            await Assert.That(shape.Shape.Pattern!.ForeColorHex).IsEqualTo("FF0000");
+            await Assert.That(shape.Shape.Pattern.ForeColorHex).IsEqualTo("FF0000");
         }
     }
 
@@ -131,7 +131,7 @@ public class ChartPaintTests
         var outlines = items.OfType<PlacedShape>().Where(_ => _.Shape is {FillColorHex: null, LineColorHex: "123456"}).ToList();
 
         await Assert.That(pictures.Count).IsGreaterThan(4);
-        await Assert.That(pictures.All(_ => _.Data!.SequenceEqual(png))).IsTrue();
+        await Assert.That(pictures.All(_ => _.Data.SequenceEqual(png))).IsTrue();
         await Assert.That(outlines.Count(_ => pictures.Any(image => image.X == _.X && image.Height == _.Height))).IsEqualTo(pictures.Count);
     }
 

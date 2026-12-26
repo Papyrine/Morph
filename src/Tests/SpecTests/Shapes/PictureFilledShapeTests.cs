@@ -179,7 +179,7 @@ public class PictureFilledShapeTests
         var run = Word(picture, inline: true).Elements.OfType<ParagraphElement>().SelectMany(_ => _.Runs).Single(_ => _.InlineImageData != null);
 
         await Assert.That(run.InlineImageCrop!.Left).IsEqualTo(-2 / 3d).Within(1e-6);
-        await Assert.That(run.InlineImageCrop!.Right).IsEqualTo(0).Within(1e-6);
+        await Assert.That(run.InlineImageCrop.Right).IsEqualTo(0).Within(1e-6);
     }
 
     [Test]
@@ -191,7 +191,7 @@ public class PictureFilledShapeTests
 
         var filled = (FloatingShapeElement) group.Members.Single().Element;
         await Assert.That(filled.ImageCrop!.Left).IsEqualTo(-2 / 3d).Within(1e-6);
-        await Assert.That(filled.ImageCrop!.Right).IsEqualTo(0).Within(1e-6);
+        await Assert.That(filled.ImageCrop.Right).IsEqualTo(0).Within(1e-6);
     }
 
     // The tiles are 30 square. From the near corner of what is filled, 80 across and 40 down; and to the far

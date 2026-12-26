@@ -209,7 +209,7 @@ public class ShapeSofteningTests
         const string svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 12"><rect width="20" height="12" fill="#FF0000"/></svg>""";
         const string beside = """<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="rIdSvg"/></a:ext></a:extLst>""";
         var shape = PictureFiles.SlideFilled(picture, beside, Line(6) + softEdge, svg: Encoding.UTF8.GetBytes(svg)).OfType<FloatingShapeElement>().Single();
-        await Assert.That(shape.ImageData!.SequenceEqual(picture)).IsTrue();
+        await Assert.That(shape.ImageData.SequenceEqual(picture)).IsTrue();
         await Assert.That(shape.ImageContentType).IsEqualTo("image/png");
     }
 
@@ -223,7 +223,7 @@ public class ShapeSofteningTests
             var soft = PictureFiles.SlideFilled(picture, properties: dashed + softEdge, fill: fill).OfType<FloatingShapeElement>().Single();
             var sharp = PictureFiles.SlideFilled(picture, properties: dashed, fill: fill).OfType<FloatingShapeElement>().Last();
             await Assert.That((soft.LineColorHex, soft.LineWidthPoints, soft.RoundCap)).IsEqualTo(("0000FF", 6, true));
-            await Assert.That(soft.LineDashPattern!).IsEquivalentTo(sharp.LineDashPattern!);
+            await Assert.That(soft.LineDashPattern).IsEquivalentTo(sharp.LineDashPattern!);
         }
     }
 
@@ -266,7 +266,7 @@ public class ShapeSofteningTests
         var second = pictures.Drawn(Placed(shape) with {X = 70, Y = 90})!.OfType<PlacedImage>().Single();
 
         await Assert.That(effects.Drawn).IsEqualTo(1);
-        await Assert.That(second.Data).IsSameReferenceAs(first.Data!);
+        await Assert.That(second.Data).IsSameReferenceAs(first.Data);
         await Assert.That((second.X - first.X, second.Y - first.Y)).IsEqualTo((20, 40));
     }
 

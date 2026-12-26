@@ -54,8 +54,8 @@ public class SlideTableMergeTests
             Cell("", "vMerge=\"1\"", blue) + Cell("b") + Cell("c"));
         var last = table.Rows[1].Cells[0].Properties.Borders!;
 
-        await Assert.That(last.Bottom!.ColorHex).IsEqualTo("FF0000");
-        await Assert.That(last.Right!.IsVisible).IsFalse();
+        await Assert.That(last.Bottom.ColorHex).IsEqualTo("FF0000");
+        await Assert.That(last.Right.IsVisible).IsFalse();
     }
 
     static string Text(TableCell cell) => cell.Content.FirstParagraph().Runs.Text();

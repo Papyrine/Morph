@@ -333,7 +333,7 @@ static partial class WorkbookEditor
                 format.ApplyNumberFormat = true;
             }
 
-            var index = Add(stylesheet.CellFormats!, format, ref formats);
+            var index = Add(stylesheet.CellFormats, format, ref formats);
             made[(style, change, edges)] = index;
             return index;
         }
@@ -388,7 +388,7 @@ static partial class WorkbookEditor
             }
 
             Order(font);
-            return Add(stylesheet.Fonts!, font, ref fonts);
+            return Add(stylesheet.Fonts, font, ref fonts);
         }
 
         static void Toggle<T>(S.Font font, bool? on)
@@ -472,7 +472,7 @@ static partial class WorkbookEditor
                 Edge<S.TopBorder>(existing.TopBorder, keep, edges.HasFlag(Edges.Top)),
                 Edge<S.BottomBorder>(existing.BottomBorder, keep, edges.HasFlag(Edges.Bottom)),
                 new S.DiagonalBorder());
-            return Add(stylesheet.Borders!, border, ref borders);
+            return Add(stylesheet.Borders, border, ref borders);
         }
 
         static T Edge<T>(S.BorderPropertiesType? existing, bool keep, bool thin)

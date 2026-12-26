@@ -288,7 +288,7 @@ sealed partial class ChartComposer
             }
             else
             {
-                AddRule(stage.At(0, level, at), stage.At(1, level, at), categoryLine!, items);
+                AddRule(stage.At(0, level, at), stage.At(1, level, at), categoryLine, items);
             }
         }
 

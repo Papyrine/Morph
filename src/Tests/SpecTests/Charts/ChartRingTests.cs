@@ -170,7 +170,7 @@ public class ChartRingTests
             ChartXml.Series(1, "3 2 1", Points("444444", "555555", "666666"), "", categories),
             "doughnutChart").Replace("<c:varyColors val=\"1\"/>", $"<c:varyColors val=\"{vary}\"/>");
         var drawing = ChartXml.Draw(ChartXml.Space(plot, "", "<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>", automaticLayout: true), 400, 300);
-        var keys = drawing.Shapes.Where(_ => _.Shape.Subpaths == null).Select(_ => _.Shape.FillColorHex!);
+        var keys = drawing.Shapes.Where(_ => _.Shape.Subpaths == null).Select(_ => _.Shape.FillColorHex);
 
         await Assert.That(string.Join(',', drawing.Texts)).IsEqualTo(names);
         await Assert.That(string.Join(',', keys)).IsEqualTo(colors);

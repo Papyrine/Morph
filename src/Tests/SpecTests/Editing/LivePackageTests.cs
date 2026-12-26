@@ -101,7 +101,7 @@ public class LivePackageTests
         var (live, fresh) = EditAgain(first, paragraph.Ordinal);
 
         await Assert.That(borrowed!.Elements.OfType<ParagraphElement>().First().Runs.Text()).IsEqualTo("from Paris by sea at noonx");
-        await Assert.That(Drawn(borrowed!)).IsEqualTo(Drawn(read));
+        await Assert.That(Drawn(borrowed)).IsEqualTo(Drawn(read));
         await Assert.That(Parts(live)).IsEqualTo(Parts(fresh));
         await Assert.That(Regex.Count(Parts(live), @"<(\w+:)?smartTag ")).IsEqualTo(7);
     }

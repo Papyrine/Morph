@@ -296,7 +296,7 @@ public class HtmlStyleTests
     public async Task ACellsPadding_IsOverTheTablesASideAtATime(string style, string expected)
     {
         var table = Table($"<table cellpadding=\"20\"><tr><td style=\"{style}\">x</td></tr></table>");
-        var padding = table.Rows[0].Cells[0].Properties.Padding ?? table.Properties.DefaultCellPadding!;
+        var padding = table.Rows[0].Cells[0].Properties.Padding ?? table.Properties.DefaultCellPadding;
         await Assert.That($"{padding.Top} {padding.Right} {padding.Bottom} {padding.Left}").IsEqualTo(expected);
     }
 

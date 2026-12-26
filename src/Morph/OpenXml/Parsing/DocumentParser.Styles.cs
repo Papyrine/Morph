@@ -338,7 +338,7 @@ sealed partial class DocumentParser
                 // w:val and w:color come down the chain apart (see the run-level read).
                 if (underlineElement is {Val.HasValue: true})
                 {
-                    underline = underlineElement.Val!.Value != UnderlineValues.None;
+                    underline = underlineElement.Val.Value != UnderlineValues.None;
                     underlineStyle = UnderlineStyleOf(underlineElement);
                 }
 

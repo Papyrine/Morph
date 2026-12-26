@@ -466,7 +466,7 @@ public class SheetShiftTests
             var sheet = Sheet(_, 0);
             return (
                 sheet.Elements<S.ConditionalFormatting>().Select(format => format.SequenceOfReferences!.InnerText!).ToList(),
-                sheet.Descendants<S.DataValidation>().Select(validation => validation.SequenceOfReferences!.InnerText!).ToList());
+                sheet.Descendants<S.DataValidation>().Select(validation => validation.SequenceOfReferences!.InnerText).ToList());
         });
         await Assert.That(formats).IsEquivalentTo(["E7:H9"]);
         await Assert.That(validations).Contains("B6:C6");

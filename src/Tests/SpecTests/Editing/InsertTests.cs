@@ -218,7 +218,7 @@ public class InsertTests
         await Assert.That(body).StartsWith("<w:p><w:hyperlink xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" w:history=\"1\" r:id=\"rId1\">");
         await Assert.That(body).Contains("<w:r><w:rPr><w:rStyle w:val=\"Hyperlink\" /></w:rPr><w:t xml:space=\"preserve\">Link</w:t></w:r></w:hyperlink>");
         await Assert.That(Read(edited, _ => _.MainDocumentPart!.HyperlinkRelationships.Single().Uri.ToString())).IsEqualTo("https://example.com/");
-        await Assert.That(Read(edited, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<OfficeOpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value!).ToList())).Contains("Hyperlink");
+        await Assert.That(Read(edited, _ => _.MainDocumentPart!.StyleDefinitionsPart!.Styles!.Elements<OfficeOpenXml.Wordprocessing.Style>().Select(style => style.StyleId!.Value).ToList())).Contains("Hyperlink");
     }
 
     // Word's Insert Link with nothing selected: the text to display goes in at the caret, linked.
@@ -273,7 +273,7 @@ public class InsertTests
         var edited = DocumentEditor.Link(docx, At(1, 0), At(1, 3), "#end", Plain);
 
         await Assert.That(Shape(edited)).IsEqualTo("<[old ]><{+[new]+}> ¶");
-        var anchors = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Hyperlink>().Select(link => link.Anchor!.Value!).ToList());
+        var anchors = Read(edited, _ => _.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Hyperlink>().Select(link => link.Anchor!.Value).ToList());
         await Assert.That(string.Join(' ', anchors)).IsEqualTo("top end");
     }
 

@@ -103,7 +103,7 @@ static class WrittenWorkbook
             part.Table = new($"<table xmlns=\"{Main}\" {attributes}>{xml}</table>");
             worksheet.AppendChild(new S.TableParts(new S.TablePart
             {
-                Id = worksheet.WorksheetPart!.GetIdOfPart(part)
+                Id = worksheet.WorksheetPart.GetIdOfPart(part)
             })
             {
                 Count = 1

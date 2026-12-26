@@ -129,8 +129,8 @@ public class GradientPlacementTests
             Tile = new(0.5, 0, 0, 0)
         };
 
-        await Assert.That(gradient with { Stops = [.. gradient.Stops!] }).IsEqualTo(gradient);
-        await Assert.That(gradient with { Stops = [.. gradient.Stops!.Reverse()] }).IsNotEqualTo(gradient);
+        await Assert.That(gradient with { Stops = [.. gradient.Stops] }).IsEqualTo(gradient);
+        await Assert.That(gradient with { Stops = [.. gradient.Stops.Reverse()] }).IsNotEqualTo(gradient);
         await Assert.That(gradient with { Tile = new(0, 0, 0.5, 0) }).IsNotEqualTo(gradient);
         await Assert.That(gradient with { Tile = default }).IsNotEqualTo(gradient);
         await Assert.That(gradient with { DirectionDegrees = 90 }).IsNotEqualTo(gradient);
@@ -372,7 +372,7 @@ public class GradientPlacementTests
         };
 
         // The part's long side goes through the focus, so it has two edges the gradient runs out to
-        var placed = (PlacedFanGradient) Place(shape.Gradient!, shape.Parts().Single());
+        var placed = (PlacedFanGradient) Place(shape.Gradient, shape.Parts().Single());
 
         await Assert.That(placed.Pieces.Count).IsEqualTo(ownEdges ? pieces - 1 : pieces);
         await At(placed.Pieces[0].Start, 200, 150);

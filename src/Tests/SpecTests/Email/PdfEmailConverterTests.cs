@@ -60,7 +60,7 @@ public class PdfEmailConverterTests
         using var document = PdfiumDocument.Load(pdf);
         await Assert.That(document.PageCount).IsEqualTo(1);
         using var page = document.LoadPage(0);
-        var text = page.GetText()!;
+        var text = page.GetText();
         await Assert.That(text).Contains("Quarterly review on Thursday");
         await Assert.That(text).Contains("Sam Taylor <sam.taylor@example.org>");
         await Assert.That(text).Contains("Priya Nair <priya.nair@example.org>, Alex Chen <alex.chen@example.org>");

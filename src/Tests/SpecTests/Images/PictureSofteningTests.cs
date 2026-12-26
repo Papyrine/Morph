@@ -140,7 +140,7 @@ public class PictureSofteningTests
         var second = pictures.Soften(Placed(Solid, new(12)) with {X = 70, RotationDegrees = 30, FlipHorizontal = true});
 
         await Assert.That(effects.Drawn).IsEqualTo(1);
-        await Assert.That(second.Data).IsSameReferenceAs(first.Data!);
+        await Assert.That(second.Data).IsSameReferenceAs(first.Data);
         await Assert.That((second.X, second.RotationDegrees, second.FlipHorizontal)).IsEqualTo((70, 30, true));
     }
 
@@ -296,7 +296,7 @@ public class PictureSofteningTests
     static Image<Rgba32> Drawn(PlacedImage image, out PlacedImage placed)
     {
         placed = new SoftPictures(new SkiaImageEffects(), 120).Soften(image);
-        return Image.Load<Rgba32>(placed.Data!);
+        return Image.Load<Rgba32>(placed.Data);
     }
 
     static async Task AssertColor(Rgba32 actual, Rgba32 expected, int within = 1, string painter = "Skia")

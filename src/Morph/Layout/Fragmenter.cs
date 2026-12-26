@@ -6214,7 +6214,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // shows round it down to the part's foot.
         void StandInHost(List<OpenMerge> merges, OpenMerge merge, List<PlacedCell> cells, float foot)
         {
-            var host = merge.Host!;
+            var host = merge.Host;
             var index = items.Count - 1;
             while (!ReferenceEquals(items[index], host))
             {

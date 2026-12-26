@@ -100,7 +100,7 @@ public class SlideFillTests
             "Text")).Single();
 
         await Assert.That(box.Gradient!.StartColorHex).IsEqualTo("FF0000");
-        await Assert.That(box.Gradient!.EndColorHex).IsEqualTo("0000FF");
+        await Assert.That(box.Gradient.EndColorHex).IsEqualTo("0000FF");
 
         var chrome = box.Chrome()!;
         await Assert.That(chrome.Gradient).IsSameReferenceAs(box.Gradient);

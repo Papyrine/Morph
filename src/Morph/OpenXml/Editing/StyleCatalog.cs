@@ -26,7 +26,7 @@ static class StyleCatalog
                 continue;
             }
 
-            var gallery = BuiltInStyles.Gallery.Contains(style.StyleId!.Value!) ||
+            var gallery = BuiltInStyles.Gallery.Contains(style.StyleId!.Value) ||
                           (style.PrimaryStyle.IsOn() && !style.SemiHidden.IsOn());
             if (!gallery &&
                 style.SemiHidden.IsOn())

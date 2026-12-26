@@ -411,7 +411,7 @@ public class ReviewEditorTests
                 .ToDictionary(_ => _.ParaId!.Value!, _ => _.DurableId!.Value!);
             var stamped = main.WordCommentsExtensiblePart!.CommentsExtensible!
                 .Elements<OfficeOpenXml.Office2021.Word.CommentsExt.CommentExtensible>()
-                .ToDictionary(_ => _.DurableId!.Value!, _ => _.DateUtc!.InnerText!);
+                .ToDictionary(_ => _.DurableId!.Value!, _ => _.DateUtc!.InnerText);
             return string.Join(
                 ' ',
                 main.WordprocessingCommentsPart!.Comments!

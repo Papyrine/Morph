@@ -981,7 +981,7 @@ static class ImageSharpPainter
     static void ShadeCell(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedTableRow row, PlacedCell cell)
     {
         var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
-        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex!);
+        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex);
     }
 
     // See SkiaPainter.PaintTableRow, and PlacedTableRow.ShadesFirst for a row with spilling text.

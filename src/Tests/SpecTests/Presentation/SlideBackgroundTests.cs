@@ -36,7 +36,7 @@ public class SlideBackgroundTests
 
         await Assert.That(background.ImageData).IsNotNull();
         await Assert.That(background.ImageTile!.WidthPoints).IsEqualTo(180).Within(0.1);
-        await Assert.That(background.ImageTile!.HeightPoints).IsEqualTo(90).Within(0.1);
+        await Assert.That(background.ImageTile.HeightPoints).IsEqualTo(90).Within(0.1);
     }
 
     // The theme fill a background reference points at, in the reference's colour, wherever in the chain
@@ -54,7 +54,7 @@ public class SlideBackgroundTests
         })[0].Single();
 
         await Assert.That(background.Gradient!.StartColorHex).IsEqualTo("4472C4");
-        await Assert.That(background.Gradient!.EndColorHex).IsEqualTo("203864");
+        await Assert.That(background.Gradient.EndColorHex).IsEqualTo("203864");
     }
 
     // The shape shows the part of the picture behind it, so what stood between the two is covered.
@@ -66,8 +66,8 @@ public class SlideBackgroundTests
         var through = (FloatingImageElement) slide[1];
         await Assert.That(through.WidthPoints).IsEqualTo(200);
         await Assert.That(through.Crop!.Left).IsEqualTo(0);
-        await Assert.That(through.Crop!.Right).IsEqualTo(1 - 200d / 720).Within(1e-9);
-        await Assert.That(through.Crop!.Bottom).IsEqualTo(1 - 100d / 540).Within(1e-9);
+        await Assert.That(through.Crop.Right).IsEqualTo(1 - 200d / 720).Within(1e-9);
+        await Assert.That(through.Crop.Bottom).IsEqualTo(1 - 100d / 540).Within(1e-9);
         await Assert.That(slide[2]).IsTypeOf<FloatingTextBoxElement>();
     }
 

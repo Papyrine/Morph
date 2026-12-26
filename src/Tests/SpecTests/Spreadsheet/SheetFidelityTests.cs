@@ -139,7 +139,7 @@ public class SheetFidelityTests
     {
         var grid = Grid("to-do-list");
 
-        await Assert.That(Cell(grid, "Completed").Properties.BackgroundColorHex)!
+        await Assert.That(Cell(grid, "Completed").Properties.BackgroundColorHex)
             .IsNotEqualTo(Cell(grid, "Pending").Properties.BackgroundColorHex);
     }
 

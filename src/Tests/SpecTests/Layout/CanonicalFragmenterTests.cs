@@ -1453,7 +1453,7 @@ public class CanonicalFragmenterTests
         foreach (var laidOutPage in document.Pages)
         {
             var headerLine = laidOutPage.Items.OfType<PlacedLine>().First(_ => _.Runs.Any(_ => _.Text == "My Header"));
-            var bodyTop = laidOutPage.Items.OfType<PlacedLine>().Where(_ => _.Runs.Any(_ => _.Text!.StartsWith("body"))).Min(_ => _.Y);
+            var bodyTop = laidOutPage.Items.OfType<PlacedLine>().Where(_ => _.Runs.Any(_ => _.Text.StartsWith("body"))).Min(_ => _.Y);
             // The header sits at the header distance (10pt), above the body's top margin (20pt).
             await Assert.That(headerLine.Y).IsEqualTo(10f).Within(2f);
             await Assert.That(headerLine.Y < bodyTop).IsTrue();
@@ -3361,7 +3361,7 @@ public class CanonicalFragmenterTests
         var placed = items.OfType<PlacedShape>().Single();
         await Assert.That(placed.Shape.Gradient).IsNotNull();
         await Assert.That(placed.Shape.Gradient!.StartColorHex).IsEqualTo("FF0000");
-        await Assert.That(placed.Shape.Gradient!.EndColorHex).IsEqualTo("0000FF");
+        await Assert.That(placed.Shape.Gradient.EndColorHex).IsEqualTo("0000FF");
     }
 
     [Test]

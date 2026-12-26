@@ -74,7 +74,7 @@ sealed class FontFileCache
             .Where(_ => _.Family is { } family &&
                         !family.StartsWith('.') &&
                         !placeholders.Contains(family))
-            .GroupBy(_ => _.Family!, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(_ => _.Family, StringComparer.OrdinalIgnoreCase)
             .Select(_ => _
                 .OrderBy(face => FontHelpers.ScoreFace(face, 400, false))
                 .ThenBy(face => face.Path, StringComparer.Ordinal)

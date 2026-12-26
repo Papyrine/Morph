@@ -310,13 +310,13 @@ public class CoauthorTests
         for (var tries = 0; tries < 200 && !stored.Contains(" — Ann"); tries++)
         {
             await Task.Delay(50);
-            if (coauthor.Joined!.Connection != first)
+            if (coauthor.Joined.Connection != first)
             {
                 stored = Text((await client.DocumentAsync()).Document);
             }
         }
 
-        await Assert.That(coauthor.Joined!.Connection).IsNotEqualTo(first);
+        await Assert.That(coauthor.Joined.Connection).IsNotEqualTo(first);
         await Assert.That(stored).Contains(" — Ann");
         await Eventually(() => editor.Notes.Any(_ => _.StartsWith("Connected again")));
         await Assert.That(editor.Notes.Any(_ => _.StartsWith("Connected again"))).IsTrue();
@@ -389,13 +389,13 @@ public class CoauthorTests
         for (var tries = 0; tries < 200 && !stored.Contains(" — Ann"); tries++)
         {
             await Task.Delay(50);
-            if (coauthor.Joined!.Session != first)
+            if (coauthor.Joined.Session != first)
             {
                 stored = Text((await client.DocumentAsync()).Document);
             }
         }
 
-        await Assert.That(coauthor.Joined!.Session)!.IsNotEqualTo(first);
+        await Assert.That(coauthor.Joined.Session).IsNotEqualTo(first);
         await Assert.That(stored).Contains(" — Ann");
         await Assert.That(editor.Saved).IsEmpty();
 

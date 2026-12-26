@@ -26,7 +26,7 @@ public class PatternFillTests
     [Test]
     public async Task What_it_leaves_out_is_a_sparse_black_on_white()
     {
-        var pattern = Shape("<a:pattFill/>").Pattern!;
+        var pattern = Shape("<a:pattFill/>").Pattern;
 
         await Assert.That(pattern).IsEqualTo(new PatternFill
         {

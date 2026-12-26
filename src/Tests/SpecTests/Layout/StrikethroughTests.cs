@@ -18,7 +18,7 @@ public class StrikethroughTests
     static async Task AssertStrike(PlacedRun run, double above, double thickness)
     {
         await Assert.That(run.Strike!.Value.Above / pixel).IsEqualTo(above).Within(0.01);
-        await Assert.That(run.Strike!.Value.Thickness / pixel).IsEqualTo(thickness).Within(0.01);
+        await Assert.That(run.Strike.Value.Thickness / pixel).IsEqualTo(thickness).Within(0.01);
     }
 
     // How far over the baseline the rule's top is, and how thick it is

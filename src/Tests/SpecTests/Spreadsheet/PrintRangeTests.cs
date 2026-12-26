@@ -81,7 +81,7 @@ public class PrintRangeTests
         var grid = Grid("back-to-school-planner");
 
         await Assert.That(grid.Properties.GridColumnWidths!.Count).IsEqualTo(9);
-        await Assert.That(grid.Properties.GridColumnWidths![0]).IsLessThan(20);
+        await Assert.That(grid.Properties.GridColumnWidths[0]).IsLessThan(20);
     }
 
     // to-do-list's $A:$M is 831.7pt wide at 100% against 770pt of landscape A4, so it prints in strips

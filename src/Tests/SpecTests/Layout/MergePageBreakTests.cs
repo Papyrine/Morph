@@ -257,8 +257,8 @@ public class MergePageBreakTests
 
         var first = MergedCells(pages[0]).Single();
         var second = MergedCells(pages[1]).Single();
-        await Assert.That(first.Borders!.Bottom!.ColorHex).IsEqualTo("00AA00");
-        await Assert.That(second.Borders!.Top!.ColorHex).IsEqualTo("0000FF");
+        await Assert.That(first.Borders!.Bottom.ColorHex).IsEqualTo("00AA00");
+        await Assert.That(second.Borders!.Top.ColorHex).IsEqualTo("0000FF");
         await Assert.That(first.BackgroundColorHex).IsEqualTo("99CCFF");
         await Assert.That(second.BackgroundColorHex).IsEqualTo("99CCFF");
 

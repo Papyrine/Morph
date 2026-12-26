@@ -158,7 +158,7 @@ public class PasteTests
             result.Document,
             document => document.MainDocumentPart!.Document!.Descendants<OfficeOpenXml.Wordprocessing.Hyperlink>()
                 .Where(_ => _.Id != null)
-                .Select(_ => $"{_.InnerText} {_.Id!.Value} {document.MainDocumentPart.HyperlinkRelationships.First(link => link.Id == _.Id!.Value).Uri}")
+                .Select(_ => $"{_.InnerText} {_.Id!.Value} {document.MainDocumentPart.HyperlinkRelationships.First(link => link.Id == _.Id.Value).Uri}")
                 .ToList());
         await Assert.That(string.Join(", ", links)).IsEqualTo("one rId1 https://example.com/1, two rId2 https://example.com/2, three rId3 https://example.com/3");
     }

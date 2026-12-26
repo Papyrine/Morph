@@ -64,7 +64,7 @@ public class InlineDrawingRulesTests
 
         await Assert.That(rule.InlineImageHeightPoints).IsEqualTo(0);
         await Assert.That(rule.InlineImageEffectExtent!.Top).IsEqualTo(19050 / 12700.0).Within(1e-6);
-        await Assert.That(rule.InlineImageEffectExtent!.Bottom).IsEqualTo(38100 / 12700.0).Within(1e-6);
+        await Assert.That(rule.InlineImageEffectExtent.Bottom).IsEqualTo(38100 / 12700.0).Within(1e-6);
     }
 
     // inline_group_rotation's dessert group, turned 200°, has 7.3pt of effect edge right and below and

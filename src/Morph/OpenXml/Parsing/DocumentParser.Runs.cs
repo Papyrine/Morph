@@ -1520,7 +1520,7 @@ sealed partial class DocumentParser
         var underlineColorHex = styleDefaults?.UnderlineColorHex;
         if (underlineElement is {Val.HasValue: true})
         {
-            underline = underlineElement.Val!.Value != UnderlineValues.None;
+            underline = underlineElement.Val.Value != UnderlineValues.None;
             underlineStyle = UnderlineStyleOf(underlineElement);
         }
 

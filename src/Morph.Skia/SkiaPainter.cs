@@ -1114,7 +1114,7 @@ static class SkiaPainter
     static void ShadeCell(SkiaRenderContext context, SKCanvas canvas, PlacedTableRow row, PlacedCell cell)
     {
         var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(context.Stretch));
-        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex!);
+        Fill(context, canvas, x, cell.Y, width, cell.Height, cell.BackgroundColorHex);
     }
 
     // Each cell: shading first, then its content, then its borders on top — Word's cell paint order — with what

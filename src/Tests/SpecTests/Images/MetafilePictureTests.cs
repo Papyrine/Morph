@@ -280,7 +280,7 @@ public class MetafilePictureTests
     public async Task It_is_read_once_and_only_as_a_metafile()
     {
         var picture = Emf.ToArray();
-        await Assert.That(MetafileDrawing.For(picture, "image/x-emf")).IsNotNull().And.IsSameReferenceAs(MetafileDrawing.For(picture, "image/emf")!);
+        await Assert.That(MetafileDrawing.For(picture, "image/x-emf")).IsNotNull().And.IsSameReferenceAs(MetafileDrawing.For(picture, "image/emf"));
         await Assert.That(MetafileDrawing.For(picture, "image/png")).IsNull();
         await Assert.That(MetafileDrawing.For([], "image/x-emf")).IsNull();
         await Assert.That(MetafileDrawing.For([1, 2, 3], "image/x-wmf")).IsNull();
@@ -334,8 +334,8 @@ public class MetafilePictureTests
             await Assert.That((double) wide[index].Width / narrow[index].Width).IsEqualTo(2).Within(0.06).Because(narrow[index].Painter);
         }
 
-        await Assert.That(MetafileSvg.Write(drawing, 200, 100)!).Contains(" transform=\"translate(20) scale(2 1) translate(-20)\"");
-        await Assert.That(MetafileSvg.Write(drawing, 100, 100)!).DoesNotContain("scale");
+        await Assert.That(MetafileSvg.Write(drawing, 200, 100)).Contains(" transform=\"translate(20) scale(2 1) translate(-20)\"");
+        await Assert.That(MetafileSvg.Write(drawing, 100, 100)).DoesNotContain("scale");
     }
 
     // From the left of the first letter to the right of the last
@@ -376,7 +376,7 @@ public class MetafilePictureTests
         await Assert.That(effects.Drawn).IsEqualTo(1);
         await Assert.That(effects.Fonts).IsSameReferenceAs(fonts);
         await Assert.That((effects.Width, effects.Height)).IsEqualTo((167, 100));
-        await Assert.That(second.Data).IsSameReferenceAs(first.Data!);
+        await Assert.That(second.Data).IsSameReferenceAs(first.Data);
         await Assert.That((first.X, first.Y, first.Width, first.Height, first.Opacity)).IsEqualTo((50, 50, 100, 60, 0.5));
         await Assert.That((second.X, second.RotationDegrees, second.Metafile)).IsEqualTo((70, 30, null));
 

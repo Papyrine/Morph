@@ -19,7 +19,7 @@ sealed class RememberedArray(FormulaValue values, IReadOnlyList<OrderedKey.Part>
     /// places are counted along the rows.
     /// </summary>
     public int Number(double wanted, bool last) =>
-        Place(numbers ??= Fill<double>(null, _ => _.IsNumber, _ => _.Number), wanted, last);
+        Place(numbers ??= Fill(null, _ => _.IsNumber, _ => _.Number), wanted, last);
 
     /// <summary>The same for a text, letter by letter but for their case.</summary>
     public int Text(string wanted, bool last) =>

@@ -128,7 +128,7 @@ public class TextFillTests
         }
 
         await Assert.That(bold.FillBox!.Value.Left).IsEqualTo(0);
-        await Assert.That(bold.FillBox!.Value.Width).IsEqualTo(bold.Width).Within(0.01f);
+        await Assert.That(bold.FillBox.Value.Width).IsEqualTo(bold.Width).Within(0.01f);
         await Assert.That(line.Runs[^1].FillBox).IsNull();
 
         var wrapped = TextEffectDocument.Lines(TextEffectDocument.Build(TextEffectDocument.Paragraph(
@@ -148,7 +148,7 @@ public class TextFillTests
         foreach (var run in line.Runs)
         {
             await Assert.That(run.X + run.FillBox!.Value.Left).IsEqualTo(line.Runs[0].X).Within(0.01f);
-            await Assert.That((double) run.FillBox!.Value.Height).IsEqualTo(82.8).Within(0.31);
+            await Assert.That((double) run.FillBox.Value.Height).IsEqualTo(82.8).Within(0.31);
         }
     }
 

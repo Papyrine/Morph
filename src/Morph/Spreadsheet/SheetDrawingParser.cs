@@ -471,8 +471,8 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             return (placed, rotation, flipHorizontal, flipVertical);
         }
 
-        var width = extent.Cx!.Value / OoxmlUnits.EmusPerPoint * sheetScale;
-        var height = extent.Cy!.Value / OoxmlUnits.EmusPerPoint * sheetScale;
+        var width = extent.Cx.Value / OoxmlUnits.EmusPerPoint * sheetScale;
+        var height = extent.Cy.Value / OoxmlUnits.EmusPerPoint * sheetScale;
         var centerX = placed.X + placed.Width / 2;
         var centerY = placed.Y + placed.Height / 2;
         return (new(centerX - width / 2, centerY - height / 2, width, height), rotation, flipHorizontal, flipVertical);

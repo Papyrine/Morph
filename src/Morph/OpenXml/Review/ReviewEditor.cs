@@ -719,7 +719,7 @@ static class ReviewEditor
         var main = MainPart(document);
         var thread = Thread(main, commentId);
         var root = thread[0];
-        var rootId = root.Id!.Value!;
+        var rootId = root.Id!.Value;
         var id = NextCommentId(main);
 
         // A reply covers exactly what its thread covers: its range marks go beside the thread's own,
@@ -740,7 +740,7 @@ static class ReviewEditor
                 });
         }
 
-        var threadIds = thread.Select(_ => _.Id!.Value!).ToHashSet(StringComparer.Ordinal);
+        var threadIds = thread.Select(_ => _.Id!.Value).ToHashSet(StringComparer.Ordinal);
         if (body
                 .Descendants<CommentReference>()
                 .LastOrDefault(_ => _.Id?.Value is { } value &&

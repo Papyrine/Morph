@@ -6106,7 +6106,7 @@ static class HtmlExporter
                 // Append a generic fallback (as the body font does) so a run whose specific font
                 // isn't installed degrades to its kind of face (GenericFamily) rather than the
                 // browser's default serif.
-                style.Append($"font-family: {CssFontStack(fontFamily!)}; ");
+                style.Append($"font-family: {CssFontStack(fontFamily)}; ");
             }
 
             if (color != null)

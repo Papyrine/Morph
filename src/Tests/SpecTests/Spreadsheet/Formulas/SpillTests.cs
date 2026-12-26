@@ -160,9 +160,9 @@ public class SpillTests
             var formulas = WrittenWorkbook.Sheet(_, 0).Descendants<S.CellFormula>().Select(each => each.Reference?.Value);
             var block = CellReference.ParseRange(reference)!.Value;
             var filling = WrittenWorkbook.Sheet(_, 0).Descendants<S.Cell>()
-                .Count(each => block.ContainsRow(CellReference.RowOf(each.CellReference!.Value!)) &&
-                               CellReference.ColumnOf(each.CellReference!.Value) >= block.FirstColumn &&
-                               CellReference.ColumnOf(each.CellReference!.Value) <= block.LastColumn);
+                .Count(each => block.ContainsRow(CellReference.RowOf(each.CellReference!.Value)) &&
+                               CellReference.ColumnOf(each.CellReference.Value) >= block.FirstColumn &&
+                               CellReference.ColumnOf(each.CellReference.Value) <= block.LastColumn);
             return (formulas.ToList(), filling, _.WorkbookPart!.Workbook!.CalculationProperties?.FullCalculationOnLoad?.Value == true);
         });
         await Assert.That(stated).Contains(reference);

@@ -35,7 +35,7 @@ abstract class SampledBrush : Brush
                 overlays[i] = TPixel.FromScaledVector4(colors[i]);
             }
 
-            blender.BlendWithCoverage<TPixel>(
+            blender.BlendWithCoverage(
                 Configuration,
                 destinationRow,
                 destinationRow,

@@ -22,7 +22,7 @@ static class DateControlText
 
         if (control.DateValue is { } date)
         {
-            var dateTimeFormat = string.IsNullOrEmpty(control.DateFormat) ? fallbackFormat : control.DateFormat!;
+            var dateTimeFormat = string.IsNullOrEmpty(control.DateFormat) ? fallbackFormat : control.DateFormat;
             try
             {
                 return date.ToString(dateTimeFormat, CultureInfo.InvariantCulture);

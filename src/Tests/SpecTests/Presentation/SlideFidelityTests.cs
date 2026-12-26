@@ -275,7 +275,7 @@ public class SlideFidelityTests
     {
         var leaf = Paragraph(TextBox(Slide("leaf", 2), "Eco-friendly"), "Eco-friendly").Properties.Numbering!;
         var archive = Paragraph(TextBox(Slide("archive", 2), "Topic one"), "Topic one");
-        var colorBlock = Paragraph(TextBox(Slide("color-block", 2), "Introduction"), "Introduction").Properties.Numbering!;
+        var colorBlock = Paragraph(TextBox(Slide("color-block", 2), "Introduction"), "Introduction").Properties.Numbering;
 
         await Assert.That(leaf.Text).IsEqualTo("·");
         await Assert.That(leaf.ColorHex).IsNotNull();

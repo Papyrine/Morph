@@ -1486,7 +1486,7 @@ static class SvgPainter
         void ShadeCell(PlacedTableRow row, PlacedCell cell)
         {
             var (x, width) = BorderStroke.CellShadingSpan(row, cell, PageStretch.Stretches(stretch));
-            Rect(x, cell.Y, width, cell.Height, ImageSharpRenderContext.ParseColor(cell.BackgroundColorHex!));
+            Rect(x, cell.Y, width, cell.Height, ImageSharpRenderContext.ParseColor(cell.BackgroundColorHex));
         }
 
         // As ImageSharpPainter.PaintTableRow, PlacedTableRow.ShadesFirst included.

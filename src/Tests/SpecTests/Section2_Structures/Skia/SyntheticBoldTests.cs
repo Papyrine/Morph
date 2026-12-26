@@ -77,7 +77,7 @@ public class SyntheticBoldTests
                 png ??= memory.ToArray();
             });
 
-        using var bitmap = SKBitmap.Decode(png!);
+        using var bitmap = SKBitmap.Decode(png);
         var ink = 0;
         for (var y = 0; y < bitmap.Height; y++)
         {

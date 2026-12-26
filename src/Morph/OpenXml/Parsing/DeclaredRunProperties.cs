@@ -171,7 +171,7 @@ sealed record DeclaredRunProperties
             EmphasisMark = EmphasisMarkOf(rPr),
             Aspects = AspectsOf(rPr),
             Underline = rPr.GetFirstChild<Underline>() is {Val.HasValue: true} u
-                ? u.Val!.Value != UnderlineValues.None
+                ? u.Val.Value != UnderlineValues.None
                 : null,
             KerningMinFontSizePoints = KerningMinPoints(rPr),
             Typography = DeclaredTypography.Read(rPr),

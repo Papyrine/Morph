@@ -60,11 +60,11 @@ static class PicturePainters
         var options = Options(dpi);
         byte[]? drawn = null;
         SkiaDocumentConverter.RenderPagesCounted(document, options, _ => drawn ??= Bytes(_));
-        yield return ("Skia", Image.Load<Rgba32>(drawn!));
+        yield return ("Skia", Image.Load<Rgba32>(drawn));
 
         drawn = null;
         ImageSharpDocumentConverter.RenderPagesCounted(document, options, _ => drawn ??= Bytes(_));
-        yield return ("ImageSharp", Image.Load<Rgba32>(drawn!));
+        yield return ("ImageSharp", Image.Load<Rgba32>(drawn));
 
         var pdf = PdfRenderer.Render(document, new()
         {

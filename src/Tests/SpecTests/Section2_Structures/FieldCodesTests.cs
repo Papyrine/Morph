@@ -123,7 +123,7 @@ public class FieldCodesTests
         var doc = new DocumentParser().Parse(inputFile);
 
         await Assert.That(AllRuns(doc.Footer!.Elements).Any(_ => _.PageField == PageFieldKind.Page)).IsTrue();
-        await Assert.That(AllRuns(doc.Footer!.Elements).Any(_ => _.PageField is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages)).IsFalse();
+        await Assert.That(AllRuns(doc.Footer.Elements).Any(_ => _.PageField is PageFieldKind.NumberOfPages or PageFieldKind.SectionPages)).IsFalse();
         await Assert.That(doc.RequiresTotalPageCount).IsFalse();
     }
 

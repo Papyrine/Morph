@@ -361,7 +361,7 @@ public class EmbeddedRtfTests
         var docx = Document(P("before") + Chunk + P("after"), documentStyles, file: file, fileType: rtf);
         var picture = Paragraphs(docx).SelectMany(_ => _.Runs).Single(_ => _.InlineImageData != null);
         await Assert.That(SizeOf(picture)).IsEqualTo("60x45");
-        await Assert.That(picture.InlineImageData!.SequenceEqual(png)).IsTrue();
+        await Assert.That(picture.InlineImageData.SequenceEqual(png)).IsTrue();
         await Assert.That(Between(docx)?.Replace("\uFFFC", "")).IsEqualTo("xy");
     }
 

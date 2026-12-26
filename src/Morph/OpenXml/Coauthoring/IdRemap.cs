@@ -127,7 +127,7 @@ static class IdRemap
                 continue;
             }
 
-            var ours = mine.Root(relationships)!;
+            var ours = mine.Root(relationships);
             var original = Relations(@base.Root(relationships)).Select(Id).ToHashSet(StringComparer.Ordinal);
             var theirsNew = Relations(others).Where(_ => !original.Contains(Id(_))).ToList();
             var used = Relations(ours).Concat(Relations(others)).Concat(Relations(@base.Root(relationships)))

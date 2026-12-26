@@ -175,7 +175,7 @@ public class VmlWatermarkTests
             ImageSharpDocumentConverter.RenderPagesCounted(document, options, Keep);
         }
 
-        return Image.Load<Rgba32>(page!);
+        return Image.Load<Rgba32>(page);
     }
 
     // The pixels of the half transparent silver over white (#C0C0C0 at 0.5 is #E0E0E0): light, neutral

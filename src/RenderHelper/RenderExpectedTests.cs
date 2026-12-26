@@ -420,7 +420,7 @@ public class RenderExpectedTests
 
         foreach (var xlsxPath in Directory.GetFiles(inputsDir, "input.xlsx", SearchOption.AllDirectories))
         {
-            yield return Path.GetDirectoryName(xlsxPath)!.Substring(inputsDir.Length + 1);
+            yield return Path.GetDirectoryName(xlsxPath).Substring(inputsDir.Length + 1);
         }
     }
 
@@ -491,7 +491,7 @@ public class RenderExpectedTests
 
         foreach (var pptxPath in Directory.GetFiles(inputsDir, "input.pptx", SearchOption.AllDirectories))
         {
-            var dir = Path.GetDirectoryName(pptxPath)!;
+            var dir = Path.GetDirectoryName(pptxPath);
             yield return dir.Substring(inputsDir.Length + 1);
         }
     }
@@ -554,7 +554,7 @@ public class RenderExpectedTests
         var inputsDir = ProjectFiles.SolutionDirectory + @"Tests\Inputs\word";
         foreach (var docxPath in Directory.GetFiles(inputsDir, "input.docx", SearchOption.AllDirectories))
         {
-            var dir = Path.GetDirectoryName(docxPath)!;
+            var dir = Path.GetDirectoryName(docxPath);
             // Return the path relative to the format root as the scenario name (e.g. "numbered_list"
             // or "agendas-minutes\01"), matching ScenarioInputs.ScenarioName on the Tests side.
             yield return dir.Substring(inputsDir.Length + 1);
