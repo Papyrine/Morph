@@ -119,7 +119,7 @@ static partial class FormulaFunctions
             return Number(0);
         }
 
-        if (FormulaCoercion.ParseNumber(number, args.DateSystem) is not { } value)
+        if (FormulaCoercion.ParseNumber(number, args.DateReading) is not { } value)
         {
             return error;
         }

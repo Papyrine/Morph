@@ -478,7 +478,7 @@ static partial class FormulaFunctions
         }
 
         // The day of whatever VALUE reads: a time alone is day 0, and 25:00 day 1.
-        if (FormulaCoercion.ParseDate(text.Text, args.DateSystem) is { } serial)
+        if (DateText.Read(text.Text, args.DateReading)?.Serial is { } serial)
         {
             return Number(Math.Floor(serial));
         }
@@ -494,7 +494,7 @@ static partial class FormulaFunctions
             return text;
         }
 
-        if (FormulaCoercion.ParseDate(text.Text, args.DateSystem) is { } serial)
+        if (DateText.Read(text.Text, args.DateReading)?.Serial is { } serial)
         {
             return Number(serial - Math.Floor(serial));
         }
@@ -518,7 +518,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var number = value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateSystem);
+            var number = value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateReading);
             if (number.IsError)
             {
                 error = number;

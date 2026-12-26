@@ -126,7 +126,7 @@ static partial class FormulaFunctions
                     continue;
                 }
 
-                var number = value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateSystem);
+                var number = value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateReading);
                 if (number.IsError)
                 {
                     error = number;
@@ -230,7 +230,7 @@ static partial class FormulaFunctions
         var total = 0d;
         foreach (var value in args.Array(3))
         {
-            var factor = value.IsBoolean || value.IsText ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateSystem);
+            var factor = value.IsBoolean || value.IsText ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateReading);
             if (factor.IsError)
             {
                 return factor;
@@ -432,7 +432,7 @@ static partial class FormulaFunctions
         if (!args.IsMissing(1))
         {
             var form = args.Scalar(1);
-            var given = FormulaCoercion.ToNumber(form, args.DateSystem);
+            var given = FormulaCoercion.ToNumber(form, args.DateReading);
             if (given.IsError)
             {
                 return given;

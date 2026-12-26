@@ -21,6 +21,9 @@ sealed class FunctionArguments(FormulaEvaluator evaluator, IReadOnlyList<Formula
     /// <summary>The workbook's date system, which a serial argument is read by.</summary>
     public DateSystem DateSystem => Evaluator.Book.DateSystem;
 
+    /// <summary>What a date written as text is read by.</summary>
+    public DateReading DateReading => Evaluator.Book.DateReading;
+
     public int Count => nodes.Count;
 
     /// <summary>Whether the function stands where nothing is worked cell by cell.</summary>
@@ -112,7 +115,7 @@ sealed class FunctionArguments(FormulaEvaluator evaluator, IReadOnlyList<Formula
 
     /// <summary>The argument as a number, or the error that stops it being one.</summary>
     public FormulaValue Number(int index) =>
-        FormulaCoercion.ToNumber(Scalar(index), DateSystem);
+        FormulaCoercion.ToNumber(Scalar(index), DateReading);
 
     /// <summary>The argument as a number; a left-out argument is <paramref name="fallback"/>.</summary>
     public FormulaValue Number(int index, double fallback)

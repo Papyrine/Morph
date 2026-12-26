@@ -236,7 +236,7 @@ sealed partial class ConditionalFormats
     bool? Repeats(Rule rule, int row, int column)
     {
         if (Context is not var (book, sheet) ||
-            Key(book.Value(sheet, row, column), book.DateSystem) is not { } key)
+            Key(book.Value(sheet, row, column), book.DateReading) is not { } key)
         {
             return null;
         }
@@ -264,7 +264,7 @@ sealed partial class ConditionalFormats
             {
                 // A cell two of the ranges hold is one cell
                 if (!Covers(ranges.AsSpan(0, index), cell.Row, cell.Column) &&
-                    Key(book.Value(sheet, cell.Row, cell.Column), book.DateSystem) is { } key)
+                    Key(book.Value(sheet, cell.Row, cell.Column), book.DateReading) is { } key)
                 {
                     counts[key] = counts.GetValueOrDefault(key) + 1;
                 }
@@ -274,11 +274,11 @@ sealed partial class ConditionalFormats
         return counts;
     }
 
-    static (FormulaValueKind Kind, string Value)? Key(FormulaValue value, DateSystem dateSystem) =>
+    static (FormulaValueKind Kind, string Value)? Key(FormulaValue value, DateReading reading) =>
         value.Kind switch
         {
             FormulaValueKind.Number => (FormulaValueKind.Number, FormulaCoercion.NumberText(value.Number)),
-            FormulaValueKind.Text when FormulaCoercion.ParseNumber(value.Text, dateSystem) is { } number => (FormulaValueKind.Number, FormulaCoercion.NumberText(number)),
+            FormulaValueKind.Text when FormulaCoercion.ParseNumber(value.Text, reading) is { } number => (FormulaValueKind.Number, FormulaCoercion.NumberText(number)),
             FormulaValueKind.Text => (FormulaValueKind.Text, value.Text.ToUpperInvariant()),
             FormulaValueKind.Boolean => (FormulaValueKind.Boolean, value.Boolean.ToString()),
             FormulaValueKind.Error => (FormulaValueKind.Error, value.Error.ToString()),

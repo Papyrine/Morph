@@ -296,7 +296,7 @@ static partial class FormulaFunctions
 
         if (value.IsText)
         {
-            if (FormulaCoercion.ParseNumber(value.Text, args.DateSystem) is { } parsed)
+            if (FormulaCoercion.ParseNumber(value.Text, args.DateReading) is { } parsed)
             {
                 value = Number(parsed);
             }
@@ -306,7 +306,7 @@ static partial class FormulaFunctions
             }
         }
 
-        var number = FormulaCoercion.ToNumber(value, args.DateSystem);
+        var number = FormulaCoercion.ToNumber(value, args.DateReading);
         if (number.IsError)
         {
             return number;
@@ -343,7 +343,7 @@ static partial class FormulaFunctions
         }
 
         if (value.IsText &&
-            FormulaCoercion.ParseNumber(value.Text, args.DateSystem) is { } number)
+            FormulaCoercion.ParseNumber(value.Text, args.DateReading) is { } number)
         {
             return Number(number);
         }

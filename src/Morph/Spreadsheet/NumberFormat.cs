@@ -306,6 +306,13 @@ static partial class NumberFormat
     }
 
     /// <summary>
+    /// Whether a code shows a number by its digits, in any of its sections: <c>0.00</c>, <c># ?/?</c>, <c>0%</c>, but not
+    /// General, a date or a time. Excel reads <c>1/2</c> typed in such a cell as a half.
+    /// </summary>
+    public static bool HasDigits(string formatCode) =>
+        Split(formatCode).Any(_ => !IsDateTime(_.Body) && Bare(_.Body).Any(bare => bare.Character is '0' or '#' or '?'));
+
+    /// <summary>
     /// What a code shows, as Excel divides them where it settles whether a cell's format gives way to that of what is
     /// typed in it (<c>WorkbookEditor.StyleBook.GivesWay</c>).
     /// </summary>

@@ -907,7 +907,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
     {
         if (operand.IsSingle)
         {
-            var number = FormulaCoercion.ToNumber(operand.Single, evaluator.Book.DateSystem);
+            var number = FormulaCoercion.ToNumber(operand.Single, evaluator.Book.DateReading);
             if (number.IsError)
             {
                 return null;
@@ -930,7 +930,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
         numbers.Span.Clear();
         foreach (var cell in Cells(area))
         {
-            var number = FormulaCoercion.ToNumber(cell.Value, evaluator.Book.DateSystem);
+            var number = FormulaCoercion.ToNumber(cell.Value, evaluator.Book.DateReading);
             if (number.IsError)
             {
                 return null;

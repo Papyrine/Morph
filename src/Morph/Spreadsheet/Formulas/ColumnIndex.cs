@@ -7,7 +7,7 @@
 /// letter by letter; a criterion, as <c>=</c> does, takes numbers to fifteen digits, text as the language
 /// has it, and for a number the text that reads as it too. Each is indexed when it is first asked for.
 /// </summary>
-sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
+sealed class ColumnIndex(FormulaColumn column, DateReading reading)
 {
     RowsByKey<double>? numbers;
     RowsByKey<string>? texts;
@@ -209,7 +209,7 @@ sealed class ColumnIndex(FormulaColumn column, DateSystem dateSystem)
     void AddReading(RowsByKey<double> rows, FormulaCell cell)
     {
         if (cell.Value.IsText &&
-            FormulaCoercion.ParseNumber(cell.Value.Text, dateSystem) is { } number)
+            FormulaCoercion.ParseNumber(cell.Value.Text, reading) is { } number)
         {
             rows.Add(FormulaCoercion.ToFifteenDigits(number), cell.Row);
         }

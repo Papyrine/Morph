@@ -108,7 +108,7 @@ static partial class FormulaFunctions
 
             if (raw.IsNumber ||
                 raw.IsBoolean ||
-                (raw.IsText && FormulaCoercion.ParseNumber(raw.Text, args.DateSystem) != null))
+                (raw.IsText && FormulaCoercion.ParseNumber(raw.Text, args.DateReading) != null))
             {
                 count++;
             }

@@ -260,7 +260,7 @@ static partial class FormulaFunctions
 
         foreach (var value in args.Evaluator.ToArray(args.Operand(index)))
         {
-            var number = FormulaCoercion.ToNumber(value, args.DateSystem);
+            var number = FormulaCoercion.ToNumber(value, args.DateReading);
             if (number.IsError)
             {
                 return number.Error;

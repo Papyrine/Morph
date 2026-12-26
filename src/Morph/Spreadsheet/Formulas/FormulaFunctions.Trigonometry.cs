@@ -140,6 +140,6 @@ static partial class FormulaFunctions
         }
 
         var value = args.Scalar(index);
-        return value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateSystem);
+        return value.IsBoolean ? Error(FormulaError.Value) : FormulaCoercion.ToNumber(value, args.DateReading);
     }
 }

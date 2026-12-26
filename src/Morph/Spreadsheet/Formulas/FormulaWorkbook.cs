@@ -30,6 +30,9 @@ sealed partial class FormulaWorkbook(DateTime now, CultureInfo? culture = null)
     /// <summary>The day the workbook counts its date serials from, which every date function reads them by.</summary>
     public DateSystem DateSystem { get; init; }
 
+    /// <summary>What a date written as text is read by.</summary>
+    public DateReading DateReading => new(DateSystem, Now.Year);
+
     /// <summary>Whether the workbook is worked out only when Excel is asked to.</summary>
     public bool IsManual { get; init; }
 

@@ -113,8 +113,8 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
 
         return FormulaValue.FromNumber(
             Cancelled(
-                FormulaCoercion.ToNumber(left, Book.DateSystem).Number,
-                FormulaCoercion.ToNumber(right, Book.DateSystem).Number,
+                FormulaCoercion.ToNumber(left, Book.DateReading).Number,
+                FormulaCoercion.ToNumber(right, Book.DateReading).Number,
                 result.Number));
     }
 
@@ -1004,7 +1004,7 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
             default:
                 return Map(Operand(node.Operand), _ =>
                 {
-                    var number = FormulaCoercion.ToNumber(_, Book.DateSystem);
+                    var number = FormulaCoercion.ToNumber(_, Book.DateReading);
                     if (number.IsError)
                     {
                         return number;
@@ -1117,13 +1117,13 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
 
     FormulaValue Arithmetic(FormulaValue left, FormulaValue right, string op)
     {
-        var a = FormulaCoercion.ToNumber(left, Book.DateSystem);
+        var a = FormulaCoercion.ToNumber(left, Book.DateReading);
         if (a.IsError)
         {
             return a;
         }
 
-        var b = FormulaCoercion.ToNumber(right, Book.DateSystem);
+        var b = FormulaCoercion.ToNumber(right, Book.DateReading);
         if (b.IsError)
         {
             return b;

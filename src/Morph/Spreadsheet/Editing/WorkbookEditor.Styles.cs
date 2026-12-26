@@ -217,7 +217,7 @@ static partial class WorkbookEditor
             var own = FormatCode(style);
             if (own is null or "General")
             {
-                return true;
+                return typed.NumberFormat != "General";
             }
 
             if (FormatId(style) is not (>= 9 and <= 22 or >= 45 and <= 48))

@@ -48,7 +48,7 @@ static partial class FormulaFunctions
                 continue;
             }
 
-            var number = FormulaCoercion.ToNumber(raw, args.DateSystem);
+            var number = FormulaCoercion.ToNumber(raw, args.DateReading);
             if (number.IsError)
             {
                 tally.Fail(number.Error);
@@ -304,7 +304,7 @@ static partial class FormulaFunctions
             return null;
         }
 
-        var number = FormulaCoercion.ToNumber(raw, args.DateSystem);
+        var number = FormulaCoercion.ToNumber(raw, args.DateReading);
         if (number.IsError)
         {
             return number.Error;

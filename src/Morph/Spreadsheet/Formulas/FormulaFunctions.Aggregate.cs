@@ -58,7 +58,7 @@ static partial class FormulaFunctions
 
         FormulaValue Picked(FormulaValue value)
         {
-            var place = FormulaCoercion.ToNumber(value, args.DateSystem);
+            var place = FormulaCoercion.ToNumber(value, args.DateReading);
             return place.IsError ? place : Aggregated(code, values, withoutErrors, place.Number);
         }
     }

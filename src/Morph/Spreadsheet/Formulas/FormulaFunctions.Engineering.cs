@@ -41,7 +41,7 @@ static partial class FormulaFunctions
         double number;
         if (from == 10)
         {
-            var decimals = FormulaCoercion.ToNumber(given, args.DateSystem);
+            var decimals = FormulaCoercion.ToNumber(given, args.DateReading);
             if (decimals.IsError)
             {
                 return decimals;

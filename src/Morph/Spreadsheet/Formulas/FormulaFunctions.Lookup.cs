@@ -105,7 +105,7 @@ static partial class FormulaFunctions
             which,
             _ =>
             {
-                var place = FormulaCoercion.ToNumber(_, args.DateSystem);
+                var place = FormulaCoercion.ToNumber(_, args.DateReading);
                 if (place.IsError)
                 {
                     return which.IsArray && _.IsText ? Error(FormulaError.Reference) : place;
@@ -606,7 +606,7 @@ static partial class FormulaFunctions
             args.Operand(0),
             _ =>
             {
-                var which = FormulaCoercion.ToNumber(_, args.DateSystem);
+                var which = FormulaCoercion.ToNumber(_, args.DateReading);
                 if (which.IsError)
                 {
                     return which;

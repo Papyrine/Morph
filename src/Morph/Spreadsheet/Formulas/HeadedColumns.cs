@@ -161,7 +161,7 @@ sealed class HeadedColumns(FormulaEvaluator evaluator, ProductNumbers numbers, F
     {
         if (!comparisons.IsSingle(node) ||
             numbers.Work(node) is not {IsSingle: true} single ||
-            FormulaCoercion.ToNumber(single.Single, evaluator.Book.DateSystem) is not {IsNumber: true} number ||
+            FormulaCoercion.ToNumber(single.Single, evaluator.Book.DateReading) is not {IsNumber: true} number ||
             (isDivided && number.Number == 0))
         {
             return false;

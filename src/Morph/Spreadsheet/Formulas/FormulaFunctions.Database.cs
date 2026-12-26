@@ -155,7 +155,7 @@ static partial class FormulaFunctions
             }
             else
             {
-                var number = Math.Truncate(FormulaCoercion.ToNumber(wanted, args.DateSystem).Number);
+                var number = Math.Truncate(FormulaCoercion.ToNumber(wanted, args.DateReading).Number);
                 field = number >= 1 && number <= width ? (int) number - 1 : -1;
             }
 
@@ -199,7 +199,7 @@ static partial class FormulaFunctions
                     if (!heading.IsError &&
                         headings.TryGetValue(heading.Text, out var at))
                     {
-                        var criterion = FormulaCriterion.ParseFilter(value, arguments.DateSystem);
+                        var criterion = FormulaCriterion.ParseFilter(value, arguments.DateReading);
                         together.Add(_ => criterion.Matches(evaluator.CellValue(table.Sheet, table.FirstRow + _, table.FirstColumn + at)));
                         continue;
                     }

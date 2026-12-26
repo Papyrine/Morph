@@ -41,12 +41,12 @@ static partial class WorkbookEditor
             var cells = new CellIndex(worksheet);
             var shared = new SharedFormulas(worksheet);
             var formulas = new TypedFormulas(_.WorkbookPart!, sheet);
-            var serials = ExcelSerials.Read(_.WorkbookPart);
+            var reading = new DateReading(ExcelSerials.Read(_.WorkbookPart), now.Year);
             foreach (var edit in edits)
             {
                 var cell = cells.Cell(edit.Row, edit.Column);
                 var style = cell.StyleIndex?.Value ?? 0;
-                var entry = CellEntry.Read(edit.Input, serials, styles.FormatCode(style));
+                var entry = CellEntry.Read(edit.Input, reading, styles.FormatCode(style));
                 if (Tables.HeaderAt(worksheet, edit.Row, edit.Column) is { } header)
                 {
                     Tables.Rename(_, header, entry, strings, cell);

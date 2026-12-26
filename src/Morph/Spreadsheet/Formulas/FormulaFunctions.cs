@@ -91,7 +91,7 @@ static partial class FormulaFunctions
                     var given = args.Raw(index);
                     if (given.IsText)
                     {
-                        given = FormulaCoercion.ToNumber(given, args.DateSystem);
+                        given = FormulaCoercion.ToNumber(given, args.DateReading);
                     }
 
                     if (given.IsError)

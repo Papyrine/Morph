@@ -186,7 +186,7 @@ static partial class FormulaFunctions
                 if (!raw.IsReference &&
                     !raw.IsArray)
                 {
-                    var number = FormulaCoercion.ToNumber(raw, args.DateSystem);
+                    var number = FormulaCoercion.ToNumber(raw, args.DateReading);
                     if (number.IsError)
                     {
                         return number;

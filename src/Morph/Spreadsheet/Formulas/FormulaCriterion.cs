@@ -7,15 +7,15 @@
 /// </summary>
 sealed class FormulaCriterion
 {
-    readonly DateSystem dateSystem;
+    readonly DateReading reading;
 
-    FormulaCriterion(CriterionKind kind, CriterionTest test, double number, string text, DateSystem dateSystem)
+    FormulaCriterion(CriterionKind kind, CriterionTest test, double number, string text, DateReading reading)
     {
         Kind = kind;
         Test = test;
         Number = number;
         Text = text;
-        this.dateSystem = dateSystem;
+        this.reading = reading;
         if (kind == CriterionKind.Pattern)
         {
             Pattern = Wildcard(text);
@@ -58,10 +58,10 @@ sealed class FormulaCriterion
         }
     }
 
-    public static FormulaCriterion Parse(FormulaValue criterion, DateSystem dateSystem)
+    public static FormulaCriterion Parse(FormulaValue criterion, DateReading reading)
     {
         FormulaCriterion Make(CriterionKind kind, CriterionTest test, double number = 0, string text = "") =>
-            new(kind, test, number, text, dateSystem);
+            new(kind, test, number, text, reading);
 
         switch (criterion.Kind)
         {
@@ -89,7 +89,7 @@ sealed class FormulaCriterion
             };
         }
 
-        if (FormulaCoercion.ParseNumber(text, dateSystem) is { } number)
+        if (FormulaCoercion.ParseNumber(text, reading) is { } number)
         {
             return Make(CriterionKind.Number, test, number);
         }
@@ -122,13 +122,13 @@ sealed class FormulaCriterion
     /// A criterion as DSUM and Excel's advanced filter read one: a text by itself is what others begin with, so
     /// <c>ab</c> asks for abc too, and <c>=ab</c> for ab alone.
     /// </summary>
-    public static FormulaCriterion ParseFilter(FormulaValue criterion, DateSystem dateSystem)
+    public static FormulaCriterion ParseFilter(FormulaValue criterion, DateReading reading)
     {
-        var read = Parse(criterion, dateSystem);
+        var read = Parse(criterion, reading);
         return criterion.IsText &&
                Leading(criterion.Text).Length == 0 &&
                read.Kind is CriterionKind.Text or CriterionKind.Pattern or CriterionKind.Empty
-            ? new(CriterionKind.Pattern, CriterionTest.Equal, 0, criterion.Text + "*", dateSystem)
+            ? new(CriterionKind.Pattern, CriterionTest.Equal, 0, criterion.Text + "*", reading)
             : read;
     }
 
@@ -162,7 +162,7 @@ sealed class FormulaCriterion
                 return Test == CriterionTest.NotEqual ||
                        (Test == CriterionTest.Equal &&
                         value.IsText &&
-                        FormulaCoercion.ParseNumber(value.Text, dateSystem) is { } parsed &&
+                        FormulaCoercion.ParseNumber(value.Text, reading) is { } parsed &&
                         FormulaCoercion.CompareNumbers(parsed, Number) == 0);
             case CriterionKind.Boolean:
                 if (value.IsBoolean)

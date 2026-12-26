@@ -344,13 +344,13 @@ sealed class RangeMemory(FormulaWorkbook book)
     {
         if (operand.Area is not { } area)
         {
-            return [FormulaCriterion.Parse(operand.Single, book.DateSystem)];
+            return [FormulaCriterion.Parse(operand.Single, book.DateReading)];
         }
 
         var criteria = new FormulaCriterion[area.LastRow];
         for (var row = 1; row <= criteria.Length; row++)
         {
-            criteria[row - 1] = FormulaCriterion.Parse(Value(area, row), book.DateSystem);
+            criteria[row - 1] = FormulaCriterion.Parse(Value(area, row), book.DateReading);
         }
 
         return criteria;
@@ -373,7 +373,7 @@ sealed class RangeMemory(FormulaWorkbook book)
         }
 
         column.Asked = Math.Max(column.Asked, seldom);
-        return column.Index ??= new(column, book.DateSystem);
+        return column.Index ??= new(column, book.DateReading);
     }
 
     /// <summary>
@@ -394,7 +394,7 @@ sealed class RangeMemory(FormulaWorkbook book)
             return null;
         }
 
-        return column.Index ??= new(column, book.DateSystem);
+        return column.Index ??= new(column, book.DateReading);
     }
 
     /// <summary>The numbers of an area one column wide, 0 for a cell with none, on the same terms.</summary>

@@ -15,15 +15,20 @@ enum CellEntryKind
 /// formula, <c>'</c> keeps what follows as text, <c>TRUE</c> is a logical, <c>#N/A</c> an error, and
 /// anything that reads as a number is one — with the format the typing implies, where the cell has
 /// none of its own: <c>50%</c> is 0.5 shown as a percentage, <c>$1,200</c> is 1200 shown as
-/// currency, <c>3/14/2026</c> is a date. A cell formatted as text (<c>@</c>) keeps what is typed as text. What
-/// Excel makes of each way to write an amount is in <c>TypedAmountTests</c>.
+/// currency, <c>1 1/2</c> is 1.5 shown as a fraction, <c>3/14/2026</c> is a date, and so is <c>3/14</c>, of this
+/// year, but for a cell that shows numbers, where that is a fraction as well. A cell formatted as text (<c>@</c>) keeps
+/// what is typed as text. What Excel makes of each way to write an amount is in <c>TypedAmountTests</c>, and a date, a
+/// time or a fraction in <c>TypedDateTests</c>.
 /// </summary>
 sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "", FormulaError Error = FormulaError.Value)
 {
-    /// <summary>The format typing a number implies (<c>0%</c>, <c>m/d/yyyy</c>), for a General cell to take.</summary>
+    /// <summary>
+    /// The format typing a number implies (<c>0%</c>, <c>m/d/yyyy</c>), for a General cell to take; General itself for a
+    /// date and time that no format of Excel's shows, which one that shows dates then gives way to.
+    /// </summary>
     public string? ImpliedFormat { get; init; }
 
-    public static CellEntry Read(string? typed, DateSystem dateSystem, string? formatCode = null)
+    public static CellEntry Read(string? typed, DateReading reading, string? formatCode = null)
     {
         if (string.IsNullOrEmpty(typed))
         {
@@ -40,17 +45,29 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return new(CellEntryKind.Text, Text: typed);
         }
 
+        var amongNumbers = formatCode != null &&
+                           NumberFormat.HasDigits(formatCode);
+
         // "=" alone, or "=" with only spaces, is text, as Excel takes it.
         if (typed.Length > 1 &&
             typed[0] is '=' or '+' &&
             !typed.AsSpan(1).IsWhiteSpace())
         {
             var formula = typed.AsSpan(1).Trim();
-            // +5 typed is the number 5, as Excel reads it; +A1 is a formula.
-            if (typed[0] == '+' &&
-                ReadNumber(formula.ToString(), dateSystem) is { } signed)
+            if (typed[0] == '+')
             {
-                return signed;
+                // +5 typed is the number 5, as Excel reads it; +A1 is a formula.
+                if (ReadAmount(typed.Trim(), amongNumbers) is { } signed)
+                {
+                    return signed;
+                }
+
+                // So is +1/2, a half and no day, but +1:00 and +Jan 2 can only be a time and a day, which have no sign.
+                if ((formula.Contains(':') || formula.ContainsAnyInRange('A', 'z')) &&
+                    DateText.Read(formula, reading) != null)
+                {
+                    return new(CellEntryKind.Text, Text: typed);
+                }
             }
 
             return new(CellEntryKind.Formula, Text: formula.ToString());
@@ -74,26 +91,30 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
             return new(CellEntryKind.Error, Error: error);
         }
 
-        return ReadNumber(trimmed, dateSystem) ??
-               new CellEntry(CellEntryKind.Text, Text: typed);
+        if (ReadAmount(trimmed, amongNumbers) is { } amount)
+        {
+            return amount;
+        }
+
+        if (DateText.Read(trimmed, reading) is { } date)
+        {
+            return new(CellEntryKind.Number, date.Serial)
+            {
+                ImpliedFormat = BuiltinNumberFormats.Code(date.Format)
+            };
+        }
+
+        return new(CellEntryKind.Text, Text: typed);
     }
 
-    // A number, a date or a time, with the format its shape asks for.
-    static CellEntry? ReadNumber(string typed, DateSystem dateSystem)
+    // A number that is no date or time, with the format its shape asks for.
+    static CellEntry? ReadAmount(string typed, bool amongNumbers)
     {
-        if (FormulaCoercion.ParseAmount(typed) is { } amount)
+        if (FormulaCoercion.ParseAmount(typed, amongNumbers) is { } amount)
         {
             return new(CellEntryKind.Number, amount)
             {
                 ImpliedFormat = AmountFormat(typed)
-            };
-        }
-
-        if (FormulaCoercion.ParseDate(typed, dateSystem) is { } serial)
-        {
-            return new(CellEntryKind.Number, serial)
-            {
-                ImpliedFormat = DateFormat(typed)
             };
         }
 
@@ -104,6 +125,18 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
     // A decimal point asks for two places whatever follows it.
     static string? AmountFormat(string typed)
     {
+        if (typed.IndexOf('/') is >= 0 and var slash)
+        {
+            if (typed.Contains('%'))
+            {
+                return "0.00%";
+            }
+
+            // Two digits below the line are shown as two.
+            var bottom = typed.AsSpan(slash + 1).TrimStart('0');
+            return bottom.Length > 1 && char.IsAsciiDigit(bottom[1]) ? "# ??/??" : "# ?/?";
+        }
+
         if (typed.Contains('E', StringComparison.OrdinalIgnoreCase))
         {
             return "0.00E+00";
@@ -127,39 +160,5 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
         }
 
         return null;
-    }
-
-    static string DateFormat(string typed)
-    {
-        // AM and PM can be written A and P.
-        var hasHalf = char.IsAsciiLetter(typed[^1]);
-        if (FormulaCoercion.ParseTime(typed) is { } time)
-        {
-            if (hasHalf)
-            {
-                return "h:mm AM/PM";
-            }
-
-            // Hours past a day are a length of time: 25:00 shows as 25:00:00.
-            if (time >= 1)
-            {
-                return "[h]:mm:ss";
-            }
-
-            if (typed.Contains('.'))
-            {
-                return "mm:ss.0";
-            }
-
-            return "h:mm";
-        }
-
-        if (hasHalf ||
-            typed.Contains(':'))
-        {
-            return "m/d/yyyy h:mm";
-        }
-
-        return "m/d/yyyy";
     }
 }

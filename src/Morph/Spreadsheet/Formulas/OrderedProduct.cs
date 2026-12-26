@@ -190,7 +190,7 @@ sealed class OrderedProduct(FormulaEvaluator evaluator, ProductNumbers numbers, 
     {
         if (factors is not [var (node, from, to, _)] ||
             numbers.Work(node) is not {IsSingle: true} single ||
-            FormulaCoercion.ToNumber(single.Single, evaluator.Book.DateSystem) is not {IsNumber: true} number)
+            FormulaCoercion.ToNumber(single.Single, evaluator.Book.DateReading) is not {IsNumber: true} number)
         {
             return;
         }

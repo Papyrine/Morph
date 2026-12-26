@@ -3,7 +3,7 @@ static partial class FormulaFunctions
 {
     static FormulaValue CountIf(FunctionArguments args)
     {
-        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateSystem);
+        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateReading);
         var raw = args.Raw(0);
         if (raw is
             {
@@ -43,7 +43,7 @@ static partial class FormulaFunctions
             }
 
             ranges.Add(range);
-            criteria.Add(FormulaCriterion.Parse(args.Scalar(index + 1), args.DateSystem));
+            criteria.Add(FormulaCriterion.Parse(args.Scalar(index + 1), args.DateReading));
         }
 
         FormulaValue? values = null;
@@ -230,7 +230,7 @@ static partial class FormulaFunctions
             return Error(FormulaError.Value);
         }
 
-        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateSystem);
+        var wanted = FormulaCriterion.Parse(args.Scalar(1), args.DateReading);
         var values = range;
         if (!args.IsMissing(2))
         {

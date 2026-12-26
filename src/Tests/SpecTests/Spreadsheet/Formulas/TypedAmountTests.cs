@@ -10,6 +10,8 @@ public class TypedAmountTests
 {
     static readonly DateTime now = new(2026, 12, 25, 9, 30, 0);
 
+    static readonly DateReading reading = new(DateSystem.From1900, now.Year);
+
     [Test]
     public async Task EveryAmount_IsReadAsExcelReadsIt()
     {
@@ -20,8 +22,8 @@ public class TypedAmountTests
         {
             var parts = line.Split('\t');
             var (typed, expected, format) = (parts[0], parts[1], parts[2]);
-            var entry = CellEntry.Read(typed, DateSystem.From1900);
-            var value = FormulaCoercion.ParseNumber(typed, DateSystem.From1900);
+            var entry = CellEntry.Read(typed, reading);
+            var value = FormulaCoercion.ParseNumber(typed, reading);
             asked++;
             if (expected.Length == 0)
             {
