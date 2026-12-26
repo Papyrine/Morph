@@ -2,7 +2,7 @@
 
   <!--
     The WOPI sample: a WOPI host built on OfficeHost that opens its files in Morph's editor, which the same
-    application serves through Morph.Wopi. See README.md.
+    application serves through Morph.Wopi. See readme.md.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>

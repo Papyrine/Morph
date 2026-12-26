@@ -12,7 +12,7 @@ Windows only (ctypes + GDI), standard library only. Run from the repository root
 
     python -I scripts/excel-digits/build.py
 
-See README.md beside it for the evidence.
+See readme.md beside it for the evidence.
 """
 import ctypes
 import struct

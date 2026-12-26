@@ -45,7 +45,7 @@ app.MapMorphWopi();
 ```
 
 Then point the host at `https://morph.example.com/hosting/discovery`. See
-[the sample](/src/Morph.Wopi.Sample/README.md) for both sides running together.
+[the sample](/src/Morph.Wopi.Sample/readme.md) for both sides running together.
 
 The WebAssembly app is referenced by the application like any other project or package, and its files are
 served by `MapStaticAssets` (or `UseStaticFiles`) like any other static web assets. An application with pages

@@ -1,7 +1,7 @@
 # Morph.Wopi.Sample
 
 A WOPI host built on [OfficeHost](https://www.nuget.org/packages/OfficeHost/) that opens its files in Morph's
-editor, which the same application serves through [Morph.Wopi](/src/Morph.Wopi/README.md). It plays both roles
+editor, which the same application serves through [Morph.Wopi](/src/Morph.Wopi/readme.md). It plays both roles
 of WOPI, on two ports, so that one run starts both:
 
 * the host, at http://localhost:5000: the files of a folder, behind OfficeHost's endpoints, with a page that

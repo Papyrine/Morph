@@ -4,11 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Morph</RootNamespace>
     <Description>Morph's editor as a WOPI client for ASP.NET Core: the discovery a WOPI host reads, the page it opens a file in, and the requests to the host, signed with proof keys.</Description>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>readme.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="readme.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>

@@ -4,7 +4,7 @@
     Drives a visible Word 365 with real keyboard and mouse input plus COM interop, and records what Word
     did in src/word-behavior.md. Windows-only, so it is out of Release solution builds like RenderHelper
     (the canonical suite builds `dotnet build src -c Release` inside a linux/amd64 container). Run
-    the smoke command first; see README.md.
+    the smoke command first; see readme.md.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

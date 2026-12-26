@@ -7,7 +7,7 @@
 /// and neither matches Word. Measured over ten such families at six sizes, Word's designed bold adds
 /// ~40% ink where dilation adds ~78%, with the error varying per typeface rather than per size; no
 /// stroke width reconciles them, because a designed bold redraws letterforms instead of fattening
-/// them. See <c>docs/word-features.md</c> (Bold) and <c>src/Fonts/README.md</c>.
+/// them. See <c>docs/word-features.md</c> (Bold) and <c>src/Fonts/readme.md</c>.
 ///
 /// The gap is therefore pinned rather than asserted away. Adding a real bold face to
 /// <c>src/Fonts</c> closes an entry with no code change — both backends gate synthesis on the

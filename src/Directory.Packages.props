@@ -11,7 +11,7 @@
          WebAssembly package belongs to the Morph.Web app and its bUnit/Playwright test project, which
          *are* excluded from Release solution builds (like RenderHelper) so the linux/amd64 Docker test
          image — which has no wasm-tools workload — never builds a Blazor WASM app. Versions pinned to
-         match the .NET 10 runtime the web SDK ships. See Morph.Web/README.md. -->
+         match the .NET 10 runtime the web SDK ships. See Morph.Web/readme.md. -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />

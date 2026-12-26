@@ -16,7 +16,7 @@
     <Description>Blazor WebAssembly components that convert Word, Excel and PowerPoint files to PNG, HTML, Markdown or plain text (and to PDF, with Morph.Blazor.Pdf) — entirely in the browser.</Description>
     <!-- Unlike the other Morph packages this one has setup steps (AddMorph, the stylesheet link), so the
          README travels with it to the gallery rather than living only in the repo. -->
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>readme.md</PackageReadmeFile>
     <!-- From .NET 11 the static web assets SDK packs a build\, buildMultiTargeting\ and buildTransitive\
          Morph.Blazor.targets of its own, which collide with build\Morph.Blazor.targets below. That file
          imports the SDK's build\Microsoft.AspNetCore.StaticWebAssets.targets itself instead. -->
@@ -26,7 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="readme.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,6 +1,6 @@
 # Morph.Blazor.Pdf
 
-PDF output for [Morph.Blazor](/src/Morph.Blazor/README.md): adds **PDF** to the formats its converter and its
+PDF output for [Morph.Blazor](/src/Morph.Blazor/readme.md): adds **PDF** to the formats its converter and its
 editor write, entirely in the browser.
 
 It is a package of its own because PDFs are written by [Krilla](https://www.nuget.org/packages/Krilla/), a
@@ -17,7 +17,7 @@ dotnet add package Morph.Blazor.Pdf
 
 ## Set up
 
-Two things, in an app already [set up for Morph.Blazor](/src/Morph.Blazor/README.md#set-up):
+Two things, in an app already [set up for Morph.Blazor](/src/Morph.Blazor/readme.md#set-up):
 
 1. Add PDF to what Morph writes:
 

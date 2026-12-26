@@ -6,11 +6,11 @@
     <RootNamespace>Morph</RootNamespace>
     <Description>PDF output for Morph.Blazor: adds PDF to the formats its converter and editor write in the browser.</Description>
     <!-- As Morph.Blazor: it has setup steps (AddMorphPdf, a native build), so the README travels with it. -->
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReadmeFile>readme.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="readme.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
   <ItemGroup>

@@ -4,7 +4,7 @@ Asks Excel, over COM, for the digit it sizes columns by, for every family and si
 
 .DESCRIPTION
 The digit is the pixels a column gains per character of ColumnWidth, in a fresh workbook whose Normal
-font is the family and size. The default column's width is read before either is set. See README.md
+font is the family and size. The default column's width is read before either is set. See readme.md
 for what the readings establish; the table itself is GDI's, by build.py.
 
 The numbers belong to a 120-dpi screen, which the corpus references were rendered on, so the script

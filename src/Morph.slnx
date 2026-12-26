@@ -20,7 +20,7 @@
     <File Path="../.gitattributes" />
     <File Path="../docs/word-features.md" />
     <File Path="../global.json" />
-    <File Path="../README.md" />
+    <File Path="../readme.md" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
     <File Path="mdsnippets.json" />
@@ -31,7 +31,7 @@
   </Project>
   <!--
     Word behaviour probes: drives a visible Word with real input and writes src/word-behavior.md.
-    Windows-only, so out of Release solution builds like RenderHelper. See WordProbe/README.md.
+    Windows-only, so out of Release solution builds like RenderHelper. See WordProbe/readme.md.
   -->
   <Project Path="WordProbe/WordProbe.csproj">
     <Build Solution="Release|*" Project="false" />
@@ -46,7 +46,7 @@
     excluded from Release solution builds: the canonical rendering suite builds inside a linux/amd64
     Docker image with no wasm-tools workload, where a Blazor project can't build (the container's
     full-solution build is `dotnet build src -c Release`). They still build locally in Debug and are
-    built by path in .github/workflows/deploy-blazor.yml. See Morph.Web/README.md.
+    built by path in .github/workflows/deploy-blazor.yml. See Morph.Web/readme.md.
   -->
   <Project Path="Morph.Web/Morph.Web.csproj">
     <Build Solution="Release|*" Project="false" />

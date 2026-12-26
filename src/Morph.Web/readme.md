@@ -8,10 +8,10 @@ theming, testing and deployment).
 ## What lives here, and what doesn't
 
 The converter itself is **not** in this project. It is the `MorphConverter` component from
-[`Morph.Blazor`](../Morph.Blazor/README.md), the reusable package other apps consume — upload panel,
+[`Morph.Blazor`](../Morph.Blazor/readme.md), the reusable package other apps consume — upload panel,
 page preview, format picker, options, result pane and download, plus the conversion services, fonts,
 samples, stylesheet and JavaScript behind them, all shipped as static web assets. PDF is
-[`Morph.Blazor.Pdf`](../Morph.Blazor.Pdf/README.md), which `Program.cs` adds with `AddMorphPdf()`.
+[`Morph.Blazor.Pdf`](../Morph.Blazor.Pdf/readme.md), which `Program.cs` adds with `AddMorphPdf()`.
 
 This project is the **shell** around it: the header with its Convert | View | Edit links, the light/dark theme
 toggle ([`ThemePreferenceService`](Services/ThemePreferenceService.cs)), the footer's version /

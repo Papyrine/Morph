@@ -13,7 +13,7 @@ Windows only (ctypes + GDI), needs fontTools. Run from the repository root:
 
     python scripts/word-natural-widths/build.py
 
-See README.md beside it for the evidence.
+See readme.md beside it for the evidence.
 """
 import ctypes
 import gzip

@@ -243,7 +243,7 @@ web assets, served to a host app under `_content/Morph.Blazor/`. It is a plain R
 unlike `Morph.Web` — it builds and packs everywhere, including the linux/amd64 test container. Public
 types stay in the single `Morph` namespace like every other assembly, which is why the option-panel
 component is `ExportOptionsPanel`: `ExportOptions` is already Morph's own record. See
-`src/Morph.Blazor/README.md`.
+`src/Morph.Blazor/readme.md`.
 
 **PDF in the browser is `Morph.Blazor.Pdf`** (`src/Morph.Blazor.Pdf/`), and `Morph.Blazor` must reference
 neither `Morph.Pdf` nor anything else native. Krilla's `buildTransitive` targets add its browser-wasm
@@ -806,7 +806,7 @@ next interpreted one**: the interpreted publish reuses the AOT build's assemblie
 the tests then serve an app that never starts. The two workarounds AOT needs are in `Morph.Blazor/build/Morph.Blazor.targets`,
 and the deploy's `test-aot` job runs the browser tests against the AOT app
 (`Morph.Web.Tests -p:SkipBlazorPublish=true` serves whatever is in `bin/Release/blazor-publish`). See
-`src/Morph.Web/README.md`.
+`src/Morph.Web/readme.md`.
 
 For a complete feature-by-feature mapping to code locations, see `docs/word-features.md` — render
 locations that name the deleted production raster code describe history; the engine painters are the only

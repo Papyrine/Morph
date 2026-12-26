@@ -73,7 +73,7 @@ beside the download button while it does; a cancelled save saves nothing.
 
 ## PDF
 
-Writing PDFs takes a second package, [`Morph.Blazor.Pdf`](/src/Morph.Blazor.Pdf/README.md), and one more call:
+Writing PDFs takes a second package, [`Morph.Blazor.Pdf`](/src/Morph.Blazor.Pdf/readme.md), and one more call:
 
 ```
 dotnet add package Morph.Blazor.Pdf
@@ -91,7 +91,7 @@ downloads about 4.7 MB more runtime (1.7 MB gzipped). This package on its own br
 needs neither the workload nor a native build for it.
 
 Up to 1.33 PDF was part of this package.
-[What changes for an app that used it](/src/Morph.Blazor.Pdf/README.md#coming-from-morphblazor-133-and-earlier).
+[What changes for an app that used it](/src/Morph.Blazor.Pdf/readme.md#coming-from-morphblazor-133-and-earlier).
 
 ## Selectable text
 
@@ -394,7 +394,7 @@ the page, goes in the script.
 `MorphWopi` is the editor as a [WOPI](https://learn.microsoft.com/en-us/microsoft-365/cloud-storage-partner-program/online/)
 client: the component a WOPI host's file opens in, as it would open in Office for the web or Collabora
 Online. It is the root component of a WebAssembly app that an ASP.NET Core application serves with
-[`Morph.Wopi`](/src/Morph.Wopi/README.md), which publishes the discovery the host reads, answers the action
+[`Morph.Wopi`](/src/Morph.Wopi/readme.md), which publishes the discovery the host reads, answers the action
 URL the host posts the access token to, and carries the editor's requests to the host, signed with a proof
 key.
 
@@ -705,7 +705,7 @@ compiling everything; they have not been measured since. Interpreted code is
 slower where it is hot: calls between compiled and interpreted code make ImageSharp 2.7x slower than an
 interpreted build. A picture stored as SVG no longer goes through it on an SVG page (see
 [Pages drawn as SVG](#pages-drawn-as-svg)); a recoloured or tiled raster picture still does. The list and
-its measurements are in `build/Morph.Blazor.targets`; see also `src/Morph.Web/README.md`.
+its measurements are in `build/Morph.Blazor.targets`; see also `src/Morph.Web/readme.md`.
 
 That size is the compiled code, and the SDK's size settings barely move it. Measured on an editing app's
 publish (Release, which already compiles with `-Oz`), `-p:EmccLinkOptimizationFlag=-Oz

@@ -11,7 +11,7 @@ A .NET library that converts docx/pptx/xlsx documents or html content into **png
 
 Either input can produce any of the four outputs, and a document is parsed once no matter how many formats it is exported to.
 
-**[Try it live in the browser](https://morph.papyrine.org/)** — a Blazor WebAssembly app that does the conversions client-side, built on `Morph.ImageSharp` and `Morph.Pdf`. The converter it uses is packaged as [`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/), so any Blazor app can drop the same widget in: see [its readme](/src/Morph.Blazor/README.md).
+**[Try it live in the browser](https://morph.papyrine.org/)** — a Blazor WebAssembly app that does the conversions client-side, built on `Morph.ImageSharp` and `Morph.Pdf`. The converter it uses is packaged as [`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/), so any Blazor app can drop the same widget in: see [its readme](/src/Morph.Blazor/readme.md).
 
 
 ## Open Source Maintenance Fee
@@ -41,9 +41,9 @@ Which package is needed depends on the *output* format, not the input — DOCX a
 
 `Morph.Skia`, `Morph.ImageSharp` and `Morph.Pdf` all depend on `Morph`, so any of them also brings the HTML and Markdown exporters.
 
-There is one package that isn't about an output format: [`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/) ships a drop-in Blazor WebAssembly *component* — upload, page preview, format picker and download — that runs the whole conversion in the browser. It brings `Morph.ImageSharp` with it, along with the fonts a browser render needs. [`Morph.Blazor.Pdf`](https://nuget.org/packages/Morph.Blazor.Pdf/) adds PDF to it, through `Morph.Pdf`: a package of its own because it is native, so only the apps that write PDFs need a native build (see [its readme](/src/Morph.Blazor.Pdf/README.md)).
+There is one package that isn't about an output format: [`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/) ships a drop-in Blazor WebAssembly *component* — upload, page preview, format picker and download — that runs the whole conversion in the browser. It brings `Morph.ImageSharp` with it, along with the fonts a browser render needs. [`Morph.Blazor.Pdf`](https://nuget.org/packages/Morph.Blazor.Pdf/) adds PDF to it, through `Morph.Pdf`: a package of its own because it is native, so only the apps that write PDFs need a native build (see [its readme](/src/Morph.Blazor.Pdf/readme.md)).
 
-[`Morph.Wopi`](https://nuget.org/packages/Morph.Wopi/) makes Morph's editor a [WOPI](https://learn.microsoft.com/en-us/microsoft-365/cloud-storage-partner-program/online/) client, so a WOPI host opens, edits and saves its files in it: see [its readme](/src/Morph.Wopi/README.md), and [the sample](/src/Morph.Wopi.Sample/README.md), a host built on [OfficeHost](https://www.nuget.org/packages/OfficeHost/).
+[`Morph.Wopi`](https://nuget.org/packages/Morph.Wopi/) makes Morph's editor a [WOPI](https://learn.microsoft.com/en-us/microsoft-365/cloud-storage-partner-program/online/) client, so a WOPI host opens, edits and saves its files in it: see [its readme](/src/Morph.Wopi/readme.md), and [the sample](/src/Morph.Wopi.Sample/readme.md), a host built on [OfficeHost](https://www.nuget.org/packages/OfficeHost/).
 
 
 ## Features
@@ -615,7 +615,7 @@ Like `GetBookmarkPages` it costs a layout pass and nothing more, and it is the s
 
 ## In the browser
 
-[`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/) is a Razor class library holding the converter that powers [morph.papyrine.org](https://morph.papyrine.org/): a drop-in Blazor WebAssembly component that reads Word `.docx`, Excel `.xlsx` and PowerPoint `.pptx` and writes PNG, HTML, Markdown or plain text (and PDF, with [`Morph.Blazor.Pdf`](/src/Morph.Blazor.Pdf/README.md)) — entirely client-side. No file ever leaves the device, and the host app needs no server-side conversion endpoint. `src/Morph.Web` is now only a shell — header, theme toggle and footer — around this component.
+[`Morph.Blazor`](https://nuget.org/packages/Morph.Blazor/) is a Razor class library holding the converter that powers [morph.papyrine.org](https://morph.papyrine.org/): a drop-in Blazor WebAssembly component that reads Word `.docx`, Excel `.xlsx` and PowerPoint `.pptx` and writes PNG, HTML, Markdown or plain text (and PDF, with [`Morph.Blazor.Pdf`](/src/Morph.Blazor.Pdf/readme.md)) — entirely client-side. No file ever leaves the device, and the host app needs no server-side conversion endpoint. `src/Morph.Web` is now only a shell — header, theme toggle and footer — around this component.
 
 ```
 dotnet add package Morph.Blazor
@@ -639,7 +639,7 @@ No `<script>` tag is needed — the JavaScript ships as an ES module the compone
 <MorphConverter />
 ```
 
-That is the whole widget: an upload panel (or one of three bundled samples), a live page-image preview, an output-format picker with per-format options, and a download button. On a viewport wider than 1200px it also shows the selected format's real output beside the preview — Markdown and plain text inline, HTML (and PDF, where it is added) in an iframe. Parameters (`Formats`, `InitialTarget`, `PreviewDpi`, `MaxFileSize`, `ShowSamples`, `ShowResultPane`, …) are listed in [the package readme](/src/Morph.Blazor/README.md#morphconverter-parameters).
+That is the whole widget: an upload panel (or one of three bundled samples), a live page-image preview, an output-format picker with per-format options, and a download button. On a viewport wider than 1200px it also shows the selected format's real output beside the preview — Markdown and plain text inline, HTML (and PDF, where it is added) in an iframe. Parameters (`Formats`, `InitialTarget`, `PreviewDpi`, `MaxFileSize`, `ShowSamples`, `ShowResultPane`, …) are listed in [the package readme](/src/Morph.Blazor/readme.md#morphconverter-parameters).
 
 The preview's text is selectable: every page image carries a transparent text layer — the technique PDF.js uses — so text can be selected, copied and found in the browser. The package also ships a viewer, which shows a file the way a browser shows a PDF rather than converting it — pages rendered on demand and sharpened when zoomed, a thumbnail sidebar, page navigation, zoom presets and fit modes, rotation, find, presentation mode, printing and download. For a Word document it also edits: its text is typed into where it stands on the page, formatted and aligned, with the changes tracked if the document asks for that; its comments and tracked changes are listed, changes accepted and rejected, comments added to selected text, answered, resolved and deleted; and the download is the document as edited. morph.papyrine.org hosts it at [/view](https://morph.papyrine.org/view):
 
@@ -651,7 +651,7 @@ The component declares no colours of its own: every rule reads a `--morph-*` cus
 
 Two constraints are worth knowing up front. The package renders through **ImageSharp**, which is pure-managed, so the host app needs no native build; `Morph.Skia` is deliberately avoided because SkiaSharp needs a native `browser-wasm` build its NuGet packages don't ship, and PDF, which Krilla writes natively, is in a package of its own, `Morph.Blazor.Pdf`, for an app that can take a native build. And a browser has no fonts of its own, so four **Aptos** faces ship as static web assets and are materialised into the WASM in-memory filesystem, with every unresolved family mapped onto Aptos — any file renders, with its own fonts substituted. Layout and structure are preserved; exact glyph shapes are not.
 
-See [the package readme](/src/Morph.Blazor/README.md) for the full parameter and theming tables, the viewer's controls and keyboard shortcuts, the font preload hint, and how trimmed publishes are handled.
+See [the package readme](/src/Morph.Blazor/readme.md) for the full parameter and theming tables, the viewer's controls and keyboard shortcuts, the font preload hint, and how trimmed publishes are handled.
 
 
 ## Shrinking a DOCX

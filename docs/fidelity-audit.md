@@ -87,7 +87,7 @@ lattice now aliases against Excel's. Fixes have scored negative while visibly co
 against Excel's regular 104px pitch from a mean 0.9px to 0.4px. And `weekly-lesson-planner`
 scored +0.12 on a change that made its geometry measurably worse. Read row and column extents
 off the page, and crops, rather than the sums; for rows, Excel's own pitches can be read losslessly
-from an XPS export with print gridlines on (`scripts/excel-row-heights/README.md`).
+from an XPS export with print gridlines on (`scripts/excel-row-heights/readme.md`).
 
 ## Promotion-time guard against degenerate baselines
 
