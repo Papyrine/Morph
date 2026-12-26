@@ -211,6 +211,39 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(cut.Find(".sheet-name-box").GetAttribute("value")).IsEqualTo("E20:F21");
     }
 
+    // A list with a dash before each line has some that read as formulas and some that do not, which are text.
+    [Test]
+    public async Task Pasting_LinesThatStartWithADash_KeepsThoseThatAreNoFormulas()
+    {
+        byte[]? changed = null;
+        var cut = await Open(WorkbookEditor.Blank(), _ => _.Add(_ => _.OnDocumentChanged, _ => changed = _));
+        var grid = cut.FindComponent<SheetEditor>();
+
+        await cut.InvokeAsync(() => grid.Instance.OnSheetPaste("-5\r\n-A1*2\r\n- eggs, milk and bread\r\n"));
+
+        await Assert.That(Value(changed!, 1, 1).Number).IsEqualTo(-5);
+        await Assert.That(Value(changed!, 2, 1).Number).IsEqualTo(10);
+        await Assert.That(Value(changed!, 3, 1).Text).IsEqualTo("- eggs, milk and bread");
+        await Assert.That(cut.Find(".sheet-note").TextContent).IsEmpty();
+    }
+
+    // Ctrl+Enter: a formula that starts with a sign reads as far from each cell as from the one it was typed in.
+    [Test]
+    public async Task FillingTheSelection_MovesAFormulaThatStartsWithASign()
+    {
+        byte[]? changed = null;
+        var cut = await Open(WorkbookEditor.Blank(), _ => _.Add(_ => _.OnDocumentChanged, _ => changed = _));
+        var grid = cut.FindComponent<SheetEditor>();
+        await cut.InvokeAsync(() => grid.Instance.OnSheetPaste("1\r\n2\r\n3\r\n"));
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("B1:B3"));
+
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCommit("-A1", "fill"));
+
+        await Assert.That(Value(changed!, 1, 2).Number).IsEqualTo(-1);
+        await Assert.That(Value(changed!, 2, 2).Number).IsEqualTo(-2);
+        await Assert.That(Value(changed!, 3, 2).Number).IsEqualTo(-3);
+    }
+
     // What was copied in the grid is pasted as it was: a formula's references moved with it.
     [Test]
     public async Task Pasting_WhatWasCopied_MovesItsFormula()

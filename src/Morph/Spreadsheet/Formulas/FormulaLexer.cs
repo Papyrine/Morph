@@ -324,7 +324,9 @@ static class FormulaLexer
         {
             Sheet = sheet,
             ReferenceStart = referenceStart,
-            Reference = FormulaReference.Parse(sheet, part)
+            // What names rows that no sheet has: 1:00 and 1:1048577.
+            Reference = FormulaReference.Parse(sheet, part) ??
+                        throw new FormulaSyntaxException($"No sheet has the rows {part}.", start)
         };
     }
 

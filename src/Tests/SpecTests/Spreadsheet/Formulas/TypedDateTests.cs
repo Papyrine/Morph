@@ -6,8 +6,8 @@
 /// number, and the format the cell then had, or nothing where it had kept its own.
 ///
 /// Left out are a day and a time with more after them, which Excel passes over (<c>1/2 1:00 3</c>), and a time ending in a
-/// point before a day (<c>1:30. 1/2/2024</c>), which it reads as neither: both are text here. So is a plus typed before a
-/// day, which is asked about below.
+/// point before a day (<c>1:30. 1/2/2024</c>), which it reads as neither: both are text here. So is a sign typed before
+/// what is a day without it, which over COM is a text and at the keyboard a formula (<c>TypedSignTests</c>).
 /// </summary>
 public class TypedDateTests
 {
@@ -132,17 +132,6 @@ public class TypedDateTests
 
         var sheet = WorkbookGrid.Read(xlsx, ProjectFonts.Directory).Sheets[0];
         await Assert.That(string.Join(' ', Enumerable.Range(1, 4).Select(_ => sheet.Cell(_, 1)!.Number))).IsEqualTo(expected);
-    }
-
-    // Over COM each is a text, but +1/2 typed at the keyboard is the formula =+1/2, as +A1 is one.
-    [Test]
-    public async Task APlusBeforeADay_IsAFormulaWhereItCanBeOne()
-    {
-        var read = new[] {"+1/2", "+1/2/2024", "+1:00", "+Jan 2", "+3 PM", "+1 1/2", "+(5)"}
-            .Select(_ => CellEntry.Read(_, reading))
-            .Select(_ => $"{_.Kind} {_.Text}{(_.Kind == CellEntryKind.Number ? _.Number : null)}");
-
-        await Assert.That(string.Join(", ", read)).IsEqualTo("Formula 1/2, Formula 1/2/2024, Text +1:00, Text +Jan 2, Text +3 PM, Number 1.5, Formula (5)");
     }
 
     // The 1904 system starts in 1904, and has no 29 February 1900.

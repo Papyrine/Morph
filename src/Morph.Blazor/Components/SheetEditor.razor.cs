@@ -1119,26 +1119,14 @@ public partial class SheetEditor : IAsyncDisposable
         {
             // Ctrl+Enter: every selected cell, a formula moved to each as a copied one would be.
             var selection = Bounded(Selection);
-            var formula = text.StartsWith('=');
             for (var row = selection.FirstRow; row <= selection.LastRow; row++)
             {
                 for (var column = selection.FirstColumn; column <= selection.LastColumn; column++)
                 {
-                    var input = text;
-                    if (formula)
+                    edits.Add(new(row, column, text)
                     {
-                        try
-                        {
-                            input = "=" + FormulaShifter.Shift(text[1..], row - activeRow, column - activeColumn);
-                        }
-                        catch (FormulaSyntaxException exception)
-                        {
-                            note = exception.Message;
-                            return false;
-                        }
-                    }
-
-                    edits.Add(new(row, column, input));
+                        TypedFor = (activeRow, activeColumn)
+                    });
                 }
             }
         }
@@ -1309,7 +1297,10 @@ public partial class SheetEditor : IAsyncDisposable
         {
             for (var c = 0; c < lines[r].Count; c++)
             {
-                edits.Add(new(Selection.FirstRow + r, Selection.FirstColumn + c, lines[r][c]));
+                edits.Add(new(Selection.FirstRow + r, Selection.FirstColumn + c, lines[r][c])
+                {
+                    IsPasted = true
+                });
             }
         }
 

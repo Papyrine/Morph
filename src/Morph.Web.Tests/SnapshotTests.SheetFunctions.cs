@@ -32,6 +32,42 @@ public partial class SnapshotTests
         await Assert.That(await CellTextsAsync(page)).IsEquivalentTo(["125", "45150", "ab", "left", "right"]);
     }
 
+    // After a sign the arrows and the mouse point at the next reference, as they do after =; after a text they do not.
+    [Test]
+    public async Task ASignTyped_PointsAtCells()
+    {
+        var page = await browser!.NewPageAsync();
+        await page.SetInputFilesAsync(
+            await EmptyEditorAsync(page),
+            new FilePayload
+            {
+                Name = "book.xlsx",
+                MimeType = ConversionService.Find(InputFormat.Xlsx).ContentType,
+                Buffer = Sample.XlsxBytes
+            });
+        await page.WaitForSelectorAsync(grid, timeout: 60000);
+        await page.ClickAsync(".sheet-tab-add");
+        await page.WaitForSelectorAsync(".sheet-tab[aria-selected=true]:text-is('Sheet1')");
+        await page.FocusAsync(grid);
+        await TypeFormulaAsync(page, "7", "A2");
+        await TypeFormulaAsync(page, "3", "A3");
+
+        await page.Keyboard.TypeAsync("-");
+        await page.Keyboard.PressAsync("ArrowUp");
+        await page.Keyboard.TypeAsync("+");
+        await page.Keyboard.PressAsync("ArrowUp");
+        await page.Keyboard.PressAsync("ArrowUp");
+        await Assert.That(await page.InputValueAsync(grid)).IsEqualTo("-A2+A1");
+        await page.Keyboard.PressAsync("Enter");
+        await page.WaitForSelectorAsync($"{grid}[aria-label='Cell A4']", timeout: 60000);
+
+        await page.Keyboard.TypeAsync("5-");
+        await page.Keyboard.PressAsync("ArrowDown");
+        await page.WaitForSelectorAsync($"{grid}[aria-label='Cell A5']", timeout: 60000);
+
+        await Assert.That(await CellTextsAsync(page)).IsEquivalentTo(["7", "3", "4", "5-"]);
+    }
+
     // Types a formula in the active cell and hands it in with Enter, which goes to the cell below.
     static async Task TypeFormulaAsync(IPage page, string formula, string below)
     {

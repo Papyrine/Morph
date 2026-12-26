@@ -1,0 +1,2370 @@
+-5	-5	-5
+-5%	-0.05	-0.05
+-(5%)	=-(5%)	=-(5%)
+-13/2	=-13/2	=-13/2
+-1-2	=-1-2	=-1-2
+-1:2:3:4	=-1:2:3:4	=-1:2:3:4
+-a1	=-A1	=-A1
+-PI()	=-PI()	=-PI()
+-5^2	=-5^2	=-5^2
+-/5	refused	text
+-!	refused	text
+-\	=-\	=-\
+-#NAME?	=-#NAME?	=-#NAME?
+-{1,2}	=-{1,2}	=-{1,2}
+-1;2	refused	text
+-1/2/3	=-1/2/3	=-1/2/3
+-%	refused	text
+-0.1234567890123456789	-0.123456789012345	-0.123456789012345
++.5	0.5	0.5
++%5	0.05	0.05
++(5	refused	text
++1 1/2	1.5	1.5
++2024-1-2	=2024-1-2	=2024-1-2
++Jan 2024	refused	text
++A1:A3	=+A1:A3	=+A1:A3
++XFE1	=+XFE1	=+XFE1
++NOSUCH(1)	=+NOSUCH(1)	=+NOSUCH(1)
++x1	=+X1	=+X1
++5 -3	=5 -3	=5 -3
++&5	refused	text
++?	refused	text
++~	refused	text
++#n/a	=+#N/A	=+#N/A
++{1,2	refused	text
++555-1234	=555-1234	=555-1234
++1//2	refused	text
++"x"&A1	=+"x"&A1	=+"x"&A1
++yes/no	=+yes/no	=+yes/no
++e	=+e	=+e
++5"	refused	text
++1_000	refused	text
+- 1,200	-1200	-1200
+- $5	-5	-5
+- ((5))	=- ((5))	=- ((5))
+- 2 3/4%	-0.0275	-0.0275
+- 1:30:15	refused	text
+- 2 Jan	refused	text
+- A1 + 1	=- A1 + 1	=- A1 + 1
+- SUM(A1:A3)	=- SUM(A1:A3)	=- SUM(A1:A3)
+- Sheet9!A1	=- Sheet9!A1	=- Sheet9!A1
+- 5 apples	refused	text
+- 5=5	=- 5=5	=- 5=5
+- =A1	refused	text
+- ..	refused	text
+- false	=- FALSE	=- FALSE
+- 5e	refused	text
+- 1*-2	=- 1*-2	=- 1*-2
+- A1:B	=- A1:B	=- A1:B
+- a-b	=- a-b	=- a-B
+- E	=- E	=- e
+- 5pm	refused	text
++ 1200.50	1200.5	1200.5
++ $1,200.50	1200.5	1200.5
++ £5	refused	text
++ 1 1/2 3	refused	text
++ 13:00	refused	text
++ Jan 2, 2024	refused	text
++ SUM(A1:A3	refused	text
++ 5a	refused	text
++ 5<>3	=+ 5<>3	=+ 5<>3
++ >5	refused	text
++ ,	refused	text
++ "a"	=+ "a"	=+ "a"
++ 1 2	refused	text
++ 5x	refused	text
++ (A1)	=+ (A1)	=+ (A1)
++ a.b	=+ a.b	=+ a.b
++ $A	refused	text
++ 5 PM	refused	text
+ -1E+2	-100	-100
+ -(5)	text	text
+ -1 / 2	text	text
+ -1/2/24	text	text
+ -Jan	text	text
+ -1:1	text	text
+ -SUM (A1)	text	text
+ -item one	text	text
+ -5+3	text	text
+ -5*	text	text
+ -:5	text	text
+ -:	text	text
+ -#N/A	text	text
+ -'a	text	text
+ -1.2.3	text	text
+ -1/2 1/2	text	text
+ -IF(A1>1,2,3)	text	text
+ -(abc)	text	text
+ -c	text	text
+ -$1:$1	text	text
+ -100000000000000000000	-1E+20	-1E+20
+ +5	5	5
+ +5%	0.05	0.05
+ +(5%)	text	text
+ +13/2	text	text
+ +1-2	text	text
+ +1:2:3:4	text	text
+ +a1	text	text
+ +R1C1	text	text
+ +PI()	text	text
+ +hello, world	text	text
+ +5^2	text	text
+ +/5	text	text
+ +!	text	text
+ +#NAME?	text	text
+ +{1,2}	text	text
+ +1;2	text	text
+ +1/2/3	text	text
+ +A1#	text	text
+ +note: see below	text	text
+ +R	text	text
+ +%	text	text
+ +0.1234567890123456789	0.123456789012345	0.123456789012345
+--%5	refused	text
+--(5	refused	text
+--2024-1-2	=--2024-1-2	=--2024-1-2
+--Jan 2024	refused	text
+--A1:A3	=--A1:A3	=--A1:A3
+--XFE1	=--XFE1	=--XFE1
+--NOSUCH(1)	=--NOSUCH(1)	=--NOSUCH(1)
+--x1	=--X1	=--X1
+--5 -3	=--5 -3	=--5 -3
+--&5	refused	text
+--?	refused	text
+--~	refused	text
+--#n/a	=--#N/A	=--#N/A
+--{1,2	refused	text
+--555-1234	=--555-1234	=--555-1234
+--1//2	refused	text
+--"x"&A1	=--"x"&A1	=--"x"&A1
+--yes/no	=--yes/no	=--yes/no
+--e	=--e	=--e
+--5"	refused	text
+--1_000	refused	text
+++1,200	refused	text
+++$5	refused	text
+++((5))	=++((5))	=++((5))
+++1:30:15	refused	text
+++2 Jan	refused	text
+++A1 + 1	=++A1 + 1	=++A1 + 1
+++SUM(A1:A3)	=++SUM(A1:A3)	=++SUM(A1:A3)
+++Sheet9!A1	=++Sheet9!A1	=++Sheet9!A1
+++5 apples	refused	text
+++=A1	refused	text
+++..	refused	text
+++false	=++FALSE	=++FALSE
+++5e	refused	text
+++A1:B	=++A1:B	=++A1:B
+++a-b	=++a-B	=++a-B
+++E	=++e	=++e
+++5pm	refused	text
++-$1,200.50	refused	text
++-£5	refused	text
++-1 1/2 3	refused	text
++-13:00	refused	text
++-Jan 2, 2024	refused	text
++-SUM(A1:A3	refused	text
++-abc	=+-abc	=+-abc
++-5a	refused	text
++-5<>3	=+-5<>3	=+-5<>3
++->5	refused	text
++-,	refused	text
++-"a"	=+-"a"	=+-"a"
++-1 2	refused	text
++-5x	refused	text
++-(A1)	=+-(A1)	=+-(A1)
++-a.b	=+-a.b	=+-a.b
++-$A	refused	text
++-5 PM	refused	text
+-+(5)	=-+(5)	=-+(5)
+-+25:00	refused	text
+-+Jan	=-+Jan	=-+Jan
+-+5*	refused	text
+-+:5	refused	text
+-+:	refused	text
+-+#N/A	=-+#N/A	=-+#N/A
+-+'a	refused	text
+-+1.2.3	refused	text
+-+IF(A1>1,2,3)	=-+IF(A1>1,2,3)	=-+IF(A1>1,2,3)
+-+(abc)	=-+(abc)	=-+(abc)
+-+$1:$1	=-+$1:$1	=-+$1:$1
+- -5	=- -5	=- -5
+- -5%	=- -5%	=- -5%
+- -(5%)	=- -(5%)	=- -(5%)
+- -13/2	=- -13/2	=- -13/2
+- -1-2	=- -1-2	=- -1-2
+- -1:2:3:4	=- -1:2:3:4	=- -1:2:3:4
+- -a1	=- -A1	=- -A1
+- -PI()	=- -PI()	=- -PI()
+- -5^2	=- -5^2	=- -5^2
+- -/5	refused	text
+- -!	refused	text
+- -\	=- -\	=- -\
+- -#NAME?	=- -#NAME?	=- -#NAME?
+- -{1,2}	=- -{1,2}	=- -{1,2}
+- -1;2	refused	text
+- -1/2/3	=- -1/2/3	=- -1/2/3
+- -%	refused	text
+---%5	refused	text
+---(5	refused	text
+---2024-1-2	=---2024-1-2	=---2024-1-2
+---Jan 2024	refused	text
+---A1:A3	=---A1:A3	=---A1:A3
+---XFE1	=---XFE1	=---XFE1
+---NOSUCH(1)	=---NOSUCH(1)	=---NOSUCH(1)
+---x1	=---X1	=---X1
+---5 -3	=---5 -3	=---5 -3
+---&5	refused	text
+---?	refused	text
+---~	refused	text
+---#n/a	=---#N/A	=---#N/A
+---{1,2	refused	text
+---555-1234	=---555-1234	=---555-1234
+---1//2	refused	text
+---"x"&A1	=---"x"&A1	=---"x"&A1
+---yes/no	=---yes/no	=---yes/no
+---e	=---e	=---e
+---5"	refused	text
+---1_000	refused	text
+<-	text	text
+= 5	= 5	= 5
+A1	text	text
+5+	text	text
+-A1-	refused	text
+-1-1	=-1-1	=-1-1
+-0	0	0
+-5 %	-0.05	-0.05
+-(-5)	=-(-5)	=-(-5)
+-Jan 2	refused	text
+-$A$1	=-$A$1	=-$A$1
+-XFD1048576	=-XFD1048576	=-XFD1048576
+-TODAY()	=-TODAY()	=-TODAY()
+-x	=-x	=-x
+-5 - 3	=-5 - 3	=-5 - 3
+-^5	refused	text
+-!5	refused	text
+-_	=-_	=-_
+-#SPILL!	refused	text
+-{1;2}	=-{1;2}	=-{1;2}
+-12-34-56	=-12-34-56	=-12-34-56
+-1/2/3/4	=-1/2/3/4	=-1/2/3/4
+-A1&"x"	=-A1&"x"	=-A1&"x"
+-5'	refused	text
+-007	-7	-7
++5.	5	5
++50%%	=50%%	=50%%
++5)	refused	text
++1 1 /2	refused	text
++1:00	refused	text
++A1+1	=+A1+1	=+A1+1
++A0	=+A0	=+A0
++Sheet1!A1	=+Sheet1!A1	=+Sheet1!A1
++name@example.com	refused	text
++5&3	=5&3	=5&3
++=5	refused	text
++.	refused	text
++|	refused	text
++TRUE	=+TRUE	=+TRUE
++555 1234	refused	text
++1/-2	=1/-2	=1/-2
++A1/2	=+A1/2	=+A1/2
++and/or	=+AND/OR	=+and/or
++E5	=+E5	=+E5
++5:30pm	refused	text
+- 1,20	refused	text
+- $ 5	-5	-5
+- $1 1/2	-1.5	-1.5
+- 1:00 PM	refused	text
+- 2 Jan 2024	refused	text
+- A1 1	refused	text
+- sum(a1:a3)	=- SUM(A1:A3)	=- SUM(A1:A3)
+- 5 a	refused	text
+- 5>3	=- 5>3	=- 5>3
+- <5	refused	text
+- ...	refused	text
+- @	refused	text
+- True	=- TRUE	=- TRUE
+- 1 000	refused	text
+- 5e+	refused	text
+- 2+2=4	=- 2+2=4	=- 2+2=4
+- a/b	=- a/b	=- a/B
+- $	refused	text
+- 5 pm	refused	text
+- −5	refused	text
++ 1e5	100000	100000
++ 5$	refused	text
++ 1/2	=+ 1/2	=+ 1/2
++ 1/2/2024	=+ 1/2/2024	=+ 1/2/2024
++ 1:00 A1	refused	text
++ January	=+ January	=+ January
++ A:A	=+ A:A	=+ A:A
++ SUM(A1:A3))	refused	text
++ 5-3	=+ 5-3	=+ 5-3
++ 5+	refused	text
++ ,5	refused	text
++ ;	refused	text
++ #	refused	text
++ "a	refused	text
++ 1 2 3	refused	text
++ 1/2 cup	refused	text
++ b	=+ b	=+ B
++ $1	1	1
++ 12 AM	refused	text
++ 1½	refused	text
+ -1e	text	text
+ -($5)	text	text
+ -1/32	text	text
+ -1/2/2024 3:00	text	text
+ -1:75	text	text
+ -A1	text	text
+ -1:3	text	text
+ -SUM	text	text
+ -item	text	text
+ -5*3	text	text
+ -*5	text	text
+ -;5	text	text
+ -/	text	text
+ -#REF!	text	text
+ -'5	text	text
+ -1,2	text	text
+ -1/0	text	text
+ -A1%	text	text
+ -()	text	text
+ -r	text	text
+ -$A:$A	text	text
+ -1234567890123456	-1.23456789012345E+15	-1.23456789012345E+15
+ +0	0	0
+ +5 %	0.05	0.05
+ +(-5)	text	text
+ +0/5	text	text
+ +1-2-2024	text	text
+ +Jan 2	text	text
+ +$A$1	text	text
+ +XFD1048576	text	text
+ +TODAY()	text	text
+ +x	text	text
+ +5 - 3	text	text
+ +^5	text	text
+ +!5	text	text
+ +_	text	text
+ +{1;2}	text	text
+ +12-34-56	text	text
+ +1/2/3/4	text	text
+ +A1&"x"	text	text
+ +to do	text	text
+ +C	text	text
+ +5'	text	text
+ +007	7	7
+--50%%	=--50%%	=--50%%
+--5)	refused	text
+--1 1 /2	refused	text
+--1:00	refused	text
+--2-Jan	=--2-Jan	=--2-Jan
+--A1+1	=--A1+1	=--A1+1
+--A0	=--A0	=--A0
+--Sheet1!A1	=--Sheet1!A1	=--Sheet1!A1
+--name@example.com	refused	text
+--5&3	=--5&3	=--5&3
+--=5	refused	text
+--.	refused	text
+--|	refused	text
+--TRUE	=--TRUE	=--TRUE
+--555 1234	refused	text
+--1/-2	=--1/-2	=--1/-2
+--A1/2	=--A1/2	=--A1/2
+--and/or	=--AND/OR	=--and/or
+--E5	=--E5	=--E5
+--5:30pm	refused	text
+++1,20	refused	text
+++$ 5	refused	text
+++€5	refused	text
+++$1 1/2	refused	text
+++1:00 PM	refused	text
+++2 Jan 2024	refused	text
+++A1 1	refused	text
+++sum(a1:a3)	=++SUM(A1:A3)	=++SUM(A1:A3)
+++5 a	refused	text
+++<5	refused	text
+++...	refused	text
+++@	refused	text
+++True	=++TRUE	=++TRUE
+++1 000	refused	text
+++5e+	refused	text
+++a/b	=++a/b	=++a/B
+++$	refused	text
+++5 pm	refused	text
+++−5	refused	text
++-5$	refused	text
++-1/2	=+-1/2	=+-1/2
++-1/2/2024	=+-1/2/2024	=+-1/2/2024
++-1:00 A1	refused	text
++-January	=+-January	=+-January
++-A:A	=+-A:A	=+-A:A
++-SUM(A1:A3))	refused	text
++-5-3	=+-5-3	=+-5-3
++-5+	refused	text
++-,5	refused	text
++-;	refused	text
++-#	refused	text
++-"a	refused	text
++-1 2 3	refused	text
++-1/2 cup	refused	text
++-b	=+-b	=+-B
++-$1	refused	text
++-12 AM	refused	text
++-1½	refused	text
+-+1e	refused	text
+-+($5)	refused	text
+-+1/2/2024 3:00	refused	text
+-+A1	=-+A1	=-+A1
+-+SUM	=-+SUM	=-+SUM
+-+item	=-+item	=-+item
+-+*5	refused	text
+-+;5	refused	text
+-+/	refused	text
+-+#REF!	=-+#REF!	=-+#REF!
+-+'5	refused	text
+-+1,2	refused	text
+-+A1%	=-+A1%	=-+A1%
+-+()	refused	text
+-+$A:$A	=-+$A:$A	=-+$A:$A
+- -5 %	=- -5 %	=- -5 %
+- -(-5)	=- -(-5)	=- -(-5)
+- -1-2-2024	=- -1-2-2024	=- -1-2-2024
+- -Jan 2	refused	text
+- -$A$1	=- -$A$1	=- -$A$1
+- -XFD1048576	=- -XFD1048576	=- -XFD1048576
+- -TODAY()	=- -TODAY()	=- -TODAY()
+- -x	=- -x	=- -x
+- -5 - 3	=- -5 - 3	=- -5 - 3
+- -^5	refused	text
+- -!5	refused	text
+- -_	=- -_	=- -_
+- -#SPILL!	refused	text
+- -{1;2}	=- -{1;2}	=- -{1;2}
+- -12-34-56	=- -12-34-56	=- -12-34-56
+- -1/2/3/4	=- -1/2/3/4	=- -1/2/3/4
+- -A1&"x"	=- -A1&"x"	=- -A1&"x"
+- -5'	refused	text
+---50%%	=---50%%	=---50%%
+---5)	refused	text
+---1 1 /2	refused	text
+---1:00	refused	text
+---2-Jan	=---2-Jan	=---2-Jan
+---A1+1	=---A1+1	=---A1+1
+---A0	=---A0	=---A0
+---Sheet1!A1	=---Sheet1!A1	=---Sheet1!A1
+---name@example.com	refused	text
+---5&3	=---5&3	=---5&3
+---=5	refused	text
+---.	refused	text
+---|	refused	text
+---TRUE	=---TRUE	=---TRUE
+---555 1234	refused	text
+---1/-2	=---1/-2	=---1/-2
+---A1/2	=---A1/2	=---A1/2
+---and/or	=---AND/OR	=---and/or
+---E5	=---E5	=---E5
+---5:30pm	refused	text
+<--	text	text
+=(5)	=(5)	=(5)
+A1+1	text	text
+(5)-	text	text
+-5-A1	=-5-A1	=-5-A1
+-1-2-3	=-1-2-3	=-1-2-3
+-.5	-0.5	-0.5
+-%5	-0.05	-0.05
+-(5	refused	text
+-1 1/2	-1.5	-1.5
+-2024-1-2	=-2024-1-2	=-2024-1-2
+-Jan 2024	refused	text
+-A1:A3	=-A1:A3	=-A1:A3
+-XFE1	=-XFE1	=-XFE1
+-NOSUCH(1)	=-NOSUCH(1)	=-NOSUCH(1)
+-x1	=-X1	=-X1
+-5 -3	=-5 -3	=-5 -3
+-&5	refused	text
+-?	refused	text
+-~	refused	text
+-#n/a	=-#N/A	=-#N/A
+-{1,2	refused	text
+-555-1234	=-555-1234	=-555-1234
+-1//2	refused	text
+-yes/no	=-yes/no	=-yes/no
+-e	=-e	=-e
+-5"	refused	text
+-1_000	refused	text
++1,200	1200	1200
++$5	5	5
++((5))	=+((5))	=+((5))
++2 3/4%	0.0275	0.0275
++1:30:15	refused	text
++2 Jan	refused	text
++A1 + 1	=+A1 + 1	=+A1 + 1
++SUM(A1:A3)	=+SUM(A1:A3)	=+SUM(A1:A3)
++Sheet9!A1	=+Sheet9!A1	=+Sheet9!A1
++5 apples	refused	text
++5=5	=5=5	=5=5
++=A1	refused	text
++..	refused	text
++false	=+FALSE	=+FALSE
++5e	refused	text
++1*-2	=1*-2	=1*-2
++A1:B	=+A1:B	=+A1:B
++a-b	=+a-B	=+a-B
++E	=+e	=+e
++5pm	refused	text
+- 1200.50	-1200.5	-1200.5
+- $1,200.50	-1200.5	-1200.5
+- £5	refused	text
+- 1 1/2 3	refused	text
+- 13:00	refused	text
+- Jan 2, 2024	refused	text
+- SUM(A1:A3	refused	text
+- abc	=- abc	=- abc
+- 5a	refused	text
+- 5<>3	=- 5<>3	=- 5<>3
+- >5	refused	text
+- ,	refused	text
+- "a"	=- "a"	=- "a"
+- 1 2	refused	text
+- 5x	refused	text
+- (A1)	=- (A1)	=- (A1)
+- a.b	=- a.b	=- a.b
+- $A	refused	text
+- 5 PM	refused	text
++ 1E+2	100	100
++ (5)	=+ (5)	=+ (5)
++ 1 / 2	=+ 1 / 2	=+ 1 / 2
++ 1/2/24	=+ 1/2/24	=+ 1/2/24
++ 25:00	refused	text
++ Jan	=+ Jan	=+ Jan
++ 1:1	=+ 1:1	=+ 1:1
++ 5+3	=+ 5+3	=+ 5+3
++ 5*	refused	text
++ :5	refused	text
++ :	refused	text
++ #N/A	=+ #N/A	=+ #N/A
++ 'a	refused	text
++ 1.2.3	refused	text
++ IF(A1>1,2,3)	=+ IF(A1>1,2,3)	=+ IF(A1>1,2,3)
++ (abc)	=+ (abc)	=+ (abc)
++ $1:$1	=+ $1:$1	=+ $1:$1
++ 100000000000000000000	1E+20	1E+20
+ -5	-5	-5
+ -5%	-0.05	-0.05
+ -(5%)	text	text
+ -13/2	text	text
+ -1-2	text	text
+ -1:2:3:4	text	text
+ -a1	text	text
+ -R1C1	text	text
+ -PI()	text	text
+ -hello, world	text	text
+ -5^2	text	text
+ -/5	text	text
+ -!	text	text
+ -\	text	text
+ -#NAME?	text	text
+ -{1,2}	text	text
+ -1;2	text	text
+ -1/2/3	text	text
+ -A1#	text	text
+ -note: see below	text	text
+ -R	text	text
+ -%	text	text
+ -0.1234567890123456789	-0.123456789012345	-0.123456789012345
+ +.5	0.5	0.5
+ +%5	0.05	0.05
+ +(5	text	text
+ +1 1/2	1.5	1.5
+ +2024-1-2	text	text
+ +Jan 2024	text	text
+ +A1:A3	text	text
+ +XFE1	text	text
+ +NOSUCH(1)	text	text
+ +x1	text	text
+ +5 -3	text	text
+ +&5	text	text
+ +?	text	text
+ +~	text	text
+ +#n/a	text	text
+ +{1,2	text	text
+ +555-1234	text	text
+ +1//2	text	text
+ +"x"&A1	text	text
+ +yes/no	text	text
+ +e	text	text
+ +5"	text	text
+ +1_000	text	text
+--1,200	refused	text
+--$5	refused	text
+--((5))	=--((5))	=--((5))
+--1:30:15	refused	text
+--2 Jan	refused	text
+--A1 + 1	=--A1 + 1	=--A1 + 1
+--SUM(A1:A3)	=--SUM(A1:A3)	=--SUM(A1:A3)
+--Sheet9!A1	=--Sheet9!A1	=--Sheet9!A1
+--5 apples	refused	text
+--5=5	=--5=5	=--5=5
+--=A1	refused	text
+--..	refused	text
+--false	=--FALSE	=--FALSE
+--5e	refused	text
+--1*-2	=--1*-2	=--1*-2
+--A1:B	=--A1:B	=--A1:B
+--a-b	=--a-B	=--a-B
+--E	=--e	=--e
+--5pm	refused	text
+++$1,200.50	refused	text
+++£5	refused	text
+++1 1/2 3	refused	text
+++13:00	refused	text
+++Jan 2, 2024	refused	text
+++SUM(A1:A3	refused	text
+++abc	=++abc	=++abc
+++5a	refused	text
+++>5	refused	text
+++,	refused	text
+++"a"	=++"a"	=++"a"
+++1 2	refused	text
+++5x	refused	text
+++(A1)	=++(A1)	=++(A1)
+++a.b	=++a.b	=++a.b
+++$A	refused	text
+++5 PM	refused	text
++-(5)	=+-(5)	=+-(5)
++-1 / 2	=+-1 / 2	=+-1 / 2
++-1/2/24	=+-1/2/24	=+-1/2/24
++-25:00	refused	text
++-Jan	=+-Jan	=+-Jan
++-1:1	=+-1:1	=+-1:1
++-5+3	=+-5+3	=+-5+3
++-5*	refused	text
++-:5	refused	text
++-:	refused	text
++-#N/A	=+-#N/A	=+-#N/A
++-'a	refused	text
++-1.2.3	refused	text
++-IF(A1>1,2,3)	=+-IF(A1>1,2,3)	=+-IF(A1>1,2,3)
++-(abc)	=+-(abc)	=+-(abc)
++-$1:$1	=+-$1:$1	=+-$1:$1
++-100000000000000000000	=+-100000000000000000000	=+-100000000000000000000
+-+(5%)	=-+(5%)	=-+(5%)
+-+a1	=-+A1	=-+A1
+-+PI()	=-+PI()	=-+PI()
+-+/5	refused	text
+-+!	refused	text
+-+\	=-+\	=-+\
+-+#NAME?	=-+#NAME?	=-+#NAME?
+-+{1,2}	=-+{1,2}	=-+{1,2}
+-+1;2	refused	text
+-+%	refused	text
+- -%5	refused	text
+- -(5	refused	text
+- -2024-1-2	=- -2024-1-2	=- -2024-1-2
+- -Jan 2024	refused	text
+- -A1:A3	=- -A1:A3	=- -A1:A3
+- -XFE1	=- -XFE1	=- -XFE1
+- -NOSUCH(1)	=- -NOSUCH(1)	=- -NOSUCH(1)
+- -x1	=- -X1	=- -X1
+- -5 -3	=- -5 -3	=- -5 -3
+- -&5	refused	text
+- -?	refused	text
+- -~	refused	text
+- -#n/a	=- -#N/A	=- -#N/A
+- -{1,2	refused	text
+- -555-1234	=- -555-1234	=- -555-1234
+- -1//2	refused	text
+- -"x"&A1	=- -"x"&A1	=- -"x"&A1
+- -yes/no	=- -yes/no	=- -yes/no
+- -e	=- -e	=- -e
+- -5"	refused	text
+- -1_000	refused	text
+---1,200	refused	text
+---$5	refused	text
+---((5))	=---((5))	=---((5))
+---1:30:15	refused	text
+---2 Jan	refused	text
+---A1 + 1	=---A1 + 1	=---A1 + 1
+---SUM(A1:A3)	=---SUM(A1:A3)	=---SUM(A1:A3)
+---Sheet9!A1	=---Sheet9!A1	=---Sheet9!A1
+---5 apples	refused	text
+---5=5	=---5=5	=---5=5
+---=A1	refused	text
+---..	refused	text
+---false	=---FALSE	=---FALSE
+---5e	refused	text
+---1*-2	=---1*-2	=---1*-2
+---A1:B	=---A1:b	=---A1:B
+---a-b	=---a-B	=---a-B
+---E	=---e	=---e
+---5pm	refused	text
+-*-	refused	text
+=1/2	=1/2	=1/2
+(A1)	text	text
+5+3	text	text
+ =A1	text	text
+$-5	-5	-5
+-5-abc	=-5-abc	=-5-abc
+-1/2+A1	=-1/2+A1	=-1/2+A1
+-5.	-5	-5
+-50%%	=-50%%	=-50%%
+-5)	refused	text
+-1 1 /2	refused	text
+-1:00	refused	text
+-2-Jan	=-2-Jan	=-2-Jan
+-A1+1	=-A1+1	=-A1+1
+-A0	=-A0	=-A0
+-Sheet1!A1	=-Sheet1!A1	=-Sheet1!A1
+-name@example.com	refused	text
+-5&3	=-5&3	=-5&3
+-=5	refused	text
+-.	refused	text
+-|	refused	text
+-TRUE	=-TRUE	=-TRUE
+-555 1234	refused	text
+-1/-2	=-1/-2	=-1/-2
+-A1/2	=-A1/2	=-A1/2
+-and/or	=-AND/OR	=-and/or
+-E5	=-E5	=-E5
+-5:30pm	refused	text
++1,20	refused	text
++$ 5	5	5
++$1 1/2	1.5	1.5
++1:00 PM	refused	text
++2 Jan 2024	refused	text
++A1 1	refused	text
++sum(a1:a3)	=+SUM(A1:A3)	=+SUM(A1:A3)
++5 a	refused	text
++5>3	=5>3	=5>3
++<5	refused	text
++...	refused	text
++@	refused	text
++True	=+TRUE	=+TRUE
++1 000	refused	text
++5e+	refused	text
++2+2=4	=2+2=4	=2+2=4
++$	refused	text
++5 pm	refused	text
++−5	refused	text
+- 1e5	-100000	-100000
+- 5$	refused	text
+- 1/2	=- 1/2	=- 1/2
+- 1/2/2024	=- 1/2/2024	=- 1/2/2024
+- 1:00 A1	refused	text
+- January	=- January	=- January
+- A:A	=- A:A	=- A:A
+- SUM(A1:A3))	refused	text
+- 5-3	=- 5-3	=- 5-3
+- 5+	refused	text
+- ,5	refused	text
+- ;	refused	text
+- #	refused	text
+- "a	refused	text
+- 1 2 3	refused	text
+- 1/2 cup	refused	text
+- b	=- b	=- B
+- $1	-1	-1
+- 12 AM	refused	text
+- 1½	refused	text
++ 1e	refused	text
++ ($5)	refused	text
++ 1/32	=+ 1/32	=+ 1/32
++ 1/2/2024 3:00	refused	text
++ 1:75	=+ 1:75	=+ 1:75
++ A1	=+ A1	=+ A1
++ 1:3	=+ 1:3	=+ 1:3
++ SUM	=+ SUM	=+ SUM
++ item	=+ item	=+ item
++ 5*3	=+ 5*3	=+ 5*3
++ *5	refused	text
++ ;5	refused	text
++ /	refused	text
++ #REF!	= +#REF!	= +#REF!
++ '5	refused	text
++ 1,2	refused	text
++ A1%	=+ A1%	=+ A1%
++ ()	refused	text
++ $A:$A	=+ $A:$A	=+ $A:$A
++ 1234567890123456	1.23456789012345E+15	1.23456789012345E+15
+ -0	0	0
+ -5 %	-0.05	-0.05
+ -(-5)	text	text
+ -0/5	text	text
+ -1-2-2024	text	text
+ -Jan 2	text	text
+ -$A$1	text	text
+ -XFD1048576	text	text
+ -TODAY()	text	text
+ -x	text	text
+ -5 - 3	text	text
+ -^5	text	text
+ -!5	text	text
+ -_	text	text
+ -#SPILL!	text	text
+ -{1;2}	text	text
+ -12-34-56	text	text
+ -1/2/3/4	text	text
+ -A1&"x"	text	text
+ -to do	text	text
+ -C	text	text
+ -5'	text	text
+ -007	-7	-7
+ +5.	5	5
+ +50%%	text	text
+ +5)	text	text
+ +1 1 /2	text	text
+ +1:00	text	text
+ +2-Jan	text	text
+ +A1+1	text	text
+ +A0	text	text
+ +Sheet1!A1	text	text
+ +name@example.com	text	text
+ +5&3	text	text
+ +=5	text	text
+ +.	text	text
+ +|	text	text
+ +TRUE	text	text
+ +[1]	text	text
+ +555 1234	text	text
+ +1/-2	text	text
+ +A1/2	text	text
+ +and/or	text	text
+ +E5	text	text
+ +5:30pm	text	text
+--1,20	refused	text
+--$ 5	refused	text
+--€5	refused	text
+--$1 1/2	refused	text
+--1:00 PM	refused	text
+--2 Jan 2024	refused	text
+--A1 1	refused	text
+--sum(a1:a3)	=--SUM(A1:A3)	=--SUM(A1:A3)
+--5 a	refused	text
+--5>3	=--5>3	=--5>3
+--<5	refused	text
+--...	refused	text
+--@	refused	text
+--True	=--TRUE	=--TRUE
+--1 000	refused	text
+--5e+	refused	text
+--2+2=4	=--2+2=4	=--2+2=4
+--a/b	=--a/b	=--a/B
+--$	refused	text
+--5 pm	refused	text
+--−5	refused	text
+++5$	refused	text
+++1:00 A1	refused	text
+++January	=++January	=++January
+++A:A	=++A:A	=++A:A
+++SUM(A1:A3))	refused	text
+++5+	refused	text
+++,5	refused	text
+++;	refused	text
+++#	refused	text
+++"a	refused	text
+++1 2 3	refused	text
+++1/2 cup	refused	text
+++b	=++b	=++B
+++$1	refused	text
+++12 AM	refused	text
+++1½	refused	text
++-1e	refused	text
++-($5)	refused	text
++-1/32	=+-1/32	=+-1/32
++-1/2/2024 3:00	refused	text
++-1:75	=+-1:75	=+-1:75
++-A1	=+-A1	=+-A1
++-1:3	=+-1:3	=+-1:3
++-SUM	=+-SUM	=+-SUM
++-item	=+-item	=+-item
++-5*3	=+-5*3	=+-5*3
++-*5	refused	text
++-;5	refused	text
++-/	refused	text
++-#REF!	=+-#REF!	=+-#REF!
++-'5	refused	text
++-1,2	refused	text
++-1/0	=+-1/0	=+-1/0
++-A1%	=+-A1%	=+-A1%
++-()	refused	text
++-$A:$A	=+-$A:$A	=+-$A:$A
+-+(-5)	=-+(-5)	=-+(-5)
+-+Jan 2	refused	text
+-+$A$1	=-+$A$1	=-+$A$1
+-+XFD1048576	=-+XFD1048576	=-+XFD1048576
+-+TODAY()	=-+TODAY()	=-+TODAY()
+-+x	=-+x	=-+x
+-+^5	refused	text
+-+!5	refused	text
+-+_	=-+_	=-+_
+-+#SPILL!	refused	text
+-+{1;2}	=-+{1;2}	=-+{1;2}
+-+A1&"x"	=-+A1&"x"	=-+A1&"x"
+-+5'	refused	text
+- -50%%	=- -50%%	=- -50%%
+- -5)	refused	text
+- -1 1 /2	refused	text
+- -1:00	refused	text
+- -2-Jan	=- -2-Jan	=- -2-Jan
+- -A1+1	=- -A1+1	=- -A1+1
+- -A0	=- -A0	=- -A0
+- -Sheet1!A1	=- -Sheet1!A1	=- -Sheet1!A1
+- -name@example.com	refused	text
+- -5&3	=- -5&3	=- -5&3
+- -=5	refused	text
+- -.	refused	text
+- -|	refused	text
+- -TRUE	=- -TRUE	=- -TRUE
+- -555 1234	refused	text
+- -1/-2	=- -1/-2	=- -1/-2
+- -A1/2	=- -A1/2	=- -A1/2
+- -and/or	=- -AND/OR	=- -and/or
+- -E5	=- -E5	=- -E5
+- -5:30pm	refused	text
+---1,20	refused	text
+---$ 5	refused	text
+---€5	refused	text
+---$1 1/2	refused	text
+---1:00 PM	refused	text
+---2 Jan 2024	refused	text
+---A1 1	refused	text
+---sum(a1:a3)	=---SUM(A1:A3)	=---SUM(A1:A3)
+---5 a	refused	text
+---5>3	=---5>3	=---5>3
+---<5	refused	text
+---...	refused	text
+---@	refused	text
+---True	=---TRUE	=---TRUE
+---1 000	refused	text
+---5e+	refused	text
+---2+2=4	=---2+2=4	=---2+2=4
+---a/b	=---a/b	=---a/B
+---$	refused	text
+---5 pm	refused	text
+---−5	refused	text
+=-A1	=-A1	=-A1
+=abc	=abc	=abc
+(A1+1)	text	text
+$ -5	-5	-5
+-5 -abc	=-5 -abc	=-5 -abc
+-1/2+1/2	=-1/2+1/2	=-1/2+1/2
+-1,200	-1200	-1200
+-$5	-5	-5
+-((5))	=-((5))	=-((5))
+-2 3/4%	-0.0275	-0.0275
+-1:30:15	refused	text
+-2 Jan	refused	text
+-A1 + 1	=-A1 + 1	=-A1 + 1
+-SUM(A1:A3)	=-SUM(A1:A3)	=-SUM(A1:A3)
+-Sheet9!A1	=-Sheet9!A1	=-Sheet9!A1
+-5 apples	refused	text
+-5=5	=-5=5	=-5=5
+-=A1	refused	text
+-..	refused	text
+-false	=-FALSE	=-FALSE
+-5e	refused	text
+-1*-2	=-1*-2	=-1*-2
+-A1:B	=-A1:B	=-A1:B
+-a-b	=-a-b	=-a-B
+-E	=-E	=-e
+-5pm	refused	text
++1200.50	1200.5	1200.5
++$1,200.50	1200.5	1200.5
++£5	refused	text
++1 1/2 3	refused	text
++13:00	refused	text
++Jan 2, 2024	refused	text
++SUM(A1:A3	refused	text
++abc	=+abc	=+abc
++5a	refused	text
++5<>3	=5<>3	=5<>3
++>5	refused	text
++,	refused	text
++"a"	=+"a"	=+"a"
++1 2	refused	text
++5x	refused	text
++(A1)	=+(A1)	=+(A1)
++a.b	=+a.b	=+a.b
++$A	refused	text
++5 PM	refused	text
+- 1E+2	-100	-100
+- (5)	=- (5)	=- (5)
+- 1 / 2	=- 1 / 2	=- 1 / 2
+- 1/2/24	=- 1/2/24	=- 1/2/24
+- 25:00	refused	text
+- Jan	=- Jan	=- Jan
+- 1:1	=- 1:1	=- 1:1
+- 5+3	=- 5+3	=- 5+3
+- 5*	refused	text
+- :5	refused	text
+- :	refused	text
+- #N/A	=- #N/A	=- #N/A
+- 'a	refused	text
+- 1.2.3	refused	text
+- IF(A1>1,2,3)	=- IF(A1>1,2,3)	=- IF(A1>1,2,3)
+- (abc)	=- (abc)	=- (abc)
+- $1:$1	=- $1:$1	=- $1:$1
+- 100000000000000000000	-1E+20	-1E+20
++ 5	5	5
++ 5%	0.05	0.05
++ (5%)	=+ (5%)	=+ (5%)
++ 13/2	=+ 13/2	=+ 13/2
++ 1-2	=+ 1-2	=+ 1-2
++ 1:2:3:4	=+ 1:2:3:4	=+ 1:2:3:4
++ a1	=+ A1	=+ A1
++ PI()	=+ PI()	=+ PI()
++ 5^2	=+ 5^2	=+ 5^2
++ /5	refused	text
++ !	refused	text
++ \	=+ \	=+ \
++ #NAME?	=+ #NAME?	=+ #NAME?
++ {1,2}	=+ {1,2}	=+ {1,2}
++ 1;2	refused	text
++ 1/2/3	=+ 1/2/3	=+ 1/2/3
++ %	refused	text
++ 0.1234567890123456789	0.123456789012345	0.123456789012345
+ -.5	-0.5	-0.5
+ -%5	-0.05	-0.05
+ -(5	text	text
+ -1 1/2	-1.5	-1.5
+ -2024-1-2	text	text
+ -Jan 2024	text	text
+ -A1:A3	text	text
+ -XFE1	text	text
+ -NOSUCH(1)	text	text
+ -x1	text	text
+ -5 -3	text	text
+ -&5	text	text
+ -?	text	text
+ -~	text	text
+ -#n/a	text	text
+ -{1,2	text	text
+ -555-1234	text	text
+ -1//2	text	text
+ -"x"&A1	text	text
+ -yes/no	text	text
+ -e	text	text
+ -5"	text	text
+ -1_000	text	text
+ +1,200	1200	1200
+ +$5	5	5
+ +((5))	text	text
+ +2 3/4%	0.0275	0.0275
+ +1:30:15	text	text
+ +2 Jan	text	text
+ +A1 + 1	text	text
+ +SUM(A1:A3)	text	text
+ +Sheet9!A1	text	text
+ +5 apples	text	text
+ +5=5	text	text
+ +=A1	text	text
+ +..	text	text
+ +@A1	text	text
+ +false	text	text
+ +[a]	text	text
+ +5e	text	text
+ +1*-2	text	text
+ +A1:B	text	text
+ +a-b	text	text
+ +E	text	text
+ +5pm	text	text
+ +–5	text	text
+--$1,200.50	refused	text
+--£5	refused	text
+--1 1/2 3	refused	text
+--13:00	refused	text
+--Jan 2, 2024	refused	text
+--SUM(A1:A3	refused	text
+--abc	=--abc	=--abc
+--5a	refused	text
+--5<>3	=--5<>3	=--5<>3
+-->5	refused	text
+--,	refused	text
+--"a"	=--"a"	=--"a"
+--1 2	refused	text
+--5x	refused	text
+--(A1)	=--(A1)	=--(A1)
+--a.b	=--a.b	=--a.b
+--$A	refused	text
+--5 PM	refused	text
+++(5)	=++(5)	=++(5)
+++25:00	refused	text
+++Jan	=++Jan	=++Jan
+++5*	refused	text
+++:5	refused	text
+++:	refused	text
+++#N/A	=++#N/A	=++#N/A
+++'a	refused	text
+++1.2.3	refused	text
+++IF(A1>1,2,3)	=++IF(A1>1,2,3)	=++IF(A1>1,2,3)
+++(abc)	=++(abc)	=++(abc)
+++$1:$1	=++$1:$1	=++$1:$1
++-5	=+-5	=+-5
++-5%	=+-5%	=+-5%
++-(5%)	=+-(5%)	=+-(5%)
++-13/2	=+-13/2	=+-13/2
++-1-2	=+-1-2	=+-1-2
++-1:2:3:4	=+-1:2:3:4	=+-1:2:3:4
++-a1	=+-A1	=+-A1
++-PI()	=+-PI()	=+-PI()
++-5^2	=+-5^2	=+-5^2
++-/5	refused	text
++-!	refused	text
++-\	=+-\	=+-\
++-#NAME?	=+-#NAME?	=+-#NAME?
++-{1,2}	=+-{1,2}	=+-{1,2}
++-1;2	refused	text
++-1/2/3	=+-1/2/3	=+-1/2/3
++-%	refused	text
+-+%5	refused	text
+-+(5	refused	text
+-+Jan 2024	refused	text
+-+A1:A3	=-+A1:A3	=-+A1:A3
+-+XFE1	=-+XFE1	=-+XFE1
+-+NOSUCH(1)	=-+NOSUCH(1)	=-+NOSUCH(1)
+-+x1	=-+X1	=-+X1
+-+&5	refused	text
+-+?	refused	text
+-+~	refused	text
+-+#n/a	=-+#N/A	=-+#N/A
+-+{1,2	refused	text
+-+1//2	refused	text
+-+"x"&A1	=-+"x"&A1	=-+"x"&A1
+-+yes/no	=-+yes/no	=-+yes/no
+-+e	=-+E	=-+e
+-+5"	refused	text
+-+1_000	refused	text
+- -1,200	refused	text
+- -$5	refused	text
+- -((5))	=- -((5))	=- -((5))
+- -1:30:15	refused	text
+- -2 Jan	refused	text
+- -A1 + 1	=- -A1 + 1	=- -A1 + 1
+- -SUM(A1:A3)	=- -SUM(A1:A3)	=- -SUM(A1:A3)
+- -Sheet9!A1	=- -Sheet9!A1	=- -Sheet9!A1
+- -5 apples	refused	text
+- -5=5	=- -5=5	=- -5=5
+- -=A1	refused	text
+- -..	refused	text
+- -false	=- -FALSE	=- -FALSE
+- -5e	refused	text
+- -1*-2	=- -1*-2	=- -1*-2
+- -A1:B	=- -A1:B	=- -A1:B
+- -a-b	=- -a-B	=- -a-B
+- -E	=- -E	=- -e
+- -5pm	refused	text
+---$1,200.50	refused	text
+---£5	refused	text
+---1 1/2 3	refused	text
+---13:00	refused	text
+---Jan 2, 2024	refused	text
+---SUM(A1:A3	refused	text
+---abc	=---abc	=---abc
+---5a	refused	text
+---5<>3	=---5<>3	=---5<>3
+--->5	refused	text
+---,	refused	text
+---"a"	=---"a"	=---"a"
+---1 2	refused	text
+---5x	refused	text
+---(A1)	=---(A1)	=---(A1)
+---a.b	=---a.b	=---a.b
+---$A	refused	text
+---5 PM	refused	text
+=-1/2	=-1/2	=-1/2
+(5+3)	text	text
+5*3	text	text
+ =	text	text
+$-1/2	text	text
+-5e3	-5000	-5000
+-1/2*3	=-1/2*3	=-1/2*3
+-1,20	refused	text
+-$ 5	-5	-5
+-$1 1/2	-1.5	-1.5
+-1:00 PM	refused	text
+-2 Jan 2024	refused	text
+-A1 1	refused	text
+-sum(a1:a3)	=-SUM(A1:A3)	=-SUM(A1:A3)
+-5 a	refused	text
+-5>3	=-5>3	=-5>3
+-<5	refused	text
+-...	refused	text
+-@	refused	text
+-True	=-TRUE	=-TRUE
+-1 000	refused	text
+-5e+	refused	text
+-2+2=4	=-2+2=4	=-2+2=4
+-$	refused	text
+-5 pm	refused	text
+-−5	refused	text
++1e5	100000	100000
++5$	refused	text
++1/2	=1/2	=1/2
++1/2/2024	=1/2/2024	=1/2/2024
++1:00 A1	refused	text
++January	=+January	=+January
++A:A	=+A:A	=+A:A
++SUM(A1:A3))	refused	text
++5-3	=5-3	=5-3
++5+	refused	text
++,5	refused	text
++;	refused	text
++#	refused	text
++"a	refused	text
++1 2 3	refused	text
++1/2 cup	refused	text
++b	=+b	=+B
++$1	1	1
++12 AM	refused	text
++1½	refused	text
+- 1e	refused	text
+- ($5)	refused	text
+- 1/32	=- 1/32	=- 1/32
+- 1/2/2024 3:00	refused	text
+- 1:75	=- 1:75	=- 1:75
+- A1	=- A1	=- A1
+- 1:3	=- 1:3	=- 1:3
+- SUM	=- SUM	=- SUM
+- item	=- item	=- item
+- 5*3	=- 5*3	=- 5*3
+- *5	refused	text
+- ;5	refused	text
+- /	refused	text
+- #REF!	= -#REF!	= -#REF!
+- '5	refused	text
+- 1,2	refused	text
+- 1/0	=- 1/0	=- 1/0
+- A1%	=- A1%	=- A1%
+- ()	refused	text
+- $A:$A	=- $A:$A	=- $A:$A
+- 1234567890123456	-1.23456789012345E+15	-1.23456789012345E+15
++ 0	0	0
++ 5 %	0.05	0.05
++ (-5)	=+ (-5)	=+ (-5)
++ 0/5	=+ 0/5	=+ 0/5
++ 1-2-2024	=+ 1-2-2024	=+ 1-2-2024
++ Jan 2	refused	text
++ $A$1	=+ $A$1	=+ $A$1
++ XFD1048576	=+ XFD1048576	=+ XFD1048576
++ TODAY()	=+ TODAY()	=+ TODAY()
++ x	=+ x	=+ x
++ 5 - 3	=+ 5 - 3	=+ 5 - 3
++ ^5	refused	text
++ !5	refused	text
++ _	=+ _	=+ _
++ #SPILL!	refused	text
++ {1;2}	=+ {1;2}	=+ {1;2}
++ 12-34-56	=+ 12-34-56	=+ 12-34-56
++ 1/2/3/4	=+ 1/2/3/4	=+ 1/2/3/4
++ A1&"x"	=+ A1&"x"	=+ A1&"x"
++ 5'	refused	text
++ 007	7	7
+ -5.	-5	-5
+ -50%%	text	text
+ -5)	text	text
+ -1 1 /2	text	text
+ -1:00	text	text
+ -A1+1	text	text
+ -A0	text	text
+ -Sheet1!A1	text	text
+ -name@example.com	text	text
+ -5&3	text	text
+ -=5	text	text
+ -.	text	text
+ -|	text	text
+ -TRUE	text	text
+ -[1]	text	text
+ -555 1234	text	text
+ -1/-2	text	text
+ -A1/2	text	text
+ -and/or	text	text
+ -E5	text	text
+ -5:30pm	text	text
+ +1,20	text	text
+ +$ 5	5	5
+ +$1 1/2	1.5	1.5
+ +1:00 PM	text	text
+ +2 Jan 2024	text	text
+ +A1 1	text	text
+ +sum(a1:a3)	text	text
+ +'Sheet1'!A1	text	text
+ +5 a	text	text
+ +5>3	text	text
+ +<5	text	text
+ +...	text	text
+ +@	text	text
+ +True	text	text
+ +1 000	text	text
+ +5e+	text	text
+ +2+2=4	text	text
+ +A1,A2	text	text
+ +a/b	text	text
+ +$	text	text
+ +5 pm	text	text
+ +−5	text	text
+--5$	refused	text
+--1/2	=--1/2	=--1/2
+--1/2/2024	=--1/2/2024	=--1/2/2024
+--1:00 A1	refused	text
+--January	=--January	=--January
+--SUM(A1:A3))	refused	text
+--5-3	=--5-3	=--5-3
+--5+	refused	text
+--,5	refused	text
+--;	refused	text
+--#	refused	text
+--"a	refused	text
+--1 2 3	refused	text
+--1/2 cup	refused	text
+--b	=--b	=--B
+--$1	refused	text
+--12 AM	refused	text
+--1½	refused	text
+++1e	refused	text
+++($5)	refused	text
+++1/2/2024 3:00	refused	text
+++A1	=++A1	=++A1
+++SUM	=++SUM	=++SUM
+++item	=++item	=++item
+++*5	refused	text
+++;5	refused	text
+++/	refused	text
+++#REF!	=++#REF!	=++#REF!
+++'5	refused	text
+++1,2	refused	text
+++A1%	=++A1%	=++A1%
+++()	refused	text
+++$A:$A	=++$A:$A	=++$A:$A
++-5 %	=+-5 %	=+-5 %
++-(-5)	=+-(-5)	=+-(-5)
++-1-2-2024	=+-1-2-2024	=+-1-2-2024
++-Jan 2	refused	text
++-$A$1	=+-$A$1	=+-$A$1
++-XFD1048576	=+-XFD1048576	=+-XFD1048576
++-TODAY()	=+-TODAY()	=+-TODAY()
++-x	=+-x	=+-x
++-5 - 3	=+-5 - 3	=+-5 - 3
++-^5	refused	text
++-!5	refused	text
++-_	=+-_	=+-_
++-#SPILL!	refused	text
++-{1;2}	=+-{1;2}	=+-{1;2}
++-12-34-56	=+-12-34-56	=+-12-34-56
++-1/2/3/4	=+-1/2/3/4	=+-1/2/3/4
++-A1&"x"	=+-A1&"x"	=+-A1&"x"
++-5'	refused	text
+-+5)	refused	text
+-+1 1 /2	refused	text
+-+1:00	refused	text
+-+A1+1	=-+A1+1	=-+A1+1
+-+A0	=-+A0	=-+A0
+-+Sheet1!A1	=-+Sheet1!A1	=-+Sheet1!A1
+-+name@example.com	refused	text
+-+=5	refused	text
+-+.	refused	text
+-+|	refused	text
+-+TRUE	=-+TRUE	=-+TRUE
+-+555 1234	refused	text
+-+A1/2	=-+A1/2	=-+A1/2
+-+and/or	=-+AND/OR	=-+and/or
+-+E5	=-+E5	=-+E5
+-+5:30pm	refused	text
+- -1,20	refused	text
+- -$ 5	refused	text
+- -€5	refused	text
+- -$1 1/2	refused	text
+- -1:00 PM	refused	text
+- -2 Jan 2024	refused	text
+- -A1 1	refused	text
+- -sum(a1:a3)	=- -SUM(A1:A3)	=- -SUM(A1:A3)
+- -5 a	refused	text
+- -5>3	=- -5>3	=- -5>3
+- -<5	refused	text
+- -...	refused	text
+- -@	refused	text
+- -True	=- -TRUE	=- -TRUE
+- -1 000	refused	text
+- -5e+	refused	text
+- -2+2=4	=- -2+2=4	=- -2+2=4
+- -a/b	=- -a/b	=- -a/B
+- -$	refused	text
+- -5 pm	refused	text
+- -−5	refused	text
+---5$	refused	text
+---1/2	=---1/2	=---1/2
+---1/2/2024	=---1/2/2024	=---1/2/2024
+---1:00 A1	refused	text
+---January	=---January	=---January
+---A:A	=---A:A	=---A:A
+---SUM(A1:A3))	refused	text
+---5-3	=---5-3	=---5-3
+---5+	refused	text
+---,5	refused	text
+---;	refused	text
+---#	refused	text
+---"a	refused	text
+---1 2 3	refused	text
+---1/2 cup	refused	text
+---b	=---B	=---B
+---$1	refused	text
+---12 AM	refused	text
+---1½	refused	text
++++	text	text
+= -A1	= -A1	= -A1
+=	text	text
+@	text	text
+(-A1)	text	text
+ '5	text	text
+-$-5	refused	text
+-5e-3	-0.005	-0.005
+-1200.50	-1200.5	-1200.5
+-$1,200.50	-1200.5	-1200.5
+-£5	refused	text
+-1 1/2 3	refused	text
+-13:00	refused	text
+-Jan 2, 2024	refused	text
+-SUM(A1:A3	refused	text
+-abc	=-abc	=-abc
+-5a	refused	text
+-5<>3	=-5<>3	=-5<>3
+->5	refused	text
+-,	refused	text
+-"a"	=-"a"	=-"a"
+-1 2	refused	text
+-5x	refused	text
+-(A1)	=-(A1)	=-(A1)
+-a.b	=-a.b	=-a.b
+-$A	refused	text
+-5 PM	refused	text
++1E+2	100	100
++(5)	=+(5)	=+(5)
++1 / 2	=1 / 2	=1 / 2
++1/2/24	=1/2/24	=1/2/24
++25:00	refused	text
++Jan	=+Jan	=+Jan
++5+3	=5+3	=5+3
++5*	refused	text
++:5	refused	text
++:	refused	text
++#N/A	=+#N/A	=+#N/A
++'a	refused	text
++1.2.3	refused	text
++IF(A1>1,2,3)	=+IF(A1>1,2,3)	=+IF(A1>1,2,3)
++(abc)	=+(abc)	=+(abc)
++$1:$1	=+$1:$1	=+$1:$1
++100000000000000000000	1E+20	1E+20
+- 5	-5	-5
+- 5%	-0.05	-0.05
+- (5%)	=- (5%)	=- (5%)
+- 13/2	=- 13/2	=- 13/2
+- 1-2	=- 1-2	=- 1-2
+- 1:2:3:4	=- 1:2:3:4	=- 1:2:3:4
+- a1	=- A1	=- A1
+- PI()	=- PI()	=- PI()
+- 5^2	=- 5^2	=- 5^2
+- /5	refused	text
+- !	refused	text
+- \	=- \	=- \
+- #NAME?	=- #NAME?	=- #NAME?
+- {1,2}	=- {1,2}	=- {1,2}
+- 1;2	refused	text
+- 1/2/3	=- 1/2/3	=- 1/2/3
+- %	refused	text
+- 0.1234567890123456789	-0.123456789012345	-0.123456789012345
++ .5	0.5	0.5
++ %5	0.05	0.05
++ (5	refused	text
++ 1 1/2	1.5	1.5
++ 2024-1-2	=+ 2024-1-2	=+ 2024-1-2
++ Jan 2024	refused	text
++ A1:A3	=+ A1:A3	=+ A1:A3
++ XFE1	=+ XFE1	=+ XFE1
++ NOSUCH(1)	=+ NOSUCH(1)	=+ NOSUCH(1)
++ x1	=+ X1	=+ X1
++ 5 -3	=+ 5 -3	=+ 5 -3
++ &5	refused	text
++ ?	refused	text
++ ~	refused	text
++ #n/a	=+ #N/A	=+ #N/A
++ {1,2	refused	text
++ 555-1234	=+ 555-1234	=+ 555-1234
++ 1//2	refused	text
++ "x"&A1	=+ "x"&A1	=+ "x"&A1
++ yes/no	=+ yes/no	=+ yes/no
++ e	=+ e	=+ e
++ 5"	refused	text
++ 1_000	refused	text
+ -1,200	-1200	-1200
+ -$5	-5	-5
+ -((5))	text	text
+ -2 3/4%	-0.0275	-0.0275
+ -1:30:15	text	text
+ -A1 + 1	text	text
+ -SUM(A1:A3)	text	text
+ -Sheet9!A1	text	text
+ -5 apples	text	text
+ -5=5	text	text
+ -=A1	text	text
+ -..	text	text
+ -@A1	text	text
+ -false	text	text
+ -[a]	text	text
+ -5e	text	text
+ -1*-2	text	text
+ -A1:B	text	text
+ -a-b	text	text
+ -E	text	text
+ -5pm	text	text
+ -–5	text	text
+ +1200.50	1200.5	1200.5
+ +$1,200.50	1200.5	1200.5
+ +£5	text	text
+ +1 1/2 3	text	text
+ +13:00	text	text
+ +Jan 2, 2024	text	text
+ +A1 A2	text	text
+ +SUM(A1:A3	text	text
+ +abc	text	text
+ +5a	text	text
+ +5<>3	text	text
+ +>5	text	text
+ +,	text	text
+ +@SUM(A1:A3)	text	text
+ +"a"	text	text
+ +1 2	text	text
+ +5x	text	text
+ +LET(a,1,a)	text	text
+ +(A1)	text	text
+ +a.b	text	text
+ +$A	text	text
+ +5 PM	text	text
+ +½	text	text
+--(5)	=--(5)	=--(5)
+--1 / 2	=--1 / 2	=--1 / 2
+--1/2/24	=--1/2/24	=--1/2/24
+--25:00	refused	text
+--Jan	=--Jan	=--Jan
+--1:1	=--1:1	=--1:1
+--5+3	=--5+3	=--5+3
+--5*	refused	text
+--:5	refused	text
+--:	refused	text
+--#N/A	=--#N/A	=--#N/A
+--'a	refused	text
+--1.2.3	refused	text
+--IF(A1>1,2,3)	=--IF(A1>1,2,3)	=--IF(A1>1,2,3)
+--(abc)	=--(abc)	=--(abc)
+--$1:$1	=--$1:$1	=--$1:$1
+--100000000000000000000	=--100000000000000000000	=--100000000000000000000
+++(5%)	=++(5%)	=++(5%)
+++a1	=++A1	=++A1
+++PI()	=++PI()	=++PI()
+++/5	refused	text
+++!	refused	text
+++\	=++\	=++\
+++#NAME?	=++#NAME?	=++#NAME?
+++{1,2}	=++{1,2}	=++{1,2}
+++1;2	refused	text
+++%	refused	text
++-%5	refused	text
++-(5	refused	text
++-2024-1-2	=+-2024-1-2	=+-2024-1-2
++-Jan 2024	refused	text
++-A1:A3	=+-A1:A3	=+-A1:A3
++-XFE1	=+-XFE1	=+-XFE1
++-NOSUCH(1)	=+-NOSUCH(1)	=+-NOSUCH(1)
++-x1	=+-X1	=+-X1
++-5 -3	=+-5 -3	=+-5 -3
++-&5	refused	text
++-?	refused	text
++-~	refused	text
++-#n/a	=+-#N/A	=+-#N/A
++-{1,2	refused	text
++-555-1234	=+-555-1234	=+-555-1234
++-1//2	refused	text
++-"x"&A1	=+-"x"&A1	=+-"x"&A1
++-yes/no	=+-yes/no	=+-yes/no
++-e	=+-e	=+-e
++-5"	refused	text
++-1_000	refused	text
+-+1,200	refused	text
+-+$5	refused	text
+-+((5))	=-+((5))	=-+((5))
+-+1:30:15	refused	text
+-+2 Jan	refused	text
+-+A1 + 1	=-+A1 + 1	=-+A1 + 1
+-+SUM(A1:A3)	=-+SUM(A1:A3)	=-+SUM(A1:A3)
+-+Sheet9!A1	=-+Sheet9!A1	=-+Sheet9!A1
+-+5 apples	refused	text
+-+=A1	refused	text
+-+..	refused	text
+-+false	=-+FALSE	=-+FALSE
+-+5e	refused	text
+-+A1:B	=-+A1:B	=-+A1:B
+-+a-b	=-+a-B	=-+a-B
+-+E	=-+e	=-+e
+-+5pm	refused	text
+- -$1,200.50	refused	text
+- -£5	refused	text
+- -1 1/2 3	refused	text
+- -13:00	refused	text
+- -Jan 2, 2024	refused	text
+- -SUM(A1:A3	refused	text
+- -abc	=- -abc	=- -abc
+- -5a	refused	text
+- -5<>3	=- -5<>3	=- -5<>3
+- ->5	refused	text
+- -,	refused	text
+- -"a"	=- -"a"	=- -"a"
+- -1 2	refused	text
+- -5x	refused	text
+- -(A1)	=- -(A1)	=- -(A1)
+- -a.b	=- -a.b	=- -a.b
+- -$A	refused	text
+- -5 PM	refused	text
+---(5)	=---(5)	=---(5)
+---1 / 2	=---1 / 2	=---1 / 2
+---1/2/24	=---1/2/24	=---1/2/24
+---25:00	refused	text
+---Jan	=---Jan	=---Jan
+---1:1	=---1:1	=---1:1
+---5+3	=---5+3	=---5+3
+---5*	refused	text
+---:5	refused	text
+---:	refused	text
+---#N/A	=---#N/A	=---#N/A
+---'a	refused	text
+---1.2.3	refused	text
+---IF(A1>1,2,3)	=---IF(A1>1,2,3)	=---IF(A1>1,2,3)
+---(abc)	=---(abc)	=---(abc)
+---$1:$1	=---$1:$1	=---$1:$1
+---100000000000000000000	=---100000000000000000000	=---100000000000000000000
+-	text	text
+=+A1	=+A1	=+A1
+==	text	text
+(-1/2)	text	text
+ @SUM(A1)	text	text
+%-5	-0.05	-0.05
+-5E+3	-5000	-5000
+-1e5	-100000	-100000
+-5$	refused	text
+-1/2	=-1/2	=-1/2
+-1/2/2024	=-1/2/2024	=-1/2/2024
+-1:00 A1	refused	text
+-January	=-January	=-January
+-A:A	=-A:A	=-A:A
+-SUM(A1:A3))	refused	text
+-5-3	=-5-3	=-5-3
+-5+	refused	text
+-,5	refused	text
+-;	refused	text
+-#	refused	text
+-"a	refused	text
+-1 2 3	refused	text
+-1/2 cup	refused	text
+-b	=-b	=-B
+-$1	-1	-1
+-12 AM	refused	text
+-1½	refused	text
++1e	refused	text
++($5)	refused	text
++1/32	=1/32	=1/32
++1/2/2024 3:00	refused	text
++A1	=+A1	=+A1
++SUM	=+SUM	=+SUM
++item	=+item	=+item
++5*3	=5*3	=5*3
++*5	refused	text
++;5	refused	text
++/	refused	text
++#REF!	=+#REF!	=+#REF!
++'5	refused	text
++1,2	refused	text
++1/0	=1/0	=1/0
++A1%	=+A1%	=+A1%
++()	refused	text
++$A:$A	=+$A:$A	=+$A:$A
++1234567890123456	1.23456789012345E+15	1.23456789012345E+15
+- 0	0	0
+- 5 %	-0.05	-0.05
+- (-5)	=- (-5)	=- (-5)
+- 0/5	=- 0/5	=- 0/5
+- 1-2-2024	=- 1-2-2024	=- 1-2-2024
+- Jan 2	refused	text
+- $A$1	=- $A$1	=- $A$1
+- XFD1048576	=- XFD1048576	=- XFD1048576
+- TODAY()	=- TODAY()	=- TODAY()
+- x	=- x	=- x
+- 5 - 3	=- 5 - 3	=- 5 - 3
+- ^5	refused	text
+- !5	refused	text
+- _	=- _	=- _
+- #SPILL!	refused	text
+- {1;2}	=- {1;2}	=- {1;2}
+- 12-34-56	=- 12-34-56	=- 12-34-56
+- 1/2/3/4	=- 1/2/3/4	=- 1/2/3/4
+- A1&"x"	=- A1&"x"	=- A1&"x"
+- 5'	refused	text
+- 007	-7	-7
++ 5.	5	5
++ 50%%	=+ 50%%	=+ 50%%
++ 5)	refused	text
++ 1 1 /2	refused	text
++ 1:00	refused	text
++ 2-Jan	=+ 2-Jan	=+ 2-Jan
++ A1+1	=+ A1+1	=+ A1+1
++ A0	=+ A0	=+ A0
++ Sheet1!A1	=+ Sheet1!A1	=+ Sheet1!A1
++ name@example.com	refused	text
++ 5&3	=+ 5&3	=+ 5&3
++ =5	refused	text
++ .	refused	text
++ |	refused	text
++ TRUE	=+ TRUE	=+ TRUE
++ 555 1234	refused	text
++ 1/-2	=+ 1/-2	=+ 1/-2
++ A1/2	=+ A1/2	=+ A1/2
++ and/or	=+ AND/OR	=+ and/or
++ E5	=+ E5	=+ E5
++ 5:30pm	refused	text
+ -1,20	text	text
+ -$ 5	-5	-5
+ -$1 1/2	-1.5	-1.5
+ -1:00 PM	text	text
+ -2 Jan 2024	text	text
+ -A1 1	text	text
+ -sum(a1:a3)	text	text
+ -'Sheet1'!A1	text	text
+ -5 a	text	text
+ -5>3	text	text
+ -<5	text	text
+ -...	text	text
+ -@	text	text
+ -True	text	text
+ -1 000	text	text
+ -5e+	text	text
+ -2+2=4	text	text
+ -A1,A2	text	text
+ -a/b	text	text
+ -$	text	text
+ -5 pm	text	text
+ -−5	text	text
+ +1e5	100000	100000
+ +5$	text	text
+ +1/2	text	text
+ +1/2/2024	text	text
+ +1:00 A1	text	text
+ +January	text	text
+ +A:A	text	text
+ +SUM(A1:A3))	text	text
+ +abc def	text	text
+ +5-3	text	text
+ +5+	text	text
+ +,5	text	text
+ +;	text	text
+ +#	text	text
+ +"a	text	text
+ +1 2 3	text	text
+ +1/2 cup	text	text
+ +LAMBDA(x,x)(1)	text	text
+ +(A1,A2)	text	text
+ +b	text	text
+ +$1	1	1
+ +12 AM	text	text
+ +1½	text	text
+--1e	refused	text
+--($5)	refused	text
+--1/32	=--1/32	=--1/32
+--1/2/2024 3:00	refused	text
+--1:75	=--1:75	=--1:75
+--A1	=--A1	=--A1
+--1:3	=--1:3	=--1:3
+--SUM	=--SUM	=--SUM
+--item	=--item	=--item
+--5*3	=--5*3	=--5*3
+--*5	refused	text
+--;5	refused	text
+--/	refused	text
+--#REF!	=--#REF!	=--#REF!
+--'5	refused	text
+--1,2	refused	text
+--1/0	=--1/0	=--1/0
+--A1%	=--A1%	=--A1%
+--()	refused	text
+--$A:$A	=--$A:$A	=--$A:$A
+++(-5)	=++(-5)	=++(-5)
+++Jan 2	refused	text
+++$A$1	=++$A$1	=++$A$1
+++XFD1048576	=++XFD1048576	=++XFD1048576
+++TODAY()	=++TODAY()	=++TODAY()
+++x	=++x	=++x
+++^5	refused	text
+++!5	refused	text
+++#SPILL!	refused	text
+++A1&"x"	=++A1&"x"	=++A1&"x"
+++5'	refused	text
++-50%%	=+-50%%	=+-50%%
++-5)	refused	text
++-1 1 /2	refused	text
++-1:00	refused	text
++-2-Jan	=+-2-Jan	=+-2-Jan
++-A1+1	=+-A1+1	=+-A1+1
++-A0	=+-A0	=+-A0
++-Sheet1!A1	=+-Sheet1!A1	=+-Sheet1!A1
++-name@example.com	refused	text
++-5&3	=+-5&3	=+-5&3
++-=5	refused	text
++-.	refused	text
++-|	refused	text
++-TRUE	=+-TRUE	=+-TRUE
++-555 1234	refused	text
++-1/-2	=+-1/-2	=+-1/-2
++-A1/2	=+-A1/2	=+-A1/2
++-and/or	=+-AND/OR	=+-and/or
++-E5	=+-E5	=+-E5
++-5:30pm	refused	text
+-+1,20	refused	text
+-+$ 5	refused	text
+-+€5	refused	text
+-+$1 1/2	refused	text
+-+1:00 PM	refused	text
+-+2 Jan 2024	refused	text
+-+A1 1	refused	text
+-+sum(a1:a3)	=-+SUM(A1:A3)	=-+SUM(A1:A3)
+-+5 a	refused	text
+-+<5	refused	text
+-+...	refused	text
+-+@	refused	text
+-+True	=-+TRUE	=-+TRUE
+-+1 000	refused	text
+-+5e+	refused	text
+-+a/b	=-+a/b	=-+a/B
+-+$	refused	text
+-+5 pm	refused	text
+-+−5	refused	text
+- -5$	refused	text
+- -1/2	=- -1/2	=- -1/2
+- -1/2/2024	=- -1/2/2024	=- -1/2/2024
+- -1:00 A1	refused	text
+- -January	=- -January	=- -January
+- -A:A	=- -A:A	=- -A:A
+- -SUM(A1:A3))	refused	text
+- -5-3	=- -5-3	=- -5-3
+- -5+	refused	text
+- -,5	refused	text
+- -;	refused	text
+- -#	refused	text
+- -"a	refused	text
+- -1 2 3	refused	text
+- -1/2 cup	refused	text
+- -b	=- -b	=- -B
+- -$1	refused	text
+- -12 AM	refused	text
+- -1½	refused	text
+---1e	refused	text
+---($5)	refused	text
+---1/32	=---1/32	=---1/32
+---1/2/2024 3:00	refused	text
+---1:75	=---1:75	=---1:75
+---A1	=---A1	=---A1
+---1:3	=---1:3	=---1:3
+---SUM	=---SUM	=---SUM
+---item	=---item	=---item
+---5*3	=---5*3	=---5*3
+---*5	refused	text
+---;5	refused	text
+---/	refused	text
+---#REF!	=---#REF!	=---#REF!
+---'5	refused	text
+---1,2	refused	text
+---1/0	=---1/0	=---1/0
+---A1%	=---A1%	=---A1%
+---()	refused	text
+---$A:$A	=---$A:$A	=---$A:$A
++	text	text
+=--5	=--5	=--5
+(1/2)	text	text
+"a"	text	text
+.5-	text	text
+%-5%	text	text
+-1 -1/2	=-1 -1/2	=-1 -1/2
+-1E+2	-100	-100
+-(5)	=-(5)	=-(5)
+-1 / 2	=-1 / 2	=-1 / 2
+-1/2/24	=-1/2/24	=-1/2/24
+-25:00	refused	text
+-Jan	=-Jan	=-Jan
+-1:1	=-1:1	=-1:1
+-5+3	=-5+3	=-5+3
+-5*	refused	text
+-:5	refused	text
+-:	refused	text
+-#N/A	=-#N/A	=-#N/A
+-'a	refused	text
+-1.2.3	refused	text
+-IF(A1>1,2,3)	=-IF(A1>1,2,3)	=-IF(A1>1,2,3)
+-(abc)	=-(abc)	=-(abc)
+-$1:$1	=-$1:$1	=-$1:$1
+-100000000000000000000	-1E+20	-1E+20
++5	5	5
++5%	0.05	0.05
++(5%)	=+(5%)	=+(5%)
++13/2	=13/2	=13/2
++1-2	=1-2	=1-2
++a1	=+A1	=+A1
++PI()	=+PI()	=+PI()
++5^2	=5^2	=5^2
++/5	refused	text
++!	refused	text
++\	=+\	=+\
++#NAME?	=+#NAME?	=+#NAME?
++{1,2}	=+{1,2}	=+{1,2}
++1;2	refused	text
++1/2/3	=1/2/3	=1/2/3
++%	refused	text
++0.1234567890123456789	0.123456789012345	0.123456789012345
+- .5	-0.5	-0.5
+- %5	-0.05	-0.05
+- (5	refused	text
+- 1 1/2	-1.5	-1.5
+- 2024-1-2	=- 2024-1-2	=- 2024-1-2
+- Jan 2024	refused	text
+- A1:A3	=- A1:A3	=- A1:A3
+- XFE1	=- XFE1	=- XFE1
+- NOSUCH(1)	=- NOSUCH(1)	=- NOSUCH(1)
+- x1	=- X1	=- X1
+- 5 -3	=- 5 -3	=- 5 -3
+- &5	refused	text
+- ?	refused	text
+- ~	refused	text
+- #n/a	=- #N/A	=- #N/A
+- {1,2	refused	text
+- 555-1234	=- 555-1234	=- 555-1234
+- 1//2	refused	text
+- "x"&A1	=- "x"&A1	=- "x"&A1
+- yes/no	=- yes/no	=- yes/no
+- e	=- e	=- e
+- 5"	refused	text
+- 1_000	refused	text
++ 1,200	1200	1200
++ $5	5	5
++ ((5))	=+ ((5))	=+ ((5))
++ 2 3/4%	0.0275	0.0275
++ 1:30:15	refused	text
++ 2 Jan	refused	text
++ A1 + 1	=+ A1 + 1	=+ A1 + 1
++ SUM(A1:A3)	=+ SUM(A1:A3)	=+ SUM(A1:A3)
++ Sheet9!A1	=+ Sheet9!A1	=+ Sheet9!A1
++ 5 apples	refused	text
++ 5=5	=+ 5=5	=+ 5=5
++ =A1	refused	text
++ ..	refused	text
++ false	=+ FALSE	=+ FALSE
++ 5e	refused	text
++ 1*-2	=+ 1*-2	=+ 1*-2
++ A1:B	=+ A1:b	=+ A1:B
++ a-b	=+ a-B	=+ a-B
++ E	=+ e	=+ e
++ 5pm	refused	text
+ -1200.50	-1200.5	-1200.5
+ -$1,200.50	-1200.5	-1200.5
+ -£5	text	text
+ -1 1/2 3	text	text
+ -13:00	text	text
+ -Jan 2, 2024	text	text
+ -A1 A2	text	text
+ -SUM(A1:A3	text	text
+ -abc	text	text
+ -5a	text	text
+ -5<>3	text	text
+ ->5	text	text
+ -,	text	text
+ -@SUM(A1:A3)	text	text
+ -"a"	text	text
+ -1 2	text	text
+ -5x	text	text
+ -LET(a,1,a)	text	text
+ -(A1)	text	text
+ -a.b	text	text
+ -$A	text	text
+ -5 PM	text	text
+ -½	text	text
+ +1E+2	100	100
+ +(5)	text	text
+ +1 / 2	text	text
+ +1/2/24	text	text
+ +25:00	text	text
+ +Jan	text	text
+ +1:1	text	text
+ +SUM (A1)	text	text
+ +item one	text	text
+ +5+3	text	text
+ +5*	text	text
+ +:5	text	text
+ +:	text	text
+ +#N/A	text	text
+ +'a	text	text
+ +1.2.3	text	text
+ +1/2 1/2	text	text
+ +IF(A1>1,2,3)	text	text
+ +(abc)	text	text
+ +c	text	text
+ +$1:$1	text	text
+ +100000000000000000000	1E+20	1E+20
+--5	=--5	=--5
+--5%	=--5%	=--5%
+--(5%)	=--(5%)	=--(5%)
+--13/2	=--13/2	=--13/2
+--1-2	=--1-2	=--1-2
+--1:2:3:4	=--1:2:3:4	=--1:2:3:4
+--a1	=--A1	=--A1
+--PI()	=--PI()	=--PI()
+--5^2	=--5^2	=--5^2
+--/5	refused	text
+--!	refused	text
+--\	=--\	=--\
+--#NAME?	=--#NAME?	=--#NAME?
+--{1,2}	=--{1,2}	=--{1,2}
+--1;2	refused	text
+--1/2/3	=--1/2/3	=--1/2/3
+--%	refused	text
+++%5	refused	text
+++(5	refused	text
+++Jan 2024	refused	text
+++A1:A3	=++A1:A3	=++A1:A3
+++XFE1	=++XFE1	=++XFE1
+++NOSUCH(1)	=++NOSUCH(1)	=++NOSUCH(1)
+++x1	=++X1	=++X1
+++&5	refused	text
+++?	refused	text
+++~	refused	text
+++#n/a	=++#N/A	=++#N/A
+++{1,2	refused	text
+++1//2	refused	text
+++"x"&A1	=++"x"&A1	=++"x"&A1
+++yes/no	=++yes/no	=++yes/no
+++e	=++e	=++e
+++5"	refused	text
+++1_000	refused	text
++-1,200	refused	text
++-$5	refused	text
++-((5))	=+-((5))	=+-((5))
++-1:30:15	refused	text
++-2 Jan	refused	text
++-A1 + 1	=+-A1 + 1	=+-A1 + 1
++-SUM(A1:A3)	=+-SUM(A1:A3)	=+-SUM(A1:A3)
++-Sheet9!A1	=+-Sheet9!A1	=+-Sheet9!A1
++-5 apples	refused	text
++-5=5	=+-5=5	=+-5=5
++-=A1	refused	text
++-..	refused	text
++-false	=+-FALSE	=+-FALSE
++-5e	refused	text
++-1*-2	=+-1*-2	=+-1*-2
++-A1:B	=+-A1:B	=+-A1:B
++-a-b	=+-a-B	=+-a-B
++-E	=+-e	=+-e
++-5pm	refused	text
+-+$1,200.50	refused	text
+-+£5	refused	text
+-+1 1/2 3	refused	text
+-+13:00	refused	text
+-+Jan 2, 2024	refused	text
+-+SUM(A1:A3	refused	text
+-+abc	=-+abc	=-+abc
+-+5a	refused	text
+-+>5	refused	text
+-+,	refused	text
+-+"a"	=-+"a"	=-+"a"
+-+1 2	refused	text
+-+5x	refused	text
+-+(A1)	=-+(A1)	=-+(A1)
+-+a.b	=-+a.b	=-+a.b
+-+$A	refused	text
+-+5 PM	refused	text
+- -(5)	=- -(5)	=- -(5)
+- -1 / 2	=- -1 / 2	=- -1 / 2
+- -1/2/24	=- -1/2/24	=- -1/2/24
+- -25:00	refused	text
+- -Jan	=- -Jan	=- -Jan
+- -1:1	=- -1:1	=- -1:1
+- -5+3	=- -5+3	=- -5+3
+- -5*	refused	text
+- -:5	refused	text
+- -:	refused	text
+- -#N/A	=- -#N/A	=- -#N/A
+- -'a	refused	text
+- -1.2.3	refused	text
+- -IF(A1>1,2,3)	=- -IF(A1>1,2,3)	=- -IF(A1>1,2,3)
+- -(abc)	=- -(abc)	=- -(abc)
+- -$1:$1	=- -$1:$1	=- -$1:$1
+- -100000000000000000000	=- -100000000000000000000	=- -100000000000000000000
+---5	=---5	=---5
+---5%	=---5%	=---5%
+---(5%)	=---(5%)	=---(5%)
+---13/2	=---13/2	=---13/2
+---1-2	=---1-2	=---1-2
+---1:2:3:4	=---1:2:3:4	=---1:2:3:4
+---a1	=---A1	=---A1
+---PI()	=---PI()	=---PI()
+---5^2	=---5^2	=---5^2
+---/5	refused	text
+---!	refused	text
+---\	=---\	=---\
+---#NAME?	=---#NAME?	=---#NAME?
+---{1,2}	=---{1,2}	=---{1,2}
+---1;2	refused	text
+---1/2/3	=---1/2/3	=---1/2/3
+---%	refused	text
+->	refused	text
+=-5	=-5	=-5
+(1 1/2)	-1.5	-1.5
+{1,2}	text	text
+5-	text	text
+-(5)%	=-(5)%	=-(5)%
+-1 -1	=-1 -1	=-1 -1
+-1e	refused	text
+-($5)	refused	text
+-1/32	=-1/32	=-1/32
+-1/2/2024 3:00	refused	text
+-1:75	=-1:75	=-1:75
+-A1	=-A1	=-A1
+-1:3	=-1:3	=-1:3
+-SUM	=-SUM	=-SUM
+-item	=-item	=-item
+-5*3	=-5*3	=-5*3
+-*5	refused	text
+-;5	refused	text
+-/	refused	text
+-#REF!	=-#REF!	=-#REF!
+-'5	refused	text
+-1,2	refused	text
+-1/0	=-1/0	=-1/0
+-A1%	=-A1%	=-A1%
+-()	refused	text
+-$A:$A	=-$A:$A	=-$A:$A
+-1234567890123456	-1.23456789012345E+15	-1.23456789012345E+15
++0	0	0
++5 %	0.05	0.05
++(-5)	=+(-5)	=+(-5)
++0/5	=0/5	=0/5
++1-2-2024	=1-2-2024	=1-2-2024
++Jan 2	refused	text
++$A$1	=+$A$1	=+$A$1
++XFD1048576	=+XFD1048576	=+XFD1048576
++TODAY()	=+TODAY()	=+TODAY()
++x	=+x	=+x
++5 - 3	=5 - 3	=5 - 3
++^5	refused	text
++!5	refused	text
++_	=+_	=+_
++#SPILL!	refused	text
++{1;2}	=+{1;2}	=+{1;2}
++12-34-56	=12-34-56	=12-34-56
++1/2/3/4	=1/2/3/4	=1/2/3/4
++A1&"x"	=+A1&"x"	=+A1&"x"
++5'	refused	text
++007	7	7
+- 5.	-5	-5
+- 50%%	=- 50%%	=- 50%%
+- 5)	refused	text
+- 1 1 /2	refused	text
+- 1:00	refused	text
+- 2-Jan	=- 2-Jan	=- 2-Jan
+- A1+1	=- A1+1	=- A1+1
+- A0	=- A0	=- A0
+- Sheet1!A1	=- Sheet1!A1	=- Sheet1!A1
+- name@example.com	refused	text
+- 5&3	=- 5&3	=- 5&3
+- =5	refused	text
+- .	refused	text
+- |	refused	text
+- TRUE	=- TRUE	=- TRUE
+- 555 1234	refused	text
+- 1/-2	=- 1/-2	=- 1/-2
+- A1/2	=- A1/2	=- A1/2
+- and/or	=- AND/OR	=- and/or
+- E5	=- E5	=- E5
+- 5:30pm	refused	text
++ 1,20	refused	text
++ $ 5	5	5
++ $1 1/2	1.5	1.5
++ 1:00 PM	refused	text
++ 2 Jan 2024	refused	text
++ A1 1	refused	text
++ sum(a1:a3)	=+ SUM(A1:A3)	=+ SUM(A1:A3)
++ 5 a	refused	text
++ 5>3	=+ 5>3	=+ 5>3
++ <5	refused	text
++ ...	refused	text
++ @	refused	text
++ True	=+ TRUE	=+ TRUE
++ 1 000	refused	text
++ 5e+	refused	text
++ 2+2=4	=+ 2+2=4	=+ 2+2=4
++ a/b	=+ a/b	=+ a/B
++ $	refused	text
++ 5 pm	refused	text
++ −5	refused	text
+ -1e5	-100000	-100000
+ -5$	text	text
+ -1/2	text	text
+ -1/2/2024	text	text
+ -1:00 A1	text	text
+ -January	text	text
+ -A:A	text	text
+ -SUM(A1:A3))	text	text
+ -abc def	text	text
+ -5-3	text	text
+ -5+	text	text
+ -,5	text	text
+ -;	text	text
+ -#	text	text
+ -"a	text	text
+ -1 2 3	text	text
+ -1/2 cup	text	text
+ -LAMBDA(x,x)(1)	text	text
+ -(A1,A2)	text	text
+ -b	text	text
+ -$1	-1	-1
+ -12 AM	text	text
+ -1½	text	text
+ +1e	text	text
+ +($5)	text	text
+ +1/32	text	text
+ +1/2/2024 3:00	text	text
+ +1:75	text	text
+ +A1	text	text
+ +1:3	text	text
+ +SUM	text	text
+ +item	text	text
+ +5*3	text	text
+ +*5	text	text
+ +;5	text	text
+ +/	text	text
+ +#REF!	text	text
+ +'5	text	text
+ +1,2	text	text
+ +1/0	text	text
+ +A1%	text	text
+ +()	text	text
+ +r	text	text
+ +$A:$A	text	text
+ +1234567890123456	1.23456789012345E+15	1.23456789012345E+15
+--5 %	=--5 %	=--5 %
+--(-5)	=--(-5)	=--(-5)
+--1-2-2024	=--1-2-2024	=--1-2-2024
+--Jan 2	refused	text
+--$A$1	=--$A$1	=--$A$1
+--XFD1048576	=--XFD1048576	=--XFD1048576
+--TODAY()	=--TODAY()	=--TODAY()
+--x	=--x	=--x
+--5 - 3	=--5 - 3	=--5 - 3
+--^5	refused	text
+--!5	refused	text
+--_	=--_	=--_
+--#SPILL!	refused	text
+--{1;2}	=--{1;2}	=--{1;2}
+--12-34-56	=--12-34-56	=--12-34-56
+--1/2/3/4	=--1/2/3/4	=--1/2/3/4
+--A1&"x"	=--A1&"x"	=--A1&"x"
+--5'	refused	text
+++5)	refused	text
+++1 1 /2	refused	text
+++1:00	refused	text
+++A1+1	=++A1+1	=++A1+1
+++A0	=++A0	=++A0
+++Sheet1!A1	=++Sheet1!A1	=++Sheet1!A1
+++name@example.com	refused	text
+++=5	refused	text
+++.	refused	text
+++|	refused	text
+++TRUE	=++TRUE	=++TRUE
+++555 1234	refused	text
+++A1/2	=++A1/2	=++A1/2
+++and/or	=++AND/OR	=++and/or
+++E5	=++E5	=++E5
+++5:30pm	refused	text
++-1,20	refused	text
++-$ 5	refused	text
++-€5	refused	text
++-$1 1/2	refused	text
++-1:00 PM	refused	text
++-2 Jan 2024	refused	text
++-A1 1	refused	text
++-sum(a1:a3)	=+-SUM(A1:A3)	=+-SUM(A1:A3)
++-5 a	refused	text
++-5>3	=+-5>3	=+-5>3
++-<5	refused	text
++-...	refused	text
++-@	refused	text
++-True	=+-TRUE	=+-TRUE
++-1 000	refused	text
++-5e+	refused	text
++-2+2=4	=+-2+2=4	=+-2+2=4
++-a/b	=+-a/b	=+-a/B
++-$	refused	text
++-5 pm	refused	text
++-−5	refused	text
+-+5$	refused	text
+-+1:00 A1	refused	text
+-+January	=-+January	=-+January
+-+A:A	=-+A:A	=-+A:A
+-+SUM(A1:A3))	refused	text
+-+5+	refused	text
+-+,5	refused	text
+-+;	refused	text
+-+#	refused	text
+-+"a	refused	text
+-+1 2 3	refused	text
+-+1/2 cup	refused	text
+-+b	=-+b	=-+B
+-+$1	refused	text
+-+12 AM	refused	text
+-+1½	refused	text
+- -1e	refused	text
+- -($5)	refused	text
+- -1/32	=- -1/32	=- -1/32
+- -1/2/2024 3:00	refused	text
+- -1:75	=- -1:75	=- -1:75
+- -A1	=- -A1	=- -A1
+- -1:3	=- -1:3	=- -1:3
+- -SUM	=- -SUM	=- -SUM
+- -item	=- -item	=- -item
+- -5*3	=- -5*3	=- -5*3
+- -*5	refused	text
+- -;5	refused	text
+- -/	refused	text
+- -#REF!	=- -#REF!	=- -#REF!
+- -'5	refused	text
+- -1,2	refused	text
+- -1/0	=- -1/0	=- -1/0
+- -A1%	=- -A1%	=- -A1%
+- -()	refused	text
+- -$A:$A	=- -$A:$A	=- -$A:$A
+---5 %	=---5 %	=---5 %
+---(-5)	=---(-5)	=---(-5)
+---1-2-2024	=---1-2-2024	=---1-2-2024
+---Jan 2	refused	text
+---$A$1	=---$A$1	=---$A$1
+---XFD1048576	=---XFD1048576	=---XFD1048576
+---TODAY()	=---TODAY()	=---TODAY()
+---x	=---x	=---x
+---5 - 3	=---5 - 3	=---5 - 3
+---^5	refused	text
+---!5	refused	text
+---#SPILL!	refused	text
+---{1;2}	=---{1;2}	=---{1;2}
+---12-34-56	=---12-34-56	=---12-34-56
+---1/2/3/4	=---1/2/3/4	=---1/2/3/4
+---A1&"x"	=---A1&"x"	=---A1&"x"
+---5'	refused	text
+++	text	text
+-->	refused	text
+=5	=5	=5
+(5)	-5	-5
+$5-	text	text
+-5-	refused	text
+-1.5.2	refused	text

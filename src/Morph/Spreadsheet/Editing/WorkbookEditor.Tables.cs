@@ -55,7 +55,6 @@ static partial class WorkbookEditor
                 CellEntryKind.Boolean when entry.Number != 0 => "TRUE",
                 CellEntryKind.Boolean => "FALSE",
                 CellEntryKind.Error => FormulaErrors.Text(entry.Error),
-                CellEntryKind.Formula => "=" + entry.Text,
                 _ => entry.Text
             };
 

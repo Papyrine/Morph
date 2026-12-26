@@ -745,8 +745,13 @@ a grid rather than on pages. Three layers, as for Word documents:
   such day, as in `1/32`. So whatever reads text as a number needs the year, and takes a `DateReading`
   (`FormulaWorkbook.DateReading`). `1/2` typed is a half where the cell's format has a digit in it
   (`NumberFormat.HasDigits`), and `1 1/2` a fraction anywhere (`FormulaCoercion.ParseAmount`). `TypedDateTests` holds
-  them to Excel, with some 4,200 typed in cells of no format and 1,000 in cells of twenty formats. Asked over COM, a plus
-  or a minus before a formula makes a text, which it does not at the keyboard, so COM does not say what `+1/2` is.
+  them to Excel, with some 4,200 typed in cells of no format and 1,000 in cells of twenty formats.
+- **A sign typed starts a formula** as `=` does, unless what is typed is a number: `-A1` is `=-A1`, and `-1/2` is `=-1/2`
+  and no day (`CellEntry.Read`). One that cannot be read is refused, but text where it was pasted (`CellEdit.IsPasted`),
+  so that a list with a dash before each line goes in. `TypedSignTests` holds it to Excel, with some 2,400 entries.
+  **Over COM Excel makes a text of each of them**, so what a sign does has to be asked at the keyboard: `WM_CHAR` and
+  Enter posted to the `EXCEL7` window of an Excel never shown type as keys do, and take no focus. Set no option of
+  `Application` in such a script (`EnableAutoComplete`, `MoveAfterReturn`): Excel saves it as the user's own when it quits.
 - **The cells a formula fills hold nothing** (`WorkbookEditor.Spilling.cs`), and every rule of Excel's for them comes
   of that. So an edit that changes values empties them first (`SpilledCells.Take`), is made as it would be on a sheet
   without them, and has them put back where the formula then is, before the workbook is worked out: an edit needs to

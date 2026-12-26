@@ -601,7 +601,7 @@ class Sheet {
         }
     }
 
-    // Pointing: a formula's next reference typed by clicking or with the arrows.
+    // Pointing: a formula's next reference typed by clicking or with the arrows. A sign starts one as = does.
 
     canPoint() {
         if (this.pointing) {
@@ -610,7 +610,7 @@ class Sheet {
 
         const field = this.input();
         const text = field?.value ?? '';
-        if (!text.startsWith('=') || field.selectionStart !== field.selectionEnd) {
+        if (!/^[=+-]/.test(text) || field.selectionStart !== field.selectionEnd) {
             return false;
         }
 

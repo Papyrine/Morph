@@ -253,14 +253,16 @@ with Excel's mode (Ready, Enter, Edit, Point) and the average, count and sum of 
 is `SheetEditor`, which can be used on its own; it draws only the cells in view, so a long sheet costs no
 more than a short one.
 
-Typing into a cell sets it when the reader moves on, read as Excel reads typing: `=` starts a formula,
-`'` keeps text as text, `50%`, `$1,200`, `1 1/2`, `3/14/2026` and `10:30` are numbers in the format their
-shape says, an amount owed (`-$1,200`) in red and in brackets. `3/14` is a day of this year and `Jan 2024` a
-month, but in a cell that shows numbers `3/14` is a fraction. Every formula in the workbook is then worked out
+Typing into a cell sets it when the reader moves on, read as Excel reads typing: `=` starts a formula, and
+so does `-` or `+` before anything but a number (`-A1`, `-1/2`); `'` keeps text as text; `50%`, `$1,200`,
+`1 1/2`, `3/14/2026` and `10:30` are numbers in the format their shape says, an amount owed (`-$1,200`) in red
+and in brackets. `3/14` is a day of this year and `Jan 2024` a month, but in a cell that shows numbers
+`3/14` is a fraction. A formula that cannot be read is refused, and the status bar says why; pasted, it is
+text, so a list with a dash before each line can be pasted. Every formula in the workbook is then worked out
 again — by Morph's own formula engine, which the corpus's every formula is checked against Excel's cached
-values — so what depends on the cell changes with it, and the file saved holds the new values. A function the
-engine lacks keeps the value Excel last gave the cell, and the file asks Excel to work everything out when it
-opens.
+values — so what depends on the cell changes with it, and the file saved holds the new values. A function
+the engine lacks keeps the value Excel last gave the cell, and the file asks Excel to work everything out
+when it opens.
 
 A formula is kept as Excel 365 keeps one typed: `=A2:A9*2` fills as many cells as it comes to, from its own
 down and across, and `=SUM(LEN(A2:A9))` adds up the lengths of them all. The cells it fills show its formula

@@ -126,11 +126,21 @@ sealed class FormulaParser
             position++;
             // Left-associative throughout, ^ included.
             var right = Expression(precedence + 1);
+            if (precedence == range &&
+                (IsValue(left) || IsValue(right)))
+            {
+                throw new FormulaSyntaxException("A range goes from one reference to another.", next.Start);
+            }
+
             left = At(first, new BinaryNode(next.Text, left, right));
         }
 
         return left;
     }
+
+    // What no range can start or end at. Excel takes 1:30, which is rows, and neither 1:30:15 nor A1:5.
+    static bool IsValue(FormulaNode node) =>
+        node is NumberNode or TextNode or BooleanNode or ArrayNode or UnaryNode {Operator: not "@"};
 
     static int Precedence(string op) =>
         op switch

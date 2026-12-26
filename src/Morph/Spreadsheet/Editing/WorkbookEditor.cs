@@ -49,12 +49,36 @@ static partial class WorkbookEditor
                 var entry = CellEntry.Read(edit.Input, reading, styles.FormatCode(style));
                 if (Tables.HeaderAt(worksheet, edit.Row, edit.Column) is { } header)
                 {
-                    Tables.Rename(_, header, entry, strings, cell);
+                    // A column's name is no formula, whatever it starts with.
+                    Tables.Rename(_, header, entry.Kind == CellEntryKind.Formula ? TextOf(edit) : entry, strings, cell);
                     continue;
                 }
 
                 shared.WriteOut(cell);
-                Write(cell, entry, strings, formulas);
+                try
+                {
+                    if (entry.Kind == CellEntryKind.Formula &&
+                        edit.TypedFor is var (row, column))
+                    {
+                        entry = entry with
+                        {
+                            Text = FormulaShifter.Shift(entry.Text, edit.Row - row, edit.Column - column)
+                        };
+                    }
+
+                    Write(cell, entry, strings, formulas);
+                }
+                catch (FormulaSyntaxException) when (edit.IsPasted)
+                {
+                    entry = TextOf(edit);
+                    Write(cell, entry, strings, formulas);
+                }
+                catch (FormulaSyntaxException exception) when (edit.Input![0] != '=')
+                {
+                    // What starts with a sign may not have been meant as a formula at all.
+                    throw new InvalidOperationException($"{exception.Message} To keep it as text, type ' before it.", exception);
+                }
+
                 if (Implied(entry) is { } implied &&
                     styles.GivesWay(style, implied))
                 {
@@ -76,6 +100,9 @@ static partial class WorkbookEditor
 
             strings.Save();
             styles.Save();
+
+            static CellEntry TextOf(CellEdit edit) =>
+                new(CellEntryKind.Text, Text: edit.Input!);
 
             // The number format of what is typed.
             CellFormatChange? Implied(CellEntry entry) =>

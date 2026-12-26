@@ -496,8 +496,6 @@ General\ "kg"	01/02	46024
 General\ "kg"	1/32	11689	
 General\ "kg"	2024/1		
 General\ "kg"	1/2024	45292	
-General\ "kg"	-1/2		
-General\ "kg"	- 1/2		
 General\ "kg"	(1/2)		
 General\ "kg"	$1/2		
 General\ "kg"	1/2%		
@@ -515,12 +513,10 @@ General\ "kg"	2/29	47150
 General\ "kg"	12/31	46387	
 General\ "kg"	99999/3		
 General\ "kg"	$ 1/2		
-General\ "kg"	-$1/2		
 General\ "kg"	1/100000		
 General\ "kg"	00001/2		
 General\ "kg"	000001/2		
 General\ "kg"	(1/2)%		
-General\ "kg"	-1/2%		
 General\ "kg"	1/2$		
 General\ "kg"	1/2-		
 General\ "kg"	1 1/2	1.5	
@@ -710,8 +706,6 @@ General	01/02	46024	d-mmm
 General	1/32	11689	mmm-yy
 General	2024/1		
 General	1/2024	45292	mmm-yy
-General	-1/2		
-General	- 1/2		
 General	(1/2)		
 General	$1/2		
 General	1/2%		
@@ -729,12 +723,10 @@ General	2/29	47150	mmm-yy
 General	12/31	46387	d-mmm
 General	99999/3		
 General	$ 1/2		
-General	-$1/2		
 General	1/100000		
 General	00001/2		
 General	000001/2		
 General	(1/2)%		
-General	-1/2%		
 General	1/2$		
 General	1/2-		
 General	1 1/2	1.5	# ?/?
@@ -762,8 +754,6 @@ General	1 1/12	1.0833333333333333	# ??/??
 "a"	1/32	11689	
 "a"	2024/1		
 "a"	1/2024	45292	
-"a"	-1/2		
-"a"	- 1/2		
 "a"	(1/2)		
 "a"	$1/2		
 "a"	1/2%		
@@ -781,12 +771,10 @@ General	1 1/12	1.0833333333333333	# ??/??
 "a"	12/31	46387	
 "a"	99999/3		
 "a"	$ 1/2		
-"a"	-$1/2		
 "a"	1/100000		
 "a"	00001/2		
 "a"	000001/2		
 "a"	(1/2)%		
-"a"	-1/2%		
 "a"	1/2$		
 "a"	1/2-		
 "a"	1 1/2	1.5	
@@ -976,8 +964,6 @@ h:mm	01/02	46024	d-mmm
 h:mm	1/32	11689	mmm-yy
 h:mm	2024/1		
 h:mm	1/2024	45292	mmm-yy
-h:mm	-1/2		
-h:mm	- 1/2		
 h:mm	(1/2)		
 h:mm	$1/2		
 h:mm	1/2%		
@@ -995,12 +981,10 @@ h:mm	2/29	47150	mmm-yy
 h:mm	12/31	46387	d-mmm
 h:mm	99999/3		
 h:mm	$ 1/2		
-h:mm	-$1/2		
 h:mm	1/100000		
 h:mm	00001/2		
 h:mm	000001/2		
 h:mm	(1/2)%		
-h:mm	-1/2%		
 h:mm	1/2$		
 h:mm	1/2-		
 h:mm	1 1/2	1.5	# ?/?

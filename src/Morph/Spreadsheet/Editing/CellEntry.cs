@@ -12,13 +12,14 @@ enum CellEntryKind
 
 /// <summary>
 /// What a cell is to hold, read from what was typed into it the way Excel reads typing: <c>=</c> starts a
-/// formula, <c>'</c> keeps what follows as text, <c>TRUE</c> is a logical, <c>#N/A</c> an error, and
+/// formula, and so does a sign before anything that is no number (<c>-A1</c>, <c>-1/2</c>);
+/// <c>'</c> keeps what follows as text, <c>TRUE</c> is a logical, <c>#N/A</c> an error, and
 /// anything that reads as a number is one — with the format the typing implies, where the cell has
 /// none of its own: <c>50%</c> is 0.5 shown as a percentage, <c>$1,200</c> is 1200 shown as
 /// currency, <c>1 1/2</c> is 1.5 shown as a fraction, <c>3/14/2026</c> is a date, and so is <c>3/14</c>, of this
 /// year, but for a cell that shows numbers, where that is a fraction as well. A cell formatted as text (<c>@</c>) keeps
-/// what is typed as text. What Excel makes of each way to write an amount is in <c>TypedAmountTests</c>, and a date, a
-/// time or a fraction in <c>TypedDateTests</c>.
+/// what is typed as text. What Excel makes of each way to write an amount is in <c>TypedAmountTests</c>, a date, a
+/// time or a fraction in <c>TypedDateTests</c>, and what has a sign before it in <c>TypedSignTests</c>.
 /// </summary>
 sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "", FormulaError Error = FormulaError.Value)
 {
@@ -48,32 +49,22 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
         var amongNumbers = formatCode != null &&
                            NumberFormat.HasDigits(formatCode);
 
-        // "=" alone, or "=" with only spaces, is text, as Excel takes it.
-        if (typed.Length > 1 &&
-            typed[0] is '=' or '+' &&
-            !typed.AsSpan(1).IsWhiteSpace())
-        {
-            var formula = typed.AsSpan(1).Trim();
-            if (typed[0] == '+')
-            {
-                // +5 typed is the number 5, as Excel reads it; +A1 is a formula.
-                if (ReadAmount(typed.Trim(), amongNumbers) is { } signed)
-                {
-                    return signed;
-                }
+        var trimmed = typed.Trim();
 
-                // So is +1/2, a half and no day, but +1:00 and +Jan 2 can only be a time and a day, which have no sign.
-                if ((formula.Contains(':') || formula.ContainsAnyInRange('A', 'z')) &&
-                    DateText.Read(formula, reading) != null)
-                {
-                    return new(CellEntryKind.Text, Text: typed);
-                }
+        // "=" alone is text, as Excel takes it, and so is "-". A space before one makes text of what follows it too.
+        if (typed[0] is '=' or '-' or '+' &&
+            typed.Any(_ => _ is not ('=' or '-' or '+') && !char.IsWhiteSpace(_)))
+        {
+            if (typed[0] == '=')
+            {
+                return new(CellEntryKind.Formula, Text: trimmed[1..].TrimStart());
             }
 
-            return new(CellEntryKind.Formula, Text: formula.ToString());
+            // -5 is a number. -1/2 is a formula, a half and no day, as no day has a sign.
+            return ReadAmount(trimmed, amongNumbers) ??
+                   new(CellEntryKind.Formula, Text: SignedFormula(trimmed));
         }
 
-        var trimmed = typed.Trim();
         if (trimmed.Equals("TRUE", StringComparison.OrdinalIgnoreCase))
         {
             return new(CellEntryKind.Boolean, 1);
@@ -106,6 +97,10 @@ sealed record CellEntry(CellEntryKind Kind, double Number = 0, string Text = "",
 
         return new(CellEntryKind.Text, Text: typed);
     }
+
+    // The sign is the formula's own, as in =-A1 and =+A1, but for a plus right before a number, which Excel leaves out.
+    static string SignedFormula(string typed) =>
+        typed[0] == '+' && (char.IsAsciiDigit(typed[1]) || typed[1] == '.') ? typed[1..] : typed;
 
     // A number that is no date or time, with the format its shape asks for.
     static CellEntry? ReadAmount(string typed, bool amongNumbers)
