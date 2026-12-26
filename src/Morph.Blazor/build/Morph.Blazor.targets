@@ -12,7 +12,7 @@
           Condition="Exists('$(MSBuildThisFileDirectory)..\build\Microsoft.AspNetCore.StaticWebAssets.targets')" />
 
   <!--
-    No trimmer roots. DocumentFormat.OpenXml (3.5), AngleSharp (1.9+), and ImageSharp, Drawing and Fonts
+    No trimmer roots. OfficeOpenXml, AngleSharp (1.9+), and ImageSharp, Drawing and Fonts
     all declare themselves trimmable, and a trimmed publish of Morph.Web raises no trim warning over them.
     They were once rooted whole, on the belief that they resolve types by name at runtime; with the roots
     dropped (2026-12-04) all 739 Morph.Web.Tests passed against the trimmed app, the WOPI sample's client
@@ -31,8 +31,13 @@
     and the whole of _framework from 23.4 to 21.6 MB gzip. Whether the libraries could now be compiled
     without breaking the iPhone has not been measured.
 
-    The two libraries an edit spends its time in stay compiled: DocumentFormat.OpenXml.Framework (the
-    element tree every parse and edit walks) and SixLabors.Fonts (glyph layout, for every page drawn).
+    SixLabors.Fonts (glyph layout, for every page drawn) stays compiled. So did the element tree every
+    parse and edit walks, while it was an assembly of its own, DocumentFormat.OpenXml.Framework. In
+    OfficeOpenXml it is in one assembly with the generated element classes, and compiling them all makes
+    the .wasm 73.6 MB (19.9 MB gzip) where interpreting them leaves it at 51.5 MB (15.9 MB gzip), as it
+    was before the move (52.2 and 16.1; 2026-12-26). What that costs an edit has not been measured.
+
+    What follows was measured with the two assemblies apart, Framework and Fonts being the two compiled.
     Interpreting those as well (a 36 MB .wasm) made handing in an edit 2-2.7x slower on the business
     plan and the app's sample; with them compiled, the business plan matches the all-AOT build and the
     sample (pictures, through ImageSharp) hands in in 440 ms rather than 265. Typing is unchanged in all
@@ -42,7 +47,7 @@
     sample hands in in 96 ms. ImageSharp is still what draws a recoloured or tiled raster picture.
   -->
   <ItemGroup Condition="'$(RunAOTCompilation)' == 'true'">
-    <_AOT_InternalForceInterpretAssemblies Include="DocumentFormat.OpenXml.dll" />
+    <_AOT_InternalForceInterpretAssemblies Include="OfficeOpenXml.dll" />
     <_AOT_InternalForceInterpretAssemblies Include="AngleSharp.dll" />
     <_AOT_InternalForceInterpretAssemblies Include="SixLabors.ImageSharp.dll" />
     <_AOT_InternalForceInterpretAssemblies Include="SixLabors.ImageSharp.Drawing.dll" />

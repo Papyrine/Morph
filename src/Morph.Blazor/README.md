@@ -699,8 +699,9 @@ every change to the code.
 
 The same targets also decide what AOT leaves interpreted. Compiled whole, `dotnet.native.wasm` was 113 MB
 (28 MB gzip), and WebKit could not boot it on an iPhone. So the conversion libraries stay interpreted, except
-the two an edit spends its time in, DocumentFormat.OpenXml.Framework and SixLabors.Fonts. That gives 41 MB
-(12.6 MB gzip), with an 18-page document's edits as fast as compiling everything. Interpreted code is
+SixLabors.Fonts. That gives 51.5 MB (15.9 MB gzip). OfficeOpenXml's element tree was compiled too while it was
+an assembly of its own (DocumentFormat.OpenXml.Framework), which made an 18-page document's edits as fast as
+compiling everything; they have not been measured since. Interpreted code is
 slower where it is hot: calls between compiled and interpreted code make ImageSharp 2.7x slower than an
 interpreted build. A picture stored as SVG no longer goes through it on an SVG page (see
 [Pages drawn as SVG](#pages-drawn-as-svg)); a recoloured or tiled raster picture still does. The list and
