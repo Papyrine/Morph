@@ -1,5 +1,3 @@
-using System.Xml.XPath;
-
 /// <summary>
 /// A navigator that takes each move an XPath makes, and each character of text it reads, off a
 /// <see cref="BindingBudget"/>, and throws once nothing is left: the framework evaluates an expression to

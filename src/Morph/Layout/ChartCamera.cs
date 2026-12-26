@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// Where the points of a 3-D chart stand on the page. The chart stands about the middle of a space of its own: x
 /// to the right, y up and z away from its front, in parts of how far it is across.

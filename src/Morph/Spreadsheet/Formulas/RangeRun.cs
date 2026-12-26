@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The ranges that start at one place, read once down to the lowest row any of them has reached: a running
 /// total's next range is one row longer than the last, and only that row is new. What a shorter one comes

@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The texts of the ranges that start at one place in a column, for a lookup that takes the nearest where the
 /// one it looks for is not there. As with the numbers of a <see cref="RangeRun"/>, only the rows below the

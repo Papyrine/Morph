@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using S = OfficeOpenXml.Spreadsheet;
 using X14 = OfficeOpenXml.Office2010.Excel;
 using XM = OfficeOpenXml.Office.Excel;

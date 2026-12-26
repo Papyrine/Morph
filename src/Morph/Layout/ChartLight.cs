@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// The light on a 3-D chart, as it shades a face in its series' colour: 0.39 of the colour wherever it falls, up to
 /// 0.75 more the straighter it falls, and a little white where the face mirrors it to the viewer. PowerPoint 16

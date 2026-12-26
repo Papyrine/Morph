@@ -1,6 +1,4 @@
-﻿using System.Numerics;
-
-/// <summary>
+﻿/// <summary>
 /// 3-D charts and surface charts. A 3-D bar, line, area or surface chart stands in a box (<see cref="ChartStage"/>)
 /// that is drawn as PowerPoint 16 draws it: in perspective or with its axes at right angles
 /// (<see cref="ChartCamera"/>), each face shaded by the way it is turned to the light (<see cref="ChartLight"/>), what
@@ -155,7 +153,7 @@ sealed partial class ChartComposer
         }
 
         // The foot of the depth axis, from its front to its back
-        ((float X, float Y) Near, (float X, float Y) Far) Ends(ChartStage at)
+        static ((float X, float Y) Near, (float X, float Y) Far) Ends(ChartStage at)
         {
             var side = at.Turned ? 0 : 1;
             return (at.Camera.At(at.Space(side, 0, 0)), at.Camera.At(at.Space(side, 0, 1)));

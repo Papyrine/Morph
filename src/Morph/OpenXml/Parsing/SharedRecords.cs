@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// One record of each value a parse makes, handed to everything that has that value. A document's
 /// formatting is a handful of values over a great many runs, paragraphs and cells: large.docx's 4.6

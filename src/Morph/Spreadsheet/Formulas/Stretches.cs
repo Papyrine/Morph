@@ -1,6 +1,3 @@
-using System.Numerics;
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// What any run of some values one after the other comes to, wherever it starts and ends: a total of what is
 /// left, <c>SUM(A2:A$9)</c>, which starts in another row in each, or a long window that slides down. The

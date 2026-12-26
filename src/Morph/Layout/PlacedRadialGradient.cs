@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// A gradient from a focus out to a circle: the first stop at <paramref name="Focus"/>, which is inside the
 /// circle, and the last where a ray from there meets it. <paramref name="Shape"/> takes the circle to where

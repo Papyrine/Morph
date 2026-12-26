@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Numerics;
-
 /// <summary>
 /// Formula operators worked out over arrays of numbers, each number of one with the one beside it in the other or
 /// with the only one there is. As many are done at once as the machine can: a SUMPRODUCT that has to go through its

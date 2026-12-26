@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// One path of a preset shape, worked out for a shape of a size: its contours in the unit square of the
 /// shape's box, and how it is painted.

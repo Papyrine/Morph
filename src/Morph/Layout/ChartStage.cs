@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// The box a 3-D chart stands in: its proportions, which of its sides are drawn, and where its axes are. Read off the
 /// tick marks in PowerPoint 16's PDFs of 180 charts (2026-12-25).

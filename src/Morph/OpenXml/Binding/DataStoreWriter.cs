@@ -1,5 +1,3 @@
-using System.Xml.XPath;
-
 /// <summary>
 /// Writes values to a document's data stores: into the node of a custom XML part a binding finds, and into
 /// the property or the cover page's field one of Word's own stores stands for, whose part is made when the

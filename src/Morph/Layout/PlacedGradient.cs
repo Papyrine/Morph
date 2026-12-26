@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// A shape's gradient where it stands (<see cref="GradientPlacement"/>), in one of the forms a painter
 /// draws: <see cref="PlacedLinearGradient"/>, <see cref="PlacedRadialGradient"/> or

@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// What CSS says of an element, a value to each <see cref="HtmlProperty"/> it says anything of. The values are those
 /// <see cref="HtmlDeclarations"/> found to be of their property, colours as six digits and the rest in lower case, so

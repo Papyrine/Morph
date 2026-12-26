@@ -1,7 +1,5 @@
 // A flat-colour PNG without an imaging library: the picture every image fixture embeds.
 
-using System.IO.Compression;
-
 static class FlatPng
 {
     public static byte[] Create(int width, int height, byte red, byte green, byte blue)

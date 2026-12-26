@@ -1,5 +1,3 @@
-using System.Xml.XPath;
-
 /// <summary>
 /// One of a document's data stores: a custom XML part, or one of the three Word keeps itself
 /// (<see cref="DataStores"/>).

@@ -36,10 +36,10 @@ public class XmlNestingTests
     }
 
     [Test]
-    [Arguments("""<w:sdt><w:sdtContent>""", """</w:sdtContent></w:sdt>""")]
-    [Arguments("""<w:smartTag w:element="place">""", """</w:smartTag>""")]
-    [Arguments("""<w:sectPr>""", """</w:sectPr>""")]
-    [Arguments("""<unknown>""", """</unknown>""")]
+    [Arguments("<w:sdt><w:sdtContent>", "</w:sdtContent></w:sdt>")]
+    [Arguments("""<w:smartTag w:element="place">""", "</w:smartTag>")]
+    [Arguments("<w:sectPr>", "</w:sectPr>")]
+    [Arguments("<unknown>", "</unknown>")]
     public async Task Any_other_nested_element_is_refused(string start, string end) =>
         await Assert.That(() => RawDocx.Parse(RawDocx.Build(Repeat(start, 2000) + Repeat(end, 2000) + "<w:p/>"))).Throws<InvalidDataException>();
 

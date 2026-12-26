@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// Some rows in the order of two columns at once: how many are in a run of the one and in a run of the other
 /// as well, and what the numbers beside them come to.

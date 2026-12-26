@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// What stands beside some rows, and what it comes to for any of them, which are marked with a bit for each place
 /// down the sheet (<see cref="RankMarks"/>). How many there are, the first error, the least and the largest are

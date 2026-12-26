@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The numbers of a range or an array in order of size, however they are had: as a list, or by asking what is remembered
 /// of the range for the one in a place (<see cref="SizedNumbers"/>).

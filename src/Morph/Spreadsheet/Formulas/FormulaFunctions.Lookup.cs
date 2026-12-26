@@ -312,7 +312,7 @@ static partial class FormulaFunctions
         var unsupported = evaluator.Unsupported;
         using var numbers = new ProductNumbers(evaluator);
         if (numbers.Array(node) is not { } array ||
-            (array.Rows > 1 && array.Columns > 1))
+            array is {Rows: > 1, Columns: > 1})
         {
             evaluator.Unsupported = unsupported;
             return null;

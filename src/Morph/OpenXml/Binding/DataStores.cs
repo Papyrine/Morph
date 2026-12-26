@@ -1,5 +1,3 @@
-using System.Xml.XPath;
-
 /// <summary>
 /// The XML a document's content controls can show: its custom XML parts, and the three stores Word keeps
 /// itself, for the core properties, the company and manager, and a cover page's fields.

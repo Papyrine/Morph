@@ -2,11 +2,6 @@
 // rendering hints come out, authors and dates are fixed, and the package is rezipped in a fixed order
 // with fixed timestamps. The content Word wrote is otherwise untouched.
 
-using System.IO.Compression;
-using OfficeOpenXml;
-using OfficeOpenXml.Packaging;
-using OfficeOpenXml.Wordprocessing;
-
 static class FixtureNormalizer
 {
     static readonly string[] revisionAttributes =

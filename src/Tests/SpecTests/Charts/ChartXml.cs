@@ -1,4 +1,3 @@
-using System.Security;
 using C = OfficeOpenXml.Drawing.Charts;
 
 /// <summary>

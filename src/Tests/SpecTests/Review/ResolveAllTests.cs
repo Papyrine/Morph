@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text.RegularExpressions;
 using static ReviewDocuments;
 
 // Accepting and rejecting everything leaves no revision behind, whatever it was a revision of and

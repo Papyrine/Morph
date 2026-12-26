@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 /// <summary>
 /// A page is written as the smallest 8-bit PNG its pixels allow (<see cref="PngWriter"/>), and every form
 /// decodes to exactly the pixels it was given.

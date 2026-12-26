@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// What a run asks of its font's <c>GSUB</c> table: which ligatures, and which figures, stylistic set and
 /// contextual alternates. Each comes from one feature of the font, and Word both lays the line out on and

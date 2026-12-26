@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 /// <summary>
 /// A picture fill that repeats (<c>a:blipFill/a:tile</c>): the tile is the picture at its own size, read
 /// from the file's header, and the painters lay it edge to edge from the tile's aligned corner.

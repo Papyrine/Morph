@@ -1,5 +1,3 @@
-using System.Xml.XPath;
-
 /// <summary>
 /// A data store Word keeps itself, for properties that have parts of their own: every element it has is there
 /// whatever the file says.

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using static EditDocuments;
 
 // The viewer's edits keep the package of the file each returns open (DocumentReading): the next edit

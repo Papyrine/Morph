@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 public class TextPiecesTests
 {
     // No row that matches may be left out, whichever characters there are, and most that do not have to be.

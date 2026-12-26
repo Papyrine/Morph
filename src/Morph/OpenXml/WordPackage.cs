@@ -1,5 +1,3 @@
-using System.IO.Packaging;
-
 namespace Morph;
 
 /// <summary>
@@ -13,8 +11,9 @@ static class WordPackage
     // The parts Word needs: with one of these missing it calls the file corrupt, for a theme or custom XML
     // always and for the others where the document uses them (probed over COM, Word 16, 2026-12-24). It opens
     // a file whose pictures, styles, settings, numbering, fonts, embedded objects or thumbnail are missing.
-    static readonly HashSet<string> needed = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static readonly HashSet<string> needed =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "officeDocument",
         "theme",
         "customXml",
@@ -25,7 +24,7 @@ static class WordPackage
         "comments",
         "chart",
         "aFChunk"
-    };
+    ];
 
     /// <summary>
     /// Opens a file for reading. Where <paramref name="streamed"/>, the main part's tree is never loaded:

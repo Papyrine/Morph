@@ -1,4 +1,3 @@
-using System.Globalization;
 using A = OfficeOpenXml.Drawing;
 
 /// <summary>

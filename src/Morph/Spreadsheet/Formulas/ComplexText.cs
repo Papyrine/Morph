@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>A complex number as Excel has one, a text: 3+4i, or with a j.</summary>
 static class ComplexText
 {

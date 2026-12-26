@@ -1,6 +1,3 @@
-using System.Reflection;
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// The layout sets a copy of an element where its page fields are read, its text box is as wide as its text
 /// or its indents are mirrored. A copy that leaves a property behind draws the page wrong only where the

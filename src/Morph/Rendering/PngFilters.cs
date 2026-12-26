@@ -1,5 +1,3 @@
-using System.Runtime.Intrinsics;
-
 /// <summary>
 /// PNG's five row filters, all applied in one pass over the row. Sixteen bytes at a time where the
 /// processor has the vectors for it, a byte at a time where it has not and for what is left over: a

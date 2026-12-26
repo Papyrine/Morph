@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// One run of text to paint on a <see cref="PlacedLine"/>: its <see cref="Text"/>, the
 /// <see cref="RunProperties"/> a painter resolves for font, colour and decoration, its absolute

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+
 
 // The functions that answer with an array: FREQUENCY, UNIQUE and TRANSPOSE.
 static partial class FormulaFunctions

@@ -1,7 +1,10 @@
-﻿global using System.Globalization;
+﻿global using System.Buffers.Binary;
+global using System.Globalization;
 global using System.Diagnostics.CodeAnalysis;
 global using System.IO.Compression;
 global using System.Runtime.CompilerServices;
+global using System.Security;
+global using System.Security.Cryptography;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;

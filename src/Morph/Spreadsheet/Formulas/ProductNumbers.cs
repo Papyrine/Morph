@@ -1,6 +1,3 @@
-using System.Buffers;
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// Works a SUMPRODUCT out in plain numbers, in arrays used again and again. The usual one,
 /// <c>SUMPRODUCT((A1:A9=A1)*(B1:B9&gt;5)*C1:C9)</c>, is numbers and comparisons throughout, and making a
@@ -540,7 +537,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
             {Name: "MATCH", Arguments: [var wanted, var range, NumberNode {Value: 0}]} => Placed(wanted, range),
             {Name: "NOT", Arguments: [var turned]} => Turned(Work(turned)),
             {Name: "ISERROR" or "ISERR", Arguments: [CallNode {Name: "SEARCH" or "FIND"} found]} =>
-                Turned(Held(new CallNode("ISNUMBER", [found]))),
+                Turned(Held(new("ISNUMBER", [found]))),
             _ => Held(call)
         };
     }
@@ -916,7 +913,7 @@ sealed class ProductNumbers(FormulaEvaluator evaluator) :
                 return null;
             }
 
-            return new double[] {number.Number};
+            return new[] {number.Number};
         }
 
         if (operand.Area is not { } area)

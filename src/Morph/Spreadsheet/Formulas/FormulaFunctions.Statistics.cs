@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 static partial class FormulaFunctions
 {
     static void RegisterStatistics(Action<FormulaFunction> add)

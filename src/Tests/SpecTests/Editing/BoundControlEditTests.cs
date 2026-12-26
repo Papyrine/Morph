@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using static BoundContent;
 using static EditDocuments;
 using static WrappedContent;
@@ -15,7 +14,7 @@ public class BoundControlEditTests
         Rewrite(docx, paragraph, Plain, Reads(T(0, text)));
 
     static string Text(byte[] docx) =>
-        string.Join('/', WrappedContent.Parse(docx).Elements.OfType<ParagraphElement>().Select(_ => _.Runs.Text()));
+        string.Join('/', Parse(docx).Elements.OfType<ParagraphElement>().Select(_ => _.Runs.Text()));
 
     [Test]
     public async Task Typing_IsKept_InTheXmlTheControlIsBoundTo()
@@ -150,7 +149,8 @@ public class BoundControlEditTests
     public async Task TwoOfADocumentsProperties_AreWrittenInOneEdit()
     {
         const string prefixes = "xmlns:cp='http://schemas.openxmlformats.org/package/2006/metadata/core-properties' xmlns:dc='http://purl.org/dc/elements/1.1/'";
-        string Property(string name) =>
+
+        static string Property(string name) =>
             P(Control(Held, Binding($"/cp:coreProperties[1]/{name}[1]", storeId: CoreId, prefixes: prefixes) + TextOnly));
         var docx = Document(Property("dc:title") + Property("cp:category") + Property("dc:title"));
 
@@ -185,7 +185,7 @@ public class BoundControlEditTests
         var edited = Typed(docx, "typed", 1);
 
         await Assert.That(StoresOf(edited)).Contains("<a>typed</a>");
-        await Assert.That(WrappedContent.Parse(edited).Header!.Elements.OfType<ParagraphElement>().Single().Runs.Text()).IsEqualTo("typed");
+        await Assert.That(Parse(edited).Header!.Elements.OfType<ParagraphElement>().Single().Runs.Text()).IsEqualTo("typed");
     }
 
     // The editor's own way round: the parse reads the tree the edit left, fills the controls in it and puts
@@ -196,12 +196,11 @@ public class BoundControlEditTests
         var docx = Bind(
             P(Bound("/x:root/x:a") + R(" and ") + Bound("/x:root/x:b")) + P(R("beside")),
             "<a>held</a><b>new value</b>");
-        byte[] first;
         byte[] second;
         ParsedDocument? borrowed;
         using (DocumentReading.Capture())
         {
-            first = Typed(docx, "typed", 1);
+            var first = Typed(docx, "typed", 1);
             DocumentReading.Borrow(first, _ => DocumentConverter.Parse(_, null, captureSources: true), out borrowed);
             second = Rewrite(first, 0, Plain, Reads(T(0, "again"), T(1, " and "), T(2, "held")));
             DocumentReading.Release(second);

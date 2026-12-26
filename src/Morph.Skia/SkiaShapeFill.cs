@@ -1,6 +1,3 @@
-using System.Numerics;
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The fills of a shape that are more than a colour: a gradient where <see cref="GradientPlacement"/> puts
 /// it, and a pattern, each a shader.

@@ -1,4 +1,3 @@
-using System.Security;
 using S = OfficeOpenXml.Spreadsheet;
 
 /// <summary>

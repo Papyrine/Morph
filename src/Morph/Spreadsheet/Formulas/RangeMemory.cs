@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// What has been learnt of the ranges formulas read while a workbook is worked out, so that a formula
 /// filled down thousands of rows does not read thousands of rows in each: without it a column of running

@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// Where a shape's gradient stands, worked out once for every painter.
 /// </summary>
@@ -73,7 +71,7 @@ static class GradientPlacement
 
         IReadOnlyList<IReadOnlyList<(double X, double Y)>> Contours(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths) =>
             GradientPlacement.Contours(subpaths, shape.Preset, x, y, width, height)
-                .Select(contour => (IReadOnlyList<(double X, double Y)>) contour
+                .Select(IReadOnlyList<(double X, double Y)> (contour) => contour
                     .Select(_ => (_.X * stand.M11 + _.Y * stand.M21 + stand.M31, _.X * stand.M12 + _.Y * stand.M22 + stand.M32))
                     .ToList())
                 .ToList();
@@ -185,7 +183,7 @@ static class GradientPlacement
             var (left, top, width, height) = Tiled(bounds, gradient.Tile);
             var (start, end) = gradient.Axis(left, top, width, height);
             return gradient.Tile == default
-                ? new PlacedLinearGradient(start, end, gradient.AllStops)
+                ? new(start, end, gradient.AllStops)
                 : Repeated(gradient, start, end, bounds);
         }
 
@@ -621,7 +619,7 @@ static class GradientPlacement
         if (subpaths != null)
         {
             return subpaths
-                .Select(contour => (IReadOnlyList<(double X, double Y)>) contour
+                .Select(IReadOnlyList<(double X, double Y)> (contour) => contour
                     .Select(_ => (x + _.X * width, y + _.Y * height))
                     .ToList())
                 .ToList();

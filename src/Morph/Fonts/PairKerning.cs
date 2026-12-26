@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// A font's pair kerning: the design units each pair of glyphs adjusts the first one's advance by, read
 /// as Word reads it (all of it measured in Word 16, 2026-12-24, ten pairs of 24pt with <c>w:kern</c> off

@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// Numbers put in one at a time, each in its own place among the others, and what those that are in come to
 /// each time, added from the first place to the last and rounded at every step as adding them would be. A

@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// The spheres a chart's 3-D bubbles (<c>c:bubble3D</c>) are drawn as, each a picture cut to its circle. No gradient
 /// has the shades of a ball under three lights, and PowerPoint writes pictures of them into its PDFs too.

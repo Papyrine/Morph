@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>
 /// What the numbers beside the rows of any run of an order come to, added not in that order but down the sheet,
 /// and rounded at every step as adding them would be: the amounts between two days, or those over an amount in

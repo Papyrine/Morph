@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using static EmbeddedFile;
 
 /// <summary>

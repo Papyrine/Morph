@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using static BoundContent;
 using static WrappedContent;
 
@@ -62,7 +61,7 @@ public class DataBindingTests
     // The value is set in the control's own w:rPr, whatever the text it takes the place of was set in, and
     // where the two are alike the control's text is left with its look.
     [Test]
-    public async Task ItsText_IsSetInTheControlsOwnLook()
+    public Task ItsText_IsSetInTheControlsOwnLook()
     {
         const string own = "<w:rPr><w:i/><w:sz w:val=\"48\"/></w:rPr>";
         var docx = Bind(
@@ -72,7 +71,7 @@ public class DataBindingTests
             P(Control(Held, own + Binding("/x:root/x:same") + TextOnly)),
             nodes);
 
-        await ReadsAlike(
+        return ReadsAlike(
             docx,
             _ => string.Join(' ', _.Elements.OfType<ParagraphElement>().SelectMany(paragraph => paragraph.Runs).Select(Look)),
             "BOUND:False,False,12 BOUND:False,True,24 held:True,False,12 held:True,False,12");
@@ -84,7 +83,7 @@ public class DataBindingTests
     // A control of a paragraph, or in a cell, keeps the paragraph's properties; one of two is left one plain
     // paragraph, and a table is replaced by one.
     [Test]
-    public async Task ABlock_KeepsItsParagraph()
+    public Task ABlock_KeepsItsParagraph()
     {
         const string centred = "<w:pPr><w:jc w:val=\"center\"/></w:pPr>";
         var one = $"<w:p>{centred}{Held}</w:p>";
@@ -96,7 +95,7 @@ public class DataBindingTests
             P(R("end")),
             nodes);
 
-        await ReadsAlike(
+        return ReadsAlike(
             docx,
             document => string.Join(' ', document.Elements.Select(_ => _ switch
             {
@@ -112,7 +111,7 @@ public class DataBindingTests
 
     // The places a control stands in: a header, a note and a text box beside the body.
     [Test]
-    public async Task EveryStory_ShowsItsNodes()
+    public Task EveryStory_ShowsItsNodes()
     {
         var control = Bound("/x:root/x:name");
         var docx = With(
@@ -122,7 +121,7 @@ public class DataBindingTests
                 footnote: P(control)),
             [(Store(nodes), StoreId)]);
 
-        await ReadsAlike(
+        return ReadsAlike(
             docx,
             _ => string.Join(
                 ' ',
@@ -250,10 +249,10 @@ public class DataBindingTests
     [Arguments(80, 20, "10x2.5")]
     [Arguments(20, 80, "2.5x10")]
     [Arguments(8, 8, "10x10")]
-    public async Task APicture_IsFittedInItsBox(int width, int height, string expected)
+    public Task APicture_IsFittedInItsBox(int width, int height, string expected)
     {
         var bitmap = Bitmap(width, height);
-        await ReadsAlike(
+        return ReadsAlike(
             Bind(P(R("a") + Bound("/x:root/x:a", "<w:picture/>", $"<w:r>{Picture}</w:r>") + R("b")), $"<a>{Convert.ToBase64String(bitmap)}</a>"),
             _ => string.Join('|', _.Elements.OfType<ParagraphElement>().Single().Runs.Select(Pictured)),
             $"a|{expected}:{bitmap.Length}|b");
@@ -407,7 +406,7 @@ public class DataBindingTests
             Bind(
                 Table(Control(item, Binding("/x:root[1]/x:row", "w15") + "<w15:repeatingSection/>")) + P(R("end")),
                 "<row><n>one</n></row><row><n>two</n></row>"),
-            _ => WrappedContent.Describe(_.Elements),
+            _ => Describe(_.Elements),
             "table(one,fixed;two,fixed) [end]");
     }
 
@@ -554,7 +553,7 @@ public class DataBindingTests
         var docx = Bind(
             string.Concat(Enumerable.Repeat(P(Control(Held, Binding("/x:root/x:a") + Names("Long") + TextOnly)), 500)),
             "<a/>",
-            Placeholder("Long", P(R(new string('x', 12 << 20)))));
+            Placeholder("Long", P(R(new('x', 12 << 20)))));
         using var stream = new MemoryStream(docx);
         var before = GC.GetAllocatedBytesForCurrentThread();
 

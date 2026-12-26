@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// Finds each character of a run a font that has it. A font holds a fraction of Unicode, and a character
 /// its run's font lacks would be drawn as that font's empty box; Word borrows it from another

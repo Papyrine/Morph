@@ -181,7 +181,7 @@ public class ImageRecolorTests
     {
         // What the painters' caches and the export's filters are keyed by.
         await Assert.That(ImageRecolor.For(new ImageColorChange(key, "00FF00"), redToYellow)).IsEqualTo(ImageRecolor.For(new ImageColorChange(key, "00FF00"), ImageColorMatrix.Duotone("800000", "FFFF00")));
-        await Assert.That(ImageRecolor.For(redToYellow)).IsNotEqualTo(ImageRecolor.For(ImageColorMatrix.Grayscale));
+        await Assert.That(ImageRecolor.For(redToYellow))!.IsNotEqualTo(ImageRecolor.For(ImageColorMatrix.Grayscale));
         await Assert.That(ImageRecolor.For(redToYellow)!.NeedsPixels).IsFalse();
         await Assert.That(ImageRecolor.For(redToYellow, new ImageBlackAndWhite(0.5))!.NeedsPixels).IsTrue();
     }

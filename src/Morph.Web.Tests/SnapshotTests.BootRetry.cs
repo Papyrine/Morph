@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 // index.html starts the app through BlazorBoot, which fetches a framework file again when its download fails:
 // a dropped connection or a host swapping files mid-deploy otherwise stopped the whole start, until a reload.
 // Playwright fails the downloads here as the network would.
@@ -41,10 +39,10 @@ public partial class SnapshotTests
         var requests = 0;
         await page.RouteAsync(
             "**/_framework/SixLabors.Fonts.*.wasm",
-            async route =>
+            route =>
             {
                 Interlocked.Increment(ref requests);
-                await route.AbortAsync("failed");
+                return route.AbortAsync("failed");
             });
 
         await page.GotoAsync($"http://localhost:{port}/");

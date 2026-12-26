@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The numbers a SUMPRODUCT adds up in the rows where a value stands, for the formulas that multiply each of them
 /// by a number of their own, <c>(B2:B9=B2)*C2:C9*D2</c>. They are found once, as far down the ranges as some formula

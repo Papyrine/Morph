@@ -1,5 +1,3 @@
-using System.Numerics;
-
 /// <summary>A gradient along a line, the first stop at <paramref name="Start"/> and the last at <paramref name="End"/>.</summary>
 sealed record PlacedLinearGradient(
     (double X, double Y) Start,

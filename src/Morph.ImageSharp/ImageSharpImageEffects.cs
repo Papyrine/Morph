@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// A picture's blip effects as ImageSharp processors.
 /// <see cref="ImageSharpRenderContext.GetProcessedImage"/> applies <see cref="Apply"/> as one more
