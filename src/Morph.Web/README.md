@@ -160,7 +160,7 @@ gzip), and WebKit's page process peaked at about 1 GB booting it, so on an iPhon
 `Morph.Blazor/build/Morph.Blazor.targets` now leaves the conversion libraries interpreted, except
 SixLabors.Fonts, and until the move to OfficeOpenXml (2026-12-26) DocumentFormat.OpenXml.Framework, which is no
 longer an assembly of its own. That gave 41 MB (12.6 MB gzip), booting at about 530 MB; it is 51.5 MB (15.9 MB
-gzip) now, and was 52.2 MB just before the move. The timings below are from before it. Interpreted code is slower where it is hot. Interpreting ImageSharp
+gzip) now, and was 52.2 MB right before the move. The timings below are from before it. Interpreted code is slower where it is hot. Interpreting ImageSharp
 made everything it draws 2.7x slower than the interpreted build, so the sample handed in an edit in
 440 ms rather than 265. That was its SVG illustration, rasterised through ImageSharp on every edit; pages
 drawn as SVG now write such a picture as paths the browser draws, and the sample hands in in 96 ms
