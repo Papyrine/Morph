@@ -752,6 +752,12 @@ a grid rather than on pages. Three layers, as for Word documents:
   **Over COM Excel makes a text of each of them**, so what a sign does has to be asked at the keyboard: `WM_CHAR` and
   Enter posted to the `EXCEL7` window of an Excel never shown type as keys do, and take no focus. Set no option of
   `Application` in such a script (`EnableAutoComplete`, `MoveAfterReturn`): Excel saves it as the user's own when it quits.
+- **A `%` goes in as a number is typed in a cell that shows percentages** (`typePercent` in `morph-sheet.js`), so that
+  `5` is 5% there: after a digit that starts the typing, or one right after a sign. The box's `data-percent` says that
+  the cell shows them, by `NumberFormat.IsPercentage`, which also says where 0.25 is edited as `25%`. Typed fast, a
+  number is begun while the cell before it is still the active one, so the script hands in whether it put a `%` in, and
+  `SheetEditor.Percented` puts that right for the cell the number is for. Nothing is put in what is pasted.
+  `SnapshotTests.SheetPercents.cs` holds the script to Excel, key by key, and `TypedPercentTests` what the cell then shows.
 - **The cells a formula fills hold nothing** (`WorkbookEditor.Spilling.cs`), and every rule of Excel's for them comes
   of that. So an edit that changes values empties them first (`SpilledCells.Take`), is made as it would be on a sheet
   without them, and has them put back where the formula then is, before the workbook is worked out: an edit needs to

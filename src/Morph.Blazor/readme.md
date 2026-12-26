@@ -257,7 +257,8 @@ Typing into a cell sets it when the reader moves on, read as Excel reads typing:
 so does `-` or `+` before anything but a number (`-A1`, `-1/2`); `'` keeps text as text; `50%`, `$1,200`,
 `1 1/2`, `3/14/2026` and `10:30` are numbers in the format their shape says, an amount owed (`-$1,200`) in red
 and in brackets. `3/14` is a day of this year and `Jan 2024` a month, but in a cell that shows numbers
-`3/14` is a fraction. A formula that cannot be read is refused, and the status bar says why; pasted, it is
+`3/14` is a fraction. In a cell that shows percentages a `%` goes in after a number as it is typed, so `5` there
+is 5%, and 500% once that `%` is deleted. A formula that cannot be read is refused, and the status bar says why; pasted, it is
 text, so a list with a dash before each line can be pasted. Every formula in the workbook is then worked out
 again — by Morph's own formula engine, which the corpus's every formula is checked against Excel's cached
 values — so what depends on the cell changes with it, and the file saved holds the new values. A function

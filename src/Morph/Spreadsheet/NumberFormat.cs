@@ -332,8 +332,7 @@ static partial class NumberFormat
 
         var bare = Bare(body).ToList();
         if (!bare.Exists(_ => _.Character is '0' or '#' or '?') ||
-            bare.Exists(_ => _.Character == '$' || (_.Character == '[' && HasSymbol(body, _.Index))) ||
-            body.Contains("\"$\"", StringComparison.Ordinal) ||
+            HasCurrency(body) ||
             HasFill(body))
         {
             return NumberFormatKind.Other;
@@ -354,6 +353,20 @@ static partial class NumberFormat
 
         return NumberFormatKind.Number;
     }
+
+    /// <summary>
+    /// Whether a code shows percentages, so that <c>5</c> typed in its cell is 5% and 0.25 there is edited as 25%: one of
+    /// its sections multiplies by a hundred, and does nothing else to the number. <c>0.0 %</c> and <c>0;0%</c> do, but not
+    /// <c>0\%</c>, whose sign is text, nor <c>$0%</c>, <c># ?/?%</c>, <c>0.0E+0%</c>, <c>0,%</c> or <c>0%%</c>.
+    /// </summary>
+    public static bool IsPercentage(string formatCode) =>
+        formatCode.Contains('%') &&
+        Split(formatCode).Any(_ => !IsDateTime(_.Body) && !HasCurrency(_.Body) && NumericCode.Read(_.Body).IsPercentage);
+
+    // Whether a section shows an amount of money, by a dollar sign or a bracket group's symbol. Any other sign is text.
+    static bool HasCurrency(string body) =>
+        body.Contains("\"$\"", StringComparison.Ordinal) ||
+        Bare(body).Any(_ => _.Character == '$' || (_.Character == '[' && HasSymbol(body, _.Index)));
 
     // Whether a bracket group gives a currency's symbol, as [$€-2] does and [$-409] does not.
     static bool HasSymbol(string body, int index) =>

@@ -58,6 +58,8 @@ class Sheet {
         this.pending = false;
         // Counts the cells edited, so a hand-in that finishes late knows another has started since.
         this.generation = 0;
+        // Whether a % was put in after the number being typed, or null where that is not for the script to say.
+        this.percent = null;
         const signal = this.abort.signal;
 
         root.addEventListener('keydown', event => this.onKeyDown(event), { signal });
@@ -217,6 +219,7 @@ class Sheet {
         }
 
         this.mode = mode;
+        this.percent = null;
         this.generation++;
         input.value = text;
         input.classList.add('editing');
@@ -235,6 +238,7 @@ class Sheet {
 
     endEdit() {
         this.mode = null;
+        this.percent = null;
         this.pointing = null;
         const input = this.input();
         if (input) {
@@ -270,6 +274,7 @@ class Sheet {
         const input = this.input();
         const bar = this.bar();
         if (event.target === input) {
+            this.typePercent(event, !this.mode);
             if (!this.mode) {
                 this.mode = 'enter';
                 this.generation++;
@@ -287,6 +292,7 @@ class Sheet {
         }
 
         if (event.target === bar) {
+            this.typePercent(event, false);
             if (!this.mode) {
                 this.mode = 'edit';
                 this.generation++;
@@ -300,6 +306,36 @@ class Sheet {
             }
 
             this.pointing = null;
+        }
+    }
+
+    // In a cell that shows percentages a % is put in after the caret as a number is typed, as Excel does, so that 5 is
+    // 5% and not 500%: after a digit that starts the typing, or one right after a sign. A % typed before the last one
+    // there steps over it. One deleted stays away.
+    typePercent(event, starts) {
+        const field = event.target;
+        const digit = /^[0-9]$/.test(event.data ?? '');
+        if (event.inputType !== 'insertText' || event.isComposing || !digit && event.data !== '%') {
+            return;
+        }
+
+        const shows = this.input().hasAttribute('data-percent');
+        const text = field.value;
+        const caret = field.selectionStart;
+        if (!digit) {
+            this.percent = null;
+            if (shows && text.slice(caret) === '%') {
+                field.setRangeText('', caret, caret + 1, 'end');
+            }
+
+            return;
+        }
+
+        if (starts ? text.length === 1 : /^[+-][0-9]$/.test(text) && caret === 2) {
+            this.percent = shows;
+            if (shows) {
+                field.setRangeText('%', caret, caret, 'start');
+            }
         }
     }
 
@@ -330,15 +366,17 @@ class Sheet {
         const input = this.input();
         const text = this.value();
         const mode = this.mode;
+        const percent = this.percent;
         const generation = ++this.generation;
         this.endEdit();
-        const ok = await this.call('OnSheetCommit', text, move);
+        const ok = await this.call('OnSheetCommit', text, move, percent);
         if (generation !== this.generation) {
             return ok;
         }
 
         if (!ok) {
             this.mode = mode;
+            this.percent = percent;
             if (input) {
                 input.value = text;
                 input.classList.add('editing');

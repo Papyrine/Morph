@@ -283,7 +283,7 @@
                         <div class="sheet-pointed" style="@pointedStyle"></div>
                     }
                     <textarea class="@(editMode is null ? "sheet-input" : "sheet-input editing")" style="@InputStyle"
-                              data-row="@activeRow" data-column="@activeColumn" aria-label="@($"Cell {ActiveName}")"
+                              data-row="@activeRow" data-column="@activeColumn" data-percent="@ShowsPercent" aria-label="@($"Cell {ActiveName}")"
                               readonly="@(!Editable)" spellcheck="false" autocomplete="off" wrap="off"></textarea>
                     <div class="sheet-guide" hidden></div>
                 </div>

@@ -394,8 +394,7 @@ sealed class WorkbookGrid
         }
 
         if (code != null &&
-            code.Contains('%') &&
-            !code.Contains('"'))
+            NumberFormat.IsPercentage(code))
         {
             return FormulaCoercion.NumberInputText(number * 100) + "%";
         }

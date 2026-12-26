@@ -490,6 +490,9 @@ public partial class SheetEditor : IAsyncDisposable
     // What typing in the active cell starts from: nothing in one that another's formula fills, which holds nothing.
     string EditText => ActiveCell is {IsSpilled: false} cell ? cell.Input : string.Empty;
 
+    /// <summary>Whether the active cell shows percentages: a <c>%</c> is put in as a number is typed there.</summary>
+    internal bool ShowsPercent => ActiveLook.NumberFormat is { } code && NumberFormat.IsPercentage(code);
+
     /// <summary>Whether the formula in the bar is another cell's, which fills the active one: it is shown greyed.</summary>
     internal bool ShowsAnothers => editMode == null && ActiveCell is {IsSpilled: true};
 
@@ -1092,17 +1095,34 @@ public partial class SheetEditor : IAsyncDisposable
     /// Called from JavaScript when a cell's typing is handed in: what it now holds, and where the
     /// selection goes after — on down, up, left or right, nowhere, or "fill" for Ctrl+Enter, which sets
     /// every selected cell. False keeps the cell open, with the reason in the status bar.
+    /// <paramref name="percent"/> says of a number whether a <c>%</c> was put in for the reader as it was typed, and is
+    /// null where none belongs or the reader typed one.
     /// </summary>
     [JSInvokable]
-    public async Task<bool> OnSheetCommit(string text, string move)
+    public async Task<bool> OnSheetCommit(string text, string move, bool? percent = null)
     {
         var ok = false;
         await Serially(async () =>
         {
-            ok = await CommitAsync(text, move);
+            ok = await CommitAsync(Percented(text, percent), move);
             StateHasChanged();
         });
         return ok;
+    }
+
+    // The script goes by the cell that was active as the typing started. Typed fast, that is still the one before, whose
+    // text is being set, so what it did about the percent sign is put right here for the cell the text is for.
+    string Percented(string text, bool? percent)
+    {
+        if (percent is not { } added ||
+            added == ShowsPercent ||
+            text.Length == 0 ||
+            added != text.EndsWith('%'))
+        {
+            return text;
+        }
+
+        return added ? text[..^1] : text + "%";
     }
 
     async Task<bool> CommitAsync(string text, string move)

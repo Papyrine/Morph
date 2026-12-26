@@ -105,6 +105,45 @@ public class SheetEditorTests : BunitTestContext
         await Assert.That(cut.Find(".editor-name").TextContent).Contains("edited");
     }
 
+    // The script puts a % in as a number is typed in a cell of percentages, which it knows by the box. Typed fast, the
+    // cell before is still the active one as the typing starts, so what was done for that one is put right.
+    [Test]
+    [Arguments("C16", "5%", true, 0.05)]
+    [Arguments("C16", "5", false, 0.05)]
+    [Arguments("C16", "5%", false, 0.05)]
+    [Arguments("C16", "5", true, 5d)]
+    [Arguments("C16", "5", null, 5d)]
+    [Arguments("C17", "5%", true, 5d)]
+    [Arguments("C17", "5", false, 5d)]
+    [Arguments("C17", "5%", null, 0.05)]
+    [Arguments("C17", "5", true, 5d)]
+    public async Task ANumberTyped_IsAPercentageWhereItsCellShowsThem(string cell, string text, bool? percent, double number)
+    {
+        byte[]? changed = null;
+        var cut = await Open(parameters: _ => _.Add(_ => _.OnDocumentChanged, _ => changed = _));
+        var grid = cut.FindComponent<SheetEditor>();
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo(cell));
+        await Assert.That(cut.Find(".sheet-input").HasAttribute("data-percent")).IsEqualTo(cell == "C16");
+
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCommit(text, "down", percent));
+
+        await Assert.That(Value(changed!, cell == "C16" ? 16 : 17, 3).Number).IsEqualTo(number);
+    }
+
+    // The box emptied clears the cell, whatever was put in it before.
+    [Test]
+    public async Task ACellOfPercentagesEmptied_IsCleared()
+    {
+        byte[]? changed = null;
+        var cut = await Open(parameters: _ => _.Add(_ => _.OnDocumentChanged, _ => changed = _));
+        var grid = cut.FindComponent<SheetEditor>();
+        await cut.InvokeAsync(() => grid.Instance.OnSheetGoTo("C16"));
+
+        await cut.InvokeAsync(() => grid.Instance.OnSheetCommit(string.Empty, "down", false));
+
+        await Assert.That(Value(changed!, 16, 3)).IsEqualTo(FormulaValue.Blank);
+    }
+
     [Test]
     public async Task Undo_PutsTheFileBack_AsItWasSaved()
     {

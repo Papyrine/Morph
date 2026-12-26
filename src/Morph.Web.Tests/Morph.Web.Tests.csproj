@@ -69,6 +69,7 @@
     <Content Include="..\Tests\Inputs\word\header_footer\input.docx" Link="corpus\header_footer.docx" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Tests\Inputs\word\business\06\input.docx" Link="corpus\inline_text_box.docx" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Tests\Inputs\word\wordart-envelope\input.docx" Link="corpus\wordart-envelope.docx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Tests\SpecTests\Spreadsheet\Formulas\TypedPercents.txt" Link="TypedPercents.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Tests\Inputs\excel\inventory-list\input.xlsx" Link="corpus\inventory-list.xlsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

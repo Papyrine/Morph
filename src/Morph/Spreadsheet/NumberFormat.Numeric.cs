@@ -241,6 +241,9 @@ static partial class NumberFormat
 
         public bool HasPlaceholder => IntegerPlaces + DecimalPlaces > 0;
 
+        public bool IsPercentage =>
+            this is {HasPlaceholder: true, PercentCount: 1, ScaleCommas: 0, Exponent: null, Slash: < 0};
+
         public static NumericCode Read(string body)
         {
             var code = new NumericCode([]);
