@@ -14,7 +14,11 @@ sealed class ChartStage
     // Where along a row's depth its bars, its slab or its ribbon stand, the gap round them left out
     readonly double thickness;
 
-    public ChartStage(ChartModel chart, ChartView3D view, int categoryCount, int rows, float points, (float X, float Y, float Width, float Height) box)
+    /// <summary>
+    /// The one fitted into <paramref name="box"/>, whose proportions it has unless it is given
+    /// <paramref name="proportions"/>, or the file says how high it is.
+    /// </summary>
+    public ChartStage(ChartModel chart, ChartView3D view, int categoryCount, int rows, float points, (float X, float Y, float Width, float Height) box, double? proportions = null)
     {
         this.rows = rows;
         Horizontal = chart is {Kind: ChartKind.Bar, Horizontal: true};
@@ -22,7 +26,7 @@ sealed class ChartStage
         thickness = 1 / (1 + gapDepth);
         var beside = view.SeriesInRows || chart.Grouping != ChartGrouping.Clustered ? 1 : chart.Series.Count;
         BarWidth = 1 / (beside + chart.GapWidthPercent / 100);
-        Height = view.HeightPercent / 100 ?? box.Height / box.Width;
+        Height = view.HeightPercent / 100 ?? proportions ?? box.Height / box.Width;
         if (view.SeriesInRows)
         {
             var spanned = chart.PointsOnTicks ? categoryCount - 1 : categoryCount;

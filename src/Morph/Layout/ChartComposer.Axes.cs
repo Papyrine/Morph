@@ -129,9 +129,9 @@ sealed partial class ChartComposer
         }
     }
 
-    // How far the names up the side of bars reach across from their axis
+    // How far the names up the side of bars reach across from their axis: the gap next to it, where none has any text
     static float Across(SideLabels labels, ChartTextStyle style) =>
-        labels.Across is > 0 and var across ? across + Beside(style) : 0;
+        labels.Any ? labels.Across + Beside(style) : 0;
 
     // Names up the side of bars, each level with its category: the lines of one centred on each other, in a block
     // that ends at the axis

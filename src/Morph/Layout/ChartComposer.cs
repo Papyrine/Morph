@@ -113,8 +113,7 @@ sealed partial class ChartComposer(
             room = Legend(chart, legend, room, items);
         }
 
-        var margin = plotMargin * shrunk;
-        var inner = (X: room.X + margin, Y: room.Y + margin, Width: room.Width - 2 * margin, Height: room.Height - 2 * margin);
+        var inner = Inner(room);
 
         if (chart.Kind is ChartKind.Pie or ChartKind.Doughnut)
         {
@@ -170,6 +169,13 @@ sealed partial class ChartComposer(
         return items;
     }
 
+    // What the margins leave of a room
+    (float X, float Y, float Width, float Height) Inner((float X, float Y, float Width, float Height) room)
+    {
+        var margin = plotMargin * shrunk;
+        return (room.X + margin, room.Y + margin, room.Width - 2 * margin, room.Height - 2 * margin);
+    }
+
     // How much of the chart a title's lines take along it before they wrap
     const float titleLine = 0.8f;
 
@@ -205,6 +211,10 @@ sealed partial class ChartComposer(
 
         return [new PlacedRotatedGroup(x, y, block.Width, block.Height, items, block.Rotation)];
     }
+
+    // The names are no more than the values where there are any
+    static int CategoryCount(ChartModel plot) =>
+        Math.Max(plot.Categories.Count, plot.Series.Max(_ => _.Values.Count));
 
     // A bar, area or line plot whose series stack, and whether they stack to 100%.
     static bool Stacked(ChartModel plot) =>
@@ -242,7 +252,7 @@ sealed partial class ChartComposer(
                 .Prepend(chart)
                 .Select(_ => Measurable(_, _.Secondary ? secondaryAxis : chart.ValueAxis))
         ];
-        var categoryCount = plots.Max(_ => Math.Max(_.Categories.Count, _.Series.Max(series => series.Values.Count)));
+        var categoryCount = plots.Max(CategoryCount);
         if (categoryCount == 0)
         {
             return;
@@ -329,7 +339,7 @@ sealed partial class ChartComposer(
             tiers.Inner(
                 horizontal
                     ? Across(sideLabels, categoryStyle)
-                    : showCategoryLabels ? Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth) + Under(categoryStyle) : 0);
+                    : showCategoryLabels ? (categoryLabels.Blank ? 0 : Math.Max(LineHeight("0", categoryStyle), categoryLabels.Depth)) + Under(categoryStyle) : 0);
 
         float CategoryAcross() => NamesAcross() + tiers.Depth;
 
@@ -537,9 +547,19 @@ sealed partial class ChartComposer(
                     break;
                 case ChartKind.Area:
                     Areas(layer, categoryCount, Stacked(layer), Percent(layer), Along, at, origin, plot, items, dataLabels);
+                    if (!horizontal)
+                    {
+                        Joins(layer, categoryCount, pitch, Along, at, origin, plot, items);
+                    }
+
                     break;
-                case ChartKind.Stock:
-                    Stock(layer, categoryCount, band, Along, at, plot, items, dataLabels);
+                case ChartKind.Line or ChartKind.Stock when !horizontal && Joined(layer):
+
+                    // What joins the points goes over the series that have a line of their own, with their markers, and
+                    // under the markers of the rest (PowerPoint 16, 2026-12-27)
+                    Lines(layer, categoryCount, Along, at, false, plot, items, dataLabels, _ => _.Line != null);
+                    Joins(layer, categoryCount, pitch, Along, at, origin, plot, items);
+                    Lines(layer, categoryCount, Along, at, false, plot, items, dataLabels, _ => _.Line == null);
                     break;
                 default:
                     Lines(layer, categoryCount, Along, at, horizontal, plot, items, dataLabels);
@@ -1036,47 +1056,60 @@ sealed partial class ChartComposer(
         }
     }
 
-    // A stock chart: the series that have a line of their own, with their markers, then each category's high-low line
-    // from its highest value to its lowest, then its up-down bar from the first series (the open) to the last (the
-    // close) - open where the close is higher, filled where it is lower - and last the markers of the series that have
-    // no line. That is the order PowerPoint 16 draws them in (2026-12-27).
-    void Stock(ChartModel chart, int categoryCount, float band, Func<int, float> along, Func<double, float> valueAt, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items, List<PlacedItem> labels)
+    // Whether a chart has lines or bars that join its points up the plot
+    static bool Joined(ChartModel chart) =>
+        chart.DropLines != null || chart.HighLowLines != null || chart.UpDownBars != null;
+
+    // What joins the points of a category in a line, area or stock chart, a pitch from the next: a drop line through
+    // them all to the category axis, then a high-low line from the highest to the lowest, and then an up-down bar from
+    // the first series (the open) to the last (the close), as an up one where the close is higher on the page. The
+    // last two take two series. They go by where the points are drawn, so by the totals of series that stack. A bar
+    // that would stand half out of the plot, at an end of an axis whose points are on its ticks, is moved inside it
+    // (PowerPoint 16, 2026-12-27, 40 charts).
+    static void Joins(ChartModel chart, int categoryCount, float pitch, Func<int, float> along, Func<double, float> valueAt, double origin, (float X, float Y, float Width, float Height) plot, List<PlacedItem> items)
     {
-        Lines(chart, categoryCount, along, valueAt, false, plot, items, labels, _ => _.Line != null);
-        var (lines, bodies) = (new List<PlacedShape>(), new List<PlacedShape>());
+        if (!Joined(chart))
+        {
+            return;
+        }
+
+        var levels = Levels(chart, categoryCount);
+        var several = levels.Count > 1;
+        var (drops, lines, bodies) = (new List<PlacedShape>(), new List<PlacedShape>(), new List<PlacedShape>());
         for (var category = 0; category < categoryCount; category++)
         {
-            var values = chart.Series
-                .Select(_ => category < _.Values.Count ? _.Values[category] : null)
-                .OfType<double>()
-                .ToList();
+            var values = levels.Select(_ => _[category]).OfType<double>().ToList();
             if (values.Count == 0)
             {
                 continue;
             }
 
             var x = along(category);
-            if (chart.HighLowLines is { } highLow)
+            var (lowest, highest) = (values.Min(), values.Max());
+            if (chart.DropLines is { } drop)
             {
-                lines.Add(Rule(x, valueAt(values.Max()), x, valueAt(values.Min()), highLow));
+                drops.Add(Rule(x, valueAt(Math.Max(highest, origin)), x, valueAt(Math.Min(lowest, origin)), drop));
             }
 
-            if (chart is {UpDownBars: { } bars, Series.Count: >= 2} &&
-                category < chart.Series[0].Values.Count &&
-                chart.Series[0].Values[category] is { } open &&
-                category < chart.Series[^1].Values.Count &&
-                chart.Series[^1].Values[category] is { } close)
+            if (several && chart.HighLowLines is { } highLow)
             {
-                var width = (float) (band / (1 + bars.GapWidthPercent / 100));
-                var top = valueAt(Math.Max(open, close));
-                var bottom = valueAt(Math.Min(open, close));
-                var fill = close >= open ? bars.Up : bars.Down;
-                bodies.Add(Rectangle(x - width / 2, top, width, Math.Max(bottom - top, 0.01f), fill.Fill, fill.Line));
+                lines.Add(Rule(x, valueAt(highest), x, valueAt(lowest), highLow));
+            }
+
+            if (several &&
+                chart.UpDownBars is { } bars &&
+                levels[0][category] is { } open &&
+                levels[^1][category] is { } close)
+            {
+                var width = (float) (pitch / (1 + bars.GapWidthPercent / 100));
+                var left = Math.Max(plot.X, Math.Min(x - width / 2, plot.X + plot.Width - width));
+                var (from, to) = (valueAt(open), valueAt(close));
+                var fill = to < from ? bars.Up : bars.Down;
+                bodies.Add(Rectangle(left, Math.Min(from, to), width, Math.Max(Math.Abs(to - from), 0.01f), fill.Fill, fill.Line));
             }
         }
 
-        AddClipped(items, [.. lines, .. bodies], plot);
-        Lines(chart, categoryCount, along, valueAt, false, plot, items, labels, _ => _.Line == null);
+        AddClipped(items, [.. drops, .. lines, .. bodies], plot);
     }
 
     // The value a point is drawn at: its own, or nothing for a blank in a chart that shows blanks so. Null
@@ -1389,7 +1422,8 @@ sealed partial class ChartComposer(
         var up = Along(yAxis, present.ConvertAll(_ => _.Y), StepsDown(inner.Height - xBand, yStyle));
         var xTicks = across.Ticks();
         var yTicks = up.Ticks();
-        var xLabels = xTicks.ConvertAll(_ => TickText(chart, xAxis, _, AxisFormat(xAxis, null)));
+        var xFormat = AxisFormat(xAxis, chart.Series[0].XFormatCode);
+        var xLabels = xTicks.ConvertAll(_ => TickText(chart, xAxis, _, xFormat));
         var yLabels = yTicks.ConvertAll(_ => TickText(chart, yAxis, _, AxisFormat(yAxis, chart.Series[0].FormatCode)));
         var showX = xAxis is {Deleted: false, ShowLabels: true};
         var showY = yAxis is {Deleted: false, ShowLabels: true};
@@ -1400,7 +1434,7 @@ sealed partial class ChartComposer(
         {
             var margins = LabelMargins(chart);
             var boxed = chart.PlotLayout != null;
-            var (left, right) = Yield(Overhang(showX, false, xTicks.ConvertAll(_ => NumberFormat.Format(_, AxisFormat(xAxis, null), chart.DateSystem).Text), xStyle, xAxis, 0), yPlace, yAcross, margins.Beside, plot.Width, boxed);
+            var (left, right) = Yield(Overhang(showX, false, xTicks.ConvertAll(_ => NumberFormat.Format(_, xFormat, chart.DateSystem).Text), xStyle, xAxis, 0), yPlace, yAcross, margins.Beside, plot.Width, boxed);
             var (bottom, top) = Yield(Overhang(showY, true, yLabels, yStyle, yAxis, margins.Over), xPlace, xAcross, margins.Under, plot.Height, boxed);
             if (!boxed)
             {
@@ -1418,36 +1452,22 @@ sealed partial class ChartComposer(
 
         (across, xTicks, xLabels) = Thinned(across, xTicks, xLabels, xAxis, xStyle, plot.Width);
 
-        var largest = bubbles
-            ? chart.Series.SelectMany(_ => _.BubbleSizes).OfType<double>().DefaultIfEmpty(0).Max()
-            : 0;
+        // How large a bubble is drawn, one below 0 as large as one as far above it. Null where there is none: of a size
+        // of nothing, or below 0 in a chart that shows none of those (PowerPoint 16, 2026-12-27).
+        double? Sized(double? size) =>
+            size is > 0 || size < 0 && chart.ShowNegativeBubbles ? Math.Abs(size.Value) : null;
+
+        var largest = chart.Series.SelectMany(_ => _.BubbleSizes).Select(Sized).Max() ?? 0;
         var widest = share / (1 + share) * (Math.Min(inner.Width, inner.Height) + 2 * (plotMargin - overhangMargin) * shrunk);
 
         float Diameter(double size)
         {
-            if (size <= 0 ||
-                largest <= 0)
-            {
-                return 0;
-            }
-
             if (chart.BubbleSizeIsWidth)
             {
                 return widest * (float) (size / largest);
             }
 
             return widest * (float) Math.Sqrt(size / largest);
-        }
-
-        double? SizeOf(int series, int point)
-        {
-            var sizes = chart.Series[series].BubbleSizes;
-            if (point < sizes.Count)
-            {
-                return sizes[point];
-            }
-
-            return null;
         }
 
         if (chart.Plot.Fill != null || chart.Plot.Line != null)
@@ -1476,31 +1496,32 @@ sealed partial class ChartComposer(
             var placed = points[index]
                 .Select(_ => _ is { } point ? (XAt(point.X), YAt(point.Y)) : ((float X, float Y)?) null)
                 .ToList();
-            if (bubbles)
-            {
-                // Larger bubbles go behind smaller ones, so none is hidden.
-                var order = Enumerable.Range(0, placed.Count)
-                    .Where(point => placed[point] != null && SizeOf(index, point) is > 0)
-                    .OrderByDescending(point => SizeOf(index, point));
-                var shapes = new List<PlacedShape>();
-                foreach (var point in order)
-                {
-                    var at = placed[point]!.Value;
-                    if (Bubble(chart, series.Look(point), at.X, at.Y, Diameter(SizeOf(index, point)!.Value)) is { } bubble)
-                    {
-                        shapes.Add(bubble);
-                    }
-                }
-
-                AddClipped(items, shapes, plot);
-            }
-            else
+            if (!bubbles)
             {
                 SeriesLine(chart, series, placed, false, plot, items);
+                PointLabels(chart, series, placed, "r", dataLabels);
+                continue;
             }
 
-            var reached = index;
-            PointLabels(chart, series, placed, "r", dataLabels, bubbles ? point => SizeOf(reached, point) is > 0 and var size ? Diameter(size) / 2 : 0 : null);
+            // Each bubble goes over those before it in the file, however large. One that is not drawn has no label
+            // either (PowerPoint 16, 2026-12-27).
+            var diameters = placed.Select((_, point) => Sized(series.BubbleSizes.ElementAtOrDefault(point)) is { } size ? Diameter(size) : (float?) null).ToList();
+            var shapes = new List<PlacedShape>();
+            for (var point = 0; point < placed.Count; point++)
+            {
+                if (diameters[point] is not { } diameter)
+                {
+                    placed[point] = null;
+                }
+                else if (placed[point] is { } at &&
+                         Bubble(chart, series.Look(point), at.X, at.Y, diameter) is { } bubble)
+                {
+                    shapes.Add(bubble);
+                }
+            }
+
+            AddClipped(items, shapes, plot);
+            PointLabels(chart, series, placed, "r", dataLabels, point => (diameters[point] ?? 0) / 2);
         }
 
         if (showY)
@@ -1572,7 +1593,7 @@ sealed partial class ChartComposer(
     void Radar(ChartModel chart, (float X, float Y, float Width, float Height) box, List<PlacedItem> items)
     {
         chart = Measurable(chart, chart.ValueAxis);
-        var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
+        var categoryCount = CategoryCount(chart);
         if (categoryCount < 3)
         {
             return;
@@ -1586,30 +1607,44 @@ sealed partial class ChartComposer(
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
         var showCategoryLabels = categoryAxis is not {Deleted: true} &&
                                  categoryAxis?.ShowLabels != false &&
-                                 chart.Categories.Count > 0;
+                                 chart.Categories.Any(_ => _.Length > 0);
         var categoryWidth = showCategoryLabels ? chart.Categories.Max(_ => TextWidth(_, categoryStyle)) : 0;
         var categoryHeight = showCategoryLabels ? LineHeight("0", categoryStyle) : 0;
 
-        // Without labels the web fills its box. With them it gives up a label's width at each side, or its
-        // line and 0.32 of its size less the 5.6pt the label comes out of the margin: probed in PowerPoint 16
-        // and Word 16 (2026-12-24) on chart-radar's slide with its labels at 12 and 24pt, 840pt wide and 300
-        var beside = categoryWidth;
-        var over = showCategoryLabels ? Math.Max(0, categoryHeight + 0.317f * (float) categoryStyle.SizePoints - 5.6f * shrunk) : 0;
-        if (chart.PlotLayout != null)
+        var valueHeight = LineHeight("0", valueStyle);
+        var past = (plotMargin - overhangMargin) * shrunk;
+
+        // A web with no names stays under the half line that the highest number stands out over it. With names it gives
+        // up a name's width at each side, and no less than what one takes over it: a line and 0.32 of its size less
+        // the 5.6pt the name comes out of the margin. Between names in a low chart it keeps about half of the room.
+        // Probed in PowerPoint 16 (2026-12-24 and 2026-12-27) on 1,000 charts 100 to 600pt wide and 80 to 480 high, with
+        // names and numbers of 12 and 24pt.
+        var over = valueAxis is {Deleted: false, ShowLabels: true} ? Math.Max(0, valueHeight / 2 - past) : 0;
+        var beside = 0f;
+        var least = 0f;
+        if (showCategoryLabels)
         {
-            beside = categoryWidth + 2 + labelGap;
-            over = categoryHeight + labelGap;
+            over = Math.Max(over, categoryHeight + 0.317f * (float) categoryStyle.SizePoints - 5.6f * shrunk);
+            beside = Math.Max(categoryWidth, over);
+            least = (box.Height + (chart.PlotLayout == null ? 2 * past : 0) - categoryHeight + valueHeight) / 4 - shrunk;
         }
 
-        var radius = Math.Min(box.Width / 2 - beside, box.Height / 2 - over);
+        // A layout of the plot's own is of the web alone, or of the web with its labels, which then have no margin round
+        // them but the 5pt that the numbers of any axis stand out by
+        var (across, up) = (box.Width / 2, box.Height / 2);
+        var radius = Math.Min(across - beside, Math.Max(up - over, least));
+        if (chart.PlotLayout != null)
+        {
+            radius = chart.PlotLayoutIsInner ? Math.Min(across, up) : Math.Min(across - past - beside, Math.Max(up - past - over, least));
+        }
+
         if (radius <= 0)
         {
             return;
         }
 
-        // As many steps as set their labels 1.11 of a line apart, 19pt past the rim (PowerPoint 16, 2026-12-24,
-        // at three sizes)
-        var most = Steps((radius + 19 * shrunk) / (1.1127 * LineHeight("0", valueStyle)));
+        // As many steps as set their numbers 1.11 of a line apart in half of the room, whatever the names leave of it
+        var most = Steps((Math.Min(across, up) + (chart.PlotLayout == null ? past : 0)) / (1.1127 * valueHeight));
         var values = AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
         var ticks = values.Ticks();
         var centreX = box.X + box.Width / 2;
@@ -1705,14 +1740,14 @@ sealed partial class ChartComposer(
             return;
         }
 
-        // A category's label stands 8.1pt out from its spoke's end, its near side there and its middle level
-        // with it, or over or under it where the spoke stands upright: read off Word 16's PDFs (2026-12-24)
-        // with the labels of chart-radar's five spokes at 12 and 24pt, within 0.7pt at both.
+        // A category's label stands out from its spoke's end by 0.04 of the radius, its near side there and its middle
+        // level with it, or over or under it where the spoke stands upright, and one over it by 0.09 of its size more:
+        // read off PowerPoint 16's PDFs (2026-12-27) of 4 to 8 spokes 17 to 196pt long, with labels of 12 and 24pt.
         for (var category = 0; category < Math.Min(categoryCount, chart.Categories.Count); category++)
         {
             var text = chart.Categories[category];
             var labelWidth = TextWidth(text, categoryStyle) + 2;
-            var end = At(category, radius + 8.1f * shrunk);
+            var end = At(category, radius * 1.04);
             var sine = Math.Sin(Angle(category));
             var cosine = Math.Cos(Angle(category));
             var left = end.X - labelWidth / 2;
@@ -1731,7 +1766,7 @@ sealed partial class ChartComposer(
             var top = BesideMiddle(end.Y, categoryHeight, categoryStyle);
             if (alignment == TextAlignment.Center)
             {
-                top = cosine > 0 ? end.Y - categoryHeight : end.Y;
+                top = cosine > 0 ? end.Y - categoryHeight - 0.09f * (float) categoryStyle.SizePoints : end.Y;
             }
 
             items.AddRange(Label(text, categoryStyle, left, top, labelWidth, categoryHeight, alignment));
@@ -1848,29 +1883,18 @@ sealed partial class ChartComposer(
         List<(string Text, ChartPoint Look, ChartModel Plot)> entries;
         if (chart.Kind == ChartKind.Surface)
         {
-            var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
-            var format = AxisFormat(chart.ValueAxis, chart.Series[0].FormatCode);
-            entries =
-            [
-                .. Bands(chart, SurfaceScale(chart, categoryCount))
-                    .Select(_ => (Text: $"{TickText(chart, chart.ValueAxis, _.Low, format)}-{TickText(chart, chart.ValueAxis, _.High, format)}", chart.Style.Band(_.Color, chart.Wireframe), chart))
-            ];
-            if (legend.Beside)
-            {
-                entries.Reverse();
-            }
+            entries = BandEntries(chart, legend, fewestSurfaceSteps);
         }
         else if (chart.ListsPoints)
         {
-            // As many as the longest series has values, whatever the number of categories. Where there are none the
-            // points are named by their number, and where there are too few those past the last have no name
+            // As many as the longest series has values. Where there are fewer names those past the last have none
             // (PowerPoint 16, 2026-12-27).
             entries =
             [
                 .. Enumerable
                     .Range(0, chart.Series.Max(_ => _.Values.Count))
                     .Select(_ => (
-                        Text: chart.Categories.Count == 0 ? (_ + 1).ToString(CultureInfo.InvariantCulture) : chart.Categories.ElementAtOrDefault(_) ?? "",
+                        Text: chart.Categories.ElementAtOrDefault(_) ?? "",
                         chart.Series[0].Look(_),
                         chart))
             ];
@@ -1898,7 +1922,10 @@ sealed partial class ChartComposer(
         }
 
         // An entry taken out leaves no gap (PowerPoint 16, 2026-12-25)
-        entries = [.. entries.Where((_, index) => !legend.Deleted.Contains(index))];
+        List<(string Text, ChartPoint Look, ChartModel Plot)> Kept(List<(string Text, ChartPoint Look, ChartModel Plot)> listed) =>
+            [.. listed.Where((_, index) => !legend.Deleted.Contains(index))];
+
+        entries = Kept(entries);
 
         var style = legend.Text;
         var lineHeight = LineHeight("0", style);
@@ -1924,7 +1951,42 @@ sealed partial class ChartComposer(
         var key = layout.Key;
         var keyWidth = layout.KeyWidth;
         var keyGap = layout.KeyGap;
-        var (placed, box, remaining) = layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
+
+        // A marker is no larger there than three fifths of its text, both in whole points: 7 beside one of 12pt, whatever
+        // its face, and 13 in one of 23 (PowerPoint 16, 2026-12-27, 24 sizes of 6 to 48pt)
+        var largestMarker = (int) (style.SizePoints / shrunk + 1e-4) * 3 / 5 * shrunk;
+        var (placed, box, remaining) = Placed();
+
+        // How many bands there are goes by the room the legend leaves, and that by how many there are. The legend is
+        // laid out for the fewest, and again for those in what that leaves, which is the room it is given. The bands of
+        // the plot beside that are then listed from the corner of its box, though they can be more than it was made for,
+        // or fewer (PowerPoint 16, 2026-12-27, 260 charts with a legend in each place and at 6 to 18pt).
+        if (chart.Kind == ChartKind.Surface &&
+            placed.Count > 0)
+        {
+            entries = Kept(BandEntries(chart, legend, StepsBeside(remaining)));
+            (placed, box, remaining) = Placed();
+            var corner = (box.X, box.Y);
+            entries = Kept(BandEntries(chart, legend, StepsBeside(remaining)));
+            (placed, box, _) = Placed();
+            var (right, down) = (corner.X - box.X, corner.Y - box.Y);
+            box = (corner.X, corner.Y, box.Width, box.Height);
+            placed =
+            [
+                .. placed.Select(_ => _ with
+                {
+                    X = _.X + right,
+                    Middle = _.Middle + down
+                })
+            ];
+        }
+
+        double StepsBeside((float X, float Y, float Width, float Height) left) =>
+            Steps3D(chart, CategoryCount(chart), Inner(left));
+
+        (IReadOnlyList<LegendEntry> Entries, (float X, float Y, float Width, float Height) Box, (float X, float Y, float Width, float Height) Remaining) Placed() =>
+            layout.Place([.. entries.Select(_ => _.Text)], legend, bounds, room);
+
         if (placed.Count > 0)
         {
             items.AddRange(Boxed(legend.Shape, box.X + box.Width / 2, box.Y + box.Height / 2, box.Width, box.Height));
@@ -1949,7 +2011,7 @@ sealed partial class ChartComposer(
 
                 if (marker != null)
                 {
-                    items.AddRange(Marker(marker, x + keyWidth / 2, middle));
+                    items.AddRange(Marker(marker with {SizePoints = Math.Min(marker.SizePoints, largestMarker)}, x + keyWidth / 2, middle));
                 }
             }
             else if (fill == null &&
@@ -1982,13 +2044,29 @@ sealed partial class ChartComposer(
 
     const int mostTicks = 1000;
 
-    // The scale of a surface, whose bands are a step of its axis apart: an ordinary one, even where the axis
-    // is logarithmic
-    static ChartScale SurfaceScale(ChartModel chart, int categoryCount)
+    // A legend's entries for the bands of a surface whose axis takes no more steps than that, the highest first where
+    // they are one over another
+    static List<(string Text, ChartPoint Look, ChartModel Plot)> BandEntries(ChartModel chart, ChartLegend legend, double most)
     {
-        var reached = Reached(chart, categoryCount).DefaultIfEmpty(0).ToList();
-        return ChartScale.Automatic(reached.Min(), reached.Max(), chart.ValueAxis, chart.View3D is {RotateX: 90} ? 0.999 * ChartScale.MostSteps : ChartScale.MostSteps, ChartPadding.None);
+        var axis = BandAxis(chart);
+        var scale = AxisScale([chart], CategoryCount(chart), axis, most, ChartPadding.None);
+        var format = AxisFormat(axis, chart.Series[0].FormatCode);
+        List<(string Text, ChartPoint Look, ChartModel Plot)> entries =
+        [
+            .. Bands(chart, scale)
+                .Select(_ => ($"{TickText(chart, axis, _.Low, format)}-{TickText(chart, axis, _.High, format)}", chart.Style.Band(_.Color, chart.Wireframe), chart))
+        ];
+        if (legend.Beside)
+        {
+            entries.Reverse();
+        }
+
+        return entries;
     }
+
+    // A surface's bands are a step of its axis apart, so that stays an ordinary one where the file has it logarithmic
+    static ChartAxis? BandAxis(ChartModel chart) =>
+        chart.ValueAxis is { } axis ? axis with {LogBase = null} : null;
 
     // Every value a plot reaches: its points', or where they stack the totals each series takes them to, those
     // of its bars piled up apart above the axis and below it.
@@ -2349,6 +2427,7 @@ sealed partial class ChartComposer(
             SeriesAxis = Axis(chart.SeriesAxis),
             Overlays = [.. chart.Overlays.Select(_ => Scaled(_, scale))],
             HighLowLines = Stroke(chart.HighLowLines),
+            DropLines = Stroke(chart.DropLines),
             OfPie = chart.OfPie is { } split
                 ? split with
                 {

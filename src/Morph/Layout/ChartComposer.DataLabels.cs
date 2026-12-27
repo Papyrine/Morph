@@ -184,8 +184,16 @@ sealed partial class ChartComposer
         string Shown(double number, string? format, ChartAxis? axis = null) =>
             NumberFormat.Format(number / (axis?.Unit ?? 1), format, chart.DateSystem).Text;
 
+        // A label's own format is that of each number in it, and those of one without are in the format of their cells
+        // (PowerPoint 16, 2026-12-27)
+        string? Format(string? cells) =>
+            labels.FormatCode is { } own && own != "General" ? own : cells;
+
         string? Value() =>
-            Shown(value, labels.FormatCode is { } own && own != "General" ? own : series.FormatCode, chart.ValueAxis);
+            Shown(value, Format(series.FormatCode), chart.ValueAxis);
+
+        string? Size() =>
+            series.BubbleSizes.ElementAtOrDefault(point) is { } size ? Shown(size, Format(series.SizeFormatCode)) : null;
 
         string? Percent() =>
             total > 0 ? Shown(value / total, "0%") : null;
@@ -199,7 +207,7 @@ sealed partial class ChartComposer
             if (chart.Kind is ChartKind.Scatter or ChartKind.Bubble)
             {
                 var across = series.XValues.Count == 0 ? point + 1 : series.XValues.ElementAtOrDefault(point);
-                return across is { } x ? Shown(x, null, chart.CategoryAxis) : null;
+                return across is { } x ? Shown(x, Format(series.XFormatCode), chart.CategoryAxis) : null;
             }
 
             // The slice that stands for the second plot of a pie of pie or a bar of pie
@@ -217,19 +225,21 @@ sealed partial class ChartComposer
                 "CATEGORYNAME" or "XVALUE" => Category(),
                 "SERIESNAME" => Name(),
                 "PERCENTAGE" => Percent(),
+                "BUBBLESIZE" => Size(),
                 _ => _.Text
             }));
         }
         else
         {
             // A pie's category stands over its percent when they are all it shows
-            var stood = labels is {ShowCategory: true, ShowPercent: true, ShowValue: false, ShowSeries: false} && total > 0;
+            var stood = labels is {ShowCategory: true, ShowPercent: true, ShowValue: false, ShowSeries: false, ShowBubbleSize: false} && total > 0;
             var parts = new[]
             {
                 labels.ShowSeries ? Name() : null,
                 labels.ShowCategory ? Category() : null,
                 labels.ShowValue ? Value() : null,
-                labels.ShowPercent ? Percent() : null
+                labels.ShowPercent ? Percent() : null,
+                labels.ShowBubbleSize ? Size() : null
             };
             text = string.Join(labels.Separator ?? (stood ? "\n" : ", "), parts.Where(_ => !string.IsNullOrEmpty(_)));
         }

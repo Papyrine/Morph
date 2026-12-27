@@ -18,7 +18,7 @@ public class ChartDataLabelTests
         Flag("showCatName", parts.Contains('c')) +
         Flag("showSerName", parts.Contains('s')) +
         Flag("showPercent", parts.Contains('p')) +
-        Flag("showBubbleSize", false);
+        Flag("showBubbleSize", parts.Contains('b'));
 
     // One point's label: what stands before its flags, and the parts it shows
     static string One(int index, string parts, string before = "") =>
@@ -114,6 +114,17 @@ public class ChartDataLabelTests
         var pie = Draw(Space(Pie(Series(0, "1 1 2", Labels("cp", One(1, "cp")), categories: names)), ""));
 
         await Assert.That(Texts(pie)).IsEqualTo("A\n25% | B, 25% | C\n50%");
+    }
+
+    // Told to show the size of a bubble, a chart that has none sets its labels out as if there were something more in
+    // them: a pie's on one line, and an area's name at each of its points and not once in its middle
+    [Test]
+    public async Task ASize_WhereThereIsNone()
+    {
+        await Assert.That(Texts(Draw(Space(Pie(Series(0, "1 1 2", Labels("cpb"), categories: names)), "")))).IsEqualTo("A, 25% | B, 25% | C, 50%");
+        await Assert.That(Texts(Draw(Space(Areas(Series(0, points, Labels("s"))))))).IsEqualTo("S0");
+        await Assert.That(Texts(Draw(Space(Areas(Series(0, points, Labels("sb"))))))).IsEqualTo("S0 | S0 | S0");
+        await Assert.That(Columns(Labels("b")).Texts).IsEmpty();
     }
 
     [Test]

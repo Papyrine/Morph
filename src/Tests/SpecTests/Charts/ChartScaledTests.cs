@@ -29,7 +29,7 @@ public class ChartScaledTests
             "columns" => Bars(columns),
             "bars" => Bars(columns, direction: "bar"),
             "combination" => Bars(columns) + Lines(lines).Replace("<c:axId val=\"2\"/>", "<c:axId val=\"3\"/>"),
-            "area" => Areas(Series(0, "1 2 3", values, categories: names)),
+            "area" => Areas($"{Series(0, "1 2 3", values, categories: names)}<c:dropLines>{line}</c:dropLines>"),
             "stock" => $"<c:stockChart>{prices}<c:hiLowLines>{line}</c:hiLowLines><c:upDownBars><c:gapWidth val=\"100\"/><c:upBars>{line}</c:upBars><c:downBars>{line}</c:downBars></c:upDownBars><c:axId val=\"1\"/><c:axId val=\"2\"/></c:stockChart>",
             "scatter" => Scatter(ScatterSeries(0, "1,2 2,1 3,4").Replace("<c:marker><c:symbol val=\"none\"/></c:marker>", marker + values)),
             "bubble" => $"<c:bubbleChart>{ScatterSeries(0, "1,2 2,1 3,4").Replace("<c:smooth val=\"0\"/>", $"<c:bubbleSize><c:numRef><c:numCache>{Cache("1 2 3")}</c:numCache></c:numRef></c:bubbleSize>").Replace("<c:marker><c:symbol val=\"none\"/></c:marker>", values)}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:bubbleChart>",

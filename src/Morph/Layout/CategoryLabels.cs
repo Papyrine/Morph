@@ -48,6 +48,12 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
     /// <summary>How far down the deepest of them reaches from where they hang.</summary>
     public float Depth { get; private set; }
 
+    /// <summary>
+    /// There are some and none has any text. They take no line under their axis, only the gap over one (PowerPoint
+    /// 16, 2026-12-27).
+    /// </summary>
+    public bool Blank { get; } = texts.Count > 0 && texts.All(string.IsNullOrEmpty);
+
     double Along => Math.Abs(Math.Cos(Rotation * Math.PI / 180));
 
     double Down => Math.Abs(Math.Sin(Rotation * Math.PI / 180));
@@ -92,7 +98,7 @@ sealed class CategoryLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<s
         Step = Choose(pitch);
         Room = Step * pitch;
         drawn = [.. Enumerable.Range(0, (texts.Count - 1) / Step + 1).Select(_ => Box(_ * Step))];
-        Depth = drawn.Max(_ => Quarter ? _.Width : (float) (_.Width * Down + _.Height * Along));
+        Depth = Blank ? 0 : drawn.Max(_ => Quarter ? _.Width : (float) (_.Width * Down + _.Height * Along));
     }
 
     // Which way the labels are turned, and how many categories there are to one

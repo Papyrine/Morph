@@ -76,7 +76,7 @@ public class ChartLogScaleTests
         await Assert.That(string.Join(' ', drawing.Texts)).IsEqualTo("1E-09 1E-08 0.0000001 0.000001 0.00001 0.0001 0.001 0.01 0.1 1 10 100");
     }
 
-    // More of them than the ten steps a linear axis stops at
+    // More of them than the ten steps a linear axis stops at. The three categories, numbered for want of names, come last.
     [Test]
     [Arguments(220, "0.001 0.1 10 1000 100000 10000000 1E+09")]
     [Arguments(240, "0.001 0.01 0.1 1 10 100 1000 10000 100000 1000000 10000000 100000000 1E+09")]
@@ -87,7 +87,7 @@ public class ChartLogScaleTests
             400,
             high);
 
-        await Assert.That(string.Join(' ', drawing.Texts.Where(_ => _[0] != 'C'))).IsEqualTo(ticks);
+        await Assert.That(string.Join(' ', drawing.Texts.SkipLast(3))).IsEqualTo(ticks);
     }
 
     // Across a chart they are not counted as numbers of their length are on a linear axis
@@ -101,7 +101,7 @@ public class ChartLogScaleTests
             wide,
             300);
 
-        await Assert.That(string.Join(' ', drawing.Texts.Where(_ => _[0] != 'C'))).IsEqualTo(ticks);
+        await Assert.That(string.Join(' ', drawing.Texts.SkipLast(3))).IsEqualTo(ticks);
     }
 
     // 0.1 to 10, so 1 is half way up: a value under it hangs down from it, and the category axis is there

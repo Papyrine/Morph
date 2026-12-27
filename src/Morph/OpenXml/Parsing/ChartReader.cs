@@ -152,10 +152,11 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
         IReadOnlyList<ChartModel> overlays = first is {Kind: ChartKind.Bar or ChartKind.Line or ChartKind.Area, View3D: null}
             ? [.. plots.Skip(1).Where(_ => _ is {Kind: ChartKind.Bar or ChartKind.Line or ChartKind.Area, View3D: null})]
             : [];
+        List<ChartModel> named = [.. Named([first, .. overlays])];
 
-        return first with
+        return named[0] with
         {
-            Overlays = overlays,
+            Overlays = named[1..],
             Legend = Child(chart, "legend") is { } legend ? Legend(legend, text) : null,
             Title = Child(chart, "title") is { } title &&
                     !autoTitleDeleted
@@ -176,6 +177,38 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
             // A pie and a doughnut have none that shows, and a 3-D chart has its walls
             Plot = Fill(Child(plotArea, "spPr"), new(first is {View3D: null, Kind: not (ChartKind.Pie or ChartKind.Doughnut)} ? style.Plot : null, null))
         };
+    }
+
+    // The plots of a chart, with the names its categories have. It has as many categories as its longest series has
+    // values, whatever its kind, and names past those are not drawn. A plot with no names has those of the first that has
+    // any, and where none has they are numbered (PowerPoint 16, 2026-12-27). One with no value at all keeps its names,
+    // where PowerPoint sets the first of them half way along an axis with room for two.
+    static IEnumerable<ChartModel> Named(List<ChartModel> plots)
+    {
+        var count = plots.Max(_ => _.Series.Max(series => series.Values.Count));
+        List<string> numbers = [.. Enumerable.Range(1, count).Select(_ => _.ToString(CultureInfo.InvariantCulture))];
+        var names = plots.FirstOrDefault(_ => _.Categories.Count > 0) ??
+                    plots[0] with
+                    {
+                        Categories = numbers,
+                        AxisCategories = numbers
+                    };
+        foreach (var plot in plots)
+        {
+            var own = plot.Categories.Count > 0 ? plot : names;
+            var kept = count == 0 ? own.Categories.Count : count;
+            yield return plot with
+            {
+                Categories = [.. own.Categories.Take(kept)],
+                AxisCategories = [.. own.AxisCategories.Take(kept)],
+                CategoryLevels =
+                [
+                    .. own.CategoryLevels
+                        .Select(_ => _.Where(name => name.Start < kept).ToList())
+                        .Where(_ => _.Count > 0)
+                ]
+            };
+        }
     }
 
     // One plot of the plot area: its kind, series and the axes its c:axId elements name. The first
@@ -205,7 +238,7 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
         {
             if (categories.Count == 0)
             {
-                var named = Child(ser, "cat");
+                var named = Child(ser, "cat") ?? Child(ser, "xVal");
                 categories = Categories(named);
                 levels = OuterLevels(named, categories.Count);
             }
@@ -271,8 +304,6 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
                      Child(categoryAxisElement, "noMultiLvlLbl") is { } together &&
                      !On(together);
 
-        var bubble3D = plot.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_));
-
         return new()
         {
             Kind = kind,
@@ -313,13 +344,18 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
             Wireframe = On(Child(plot, "wireframe")),
             BubbleScalePercent = Within(Child(plot, "bubbleScale"), 0, 300) ?? 100,
             BubbleSizeIsWidth = Attribute(Child(plot, "sizeRepresents"), "val") == "w",
-            Bubble3D = bubble3D,
-            HighLowLines = Child(plot, "hiLowLines") is { } highLow ? Outline(Child(highLow, "spPr"), style.Join) : null,
+            Bubble3D = IsSpheres(plot),
+            ShowNegativeBubbles = Child(plot, "showNegBubbles") is not { } shown || On(shown),
+            HighLowLines = Joining("hiLowLines"),
+            DropLines = Joining("dropLines"),
             UpDownBars = Child(plot, "upDownBars") is { } upDown ? UpDownBars(upDown) : null,
             BandFills = BandFills(plot),
             Text = text,
             Style = style
         };
+
+        ChartStroke? Joining(string name) =>
+            Child(plot, name) is { } lines ? Outline(Child(lines, "spPr"), style.Join) : null;
     }
 
     // A 3-D chart's view. One that says nothing of it is tilted by 15 degrees and turned by 20, or a pie not turned,
@@ -376,6 +412,9 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
         return fills;
     }
 
+    string? CachedFormat(OpenXmlElement? values) =>
+        Localize(values?.Descendants().FirstOrDefault(_ => _.LocalName == "formatCode")?.InnerText);
+
     // The text of the cells a series' labels are taken from (Excel 2013's Value From Cells), by point.
     static Dictionary<int, string> CellTexts(OpenXmlElement ser)
     {
@@ -413,14 +452,22 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
             }
         }
 
+        // A bubble series has as many points as it has sizes. One with no size at all still scales the axes
+        // (PowerPoint 16, 2026-12-27).
+        var sizes = Numbers(Child(ser, "bubbleSize"));
+        IReadOnlyList<double?> Sized(IReadOnlyList<double?> numbers) =>
+            sizes.Count == 0 ? numbers : [.. numbers.Take(sizes.Count)];
+
         return new()
         {
             Name = Child(ser, "tx") is { } name ? CachedStrings(name).FirstOrDefault() ?? Child(name, "v")?.InnerText : null,
-            Values = Numbers(Child(ser, "val") ?? Child(ser, "yVal")),
-            XValues = Numbers(Child(ser, "xVal")),
-            BubbleSizes = Numbers(Child(ser, "bubbleSize")),
+            Values = Sized(Numbers(Child(ser, "val") ?? Child(ser, "yVal"))),
+            XValues = Sized(Numbers(Child(ser, "xVal"))),
+            BubbleSizes = sizes,
             Index = Value(Child(ser, "idx")) is >= 0 and < int.MaxValue and var order ? (int) order : null,
-            FormatCode = Localize((Child(ser, "val") ?? Child(ser, "yVal"))?.Descendants().FirstOrDefault(_ => _.LocalName == "formatCode")?.InnerText),
+            FormatCode = CachedFormat(Child(ser, "val") ?? Child(ser, "yVal")),
+            XFormatCode = CachedFormat(Child(ser, "xVal")),
+            SizeFormatCode = CachedFormat(Child(ser, "bubbleSize")),
             ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
             PointExplosions = pointExplosions,
             Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, text, CellTexts(ser)) : null
@@ -537,6 +584,7 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
             ShowPercent = Shown("showPercent"),
             ShowCategory = Shown("showCatName"),
             ShowSeries = Shown("showSerName"),
+            ShowBubbleSize = Shown("showBubbleSize"),
             FormatCode = Localize(Attribute(Child(labels, "numFmt"), "formatCode")) ?? inherited.FormatCode,
             Separator = Child(labels, "separator")?.InnerText ?? inherited.Separator,
             Position = Attribute(Child(labels, "dLblPos"), "val"),

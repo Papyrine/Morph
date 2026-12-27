@@ -25,9 +25,44 @@ sealed partial class ChartComposer
     const double steep = 40;
     const double steepEnough = 34;
 
+    // The fewest steps the axis of a surface is given room for, however low it is
+    const double fewestSurfaceSteps = 4;
+
     static readonly Vector3 rightwards = new(1, 0, 0);
     static readonly Vector3 upwards = new(0, 1, 0);
     static readonly Vector3 backwards = new(0, 0, 1);
+
+    // The most steps the value axis of a 3-D chart takes. They go by the axis as it would stand with no labels to make
+    // room for: in the box the chart's layout gives, or else inside the margins, in the proportions of the chart less
+    // what is kept clear at the axes' ends. Up the chart that is two fewer than the lines of its labels that would fill
+    // it. A surface is never given room for fewer than four, and it is for five where the axis is seen end on, from straight
+    // above, and has no height. PowerPoint 16 (2026-12-27), 66 charts drawn at up to 52 sizes each.
+    double Steps3D(ChartModel chart, int categoryCount, (float X, float Y, float Width, float Height) inner)
+    {
+        var box = PlotBox(chart, inner);
+        if (box.Width <= 0 || box.Height <= 0)
+        {
+            return 1;
+        }
+
+        var view = chart.View3D!;
+        var past = chart.PlotLayout == null ? 2 * (plotMargin - overhangMargin) * shrunk : 0;
+        var stage = new ChartStage(chart, view, categoryCount, view.SeriesInRows ? chart.Series.Count : 1, shrunk, box, (box.Height + past) / (box.Width + past));
+        var style = chart.ValueAxis?.Text ?? chart.Text;
+        if (stage.Horizontal)
+        {
+            return StepsAcross(Math.Abs(stage.At(0, 1, stage.AcrossBack).X - stage.At(0, 0, stage.AcrossBack).X), style);
+        }
+
+        var tall = Math.Abs(stage.At(0, 1, stage.UprightBack).Y - stage.At(0, 0, stage.UprightBack).Y);
+        var steps = Steps(tall / LineHeight("0", style) - 2);
+        if (chart.Kind != ChartKind.Surface)
+        {
+            return steps;
+        }
+
+        return tall < shrunk ? 5 : Math.Max(steps, fewestSurfaceSteps);
+    }
 
     /// <summary>
     /// A 3-D bar, line, area or surface chart. Clustered bars stand in one row; a standard 3-D chart, and
@@ -38,10 +73,9 @@ sealed partial class ChartComposer
         var view = chart.View3D!;
         var surface = chart.Kind == ChartKind.Surface;
 
-        // A surface's bands are a step apart, so its axis stays an ordinary one
-        var valueAxis = surface && chart.ValueAxis is { } own ? own with {LogBase = null} : chart.ValueAxis;
+        var valueAxis = surface ? BandAxis(chart) : chart.ValueAxis;
         chart = Measurable(chart, valueAxis);
-        var categoryCount = Math.Max(chart.Categories.Count, chart.Series.Max(_ => _.Values.Count));
+        var categoryCount = CategoryCount(chart);
         if (categoryCount == 0)
         {
             return;
@@ -57,12 +91,12 @@ sealed partial class ChartComposer
 
         void ScaleValues(double most)
         {
-            values = surface ? SurfaceScale(chart, categoryCount) : AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
+            values = AxisScale([chart], categoryCount, valueAxis, most, ChartPadding.None);
             ticks = values.Ticks();
             valueLabels = [.. ticks.Select(_ => TickText(chart, valueAxis, _, valueFormat))];
         }
 
-        ScaleValues(ChartScale.MostSteps);
+        ScaleValues(Steps3D(chart, categoryCount, inner));
         var categoryAxis = chart.CategoryAxis;
         var categoryStyle = categoryAxis?.Text ?? chart.Text;
         var seriesAxis = chart.SeriesAxis;
@@ -122,14 +156,6 @@ sealed partial class ChartComposer
             }
 
             stage = new(chart, view, categoryCount, rows, shrunk, plot);
-            var foot = stage.At(0, 0, stage.UprightBack);
-            var head = stage.At(0, 1, stage.UprightBack);
-
-            // The axis takes one step fewer than the lines of its labels that would fill it: PowerPoint 16
-            // (2026-12-24), under axes 54, 130 and 228pt tall
-            ScaleValues(horizontal
-                ? StepsAcross(Math.Abs(stage.At(0, 1, stage.AcrossBack).X - stage.At(0, 0, stage.AcrossBack).X), valueStyle)
-                : Steps(Math.Abs(head.Y - foot.Y) / valueLine - 1));
             if (pass == 4)
             {
                 break;

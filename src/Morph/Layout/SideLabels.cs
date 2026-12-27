@@ -30,6 +30,9 @@ sealed class SideLabels(CanonicalParagraphMeasurer measurer, IReadOnlyList<strin
     /// <summary>How far they are turned, in degrees clockwise.</summary>
     public double Rotation => axis?.LabelRotation ?? 0;
 
+    /// <summary>Whether any is set, be it one with no text.</summary>
+    public bool Any => upright.Count > 0 || Turned?.Drawn.Count > 0;
+
     /// <summary>How far across the widest of them reaches from where they start.</summary>
     public float Across => Turned?.Depth ?? upright.Select(_ => _.Width).DefaultIfEmpty(0).Max();
 

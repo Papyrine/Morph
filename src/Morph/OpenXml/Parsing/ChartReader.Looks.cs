@@ -42,11 +42,17 @@ sealed partial class ChartReader
     static bool HasLook(OpenXmlElement point) =>
         Child(point, "spPr") != null || Child(point, "marker") != null;
 
+    // Whether a plot's bubbles are 3-D (c:bubble3D)
+    static bool IsSpheres(OpenXmlElement? plot) =>
+        plot?.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_)) == true;
+
     // A series and its points in their looks. One that is a line has no fill, whatever the file says of one, and has
     // markers unless it is told to have none. Where the points' colours vary there are so many places for them, and
     // so many slices beyond.
     ChartSeries Dressed(ChartSeries series, OpenXmlElement ser, int position, ChartKind kind, bool isLine, int? places, int extra)
     {
+        // Those of a bubble chart, which are given no outline however they are turned about (PowerPoint 16, 2026-12-27)
+        var spheres = kind == ChartKind.Bubble && IsSpheres(ser.Parent);
         var number = Place(ser, position);
         var given = new Dictionary<int, OpenXmlElement>();
         foreach (var point in ser.Elements().Where(_ => _.LocalName == "dPt"))
@@ -66,13 +72,13 @@ sealed partial class ChartReader
         }
 
         var points = apart.Distinct().ToDictionary(_ => _, PointLook);
-        for (var point = 0; kind == ChartKind.Bar && point < series.Values.Count; point++)
+        for (var point = 0; point < series.Values.Count; point++)
         {
             var owner = given.GetValueOrDefault(point, ser);
-            if (series.Values[point] < 0 &&
-                (Child(owner, "invertIfNegative") is not { } inverts || On(inverts)))
+            if (IsInverted(point, owner))
             {
-                points[point] = Inverted(points.GetValueOrDefault(point, look), owner);
+                var turned = points.GetValueOrDefault(point, look);
+                points[point] = spheres ? Inverted(turned, owner) with {Line = turned.Line} : Inverted(turned, owner);
             }
         }
 
@@ -84,6 +90,16 @@ sealed partial class ChartReader
             Marker = look.Marker,
             Points = points
         };
+
+        // A bar under its axis, unless it is told not to be. A bubble of a size below 0 is whatever it is told
+        // (PowerPoint 16, 2026-12-27).
+        bool IsInverted(int point, OpenXmlElement owner) =>
+            kind switch
+            {
+                ChartKind.Bar => series.Values[point] < 0 && (Child(owner, "invertIfNegative") is not { } inverts || On(inverts)),
+                ChartKind.Bubble => series.BubbleSizes.ElementAtOrDefault(point) < 0,
+                _ => false
+            };
 
         ChartPoint PointLook(int point)
         {
@@ -135,9 +151,9 @@ sealed partial class ChartReader
             Child(own, name) ?? Child(shared, name);
     }
 
-    // A bar under its axis turned about: a colour becomes white, outlined where it was not, or the colour the file
-    // has for it (c14:invertSolidFillFmt); a gradient runs the other way, and a pattern's two colours change places. A
-    // picture stays as it is. The literal white is the same under any theme.
+    // A bar under its axis, or a bubble below 0, turned about: a colour becomes white, outlined where it was not, or
+    // the colour the file has for it (c14:invertSolidFillFmt); a gradient runs the other way, and a pattern's two
+    // colours change places. A picture stays as it is. The literal white is the same under any theme.
     ChartPoint Inverted(ChartPoint look, OpenXmlElement owner)
     {
         switch (look.Fill)

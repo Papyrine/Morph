@@ -87,15 +87,31 @@ sealed record ChartModel
     /// <summary><c>c:bubble3D</c>: bubbles are shaded as spheres.</summary>
     public bool Bubble3D { get; init; }
 
-    /// <summary>A stock chart's high-low lines (<c>c:hiLowLines</c>), from each category's highest value to its lowest.</summary>
+    /// <summary>
+    /// <c>c:showNegBubbles</c>: a bubble whose size is below 0 is drawn, as large as one as far above it and with its
+    /// colours turned about. One that says nothing of them draws them (PowerPoint 16, 2026-12-27).
+    /// </summary>
+    public bool ShowNegativeBubbles { get; init; } = true;
+
+    /// <summary>
+    /// The high-low lines of a line or stock chart (<c>c:hiLowLines</c>), from each category's highest value to its
+    /// lowest.
+    /// </summary>
     public ChartStroke? HighLowLines { get; init; }
 
-    /// <summary>A stock chart's up-down bars (<c>c:upDownBars</c>), from its first series to its last.</summary>
+    /// <summary>The up-down bars of a line or stock chart (<c>c:upDownBars</c>), from its first series to its last.</summary>
     public ChartUpDownBars? UpDownBars { get; init; }
 
     /// <summary>
-    /// The categories' names. One of several levels is all of them, the outmost first: "2024 Q1", as a pie's legend,
-    /// a radar's spokes and a data label have it.
+    /// The drop lines of a line, area or stock chart (<c>c:dropLines</c>), from each category's highest value to the
+    /// category axis.
+    /// </summary>
+    public ChartStroke? DropLines { get; init; }
+
+    /// <summary>
+    /// The categories' names, no more than there are values, and their numbers where the file has no names. One of
+    /// several levels is all of them, the outmost first: "2024 Q1", as a pie's legend, a radar's spokes and a data
+    /// label have it. The points of a scatter or bubble chart have their x, which is what its legend calls them.
     /// </summary>
     public required IReadOnlyList<string> Categories { get; init; }
 
@@ -218,8 +234,14 @@ sealed record ChartSeries
     /// <summary>The format the values are cached in (<c>c:numCache/c:formatCode</c>), which a source-linked label shows them in.</summary>
     public string? FormatCode { get; init; }
 
-    /// <summary>A bubble series' sizes (<c>c:bubbleSize</c>), by point.</summary>
+    /// <summary>The format a scatter series' x values are cached in, which their axis shows them in where it has none.</summary>
+    public string? XFormatCode { get; init; }
+
+    /// <summary>A bubble series' sizes (<c>c:bubbleSize</c>), by point. It has no more points than it has of these.</summary>
     public IReadOnlyList<double?> BubbleSizes { get; init; } = [];
+
+    /// <summary>The format the sizes are cached in, which a label shows them in where it has none of its own.</summary>
+    public string? SizeFormatCode { get; init; }
 
     /// <summary>
     /// The series' place in the chart (<c>c:idx</c>), which picks its colour and its marker where it names none of
@@ -298,6 +320,12 @@ sealed record ChartDataLabels
 
     public bool ShowSeries { get; init; }
 
+    /// <summary>
+    /// <c>c:showBubbleSize</c>. A chart with no bubbles has no size to show, but its labels are set out as if there were
+    /// something beside what else they show (PowerPoint 16, 2026-12-27).
+    /// </summary>
+    public bool ShowBubbleSize { get; init; }
+
     public string? FormatCode { get; init; }
 
     /// <summary>
@@ -341,10 +369,11 @@ sealed record ChartDataLabels
         ShowPercent ||
         ShowCategory ||
         ShowSeries ||
+        ShowBubbleSize ||
         Typed != null;
 
     /// <summary>Whether a label is its series' name and nothing else.</summary>
-    public bool NameAlone => this is {ShowSeries: true, ShowValue: false, ShowPercent: false, ShowCategory: false, Typed: null};
+    public bool NameAlone => this is {ShowSeries: true, ShowValue: false, ShowPercent: false, ShowCategory: false, ShowBubbleSize: false, Typed: null};
 
     /// <summary>What a point's label goes by, or null where the point has none.</summary>
     public ChartDataLabels? For(int point)

@@ -205,6 +205,36 @@ public class ChartLegendTests
         await KeysAre(ChartDrawing.Of(chart, 400, 300), keys);
     }
 
+    // A marker is no larger there than three fifths of the text, in whole points, and as it is in the plot where that is
+    // smaller: PowerPoint 16 (2026-12-27), at 36 sizes of text
+    [Test]
+    [Arguments(6, 20, 3)]
+    [Arguments(6.7, 20, 3)]
+    [Arguments(10, 20, 6)]
+    [Arguments(11.7, 20, 6)]
+    [Arguments(12, 20, 7)]
+    [Arguments(12, 72, 7)]
+    [Arguments(12, 7, 7)]
+    [Arguments(12, 5, 5)]
+    [Arguments(23, 20, 13)]
+    [Arguments(24, 20, 14)]
+    [Arguments(26.7, 20, 15)]
+    [Arguments(48, 72, 28)]
+    [Arguments(48, 20, 20)]
+    public async Task AMarker_IsNoLargerThanItsText(double text, int marker, double expected)
+    {
+        var look = $"<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz=\"{(int) Math.Round(text * 100)}\"/></a:pPr></a:p></c:txPr>";
+        var space = ChartXml.Space(
+            ChartXml.Lines(ChartXml.LineSeries(0, "1 2", ChartXml.Marker("square", marker, seriesColor))),
+            chart: $"<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/>{look}</c:legend>",
+            automaticLayout: true);
+        var markers = ChartXml.Draw(space).Filled(seriesColor).OrderBy(_ => _.X).ToList();
+
+        // Those of the two points, and then the legend's
+        await Assert.That((double) markers[0].Width).IsEqualTo(marker).Within(0.01);
+        await Assert.That((double) markers[^1].Width).IsEqualTo(expected).Within(0.01);
+    }
+
     [Test]
     [Arguments("<c:legendPos val=\"tr\"/>", nameof(ChartLegendPosition.TopRight), false)]
     [Arguments("<c:legendPos val=\"b\"/><c:layout><c:manualLayout><c:x val=\"0.1\"/><c:y val=\"0.1\"/></c:manualLayout></c:layout>", nameof(ChartLegendPosition.Bottom), false)]
