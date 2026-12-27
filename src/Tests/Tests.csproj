@@ -5,6 +5,11 @@
     <OutputType>Exe</OutputType>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
     <AssemblyName>MorphTests</AssemblyName>
+    <!-- For the speed of the suite only. The tests allocate on every core at once, and call new methods
+         until they end, so the JIT keeps hot ones in slow instrumented code for much of the run.
+         EditCorpusTests on a 16 core Windows host: 27s to 30s with both, 74s to 95s with neither. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
