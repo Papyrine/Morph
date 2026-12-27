@@ -153,8 +153,8 @@ static class OlePreviewParser
             RotationDegrees = degrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,
-            Outline = Stroke(shape) is ({ } color, > 0) stroke
-                ? new(stroke.Weight, color, 1, IsPictureFrame(shape) ? ImageOutlinePlacement.Outside : ImageOutlinePlacement.Centred)
+            Outline = Stroke(shape) is ({ } color, > 0, _) stroke
+                ? new(stroke.Weight, color, 1, IsPictureFrame(shape) ? ImageOutlinePlacement.Outside : ImageOutlinePlacement.Centred, stroke.Join)
                 : null,
             ClipToEllipse = shape.LocalName == "oval",
             ClipSubpaths = shape.LocalName == "roundrect" ? Rounded(shape, width, height) : null
@@ -279,7 +279,7 @@ static class OlePreviewParser
     /// attributes', else its <c>v:shapetype</c>'s, else VML's defaults of a black line 0.75pt wide, as
     /// <see cref="Fill"/> resolves the fill.
     /// </summary>
-    internal static (string? Color, double Weight)? Stroke(OpenXmlElement shape)
+    internal static (string? Color, double Weight, StrokeJoin Join)? Stroke(OpenXmlElement shape)
     {
         var shapeType = ShapeType(shape);
         var stroke = shape.Elements().FirstOrDefault(_ => _ is {LocalName: "stroke", NamespaceUri: vml});
@@ -291,7 +291,7 @@ static class OlePreviewParser
 
         var color = stroke?.AttributeValue("color") ?? shape.AttributeValue("strokecolor") ?? shapeType?.AttributeValue("strokecolor");
         var weight = stroke?.AttributeValue("weight") ?? shape.AttributeValue("strokeweight") ?? shapeType?.AttributeValue("strokeweight") ?? "0.75pt";
-        return (Color(color ?? "black"), Length(new(StringComparer.Ordinal) {["w"] = weight}, "w") ?? 0.75);
+        return (Color(color ?? "black"), Length(new(StringComparer.Ordinal) {["w"] = weight}, "w") ?? 0.75, StrokeJoinReader.Vml(stroke, isText: false));
     }
 
     // A colour may carry the palette index Office wrote it from ("#ffc000 [3207]").

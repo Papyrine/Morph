@@ -407,9 +407,9 @@ static class SkiaPainter
                 IsAntialias = true,
                 Style = SKPaintStyle.Stroke,
                 StrokeWidth = P(context, outline.WidthPoints),
-                StrokeJoin = SKStrokeJoin.Round,
                 Color = SkiaRenderContext.ParseColor(outline.ColorHex)
             };
+            SkiaShapeDrawing.Join(outlinePaint, outline.Join);
             Draw(penX, y, outlinePaint);
         }
 
@@ -836,6 +836,7 @@ static class SkiaPainter
             StrokeWidth = strokeWidth,
             IsAntialias = true
         };
+        SkiaShapeDrawing.Join(strokePaint, outline.Join);
         canvas.DrawRect(SKRect.Inflate(box, offset, offset), strokePaint);
     }
 
@@ -951,6 +952,7 @@ static class SkiaPainter
                     StrokeCap = shape.RoundCap ? SKStrokeCap.Round : SKStrokeCap.Butt,
                     IsAntialias = true
                 };
+                SkiaShapeDrawing.Join(strokePaint, shape.LineJoin);
                 using var strokeDash = Dash(strokePaint, shape.LineDashPattern);
                 if (shape.OpenOutline &&
                     SkiaShapeDrawing.BuildGroupShapePath(shape, rect, close: false) is { } openPath)
@@ -993,7 +995,7 @@ static class SkiaPainter
     // here — the Fragmenter routes them to PlacedImage — so ImageData is a defensive skip.
     static void PaintShape(SkiaRenderContext context, SKCanvas canvas, PlacedShape placed)
     {
-        var shape = placed.Shape;
+        var shape = placed.Shape.Stroked();
         if (shape.ImageData is {Length: > 0})
         {
             return;
@@ -1036,6 +1038,11 @@ static class SkiaPainter
         // accent tint that reads as near-white, not a solid panel. SkiaShapeDrawing.ParseColor applies the alpha.
         var fill = shaded ?? (gradient == null && shape.FillColorHex is { } fillHex ? context.GetReusableFillPaint(SkiaShapeDrawing.ParseColor(fillHex, shape.FillAlpha), antialias: true) : null);
         var line = shape.LineColorHex is { } lineHex ? context.GetReusableRulePaint(SkiaShapeDrawing.ParseColor(lineHex, shape.LineAlpha), P(context, ShapeStroke.WidthPoints(shape.LineWidthPoints))) : null;
+
+        if (line != null)
+        {
+            SkiaShapeDrawing.Join(line, shape.LineJoin);
+        }
 
         // The outline's preset dash. The paint is the context's shared one, so the effect comes off it
         // again below, before it is disposed.

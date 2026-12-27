@@ -237,8 +237,10 @@ sealed class SkiaRenderContext(
         reusableRulePaint.StrokeWidth = strokeWidth;
         // One shared mutable paint serves rules, underlines, strikethroughs and tab leaders, so a
         // dashed border left here would dash the next underline. Cleared on the way out rather
-        // than trusted to each caller.
+        // than trusted to each caller, and the corners of a shape's outline with it.
         reusableRulePaint.PathEffect = null;
+        reusableRulePaint.StrokeJoin = SKStrokeJoin.Miter;
+        reusableRulePaint.StrokeMiter = 4;
         return reusableRulePaint;
     }
 

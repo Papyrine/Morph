@@ -247,6 +247,6 @@ sealed partial class ChartReader
         }
 
         var cap = Attribute(line, "cap");
-        return new(color, width, paint?.Alpha ?? 1, cap == null ? automatic is {RoundCap: true} : cap == "rnd");
+        return new(color, width, paint?.Alpha ?? 1, cap == null ? automatic is {RoundCap: true} : cap == "rnd", StrokeJoinReader.Of(line) ?? StrokeJoin.Round);
     }
 }

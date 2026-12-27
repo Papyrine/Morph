@@ -1,4 +1,4 @@
-# All HTML export scenarios (334)
+# All HTML export scenarios (335)
 
 The Word reference render (left) beside the HTML exporter's output, rendered to PNG via the headless-browser screenshot pipeline.
 
@@ -195,6 +195,7 @@ The Word reference render (left) beside the HTML exporter's output, rendered to 
 - [letters/12](#letters12)
 - [letters/13](#letters13)
 - [line_breaks](#line_breaks)
+- [line_joins](#line_joins)
 - [line_numbers_continuous](#line_numbers_continuous)
 - [line_numbers_count_by_5](#line_numbers_count_by_5)
 - [line_numbers_custom_distance](#line_numbers_custom_distance)
@@ -1481,6 +1482,12 @@ The Word reference render (left) beside the HTML exporter's output, rendered to 
 | Expected (Word) | Morph HTML |
 | --- | --- |
 | <img src="line_breaks/expected_0001.png" width="500"> | <img src="line_breaks/html_result.verified.png" width="500"> |
+
+## line_joins
+
+| Expected (Word) | Morph HTML |
+| --- | --- |
+| <img src="line_joins/expected_0001.png" width="500"> | <img src="line_joins/html_result.verified.png" width="500"> |
 
 ## line_numbers_continuous
 

@@ -72,6 +72,9 @@ sealed class FloatingWordArtElement : DocumentElement,
     /// <summary>Text outline width in points.</summary>
     public double OutlineWidthPoints { get; init; }
 
+    /// <summary>How the text outline goes round the letters' corners.</summary>
+    public StrokeJoin OutlineJoin { get; init; }
+
     /// <summary>Whether the text has a shadow effect.</summary>
     public bool HasShadow { get; init; }
 
@@ -152,6 +155,7 @@ sealed class FloatingWordArtElement : DocumentElement,
             FillColorHex = FillColorHex,
             OutlineColorHex = OutlineColorHex,
             OutlineWidthPoints = OutlineWidthPoints,
+            OutlineJoin = OutlineJoin,
             HasShadow = HasShadow,
             HasReflection = HasReflection,
             HasGlow = HasGlow,
@@ -186,6 +190,7 @@ sealed class FloatingWordArtElement : DocumentElement,
             FillColorHex = FillColorHex,
             OutlineColorHex = OutlineColorHex,
             OutlineWidthPoints = OutlineWidthPoints,
+            OutlineJoin = OutlineJoin,
             HasShadow = HasShadow,
             HasReflection = HasReflection,
             HasGlow = HasGlow,

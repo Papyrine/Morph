@@ -15,6 +15,7 @@ interface IWordArtVisual
     string? FillColorHex { get; }
     string? OutlineColorHex { get; }
     double OutlineWidthPoints { get; }
+    StrokeJoin OutlineJoin { get; }
     bool HasShadow { get; }
     bool HasReflection { get; }
     bool HasGlow { get; }
@@ -120,6 +121,7 @@ static class WordArtRasterPage
             FillColorHex = visual.FillColorHex,
             OutlineColorHex = visual.OutlineColorHex,
             OutlineWidthPoints = visual.OutlineWidthPoints,
+            OutlineJoin = visual.OutlineJoin,
             HasShadow = visual.HasShadow,
             HasReflection = visual.HasReflection,
             HasGlow = visual.HasGlow,

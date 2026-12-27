@@ -147,15 +147,16 @@ sealed partial class DocumentParser
     /// colour alone (a rectangle's and a picture's outline too), and nothing for a line of index 0, for a 5pt
     /// width with no style, and for no outline at all.
     /// </remarks>
-    (string ColorHex, double WidthEmu, double Alpha, IReadOnlyList<double>? DashPattern) ReadGroupStroke(OpenXmlElement shapeProperties, A.LineReference? lineReference)
+    (string ColorHex, double WidthEmu, double Alpha, IReadOnlyList<double>? DashPattern, StrokeJoin Join) ReadGroupStroke(OpenXmlElement shapeProperties, WPS.ShapeStyle? style)
     {
+        var lineReference = style?.LineReference;
         var outline = shapeProperties.GetFirstChild<A.Outline>();
         var fill = outline?.ChildElements.FirstOrDefault(_ => _ is A.NoFill or A.SolidFill or A.GradientFill or A.PatternFill);
         if (fill is A.NoFill ||
             (fill == null &&
              lineReference?.Index?.Value is not > 0))
         {
-            return ("000000", 0, 1, null);
+            return ("000000", 0, 1, null, default);
         }
 
         var styled = ResolveLineReferenceWidthEmu(lineReference);
@@ -165,7 +166,8 @@ sealed partial class DocumentParser
             ExtractFirstFillColor(fill ?? lineReference) ?? "000000",
             outline?.Width?.Value ?? (styled > 0 ? styled : 0.75 * OoxmlUnits.EmusPerPoint),
             fill is A.SolidFill solid ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
-            MapPresetDashPattern(outline?.GetFirstChild<A.PresetDash>()?.Val));
+            MapPresetDashPattern(outline?.GetFirstChild<A.PresetDash>()?.Val),
+            StrokeJoinReader.Read(shapeProperties, style, currentThemeColors));
     }
 
     /// <summary>
@@ -455,7 +457,7 @@ sealed partial class DocumentParser
         var childExtentX = Math.Max(1.0, transform?.Extents?.Cx ?? extentX);
         var childExtentY = Math.Max(1.0, transform?.Extents?.Cy ?? extentY);
         var fill = WordShapeFill.Read(shape, themePart, currentThemeColors);
-        var stroke = ReadGroupStroke(properties, shape.GetFirstChild<WPS.ShapeStyle>()?.LineReference);
+        var stroke = ReadGroupStroke(properties, shape.GetFirstChild<WPS.ShapeStyle>());
         var blipFill = properties.GetFirstChild<A.BlipFill>();
         var image = blipFill != null ? ReadBlipImage(blipFill, ResolveHostPart(shape, mainPart)) : null;
         List<GroupShape> shapes = [];
@@ -508,6 +510,7 @@ sealed partial class DocumentParser
                 LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                 LineAlpha = stroke.Alpha,
                 LineDashPattern = stroke.DashPattern,
+                LineJoin = stroke.Join,
                 OpenOutline = layer is {Open: true},
                 RoundCap = properties.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
                 SquareCap = properties.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
@@ -758,6 +761,7 @@ sealed partial class DocumentParser
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth ?? 0,
             LineAlpha = lineAlpha,
+            LineJoin = StrokeJoinReader.Read(properties, shape.GetFirstChild<WPS.ShapeStyle>(), currentThemeColors),
             Subpaths = outline,
             Layers = ShapeParser.Layers(properties, box.Width, box.Height),
             Softening = BlipReader.ReadSoftening(properties),
@@ -1309,6 +1313,7 @@ sealed partial class DocumentParser
             LineWidthPoints = lineWidthPoints,
             LineAlpha = lineAlpha,
             LineDashPattern = strokeDashPattern,
+            LineJoin = StrokeJoinReader.Read(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>(), currentThemeColors),
             Preset = ShapeParser.ExtractPresetShape(shapeProps),
             Subpaths = subpaths,
             Layers = layers,
@@ -1852,12 +1857,16 @@ sealed partial class DocumentParser
             mainPart,
             firstTextParagraph?.ParagraphProperties?.ParagraphStyleId?.Val?.Value).Alignment;
 
+        // The corners of an outline that names no join are bevelled, as TextOutline's are
+        var outlineJoin = StrokeJoin.Bevel;
+
         // Check for effects in the shape style
         var spPr = wsp.GetFirstChild<WPS.ShapeProperties>();
         if (spPr != null)
         {
             // The shape's a:ln strokes the glyphs, and its fill colours them.
             var outline = spPr.GetFirstChild<A.Outline>();
+            outlineJoin = StrokeJoinReader.Of(outline) ?? outlineJoin;
             if (outline != null)
             {
                 var solidFill = outline.GetFirstChild<A.SolidFill>();
@@ -1933,6 +1942,7 @@ sealed partial class DocumentParser
                 FillColorHex = fillColor,
                 OutlineColorHex = outlineColor,
                 OutlineWidthPoints = outlineWidth,
+                OutlineJoin = outlineJoin,
                 HasShadow = hasShadow,
                 HasReflection = hasReflection,
                 HasGlow = hasGlow,
@@ -1957,6 +1967,7 @@ sealed partial class DocumentParser
             FillColorHex = fillColor,
             OutlineColorHex = outlineColor,
             OutlineWidthPoints = outlineWidth,
+            OutlineJoin = outlineJoin,
             Alignment = alignment,
             SpacingBeforePoints = spacingBefore,
             SpacingAfterPoints = spacingAfter,

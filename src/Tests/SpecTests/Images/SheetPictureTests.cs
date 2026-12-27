@@ -65,7 +65,7 @@ public class SheetPictureTests
     {
         var picture = PictureFiles.SheetPicture(Thirds, properties: line + soft, crop: """<a:srcRect l="25000"/>""", percent: 50).OfType<FloatingImageElement>().Single();
         await Assert.That(picture.WidthPoints).IsEqualTo(50);
-        await Assert.That(picture.Outline).IsEqualTo(new ImageOutline(6, "00A000", 1));
+        await Assert.That(picture.Outline).IsEqualTo(new ImageOutline(6, "00A000", 1, Join: StrokeJoin.Miter));
         await Assert.That(picture.Softening).IsEqualTo(new ImageSoftening(6));
         await Assert.That(picture.Crop!.Left).IsEqualTo(0.25);
 

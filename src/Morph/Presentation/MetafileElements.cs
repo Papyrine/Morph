@@ -77,6 +77,7 @@ static class MetafileElements
             EvenOdd = path.EvenOdd,
             LineColorHex = path.LineHex,
             LineWidthPoints = path.LineHex == null ? null : Math.Max(0.25, path.LineWidth * height),
+            LineJoin = StrokeJoin.Miter,
             Subpaths = [.. figures.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => ((point.X - minX) / boxWidth, (point.Y - minY) / boxHeight))])],
             RelativeHeight = ordinal
         };

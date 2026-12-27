@@ -459,7 +459,8 @@ static class SvgPainter
                 {
                     svg.Append(" fill=\"none\"");
                     Paint("stroke", ImageSharpRenderContext.ParseColor(outlineOnly.ColorHex));
-                    svg.Append(" stroke-linejoin=\"round\" stroke-width=\"");
+                    svg.Append(outlineOnly.Join.SvgAttributes);
+                    svg.Append(" stroke-width=\"");
                     Number(outlineOnly.WidthPoints);
                     svg.Append('"');
                 }
@@ -994,6 +995,7 @@ static class SvgPainter
                 svg.Append(" fill=\"none\"");
                 Paint("stroke", ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha));
                 Attribute("stroke-width", strokeWidth);
+                svg.Append(outline.Join.SvgBoxAttributes);
                 svg.Append("/>");
             }
         }
@@ -1037,7 +1039,7 @@ static class SvgPainter
                     Dash(shape.LineDashPattern, lineWidth);
                     // Flat unless the line declares a cap (GroupShape.SquareCap), as ImageSharpPainter draws it
                     svg.Append(shape.RoundCap ? " stroke-linecap=\"round\"" : shape.SquareCap ? " stroke-linecap=\"square\"" : " stroke-linecap=\"butt\"");
-                    svg.Append(" stroke-linejoin=\"bevel\"/>");
+                    svg.Append("/>");
                     continue;
                 }
 
@@ -1073,6 +1075,7 @@ static class SvgPainter
                         svg.Append(" stroke-linecap=\"round\"");
                     }
 
+                    svg.Append(shape.SvgLineJoin);
                     Dash(shape.LineDashPattern, strokeWidth);
                     svg.Append("/>");
                 }
@@ -1193,7 +1196,7 @@ static class SvgPainter
         // (ImageSharpPainter.PaintShape).
         void Shape(PlacedShape placed)
         {
-            var shape = placed.Shape;
+            var shape = placed.Shape.Stroked();
             if (shape.ImageData is {Length: > 0})
             {
                 return;
@@ -1259,9 +1262,10 @@ static class SvgPainter
                 Paint("stroke", ImageSharpShapeDrawing.ParseColor(lineHex, shape.LineAlpha));
                 Attribute("stroke-width", lineWidth);
                 Dash(shape.LineDashPattern, lineWidth);
+                svg.Append(shape.SvgLineJoin);
                 if (shape.RoundCap)
                 {
-                    svg.Append(" stroke-linecap=\"round\" stroke-linejoin=\"round\"");
+                    svg.Append(" stroke-linecap=\"round\"");
                 }
             }
 
@@ -1284,7 +1288,7 @@ static class SvgPainter
                         var localX = (shape.FlipHorizontal ? 1 - _.X : _.X) * width - width / 2;
                         var localY = (shape.FlipVertical ? 1 - _.Y : _.Y) * height - height / 2;
                         return (x + width / 2 + localX * cos - localY * sin, y + height / 2 + localX * sin + localY * cos);
-                    }), close: !shape.OpenOutline);
+                    }), close: !shape.OpenOutline && contour.Count > 2);
                 }
 
                 svg.Append('"');

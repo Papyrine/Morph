@@ -3030,6 +3030,18 @@ static class HtmlExporter
             }
 
             style.Append($"border: {Number(textBox.LineWidthPoints)}pt solid {line}; ");
+
+            // A round corner is half the line's width round, on a thin line too little to see, and a bevel cuts
+            // as much off it
+            if (textBox is {LineWidthPoints: > 1, LineJoin.Kind: not StrokeJoinKind.Miter})
+            {
+                style.Append($"border-radius: {Number(textBox.LineWidthPoints / 2)}pt; ");
+                if (textBox.LineJoin.Kind == StrokeJoinKind.Bevel)
+                {
+                    style.Append("corner-shape: bevel; ");
+                }
+            }
+
             return textBox.LineWidthPoints;
         }
 
@@ -3107,6 +3119,7 @@ static class HtmlExporter
                 LineWidthPoints = textBox.LineWidthPoints > 0 ? textBox.LineWidthPoints : null,
                 LineAlpha = textBox.LineAlpha,
                 LineDashPattern = textBox.LineDashPattern,
+                LineJoin = textBox.LineJoin,
                 Subpaths = textBox.Subpaths,
                 Layers = textBox.Layers,
                 Softening = textBox.Softening,
@@ -6565,7 +6578,7 @@ static class HtmlExporter
             if (DocumentExportHelpers.NormalizeColor(wordArt.OutlineColorHex) is { } outline &&
                 wordArt.OutlineWidthPoints > 0)
             {
-                font.Append($" stroke=\"{outline}\" stroke-width=\"{Number(wordArt.OutlineWidthPoints)}\"");
+                font.Append($" stroke=\"{outline}\" stroke-width=\"{Number(wordArt.OutlineWidthPoints)}\"{wordArt.OutlineJoin.SvgAttributes}");
             }
 
             var style = extraStyle == null ? "display: block" : $"display: block; {extraStyle}";
@@ -7083,7 +7096,8 @@ static class HtmlExporter
             var thickness = ShapeStroke.WidthPoints(shape.LineWidthPoints);
             var attributes = new StringBuilder();
             attributes.Append(" stroke=\"").Append(stroke)
-                .Append("\" stroke-width=\"").Append(Number(thickness)).Append('"');
+                .Append("\" stroke-width=\"").Append(Number(thickness)).Append('"')
+                .Append(shape.Stroked().SvgLineJoin);
             if (shape.LineAlpha < 0.999)
             {
                 attributes.Append(" stroke-opacity=\"").Append(Number(shape.LineAlpha)).Append('"');
@@ -7187,7 +7201,9 @@ static class HtmlExporter
                             .Append(Number(contour[index].X * width)).Append(',').Append(Number(contour[index].Y * height));
                     }
 
-                    if (!shape.OpenOutline)
+                    // Two points are a line, whose ends would be corners if it went back
+                    if (!shape.OpenOutline &&
+                        contour.Count > 2)
                     {
                         builder.Append(" Z");
                     }
@@ -7464,17 +7480,18 @@ static class HtmlExporter
                 builder.Append("</svg>");
             }
 
-            // As a shape is that is filled with it, over a line twice as wide, whose inner half it covers
+            // As a shape is that is filled with it, over its line, whose inner part it covers (CutPictureLine)
             void AppendPicture(FloatingImageElement picture)
             {
                 if (picture.Outline is { } outline)
                 {
-                    AppendShape(Shape(outline, null));
+                    var (contours, thickness) = CutPictureLine.Of(picture.ClipSubpaths, picture.WidthPoints, picture.HeightPoints, outline);
+                    AppendShape(Shape(contours, outline, thickness, null));
                 }
 
-                AppendShape(Shape(null, picture.ImageData), picture.Description);
+                AppendShape(Shape(picture.ClipSubpaths, null, null, picture.ImageData), picture.Description);
 
-                FloatingShapeElement Shape(ImageOutline? line, byte[]? image) =>
+                FloatingShapeElement Shape(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, ImageOutline? line, double? thickness, byte[]? image) =>
                     new()
                     {
                         WidthPoints = picture.WidthPoints,
@@ -7482,7 +7499,7 @@ static class HtmlExporter
                         HorizontalPositionPoints = picture.HorizontalPositionPoints,
                         VerticalPositionPoints = picture.VerticalPositionPoints,
                         Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
-                        Subpaths = picture.ClipSubpaths,
+                        Subpaths = contours,
                         ImageData = image,
                         ImageContentType = picture.ContentType,
                         ImageCrop = picture.Crop,
@@ -7490,7 +7507,8 @@ static class HtmlExporter
                         ImageOpacity = picture.Opacity,
                         LineColorHex = line?.ColorHex,
                         LineAlpha = line?.Alpha ?? 1,
-                        LineWidthPoints = 2 * line?.WidthPoints,
+                        LineWidthPoints = thickness,
+                        LineJoin = line?.Join ?? default,
                         RotationDegrees = picture.RotationDegrees,
                         FlipHorizontal = picture.FlipHorizontal,
                         FlipVertical = picture.FlipVertical
@@ -7717,7 +7735,8 @@ static class HtmlExporter
 
             builder.Append(" stroke=\"").Append(DocumentExportHelpers.NormalizeColor(shape.ColorHex) ?? "#000000").Append('"')
                 .Append(" stroke-width=\"").Append(Number(lineWidthEmu / OoxmlUnits.EmusPerPoint * 96.0 / 72.0)).Append('"')
-                .Append(" vector-effect=\"non-scaling-stroke\"");
+                .Append(" vector-effect=\"non-scaling-stroke\"")
+                .Append(shape.SvgLineJoin);
             if (shape.LineAlpha < 0.999)
             {
                 builder.Append(" stroke-opacity=\"").Append(Number(shape.LineAlpha)).Append('"');

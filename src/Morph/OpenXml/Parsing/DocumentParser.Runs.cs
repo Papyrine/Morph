@@ -2020,7 +2020,8 @@ sealed partial class DocumentParser
         return new()
         {
             ColorHex = color,
-            WidthPoints = widthPoints
+            WidthPoints = widthPoints,
+            Join = StrokeJoinReader.Of(element) ?? StrokeJoin.Bevel
         };
     }
 

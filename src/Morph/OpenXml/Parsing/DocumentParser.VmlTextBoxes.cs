@@ -142,6 +142,7 @@ sealed partial class DocumentParser
             BackgroundColorHex = OlePreviewParser.Fill(shape),
             LineColorHex = stroke?.Color,
             LineWidthPoints = stroke?.Weight ?? 0,
+            LineJoin = stroke?.Join ?? default,
             // The half of the line inside the box counts, as for a DrawingML one: a 12pt line moved the text
             // 6pt, and one that is not stroked nothing (Word-probed 2026-12-24).
             Insets = VmlInsets(textBox.AttributeValue("inset")) + new WordArtInsets(halfLine, halfLine, halfLine, halfLine),

@@ -408,7 +408,7 @@ static class ImageSharpPainter
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
         if (drawnOutline is { } outline)
         {
-            Draw(null, Pens.Solid(ImageSharpRenderContext.ParseColor(outline.ColorHex), P(context, outline.WidthPoints)), P(context, penX), baselineY);
+            Draw(null, ImageSharpShapeDrawing.Pen(ImageSharpRenderContext.ParseColor(outline.ColorHex), P(context, outline.WidthPoints), outline.Join), P(context, penX), baselineY);
         }
 
         if (transformed)
@@ -590,26 +590,6 @@ static class ImageSharpPainter
                 (int) Math.Round(P(context, wordArt.Y - pad))));
     }
 
-    // A pen for a stroke with a preset dash (a:prstDash), or null for a solid stroke. ImageSharp takes
-    // the pattern as the format declares it, in multiples of the stroke's width. Typed as Pen because
-    // every caller falls back to a SolidPen with ??.
-    [SuppressMessage("Performance", "CA1859:Use concrete types when possible for improved performance")]
-    static Pen? DashedPen(Color color, float strokeWidth, IReadOnlyList<double>? pattern)
-    {
-        if (pattern is not {Count: >= 2} || strokeWidth <= 0)
-        {
-            return null;
-        }
-
-        var lengths = new float[pattern.Count];
-        for (var index = 0; index < pattern.Count; index++)
-        {
-            lengths[index] = (float) pattern[index];
-        }
-
-        return new PatternPen(new(color, strokeWidth, lengths));
-    }
-
     static void PaintImage(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedImage image)
     {
         if (image.ShapeGroup is { } group)
@@ -681,7 +661,7 @@ static class ImageSharpPainter
                 band = band.RotateDegree((float) image.RotationDegrees);
             }
 
-            canvas.Draw(context.GetPen(ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha), strokeWidth), band);
+            canvas.Draw(ImageSharpShapeDrawing.Pen(ImageSharpShapeDrawing.ParseColor(outline.ColorHex, outline.Alpha), strokeWidth, outline.Join), band);
         }
     }
 
@@ -727,16 +707,10 @@ static class ImageSharpPainter
 
                 var strokeWidth = (float) (shape.LineWidthEmu > 0 ? shape.LineWidthEmu / OoxmlUnits.EmusPerPointF : 0.75) * context.Scale;
                 var lineColor = ImageSharpShapeDrawing.ParseColor(shape.ColorHex, shape.LineAlpha);
-                var linePen = DashedPen(lineColor, strokeWidth, shape.LineDashPattern) ??
-                              new SolidPen(new PenOptions(lineColor, strokeWidth)
-                              {
-                                  StrokeOptions = new()
-                                  {
-                                      // Flat unless the line declares a cap (GroupShape.SquareCap)
-                                      LineCap = shape.RoundCap ? LineCap.Round : shape.SquareCap ? LineCap.Square : LineCap.Butt,
-                                      LineJoin = LineJoin.Bevel
-                                  }
-                              });
+
+                // Flat unless the line declares a cap (GroupShape.SquareCap)
+                var cap = shape.RoundCap ? LineCap.Round : shape.SquareCap ? LineCap.Square : LineCap.Butt;
+                var linePen = ImageSharpShapeDrawing.Pen(lineColor, strokeWidth, shape.LineJoin, shape.LineDashPattern, cap);
                 canvas.DrawLine(linePen, new PointF(startX, startY), new PointF(endX, endY));
                 continue;
             }
@@ -782,16 +756,7 @@ static class ImageSharpPainter
                 var strokePath = shape.OpenOutline
                     ? ImageSharpShapeDrawing.BuildGroupShapePath(shape, x1, y1, width, height, close: false) ?? path
                     : path;
-                var pen = DashedPen(strokeColor, strokeWidth, shape.LineDashPattern) ??
-                          (shape.RoundCap
-                              ? new(new PenOptions(strokeColor, strokeWidth)
-                              {
-                                  StrokeOptions = new()
-                                  {
-                                      LineCap = LineCap.Round
-                                  }
-                              })
-                              : context.GetPen(strokeColor, strokeWidth));
+                var pen = ImageSharpShapeDrawing.Pen(strokeColor, strokeWidth, shape.LineJoin, shape.LineDashPattern, shape.RoundCap ? LineCap.Round : LineCap.Butt);
                 canvas.Draw(pen, strokePath);
             }
         }
@@ -815,7 +780,7 @@ static class ImageSharpPainter
     // here — the Fragmenter routes them to PlacedImage.
     static void PaintShape(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedShape placed)
     {
-        var shape = placed.Shape;
+        var shape = placed.Shape.Stroked();
         if (shape.ImageData is {Length: > 0})
         {
             return;
@@ -848,18 +813,7 @@ static class ImageSharpPainter
         {
             var lineColor = ImageSharpShapeDrawing.ParseColor(lineHex, shape.LineAlpha);
             var lineWidth = P(context, ShapeStroke.WidthPoints(shape.LineWidthPoints));
-            line = DashedPen(lineColor, lineWidth, shape.LineDashPattern) ??
-                   (shape.RoundCap
-                       ? new(
-                           new PenOptions(lineColor, lineWidth)
-                           {
-                               StrokeOptions = new()
-                               {
-                                   LineCap = LineCap.Round,
-                                   LineJoin = LineJoin.Round
-                               }
-                           })
-                       : context.GetPen(lineColor, lineWidth));
+            line = ImageSharpShapeDrawing.Pen(lineColor, lineWidth, shape.LineJoin, shape.LineDashPattern, shape.RoundCap ? LineCap.Round : LineCap.Butt);
         }
 
         if (fill == null &&

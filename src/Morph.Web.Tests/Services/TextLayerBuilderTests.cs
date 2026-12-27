@@ -470,6 +470,7 @@ public class TextLayerBuilderTests
         public string? FillColorHex => null;
         public string? OutlineColorHex => null;
         public double OutlineWidthPoints => 0;
+        public StrokeJoin OutlineJoin => default;
         public bool HasShadow => false;
         public bool HasReflection => false;
         public bool HasGlow => false;

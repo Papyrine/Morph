@@ -242,7 +242,7 @@ sealed partial class DocumentParser
                 : ImageOutlinePlacement.Centred;
         }
 
-        return new(width, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement);
+        return new(width, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement, StrokeJoinReader.Read(shapeProperties, style: null, currentThemeColors));
     }
 
     // The a:blip extension that carries the vector original of an Office icon. When present the
@@ -408,7 +408,7 @@ sealed partial class DocumentParser
                 // Word's brochure templates paint a whole cluster (brochures/06's accent stripes, its balloon
                 // silhouette) by filling the wpg:wgp once and letting each rect inherit it (a:grpFill).
                 var fill = WordShapeFill.Read(wsp, themePart, currentThemeColors);
-                var stroke = ReadGroupStroke(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>()?.LineReference);
+                var stroke = ReadGroupStroke(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>());
 
                 // A wps:wsp can be picture-filled the same way a pic:pic is (Word's "fill a
                 // shape with a picture" — newsletters/03 stores its inset photos as blip-filled
@@ -457,6 +457,7 @@ sealed partial class DocumentParser
                         LineWidthEmu = layer is {Stroked: false} ? 0 : stroke.WidthEmu,
                         LineAlpha = stroke.Alpha,
                         LineDashPattern = stroke.DashPattern,
+                        LineJoin = stroke.Join,
                         RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
                         SquareCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Square,
                         FlipVertical = member.FlipVertical,
@@ -499,7 +500,7 @@ sealed partial class DocumentParser
                 // pic:spPr carries the shape the picture is cropped to (Word's circular "picture
                 // style") and the ring drawn around it, the same way a wps:wsp carries its own.
                 // A picture has no wps:style, so its outline width has to be explicit.
-                var picStroke = ReadGroupStroke(picProps, lineReference: null);
+                var picStroke = ReadGroupStroke(picProps, style: null);
                 var member = PlaceGroupMember(picture, picXfrm, GroupShapeGeometry.Rectangle, subpaths: null, turnable: false);
 
                 shapes.Add(
@@ -512,6 +513,7 @@ sealed partial class DocumentParser
                         ColorHex = picStroke.ColorHex,
                         LineWidthEmu = picStroke.WidthEmu,
                         LineAlpha = picStroke.Alpha,
+                        LineJoin = picStroke.Join,
                         ImageDescription = ReadImageDescription(picture, drawing),
                         Geometry = MapGroupGeometry(picProps),
                         Shadow = ReadOuterShadow(picProps),

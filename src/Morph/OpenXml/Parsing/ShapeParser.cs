@@ -134,6 +134,7 @@ static class ShapeParser
         }
 
         var (lineColor, lineWidth, lineAlpha) = ExtractLineStyle(wsp, shapeProps, themeColors);
+        var lineJoin = StrokeJoinReader.Read(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>(), themeColors);
         var preset = ExtractPresetShape(shapeProps);
         var subpaths = ExtractSubpaths(shapeProps, widthPoints, heightPoints)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints);
@@ -171,6 +172,7 @@ static class ShapeParser
                 LineColorHex = lineColor,
                 LineWidthPoints = lineWidth,
                 LineAlpha = lineAlpha,
+                LineJoin = lineJoin,
                 Preset = preset,
                 Subpaths = subpaths,
                 Layers = layers,
@@ -215,6 +217,7 @@ static class ShapeParser
                     LineColorHex = lineColor,
                     LineWidthPoints = lineWidth,
                     LineAlpha = lineAlpha,
+                    LineJoin = lineJoin,
                     Preset = preset,
                     Subpaths = subpaths,
                     Layers = layers,
@@ -226,7 +229,7 @@ static class ShapeParser
         }
 
         return TryBuildOutlineOnlyShape(wsp, shapeProps, positioning, widthPoints, heightPoints,
-            0, 0, lineColor, lineWidth, lineAlpha, preset, subpaths, layers, rotation, flipH, flipV);
+            0, 0, lineColor, lineWidth, lineAlpha, lineJoin, preset, subpaths, layers, rotation, flipH, flipV);
     }
 
     /// <summary>
@@ -247,6 +250,7 @@ static class ShapeParser
         string? lineColor,
         double? lineWidth,
         double lineAlpha,
+        StrokeJoin lineJoin,
         PresetShape preset,
         IReadOnlyList<IReadOnlyList<(double X, double Y)>>? subpaths,
         IReadOnlyList<ShapeLayer>? layers,
@@ -284,6 +288,7 @@ static class ShapeParser
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth,
             LineAlpha = lineAlpha,
+            LineJoin = lineJoin,
             Preset = preset,
             Subpaths = subpaths,
             Layers = layers,
@@ -601,6 +606,7 @@ static class ShapeParser
         var heightPt = (shapeCy * scaleY).EmuToPoints();
 
         var (lineColor, lineWidth, lineAlpha) = ExtractLineStyle(wsp, shapeProps, themeColors);
+        var lineJoin = StrokeJoinReader.Read(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>(), themeColors);
         var preset = ExtractPresetShape(shapeProps);
         var subpaths = ExtractSubpaths(shapeProps, widthPt, heightPt)
                        ?? PresetShapeGeometry.TryBuild(shapeProps.GetFirstChild<A.PresetGeometry>(), widthPt, heightPt);
@@ -658,6 +664,7 @@ static class ShapeParser
                 LineColorHex = lineColor,
                 LineWidthPoints = lineWidth,
                 LineAlpha = lineAlpha,
+                LineJoin = lineJoin,
                 Preset = preset,
                 Subpaths = subpaths,
                 Layers = layers,
@@ -696,6 +703,7 @@ static class ShapeParser
                     LineColorHex = lineColor,
                     LineWidthPoints = lineWidth,
                     LineAlpha = lineAlpha,
+                    LineJoin = lineJoin,
                     Preset = preset,
                     Subpaths = subpaths,
                     Layers = layers,
@@ -707,7 +715,7 @@ static class ShapeParser
         }
 
         return TryBuildOutlineOnlyShape(wsp, shapeProps, positioning, widthPt, heightPt,
-            xPt, yPt, lineColor, lineWidth, lineAlpha, preset, subpaths, layers, rotation, flipH, flipV);
+            xPt, yPt, lineColor, lineWidth, lineAlpha, lineJoin, preset, subpaths, layers, rotation, flipH, flipV);
     }
 
     /// <summary>

@@ -19,6 +19,42 @@ static class ImageSharpShapeDrawing
     }
 
     /// <summary>
+    /// A pen for an outline: its corners, its ends, and its preset dash (<c>a:prstDash</c>), which ImageSharp takes
+    /// as the format declares it, in multiples of the stroke's width, and which ends each dash flat.
+    /// </summary>
+    internal static Pen Pen(Color color, float width, StrokeJoin join, IReadOnlyList<double>? dash = null, LineCap cap = LineCap.Butt)
+    {
+        var isDashed = dash is {Count: >= 2} && width > 0;
+        var strokeOptions = new StrokeOptions
+        {
+            LineCap = isDashed ? LineCap.Butt : cap,
+
+            // Past its limit a mitre is a bevel, which is MiterRevert here; plain Miter would square the
+            // spike off instead
+            LineJoin = join.Kind switch
+            {
+                StrokeJoinKind.Round => LineJoin.Round,
+                StrokeJoinKind.Bevel => LineJoin.Bevel,
+                _ => LineJoin.MiterRevert
+            }
+        };
+        if (join.Kind == StrokeJoinKind.Miter)
+        {
+            strokeOptions.MiterLimit = join.Limit;
+        }
+
+        return isDashed
+            ? new PatternPen(new(color, width, [.. dash!.Select(_ => (float) _)])
+            {
+                StrokeOptions = strokeOptions
+            })
+            : new SolidPen(new PenOptions(color, width)
+            {
+                StrokeOptions = strokeOptions
+            });
+    }
+
+    /// <summary>
     /// The shape's <see cref="GroupShape.Subpaths"/> contours scaled into the given box with the
     /// flip flags applied, or null for primitive-geometry shapes. Multiple contours combine into a
     /// <see cref="ComplexPolygon"/>, whose even-odd intersection keeps ring shapes (frame) hollow.
@@ -160,7 +196,9 @@ static class ImageSharpShapeDrawing
             // Each contour is its own closed figure so disjoint pieces and holes stay separate
             // instead of being fused into one polygon by connector lines.
             builder.AddLines(transformed);
-            if (close)
+            // Two points are a line, whose ends would be corners if it went back.
+            if (close &&
+                transformed.Length > 2)
             {
                 builder.CloseFigure();
             }

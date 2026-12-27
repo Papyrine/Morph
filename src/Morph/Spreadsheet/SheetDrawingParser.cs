@@ -197,7 +197,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
-            Outline = PictureLine(properties),
+            Outline = PictureLine(properties, picture.ShapeStyle),
             Recolor = BlipReader.ReadRecolor(blipFill.Blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(blipFill.Blip),
             Softening = BlipReader.ReadSoftening(properties)?.Scaled(sheetScale),
@@ -222,7 +222,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
     }
 
     // The line round a picture, all of it outside, as Word's is.
-    ImageOutline? PictureLine(XDR.ShapeProperties? properties)
+    ImageOutline? PictureLine(XDR.ShapeProperties? properties, XDR.ShapeStyle? style)
     {
         if (properties?.GetFirstChild<A.Outline>() is not {Width.Value: > 0 and var width} outline ||
             outline.GetFirstChild<A.SolidFill>() is not { } fill ||
@@ -231,7 +231,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             return null;
         }
 
-        return new(width / OoxmlUnits.EmusPerPoint * sheetScale, color, ShapeParser.ExtractSolidFillAlpha(fill));
+        return new(width / OoxmlUnits.EmusPerPoint * sheetScale, color, ShapeParser.ExtractSolidFillAlpha(fill), Join: StrokeJoinReader.Read(properties, style, themeColors));
     }
 
     // A graphic frame holding a chart (a:graphicData/c:chart): the chart part read into a model, drawn at
@@ -309,6 +309,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
         var outline = properties?.GetFirstChild<A.Outline>();
         var outlineFill = outline?.GetFirstChild<A.SolidFill>();
         var lineColor = outlineFill != null ? ShapeParser.ExtractSolidFillColor(outlineFill, themeColors) : null;
+        var lineJoin = StrokeJoinReader.Read(properties, shape.ShapeStyle, themeColors);
         var softening = BlipReader.ReadSoftening(properties)?.Scaled(sheetScale);
 
         var blipFill = properties?.GetFirstChild<A.BlipFill>();
@@ -363,6 +364,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 Pattern = pattern,
                 LineColorHex = lineColor,
                 LineWidthPoints = outline?.Width?.Value is { } width ? width / OoxmlUnits.EmusPerPoint : 0,
+                LineJoin = lineJoin,
                 RelativeHeight = ordinal,
                 NotPrinted = notPrinted,
                 Subpaths = ShapeParser.TextBoxOutline(properties, fullWidth, fullHeight),
@@ -409,6 +411,7 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
                 ImageOpacity = BlipReader.ReadBlipOpacity(blipFill?.Blip),
                 LineColorHex = lineColor,
                 LineWidthPoints = outline?.Width?.Value is { } lineWidth ? lineWidth / OoxmlUnits.EmusPerPoint : null,
+                LineJoin = lineJoin,
                 Preset = properties?.GetFirstChild<A.PresetGeometry>()?.Preset?.Value == A.ShapeTypeValues.Ellipse
                     ? PresetShape.Ellipse
                     : PresetShape.Rect,

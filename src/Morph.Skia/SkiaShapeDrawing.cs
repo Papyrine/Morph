@@ -8,6 +8,21 @@ static class SkiaShapeDrawing
         SkiaRenderContext.ParseColor(hex)
             .WithAlpha((byte) Math.Round(Math.Clamp(alpha, 0, 1) * 255));
 
+    /// <summary>Has a stroke go round its corners as that join does.</summary>
+    internal static void Join(SKPaint paint, StrokeJoin join)
+    {
+        paint.StrokeJoin = join.Kind switch
+        {
+            StrokeJoinKind.Round => SKStrokeJoin.Round,
+            StrokeJoinKind.Bevel => SKStrokeJoin.Bevel,
+            _ => SKStrokeJoin.Miter
+        };
+        if (join.Kind == StrokeJoinKind.Miter)
+        {
+            paint.StrokeMiter = (float) join.Limit;
+        }
+    }
+
     /// <summary>
     /// The shape's <see cref="GroupShape.Subpaths"/> contours scaled into <paramref name="rect"/>
     /// with the flip flags applied, or null for primitive-geometry shapes. Even-odd fill keeps
@@ -204,7 +219,9 @@ static class SkiaShapeDrawing
                 }
             }
 
-            if (!shape.OpenOutline)
+            // Two points are a line, whose ends would be corners if it went back
+            if (!shape.OpenOutline &&
+                contour.Count > 2)
             {
                 path.Close();
             }

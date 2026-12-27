@@ -40,6 +40,9 @@ sealed class WordArtElement : DocumentElement,
     /// <summary>Text outline width in points.</summary>
     public double OutlineWidthPoints { get; init; }
 
+    /// <summary>How the text outline goes round the letters' corners.</summary>
+    public StrokeJoin OutlineJoin { get; init; }
+
     /// <summary>
     /// Alignment of the containing paragraph. <c>ParseWordArt</c> emits the WordArt as a SIBLING of
     /// its paragraph, so without this the paragraph's <c>w:jc</c> is lost and the box always draws
@@ -116,6 +119,7 @@ sealed class WordArtElement : DocumentElement,
             FillColorHex = FillColorHex,
             OutlineColorHex = OutlineColorHex,
             OutlineWidthPoints = OutlineWidthPoints,
+            OutlineJoin = OutlineJoin,
             Alignment = Alignment,
             SpacingBeforePoints = SpacingBeforePoints,
             SpacingAfterPoints = SpacingAfterPoints,

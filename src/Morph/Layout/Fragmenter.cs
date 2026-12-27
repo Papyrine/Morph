@@ -548,7 +548,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
     // A picture, and the line round one that is cut to an outline: Office lays it from the cut outwards (PowerPoint
     // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
-    // is a line twice as wide under the picture, which covers the inner half. A bevelled picture's is centred on
+    // is a line under the picture, which covers what lies within (CutPictureLine). A bevelled picture's is centred on
     // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut, and one
     // with soft edges or a blur keeps its line, which is softened with it (Sharp). A metafile's is what it draws,
     // unless that has to be pixels first (PlacedImage.Metafile).
@@ -562,16 +562,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         var outside = outline.Placement == ImageOutlinePlacement.Outside;
+        var (contours, thickness) = outside
+            ? CutPictureLine.Of(picture.ClipSubpaths, picture.Width, picture.Height, outline)
+            : (picture.ClipSubpaths, outline.WidthPoints);
         var line = PlaceShape(
             new()
             {
                 WidthPoints = picture.Width,
                 HeightPoints = picture.Height,
                 Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
-                Subpaths = picture.ClipSubpaths,
+                Subpaths = contours,
                 LineColorHex = outline.ColorHex,
                 LineAlpha = outline.Alpha,
-                LineWidthPoints = outside ? 2 * outline.WidthPoints : outline.WidthPoints,
+                LineWidthPoints = thickness,
+                LineJoin = outline.Join,
                 RotationDegrees = picture.RotationDegrees,
                 FlipHorizontal = picture.FlipHorizontal,
                 FlipVertical = picture.FlipVertical
@@ -621,7 +625,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 Preset = PresetShape.Rect,
                 LineColorHex = outline.ColorHex,
                 LineAlpha = outline.Alpha,
-                LineWidthPoints = outline.WidthPoints
+                LineWidthPoints = outline.WidthPoints,
+                LineJoin = outline.Join
             };
             items = [.. items, .. PlaceShape(line, image.X - offset, image.Y - offset)];
         }
@@ -3124,6 +3129,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                             LineColorHex = shape.LineColorHex,
                             LineWidthPoints = shape.LineWidthPoints,
                             LineAlpha = shape.LineAlpha,
+                            LineJoin = shape.LineJoin,
                             Subpaths = shape.Subpaths
                         });
                     }

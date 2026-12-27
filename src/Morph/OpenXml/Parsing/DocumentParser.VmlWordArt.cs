@@ -154,6 +154,7 @@ sealed partial class DocumentParser
             FillColorHex = FillColor(OlePreviewParser.Fill(shape), Opacity(fill?.AttributeValue("opacity"))),
             OutlineColorHex = stroked ? HtmlParser.NormalizeColor(strokeColor) : null,
             OutlineWidthPoints = stroked ? strokeWeight : 0,
+            OutlineJoin = StrokeJoinReader.Vml(stroke, isText: true),
             Transform = fitsShape ? WordArtTransform.Plain : WordArtTransform.None,
             Insets = new(0, 0, 0, 0),
             TextAlignment = TextAlignment.Center,

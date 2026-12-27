@@ -351,7 +351,8 @@ From mode 14 on a drawing turned at least 45 and under 135 degrees either way is
   and Pattern Fills. A shape cut at its group's frame (`FloatingShapeElement.FillOutline`) keeps
   the gradient of the whole.
 - A shape with an explicit `<a:noFill/>` and no stroke is dropped; stroke-only shapes with real
-  path geometry render their contours, honouring `a:prstDash` through `LineDashPattern`
+  path geometry render their contours, honouring `a:prstDash` through `LineDashPattern` and the
+  line's join through `LineJoin` (`docs/word-features.md`, Floating Shapes)
   (letters/05's teal dashed rules; labels/03's tear lines are 90°-rotated sysDot connectors).
   A contour with no `a:close` is stroked open (letters/05's dashed teal arc).
 - Text-free `wps:txbx` placeholders do not become text boxes — Word's templated artwork stores

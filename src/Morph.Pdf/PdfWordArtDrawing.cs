@@ -75,7 +75,7 @@ static class PdfWordArtDrawing
                 OutlineWidthPoints: > 0
             })
         {
-            PdfShapeDrawing.Stroke(surface, Path(contours), context.GetStroke(PdfRenderContext.ParseColor(outlineHex), visual.OutlineWidthPoints));
+            PdfShapeDrawing.Stroke(surface, Path(contours), PdfShapeDrawing.Joined(context.GetStroke(PdfRenderContext.ParseColor(outlineHex), visual.OutlineWidthPoints), visual.OutlineJoin));
         }
 
         return true;

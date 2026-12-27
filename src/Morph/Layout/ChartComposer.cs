@@ -1248,6 +1248,7 @@ sealed partial class ChartComposer(
                 LineColorHex = stroke.ColorHex,
                 LineWidthPoints = stroke.WidthPoints,
                 LineAlpha = stroke.Alpha,
+                LineJoin = stroke.Join,
                 RoundCap = stroke.RoundCap,
                 OpenOutline = true,
                 Subpaths = [[.. points.Select(_ => ((double) (_.X - left) / width, (double) (_.Y - top) / height))]]
@@ -2518,6 +2519,7 @@ sealed partial class ChartComposer(
                 LineColorHex = line?.ColorHex,
                 LineWidthPoints = line?.WidthPoints,
                 LineAlpha = line?.Alpha ?? 1,
+                LineJoin = line?.Join ?? default,
                 Subpaths = subpaths
             });
 
@@ -2540,6 +2542,7 @@ sealed partial class ChartComposer(
                 LineColorHex = stroke.ColorHex,
                 LineWidthPoints = stroke.WidthPoints,
                 LineAlpha = stroke.Alpha,
+                LineJoin = stroke.Join,
                 RoundCap = stroke.RoundCap,
                 Subpaths = [[((x0 - left) / width, (y0 - top) / height), ((x1 - left) / width, (y1 - top) / height)]]
             });

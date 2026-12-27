@@ -472,6 +472,7 @@ sealed class SlideShapeParser(
                 LineWidthPoints = line?.WidthPoints ?? 0,
                 LineDashPattern = line?.Dashes,
                 RoundCap = line?.RoundCap ?? false,
+                LineJoin = line?.Join ?? default,
                 Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
                 Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height)?
                     .Select(_ => _ with
@@ -521,6 +522,7 @@ sealed class SlideShapeParser(
             LineWidthPoints = line?.WidthPoints,
             LineDashPattern = line?.Dashes,
             RoundCap = line?.RoundCap ?? false,
+            LineJoin = line?.Join ?? default,
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
@@ -545,7 +547,8 @@ sealed class SlideShapeParser(
             color,
             width,
             DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
-            declared?.CapType?.Value == A.LineCapValues.Round);
+            declared?.CapType?.Value == A.LineCapValues.Round,
+            StrokeJoinReader.Read(source, shape.ShapeStyle, themeColors, placeholders.ResolveGeometrySource(shape)));
     }
 
     /// <summary>
@@ -665,6 +668,7 @@ sealed class SlideShapeParser(
             // A connector's a:prstDash and a:ln/@cap: offset's frame of dashed rules drew solid
             LineDashPattern = DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
             RoundCap = declared?.CapType?.Value == A.LineCapValues.Round,
+            LineJoin = StrokeJoinReader.Read(shapeProperties, style, themeColors),
             Subpaths = [path],
             OpenOutline = path.Count > 2,
             RotationDegrees = box.RotationDegrees,
@@ -985,6 +989,7 @@ sealed class SlideShapeParser(
                 LineWidthPoints = line?.WidthPoints,
                 LineDashPattern = line?.Dashes,
                 RoundCap = line?.RoundCap ?? false,
+                LineJoin = line?.Join ?? default,
                 Softening = softening,
                 RotationDegrees = box.RotationDegrees,
                 FlipHorizontal = box.FlipHorizontal,
@@ -1403,6 +1408,7 @@ sealed class SlideShapeParser(
                 Pattern = fill.Pattern,
                 LineColorHex = outline.ColorHex,
                 LineWidthPoints = outline.WidthPoints ?? 0,
+                LineJoin = StrokeJoinReader.Read(shapeProperties, style, themeColors),
                 Subpaths = Mirror(ShapeParser.TextBoxOutline(shapeProperties, box.Width, box.Height), mirrored),
                 Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height)?
                     .Select(_ => _ with
@@ -1443,6 +1449,7 @@ sealed class SlideShapeParser(
             Pattern = fill.Pattern,
             LineColorHex = outline.ColorHex,
             LineWidthPoints = outline.WidthPoints,
+            LineJoin = StrokeJoinReader.Read(shapeProperties, style, themeColors),
             Preset = ResolvePreset(shapeProperties),
             Subpaths = ResolveSubpaths(shapeProperties, box.Width, box.Height),
             Layers = ShapeParser.Layers(shapeProperties, box.Width, box.Height),
@@ -1627,7 +1634,11 @@ sealed class SlideShapeParser(
         }
 
         var solid = properties?.GetFirstChild<A.Outline>()?.GetFirstChild<A.SolidFill>();
-        return new(width, color, solid == null ? 1 : ShapeParser.ExtractSolidFillAlpha(solid));
+        return new(
+            width,
+            color,
+            solid == null ? 1 : ShapeParser.ExtractSolidFillAlpha(solid),
+            Join: StrokeJoinReader.Read(properties, picture.ShapeStyle, themeColors, picture.ShapeProperties));
     }
 
     // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).

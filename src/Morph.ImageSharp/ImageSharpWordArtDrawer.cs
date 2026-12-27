@@ -143,7 +143,7 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
         if (wordArt is {OutlineColorHex: not null, OutlineWidthPoints: > 0})
         {
             var outlineColor = ImageSharpRenderContext.ParseColor(wordArt.OutlineColorHex);
-            var outlinePen = context.GetPen(outlineColor, context.PointsToPixels((float) wordArt.OutlineWidthPoints));
+            var outlinePen = ImageSharpShapeDrawing.Pen(outlineColor, context.PointsToPixels((float) wordArt.OutlineWidthPoints), wordArt.OutlineJoin);
             canvas.DrawText(wordArt.Text, scaledFont, outlinePen, new(textX, textY));
         }
 
@@ -200,7 +200,7 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
 
         var brush = context.GetBrush(wordArt.FillColorHex == null ? Color.Black : ImageSharpRenderContext.ParseColor(wordArt.FillColorHex));
         var outlinePen = wordArt is {OutlineColorHex: { } outlineColor, OutlineWidthPoints: > 0}
-            ? context.GetPen(ImageSharpRenderContext.ParseColor(outlineColor), context.PointsToPixels((float) wordArt.OutlineWidthPoints))
+            ? ImageSharpShapeDrawing.Pen(ImageSharpRenderContext.ParseColor(outlineColor), context.PointsToPixels((float) wordArt.OutlineWidthPoints), wordArt.OutlineJoin)
             : null;
         var boldPen = emboldened == SyntheticBold.None
             ? null
@@ -303,7 +303,7 @@ sealed class ImageSharpWordArtDrawer(ImageSharpRenderContext context, DrawingCan
 
         if (wordArt is {OutlineColorHex: { } outlineHex, OutlineWidthPoints: > 0})
         {
-            var outlinePen = context.GetPen(ImageSharpRenderContext.ParseColor(outlineHex), context.PointsToPixels((float) wordArt.OutlineWidthPoints));
+            var outlinePen = ImageSharpShapeDrawing.Pen(ImageSharpRenderContext.ParseColor(outlineHex), context.PointsToPixels((float) wordArt.OutlineWidthPoints), wordArt.OutlineJoin);
             canvas.Draw(outlinePen, path);
         }
 

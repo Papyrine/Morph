@@ -58,8 +58,8 @@ public class InlineGroupPictureTests
         await Assert.That(html).Contains("clip-path").And.Contains("rotate(30").And.Contains("scale(-1").And.Contains("data:image/png")
             .And.Contains("<title>A &lt;b&gt; picture</title>");
 
-        // The line first, and twice as wide, since the picture covers its inner half
-        await Assert.That(html.IndexOf("stroke-width=\"8\"", StringComparison.Ordinal)).IsGreaterThan(0).And.IsLessThan(html.IndexOf("<image", StringComparison.Ordinal));
+        // The line first, and half a point wider, since the picture covers that much of it (CutPictureLine)
+        await Assert.That(html.IndexOf("stroke-width=\"4.5\"", StringComparison.Ordinal)).IsGreaterThan(0).And.IsLessThan(html.IndexOf("<image", StringComparison.Ordinal));
     }
 
     [Test]

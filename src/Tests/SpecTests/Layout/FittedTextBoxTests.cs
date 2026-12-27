@@ -200,7 +200,7 @@ public class FittedTextBoxTests
     public async Task Its_html_is_sized_by_the_browser()
     {
         var plain = Html(cream + Line(3), TextBoxProbe.Rectangle, Fit());
-        await Assert.That(plain).Contains("width: 200pt; background-color: #ffffcc; border: 3pt solid #0000ff; box-sizing: border-box; padding: 2.1pt 5.7pt;");
+        await Assert.That(plain).Contains("width: 200pt; background-color: #ffffcc; border: 3pt solid #0000ff; border-radius: 1.5pt; box-sizing: border-box; padding: 2.1pt 5.7pt;");
         await Assert.That(plain).DoesNotContain("100pt");
 
         // An outline a style cannot draw is drawn at the size stated, its text no shorter.

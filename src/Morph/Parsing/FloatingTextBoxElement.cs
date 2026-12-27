@@ -164,6 +164,9 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// <summary>The outline's dashes end round, as <see cref="FloatingShapeElement.RoundCap"/>.</summary>
     public bool RoundCap { get; init; }
 
+    /// <summary>How the outline goes round its corners.</summary>
+    public StrokeJoin LineJoin { get; init; }
+
     /// <summary>
     /// Outline contours when the shape is richer than a rectangle — an <c>a:custGeom</c> or a
     /// built preset (roundRect ticket outlines, plaque frames, …) — normalized to the unit
@@ -293,6 +296,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         LineAlpha = other.LineAlpha;
         LineDashPattern = other.LineDashPattern;
         RoundCap = other.RoundCap;
+        LineJoin = other.LineJoin;
         Subpaths = other.Subpaths;
         Layers = other.Layers;
         Softening = other.Softening;
@@ -350,6 +354,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             LineAlpha = LineAlpha,
             LineDashPattern = LineDashPattern,
             RoundCap = RoundCap,
+            LineJoin = LineJoin,
             Subpaths = Subpaths,
             Layers = Layers,
             Softening = Softening,

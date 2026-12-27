@@ -506,10 +506,7 @@ static class PdfPainter
         if (drawnOutline is { } outline)
         {
             surface.SetFill(null);
-            surface.SetStroke(context.GetStroke(PdfRenderContext.ParseColor(outline.ColorHex), outline.WidthPoints) with
-            {
-                LineJoin = LineJoin.Round
-            });
+            surface.SetStroke(PdfShapeDrawing.Joined(context.GetStroke(PdfRenderContext.ParseColor(outline.ColorHex), outline.WidthPoints), outline.Join));
             surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
         }
 
@@ -733,7 +730,7 @@ static class PdfPainter
         PdfShapeDrawing.Stroke(
             surface,
             PdfShapeDrawing.Rectangle(image.X - offset, image.Y - offset, image.Width + 2 * offset, image.Height + 2 * offset),
-            context.GetStroke(color, outline.WidthPoints));
+            PdfShapeDrawing.Joined(context.GetStroke(color, outline.WidthPoints), outline.Join));
     }
 
     // Draws the picture into its box, honouring a source-rectangle crop by enlarging the picture so its
@@ -896,7 +893,7 @@ static class PdfPainter
     // painted as a plain image by the body-float path, so it is skipped here.
     static void PaintShape(PdfRenderContext context, Surface surface, PlacedShape placed)
     {
-        var shape = placed.Shape;
+        var shape = placed.Shape.Stroked();
         if (shape.ImageData is {Length: > 0})
         {
             return;
@@ -943,7 +940,8 @@ static class PdfPainter
         if (shape.LineColorHex is { } lineHex)
         {
             var color = PdfRenderContext.ParseColor(lineHex).WithAlpha(shape.LineAlpha);
-            stroke = PdfShapeDrawing.Dashed(context.GetStroke(color, ShapeStroke.WidthPoints(shape.LineWidthPoints), shape.RoundCap ? LineCap.Round : LineCap.Butt), shape.LineDashPattern);
+            var solid = context.GetStroke(color, ShapeStroke.WidthPoints(shape.LineWidthPoints), shape.RoundCap ? LineCap.Round : LineCap.Butt);
+            stroke = PdfShapeDrawing.Dashed(PdfShapeDrawing.Joined(solid, shape.LineJoin), shape.LineDashPattern);
         }
 
         if (fill == null &&

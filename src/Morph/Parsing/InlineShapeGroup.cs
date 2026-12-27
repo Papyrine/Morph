@@ -155,6 +155,17 @@ sealed class GroupShape
     /// </summary>
     public bool SquareCap { get; init; }
 
+    /// <summary>How the outline goes round its corners.</summary>
+    public StrokeJoin LineJoin { get; init; }
+
+    /// <summary>The <see cref="LineJoin"/> as SVG says it, or nothing for an outline with no corner to say it of.</summary>
+    public string SvgLineJoin =>
+        Subpaths != null
+            ? LineJoin.SvgAttributes
+            : Geometry == GroupShapeGeometry.Rectangle
+                ? LineJoin.SvgBoxAttributes
+                : "";
+
     /// <summary>Solid fill colour (rectangles and ellipses only). Null = no fill / stroke-only line.</summary>
     public string? FillColorHex { get; init; }
 

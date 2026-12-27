@@ -203,6 +203,9 @@ sealed class FloatingShapeElement : DocumentElement
     /// </summary>
     public bool RoundCap { get; init; }
 
+    /// <summary>How the outline goes round its corners.</summary>
+    public StrokeJoin LineJoin { get; init; }
+
     /// <summary>
     /// What the shape is painted in when one outline cannot say it (a can, a cube, a pair of brackets, a
     /// geometry of the shape's own): bottom first, over which <see cref="Subpaths"/> stays the outline of the
@@ -266,6 +269,7 @@ sealed class FloatingShapeElement : DocumentElement
         VerticalStrip = other.VerticalStrip;
         LineDashPattern = other.LineDashPattern;
         RoundCap = other.RoundCap;
+        LineJoin = other.LineJoin;
         Layers = other.Layers;
         Softening = other.Softening;
         NotPrinted = other.NotPrinted;
@@ -310,6 +314,34 @@ sealed class FloatingShapeElement : DocumentElement
 
         return parts;
     }
+
+    /// <summary>
+    /// The shape as it is stroked: a box of no height, or no width, is the line it holds, which has two ends and
+    /// no corners. For what draws it: the layout places the shape itself, which is how the HTML export finds one.
+    /// </summary>
+    public FloatingShapeElement Stroked()
+    {
+        if (Subpaths != null ||
+            Preset != PresetShape.Rect ||
+            WidthPoints > 0 == HeightPoints > 0)
+        {
+            return this;
+        }
+
+        return new(this)
+        {
+            Subpaths = [[(0, 0), (1, 1)]],
+            OpenOutline = true
+        };
+    }
+
+    /// <summary>The <see cref="LineJoin"/> as SVG says it, or nothing for an outline with no corner to say it of.</summary>
+    public string SvgLineJoin =>
+        Subpaths == null
+            ? Preset == PresetShape.Ellipse ? "" : LineJoin.SvgBoxAttributes
+            : Subpaths.Any(_ => _.Count > 2)
+                ? LineJoin.SvgAttributes
+                : "";
 
     /// <summary>The shape with its line alone, as it is drawn over the picture that fills it.</summary>
     public FloatingShapeElement Unfilled() =>

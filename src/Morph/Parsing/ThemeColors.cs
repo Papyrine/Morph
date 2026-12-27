@@ -48,6 +48,12 @@ sealed class ThemeColors
     public IReadOnlyList<long> LineStyleWidthsEmu { get; init; } = [0, 6350, 12700, 19050];
 
     /// <summary>
+    /// The joins of the same line styles, by the same index, null for one that names none. A document with no
+    /// theme has Office's, which are mitred.
+    /// </summary>
+    public IReadOnlyList<StrokeJoin?> LineStyleJoins { get; init; } = [null, StrokeJoin.Miter, StrokeJoin.Miter, StrokeJoin.Miter];
+
+    /// <summary>
     /// A slide master's <c>p:clrMap</c> (or the <c>a:overrideClrMapping</c> a layout or slide puts
     /// over it): which of the theme's twelve colours each scheme name a shape names stands for,
     /// keyed and valued in lower case (<c>bg1</c> → <c>dk1</c>). Null is the identity mapping —
@@ -74,6 +80,7 @@ sealed class ThemeColors
             Hyperlink = Hyperlink,
             FollowedHyperlink = FollowedHyperlink,
             LineStyleWidthsEmu = LineStyleWidthsEmu,
+            LineStyleJoins = LineStyleJoins,
             ColorMap = map
         };
 

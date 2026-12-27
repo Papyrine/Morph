@@ -552,9 +552,11 @@ sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorH
 
 /// <summary>
 /// A chart line's colour, width and opacity; <c>RoundCap</c> when its ends are round (<c>a:ln cap="rnd"</c>,
-/// which Office's chart styles write for a line series) rather than cut square.
+/// which Office's chart styles write for a line series) rather than cut square. One that names no join is round,
+/// whatever the theme's lines are and whichever preset a marker is, and so is one the chart leaves to its style
+/// (Word 16's XPS, 2026-12-28).
 /// </summary>
-sealed record ChartStroke(string ColorHex, double WidthPoints, double Alpha, bool RoundCap = false)
+sealed record ChartStroke(string ColorHex, double WidthPoints, double Alpha, bool RoundCap = false, StrokeJoin Join = default)
 {
     /// <summary>The width of a line that says none (<c>a:ln/@w</c>), in points.</summary>
     public const double PlainWidth = 0.75;

@@ -243,6 +243,25 @@ static class PdfShapeDrawing
         }
     }
 
+    /// <summary>Has a stroke go round its corners as that join does.</summary>
+    internal static Stroke Joined(Stroke stroke, StrokeJoin join) =>
+        join.Kind switch
+        {
+            StrokeJoinKind.Round => stroke with
+            {
+                LineJoin = LineJoin.Round
+            },
+            StrokeJoinKind.Bevel => stroke with
+            {
+                LineJoin = LineJoin.Bevel
+            },
+            _ => stroke with
+            {
+                LineJoin = LineJoin.Miter,
+                MiterLimit = (float) join.Limit
+            }
+        };
+
     internal static Stroke StrokePen(PdfRenderContext context, GroupShape shape, double widthPoints, LineCap? cap = null)
     {
         var width = Math.Max(0.4, widthPoints);
@@ -251,7 +270,7 @@ static class PdfShapeDrawing
         // Word's icon-style arrow glyphs (perpendicular connector lines) fuse into a clean L
         // corner. The raster backends stroke with square caps too; without it the PDF leaves
         // notches and slivers where the assembled arrow pieces meet.
-        return Dashed(context.GetStroke(color, width, cap ?? LineCap.Square), shape.LineDashPattern);
+        return Dashed(Joined(context.GetStroke(color, width, cap ?? LineCap.Square), shape.LineJoin), shape.LineDashPattern);
     }
 
     /// <summary>
@@ -313,8 +332,9 @@ static class PdfShapeDrawing
                 points[i] = (absoluteX, absoluteY);
             }
 
-            // An open outline strokes without its closing segment; a fill closes it regardless.
-            AddContour(builder, points, close: !shape.OpenOutline);
+            // An open outline strokes without its closing segment; a fill closes it regardless. Two points are
+            // a line, whose ends would be corners if it went back.
+            AddContour(builder, points, close: !shape.OpenOutline && points.Length > 2);
         }
 
         return builder.Build();

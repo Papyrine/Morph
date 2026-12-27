@@ -146,6 +146,7 @@ sealed class SkiaWordArtDrawer(SkiaRenderContext context, SKCanvas canvas)
                 Style = SKPaintStyle.Stroke,
                 StrokeWidth = context.PointsToPixels((float) wordArt.OutlineWidthPoints)
             };
+            SkiaShapeDrawing.Join(outlinePaint, wordArt.OutlineJoin);
             canvas.DrawText(wordArt.Text, textX, textY, font, outlinePaint);
         }
 
@@ -240,6 +241,10 @@ sealed class SkiaWordArtDrawer(SkiaRenderContext context, SKCanvas canvas)
                 StrokeWidth = context.PointsToPixels((float) wordArt.OutlineWidthPoints)
             }
             : null;
+        if (outlinePaint != null)
+        {
+            SkiaShapeDrawing.Join(outlinePaint, wordArt.OutlineJoin);
+        }
 
         for (var i = 0; i < glyphs.Count; i++)
         {
@@ -318,6 +323,7 @@ sealed class SkiaWordArtDrawer(SkiaRenderContext context, SKCanvas canvas)
                 Style = SKPaintStyle.Stroke,
                 StrokeWidth = context.PointsToPixels((float) wordArt.OutlineWidthPoints)
             };
+            SkiaShapeDrawing.Join(outlinePaint, wordArt.OutlineJoin);
             canvas.DrawPath(path, outlinePaint);
         }
 

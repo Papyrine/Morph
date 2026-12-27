@@ -18,7 +18,7 @@
 /// first pages, keeps the outside band.
 /// </para>
 /// </summary>
-sealed record ImageOutline(double WidthPoints, string ColorHex, double Alpha, ImageOutlinePlacement Placement = ImageOutlinePlacement.Outside)
+sealed record ImageOutline(double WidthPoints, string ColorHex, double Alpha, ImageOutlinePlacement Placement = ImageOutlinePlacement.Outside, StrokeJoin Join = default)
 {
     /// <summary>
     /// How far the stroke's path stands outside the picture's edge: half the line for a band

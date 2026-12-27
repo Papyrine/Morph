@@ -309,6 +309,7 @@ static class CommentMarkup
                 LineColorHex = strokeColor,
                 LineWidthPoints = strokeWidth,
                 LineDashPattern = dash,
+                LineJoin = StrokeJoin.Miter,
                 Subpaths = [.. contours.Select(_ => (IReadOnlyList<(double X, double Y)>) [.. _.Select(point => ((point.X - left) / width, (point.Y - top) / height))])]
             });
     }

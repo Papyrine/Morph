@@ -119,9 +119,14 @@ static class ThemeParser
             Accent6 = ExtractColorFromSchemeElement(colorScheme.Accent6Color),
             Hyperlink = ExtractColorFromSchemeElement(colorScheme.Hyperlink),
             FollowedHyperlink = ExtractColorFromSchemeElement(colorScheme.FollowedHyperlinkColor),
-            LineStyleWidthsEmu = ExtractLineStyleWidths(themePart)
+            LineStyleWidthsEmu = ExtractLineStyleWidths(themePart),
+            LineStyleJoins = ExtractLineStyleJoins(themePart)
         };
     }
+
+    // As ExtractLineStyleWidths, and with nothing to fall back on in a theme that lists no lines
+    static IReadOnlyList<StrokeJoin?> ExtractLineStyleJoins(ThemePart themePart) =>
+        [null, .. themePart.Theme?.ThemeElements?.FormatScheme?.LineStyleList?.Elements<A.Outline>().Select(StrokeJoinReader.Of) ?? []];
 
     /// <summary>
     /// Reads <c>theme/formatScheme/lnStyleLst</c> widths (EMU) for resolving <c>a:lnRef/@idx</c>

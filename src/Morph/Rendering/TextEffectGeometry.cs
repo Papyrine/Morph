@@ -50,7 +50,8 @@ static class TextEffectGeometry
             new()
             {
                 ColorHex = properties.ColorHex ?? "000000",
-                WidthPoints = HollowStrokePoints
+                WidthPoints = HollowStrokePoints,
+                Join = StrokeJoin.Round
             },
             true);
     }
