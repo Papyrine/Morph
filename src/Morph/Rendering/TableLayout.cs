@@ -193,9 +193,15 @@ static class TableLayout
             return new(0);
         }
 
-        var frame = tableProps.DefaultBorders;
-        var left = CellInset(tableProps, frame?.Left) + (gridCol == 0 ? SpacingInset(tableProps, frame?.Left) : 0);
-        var right = CellInset(tableProps, frame?.Right) + (gridCol + span >= totalCols ? SpacingInset(tableProps, frame?.Right) : 0);
+        var frame = Frame(tableProps);
+        var (atLeft, atRight) = (gridCol == 0, gridCol + span >= totalCols);
+        if (tableProps.IsRightToLeft)
+        {
+            (atLeft, atRight) = (atRight, atLeft);
+        }
+
+        var left = CellInset(tableProps, frame?.Left) + (atLeft ? SpacingInset(tableProps, frame?.Left) : 0);
+        var right = CellInset(tableProps, frame?.Right) + (atRight ? SpacingInset(tableProps, frame?.Right) : 0);
         var top = CellInset(tableProps, frame?.Top) + (rowIndex == 0 ? SpacingInset(tableProps, frame?.Top) : 0);
         var bottom = CellInset(tableProps, frame?.Bottom) + (rowIndex >= 0 &&
                                                              rowIndex == totalRows - 1
@@ -248,7 +254,8 @@ static class TableLayout
 
     /// <summary>
     /// <see cref="HalfBorder"/> of the rules at the two ends of the table's FIRST row, which are what Word
-    /// places a table by (<c>TableStyleParser.ResolveTableShifts</c>): zero at an end that draws none.
+    /// places a table by (<c>TableStyleParser.ResolveTableShifts</c>): zero at an end that draws none. Left
+    /// is the end a right-to-left table starts at, which is its right one.
     /// </summary>
     internal static (double Left, double Right) OuterHalfBorders(TableElement table)
     {
@@ -265,8 +272,8 @@ static class TableLayout
             column += row.Cells[index].Properties.GridSpan;
         }
 
-        var first = ResolveCellBorders(row.Cells[0].Properties, table.Properties, 0, row.GridBefore, table.Rows.Count, totalColumns, row, table.Rows);
-        var last = ResolveCellBorders(row.Cells[^1].Properties, table.Properties, 0, column, table.Rows.Count, totalColumns, row, table.Rows);
+        var first = StatedCellBorders(row.Cells[0].Properties, table.Properties, 0, row.GridBefore, table.Rows.Count, totalColumns, row, table.Rows);
+        var last = StatedCellBorders(row.Cells[^1].Properties, table.Properties, 0, column, table.Rows.Count, totalColumns, row, table.Rows);
         return (HalfBorder(first?.Left), HalfBorder(last?.Right));
     }
 
@@ -281,13 +288,13 @@ static class TableLayout
     /// </summary>
     internal static CellBorders? DrawnCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row, IReadOnlyList<TableRow>? rows)
     {
-        var own = ResolveCellBorders(cellProps, tableProps, rowIndex, colIndex, totalRows, totalCols, row, rows);
+        var own = StatedCellBorders(cellProps, tableProps, rowIndex, colIndex, totalRows, totalCols, row, rows);
         if (own == null ||
             row == null ||
             rows == null ||
             tableProps.CellSpacingPoints > 0)
         {
-            return own;
+            return AsPlaced(own, tableProps);
         }
 
         var span = Math.Max(1, cellProps.GridSpan);
@@ -306,10 +313,10 @@ static class TableLayout
         };
         if (settled == own)
         {
-            return own;
+            return AsPlaced(own, tableProps);
         }
 
-        return settled;
+        return AsPlaced(settled, tableProps);
 
         BorderEdge? Facing(TableRow? facingRow, int facingRowIndex, int gridColumn, BorderSides side)
         {
@@ -324,7 +331,7 @@ static class TableLayout
                 return null;
             }
 
-            return ResolveCellBorders(properties, tableProps, facingRowIndex, start, totalRows, totalCols, facingRow, rows)?.Edge(side);
+            return StatedCellBorders(properties, tableProps, facingRowIndex, start, totalRows, totalCols, facingRow, rows)?.Edge(side);
         }
 
         static BorderEdge Settle(BorderEdge? theirs, BorderEdge mine, bool theirsFirst)
@@ -345,7 +352,35 @@ static class TableLayout
         }
     }
 
-    internal static CellBorders? ResolveCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row = null, IReadOnlyList<TableRow>? rows = null)
+    /// <summary>The border round a table, each side where it is drawn (<see cref="AsPlaced"/>).</summary>
+    internal static CellBorders? Frame(TableProperties tableProps) =>
+        AsPlaced(tableProps.DefaultBorders, tableProps);
+
+    /// <summary>
+    /// Borders as the file states them, each on the side it is drawn at: a right-to-left table's left one is
+    /// drawn at the right, where its columns start, and its right one at the left (<see cref="TableProperties.IsRightToLeft"/>).
+    /// </summary>
+    static CellBorders? AsPlaced(CellBorders? stated, TableProperties tableProps)
+    {
+        if (stated == null ||
+            !tableProps.IsRightToLeft ||
+            stated.Left == stated.Right)
+        {
+            return stated;
+        }
+
+        return stated with
+        {
+            Left = stated.Right,
+            Right = stated.Left
+        };
+    }
+
+    /// <summary>The edges a cell has by its own borders and its table's, each on the side it is drawn at.</summary>
+    internal static CellBorders? ResolveCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row = null, IReadOnlyList<TableRow>? rows = null) =>
+        AsPlaced(StatedCellBorders(cellProps, tableProps, rowIndex, colIndex, totalRows, totalCols, row, rows), tableProps);
+
+    static CellBorders? StatedCellBorders(TableCellProperties cellProps, TableProperties tableProps, int rowIndex, int colIndex, int totalRows, int totalCols, TableRow? row = null, IReadOnlyList<TableRow>? rows = null)
     {
         // A cell's own w:tcBorders wins for every side it DECLARES; the sides it leaves out keep the
         // table-level cascade below (CellBorders.Declared). A record that states all four sides is

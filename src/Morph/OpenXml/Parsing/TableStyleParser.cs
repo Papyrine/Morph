@@ -84,7 +84,7 @@ static class TableStyleParser
     /// first row of 20pt text on a red fill over a 6pt blue rule): a derived first row declaring only
     /// bold keeps the base's fill and rule but sets its bold at the default size, and one declaring only
     /// a green fill keeps the 20pt text but loses the blue rule — neither the region taken whole nor
-    /// each property merged on its own.
+    /// each property merged on its own. Its <c>w:pPr</c> is taken the same way.
     /// </summary>
     public static Dictionary<TableStyleOverrideValues, ConditionalFormat>? ResolveStyleConditionals(Style style, Dictionary<string, Style> tableStylesById, ThemeColors? themeColors)
     {
@@ -134,6 +134,11 @@ static class TableStyleParser
                 .Select(_ => _.GetFirstChild<RunPropertiesBaseStyle>())
                 .FirstOrDefault(_ => _ != null));
 
+            var alignment = DocumentParser.AlignmentOf(chain
+                .Select(_ => _.GetFirstChild<StyleParagraphProperties>())
+                .FirstOrDefault(_ => _ != null)?
+                .GetFirstChild<Justification>());
+
             var declaredSides = (top != null ? BorderSides.Top : BorderSides.None)
                                 | (right != null ? BorderSides.Right : BorderSides.None)
                                 | (bottom != null ? BorderSides.Bottom : BorderSides.None)
@@ -151,13 +156,14 @@ static class TableStyleParser
 
             if (borders == null &&
                 shading == null &&
-                run == null)
+                run == null &&
+                alignment == null)
             {
                 continue;
             }
 
             conditionals ??= new();
-            conditionals[type] = new(borders, shading, run?.ColorHex, run);
+            conditionals[type] = new(borders, shading, run?.ColorHex, run, alignment);
         }
 
         return conditionals;
@@ -333,8 +339,13 @@ static class TableStyleParser
     ///
     /// <para>In a cell, both modes put the outer edge of the rule where the cell's text starts, and the
     /// indent, which hangs nothing there, further in.</para>
+    ///
+    /// <para>A table whose columns run <paramref name="rightToLeft"/> is placed so from the right, where its
+    /// first cell stands, its left rule the one drawn there. Set against the far side, or floating at an
+    /// offset, it has its leftmost grid line right there, whatever its rule (<c>_probe_bidi</c> and
+    /// <c>_probe_bidimore</c>, 2026-12-27).</para>
     /// </summary>
-    public static TableShifts ResolveTableShifts(int compatibilityMode, double? declaredIndent, bool hasTableStyle, double firstCellLeftMargin, double leftHalf, double rightHalf)
+    public static TableShifts ResolveTableShifts(int compatibilityMode, double? declaredIndent, bool hasTableStyle, double firstCellLeftMargin, double leftHalf, double rightHalf, bool rightToLeft = false)
     {
         var inCell = Math.Max(0, declaredIndent ?? 0) + leftHalf;
         if (compatibilityMode >= 15)
@@ -342,10 +353,10 @@ static class TableStyleParser
             return new()
             {
                 Indented = leftHalf,
-                RightAligned = -rightHalf,
-                Floating = leftHalf,
+                RightAligned = rightToLeft ? 0 : -rightHalf,
+                Floating = rightToLeft ? 0 : leftHalf,
                 InCell = inCell,
-                OuterEdge = leftHalf
+                OuterEdge = rightToLeft ? rightHalf : leftHalf
             };
         }
 
@@ -355,7 +366,7 @@ static class TableStyleParser
         {
             Indented = hangs ? firstCellLeftMargin - textInset : 0,
             RightAligned = textInset,
-            Floating = (declaredIndent ?? 0) - textInset,
+            Floating = rightToLeft ? 0 : (declaredIndent ?? 0) - textInset,
             InCell = inCell
         };
     }

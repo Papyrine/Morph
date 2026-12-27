@@ -169,7 +169,7 @@ sealed class ParagraphRows
     // How far the first line starts from the LeftIndent; a list's marker is what starts there
     float FirstShift()
     {
-        if (properties.Numbering is {Text.Length: > 0})
+        if (properties.Numbering is {TakesRoom: true})
         {
             return measurer.MarkerPlacement(paragraph).MarkerOffset;
         }
@@ -380,7 +380,7 @@ sealed class ParagraphRows
             return (room.Left, 0, room.Right - Math.Max(0, shift) - room.Left, room.Left, atFloat, null, endsAtFloat);
         }
 
-        if (properties.Numbering is not {Text.Length: > 0})
+        if (properties.Numbering is not {TakesRoom: true})
         {
             if (!atFloat)
             {

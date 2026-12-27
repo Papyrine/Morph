@@ -7,6 +7,10 @@ sealed record NumberingLevelDefinition
     public string? FontFamily { get; init; }
     public double? FontSizePoints { get; init; }
     public string? ColorHex { get; init; }
+
+    /// <summary>The level's own <c>w:rPr</c> as it stands in the file (<c>DocumentParser.MarkerLook</c> reads it).</summary>
+    public NumberingSymbolRunProperties? RunProperties { get; init; }
+
     public double LeftIndentPoints { get; init; }
     public double HangingIndentPoints { get; init; }
     public bool IsBullet { get; init; }

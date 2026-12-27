@@ -139,6 +139,7 @@
       "DefaultCellMargin": {},
       "IndentPoints": -2.25,
       "FillContainer": false,
+      "IsRightToLeft": false,
       "IsAutoFit": true,
       "CellSpacingPoints": 0.75,
       "DetachedCellRule": {

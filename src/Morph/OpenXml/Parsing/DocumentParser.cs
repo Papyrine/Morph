@@ -117,11 +117,19 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // What the document defaults (w:rPrDefault) declare: the state a style's toggles turn over.
     DeclaredRunProperties? documentDeclaredRunProperties;
 
+    // The languages the document defaults name (w:rPrDefault's w:lang), which a style's or a run's stand over.
+    LanguageTags? documentLanguages;
+
     // The table-style run properties in force for the cell currently being parsed — the whole-table rPr
     // with the matching w:tblStylePr region layered over it. Saved and restored around each cell so a
     // nested table's context does not leak to its parent. Null outside a styled table, which is what
     // keeps every other document on the untouched resolution path.
     DeclaredRunProperties? tableStyleRunDefaults;
+
+    // How the regions of the table style that hold the cell being parsed (its first row, its first column)
+    // align its paragraphs, null where none says. The style's own alignment is among its declared spacing
+    // (tableStyleSpacing).
+    TextAlignment? tableRegionAlignment;
 
     // Raw style elements by styleId, first wins. ParseRunProperties consults the original style
     // XML for every run that carries w:rStyle (hyperlinks, TOC entries, note refs) to know which
@@ -289,6 +297,9 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // paragraph that declares its own w:jc (including an explicit "left") still overrides.
     TextAlignment defaultAlignment = TextAlignment.Left;
 
+    // What docDefaults/pPrDefault switches off of the line rules for East Asian text.
+    EastAsianLayout defaultEastAsianLayout = EastAsianLayout.None;
+
     // Document default line spacing, used when no style supplies one. Word's built-in default
     // (line=278) applies when the document declares no styles.xml, no docDefaults, or docDefaults
     // with no pPrDefault element (see ExtractDefaultParagraphProperties); a document whose
@@ -349,8 +360,12 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
     // (plainParagraphs). Each is keyed by everything it reads besides the document's settings, and
     // emptied once a parse has read those, before its first paragraph.
     RunProperties? plainRun;
+
+    // The look of a list's marker whose paragraph mark states none of its own (MarkerLook), by its level's, the
+    // paragraph's style and the table style's rung.
+    Dictionary<(NumberingSymbolRunProperties? Level, string? StyleId, DeclaredRunProperties? Table), RunProperties> plainMarkers = [];
     Dictionary<RunProperties, RunProperties> recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
-    Dictionary<(string? Style, string? FormatStyle, string? MarkStyle, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun, bool OnGrid), ParagraphProperties> plainParagraphs = [];
+    Dictionary<(string? Style, string? FormatStyle, string? MarkStyle, bool OmitMark, string? TableStyle, DeclaredRunProperties? TableRun, TextAlignment? RegionAlignment, bool OnGrid), ParagraphProperties> plainParagraphs = [];
 
     // Document-default font family resolved from docDefaults; falls back to the constructor's
     // defaultFont when the document doesn't specify one. Used by every run that doesn't carry an explicit font.

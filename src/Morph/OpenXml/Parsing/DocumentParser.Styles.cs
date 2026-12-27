@@ -128,6 +128,7 @@ sealed partial class DocumentParser
         var declaredProps = new Dictionary<string, DeclaredRunProperties>(StringComparer.OrdinalIgnoreCase);
         styleDeclaredRunProperties = declaredProps;
         documentDeclaredRunProperties = null;
+        documentLanguages = null;
 
         // What this style's chain declares in its own right, for the table-style cascade. Kept beside the
         // resolved values rather than derived from them, since those have docDefaults folded in.
@@ -163,6 +164,7 @@ sealed partial class DocumentParser
         {
             var rPrDefault = docDefaults.RunPropertiesDefault.RunPropertiesBaseStyle;
             documentDeclaredRunProperties = DeclaredRunProperties.Read(rPrDefault);
+            documentLanguages = LanguageTags.Over(null, rPrDefault.GetFirstChild<Languages>());
 
             var defaultFonts = rPrDefault.GetFirstChild<RunFonts>();
             if (defaultFonts != null)
@@ -222,6 +224,7 @@ sealed partial class DocumentParser
             Imprint = documentDeclaredRunProperties?.Imprint ?? false,
             OutlineOnly = documentDeclaredRunProperties?.OutlineOnly ?? false,
             Hidden = documentDeclaredRunProperties?.Hidden ?? false,
+            Languages = documentLanguages,
             ColorHex = documentColor,
             Gradient = documentGradient,
 
@@ -230,6 +233,13 @@ sealed partial class DocumentParser
             KerningMinFontSizePoints = effectiveDefaultKerningMinPoints,
             Ligatures = LigaturesOf(default),
             Typography = TypographyOf(default)
+        };
+
+        // A character style's language stands over the paragraph's, so it holds what it states and not what the
+        // defaults do
+        var characterProperties = documentProperties with
+        {
+            Languages = null
         };
 
         var styles = stylesPart.Styles.Elements<Style>().ToList();
@@ -277,7 +287,11 @@ sealed partial class DocumentParser
                     continue;
                 }
 
-                var inherited = basedOnId == null ? documentProperties : styleProps[basedOnId];
+                var inherited = basedOnId != null
+                    ? styleProps[basedOnId]
+                    : TypeOf(style) == StyleValues.Character
+                        ? characterProperties
+                        : documentProperties;
                 var runProps = style.StyleRunProperties;
                 RecordDeclared(styleId, basedOnId, runProps);
 
@@ -506,7 +520,8 @@ sealed partial class DocumentParser
             LineSpacingPoints = points,
             LineSpacingRule = rule,
             LeftIndentPoints = left,
-            RightIndentPoints = right
+            RightIndentPoints = right,
+            Alignment = AlignmentOf(pPr.GetFirstChild<Justification>())
         };
     }
 
@@ -717,6 +732,7 @@ sealed partial class DocumentParser
                         Frame = baseProps?.Frame,
                         PageBreakBefore = pageBreakBefore,
                         SnapToGrid = baseProps?.SnapToGrid ?? true,
+                        EastAsianLayout = baseProps?.EastAsianLayout ?? defaultEastAsianLayout,
                         FontAlignment = baseProps?.FontAlignment ?? FontAlignment.Baseline
                     };
                     processed.Add(styleId);
@@ -926,6 +942,7 @@ sealed partial class DocumentParser
                     Frame = frame,
                     PageBreakBefore = pageBreakBefore,
                     SnapToGrid = paraProps.GetFirstChild<SnapToGrid>() is { } styleSnap ? styleSnap.IsOn() : baseProps?.SnapToGrid ?? true,
+                    EastAsianLayout = EastAsianLayoutOf(paraProps, baseProps?.EastAsianLayout ?? defaultEastAsianLayout),
                     FontAlignment = FontAlignmentOf(paraProps.GetFirstChild<OfficeOpenXml.Wordprocessing.TextAlignment>()) ?? baseProps?.FontAlignment ?? FontAlignment.Baseline
                 };
                 processed.Add(styleId);
@@ -1349,6 +1366,7 @@ sealed partial class DocumentParser
 
         // Alignment default (w:jc) — the base of the alignment cascade.
         defaultAlignment = AlignmentOf(pPr.Justification) ?? defaultAlignment;
+        defaultEastAsianLayout = EastAsianLayoutOf(pPr, defaultEastAsianLayout);
     }
 
     // A styles part that defines one styleId twice: Word keeps the LAST definition and nothing of the

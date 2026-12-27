@@ -14,7 +14,8 @@ using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 /// </summary>
 sealed partial class DocumentParser
 {
-    NumberingInfo? GetNumberingInfo(OoxmlParagraphProperties? paraProps, string? styleId)
+    // markStyleId: the style the mark's look comes from, where that is not the paragraph's own (EmbeddedFormatOf)
+    NumberingInfo? GetNumberingInfo(OoxmlParagraphProperties? paraProps, MainDocumentPart mainPart, string? styleId, string? markStyleId)
     {
         if (numberingDefinitions == null ||
             numberingDefinitions.Count == 0)
@@ -91,9 +92,23 @@ sealed partial class DocumentParser
             }
         }
 
+        var look = MarkerLook(levelDef.RunProperties, paraProps?.ParagraphMarkRunProperties, mainPart, markStyleId ?? styleId);
+        var format = levelDef.IsBullet ? ListNumberFormat.Bullet : NumberingParser.MapNumberFormat(NumberingParser.LabelFormat(levelDef.NumberFormat, levelDef.IsLegal));
+        if (look.AllCaps)
+        {
+            text = text.ToUpperInvariant();
+            format = format switch
+            {
+                ListNumberFormat.LowerLetter => ListNumberFormat.UpperLetter,
+                ListNumberFormat.LowerRoman => ListNumberFormat.UpperRoman,
+                _ => format
+            };
+        }
+
         return new()
         {
-            Text = text,
+            Text = look.Hidden ? "" : text,
+            IsHidden = look.Hidden && text.Length > 0,
             LevelNumber = levelNumber,
             Number = levelDef.IsBullet ? null : counter,
             Level = ilvl,
@@ -104,7 +119,8 @@ sealed partial class DocumentParser
             HangingIndentPoints = levelDef.HangingIndentPoints,
             MarkerRightAligned = levelDef.RightAligned,
             Suffix = levelDef.Suffix,
-            Format = levelDef.IsBullet ? ListNumberFormat.Bullet : NumberingParser.MapNumberFormat(NumberingParser.LabelFormat(levelDef.NumberFormat, levelDef.IsLegal))
+            Look = look,
+            Format = format
         };
     }
 
@@ -213,7 +229,7 @@ sealed partial class DocumentParser
 
     // A paragraph's or a style's own w:jc, or null when it states none. "end" is a Strict file's name for
     // "right", and a Transitional one may use it too.
-    static TextAlignment? AlignmentOf(Justification? justification)
+    internal static TextAlignment? AlignmentOf(Justification? justification)
     {
         if (justification?.Val?.HasValue != true)
         {
@@ -568,10 +584,12 @@ sealed partial class DocumentParser
     {
         var tableStyleRun = tableStyleRunDefaults;
         var tableStyleId = currentTableStyleId;
+        var regionAlignment = tableRegionAlignment;
         var normal = ParseRunProperties(null, mainPart);
         var normalParagraph = ParseParagraphProperties(null, mainPart);
         tableStyleRunDefaults = null;
         currentTableStyleId = null;
+        tableRegionAlignment = null;
         try
         {
             return new()
@@ -593,6 +611,7 @@ sealed partial class DocumentParser
         {
             tableStyleRunDefaults = tableStyleRun;
             currentTableStyleId = tableStyleId;
+            tableRegionAlignment = regionAlignment;
         }
     }
 
@@ -1091,11 +1110,11 @@ sealed partial class DocumentParser
         }
 
         // Check for numbering (direct on paragraph or from style)
-        var numberingInfo = GetNumberingInfo(paraProps, paragraphStyleId);
+        var numberingInfo = GetNumberingInfo(paraProps, mainPart, paragraphStyleId, markStyleId);
         var label = numberingInfo;
         if (host != null)
         {
-            (label, numberingInfo) = EmbeddedLabelOf(label, paraProps, mainPart, paragraphStyleId, markStyleId);
+            (label, numberingInfo) = EmbeddedLabelOf(label, paraProps, paragraphStyleId);
         }
 
         if (numberingInfo != null)
@@ -2208,7 +2227,7 @@ sealed partial class DocumentParser
         // in and whether that is a place on the document grid, the same for every paragraph that shares
         // those (plainParagraphs).
         var onGrid = SnapsToGrid(paragraph);
-        var plainKey = (styleId, formatStyleId, markStyleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults, onGrid);
+        var plainKey = (styleId, formatStyleId, markStyleId, omitParagraphMark, currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment, onGrid);
         if (props == null &&
             plainParagraphs.TryGetValue(plainKey, out var plain))
         {
@@ -2274,6 +2293,16 @@ sealed partial class DocumentParser
 
         var suppressAutoHyphens = styleDefaults?.SuppressAutoHyphens ?? false;
 
+        // A paragraph style that declares a value outranks the table style's. formatStyle, not styleId: a
+        // paragraph with no explicit w:pStyle still uses the document's default paragraph style, and that
+        // style's own declarations outrank the table style. business-plans/02 is the case — its Normal
+        // declares w:line="336" (1.4), which Word keeps inside TableGrid tables even though the table style
+        // says 240.
+        var declared = formatStyle != null &&
+                       paragraphStyleDeclaredSpacing.TryGetValue(formatStyle, out var ownStyle)
+            ? ownStyle
+            : new();
+
         // Table-style step of the cascade. The values above resolved the paragraph style chain
         // over the DOCUMENT defaults; inside a table, the table style's own w:pPr sits between
         // those two, so it wins wherever the style chain declared nothing. Word-verified on
@@ -2284,14 +2313,11 @@ sealed partial class DocumentParser
             tableStyleSpacing.TryGetValue(tableStyleId, out var fromTableStyle) &&
             fromTableStyle.DeclaresAnything)
         {
-            // formatStyle, not styleId: a paragraph with no explicit w:pStyle still uses the
-            // document's default paragraph style, and that style's own declarations outrank the
-            // table style. business-plans/02 is the case — its Normal declares w:line="336" (1.4),
-            // which Word keeps inside TableGrid tables even though the table style says 240.
-            var declared = formatStyle != null &&
-                           paragraphStyleDeclaredSpacing.TryGetValue(formatStyle, out var d)
-                ? d
-                : new();
+            if (declared.Alignment == null &&
+                fromTableStyle.Alignment is { } tableAlignment)
+            {
+                alignment = tableAlignment;
+            }
 
             if (declared.SpacingBeforePoints == null &&
                 fromTableStyle.SpacingBeforePoints is { } tsBefore)
@@ -2324,6 +2350,17 @@ sealed partial class DocumentParser
             {
                 rightIndent = tsRight;
             }
+        }
+
+        // The region of the table style the cell is in stands over the style itself. Word-probed 2026-12-27
+        // (_probe_tjc, _probe_tjcmore): a paragraph's own w:jc stands over them both, unless it only repeats
+        // what the paragraph has without the region. Word drops such a one as it reads it, so that
+        // w:jc="left" in a first row its style centres is drawn centred.
+        var unregioned = alignment;
+        if (declared.Alignment == null &&
+            tableRegionAlignment is { } inRegion)
+        {
+            alignment = inRegion;
         }
 
         // Pagination properties - get from style defaults
@@ -2382,6 +2419,7 @@ sealed partial class DocumentParser
                 DefaultTabStopPoints = defaultTabStopPoints,
                 MirrorIndents = styleDefaults?.MirrorIndents ?? false,
                 SnapToGrid = styleDefaults?.SnapToGrid ?? true,
+                EastAsianLayout = styleDefaults?.EastAsianLayout ?? defaultEastAsianLayout,
                 FontAlignment = styleDefaults?.FontAlignment ?? FontAlignment.Baseline,
                 GridLinePitchPoints = onGrid && styleDefaults?.SnapToGrid != false ? documentGridPitchPoints : 0
             });
@@ -2461,7 +2499,11 @@ sealed partial class DocumentParser
             }
         }
 
-        alignment = AlignmentOf(justification) ?? alignment;
+        if (AlignmentOf(justification) is { } own &&
+            own != unregioned)
+        {
+            alignment = own;
+        }
 
         if (spacing != null)
         {
@@ -2752,9 +2794,31 @@ sealed partial class DocumentParser
             IsRightToLeft = paraRtl,
             MirrorIndents = mirrorIndents,
             SnapToGrid = snapToGrid,
+            EastAsianLayout = EastAsianLayoutOf(props, styleDefaults?.EastAsianLayout ?? defaultEastAsianLayout),
             FontAlignment = fontAlignment,
             GridLinePitchPoints = onGrid && snapToGrid ? documentGridPitchPoints : 0
         };
+    }
+
+    // What these properties switch off or on of the line rules for East Asian text, over what they inherit
+    static EastAsianLayout EastAsianLayoutOf(OpenXmlElement properties, EastAsianLayout inherited)
+    {
+        var layout = inherited;
+        Read(properties.GetFirstChild<Kinsoku>(), EastAsianLayout.MarksAnywhere);
+        Read(properties.GetFirstChild<WordWrap>(), EastAsianLayout.BreaksWords);
+        Read(properties.GetFirstChild<AutoSpaceDE>(), EastAsianLayout.NoLetterGap);
+        Read(properties.GetFirstChild<AutoSpaceDN>(), EastAsianLayout.NoDigitGap);
+        return layout;
+
+        void Read(OnOffType? element, EastAsianLayout off)
+        {
+            if (element == null)
+            {
+                return;
+            }
+
+            layout = element.IsOn() ? layout & ~off : layout | off;
+        }
     }
 
     // Whether a paragraph in this place snaps to the document grid. Word-probed (_probe_grid_table /

@@ -2,10 +2,10 @@
 
 SDK element types catalogued: 1730
 SDK attribute names catalogued: 394
-Tags mentioned in docs: 823
+Tags mentioned in docs: 827
 SDK namespaces seen: a, a14, a15, c, cdr, cx, dgm, m, mc, o, pic, v, w, w10, w14, w15, w16cur, wp, wp14, wpc, wpg, wps
 
-## SDK tags missing from both word-features.md and missingTags.md (1005)
+## SDK tags missing from both word-features.md and missingTags.md (1001)
 
 These elements are recognised by the OpenXml SDK but not documented anywhere — either coverage gaps to add to `missingTags.md`, or genuinely uninteresting plumbing tags. Triage and either document or explicitly accept.
 
@@ -768,7 +768,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:balanceSingleByteDoubleByteWidth`
 - `w:bar`
 - `w:bibliography`
-- `w:bidiVisual`
 - `w:body`
 - `w:bookFoldPrinting`
 - `w:bookFoldPrintingSheets`
@@ -904,8 +903,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:noColumnBalance`
 - `w:noExtraLineSpacing`
 - `w:noLeading`
-- `w:noLineBreaksAfter`
-- `w:noLineBreaksBefore`
 - `w:noProof`
 - `w:noResizeAllowed`
 - `w:noSpaceRaiseLower`
@@ -980,7 +977,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `w:temporary`
 - `w:textboxTightWrap`
 - `w:tmpl`
-- `w:topLinePunct`
 - `w:trPrChange`
 - `w:truncateFontHeightsLikeWP6`
 - `w:udl`

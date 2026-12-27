@@ -1,7 +1,8 @@
 /// <summary>
 /// A run's w14:shadow takes room in its line: Word deepens the line by the shadow's vertical offset,
 /// under the text for a shadow cast down and over it for one cast up (_probe_m07s: menus/07's title with
-/// its shadow 12pt straight down, straight up and at 44 degrees, read off Word's pages).
+/// its shadow 12pt straight down, straight up and at 44 degrees, read off Word's pages). The offset is
+/// what Word draws the shadow at, which grows with the text (<see cref="TextEffectGeometry.ShadowOffset"/>).
 /// </summary>
 public class TextShadowLineTests
 {
@@ -41,9 +42,9 @@ public class TextShadowLineTests
         LayoutTestFonts.Measurer.LayoutParagraphForMeasurement(Paragraph(shadow), 400).Sum();
 
     [Test]
-    [Arguments(90, 12)]
-    [Arguments(270, 12)]
-    [Arguments(44, 8.336)]
+    [Arguments(90, 5.769)]
+    [Arguments(270, 5.769)]
+    [Arguments(44, 4.007)]
     [Arguments(0, 0)]
     public async Task A_shadow_deepens_its_line_by_its_vertical_offset(double direction, double reach)
     {
@@ -73,8 +74,8 @@ public class TextShadowLineTests
                 400).Sum();
 
         var grown = (double) (Empty(Shadow(90)) - Empty(null));
-        await Assert.That(grown).IsGreaterThanOrEqualTo(12 - 0.01);
-        await Assert.That(grown).IsLessThan(13);
+        await Assert.That(grown).IsGreaterThanOrEqualTo(5.769 - 0.01);
+        await Assert.That(grown).IsLessThan(6.769);
     }
 
     // Cast up, the room goes over the text: the baseline drops by the shadow's reach.
@@ -84,7 +85,7 @@ public class TextShadowLineTests
         var plain = LayoutBaseline(null);
         var raised = LayoutBaseline(Shadow(270));
 
-        await Assert.That((double) (raised - plain)).IsEqualTo(12).Within(0.01);
+        await Assert.That((double) (raised - plain)).IsEqualTo(5.769).Within(0.01);
         await Assert.That((double) (LayoutBaseline(Shadow(90)) - plain)).IsEqualTo(0).Within(0.01);
 
         static float LayoutBaseline(TextShadow? shadow)

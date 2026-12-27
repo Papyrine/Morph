@@ -257,6 +257,8 @@ sealed partial class DocumentParser
                 // any paragraph style. Same condition set and precedence order the border/shading cascade
                 // below uses, so the two can never disagree about which region applies.
                 var outerTableStyleRun = tableStyleRunDefaults;
+                var outerRegionAlignment = tableRegionAlignment;
+                tableRegionAlignment = null;
                 if (styleInfo != null)
                 {
                     var layeredRun = styleInfo.RunProperties;
@@ -267,8 +269,13 @@ sealed partial class DocumentParser
                                      runFlags, rowIndex, gridColIndex, totalRows, totalCols,
                                      styleInfo.RowBandSize, styleInfo.ColBandSize, tableLookMask))
                         {
-                            if (styleInfo.Conditionals.TryGetValue(condType, out var cond) &&
-                                cond.RunProperties != null)
+                            if (!styleInfo.Conditionals.TryGetValue(condType, out var cond))
+                            {
+                                continue;
+                            }
+
+                            tableRegionAlignment = cond.Alignment ?? tableRegionAlignment;
+                            if (cond.RunProperties != null)
                             {
                                 layeredRun = layeredRun == null ? cond.RunProperties : layeredRun.Layer(cond.RunProperties);
                             }
@@ -289,6 +296,7 @@ sealed partial class DocumentParser
                 // The cell's content is parsed, so its table-style context ends here — restoring rather
                 // than clearing keeps a nested table's cells from stripping the outer cell's context.
                 tableStyleRunDefaults = outerTableStyleRun;
+                tableRegionAlignment = outerRegionAlignment;
 
                 double? width = null;
                 double? widthFraction = null;
@@ -814,6 +822,8 @@ sealed partial class DocumentParser
                 FillContainer = fillContainer,
                 PreferredWidthFraction = preferredWidthFraction,
                 Alignment = alignment,
+                // Its own only: Word passes over one a table style states.
+                IsRightToLeft = tableProps?.GetFirstChild<BiDiVisual>().IsOn() ?? false,
                 IsAutoFit = isAutoFit,
                 CellSpacingPoints = cellSpacingPoints
             }
@@ -825,7 +835,7 @@ sealed partial class DocumentParser
 
         // The rules at the first row's two ends, which place the table (TableStyleParser.ResolveTableShifts).
         var (leftHalf, rightHalf) = TableLayout.OuterHalfBorders(placed);
-        var shifts = TableStyleParser.ResolveTableShifts(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin, leftHalf, rightHalf);
+        var shifts = TableStyleParser.ResolveTableShifts(compatibilityMode, declaredIndent, styleInfo != null, firstCellLeftMargin, leftHalf, rightHalf, placed.Properties.IsRightToLeft);
         return new()
         {
             Rows = rows,

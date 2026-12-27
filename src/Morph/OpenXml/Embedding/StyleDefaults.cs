@@ -12,6 +12,7 @@ sealed record StyleDefaults(
     DeclaredTypography Typography,
     string? ColorHex,
     DeclaredRunProperties? DeclaredRun,
+    LanguageTags? Languages,
     string? EastAsiaFontFamily,
     string UnnamedEastAsiaFontFamily,
     double SpacingBeforePoints,
@@ -19,6 +20,7 @@ sealed record StyleDefaults(
     double LeftIndentPoints,
     double RightIndentPoints,
     TextAlignment Alignment,
+    EastAsianLayout EastAsianLayout,
     double LineSpacingMultiplier,
     double? DeclaredLineSpacingMultiplier)
 {
@@ -37,6 +39,7 @@ sealed record StyleDefaults(
             SpacingAfterPoints = spacing.SpacingAfterPoints ?? Unlike(SpacingAfterPoints, document.SpacingAfterPoints),
             LeftIndentPoints = spacing.LeftIndentPoints ?? Unlike(LeftIndentPoints, document.LeftIndentPoints),
             RightIndentPoints = spacing.RightIndentPoints ?? Unlike(RightIndentPoints, document.RightIndentPoints),
+            Alignment = spacing.Alignment ?? (Alignment == document.Alignment ? null : Alignment),
             LineSpacingRule = states ? spacing.LineSpacingRule : LineSpacingRule.Auto,
             LineSpacingMultiplier = states ? spacing.LineSpacingMultiplier : LineMultiplier,
             LineSpacingPoints = states ? spacing.LineSpacingPoints : null

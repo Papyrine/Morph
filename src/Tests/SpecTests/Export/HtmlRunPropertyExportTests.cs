@@ -162,7 +162,7 @@ public class HtmlRunPropertyExportTests
             OutlineOnly = true
         });
 
-        await Assert.That(html).Contains("-webkit-text-stroke: 0.04em currentColor; -webkit-text-fill-color: transparent");
+        await Assert.That(html).Contains("-webkit-text-stroke: 0.6pt currentColor; -webkit-text-fill-color: transparent");
     }
 
     [Test]

@@ -44,6 +44,8 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "•",
+        "IsHidden": false,
+        "TakesRoom": true,
         "Level": 0,
         "DrawsInOwnFont": false,
         "IndentPoints": 36.0,
@@ -117,6 +119,8 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "◦",
+        "IsHidden": false,
+        "TakesRoom": true,
         "Level": 1,
         "DrawsInOwnFont": false,
         "IndentPoints": 72.0,

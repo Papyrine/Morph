@@ -456,7 +456,7 @@ static class PdfPainter
         // w14:shadow under the glyphs, offset along its direction (TextEffectGeometry), drawn crisp.
         if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
-            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
+            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints);
             surface.SetFill(context.GetFill(PdfRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255.0)));
             surface.SetStroke(null);
             surface.DrawGlyphs(new((float) (startX + offsetX), (float) (baseline + offsetY)), face.Font, (float) glyphSize, text, glyphs);
@@ -495,10 +495,15 @@ static class PdfPainter
             sheared = surface.PushTransform(new(1, 0, -skew, 1, skew * (float) baseline, 0));
         }
 
-        surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
+        // Hollow text (w:outline) has an outline and no fill
+        var (drawnOutline, hollow) = TextEffectGeometry.DrawnOutline(properties);
+        if (!hollow)
+        {
+            surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
+        }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (properties.Outline is { } outline)
+        if (drawnOutline is { } outline)
         {
             surface.SetFill(null);
             surface.SetStroke(context.GetStroke(PdfRenderContext.ParseColor(outline.ColorHex), outline.WidthPoints) with

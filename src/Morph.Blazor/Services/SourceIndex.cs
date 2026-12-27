@@ -314,7 +314,7 @@ sealed class SourceIndex
 
                 // What a wrap or a justified line dropped, and a soft hyphen, which the measurer never
                 // lays out (CanonicalParagraphMeasurer.Flatten)
-                if (candidate is ' ' or '\n' or '\u00AD')
+                if (candidate is ' ' or '\n' or '\u00AD' or EastAsianText.Space)
                 {
                     character++;
                     continue;

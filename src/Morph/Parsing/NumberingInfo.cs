@@ -9,6 +9,18 @@ sealed record NumberingInfo
     public required string Text { get; init; }
 
     /// <summary>
+    /// Whether the level's marker is hidden text (<c>w:lvl/w:rPr/w:vanish</c>): <see cref="Text"/> is empty
+    /// then, and the paragraph's text stands past the tab all the same.
+    /// </summary>
+    public bool IsHidden { get; init; }
+
+    /// <summary>
+    /// Whether the first line's text follows a marker, seen or hidden. A level with no text of its own has
+    /// none, and its paragraph starts where any other does.
+    /// </summary>
+    public bool TakesRoom => Text.Length > 0 || IsHidden;
+
+    /// <summary>
     /// The paragraph's own counter in its level's <c>w:numFmt</c>, without the level text round it
     /// ("3" where <see cref="Text"/> is "3."). It is what a page number carries as its chapter
     /// (<see cref="PageSettings.ChapterStyle"/>). Null for a bullet.
@@ -53,6 +65,14 @@ sealed record NumberingInfo
     /// (business-plans/12's SWOT bullets declare lavender/grey at the level).
     /// </summary>
     public string? ColorHex { get; init; }
+
+    /// <summary>
+    /// All that a Word list's marker is drawn in: its paragraph mark's look with what the level states
+    /// (<c>w:lvl/w:rPr</c>) over it (<c>DocumentParser.MarkerLook</c>). Null on a slide and in HTML, where the
+    /// marker takes after its paragraph's first run, with <see cref="FontSizePoints"/> and
+    /// <see cref="ColorHex"/> over it.
+    /// </summary>
+    public RunProperties? Look { get; init; }
 
     /// <summary>
     /// The indent position for the number/bullet in points (from left margin).

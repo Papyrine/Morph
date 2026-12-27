@@ -369,7 +369,7 @@ static class SkiaPainter
         // softened by its blur, under the glyphs (TextEffectGeometry).
         if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
-            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
+            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints);
             using var shadowPaint = new SKPaint
             {
                 IsAntialias = true,
@@ -379,9 +379,13 @@ static class SkiaPainter
             Draw(penX + offsetX, y + P(context, offsetY), shadowPaint);
         }
 
+        // Hollow text (w:outline) has an outline and no fill
+        var (drawnOutline, hollow) = TextEffectGeometry.DrawnOutline(properties);
+
         // A bold run in a face that is not bold: the glyphs are filled and stroked, which thickens every
         // stem by the stroke's width (BoldSimulation). The paint is shared, so it is put back after.
-        if (properties.SyntheticBold != SyntheticBold.None)
+        if (properties.SyntheticBold != SyntheticBold.None &&
+            !hollow)
         {
             paint.Style = SKPaintStyle.StrokeAndFill;
             paint.StrokeWidth = P(context, BoldSimulation.StrokeWidthPoints(properties.SyntheticBold, VerticalRunPosition.RenderSizePoints(properties), 72.0 / context.Dpi));
@@ -390,13 +394,13 @@ static class SkiaPainter
             paint.Style = SKPaintStyle.Fill;
             paint.StrokeWidth = 0;
         }
-        else
+        else if (!hollow)
         {
             Fill();
         }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (properties.Outline is { } outline)
+        if (drawnOutline is { } outline)
         {
             using var outlinePaint = new SKPaint
             {

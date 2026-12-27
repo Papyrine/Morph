@@ -36,9 +36,9 @@ static class PixelProbe
     public static string Line(string text, string properties = "") =>
         $"""<w:p><w:pPr>{properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r></w:p>""";
 
-    /// <summary>Where every line's text starts.</summary>
-    public static double[] Texts(int mode, string body, int margin = 1440) =>
-        [.. Placed(mode, body, margin).OfType<PlacedLine>().Where(_ => _.Runs.Any(run => run.Text.Trim() != "")).Select(_ => Pixel(_.Runs[0].X))];
+    /// <summary>Where every line's text starts, those of the page's header first.</summary>
+    public static double[] Texts(int mode, string body, int margin = 1440, string header = "") =>
+        [.. Placed(mode, body, margin, header).OfType<PlacedLine>().Where(_ => _.Runs.Any(run => run.Text.Trim() != "")).Select(_ => Pixel(_.Runs[0].X))];
 
     /// <summary>Where every vertical rule starts, each once.</summary>
     public static double[] Rules(int mode, string body, int margin = 1440) =>
@@ -62,11 +62,11 @@ static class PixelProbe
     public static IEnumerable<PlacedTableRow> Rows(int mode, string body, int margin = 1440) =>
         Placed(mode, body, margin).OfType<PlacedTableRow>();
 
-    static IEnumerable<PlacedItem> Placed(int mode, string body, int margin)
+    static IEnumerable<PlacedItem> Placed(int mode, string body, int margin, string header = "")
     {
-        var document = Parse(mode, body, margin);
+        var document = Parse(mode, body, margin, header);
         return new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
-            .Layout(document.Elements, document.PageSettings)
+            .Layout(document.Elements, document.PageSettings, document.Header)
             .Pages
             .SelectMany(_ => Within(_.Items));
     }
@@ -89,15 +89,22 @@ static class PixelProbe
         }
     }
 
-    static ParsedDocument Parse(int mode, string body, int margin)
+    static ParsedDocument Parse(int mode, string body, int margin, string header)
     {
         using var stream = new MemoryStream();
         using (var package = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
         {
             var main = package.AddMainDocumentPart();
+            var reference = "";
+            if (header != "")
+            {
+                Write(main.AddNewPart<HeaderPart>("header"), $"<w:hdr {space}>{header}<w:p/></w:hdr>");
+                reference = """<w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/>""";
+            }
+
             Write(
                 main,
-                $"""<w:document {space}><w:body>{body}<w:p/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" w:bottom="720" w:left="{margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>""");
+                $"""<w:document {space}><w:body>{body}<w:p/><w:sectPr>{reference}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="1440" w:bottom="720" w:left="{margin}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>""");
             Write(
                 main.AddNewPart<DocumentSettingsPart>(),
                 $"""<w:settings {space}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="{mode}"/></w:compat></w:settings>""");

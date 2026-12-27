@@ -20,7 +20,7 @@
     },
     {
       "Page": 3,
-      "ErrorMetric": 0.0716,
+      "ErrorMetric": 0.0715,
       "Ssim": 0.9243,
       "ExpectedFile": "expected_0003.png",
       "VerifiedFile": "skia_result#page_0003.verified.png",
@@ -28,16 +28,16 @@
     },
     {
       "Page": 4,
-      "ErrorMetric": 0.056,
-      "Ssim": 0.9502,
+      "ErrorMetric": 0.0559,
+      "Ssim": 0.9503,
       "ExpectedFile": "expected_0004.png",
       "VerifiedFile": "skia_result#page_0004.verified.png",
       "ReceivedFile": "skia_result#page_0004.received.png"
     },
     {
       "Page": 5,
-      "ErrorMetric": 0.0886,
-      "Ssim": 0.9278,
+      "ErrorMetric": 0.0885,
+      "Ssim": 0.9279,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "skia_result#page_0005.verified.png",
       "ReceivedFile": "skia_result#page_0005.received.png"
@@ -52,15 +52,15 @@
     },
     {
       "Page": 7,
-      "ErrorMetric": 0.0113,
-      "Ssim": 0.9919,
+      "ErrorMetric": 0.0112,
+      "Ssim": 0.9921,
       "ExpectedFile": "expected_0007.png",
       "VerifiedFile": "skia_result#page_0007.verified.png",
       "ReceivedFile": "skia_result#page_0007.received.png"
     },
     {
       "Page": 8,
-      "ErrorMetric": 0.1082,
+      "ErrorMetric": 0.1081,
       "Ssim": 0.9201,
       "ExpectedFile": "expected_0008.png",
       "VerifiedFile": "skia_result#page_0008.verified.png",
@@ -68,7 +68,7 @@
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0733,
+      "ErrorMetric": 0.0732,
       "Ssim": 0.9376,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "skia_result#page_0009.verified.png",
@@ -76,16 +76,16 @@
     },
     {
       "Page": 10,
-      "ErrorMetric": 0.0972,
-      "Ssim": 0.9022,
+      "ErrorMetric": 0.0971,
+      "Ssim": 0.9023,
       "ExpectedFile": "expected_0010.png",
       "VerifiedFile": "skia_result#page_0010.verified.png",
       "ReceivedFile": "skia_result#page_0010.received.png"
     },
     {
       "Page": 11,
-      "ErrorMetric": 0.0835,
-      "Ssim": 0.9375,
+      "ErrorMetric": 0.0833,
+      "Ssim": 0.9384,
       "ExpectedFile": "expected_0011.png",
       "VerifiedFile": "skia_result#page_0011.verified.png",
       "ReceivedFile": "skia_result#page_0011.received.png"
@@ -140,7 +140,7 @@
     },
     {
       "Page": 18,
-      "ErrorMetric": 0.0626,
+      "ErrorMetric": 0.0625,
       "Ssim": 0.9449,
       "ExpectedFile": "expected_0018.png",
       "VerifiedFile": "skia_result#page_0018.verified.png",

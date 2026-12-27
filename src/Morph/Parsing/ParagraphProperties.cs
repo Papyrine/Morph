@@ -63,6 +63,12 @@ sealed record ParagraphProperties
     /// </summary>
     public double GridLinePitchPoints { get; init; }
 
+    /// <summary>
+    /// What the paragraph switches off of the line rules for East Asian text (<c>w:kinsoku</c>,
+    /// <c>w:wordWrap</c>, <c>w:autoSpaceDE</c>, <c>w:autoSpaceDN</c>).
+    /// </summary>
+    public EastAsianLayout EastAsianLayout { get; init; }
+
     public double FirstLineIndentPoints { get; init; }
     public double LeftIndentPoints { get; init; }
     public double RightIndentPoints { get; init; }

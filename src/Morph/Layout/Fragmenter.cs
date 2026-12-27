@@ -5530,6 +5530,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     cellWidth += colWidths[gridColIndex + offset];
                 }
 
+                var boxX = CellLeft(table, tableX, tableWidth, cellX, cellWidth);
                 if (merges != null &&
                     MergeAt(merges, table, cell, rowIndex, gridColIndex) is var (spanned, merge) &&
                     spanned)
@@ -5537,7 +5538,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (merge is {Host: null})
                     {
                         merge.From = rowIndex;
-                        merge.X = cellX;
+                        merge.X = boxX;
                         merge.Top = rowY;
                         merge.Width = cellWidth;
                         merge.CellIndex = cells.Count;
@@ -5565,7 +5566,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (start == null)
                 {
                     // This cell finished on an earlier fragment; it still draws its box and sides.
-                    cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, [], BottomEdgeInset: bottomEdge, Diagonals: cell.Properties.Diagonals));
+                    cells.Add(new(boxX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, [], BottomEdgeInset: bottomEdge, Diagonals: cell.Properties.Diagonals));
                     dataBars.Add(null);
                     cellX += cellWidth;
                     gridColIndex += span;
@@ -5577,7 +5578,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var paragraphTops = isFirstFragment ? new List<float>() : null;
                 var (content, continuation, height) = LayoutCellFragment(
                     cell,
-                    cellX + insetLeft,
+                    boxX + insetLeft,
                     rowY + (float) padding.Top + topEdge,
                     cellWidth - insetLeft - insetRight,
                     budget,
@@ -5585,7 +5586,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     start.Value,
                     budget,
                     row,
-                    cellX + cellWidth,
+                    boxX + cellWidth,
                     paragraphTops);
 
                 continuations[cellIndex] = continuation;
@@ -5598,15 +5599,15 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 List<PlacedItem> floatShapes = [];
                 if (paragraphTops != null)
                 {
-                    floatShapes = [.. ResolveCellFloats(cell, cellX, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
-                    List<PlacedItem> frontShapes = [.. ResolveCellFloats(cell, cellX, cellWidth, available, cellX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
+                    floatShapes = [.. ResolveCellFloats(cell, boxX, cellWidth, available, boxX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: true)];
+                    List<PlacedItem> frontShapes = [.. ResolveCellFloats(cell, boxX, cellWidth, available, boxX + insetLeft, rowY + (float) padding.Top + topEdge, paragraphTops, behindText: false)];
                     if (frontShapes.Count > 0)
                     {
                         content = [.. content, .. frontShapes];
                     }
                 }
 
-                cells.Add(new(cellX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, content, cell.Properties.ClipOverflow, (float) cell.Properties.ClipSpillLeftPoints, (float) cell.Properties.ClipSpillRightPoints, bottomEdge, cell.Properties.Diagonals, floatShapes));
+                cells.Add(new(boxX, rowY, cellWidth, available, cell.Properties.BackgroundColorHex, drawn, content, cell.Properties.ClipOverflow, (float) cell.Properties.ClipSpillLeftPoints, (float) cell.Properties.ClipSpillRightPoints, bottomEdge, cell.Properties.Diagonals, floatShapes));
                 dataBars.Add(isFirstFragment ? cell.Properties.DataBar : null);
 
                 cellX += cellWidth;
@@ -5647,7 +5648,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
             var placed = new PlacedTableRow(tableX, rowY, tableWidth, fragmentHeight, table, rowIndex, false, boxed)
             {
-                GridOrigin = FlowOrigin(table, tableX)
+                GridOrigin = FlowOrigin(table, tableX, tableWidth)
             };
             return (placed, continuations, fragmentHeight, usedHeight + horizontalEdges, hosted);
         }
@@ -5754,6 +5755,18 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static CellBorders? FragmentBorders(TableCell cell, TableElement table, int rowIndex, int gridColIndex, int colCount, TableRow row) =>
             TableLayout.ResolveCellBorders(cell.Properties, table.Properties, rowIndex, gridColIndex, table.Rows.Count, colCount, row, table.Rows);
 
+        // Where a cell's box starts, `cellX` being where its first grid column does counted from the table's
+        // left: a right-to-left table counts them from its right.
+        static float CellLeft(TableElement table, float tableX, float tableWidth, float cellX, float cellWidth)
+        {
+            if (table.Properties.IsRightToLeft)
+            {
+                return tableX + tableWidth - (cellX - tableX) - cellWidth;
+            }
+
+            return cellX;
+        }
+
         // The width of the grid columns a row's w:gridBefore leaves empty — where its first cell starts.
         static float LeadingGridWidth(float[] colWidths, int gridBefore)
         {
@@ -5807,7 +5820,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             // its slot (TableLayout.CellSpacingInsets carries the Word-probed gap law). A synthetic
             // content-less cell carries the frame so the painters need no new item kind.
             if (detached &&
-                table.Properties.DefaultBorders is {HasAnyBorder: true} frame)
+                TableLayout.Frame(table.Properties) is {HasAnyBorder: true} frame)
             {
                 var frameEdges = new CellBorders
                 {
@@ -5830,6 +5843,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     cellWidth += colWidths[gridColIndex + offset];
                 }
 
+                var slotX = CellLeft(table, tableX, tableWidth, cellX, cellWidth);
                 if (merges != null &&
                     MergeAt(merges, table, cell, rowIndex, gridColIndex) is var (spanned, merge) &&
                     spanned)
@@ -5837,7 +5851,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     if (merge is {Host: null})
                     {
                         merge.From = rowIndex;
-                        merge.X = cellX;
+                        merge.X = slotX;
                         merge.Top = rowY;
                         merge.Width = cellWidth;
                         merge.CellIndex = cells.Count;
@@ -5853,7 +5867,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     if (resumeMerges)
                     {
-                        (resumed ??= []).Add((cells.Count, gridColIndex, cellX));
+                        (resumed ??= []).Add((cells.Count, gridColIndex, slotX));
                     }
 
                     cellX += cellWidth;
@@ -5870,10 +5884,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 var cellBottomEdge = endRowIndex == lastRowIndex ? bottomEdge : 0f;
                 if (cell.Properties.GapColorHex is { } gapColor)
                 {
-                    gaps.Add(new(cellX, rowY, cellWidth, cellHeight, gapColor));
+                    gaps.Add(new(slotX, rowY, cellWidth, cellHeight, gapColor));
                 }
 
-                var boxX = cellX;
+                var boxX = slotX;
                 var boxY = rowY;
                 var boxWidth = cellWidth;
                 var boxHeight = cellHeight;
@@ -5969,7 +5983,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     {
                         var segmentHeight = rowHeights[rowIndex + segment];
                         var isLast = segment == sideSegments.Length - 1;
-                        cells.Add(new(cellX, segmentY, cellWidth, segmentHeight, null, sideSegments[segment], [], BottomEdgeInset: isLast ? cellBottomEdge : 0f));
+                        cells.Add(new(slotX, segmentY, cellWidth, segmentHeight, null, sideSegments[segment], [], BottomEdgeInset: isLast ? cellBottomEdge : 0f));
                         segmentY += segmentHeight;
                     }
                 }
@@ -5986,7 +6000,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var placed = new PlacedTableRow(tableX, rowY, tableWidth, rowHeight, table, rowIndex, isRepeatedHeader, cells)
             {
                 Gaps = gaps,
-                GridOrigin = FlowOrigin(table, tableX),
+                GridOrigin = FlowOrigin(table, tableX, tableWidth),
                 Fills = fills ?? []
             };
             if (hosted != null)
@@ -6671,10 +6685,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         float NestedTableLeft(TableElement table, float left, float width)
         {
             var properties = table.Properties;
-            if (properties.Alignment is not (TextAlignment.Center or TextAlignment.Right))
+            var fromLeft = properties.Alignment is not (TextAlignment.Center or TextAlignment.Right);
+
+            // As far in as its indent and half its rule (TableShifts.InCell).
+            var inset = (float) Math.Max(properties.IndentPoints, properties.Shifts.InCell);
+            if (fromLeft &&
+                !properties.IsRightToLeft)
             {
-                // As far in as its indent and half its rule (TableShifts.InCell).
-                return left + (float) Math.Max(properties.IndentPoints, properties.Shifts.InCell);
+                return left + inset;
             }
 
             var colCount = TableLayout.GetColumnCount(table);
@@ -6683,8 +6701,42 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return left;
             }
 
-            var slack = width - TableGeometry(table, colCount, width).ColWidths.Sum();
-            return properties.Alignment == TextAlignment.Center ? left + slack / 2 : left + slack + (float) properties.Shifts.RightAligned;
+            var tableWidth = TableGeometry(table, colCount, width).ColWidths.Sum();
+            var slack = width - tableWidth;
+            var tableX = properties.Alignment switch
+            {
+                _ when fromLeft => left + inset,
+                TextAlignment.Center => left + slack / 2,
+                _ => left + slack + (properties.IsRightToLeft ? 0 : (float) properties.Shifts.RightAligned)
+            };
+            return FromItsStart(table, tableX, tableWidth, left, width);
+        }
+
+        // Where a table stands that would stand at `tableX` were its columns to run from the left: a
+        // right-to-left one is placed so from the right of its room.
+        static float FromItsStart(TableElement table, float tableX, float tableWidth, float areaLeft, float areaWidth)
+        {
+            if (table.Properties.IsRightToLeft)
+            {
+                return areaLeft + areaWidth - (tableX - areaLeft) - tableWidth;
+            }
+
+            return tableX;
+        }
+
+        // Where a header's or a footer's table stands, by its indent alone.
+        float BandTableLeft(TableElement table, float left, float width)
+        {
+            var tableX = left + (float) (table.Properties.IndentPoints + table.Properties.Shifts.Indented);
+            var colCount = TableLayout.GetColumnCount(table);
+            if (!table.Properties.IsRightToLeft ||
+                colCount == 0 ||
+                table.Rows.Count == 0)
+            {
+                return tableX;
+            }
+
+            return FromItsStart(table, tableX, TableGeometry(table, colCount, width).ColWidths.Sum(), left, width);
         }
 
         // The rows of a nested table from `from` on that fit above `limit`, for a cell that breaks across
@@ -7527,7 +7579,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 {
                     bandY += above.BeforeTable(bandTable);
                     above = default;
-                    var (tableItems, tableHeight) = LayoutNestedTable(bandTable, left + (float) (bandTable.Properties.IndentPoints + bandTable.Properties.Shifts.Indented), bandY, width, left);
+                    var (tableItems, tableHeight) = LayoutNestedTable(bandTable, BandTableLeft(bandTable, left, width), bandY, width, left);
                     result.AddRange(tableItems);
                     bandY += tableHeight;
                     continue;
@@ -8226,12 +8278,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         float ComputeTableX(TableElement table, float tableWidth)
         {
             var slack = columnWidth - tableWidth;
-            return table.Properties.Alignment switch
+            var tableX = table.Properties.Alignment switch
             {
                 TextAlignment.Center => ColumnLeft + slack / 2,
                 TextAlignment.Right => ColumnLeft + slack + (float) table.Properties.Shifts.RightAligned,
                 _ => ColumnLeft + (float) (table.Properties.IndentPoints + table.Properties.Shifts.Indented)
             };
+            return FromItsStart(table, tableX, tableWidth, ColumnLeft, columnWidth);
         }
 
         // What Word puts on a whole pixel for a centred or right-aligned table (PlacedTableRow.GridOrigin):
@@ -8246,8 +8299,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return areaLeft;
         }
 
-        // PlacedTableRow.GridOrigin of a table in the page's flow, whose first grid line is at tableX.
-        float FlowOrigin(TableElement table, float tableX)
+        // PlacedTableRow.GridOrigin of a table in the page's flow, whose leftmost grid line is at tableX.
+        float FlowOrigin(TableElement table, float tableX, float tableWidth)
         {
             var properties = table.Properties;
             if (properties.Alignment is TextAlignment.Center or TextAlignment.Right)
@@ -8255,7 +8308,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return AlignedOrigin(table, tableX, ColumnLeft);
             }
 
-            return tableX - (float) (properties.IndentPoints + properties.Shifts.Indented);
+            var indent = (float) (properties.IndentPoints + properties.Shifts.Indented);
+            if (properties.IsRightToLeft)
+            {
+                return tableX + tableWidth + indent;
+            }
+
+            return tableX - indent;
         }
 
         // Advances to the next column or page when the height will not fit in the space left (a 2% rounding
@@ -8883,7 +8942,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static float FirstLineIndentOffset(ParagraphProperties properties, int lineIndex)
         {
             if (lineIndex == 0 &&
-                properties.Numbering is not {Text.Length: > 0})
+                properties.Numbering is not {TakesRoom: true})
             {
                 return (float) (properties.FirstLineIndentPoints - properties.HangingIndentPoints);
             }
@@ -8925,11 +8984,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         PlacedRun[] LineRuns(ParagraphElement paragraph, LaidOutLine line, int lineIndex, float lineLeft, float textStart, float? markerX = null)
         {
             if (lineIndex == 0 &&
-                paragraph.Properties.Numbering is {Text.Length: > 0} numbering)
+                paragraph.Properties.Numbering is {TakesRoom: true} numbering)
             {
                 if (markerX is { } moved)
                 {
-                    var movedMarker = MarkerRuns(paragraph, numbering, OnWordPixel(moved)).ToList();
+                    var movedMarker = MarkerRuns(paragraph, numbering, OnWordPixel(moved), textStart).ToList();
                     FillBox.Lay(movedMarker, measurer.FontBox);
                     return [.. movedMarker, .. MapRuns(line, textStart)];
                 }
@@ -8939,8 +8998,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // narrowed the first line by).
                 var (markerOffset, shift) = measurer.MarkerPlacement(paragraph);
                 var indent = paragraph.Properties.LeftIndentPoints;
-                var text = MapRuns(line, shift == 0 ? textStart : IndentedPixel(lineLeft + shift, indent + shift));
-                var marker = MarkerRuns(paragraph, numbering, IndentedPixel(lineLeft + markerOffset, indent + markerOffset)).ToList();
+                var textX = shift == 0 ? textStart : IndentedPixel(lineLeft + shift, indent + shift);
+                var text = MapRuns(line, textX);
+                var marker = MarkerRuns(paragraph, numbering, IndentedPixel(lineLeft + markerOffset, indent + markerOffset), textX).ToList();
                 FillBox.Lay(marker, measurer.FontBox);
                 return [.. marker, .. text];
             }
@@ -8952,14 +9012,53 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // left of the text (or right-aligned just before it when there is no hanging indent). The
         // paragraph's LeftIndent already sets the text edge, so the marker offsets back from there. A
         // marker its font lacks some of is a run for each font it is in.
-        IEnumerable<PlacedRun> MarkerRuns(ParagraphElement paragraph, NumberingInfo numbering, float markerX)
+        //
+        // Its highlight and shading go on over the tab after it, to the text at textX, and so does the line that
+        // marks an inserted or deleted one, but no other line of its own (Word 16's XPS, 2026-12-27).
+        IEnumerable<PlacedRun> MarkerRuns(ParagraphElement paragraph, NumberingInfo numbering, float markerX, float textX)
         {
+            if (numbering.Text.Length == 0)
+            {
+                yield break;
+            }
+
             var markerProperties = measurer.Drawn(CanonicalParagraphMeasurer.MarkerProperties(paragraph, numbering));
+            var baselineShift = measurer.MarkerShift(markerProperties);
             foreach (var (text, properties) in measurer.InFonts(numbering.Text, markerProperties))
             {
                 var width = measurer.MeasureRunWidth(text, properties);
-                yield return new(markerX, width, text, properties, Glyphs: measurer.Glyphs(properties, text), Strike: measurer.Strike(properties));
+                var placed = new PlacedRun(markerX, width, text, properties, BaselineShift: baselineShift, Glyphs: measurer.Glyphs(properties, text), Strike: measurer.Strike(properties));
                 markerX += width;
+                if (!TextRelief.Applies(properties))
+                {
+                    yield return placed;
+                    continue;
+                }
+
+                foreach (var copy in TextRelief.Draw(placed))
+                {
+                    yield return copy;
+                }
+            }
+
+            var revised = markerProperties.Revision != TrackedRevision.None;
+            if (textX > markerX &&
+                numbering.Suffix == ListMarkerSuffix.Tab &&
+                (revised || markerProperties.BackgroundColorHex != null))
+            {
+                yield return new(
+                    markerX,
+                    textX - markerX,
+                    " ",
+                    markerProperties with
+                    {
+                        Underline = revised && markerProperties.Underline,
+                        Strikethrough = revised && markerProperties.Strikethrough,
+                        DoubleStrikethrough = false,
+                        CharacterScalePercent = 100
+                    },
+                    InkOnly: true,
+                    Strike: measurer.Strike(markerProperties));
             }
         }
 

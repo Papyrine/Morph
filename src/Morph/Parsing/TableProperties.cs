@@ -169,6 +169,14 @@ sealed record TableProperties
     public TextAlignment Alignment { get; init; } = TextAlignment.Left;
 
     /// <summary>
+    /// Whether the columns run from right to left (<c>w:bidiVisual</c>). The rows keep their cells in reading
+    /// order, the first one the rightmost, and what is said of a left side here and on the cells (the indent,
+    /// an alignment, a border) is meant for the side the table starts at, the right; only the cells' margins
+    /// stay as they are. Word-probed 2026-12-27 (<c>_probe_bidi</c>, <c>_probe_bidimore</c>).
+    /// </summary>
+    public bool IsRightToLeft { get; init; }
+
+    /// <summary>
     /// Whether the table uses automatic column-width fitting (w:tblLayout/@type="autofit").
     /// Default true matches Word's behaviour for tables without an explicit layout type.
     /// When false, column widths are taken verbatim from <see cref="GridColumnWidths"/>.

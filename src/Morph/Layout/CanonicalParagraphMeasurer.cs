@@ -263,9 +263,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
             if (tallestImage > 0)
             {
-                var ascent = (float) LineAscent(
-                                 NaturalAscent(paragraph, wrapped[i], first: i == 0), props, wrapped[i].Pitch)
-                             + (grid?.AscentShift ?? 0)
+                var natural = NaturalAscent(paragraph, wrapped[i], first: i == 0);
+                var ascent = (grid == null
+                                 ? (float) LineAscent(natural, props, wrapped[i].Pitch)
+                                 : natural + grid.Value.AscentShift)
                              + raised
                              + emphasis.Ascent;
                 // A picture alone on its line has no pitch of its own in the wrap: its line is the
@@ -369,27 +370,15 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             textAscent = SlideAscent(paragraph, line, naturalPitch);
         }
 
-        var naturalAscent = textAscent;
-        textAscent = (float) LineAscent(textAscent, props, naturalPitch);
-
         // On the document grid the box is whole grid pitches and the text is centred in it.
         if (OnGrid(props, naturalPitch) is { } grid)
         {
             textHeight = grid.Height;
             textAscent += grid.AscentShift;
         }
-        // An at-least line on the grid keeps its text where a single grid line would set it, that
-        // line at the foot of the box and the rest of the box above. XPS-read (_probe_gridleast,
-        // 2026-11-28, Arial on a 36pt grid): a 50pt at-least line of 12pt has its baseline 37.1pt
-        // down, the 36pt grid line's 23.0 under 14pt of the box, and a 70pt one of 24pt 61.4, where
-        // off the grid both stand at their boxes' feet (47.3) as LineAscent sets them.
-        // document_grid_lines' "I0 least1000" stood 23px low. A box shorter than its grid line is
-        // left as it is.
-        else if (props is {GridLinePitchPoints: > 0, LineSpacingRule: LineSpacingRule.AtLeast} &&
-                 CanonicalTextMeasurer.GridLine(naturalPitch, props.GridLinePitchPoints, 1) is var (cellHeight, cellShift) &&
-                 textHeight >= cellHeight)
+        else
         {
-            textAscent = (float) (textHeight - cellHeight + naturalAscent + cellShift);
+            textAscent = (float) LineAscent(textAscent, props, naturalPitch);
         }
 
         // A run border (w:bdr) reserves its stack plus w:space above the font's line box and 1.3 times
@@ -494,15 +483,28 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         }
     }
 
-    // The height a line takes on the document grid and how far its baseline drops for it
-    // (CanonicalTextMeasurer.GridLine); null when the paragraph is not on the grid or its line rule is
-    // not "auto", which Word lays out off the grid.
+    // The height a line takes on the document grid and how far its baseline drops for it under the text's
+    // own ascent (CanonicalTextMeasurer.GridLine), which LineAscent then has no part in; null when the
+    // paragraph is not on the grid or its line is an exact one, which Word lays out off the grid.
+    //
+    // An at-least line is no shorter than the grid lines its text takes, and keeps its text where those
+    // would set it, at the foot of the box with the rest of the box above. Read off Word 16's XPS
+    // (2026-12-27, Arial at 12, 24 and 36pt on grids of 15.6, 18 and 36pt, at least 5 to 80pt): 12pt text at
+    // least 10 to 32pt is 36pt tall on a 36pt grid and 24pt at least 5 to 30pt is 31.2 on a 15.6pt one, where
+    // at least 50pt it is 50 with its baseline 42.4 down (_probe_gridleast, 2026-11-28, has two more).
     static (float Height, float AscentShift)? OnGrid(ParagraphProperties props, float naturalPitch)
     {
         if (props.GridLinePitchPoints <= 0 ||
-            props.LineSpacingRule != LineSpacingRule.Auto)
+            props.LineSpacingRule == LineSpacingRule.Exactly)
         {
             return null;
+        }
+
+        if (props.LineSpacingRule == LineSpacingRule.AtLeast)
+        {
+            var (cells, centred) = CanonicalTextMeasurer.GridLine(naturalPitch, props.GridLinePitchPoints, 1);
+            var least = Math.Max(cells, props.LineSpacingPoints);
+            return ((float) least, (float) (least - cells + centred));
         }
 
         var (height, shift) = CanonicalTextMeasurer.GridLine(naturalPitch, props.GridLinePitchPoints, props.LineSpacingMultiplier);
@@ -816,12 +818,13 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // Rockwell Bold title over a 6pt cell rule (_probe_m07s, read off Word's pages): without its shadow
     // the rule stands 5px (150 DPI) higher and matches the line alone (_probe_bigline: 77.5pt); a 12pt
     // shadow cast straight down sets the rule 24px lower, cast straight up 24px lower too with the
-    // glyphs 24px lower in the line, and cast at 44 degrees 16px lower (12 sin 44 = 8.3pt is 17.4px).
+    // glyphs 24px lower in the line, and cast at 44 degrees 16px lower (TextEffectGeometry.ShadowOffset is
+    // 11.3pt there, 23.6px, and 16.4 at 44 degrees).
     static float ShadowReach(RunProperties properties)
     {
         if (properties.Shadow is { } shadow)
         {
-            return (float) Math.Abs(shadow.DistancePoints * Math.Sin(shadow.DirectionDegrees * Math.PI / 180));
+            return (float) Math.Abs(TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints).Y);
         }
 
         return 0f;
@@ -916,7 +919,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         return fontPieces.Sum(_ => Width(_.Text, _.Metrics));
 
         float Width(string piece, FontMetrics font) =>
-            (float) CanonicalTextMeasurer.MeasureWidthPoints(font, piece, properties.FontSizePoints, WidthScale(properties), Kerning(font, properties), GlyphFeatures.Of(properties));
+            (float) (CanonicalTextMeasurer.MeasureWidthPoints(font, piece, VerticalRunPosition.RenderSizePoints(properties), WidthScale(properties), Kerning(font, properties), GlyphFeatures.Of(properties)) +
+                     properties.CharacterSpacingPoints * piece.Length);
     }
 
     /// <summary>
@@ -937,14 +941,30 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     }
 
     /// <summary>
-    /// The font a list marker draws in — the paragraph's first-run properties, swapped to the
-    /// bullet face for glyph markers, at the level's own size when it declares one. Shared by the
-    /// fragmenter's marker placement and the first-line shift below so measure and paint agree.
+    /// The font a list marker draws in — a Word list's own (<see cref="NumberingInfo.Look"/>), or the
+    /// paragraph's first-run properties at the level's own size when it declares one — swapped to the
+    /// bullet face for glyph markers. Shared by the fragmenter's marker placement and the first-line
+    /// shift below so measure and paint agree.
     /// </summary>
     internal static RunProperties MarkerProperties(ParagraphElement paragraph, NumberingInfo numbering)
     {
-        var firstProperties = paragraph.Runs.Count > 0 ? paragraph.Runs[0].Properties : new();
         var useBulletFont = FontHelpers.UseBulletFont(numbering.Text, numbering.FontFamily);
+        if (numbering.Look is { } look)
+        {
+            if (!useBulletFont)
+            {
+                return look;
+            }
+
+            return look with
+            {
+                FontFamily = "Morph Bullets",
+                Bold = false,
+                Italic = false
+            };
+        }
+
+        var firstProperties = paragraph.Runs.Count > 0 ? paragraph.Runs[0].Properties : new();
         return new()
         {
             FontFamily = useBulletFont
@@ -957,6 +977,22 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                    firstProperties.Bold,
             ColorHex = numbering.ColorHex ?? firstProperties.ColorHex
         };
+    }
+
+    /// <summary>
+    /// How far over its line's baseline a list marker is drawn, in points: a superscript's raise, and what
+    /// <c>w:position</c> lifts it by.
+    /// </summary>
+    internal float MarkerShift(RunProperties properties)
+    {
+        var shift = (float) properties.BaselineShiftPoints;
+        if (properties.VerticalAlignment != VerticalRunAlignment.Baseline &&
+            resolveFont(properties.FontFamily, properties.Bold, properties.Italic) is { } metrics)
+        {
+            shift += VerticalRunPosition.BaselineShiftPoints(properties, (double) metrics.DescentUnits / metrics.UnitsPerEm * properties.FontSizePoints);
+        }
+
+        return shift;
     }
 
     /// <summary>
@@ -992,8 +1028,23 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         }
 
         var firstProperties = paragraph.Runs.Count > 0 ? paragraph.Runs[0].Properties : MarkProperties(paragraph);
-        var size = numbering.FontSizePoints ?? firstProperties.FontSizePoints;
         var family = numbering.FontFamily;
+        var raised = Math.Max(0, (float) (numbering.Look?.BaselineShiftPoints ?? 0));
+        if (numbering.Look is { } look &&
+            !FontHelpers.IsProprietaryBulletFont(family))
+        {
+            // In the text's own face and size it changes nothing, unless it is raised
+            if (raised == 0 &&
+                look.FontSizePoints <= firstProperties.FontSizePoints &&
+                look.FontFamily.Equals(firstProperties.FontFamily, StringComparison.OrdinalIgnoreCase))
+            {
+                return 0;
+            }
+
+            return AscentPoints(look) + raised;
+        }
+
+        var size = numbering.Look?.FontSizePoints ?? numbering.FontSizePoints ?? firstProperties.FontSizePoints;
         if (family == null)
         {
             // The label is in the text's face: it only stands taller when it is declared larger.
@@ -1011,12 +1062,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
         if (family.Equals("Symbol", StringComparison.OrdinalIgnoreCase))
         {
-            return (float) (size * 2059 / 2048.0);
+            return (float) (size * 2059 / 2048.0) + raised;
         }
 
         if (family.Equals("Wingdings", StringComparison.OrdinalIgnoreCase))
         {
-            return (float) (size * 1841 / 2048.0);
+            return (float) (size * 1841 / 2048.0) + raised;
         }
 
         if (FontHelpers.IsProprietaryBulletFont(family))
@@ -1064,7 +1115,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     public (float MarkerOffset, float TextShift) MarkerPlacement(ParagraphElement paragraph, float? startAt = null)
     {
         var properties = paragraph.Properties;
-        if (properties.Numbering is not {Text.Length: > 0} numbering)
+        if (properties.Numbering is not {TakesRoom: true} numbering)
         {
             return (0, 0);
         }
@@ -1224,14 +1275,16 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // Pixels: the unrounded linear advance, summed per line and quantized once (pen-position rounding).
     // Text, Properties: carried for the line's segments; never in the width/pitch arithmetic.
     // BreaksBefore: may start a line though the piece before is not a space (after a hyphen, TokenizeText;
-    // on either side of a drawing, BreakBesideDrawings).
+    // on either side of a drawing, BreakBesideDrawings; beside an ideograph, BreakBesideIdeographs).
+    // IsSpace with no text: the gap between East Asian text and Latin, where the line may break there.
     // BaselineShift: the run's super/subscript shift (VerticalRunPosition).
     // IsInset: a run border's side reserve (BorderStroke.RunBorderGlyphInset) — moves the pen, joins the
     // neighbouring word, belongs to no segment. Closes: the reserve after the run's text, not before.
     // FitPixels: what the piece costs the line OVER what it moves the pen (a run border's full reserve).
     // BorderInside: text of a bordered run that begins with a space, whose border grows no line
     // (BorderStroke.RunBorderReserves); on every piece of the run, since the RUN's first character decides.
-    // Continues: the rest of the word the piece before it began, in another font (GlyphBorrower).
+    // Continues: the rest of the word the piece before it began, in another font (GlyphBorrower), or an East
+    // Asian letter or a mark beside one where the line may not break (BreakBesideIdeographs).
     // Ruby: a phonetic guide and its base, which the piece holds whole and in place of text of its own.
     // Footnote/EndnoteReferenceId: the note the run cites, on its first text piece only.
     readonly record struct Piece(bool IsSpace, double Pixels, float Pitch, string Text, RunProperties Properties, LaidOutImage? Image, bool IsBreak, bool IsTab, PositionalTab? Positional = null, bool BreaksBefore = false, float BaselineShift = 0, bool IsInset = false, string? FootnoteReferenceId = null, string? EndnoteReferenceId = null, double FitPixels = 0, bool Closes = false, bool BorderInside = false, bool Continues = false, RubyBox? Ruby = null);
@@ -1637,9 +1690,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             }
 
             if (!splits ||
+                piece.IsInset ||
                 resolveFont(properties.FontFamily, properties.Bold, properties.Italic) is not { } metrics)
             {
                 result.Add(piece);
+                used += piece.Pixels;
                 continue;
             }
 
@@ -2003,14 +2058,14 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         }
 
         // The spaces waiting in the gap: how many, and how wide. A bordered run's opening reserve can
-        // wait there too (see the loop), and is not one.
+        // wait there too (see the loop), and is not one, and nor is a gap beside an ideograph.
         (int Count, double Pixels) GapSpaces()
         {
             var count = 0;
             var pixels = 0.0;
             foreach (var piece in gapPieces)
             {
-                if (piece.IsSpace)
+                if (IsSpaces(piece))
                 {
                     count += piece.Text.Length;
                     pixels += piece.Pixels;
@@ -2055,7 +2110,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             StartLine(pixels + wordPixels, fit + wordFit, pitch, opening);
             foreach (var piece in opening)
             {
-                if (piece.IsSpace)
+                if (IsSpaces(piece))
                 {
                     lineSpaces += piece.Text.Length;
                     lineSpacePixels += piece.Pixels;
@@ -2133,26 +2188,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             }
 
             var extraGapPixels = 0.0;
+            var extraLetterPixels = 0.0;
             if (lineSqueezed || (justify &&
                                  paragraph.Properties.Alignment == TextAlignment.Justify))
             {
-                var gaps = 0;
-                foreach (var piece in linePieces)
-                {
-                    if (piece.IsSpace)
-                    {
-                        gaps++;
-                    }
-                }
-
-                if (gaps > 0)
-                {
-                    var slack = measurePixels - linePixels;
-                    if (slack > 0 || lineSqueezed)
-                    {
-                        extraGapPixels = slack / gaps;
-                    }
-                }
+                (extraGapPixels, extraLetterPixels) = Spread(linePieces, measurePixels - linePixels, lineSqueezed);
             }
 
             var (segments, images, _, _, _) = BuildLineItems(
@@ -2164,7 +2204,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 tabRightIndent,
                 tabWidth,
                 LineTextStart(),
-                clampsTabStops);
+                clampsTabStops,
+                extraLetterPixels: extraLetterPixels);
 
             // The notes this line cites, in order — the fragmenter opens their page-bottom area when the
             // line lands. Null for the ordinary line, so nothing allocates.
@@ -2565,7 +2606,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     float FirstLineWidth(ParagraphElement paragraph, float wrapWidth)
     {
         var properties = paragraph.Properties;
-        if (properties.Numbering is {Text.Length: > 0})
+        if (properties.Numbering is {TakesRoom: true})
         {
             return wrapWidth - MarkerTextShift(paragraph);
         }
@@ -2596,7 +2637,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             return 0;
         }
 
-        if (properties.Numbering is {Text.Length: > 0})
+        if (properties.Numbering is {TakesRoom: true})
         {
             return MarkerTextShift(paragraph);
         }
@@ -2650,7 +2691,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         double columnWidthPoints,
         double lineStartPoints,
         bool clampsStops,
-        bool measureOnly = false)
+        bool measureOnly = false,
+        double extraLetterPixels = 0)
     {
         var segments = new List<WrapSegment>();
         var images = new List<LaidOutImage>();
@@ -2853,9 +2895,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
             // When justifying, a space is a widened gap between words, not part of a segment: end the
             // current word and advance past the space plus its even share of the leftover width. On a
-            // squeezed line the share is negative and the gap is narrowed by it.
-            if (extraGapPixels != 0 &&
-                piece.IsSpace)
+            // squeezed line the share is negative and the gap is narrowed by it. The gap beside an
+            // ideograph has no text to draw it with.
+            if (piece.IsSpace &&
+                !IsSpread(piece) &&
+                (extraGapPixels != 0 || piece.Text.Length == 0))
             {
                 FlushSegment();
                 cursor += piece.Pixels + extraGapPixels;
@@ -2889,6 +2933,15 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
             segmentBlank &= piece.IsSpace;
             cursor += piece.Pixels;
+
+            // A justified line is spread after each of its ideographs too
+            if (extraLetterPixels != 0 &&
+                pieceIndex < linePieces.Count - 1 &&
+                IsSpread(piece))
+            {
+                cursor += extraLetterPixels;
+                FlushSegment();
+            }
         }
 
         FlushSegment();
@@ -2988,9 +3041,109 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         return pieces;
     }
 
+    // A line breaks on either side of an ideograph, and a gap stands between one and a Latin letter
+    // (EastAsianText). Where the line may break the gap is dropped as a space is, and where it may not, as beside
+    // Hangul, it is part of the word, and so is what stands on its other side.
+    static List<Piece> BreakBesideIdeographs(List<Piece> pieces, EastAsianLayout layout)
+    {
+        var result = new List<Piece>(pieces.Count + 8);
+        foreach (var piece in pieces)
+        {
+            if (result.Count == 0 ||
+                !IsText(piece) ||
+                !IsText(result[^1]))
+            {
+                result.Add(piece);
+                continue;
+            }
+
+            var previous = result[^1];
+            var before = EastAsianText.Ends(previous.Text).Last;
+            var after = EastAsianText.Ends(piece.Text).First;
+            var breaks = EastAsianText.Breaks(before, after, piece.Properties.Languages?.EastAsian, layout);
+            var parted = EastAsianText.Parts(before, after, layout);
+            if (parted)
+            {
+                var gap = CanonicalTextMeasurer.PixelsFromPoints((float) previous.Properties.FontSizePoints) / 4;
+                result.Add(new(breaks, gap, previous.Pitch, "", previous.Properties, null, false, false, IsInset: !breaks, Continues: !breaks));
+            }
+
+            result.Add(piece with
+            {
+                BreaksBefore = piece.BreaksBefore || breaks,
+                Continues = piece.Continues || (!breaks && !piece.BreaksBefore && (EastAsianText.IsOne(before) || EastAsianText.IsOne(after)))
+            });
+        }
+
+        return result;
+
+        static bool IsText(Piece piece) =>
+            piece is
+            {
+                IsSpace: false,
+                IsBreak: false,
+                IsTab: false,
+                IsInset: false,
+                Image: null,
+                Text.Length: > 0
+            };
+    }
+
+    // The spaces a justified line is widened or narrowed at, and not an ideographic one, nor a gap with no text
+    static bool IsSpaces(Piece piece) =>
+        piece is {IsSpace: true, Text: [' ', ..]};
+
+    // A wide letter, which a justified line is spread after
+    static bool IsSpread(Piece piece) =>
+        piece.Text.Length > 0 &&
+        EastAsianText.IsWide(EastAsianText.Ends(piece.Text).Last);
+
+    // How a justified line's leftover width is shared: how much each space is widened by, and each ideograph.
+    // With no ideograph on the line the spaces take it all alike. With one, a space first takes up to an eighth of
+    // an em, and then every space and every ideograph but the line's last takes the same. Word 16's XPS (2026-12-27,
+    // MS Mincho at 20pt, six lines in six measures): four ideographs, a Latin word and three spaces with 21px to
+    // spare took a pixel after each ideograph and five at each space, and with 30px two and six; four ideographs
+    // and a space with 109 took 26 and 30.
+    static (double Gap, double Letter) Spread(List<Piece> pieces, double slackPixels, bool squeezed)
+    {
+        var gaps = 0;
+        var letters = 0;
+        for (var index = 0; index < pieces.Count; index++)
+        {
+            if (IsSpread(pieces[index]))
+            {
+                if (index < pieces.Count - 1)
+                {
+                    letters++;
+                }
+            }
+            else if (pieces[index].IsSpace)
+            {
+                gaps++;
+            }
+        }
+
+        if (slackPixels <= 0 && !squeezed)
+        {
+            return default;
+        }
+
+        if (letters == 0 || squeezed)
+        {
+            return gaps == 0 ? default : (slackPixels / gaps, 0);
+        }
+
+        var eighth = CanonicalTextMeasurer.PixelsFromPoints((float) pieces[0].Properties.FontSizePoints) / 8;
+        var first = gaps == 0 ? 0 : Math.Min(slackPixels / gaps, eighth);
+        var share = (slackPixels - first * gaps) / (gaps + letters);
+        return (first + share, share);
+    }
+
     List<Piece> Flatten(ParagraphElement paragraph)
     {
         var pieces = new List<Piece>();
+        var eastAsian = paragraph.Properties.EastAsianLayout;
+        var hasEastAsian = (eastAsian & EastAsianLayout.BreaksWords) != 0;
         string? pendingFootnoteId = null;
         string? pendingEndnoteId = null;
         // A small-caps run lays its lowercase out as smaller capitals (SmallCapsExpander), which the
@@ -3157,6 +3310,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 runText = runText.Replace("\u00AD", string.Empty);
             }
 
+            hasEastAsian |= EastAsianText.MayBeIn(runText);
             var borderInside = run.Properties.Border != null &&
                                !BorderStroke.RunBorderReserves(runText);
             var ruby = LayRuby(run);
@@ -3212,7 +3366,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                     noteEndnoteId = null;
                 }
 
-                foreach (var (token, isSpace, breaksBefore) in TokenizeText(parts[partIndex]))
+                foreach (var (token, isSpace, breaksBefore) in TokenizeText(parts[partIndex], eastAsian))
                 {
                     // A no-break space glues its neighbours into one unbreakable token (TokenizeText
                     // only splits on ' '), but MEASURES and PAINTS as an ordinary space: fonts that do
@@ -3284,6 +3438,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 };
                 break;
             }
+        }
+
+        if (hasEastAsian)
+        {
+            return BreakBesideIdeographs(pieces, eastAsian);
         }
 
         return pieces;
@@ -3800,23 +3959,26 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         };
     }
 
-    // Splits text into maximal runs of spaces vs non-spaces (U+0020 only — the inter-word break),
-    // then splits each non-space run AFTER every internal hyphen, matching
-    // CanonicalTextMeasurer.WrapLines. The pieces after a hyphen carry BreaksBefore so the wrap may
-    // start a line at one.
-    static IEnumerable<(string Text, bool IsSpace, bool BreaksBefore)> TokenizeText(string text)
+    // Splits text into maximal runs of spaces vs non-spaces (U+0020, the inter-word break, and the
+    // ideographic space, each of which is one by itself), then splits each non-space run AFTER every
+    // internal hyphen, matching CanonicalTextMeasurer.WrapLines. The pieces after a hyphen carry
+    // BreaksBefore so the wrap may start a line at one. Ideographs are pieces of their own, and what may
+    // start a line beside one is for BreakBesideIdeographs to say.
+    static IEnumerable<(string Text, bool IsSpace, bool BreaksBefore)> TokenizeText(string text, EastAsianLayout layout)
     {
         var start = 0;
         for (var i = 1; i <= text.Length; i++)
         {
             if (i != text.Length &&
+                text[start] != EastAsianText.Space &&
+                text[i] != EastAsianText.Space &&
                 text[i] == ' ' == (text[start] == ' '))
             {
                 continue;
             }
 
             var token = text[start..i];
-            if (text[start] == ' ')
+            if (text[start] is ' ' or EastAsianText.Space)
             {
                 yield return (token, true, false);
             }
@@ -3825,7 +3987,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 var first = true;
                 foreach (var piece in CanonicalTextMeasurer.SplitAfterDashes(token))
                 {
-                    yield return (piece, false, !first);
+                    foreach (var letters in EastAsianText.Split(piece, layout))
+                    {
+                        yield return (letters, false, !first);
+                        first = true;
+                    }
+
                     first = false;
                 }
             }

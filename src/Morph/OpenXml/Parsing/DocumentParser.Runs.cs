@@ -605,6 +605,95 @@ sealed partial class DocumentParser
         return properties;
     }
 
+    // What a list's marker is drawn in: the look of its paragraph's mark, with what its level states over it. The
+    // paragraph's runs have no part in it. Word 16's XPS (2026-12-27, a list item for each property on the level,
+    // the mark, the paragraph's style and the run, in modes 12 and 15):
+    // * the mark's and its style's font, size, colour, bold, italic, strikes, capitals, highlight, vertical
+    //   alignment, position, spacing, scale, outline and character style are the number's; their underline and
+    //   shading are not, though the level's own are, and small capitals never are;
+    // * it is not kerned, whatever asks for it (_probe_numkern: "AVAVA1." in four fonts, w:kern on the level, the
+    //   mark and the style);
+    // * a level's w:b w:val="0" takes a bold mark's weight off, its w:color w:val="auto" a red one's colour; its
+    //   w:rStyle does nothing, nor does a w:rFonts with no w:ascii (a symbol face is the marker's to swap);
+    // * a hidden mark's number is shown, and a hidden level's is not;
+    // * the number of an inserted or deleted mark is marked as inserted or deleted text is.
+    RunProperties MarkerLook(NumberingSymbolRunProperties? level, ParagraphMarkRunProperties? mark, MainDocumentPart mainPart, string? styleId)
+    {
+        var plainKey = (level, styleId, tableStyleRunDefaults);
+        var isPlain = mark is not {HasChildren: true};
+        if (isPlain &&
+            plainMarkers.TryGetValue(plainKey, out var plain))
+        {
+            return plain;
+        }
+
+        var merged = new OfficeOpenXml.Wordprocessing.RunProperties();
+        foreach (var child in (IEnumerable<OpenXmlElement>?) mark?.ChildElements ?? [])
+        {
+            if (child is not (Underline or Shading or SmallCaps or Vanish or Inserted or Deleted or MoveFrom or MoveTo or ParagraphMarkRunPropertiesChange))
+            {
+                merged.AppendChild(child.CloneNode(true));
+            }
+        }
+
+        // The SDK knows no highlight in a level's w:rPr, and it is the run's of that name read again as one
+        OpenXmlElement? levelLook = level;
+        if (level?.Elements<OpenXmlUnknownElement>().Any() == true)
+        {
+            levelLook = new OfficeOpenXml.Wordprocessing.RunProperties(level.OuterXml);
+        }
+
+        foreach (var child in (IEnumerable<OpenXmlElement>?) levelLook?.ChildElements ?? [])
+        {
+            if (child is RunStyle or SmallCaps ||
+                (child is RunFonts fonts && (!DeclaresAsciiFont(fonts) || FontHelpers.IsProprietaryBulletFont(fonts.Ascii?.Value))))
+            {
+                continue;
+            }
+
+            merged.ChildElements.FirstOrDefault(_ => _.LocalName == child.LocalName && _.NamespaceUri == child.NamespaceUri)?.Remove();
+            merged.AppendChild(child.CloneNode(true));
+        }
+
+        var look = ParseRunProperties(merged.HasChildren ? merged : null, mainPart, styleId);
+        var underlined = look.Underline && merged.GetFirstChild<Underline>() != null;
+        var filled = merged.GetFirstChild<Shading>() != null || merged.GetFirstChild<Highlight>() != null;
+        if (look.Underline != underlined ||
+            look.SmallCaps ||
+            look.KerningMinFontSizePoints > 0 ||
+            look.Border != null ||
+            (look.BackgroundColorHex != null && !filled))
+        {
+            look = look with
+            {
+                Underline = underlined,
+                UnderlineColorHex = underlined ? look.UnderlineColorHex : null,
+                SmallCaps = false,
+                KerningMinFontSizePoints = 0,
+                Border = null,
+                BackgroundColorHex = filled ? look.BackgroundColorHex : null
+            };
+        }
+
+        if (isPlain)
+        {
+            return plainMarkers[plainKey] = shared.Share(look);
+        }
+
+        var revision = RevisionMark.None;
+        foreach (var child in mark!.ChildElements)
+        {
+            revision = child switch
+            {
+                Deleted or MoveFrom => RevisionMark.Deleted,
+                Inserted or MoveTo when revision == RevisionMark.None => RevisionMark.Inserted,
+                _ => revision
+            };
+        }
+
+        return ApplyRevisionMark(look, revision);
+    }
+
     // An insertion is underlined and a deletion struck through, both recoloured. Layered over the
     // run's own properties so its font, size and weight survive.
     static RunProperties ApplyRevisionMark(RunProperties properties, RevisionMark mark) =>
@@ -1287,7 +1376,8 @@ sealed partial class DocumentParser
                     Emboss = documentRun?.Emboss ?? false,
                     Imprint = documentRun?.Imprint ?? false,
                     OutlineOnly = documentRun?.OutlineOnly ?? false,
-                    Hidden = documentRun?.Hidden ?? false
+                    Hidden = documentRun?.Hidden ?? false,
+                    Languages = documentLanguages
                 });
         }
 
@@ -1306,7 +1396,7 @@ sealed partial class DocumentParser
         var imprint = styleDefaults?.Imprint ?? documentRun?.Imprint ?? false;
         var outlineOnly = styleDefaults?.OutlineOnly ?? documentRun?.OutlineOnly ?? false;
         var hidden = styleDefaults?.Hidden ?? documentRun?.Hidden ?? false;
-        var languages = styleDefaults?.Languages;
+        var languages = styleDefaults?.Languages ?? documentLanguages;
         var color = styleDefaults?.ColorHex ?? defaultRunColorHex ?? automaticRunColorHex;
         var kerningMinFontSize = styleDefaults?.KerningMinFontSizePoints ?? effectiveDefaultKerningMinPoints;
 

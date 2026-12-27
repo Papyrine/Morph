@@ -48,6 +48,12 @@ sealed record HtmlFlow
     public TextAlignment? Alignment { get; init; }
 
     /// <summary>
+    /// How a table style around the HTML aligns the document's Normal, null where none does. A table of the
+    /// HTML's own is outside that style.
+    /// </summary>
+    public TextAlignment? StyledAlignment { get; init; }
+
+    /// <summary>
     /// How far the elements around set in the first line of their paragraphs, null when none says. A list's items
     /// take no notice of it.
     /// </summary>

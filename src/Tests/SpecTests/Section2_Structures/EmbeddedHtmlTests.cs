@@ -165,6 +165,45 @@ public class EmbeddedHtmlTests
             "N True; P True; T False");
     }
 
+    const string aligned = "Loose<p>P</p><h2>H</h2><div>Div</div><pre>Pre</pre><p align=left>Left</p><p style=\"text-align:left\">Said</p>";
+
+    // How the paragraphs of a chunk stand by the table style around them and by the document's Normal, as Word 16
+    // drew them (_probe_htmlregion, _probe_htmldefaults, _probe_htmlnormal and _probe_htmlleft, 2026-12-27). A
+    // <p>, a heading and a <pre> are to the left whatever Normal is, and so stand as the style says where Normal is
+    // to the left too, even where the markup says so. A Normal that says left itself stands over the style.
+    [Test]
+    [Arguments("First", "", "Loose Center; P Center; H Center; Div Center; Pre Center; Left Center; Said Center; Item Center; Cell Left; Mid Center")]
+    [Arguments("Right", "", "Loose Right; P Right; H Right; Div Right; Pre Right; Left Right; Said Right; Item Right; Cell Left; Mid Center")]
+    [Arguments("Right", "left", "Loose Left; P Left; H Left; Div Left; Pre Left; Left Left; Said Left; Item Left; Cell Left; Mid Center")]
+    public async Task AChunksParagraphs_AreAlignedAsTheTableAroundThem(string style, string normal, string expected)
+    {
+        var body = TableOf(Chunk + P("")).Replace("<w:tblPr/>", $"""<w:tblPr><w:tblStyle w:val="{style}"/><w:tblLook w:val="0020" w:firstRow="1"/></w:tblPr>""");
+        await ReadsAlike(
+            Document(body, chunk: $"{aligned}<ul><li>Item</li></ul><table><tr><td>Cell</td></tr></table><center>Mid</center>", styles: AlignedStyles(normal)),
+            Alignments,
+            expected);
+    }
+
+    [Test]
+    public Task AChunksParagraphs_KeepTheLeft_WhereNormalIsAlignedRight() =>
+        ReadsAlike(
+            Document(Chunk + P(""), chunk: $"{aligned}<table><tr><td>Cell</td></tr></table><center>Mid</center>", styles: AlignedStyles("right")),
+            Alignments,
+            "Loose Right; P Left; H Left; Div Right; Pre Left; Left Left; Said Left; Cell Right; Mid Center");
+
+    static string Alignments(ParsedDocument document) =>
+        string.Join("; ", Paragraphs(document.Elements).Where(_ => _.Runs.Text().Trim() != "").Select(_ => $"{_.Runs.Text().Trim()} {_.Properties.Alignment}"));
+
+    static string AlignedStyles(string normal)
+    {
+        var alignment = normal == "" ? "" : $"""<w:pPr><w:jc w:val="{normal}"/></w:pPr>""";
+        return $"""
+                <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>{alignment}</w:style>
+                <w:style w:type="table" w:styleId="Right"><w:name w:val="Right"/><w:pPr><w:jc w:val="right"/></w:pPr></w:style>
+                <w:style w:type="table" w:styleId="First"><w:name w:val="First"/><w:tblStylePr w:type="firstRow"><w:pPr><w:jc w:val="center"/></w:pPr></w:tblStylePr></w:style>
+                """;
+    }
+
     static string TableOf(string content) =>
         Table($"<w:tr>{Cell(content)}</w:tr>");
 

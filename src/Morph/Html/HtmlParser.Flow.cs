@@ -44,7 +44,8 @@ sealed partial class HtmlParser
             Line = defaults.NormalParagraph,
             Top = defaults.NormalParagraph.SpacingBeforePoints,
             Bottom = defaults.NormalParagraph.SpacingAfterPoints,
-            IsLoose = true
+            IsLoose = true,
+            StyledAlignment = defaults.NormalParagraph.Alignment == defaults.CellParagraph.Alignment ? null : defaults.NormalParagraph.Alignment
         };
 
     // underBlock: whether the content stands under something else, which its first paragraph keeps its distance
@@ -645,9 +646,19 @@ sealed partial class HtmlParser
         var isMarked = flow.Item is {IsMarked: false};
         var line = isMarked ? BlockProperties : flow.Line;
         line = flow.LineHeight?.Over(line) ?? line;
+
+        // Word keeps no alignment that Normal has anyway, even one that is said, and the table style around shows
+        // where it has none (its XPS, 2026-12-27, _probe_htmlregion and three more: a <p>, a heading and a <pre>,
+        // with an align="left" and without, in a table whose style aligns right, and where Normal does).
+        var alignment = flow.Alignment ?? flow.Line.Alignment;
+        if (alignment == defaults.CellParagraph.Alignment)
+        {
+            alignment = flow.StyledAlignment ?? alignment;
+        }
+
         var properties = line with
         {
-            Alignment = flow.Alignment ?? flow.Line.Alignment,
+            Alignment = alignment,
             FirstLineIndentPoints = flow.TextIndent ?? line.FirstLineIndentPoints,
             LeftIndentPoints = line.LeftIndentPoints + flow.Indent,
             RightIndentPoints = line.RightIndentPoints + flow.RightIndent,

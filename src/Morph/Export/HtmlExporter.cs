@@ -818,9 +818,9 @@ static class HtmlExporter
 
         // What the element a run is written into already sets for its text, so that the run
         // carries only what differs: a heading is bold and has its own size, and a list item
-        // takes the weight, size, colour and face of its marker. Colour and family are null where
+        // takes the weight, slant, size, colour and face of its marker. Colour and family are null where
         // the element sets none of its own — black, and the body's font.
-        record struct TextContext(bool Bold, double FontSizePoints, string? Color = null, string? FontFamily = null)
+        record struct TextContext(bool Bold, double FontSizePoints, string? Color = null, string? FontFamily = null, bool Italic = false)
         {
             public static TextContext Body { get; } = new(false, defaultBodyFontSizePoints);
         }
@@ -3731,6 +3731,11 @@ static class HtmlExporter
                 parts.Add($"font-weight: {CssWeight(markerWeight)}");
             }
 
+            if (marker.Italic != context.Italic)
+            {
+                parts.Add(marker.Italic ? "font-style: italic" : "font-style: normal");
+            }
+
             if (marker.FontFamily != context.FontFamily)
             {
                 parts.Add($"font-family: {CssFontStack(marker.FontFamily ?? bodyFont ?? "sans-serif")}");
@@ -3750,9 +3755,9 @@ static class HtmlExporter
         }
 
         // What a list item sets for its text: its marker's formatting, by the layout engine's
-        // rule (CanonicalParagraphMeasurer.MarkerProperties) — the paragraph's first run, with
-        // the numbering level's own size and colour over it. A glyph bullet is drawn from the
-        // bullet face whatever the text's, so it takes neither the run's weight nor its family.
+        // rule (CanonicalParagraphMeasurer.MarkerProperties) — a Word paragraph mark's, with what
+        // the numbering level states over it. A glyph bullet is drawn from the bullet face whatever
+        // the text's, so it takes neither the mark's weight and slant nor its family.
         // An item with no runs has nothing to read a marker from and keeps what it inherits.
         TextContext MarkerContext(ParagraphElement paragraph, TextContext context)
         {
@@ -3762,7 +3767,7 @@ static class HtmlExporter
                 return context;
             }
 
-            var marker = CanonicalParagraphMeasurer.MarkerProperties(paragraph, numbering);
+            var marker = CanonicalParagraphMeasurer.MarkerProperties(paragraph, numbering).WithoutRevisionMarkup();
             var glyph = FontHelpers.UseBulletFont(numbering.Text, numbering.FontFamily);
             var color = DocumentExportHelpers.NormalizeColor(marker.ColorHex);
             var sameFamily = string.IsNullOrEmpty(marker.FontFamily) ||
@@ -3771,7 +3776,8 @@ static class HtmlExporter
                 glyph ? context.Bold : marker.Bold,
                 marker.FontSizePoints > 0 ? marker.FontSizePoints : context.FontSizePoints,
                 color == "#000000" ? null : color,
-                glyph || sameFamily ? context.FontFamily : marker.FontFamily);
+                glyph || sameFamily ? context.FontFamily : marker.FontFamily,
+                glyph ? context.Italic : marker.Italic);
         }
 
         // The CSS list-style-type for an ordered level's counter style, or null for Decimal (the
@@ -4009,6 +4015,13 @@ static class HtmlExporter
 
             Indent(depth).Append("<table");
 
+            // Its columns run from the right; each cell turns its own text back (WriteRow).
+            var rightToLeft = table.Properties.IsRightToLeft;
+            if (rightToLeft)
+            {
+                builder.Append(" dir=\"rtl\"");
+            }
+
             // Word's Alt Text for a table: its title names the table to a screen reader and its
             // description says more.
             if (table.Properties.Caption is { } caption)
@@ -4025,20 +4038,27 @@ static class HtmlExporter
             // centred/right table otherwise renders flush left), w:tblInd indents a left table,
             // and a pct-width table (w:tblW type="pct") fills its container instead of hugging
             // content. dxa widths stay off the table — their columns already carry cell widths.
+            // A right-to-left table is placed so from the right.
             var tableStyles = new List<string>();
             var tableProperties = table.Properties;
+            var start = rightToLeft ? "right" : "left";
             switch (tableProperties.Alignment)
             {
                 case TextAlignment.Center:
                     tableStyles.Add("margin-left: auto; margin-right: auto");
                     break;
                 case TextAlignment.Right:
-                    tableStyles.Add("margin-left: auto");
+                    tableStyles.Add($"margin-{start}: auto");
                     break;
                 default:
+                    if (rightToLeft)
+                    {
+                        tableStyles.Add("margin-left: auto");
+                    }
+
                     if (Math.Abs(tableProperties.IndentPoints) > 0.01)
                     {
-                        tableStyles.Add($"margin-left: {Length(tableProperties.IndentPoints)}");
+                        tableStyles.Add($"margin-{start}: {Length(tableProperties.IndentPoints)}");
                     }
 
                     break;
@@ -4066,7 +4086,7 @@ static class HtmlExporter
             if (tableProperties.CellSpacingPoints > 0)
             {
                 tableStyles.Add($"border-collapse: separate; border-spacing: {Length(2 * tableProperties.CellSpacingPoints)}");
-                if (tableProperties.DefaultBorders is {HasAnyBorder: true} frame)
+                if (TableLayout.Frame(tableProperties) is {HasAnyBorder: true} frame)
                 {
                     AppendBorders(tableStyles, frame);
                 }
@@ -4088,11 +4108,11 @@ static class HtmlExporter
             // A browser centres a caption; the paragraph inside carries Word's alignment.
             if (captionBeside is var (captionParagraph, below))
             {
-                WriteWrapped(captionParagraph, "caption", CaptionStyle(below), depth + 1);
+                WriteWrapped(captionParagraph, "caption", CaptionStyle(below, rightToLeft), depth + 1);
             }
             else if (captionRows.Count > 0)
             {
-                Indent(depth + 1).Append("<caption style=\"").Append(CaptionStyle(captionsBelow)).Append("\">\n");
+                Indent(depth + 1).Append("<caption style=\"").Append(CaptionStyle(captionsBelow, rightToLeft)).Append("\">\n");
                 WriteElements([.. captionRows.SelectMany(_ => _.Cells).SelectMany(_ => _.Content)], depth + 2);
                 Indent(depth + 1).Append("</caption>\n");
             }
@@ -4210,8 +4230,11 @@ static class HtmlExporter
             return tops;
         }
 
-        static string CaptionStyle(bool below) =>
-            below ? "text-align: start; caption-side: bottom" : "text-align: start";
+        static string CaptionStyle(bool below, bool rightToLeft)
+        {
+            var style = below ? "text-align: start; caption-side: bottom" : "text-align: start";
+            return rightToLeft ? $"direction: ltr; {style}" : style;
+        }
 
         void WriteRow(TableElement table, int rowIndex, int depth, bool header, int totalColumns)
         {
@@ -4267,6 +4290,11 @@ static class HtmlExporter
 
                 var tag = header ? "th" : "td";
                 Indent(depth + 1).Append('<').Append(tag);
+                if (table.Properties.IsRightToLeft)
+                {
+                    builder.Append(" dir=\"ltr\"");
+                }
+
                 if (header)
                 {
                     builder.Append(span > 1 ? " scope=\"colgroup\"" : " scope=\"col\"");
@@ -5847,7 +5875,8 @@ static class HtmlExporter
                 builder.Append("<strong>");
             }
 
-            if (properties.Italic)
+            var emphasis = properties.Italic && !context.Italic;
+            if (emphasis)
             {
                 builder.Append("<em>");
             }
@@ -5906,7 +5935,7 @@ static class HtmlExporter
                 builder.Append("<sub>");
             }
 
-            return new(span, strong, properties.Italic, underline != null && words == null, strike, sup, sub, words);
+            return new(span, strong, emphasis, underline != null && words == null, strike, sup, sub, words);
         }
 
         // The CSS line an underline style draws with: Word's dotted, dashed and wavy families as
@@ -6036,6 +6065,9 @@ static class HtmlExporter
             var overrideWeight = !strong &&
                                  weight != ElementWeight(context, bodyFontFamily);
 
+            // An item whose marker is slanted slants its text with it
+            var upright = context.Italic && !properties.Italic;
+
             // Only a run whose font differs from the one its element sets — the document's <body>
             // font, or a list item's marker face — needs an inline family; the common case (run
             // matches the body font) inherits and stays clean.
@@ -6076,6 +6108,7 @@ static class HtmlExporter
                 properties is {SmallCaps: false, AllCaps: false, OutlineOnly: false, Shadow: null, Outline: null, Glow: null, Gradient: null} &&
                 !hasFontSize &&
                 !overrideWeight &&
+                !upright &&
                 !hasFont &&
                 !hasLetterSpacing &&
                 !hasShift &&
@@ -6097,6 +6130,11 @@ static class HtmlExporter
             if (overrideWeight)
             {
                 style.Append($"font-weight: {CssWeight(weight)}; ");
+            }
+
+            if (upright)
+            {
+                style.Append("font-style: normal; ");
             }
 
             if (hasFont)
@@ -6147,7 +6185,7 @@ static class HtmlExporter
             {
                 // w14:shadow as the painters draw it (TextEffectGeometry): offset along its direction,
                 // blurred by its radius.
-                var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
+                var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints);
                 shadows.Add($"{Length(offsetX)} {Length(offsetY)} {Length(shadow.BlurPoints)} {Translucent(shadowColor, shadow.AlphaPercent)}");
             }
 
@@ -6176,7 +6214,7 @@ static class HtmlExporter
             else if (properties.OutlineOnly)
             {
                 // w:outline: the glyphs' outlines in the text's colour, and nothing inside them.
-                style.Append("-webkit-text-stroke: 0.04em currentColor; -webkit-text-fill-color: transparent; ");
+                style.Append($"-webkit-text-stroke: {Length(TextEffectGeometry.HollowStrokePoints)} currentColor; -webkit-text-fill-color: transparent; ");
             }
 
             // w:position raises or lowers the text without moving the line, as a relative

@@ -95,6 +95,18 @@ public class SourceIndexTests
         await Assert.That(Describe(layer)).IsEqualTo("'one two'@0+0 'three'@0+8");
     }
 
+    // An ideographic space at the end of a line is dropped as an ordinary one is.
+    [Test]
+    public async Task AWrap_PassesOverTheIdeographicSpaceItSwallowed()
+    {
+        var paragraph = Paragraph("日本\u3000東京");
+        var layer = Layer(
+            Line(paragraph, 0, Text(72, "日本")),
+            Line(paragraph, 1, Text(72, "東京")));
+
+        await Assert.That(Describe(layer)).IsEqualTo("'日本'@0+0 '東京'@0+3");
+    }
+
     // A justified line is a run per word, the spaces between them gone from the layout altogether. The
     // layer puts a space back for copying; it comes from nowhere in the document.
     [Test]

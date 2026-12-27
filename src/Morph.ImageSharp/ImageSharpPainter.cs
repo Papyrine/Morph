@@ -393,15 +393,20 @@ static class ImageSharpPainter
         // blurred shadow is drawn unblurred here, where SkiaPainter softens it.
         if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
         {
-            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
+            var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints);
             var shadowColor = ImageSharpRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255f);
             Draw(context.GetBrush(shadowColor), null, P(context, penX + offsetX), baselineY + P(context, offsetY));
         }
 
-        Draw(brush, pen, P(context, penX), baselineY);
+        // Hollow text (w:outline) has an outline and no fill
+        var (drawnOutline, hollow) = TextEffectGeometry.DrawnOutline(properties);
+        if (!hollow)
+        {
+            Draw(brush, pen, P(context, penX), baselineY);
+        }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (properties.Outline is { } outline)
+        if (drawnOutline is { } outline)
         {
             Draw(null, Pens.Solid(ImageSharpRenderContext.ParseColor(outline.ColorHex), P(context, outline.WidthPoints)), P(context, penX), baselineY);
         }

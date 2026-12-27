@@ -44,6 +44,8 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "1.",
+        "IsHidden": false,
+        "TakesRoom": true,
         "Number": 1,
         "Level": 0,
         "DrawsInOwnFont": false,
@@ -118,6 +120,8 @@
       "SuppressAutoHyphens": false,
       "Numbering": {
         "Text": "2.",
+        "IsHidden": false,
+        "TakesRoom": true,
         "Number": 2,
         "Level": 0,
         "DrawsInOwnFont": false,

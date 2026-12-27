@@ -40,19 +40,24 @@ sealed class CanonicalTextMeasurer
 
     /// <summary>
     /// A <c>lineRule="auto"</c> line on a document grid (<c>w:docGrid</c>): its natural pitch rounded up
-    /// to whole grid pitches, then the multiple, with the text centred in the box by its natural pitch.
+    /// to whole grid pitches, or its multiple of one grid pitch where that is more, with the text centred in
+    /// the box by its natural pitch.
     /// Word-probed (2026-10-21, <c>_probe_grid_lines720</c> / <c>_probe_grid_lines500</c>, baselines from
     /// the XPS): at a 36pt grid 12pt and 30pt Arial take one pitch, 40pt two and 72pt three, and at a 25pt
     /// grid 30pt and 40pt take two and 72pt four; 1.5 and 2 lines take 54 and 72pt at 36pt and 37.5pt at
     /// 25pt; every baseline lands within 0.15pt of the natural ascent plus half the box's slack. An exact
-    /// line ignores the grid and an at-least line keeps its own rule (both measured unchanged), and the
-    /// grid sets heights only — lines stack from wherever the block before them ended rather than from
-    /// grid lines fixed on the page.
+    /// line ignores the grid, and the grid sets heights only — lines stack from wherever the block before
+    /// them ended rather than from grid lines fixed on the page.
+    /// <para>So a multiple adds nothing to text that takes as many grid lines already (Word 16's XPS,
+    /// 2026-12-27, Arial at 12, 24, 36 and 48pt on grids of 15.6, 18 and 36pt, at multiples of 0.5 to 4): 24pt
+    /// on a 15.6pt grid is two of its lines, 31.2pt, at every multiple up to 2, then 39 at 2.5 and 46.8 at 3,
+    /// and 48pt is four at them all. Nor is a line shorter than the grid lines its text takes: 12pt at 0.8 is
+    /// one.</para>
     /// </summary>
     public static (double Height, double AscentShift) GridLine(double naturalPitchPoints, double gridPitchPoints, double multiplier)
     {
         var cells = Math.Max(1, Math.Ceiling(naturalPitchPoints / gridPitchPoints - 1e-6));
-        var height = cells * gridPitchPoints * multiplier;
+        var height = Math.Max(cells, multiplier) * gridPitchPoints;
         return (height, (height - naturalPitchPoints) / 2);
     }
 

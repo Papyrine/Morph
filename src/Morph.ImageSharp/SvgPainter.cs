@@ -349,7 +349,7 @@ static class SvgPainter
             // w14:shadow under the glyphs and w14:textOutline over them, as ImageSharpPainter draws them.
             if (TextEffectGeometry.DrawnShadow(properties) is { } shadow)
             {
-                var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow);
+                var (offsetX, offsetY) = TextEffectGeometry.ShadowOffset(shadow, properties.FontSizePoints);
                 var shadowColor = ImageSharpRenderContext.ParseColor(shadow.ColorHex).WithAlpha(TextEffectGeometry.ShadowAlpha(shadow) / 255f);
                 TextElement(text, properties, penX + offsetX, baseline + offsetY, shadowColor, null, glyphX, glyphs);
             }
@@ -361,8 +361,13 @@ static class SvgPainter
                 PlacedFanGradient fan => FanPattern(fan),
                 { } gradient => Gradient(gradient)
             };
-            TextElement(text, properties, penX, baseline, null, null, glyphX, glyphs, paintId);
-            if (properties.Outline is { } outline)
+            var (drawnOutline, hollow) = TextEffectGeometry.DrawnOutline(properties);
+            if (!hollow)
+            {
+                TextElement(text, properties, penX, baseline, null, null, glyphX, glyphs, paintId);
+            }
+
+            if (drawnOutline is { } outline)
             {
                 TextElement(text, properties, penX, baseline, null, outline, glyphX, glyphs);
             }

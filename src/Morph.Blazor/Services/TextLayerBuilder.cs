@@ -184,7 +184,8 @@ static class TextLayerBuilder
                     (gap > minimumGap &&
                      !EndsWithWhitespace(before.Text) &&
                      !char.IsWhiteSpace(text[0]) &&
-                     !ImageCovers(line.Images, gapStart, run.X)))
+                     !ImageCovers(line.Images, gapStart, run.X) &&
+                     !StandTogether(paragraph, before.Text, text)))
                 {
                     var tab = leaderPending ||
                               (tabsPossible &&
@@ -280,7 +281,7 @@ static class TextLayerBuilder
                                     line.Paragraph is not null &&
                                     ReferenceEquals(next.Paragraph, line.Paragraph) &&
                                     next.LineIndex == line.LineIndex + 1;
-                    line.End = continues ? SoftWrapEnd(line) : LineEnd.Break;
+                    line.End = continues ? SoftWrapEnd(line, next!) : LineEnd.Break;
                     break;
                 case BoxNode {End: null} box:
                     box.End = LineEnd.Break;
@@ -303,8 +304,9 @@ static class TextLayerBuilder
     }
 
     // A wrap inside a paragraph drops the space the break replaced; put it back so the copied words don't
-    // run together — unless the line already ends in whitespace, or in a hyphen the word broke at.
-    static LineEnd SoftWrapEnd(LineNode line)
+    // run together — unless the line already ends in whitespace, or in a hyphen the word broke at, or
+    // between two letters that need no space to be parted.
+    static LineEnd SoftWrapEnd(LineNode line, LineNode next)
     {
         if (line.Spans.Count == 0)
         {
@@ -318,7 +320,34 @@ static class TextLayerBuilder
             return LineEnd.None;
         }
 
+        if (next.Spans.Count > 0 &&
+            StandTogether(line.Paragraph!, text, next.Spans[0].Text))
+        {
+            return LineEnd.None;
+        }
+
         return LineEnd.Space;
+    }
+
+    // Whether two texts placed apart have no space between them in the paragraph. East Asian text breaks
+    // between any two letters, is spread between them where the line is justified, and has a gap of its own
+    // beside Latin text (EastAsianText), so there the paragraph is asked. Other text is only ever parted
+    // at a space.
+    static bool StandTogether(ParagraphElement paragraph, string before, string after)
+    {
+        if (!EastAsianText.MayBeIn(before.AsSpan(before.Length - 1)) &&
+            !EastAsianText.MayBeIn(after.AsSpan(0, 1)))
+        {
+            return false;
+        }
+
+        // Enough of each to find the place by
+        const int enough = 12;
+        var place = string.Concat(
+            before.AsSpan(Math.Max(0, before.Length - enough)),
+            after.AsSpan(0, Math.Min(after.Length, enough)));
+        return paragraph.Runs.Any(_ => _.Text.Contains(place, StringComparison.Ordinal)) ||
+               string.Concat(paragraph.Runs.Select(_ => _.Text)).Contains(place, StringComparison.Ordinal);
     }
 
     // Whether a cell's content shows any text: a line with a span that is not white space, or a box.

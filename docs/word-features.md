@@ -141,7 +141,7 @@ The typeface used to render text. Resolved from document, theme fonts, or system
 > - **Of a letter with a mark on it, what the font lacks decides**: é with a mark Calibri has not is borrowed whole, from the font for the mark.
 > - **The line is the borrowed font's box** (`CanonicalParagraphMeasurer.LineMetrics`), at Cambria's size for Cambria Math.
 >
-> Two known differences: a line that mixes three fonts can be half a point off Word's, which adds the tallest ascent to the deepest descent, and Word's quarter em between Latin and East Asian text (`w:autoSpaceDE`) is not set.
+> One known difference: a line that mixes three fonts can be half a point off Word's, which adds the tallest ascent to the deepest descent.
 
 > **Contributors — the East Asian hint (2026-09-05).** wedding/10 draws 136 ☐ (U+2610) checkboxes: 134 name MS Gothic outright, the two "Candid photos" rows carry only `w:hint="eastAsia"` with `w:eastAsia="MS Gothic"` and rendered light grey from the body face's fallback until the hint was honoured. wedding/04's checkbox cells carry the bare hint and take the docDefaults `w:eastAsia="MS Mincho"` — their glyph had been glued to the text from the fallback face's advance. The switch is per run and only for a run that is entirely hint-range characters, since the model carries one face per run.
 
@@ -536,7 +536,10 @@ Stroke-only text (hollow glyphs, no fill). Distinct from `w14:textOutline`, whic
 - **OOXML**: `w:outline`
 - **Spec**: [Outline](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.outline)
 - **Model**: `RunProperties.OutlineOnly`
-- **Render**: when set, the main glyph paint is swapped to `Stroke` style (Skia) / `SolidPen` (ImageSharp); the regular fill is skipped entirely
+- **Render**: `TextEffectGeometry.DrawnOutline` gives every painter the line to stroke the glyph outlines with, in the text's colour, and says to leave the fill out; the HTML export writes `-webkit-text-stroke` with a transparent fill
+- **Test**: `TextEffectPainterTests`, `HtmlRunPropertyExportTests`
+
+> **Word-probed (2026-12-27, Arial at 12 to 96pt, off the XPS).** The line is 0.6pt thick at every size, one pixel of Word's 120-dpi grid. A run that has a `w14:textOutline` or a gradient too is drawn filled, with that outline over it. No painter drew hollow text between the engine flip and 2026-12-27; it came out solid.
 
 
 #### Animated Text Effect `DONE`
@@ -653,10 +656,12 @@ Shadow effect behind text (not to be confused with WordArt shadow).
 
 - **OOXML**: `w14:shadow` with color, blur radius, distance, angle
 - **Model**: `RunProperties.Shadow` (`TextShadow` record with colour, blur, distance, direction, alpha). The legacy `Effects` flag is now derived from this field.
-- **Parse**: `DocumentParser.ParseTextShadow` extracts `w14:blurRad` / `w14:dist` / `w14:dir` (EMU/60000ths-degree) and the child `srgbClr` or `schemeClr` (resolved against the theme with its `lumMod`/`lumOff`/`satMod`/`satOff`, `ResolveW14Scheme`) + `alpha`. Once the element declares anything at all, the omitted parts default to 4pt distance, 4pt blur, 45°, and with no colour 50% black; a colour declared without `w14:alpha` is opaque, as any OOXML colour is (menus/07's Title shadow is solid mint). `w14:alpha` is how clear the colour is (Word 16, 2026-12-24: a shadow at 0 is solid and one at 100000 is not drawn), and was read as how opaque until then. The effect comes down the style chain like any run property (`ExtractStyleRunProperties`), a run's own declaration replacing its style's: the SDK leaves `w14` effects under a STYLE's `rPr` as unknown elements, so `W14Effect` builds the typed element again from the markup. Until 2026-10-31 a style's effect never reached a run, and the scheme colour resolved to nothing.
+- **Parse**: `DocumentParser.ParseTextShadow` extracts `w14:blurRad` / `w14:dist` / `w14:dir` (EMU/60000ths-degree) and the child `srgbClr` or `schemeClr` (resolved against the theme with its `lumMod`/`lumOff`/`satMod`/`satOff`, `ResolveW14Scheme`) + `alpha`. Once the element declares anything at all, the omitted parts default to 4pt distance, 4pt blur, 45°, and with no colour 50% black; a colour declared without `w14:alpha` is opaque, as any OOXML colour is (menus/07's Title shadow is solid mint). The distance is not where the shadow is drawn, but goes by the size of the text (below). `w14:alpha` is how clear the colour is (Word 16, 2026-12-24: a shadow at 0 is solid and one at 100000 is not drawn), and was read as how opaque until then. The effect comes down the style chain like any run property (`ExtractStyleRunProperties`), a run's own declaration replacing its style's: the SDK leaves `w14` effects under a STYLE's `rPr` as unknown elements, so `W14Effect` builds the typed element again from the markup. Until 2026-10-31 a style's effect never reached a run, and the scheme colour resolved to nothing.
 - **Render**: an offset copy of the run's glyphs in the shadow's colour, under the fill (`TextEffectGeometry.ShadowOffset`), in every painter: Skia blurs it by half its radius (`SKMaskFilter`); ImageSharp, the SVG painter and PDF draw it crisp, as clear as it says (PDF drew it solid until 2026-12-24); the HTML export writes a `text-shadow`. The painters did not draw it at all between the engine flip and 2026-10-31 (an engine-flip orphan): menus/07, menus/09, inline_group_crop and inline_group_rotation drew their "Menu" titles plain white where Word draws a mint shadow and a dark outline, and gained 0.006 SSIM each when it landed.
 
-> **Contributors — a shadow takes room in its line (2026-11-28, `_probe_m07s`).** Word deepens a line by its shadow's vertical offset: under the text for a shadow cast down, over it for one cast up (`CanonicalParagraphMeasurer.ShadowReach` / `ShadowRise`, added to the run's pitch and, cast up, its ascent). Read off Word's pages for menus/07's 66pt Rockwell Bold title over a 6pt cell rule, its style varied one effect at a time: without the shadow the rule stood 5px (150 DPI) higher, at the line alone (`_probe_bigline`: a 66pt Rockwell Bold row is its 77.5pt GDI cell, as Morph made it); the outline moved nothing; a 12pt shadow cast straight down set the rule 24px lower, cast straight up 24px lower with the glyphs 24px lower in the line, and cast at 44 degrees 16px lower, against 17.4px for 12 sin 44. Morph lands within 2px of every variant. An empty paragraph's mark takes its shadow's room too (`ParagraphProperties.ParagraphMarkShadow`, resolved as the mark's size and face are): menus/09's "Menu" row is set by the empty Title paragraphs beside it, and without their shadow every line under it stood 2.1pt high. `TextShadowLineTests`.
+> **Contributors — how far off a shadow stands goes by the text's size (2026-12-27, Arial at 8 to 144pt, distances of 3 to 24pt, off the XPS).** The distance a shadow declares is what it has at 72pt, and at any other size it goes by the size to the power of two thirds: 0.23 of the distance at 8pt, 0.30 at 12, 0.52 at 28, 0.84 at 56, 1.21 at 96 and 1.59 at 144, whatever the distance and the direction. `TextEffectGeometry.ShadowOffset` takes the size, and so do the room the shadow takes in its line and the HTML export's `text-shadow`. Morph drew it at the whole distance, more than three times too far under body text; menus/07, menus/09 and both inline_group scenarios came 0.7 of a level closer to Word (`TextEffectPainterTests`, `TextShadowLineTests`).
+>
+> **Contributors — a shadow takes room in its line (2026-11-28, `_probe_m07s`).** Word deepens a line by its shadow's vertical offset: under the text for a shadow cast down, over it for one cast up (`CanonicalParagraphMeasurer.ShadowReach` / `ShadowRise`, added to the run's pitch and, cast up, its ascent). Read off Word's pages for menus/07's 66pt Rockwell Bold title over a 6pt cell rule, its style varied one effect at a time: without the shadow the rule stood 5px (150 DPI) higher, at the line alone (`_probe_bigline`: a 66pt Rockwell Bold row is its 77.5pt GDI cell, as Morph made it); the outline moved nothing; a 12pt shadow cast straight down set the rule 24px lower, cast straight up 24px lower with the glyphs 24px lower in the line, and cast at 44 degrees 16px lower, against 16.4px by the rule above. Morph lands within 2px of every variant. An empty paragraph's mark takes its shadow's room too (`ParagraphProperties.ParagraphMarkShadow`, resolved as the mark's size and face are): menus/09's "Menu" row is set by the empty Title paragraphs beside it, and without their shadow every line under it stood 2.1pt high. `TextShadowLineTests`.
 >
 > **Contributors — a BARE w14 effect is inert.** `<w14:shadow/>`, `<w14:textOutline/>`, `<w14:glow/>` and `<w14:reflection/>` declared with no attributes and no children carry no effect, and Word renders the run plain — `feature_capture/01` declares all four that way and Word's reference draws "All features" as unadorned small caps. Treating presence alone as "on" made each parser invent Word's UI defaults, which drew an offset shadow copy of the heading in ImageSharp and a glow in Skia. `DocumentParser.IsInertEffect` gates all four, and the defaults above apply only past that gate. The boundary is pinned from both sides: `RunPropertyCaptureTests.DocumentParser_BareW14TextEffects_AreInert` and `RunEffectsTests.W14Shadow_WithAnyProperty_KeepsDefaultsForTheRest`.
 
@@ -953,10 +958,10 @@ A section's line grid: lines of text take whole grid pitches, as East Asian docu
 
 > **Word-probed (2026-10-21, `document_grid_lines` at a 36pt pitch and again at 25pt and as
 > `linesAndChars`, `document_grid_table`, baselines from the XPS).** An auto line's natural height
-> rounds up to whole pitches, then takes its multiple, and the text is centred in the box by its
+> rounds up to whole pitches, and the text is centred in the box by its
 > natural height: at 36pt, 12pt and 30pt Arial take one pitch, 40pt two and 72pt three; at 25pt,
 > 30pt and 40pt take two and 72pt four; 1.5 lines take 54pt at 36 and 37.5pt at 25. Every baseline
-> lands within 0.15pt of the natural ascent plus half the slack. Exact and at-least lines lay out
+> lands within 0.15pt of the natural ascent plus half the slack. An exact line lays out
 > as off the grid, as does a `snapToGrid="0"` paragraph; spacing in twips is not rounded. The grid
 > sets heights only — lines stack from where the block before them ended, not from grid lines
 > fixed on the page. `linesAndChars` lays lines out exactly as `lines` (character pitch is not
@@ -969,7 +974,9 @@ A section's line grid: lines of text take whole grid pitches, as East Asian docu
 > `<w:docGrid w:linePitch="360"/>` is Word's stored default and lays nothing out.
 
 
-> **Contributors — an at-least line on the grid (`_probe_gridleast`, 2026-11-28).** On a 36pt line grid Word keeps an at-least line's text where a single grid line would set it, that line at the foot of the box and the rest of the box above: a 50pt at-least line of 12pt Arial has its baseline 37.1pt down (the grid line's 23.0 under the box's other 14pt) and a 70pt one of 24pt 61.4, where off the grid both stand at their boxes' feet (47.3) as Word's at-least lines always do. The box itself is the at-least height in both (document_grid_lines' notes). `CanonicalParagraphMeasurer.LayoutLineContents` places it so for a box at least one grid line tall; document_grid_lines' "I0 least1000" stood 23px low. A shorter box is left as it was, unprobed.
+> **Contributors — a multiple adds nothing to text that takes as many grid lines already (2026-12-27, Arial at 12, 24, 36 and 48pt on grids of 15.6, 18 and 36pt, at multiples of 0.5 to 4).** A line is the grid lines its text takes, or its multiple of ONE grid line where that is more: 24pt on a 15.6pt grid is two of its lines, 31.2pt, at every multiple up to 2, then 39 at 2.5 and 46.8 at 3, and 48pt is four at them all. Nor is a line ever shorter than the grid lines its text takes: 12pt at 0.8 is one. Morph took the multiple of them all, 46.8pt for 24pt text at 1.5. An at-least line is no shorter than they are either: 24pt at least 30pt is 31.2pt on the 15.6pt grid (`CanonicalTextMeasurer.GridLine`, `CanonicalParagraphMeasurer.OnGrid`, `DocumentGridTests`).
+>
+> **Contributors — an at-least line on the grid (`_probe_gridleast`, 2026-11-28).** On a 36pt line grid Word keeps an at-least line's text where a single grid line would set it, that line at the foot of the box and the rest of the box above: a 50pt at-least line of 12pt Arial has its baseline 37.1pt down (the grid line's 23.0 under the box's other 14pt) and a 70pt one of 24pt 61.4, where off the grid both stand at their boxes' feet (47.3) as Word's at-least lines always do. The box itself is the at-least height in both (document_grid_lines' notes). `CanonicalParagraphMeasurer.OnGrid` places it so; document_grid_lines' "I0 least1000" stood 23px low.
 
 #### Contextual Spacing `DONE`
 
@@ -1320,11 +1327,29 @@ Marks a paragraph's indents as inside/outside for mirror printing. Word-measured
 
 #### East Asian Line-Break Rules `DONE`
 
-East-Asian typography controls: word-wrap mode, kinsoku punctuation, overflow punctuation, auto-spacing between East-Asian and Latin/numeric runs, right-indent adjustment for East-Asian characters. Morph's text engine doesn't model East-Asian line-break heuristics, so these flags are accepted as no-ops; CJK documents will break at default boundary points rather than honouring the selected mode.
+Where a line of Japanese, Chinese or Korean text breaks, the marks that may not start or end a line, and the gap between such text and Latin text beside it.
 
 - **OOXML**: `w:wordWrap`, `w:kinsoku`, `w:overflowPunct`, `w:autoSpaceDE`, `w:autoSpaceDN`, `w:adjustRightInd`
 - **Spec**: [WordWrap](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.wordwrap)
-- **Render**: no-op — Morph uses a single line-break algorithm (whitespace-driven) regardless of script
+- **Model**: `ParagraphProperties.EastAsianLayout`, what a paragraph switches off of it; `RunProperties.Languages`, whose East Asian language picks the list of marks
+- **Parse**: `DocumentParser.EastAsianLayoutOf`, from the document's defaults, the style chain and the paragraph
+- **Layout**: `EastAsianText` holds the rules, applied by `CanonicalParagraphMeasurer.BreakBesideIdeographs` and `Spread`
+- **Export**: none — a browser breaks such text by rules of its own
+- **Test**: `EastAsianLineBreakTests`
+
+> **Word-probed (2026-12-27, MS Mincho and Arial at 10 to 40pt, in columns a letter or part of one wider at a time, off the XPS).**
+>
+> - A line breaks on either side of an ideograph, a kana or a full-width form, whatever stands beside it. Hangul breaks as Latin does, at spaces, and so does everything in a run whose East Asian language is Korean.
+> - A run in Japanese or Chinese keeps closing marks from the start of a line and opening ones from its end, by a list for each of Japanese, Simplified and Traditional Chinese. A run in another language, or in none, keeps no mark from either: "字、" is parted before its comma. `w:kinsoku` off does the same in any language.
+> - `w:wordWrap` off lets a line break inside a Latin word and between any two letters of Hangul.
+> - A quarter of an em stands between an East Asian letter and a Latin letter (`w:autoSpaceDE`) or a digit (`w:autoSpaceDN`), and none beside a mark. It goes with a break there, as a space does.
+> - A justified line is spread after each ideograph as well as at its spaces. A space first takes up to an eighth of an em, and then every space and every ideograph but the last takes the same.
+>
+> An ideographic space hangs past the end of a line as a space does. Before 2026-12-27 a line of such text broke only at a space, so a run of it ran off the page.
+
+> **Contributors**: the viewer's text layer (`TextLayerBuilder.StandTogether`) puts no space between two letters that a justified line has spread or a wrap has parted, unless the paragraph has one there, so a copy reads as the paragraph does.
+
+> **AI**: `w:overflowPunct`, `w:adjustRightInd` and `w:topLinePunct` are not read, nor the marks a document adds or takes out itself (`w:noLineBreaksBefore`, `w:noLineBreaksAfter`).
 
 
 #### Underline Trailing Spaces `DONE`
@@ -1375,14 +1400,14 @@ Unordered lists with bullet characters. Supports Symbol and Wingdings font mappi
 
 > **Contributors — a list comes down `w:basedOn`, and a base's indent does not outrank it (2026-10-31).** A paragraph style that declares no `w:numPr` takes its base style's list (`ExtractStyleNumbering`); a `w:numId w:val="0"` stops the chain. The style's own `w:ind` outranks the list level's only when it is declared at or above the style that names the list (`StyleIndentBeforeList`), as agendas-minutes/17's Bullets tightens its level's 1800 to 360; an indent from a base below that style is outranked by the level, which stands between the two. resumes/19's Skills Bullets is based on Bullets Skills, which names the list (level 288 left, 288 hanging), based on Body Contact Info (14 twips left): its items drew without bullets, and once they had them, the base's 14 hung the bullets off the cell. Word sets them at the level's 288.
 
-> **Contributors**: Unicode mapping for Symbol/Wingdings bullet characters handled during parsing (`MapBulletPuaToUnicode`). Marker font selection is the shared `FontHelpers.UseBulletFont`, identical across the three render backends: Symbol/Wingdings-declared bullets AND the geometric glyphs the bundled text faces lack (■ U+25A0, ◆ U+25C6, ▸ U+25B8, ► U+25BA) render in the embedded `Bullets.ttf` subset (the two triangles were drawn into it; Word glyph-falls-back to Segoe UI Symbol for these), while every other marker keeps the paragraph font — Word's own behaviour when the glyph exists there. The PDF backend registers the embedded subset in `PdfFontResolver` under the reserved `::MorphBullets` face key, since it ships as an assembly resource rather than a `FontDirectory` file. Marker COLOUR: the numbering level's own `w:lvl/w:rPr/w:color` wins over the paragraph's first-run colour at every marker-draw site in all three backends (business-plans/12's SWOT bullets declare lavender/red/grey at the level; "auto" falls back to the run colour).
+> **Contributors**: Unicode mapping for Symbol/Wingdings bullet characters handled during parsing (`MapBulletPuaToUnicode`). Marker font selection is the shared `FontHelpers.UseBulletFont`, identical across the three render backends: Symbol/Wingdings-declared bullets AND the geometric glyphs the bundled text faces lack (■ U+25A0, ◆ U+25C6, ▸ U+25B8, ► U+25BA) render in the embedded `Bullets.ttf` subset (the two triangles were drawn into it; Word glyph-falls-back to Segoe UI Symbol for these), while every other marker keeps the paragraph font — Word's own behaviour when the glyph exists there. The PDF backend registers the embedded subset in `PdfFontResolver` under the reserved `::MorphBullets` face key, since it ships as an assembly resource rather than a `FontDirectory` file. What a marker is drawn in is List Number Look, below.
 
 
 #### Custom Bullet Fonts `DONE`
 
 Bullet characters rendered with a specific font family override.
 
-- **Model**: `NumberingInfo.FontFamily`, `NumberingInfo.FontSizePoints` (the level's own `w:lvl/w:rPr/w:sz`)
+- **Model**: `NumberingInfo.FontFamily`, `NumberingInfo.Look` (see List Number Look)
 - **Test**: `bullet_list/`, `ListLabelLineTests`
 
 > **The label stands on the first line in its own face and size, and the line rises to it (2026-10-11, `_probe_bullet`, `_probe_bulletcal`, `ListLabelLineTests`).** One-line list paragraphs of 24pt Arial and of 24pt Calibri with no spacing, the pitch read between their baselines:
@@ -1414,6 +1439,29 @@ Ordered lists with sequential counter tracking across paragraphs.
 > **Consumers**: Numbered lists display with correct sequential numbers. Counters continue across interruptions within the same list, and restart for new lists.
 
 
+#### List Number Look `DONE`
+
+What a list's number or bullet is drawn in: the look of its paragraph's mark, with what its level states over it.
+
+- **OOXML**: `w:lvl/w:rPr`, `w:pPr/w:rPr`
+- **Model**: `NumberingInfo.Look`, null for a list that comes from HTML or a slide, which takes its first run's
+- **Parse**: `DocumentParser.MarkerLook`
+- **Layout**: `CanonicalParagraphMeasurer.MarkerProperties`, `Fragmenter.MarkerRuns`
+- **Export**: the `<li>`'s own style (`HtmlExporter.WriteListItem`)
+- **Test**: `ListNumberLookTests`
+
+> **Word-probed (2026-12-27, a list item for each property on the level, the mark, the paragraph's style and the run, in modes 12 and 15, off the XPS).**
+>
+> - The text beside a number has no part in it. The mark's font, size, colour, weight, slant, strikes, capitals, highlight, vertical alignment, position, spacing, scale, outline and character style are the number's, and so are its paragraph style's.
+> - The mark's underline, shading and small capitals are not. The level's own underline and shading are.
+> - The level stands over the mark: a `w:b w:val="0"` takes a bold mark's weight off, and an `auto` colour a red one's. Its `w:rStyle` does nothing, nor does a `w:rFonts` that names no `w:ascii`.
+> - A number is never kerned, whatever asks for it ("AVAVA1." in four fonts).
+> - A hidden mark's number is shown, and a hidden level's is not, with nothing in its room.
+> - A highlight or a shading runs on over the tab after the number, to the text, and so does the line that marks an inserted or deleted one.
+>
+> Morph drew a marker as the paragraph's first run, with the level's size and colour alone, so a level's bold never reached its number. The numbers of agendas-minutes/04, 05 and 15 and business-plans/12's bullets came closer to Word.
+
+
 #### Numbering Formats `DONE`
 
 Different number representations: decimal, roman (upper/lower), letter (upper/lower).
@@ -1431,7 +1479,7 @@ Different number representations: decimal, roman (upper/lower), letter (upper/lo
 >
 > **Lists with nothing between them stay apart (2026-12-24).** The exporters put every numbered paragraph that followed another into one list, so a second list, which Word starts at 1, was numbered on from the first and counted in its style (a list of a, b and c after one of 1 and 2 read 3, 4, 5), and one with ▪ after one with • had •. An item now begins a list of its own where its number is not higher than the one before it, or where it is marked another way (`HtmlExporter.IsSameList`); a number passed over inside a list is the item's `value`. The list before another has no margin under it, as Word leaves only the paragraphs' own spacing there. Markdown numbers a list from its first item alone and begins another only where the mark after the number changes, so the lists take turns with `1.` and `1)` (CommonMark 5.3). A number with nothing after it that is not in figures (`I`, `Twenty-one`, `③`) was taken for a bullet, and every item had the first one's; it is a number by `NumberingInfo.LevelNumber` now. (`HtmlListMarkerExportTests`, `MarkdownExporterTests`.)
 >
-> **HTML export — the marker's formatting rides on the `<li>` (2026-10-12).** A browser draws a list marker in the item's own font, size and colour, so `HtmlExporter.WriteListItem` puts the marker's formatting on the `<li>` and the runs inside carry only what differs from it (`TextContext`). The formatting is the layout engine's (`CanonicalParagraphMeasurer.MarkerProperties`): the paragraph's first run, with the numbering level's own `w:sz` and `w:color` over it; a glyph bullet is drawn from the bullet face, so it takes neither the run's weight nor its family. A nested list sits inside its parent's `<li>`, so a child states its formatting against the parent's. With the formatting left on the runs alone the marker took the body's 11pt black whatever the item's text was: business-plans/08 and business-plans/12 numbered 20pt and 22pt section headings with a body-sized "3.", and resumes/10's accent bullets and business-plans/12's SWOT bullets drew black (`HtmlListMarkerExportTests`).
+> **HTML export — the marker's formatting rides on the `<li>` (2026-10-12).** A browser draws a list marker in the item's own font, size and colour, so `HtmlExporter.WriteListItem` puts the marker's formatting on the `<li>` and the runs inside carry only what differs from it (`TextContext`). The formatting is the layout engine's (`CanonicalParagraphMeasurer.MarkerProperties`, List Number Look); a glyph bullet is drawn from the bullet face, so it takes neither the mark's weight and slant nor its family. A nested list sits inside its parent's `<li>`, so a child states its formatting against the parent's. With the formatting left on the runs alone the marker took the body's 11pt black whatever the item's text was: business-plans/08 and business-plans/12 numbered 20pt and 22pt section headings with a body-sized "3.", and resumes/10's accent bullets and business-plans/12's SWOT bullets drew black (`HtmlListMarkerExportTests`).
 
 
 #### List Restart / Continue `DONE`
@@ -2109,6 +2157,21 @@ Horizontal alignment of the table on the page (left, center, right).
 > **Contributors**: When the table is wider than the content area, `Math.Max(0, slack)` keeps it pinned at the left edge instead of shifting off-page.
 
 
+#### Right-to-Left Tables `DONE`
+
+A table whose columns run from right to left, as Arabic and Hebrew documents have them.
+
+- **OOXML**: `w:bidiVisual` within `w:tblPr`
+- **Spec**: [BiDiVisual](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.bidivisual)
+- **Model**: `TableProperties.IsRightToLeft`
+- **Parse**: `DocumentParser.ParseTable`, the table's own switch alone: Word passes over one in a table style
+- **Layout**: `Fragmenter.CellLeft` and `FromItsStart` place the cells and the table, `TableLayout.AsPlaced` its borders, and `TableStyleParser.ResolveTableShifts` how far it hangs past the margin
+- **Export**: `dir="rtl"` on the `<table>`, each cell turning its own text back with `dir="ltr"`
+- **Test**: `RightToLeftTableTests`
+
+> **Word-probed (2026-12-27, three tables' worth of alignments, indents and rules in modes 12 and 15, in the page, a cell, a header and floating, off the XPS).** The table is its left-to-right self seen in a mirror. It starts at the right margin, its first column there, and an indent is from there; `w:jc w:val="right"` puts it at the left. The border Word calls left is drawn at the right, and a cell's own likewise, but a cell's margins keep their sides, and so does its text. The columns a row leaves out before its first cell are at the right. A floating one stands at the side it names. Morph laid all of them out from the left. Its rules are within two of Word's 120-dpi pixels: Word rounds a mirrored table's by a rule that is not known.
+
+
 #### Table Cell Text Direction `DONE`
 
 Rotated text direction within cells (bottom-to-top, top-to-bottom).
@@ -2150,7 +2213,7 @@ Cell-level flags selecting which `w:tblStylePr` block applies (first row, last r
 - **Render**: not a separate render step — the cascade resolves to the existing `Borders` and `BackgroundColorHex` cell properties, which both backends already paint
 - **Test**: `ConditionalFormattingTests` (spec tests + end-to-end against `agendas-minutes/15` which uses `BlueCurveMinutesTable` with a `firstRow` shading override); `TableStyleBorderInheritanceTests` for the `w:basedOn` merge, end-to-end in `header_full_bleed_banner/` (two sibling styles over one inherited grid, differing only in their `firstRow` fill)
 
-> **Contributors**: Cell- and row-level explicit `w:shd` / `w:tcBorders` win over conditional formatting. When a row/cell carries no `w:cnfStyle`, the cascade derives flags from grid position (firstRow, lastRow, firstColumn, lastColumn, banding) — but only for the conditions that `w:tblLook` permits (e.g. `w:noHBand="1"` suppresses horizontal banding). Run properties inside `w:tblStylePr` (font, size, colour, bold/italic/caps) ARE cascaded — see the ladder below. Paragraph-property overrides inside `w:tblStylePr` still are not.
+> **Contributors**: Cell- and row-level explicit `w:shd` / `w:tcBorders` win over conditional formatting. When a row/cell carries no `w:cnfStyle`, the cascade derives flags from grid position (firstRow, lastRow, firstColumn, lastColumn, banding) — but only for the conditions that `w:tblLook` permits (e.g. `w:noHBand="1"` suppresses horizontal banding). Run properties inside `w:tblStylePr` (font, size, colour, bold/italic/caps) are cascaded — see the ladder below — and of its paragraph properties the alignment is (Table Style Paragraph Properties); its spacing and indents are not.
 
 > **Contributors — the `w:tblStylePr` run-property ladder.** Resolved in `ParseRunProperties` against `tableStyleRunDefaults`, the whole-table `w:rPr` with the cell's matching conditional region layered over it, computed before the cell's content is parsed (save/restore, so nesting cannot leak). The rung sits between the document defaults and the paragraph style, which is why it needs `DeclaredRunProperties` — every member nullable, so "this rung said nothing" stays distinguishable from "this rung said the default". That tri-state modelling is the prerequisite an earlier attempt lacked; it mirrors what `StyleParagraphSpacing` already does for the `w:pPr` side.
 >
@@ -2182,9 +2245,11 @@ Cell-level flags selecting which `w:tblStylePr` block applies (first row, last r
 A table style's own style-level `w:pPr` applies to every paragraph inside tables that reference it. ECMA-376 resolves a paragraph in a table as **docDefaults → table style `w:pPr` → paragraph style chain → direct `w:pPr`**, so the table style overrides the document defaults and yields to anything the paragraph's style chain declares.
 
 - **OOXML**: `w:pPr` as a direct child of `<w:style w:type="table">` (distinct from the conditional `w:tblStylePr/w:pPr` above)
-- **Model**: `StyleParagraphSpacing` — nullable spacing/indent fields, so "declared as zero" stays distinguishable from "not declared"
+- **Model**: `StyleParagraphSpacing` — nullable spacing, indent and alignment fields, so "declared as zero" stays distinguishable from "not declared"; `ConditionalFormat.Alignment` for a region's
 - **Parse**: `DocumentParser.ExtractDeclaredSpacing` builds one map per style type, each resolved through `w:basedOn`; `ParseTable` publishes the table's style id (save/restore, so nesting cannot leak) and the paragraph resolution applies the table value wherever the paragraph style chain is silent
-- **Test**: `TableStyleParagraphSpacingTests`
+- **Test**: `TableStyleParagraphSpacingTests`, `TableStyleAlignmentTests`
+
+> **Contributors — alignment (`w:jc`), Word-probed 2026-12-27 with document defaults that align left, centre and not at all, off the XPS.** A table style's alignment stands over the document's defaults and under a paragraph style that declares one, Normal included, as the spacing does. A region's (`w:tblStylePr/w:pPr/w:jc`) stands over the style's, and its first row's over its first column's. A paragraph's own `w:jc` stands over them both, unless it only repeats what the paragraph has without the region: Word drops such a one as it reads it, so `w:jc="left"` in a first row that its style centres is drawn centred. A text box in a cell is outside the style, and what an embedded HTML file makes of it is in `docs/html-import.md`. Morph passed the alignment over.
 
 > **Contributors**: The archetype is `resumes/07`, whose tables use `TableGrid` declaring `<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` — zero space-after and single line spacing for every cell paragraph, immune to that document's 8pt after and its 1.158 docDefault line. Word-probe verified three ways: stripping that `w:pPr` takes Word from 1 page to 2 (and shifts 4% of its pixels); sweeping the docDefault `w:after` 0/160/600 leaves its cell rows at 28/28/27px while non-table gaps move sharply; and the same sweep on `table_default_style` (no table-style `w:pPr`) moves its row pitch 68/100/193, so Word does charge a cell paragraph's after in general — it is simply absent here.
 >
@@ -4439,8 +4504,8 @@ Read-only mode, form protection, and editing restrictions.
 |----------|------|---------|------|---------|-------|
 | 1. Text Formatting | 32 | 0 | 0 | 0 | 32 |
 | 2. Paragraph Formatting | 25 | 1 | 0 | 0 | 26 |
-| 3. Lists & Numbering | 8 | 0 | 0 | 0 | 8 |
-| 4. Tables | 28 | 1 | 0 | 0 | 29 |
+| 3. Lists & Numbering | 9 | 0 | 0 | 0 | 9 |
+| 4. Tables | 29 | 1 | 0 | 0 | 30 |
 | 5. Page Layout & Sections | 20 | 0 | 0 | 0 | 20 |
 | 6. Graphics & Media | 27 | 1 | 0 | 1 | 29 |
 | 7. Form Controls | 11 | 0 | 0 | 0 | 11 |
@@ -4449,14 +4514,14 @@ Read-only mode, form protection, and editing restrictions.
 | 10. Document Infrastructure | 7 | 0 | 0 | 0 | 7 |
 | 11. Annotations & References | 8 | 0 | 0 | 0 | 8 |
 | 12. Advanced Content | 2 | 1 | 0 | 0 | 3 |
-| **Total** | **180** | **4** | **0** | **1** | **185** |
+| **Total** | **182** | **4** | **0** | **1** | **187** |
 
 
 ### Coverage
 
 ```mermaid
 pie title Feature Implementation Status
-    "Done" : 180
+    "Done" : 182
     "Partial" : 4
     "Todo" : 0
     "Wontfix" : 1
@@ -4464,4 +4529,4 @@ pie title Feature Implementation Status
 
 **Overall coverage: ~97% fully implemented**, and nothing at `TODO`. What is open within a feature is in `src/todo.md`, and the tags the parser does not read are in `src/missingTags.md`, which came of scanning every `document.xml` (and related parts) under `src/Tests/Inputs/`.
 
-Not planned (see `src/missingTags.md` for rationale): legacy VML shape family, East-Asian line-break heuristics.
+Not planned (see `src/missingTags.md` for rationale): legacy VML shape family.

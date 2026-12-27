@@ -388,9 +388,8 @@ sealed partial class DocumentParser
     //
     // A paragraph numbered by its style is labelled as the document's style of the name is, or not at all, at
     // the indent the file gives it; and one numbered by itself in a list the file ties to such a style has
-    // the indent and no label. The last of a file read in its own look is labelled in its mark's look, which
-    // is the document's.
-    (NumberingInfo? Label, NumberingInfo? Indents) EmbeddedLabelOf(NumberingInfo? label, OoxmlParagraphProperties? properties, MainDocumentPart mainPart, string? styleId, string? markStyleId)
+    // the indent and no label.
+    (NumberingInfo? Label, NumberingInfo? Indents) EmbeddedLabelOf(NumberingInfo? label, OoxmlParagraphProperties? properties, string? styleId)
     {
         var indents = label;
         if (properties?.NumberingProperties is { } numbering)
@@ -413,19 +412,6 @@ sealed partial class DocumentParser
                 HangingIndentPoints = level.HangingIndentPoints
             };
             label = label == null ? null : indents;
-        }
-
-        if (label != null &&
-            markStyleId != null)
-        {
-            var mark = ParseRunProperties(properties?.ParagraphMarkRunProperties, mainPart, markStyleId);
-            label = label with
-            {
-                DrawsInOwnFont = label.FontFamily == null,
-                FontFamily = label.FontFamily ?? mark.FontFamily,
-                FontSizePoints = label.FontSizePoints ?? mark.FontSizePoints,
-                ColorHex = label.ColorHex ?? mark.ColorHex
-            };
         }
 
         return (label, indents);
@@ -536,8 +522,8 @@ sealed partial class DocumentParser
 
     EmbeddedStyles StylesFor(MainDocumentPart mainPart)
     {
-        var (tableStyle, tableRun) = (currentTableStyleId, tableStyleRunDefaults);
-        (currentTableStyleId, tableStyleRunDefaults) = (null, null);
+        var outerTable = (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment);
+        (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment) = (null, null, null);
         EmbeddedStyles styles;
         try
         {
@@ -553,7 +539,7 @@ sealed partial class DocumentParser
         }
         finally
         {
-            (currentTableStyleId, tableStyleRunDefaults) = (tableStyle, tableRun);
+            (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment) = outerTable;
         }
 
         foreach (var style in Styles(mainPart))
@@ -716,6 +702,7 @@ sealed partial class DocumentParser
         tableStyleRunDefaults = keepsOwnLook
             ? TakeDefaults().Within(host.tableStyleRunDefaults, host.TakeDefaults())
             : host.tableStyleRunDefaults;
+        tableRegionAlignment = keepsOwnLook ? null : host.tableRegionAlignment;
         ForgetPlainFormatting();
     }
 
@@ -727,7 +714,7 @@ sealed partial class DocumentParser
             JoinStyles(mainPart);
         }
 
-        (currentTableStyleId, tableStyleRunDefaults) = (null, null);
+        (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment) = (null, null, null);
         ForgetPlainFormatting();
     }
 
@@ -759,6 +746,7 @@ sealed partial class DocumentParser
         recolouredStyleRuns = new(ReferenceEqualityComparer.Instance);
         plainParagraphs = [];
         plainRun = null;
+        plainMarkers = [];
 
         var styles = host.embeddedStyles!;
         foreach (var style in Styles(mainPart))
@@ -851,6 +839,7 @@ sealed partial class DocumentParser
             defaultTypography,
             defaultRunColorHex,
             documentDeclaredRunProperties,
+            documentLanguages,
             defaultEastAsiaFontFamily,
             unnamedEastAsiaFontFamily,
             defaultSpacingBeforePoints,
@@ -858,6 +847,7 @@ sealed partial class DocumentParser
             defaultLeftIndentPoints,
             defaultRightIndentPoints,
             defaultAlignment,
+            defaultEastAsianLayout,
             defaultLineSpacingMultiplier,
             docDefaultLineSpacingMultiplier);
 
@@ -869,6 +859,7 @@ sealed partial class DocumentParser
             defaultTypography,
             defaultRunColorHex,
             documentDeclaredRunProperties,
+            documentLanguages,
             defaultEastAsiaFontFamily,
             unnamedEastAsiaFontFamily,
             defaultSpacingBeforePoints,
@@ -876,12 +867,14 @@ sealed partial class DocumentParser
             defaultLeftIndentPoints,
             defaultRightIndentPoints,
             defaultAlignment,
+            defaultEastAsianLayout,
             defaultLineSpacingMultiplier,
             docDefaultLineSpacingMultiplier) = defaults;
 
     void ForgetPlainFormatting()
     {
         plainRun = null;
+        plainMarkers = [];
         recolouredStyleRuns.Clear();
         plainParagraphs.Clear();
     }

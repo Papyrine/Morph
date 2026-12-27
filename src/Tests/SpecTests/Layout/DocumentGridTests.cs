@@ -1,7 +1,7 @@
 /// <summary>
 /// The document grid (<c>w:docGrid</c>) and spacing counted in lines (<c>w:beforeLines</c> /
 /// <c>w:afterLines</c>). Word-probed in <c>document_grid_lines</c>, <c>document_grid_table</c> and
-/// <c>spacing_line_units</c> (see their notes.md): an auto line rounds up to whole grid pitches and is
+/// <c>spacing_line_units</c> (see their notes.md): an auto line takes whole grid pitches and is
 /// centred in them, and a line unit is the grid pitch, or 12pt off a grid.
 /// </summary>
 public class DocumentGridTests
@@ -74,6 +74,12 @@ public class DocumentGridTests
         await Assert.That(properties.SpacingAfterPoints).IsEqualTo(after).Within(0.001);
     }
 
+    /// <summary>
+    /// A line is as many whole pitches as its text takes, or its multiple of ONE pitch where that is more. Text two
+    /// pitches tall gains nothing from 1.5 or 2 lines. Read off Word 16's XPS (2026-12-27, Arial at 12, 24 and 36pt
+    /// on grids of 15.6, 18 and 36pt); Morph multiplied what the text took, and drew 24pt text at 1.5 lines 46.8pt
+    /// apart for Word's 31.2.
+    /// </summary>
     [Test]
     [Arguments(13.8, 36.0, 1.0, 36.0)]
     [Arguments(34.4, 36.0, 1.0, 36.0)]
@@ -83,7 +89,13 @@ public class DocumentGridTests
     [Arguments(13.8, 36.0, 1.5, 54.0)]
     [Arguments(13.8, 25.0, 1.5, 37.5)]
     [Arguments(13.8, 36.0, 2.0, 72.0)]
-    public async Task An_auto_line_rounds_up_to_whole_pitches_then_takes_its_multiple(double natural, double pitch, double multiple, double height)
+    [Arguments(13.8, 36.0, 0.8, 36.0)]
+    [Arguments(27.6, 15.6, 1.0, 31.2)]
+    [Arguments(27.6, 15.6, 1.5, 31.2)]
+    [Arguments(27.6, 15.6, 2.0, 31.2)]
+    [Arguments(27.6, 15.6, 2.5, 39.0)]
+    [Arguments(27.6, 15.6, 3.0, 46.8)]
+    public async Task An_auto_line_is_its_whole_pitches_or_its_multiple_of_one(double natural, double pitch, double multiple, double height)
     {
         var (lineHeight, shift) = CanonicalTextMeasurer.GridLine(natural, pitch, multiple);
 
@@ -110,8 +122,43 @@ public class DocumentGridTests
         await Assert.That(exact).IsEqualTo(20f).Within(0.001f);
     }
 
+    /// <summary>
+    /// An at-least line is no shorter than the pitches its text takes, and where it is taller the text stands
+    /// at the foot of the box, as it would in those (_probe_gridleast312, _probe_gridleast720, 2026-12-27).
+    /// </summary>
+    [Test]
+    [Arguments(12, 36, 10, 36)]
+    [Arguments(12, 36, 32, 36)]
+    [Arguments(24, 15.6, 5, 31.2)]
+    [Arguments(24, 15.6, 30, 31.2)]
+    [Arguments(24, 15.6, 50, 50)]
+    public async Task An_at_least_line_is_no_shorter_than_its_pitches(double size, double pitch, double least, double height)
+    {
+        var line = LineOf(
+            new()
+            {
+                GridLinePitchPoints = pitch,
+                LineSpacingRule = LineSpacingRule.AtLeast,
+                LineSpacingPoints = least
+            },
+            size);
+        var gridded = LineOf(
+            new()
+            {
+                GridLinePitchPoints = pitch,
+                LineSpacingMultiplier = 1
+            },
+            size);
+
+        await Assert.That((double) line.Height).IsEqualTo(height).Within(0.001);
+        await Assert.That(line.Height - line.Ascent).IsEqualTo(gridded.Height - gridded.Ascent).Within(0.001f);
+    }
+
     static float Line(ParagraphProperties properties) =>
-        LayoutTestFonts.Measurer.LayoutLines(
+        LineOf(properties, 12).Height;
+
+    static LaidOutLine LineOf(ParagraphProperties properties, double size) =>
+        LayoutTestFonts.Measurer.LayoutLineContents(
             new()
             {
                 Runs =
@@ -122,11 +169,11 @@ public class DocumentGridTests
                         Properties = new()
                         {
                             FontFamily = "Arial",
-                            FontSizePoints = 12
+                            FontSizePoints = size
                         }
                     }
                 ],
                 Properties = properties
             },
-            400)[0].Height;
+            400)[0];
 }

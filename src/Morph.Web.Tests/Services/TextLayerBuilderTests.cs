@@ -136,6 +136,57 @@ public class TextLayerBuilderTests
         await Assert.That(layer.Text).IsEqualTo("self-contained\n");
     }
 
+    static ParagraphElement Holding(params string[] texts) =>
+        new()
+        {
+            Runs = texts
+                .Select(_ => new Run
+                {
+                    Text = _
+                })
+                .ToList()
+        };
+
+    // Japanese and Chinese are spread between any two letters where a line is justified, and have a gap of
+    // their own beside Latin text. A copy has the spaces that were typed and no others.
+    [Test]
+    [Arguments(new[] {"日本語"}, "日本語\n")]
+    [Arguments(new[] {"日", "本語"}, "日本語\n")]
+    [Arguments(new[] {"日 本語"}, "日 本語\n")]
+    [Arguments(new[] {"日 本 語"}, "日 本 語\n")]
+    public async Task LettersSpreadApart_GetTheParagraphsOwnSpaces(string[] typed, string copied)
+    {
+        var layer = Build(Line(Holding(typed), 0, 100, Text(72, 10, "日"), Text(90, 10, "本"), Text(108, 10, "語")));
+
+        await Assert.That(layer.Text).IsEqualTo(copied);
+    }
+
+    [Test]
+    [Arguments("第5章", "第5章\n")]
+    [Arguments("第 5 章", "第 5 章\n")]
+    public async Task TheGapBesideLatinText_IsNoSpace(string typed, string copied)
+    {
+        var layer = Build(Line(Holding(typed), 0, 100, Text(72, 10, "第"), Text(84.5f, 5, "5"), Text(92, 10, "章")));
+
+        await Assert.That(layer.Text).IsEqualTo(copied);
+    }
+
+    // A line of them breaks between two letters with no space there; Korean breaks at its spaces.
+    [Test]
+    [Arguments("日本語の文章", "日本語", "の文章", "日本語の文章\n")]
+    [Arguments("日本語 の文章", "日本語", "の文章", "日本語 の文章\n")]
+    [Arguments("see 日本", "see", "日本", "see 日本\n")]
+    [Arguments("한국어 문장", "한국어", "문장", "한국어 문장\n")]
+    public async Task ASoftWrapBetweenLetters_JoinsAsTheParagraphDoes(string typed, string first, string second, string copied)
+    {
+        var paragraph = Holding(typed);
+        var layer = Build(
+            Line(paragraph, 0, 100, Text(72, 30, first)),
+            Line(paragraph, 1, 112, Text(72, 30, second)));
+
+        await Assert.That(layer.Text).IsEqualTo(copied);
+    }
+
     // A table of contents line: the dots are a leader filling a tab's gap, so the gap copies as the tab.
     [Test]
     public async Task Leader_BecomesATab()

@@ -212,7 +212,8 @@ public class BorrowedGlyphLayoutTests
         await Assert.That(string.Concat(lines.SelectMany(_ => _.Runs).Select(_ => _.Text))).IsEqualTo(text);
         foreach (var line in lines.SkipLast(1))
         {
-            var width = line.Runs.Sum(_ => _.Width);
+            // From end to end, with the gaps between the ideographs and the Latin
+            var width = line.Runs[^1].X + line.Runs[^1].Width - line.Runs[0].X;
             await Assert.That((double) width).IsLessThanOrEqualTo(measure + 1);
             // Not one more ideograph would fit, at 11pt each.
             await Assert.That((double) width).IsGreaterThan(measure - 12);

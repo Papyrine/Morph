@@ -178,6 +178,7 @@ static class NumberingParser
             FontFamily = fontFamily,
             FontSizePoints = fontSizePoints,
             ColorHex = markerColorHex,
+            RunProperties = runProps,
             LeftIndentPoints = leftIndent,
             HangingIndentPoints = hangingIndent,
             IsBullet = numFmt == NumberFormatValues.Bullet,

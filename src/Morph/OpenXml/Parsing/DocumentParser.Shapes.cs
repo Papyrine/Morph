@@ -829,23 +829,27 @@ sealed partial class DocumentParser
             automatic = IsDarkForAutomaticText(fillHex) ? "FFFFFF" : null;
         }
 
-        var outer = (automaticRunColorHex, plainRun, recolouredStyleRuns);
+        var outer = (automaticRunColorHex, plainRun, plainMarkers, recolouredStyleRuns);
         if (automatic != automaticRunColorHex)
         {
             // What was resolved outside the box was resolved in the colour outside it.
-            (automaticRunColorHex, plainRun, recolouredStyleRuns) = (automatic, null, new(ReferenceEqualityComparer.Instance));
+            (automaticRunColorHex, plainRun, plainMarkers, recolouredStyleRuns) = (automatic, null, [], new(ReferenceEqualityComparer.Instance));
         }
 
         var content = ReadBoxText(box, mainPart);
-        (automaticRunColorHex, plainRun, recolouredStyleRuns) = outer;
+        (automaticRunColorHex, plainRun, plainMarkers, recolouredStyleRuns) = outer;
         return content;
     }
 
-    // A text box's blocks, whichever markup the box is in.
+    // A text box's blocks, whichever markup the box is in. The style of a table whose cell the box is in
+    // reaches none of its text: Word-probed 2026-12-27 (_probe_tboxlook, _probe_tjcmore), a style of red bold
+    // 20pt and one aligned right left a box's line at the margin in the document's own look.
     List<DocumentElement> ReadBoxText(TextBoxContent box, MainDocumentPart mainPart)
     {
         var outer = inTextBox;
+        var outerTable = (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment);
         inTextBox = true;
+        (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment) = (null, null, null);
         var content = new List<DocumentElement>();
         foreach (var element in box.UnwrappedChildren())
         {
@@ -853,6 +857,7 @@ sealed partial class DocumentParser
         }
 
         inTextBox = outer;
+        (currentTableStyleId, tableStyleRunDefaults, tableRegionAlignment) = outerTable;
         return content;
     }
 

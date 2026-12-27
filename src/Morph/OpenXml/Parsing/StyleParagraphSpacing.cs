@@ -18,13 +18,15 @@ sealed record StyleParagraphSpacing
     public LineSpacingRule? LineSpacingRule { get; init; }
     public double? LeftIndentPoints { get; init; }
     public double? RightIndentPoints { get; init; }
+    public TextAlignment? Alignment { get; init; }
 
     public bool DeclaresAnything =>
         SpacingBeforePoints != null ||
         SpacingAfterPoints != null ||
         LineSpacingRule != null ||
         LeftIndentPoints != null ||
-        RightIndentPoints != null;
+        RightIndentPoints != null ||
+        Alignment != null;
 
     /// <summary>
     /// Layers <paramref name="over"/> on top of this one — used both to walk a style's
@@ -48,7 +50,8 @@ sealed record StyleParagraphSpacing
             LineSpacingPoints = over.LineSpacingRule != null ? over.LineSpacingPoints : LineSpacingPoints,
             LineSpacingRule = over.LineSpacingRule ?? LineSpacingRule,
             LeftIndentPoints = over.LeftIndentPoints ?? LeftIndentPoints,
-            RightIndentPoints = over.RightIndentPoints ?? RightIndentPoints
+            RightIndentPoints = over.RightIndentPoints ?? RightIndentPoints,
+            Alignment = over.Alignment ?? Alignment
         };
     }
 }
