@@ -25,11 +25,12 @@ public class WordChartTextTests
                 [
                     new()
                     {
-                        Values = [2, 1]
+                        Values = [2, 1],
+                        Fill = new("4472C4")
                     }
                 ],
-                Text = text,
-                Palette = ["4472C4"]
+                ListsPoints = true,
+                Text = text
             },
             WidthPoints = 300,
             HeightPoints = 200,

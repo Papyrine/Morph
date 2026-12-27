@@ -42,12 +42,12 @@ public class ChartOverlayTests
                     new ChartSeries
                     {
                         Name = "HH",
-                        Values = [1]
+                        Values = [1],
+                        Fill = new("0000FF")
                     },
                     3)
             ],
             Text = text,
-            Palette = ["0000FF"],
             Plot = new(new ChartPaint(plotColor), null),
             CategoryAxis = deleted,
             ValueAxis = deleted,

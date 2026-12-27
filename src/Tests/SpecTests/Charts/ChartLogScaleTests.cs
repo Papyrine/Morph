@@ -122,7 +122,7 @@ public class ChartLogScaleTests
     {
         var setting = $"<c:dispBlanksAs val=\"{blanks}\"/>";
         var columns = Draw(Space(Bars(Series(0, "10 0 -5 100")), CategoryAxis() + Log(), setting));
-        var line = Draw(Space(Lines(LineSeries(0, "10 0 100 10", "<c:marker><c:symbol val=\"circle\"/><c:size val=\"8\"/></c:marker>")), CategoryAxis() + Log(), setting));
+        var line = Draw(Space(Lines(LineSeries(0, "10 0 100 10", Marker("circle", 8, Colors[0]))), CategoryAxis() + Log(), setting));
 
         await Assert.That(columns.Shapes.Count).IsEqualTo(2);
         await Assert.That(line.Strokes(Colors[0]).Count).IsEqualTo(1);
@@ -193,7 +193,7 @@ public class ChartLogScaleTests
 
 
         // Each bar's top and side are drawn before its front
-        var faces = Draw(Space(plot, CategoryAxis() + Log())).Faces(Colors[0]);
+        var faces = Draw(Space(plot, CategoryAxis() + Log(), view: ChartDepthXml.AtRightAngles)).Faces(Colors[0]);
         PlacedShape[] fronts = [Front(faces[..3]), Front(faces[3..])];
 
         await Assert.That(fronts[0].Height / fronts[1].Height).IsEqualTo(0.5f).Within(0.01f);

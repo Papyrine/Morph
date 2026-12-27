@@ -108,7 +108,8 @@ public class DamagedChartTests
         var line = ChartXml.Series(0, "1 2 3", properties: $"<a:ln w=\"{width}\">{ChartXml.Solid("FF0000")}</a:ln>");
         var chart = ChartXml.Read(ChartXml.Space(ChartXml.Lines(line)));
 
-        await Assert.That(chart.Series[0].Line!.WidthPoints).IsEqualTo(0.75);
+        // As wide as one that does not say
+        await Assert.That(chart.Series[0].Line!.WidthPoints).IsEqualTo(1.5);
     }
 
     [Test]
@@ -168,5 +169,15 @@ public class DamagedChartTests
             .Replace("<c:pt idx=\"0\"><c:v>1<", "<c:pt idx=\"-1\"><c:v>1<"));
 
         await Assert.That(chart.Series[0].Values).IsEquivalentTo(new double?[] {null, 2, 3});
+    }
+
+    // A pie gives each of its points a colour of its own
+    [Test]
+    public async Task TheLookOfAPointBeforeTheFirst_IsLeftOut()
+    {
+        var look = $"<c:dPt><c:idx val=\"-1\"/><c:spPr>{ChartXml.Solid("00B050")}</c:spPr></c:dPt>";
+        var chart = ChartXml.Read(ChartXml.Space(ChartXml.Pie(ChartXml.Series(0, "1 2 3", extra: look)), axes: ""));
+
+        await Assert.That(chart.Series[0].Points.Keys).IsEquivalentTo([0, 1, 2]);
     }
 }

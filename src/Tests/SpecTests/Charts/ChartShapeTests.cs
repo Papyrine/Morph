@@ -223,7 +223,7 @@ public class ChartShapeTests
     public async Task AMovedPlot()
     {
         var plot = $"<c:plotArea>{Layout("-0.2 -0.3", "0.4 0.3", edge: false).Replace("<c:manualLayout>", "<c:manualLayout><c:layoutTarget val=\"inner\"/>")}";
-        var chart = Space(Bars(Series(0, "1 2 3")), automaticLayout: true).Replace("<c:plotArea>", plot).Replace("</c:plotArea>", shape + "</c:plotArea>");
+        var chart = Space(Bars(Series(0, "1 2 3")), automaticLayout: true, plot: shape).Replace("<c:plotArea>", plot);
 
         await BoxIs(Draw(chart, 420, 300), "42.0 15.0 210.0 105.0");
     }

@@ -19,11 +19,11 @@ public class ChartLegendTests
             .. names.Select(_ => new ChartSeries
             {
                 Name = _,
-                Values = [1000]
+                Values = [1000],
+                Fill = new(seriesColor)
             })
         ],
         Text = Text(12),
-        Palette = [seriesColor],
         Plot = new(new ChartPaint(plotColor), null),
         CategoryAxis = Deleted,
         ValueAxis = Deleted,

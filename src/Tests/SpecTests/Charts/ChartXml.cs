@@ -4,7 +4,9 @@ using C = OfficeOpenXml.Drawing.Charts;
 /// Chart parts written the way the chart tests need them, and drawn through the reader and the composer
 /// as every document's charts are. The plot's inner box is 400pt square at 50, 50 of a chart 500pt square,
 /// so with the axis fixed at 0 to 4 a unit is 100pt; the axes draw neither line nor gridlines, and the
-/// chart no background, so every shape is a series'. The series are red, green and blue in turn.
+/// chart and its plot no background, so every shape is a series'. The series are red, green and blue in turn.
+/// All of that is said in the parts, since a chart that says nothing of itself has it by its style
+/// (<see cref="ChartStyleTests"/>).
 /// </summary>
 static class ChartXml
 {
@@ -12,7 +14,19 @@ static class ChartXml
 
     public const string NoFill = "<a:noFill/>";
 
+    public const string NoMarker = "<c:marker><c:symbol val=\"none\"/></c:marker>";
+
     const string straight = "<c:smooth val=\"0\"/>";
+
+    const string noLine = "<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>";
+
+    /// <summary>A marker filled with a colour, and outlined with nothing.</summary>
+    public static string Marker(string symbol, int size, string color) =>
+        $"<c:marker><c:symbol val=\"{symbol}\"/><c:size val=\"{size}\"/>{Properties($"{Solid(color)}<a:ln>{NoFill}</a:ln>")}</c:marker>";
+
+    // Whether some parts have one of that name among them, not counting what is in them
+    static bool Has(string parts, string name) =>
+        XElement.Parse($"<x xmlns:c=\"c\" xmlns:a=\"a\">{parts}</x>").Elements(XName.Get(name, "c")).Any();
 
     public static string Solid(string hex) => $"<a:solidFill><a:srgbClr val=\"{hex}\"/></a:solidFill>";
 
@@ -64,7 +78,7 @@ static class ChartXml
 
     /// <summary>A line series: a 2pt line in its own colour, and no marker unless <paramref name="extra"/> gives one.</summary>
     public static string LineSeries(int index, string points, string extra = "", string categories = "", string smooth = straight) =>
-        Series(index, points, extra, $"<a:ln w=\"25400\">{Solid(Colors[index])}</a:ln>", categories, smooth);
+        Series(index, points, (Has(extra, "marker") ? "" : NoMarker) + extra, $"<a:ln w=\"25400\">{Solid(Colors[index])}</a:ln>", categories, smooth);
 
     /// <summary>A scatter series: its points as space-parted x,y pairs, the x or the y of one left out with <c>-</c>.</summary>
     public static string ScatterSeries(int index, string points, string smooth = straight)
@@ -75,7 +89,7 @@ static class ChartXml
                   <c:idx val="{index}"/>
                   <c:order val="{index}"/>
                   {Properties($"<a:ln w=\"25400\">{Solid(Colors[index])}</a:ln>")}
-                  <c:marker><c:symbol val="none"/></c:marker>
+                  {NoMarker}
                   <c:xVal><c:numRef><c:numCache>{Cache(string.Join(' ', pairs.Select(_ => _[0])))}</c:numCache></c:numRef></c:xVal>
                   <c:yVal><c:numRef><c:numCache>{Cache(string.Join(' ', pairs.Select(_ => _[1])))}</c:numCache></c:numRef></c:yVal>
                   {smooth}
@@ -123,6 +137,7 @@ static class ChartXml
            <c:axPos val="{position}"/>
            {(extra.Contains("majorTickMark") ? "" : Marks())}
            <c:tickLblPos val="{(labels ? "nextTo" : "none")}"/>
+           {(Has(extra, "spPr") ? "" : noLine)}
            {extra}
            <c:crossAx val="2"/>
          </c:catAx>
@@ -138,12 +153,14 @@ static class ChartXml
            <c:axPos val="{position}"/>
            {(extra.Contains("majorTickMark") ? "" : Marks())}
            <c:tickLblPos val="{(labels ? "nextTo" : "none")}"/>
+           {(Has(extra, "spPr") ? "" : noLine)}
            {extra}
            <c:crossAx val="1"/>
          </c:valAx>
          """;
 
-    public static string Space(string plots, string? axes = null, string chart = "", string view = "", bool automaticLayout = false)
+    /// <summary>A chart of such plots, whose own box has no look unless <paramref name="plot"/> is its shape properties.</summary>
+    public static string Space(string plots, string? axes = null, string chart = "", string view = "", bool automaticLayout = false, string? plot = null)
     {
         var layout = automaticLayout
             ? ""
@@ -157,6 +174,7 @@ static class ChartXml
                       {layout}
                       {plots}
                       {axes ?? CategoryAxis() + ValueAxis()}
+                      {plot ?? Properties(NoFill)}
                     </c:plotArea>
                     {chart}
                   </c:chart>

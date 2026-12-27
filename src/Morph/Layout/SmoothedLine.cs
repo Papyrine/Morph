@@ -10,13 +10,14 @@ static class SmoothedLine
     const int mostStrokes = 64;
 
     /// <summary>
-    /// The points of a run of a line, unbroken, with those of its curves between them.
+    /// The curves of a run of a line, unbroken, from each of its points to the next, as the points each goes
+    /// through from end to end.
     /// <paramref name="startsAtGap"/> and <paramref name="endsAtGap"/> say that the line goes on past a
     /// blank there: such an end's curve sets off half as far as one at the line's own end.
     /// </summary>
-    public static List<(float X, float Y)> Curve(IReadOnlyList<(float X, float Y)> points, bool startsAtGap, bool endsAtGap)
+    public static List<List<(float X, float Y)>> Curves(IReadOnlyList<(float X, float Y)> points, bool startsAtGap, bool endsAtGap)
     {
-        List<(float X, float Y)> curve = [points[0]];
+        var curves = new List<List<(float X, float Y)>>();
         for (var index = 1; index < points.Count; index++)
         {
             var from = points[index - 1];
@@ -28,6 +29,8 @@ static class SmoothedLine
             // the stroke itself, by the longer of the two arms
             var length = Distance(from, to);
             var reach = Math.Min(1 / 6d, Math.Min(Share(length, Distance(before, to)), Share(length, Distance(from, after))));
+            List<(float X, float Y)> curve = [from];
+            curves.Add(curve);
             Add(
                 curve,
                 from,
@@ -36,7 +39,7 @@ static class SmoothedLine
                 to);
         }
 
-        return curve;
+        return curves;
     }
 
     static double Share(double length, double across) =>

@@ -6,10 +6,13 @@ using static ChartXml;
 /// </summary>
 public class ChartSmoothTests
 {
+    static List<(float X, float Y)> Curve(IReadOnlyList<(float X, float Y)> points, bool startsAtGap, bool endsAtGap) =>
+        [.. SmoothedLine.Curves(points, startsAtGap, endsAtGap).SelectMany((curve, index) => curve.Skip(index == 0 ? 0 : 1))];
+
     [Test]
     public async Task ALine()
     {
-        var curve = SmoothedLine.Curve([(87.68f, 130.84f), (163.84f, 90.2f), (240, 171.48f), (316.16f, 100.36f), (392.32f, 80.04f)], false, false);
+        var curve = Curve([(87.68f, 130.84f), (163.84f, 90.2f), (240, 171.48f), (316.16f, 100.36f), (392.32f, 80.04f)], false, false);
 
         await Follows(curve, (87.68, 130.84), (113.07, 117.29), (138.45, 83.43), (163.84, 90.2));
         await Follows(curve, (163.84, 90.2), (189.23, 96.97), (214.61, 169.79), (240, 171.48));
@@ -19,8 +22,8 @@ public class ChartSmoothTests
     [Test]
     public async Task UpToAGap_SetsOffHalfAsFar()
     {
-        var before = SmoothedLine.Curve([(553.4f, 130.84f), (601, 90.2f), (648.6f, 171.48f)], false, true);
-        var after = SmoothedLine.Curve([(743.8f, 100.36f), (791.4f, 80.04f), (839, 120.68f), (886.6f, 59.72f)], true, false);
+        var before = Curve([(553.4f, 130.84f), (601, 90.2f), (648.6f, 171.48f)], false, true);
+        var after = Curve([(743.8f, 100.36f), (791.4f, 80.04f), (839, 120.68f), (886.6f, 59.72f)], true, false);
 
         await Follows(before, (601, 90.2), (616.87, 96.97), (640.67, 157.93), (648.6, 171.48));
         await Follows(after, (743.8, 100.36), (751.73, 96.97), (775.53, 76.65), (791.4, 80.04));
@@ -31,7 +34,7 @@ public class ChartSmoothTests
     [Test]
     public async Task BesideAMuchLongerStroke_TheArmsAreShorter()
     {
-        var curve = SmoothedLine.Curve([(561.33f, 492.28f), (624.8f, 492.28f), (688.27f, 329.72f), (751.73f, 329.72f), (815.2f, 329.72f), (878.67f, 411)], false, false);
+        var curve = Curve([(561.33f, 492.28f), (624.8f, 492.28f), (688.27f, 329.72f), (751.73f, 329.72f), (815.2f, 329.72f), (878.67f, 411)], false, false);
 
         await Follows(curve, (561.33, 492.28), (580.86, 492.28), (605.27, 517.292), (624.8, 492.28));
         await Follows(curve, (624.8, 492.28), (645.96, 465.187), (667.11, 356.81), (688.27, 329.72));
@@ -41,7 +44,7 @@ public class ChartSmoothTests
     [Test]
     public async Task PointsOnOneAnother()
     {
-        var curve = SmoothedLine.Curve([(10, 10), (10, 10), (50, 90), (50, 90), (10, 10)], false, false);
+        var curve = Curve([(10, 10), (10, 10), (50, 90), (50, 90), (10, 10)], false, false);
 
         await Assert.That(curve.All(_ => float.IsFinite(_.X) && float.IsFinite(_.Y))).IsTrue();
         await Assert.That(curve[^1]).IsEqualTo((10f, 10f));
@@ -80,7 +83,7 @@ public class ChartSmoothTests
     public async Task AGap_PartsTheCurve()
     {
         const string gap = "<c:dispBlanksAs val=\"gap\"/>";
-        const string dots = "<c:marker><c:symbol val=\"circle\"/><c:size val=\"8\"/></c:marker>";
+        var dots = Marker("circle", 8, Colors[0]);
         var drawing = Draw(Space(Lines(LineSeries(0, "1 3 - 2 1 3 - 1", dots, smooth: "")), chart: gap));
         var strokes = Strokes(drawing);
 

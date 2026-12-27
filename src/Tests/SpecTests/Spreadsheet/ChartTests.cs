@@ -136,8 +136,7 @@ public class ChartTests
             PlotLayout = new(0, 0, 1, 1),
             PlotLayoutIsInner = true,
             Area = new(null, null),
-            Text = new("Calibri", 9, "595959", false, false),
-            Palette = ["4472C4"]
+            Text = new("Calibri", 9, "595959", false, false)
         };
 
         var bars = new ChartComposer(LayoutTestFonts.Measurer, (_, _, _, _, _, _) => [])

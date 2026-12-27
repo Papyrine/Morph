@@ -25,7 +25,7 @@ public class ChartAxisTitleTests
 
         var plots = ChartXml.Bars(ChartXml.Series(0, values, plotLabels, categories: ChartXml.Categories(["C1", "C2", "C3"])), direction: direction);
         return ChartXml.Draw(
-            ChartXml.Space(plots, axes, automaticLayout: true).Replace("</c:plotArea>", $"<c:spPr>{ChartXml.Solid("FF00FF")}</c:spPr></c:plotArea>"),
+            ChartXml.Space(plots, axes, automaticLayout: true, plot: ChartXml.Properties(ChartXml.Solid("FF00FF"))),
             400,
             300);
     }

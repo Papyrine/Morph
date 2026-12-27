@@ -8,20 +8,18 @@
 /// (<c>c:numLit</c>) reads as one written with references, and one Excel wraps in
 /// <c>mc:AlternateContent</c> as one it does not.
 ///
-/// A chart that says nothing of its text has it in the theme's minor font at 10pt, in black, and its titles
-/// bold; one that gives a size has its own title a fifth larger than that (PowerPoint 16 and Word 16,
-/// 2026-12-24).
+/// A chart that says nothing of its text has it in the theme's minor font at 10pt, in its style's colour, and
+/// its titles bold; one that gives a size has its own title a fifth larger than that (PowerPoint 16 and Word 16,
+/// 2026-12-24). One on a slide (<c>onSlide</c>) stands on the slide itself where it says nothing of its area.
 /// </summary>
-sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, CultureInfo? culture = null)
+sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, CultureInfo? culture = null, bool onSlide = false)
 {
-    const string defaultTextColor = "000000";
-
     // How much larger than the chart's text its title is
     const double titleSize = 1.2;
 
     // A title written by hand that gives its first paragraph no properties stands in what DrawingML has
     // where nothing is said, whatever the chart's own text is
-    static readonly ChartTextStyle plainText = new("Arial", 18, defaultTextColor, false, false);
+    static readonly ChartTextStyle plainText = new("Arial", 18, "000000", false, false);
 
     // Office 2013's chart extensions, where a resized data label keeps its box (c15:layout).
     const string c15Namespace = "http://schemas.microsoft.com/office/drawing/2012/chart";
@@ -62,9 +60,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
     const int freePlaces = 100;
     const int sharedPlaces = 20_000;
     int placesLeft;
-
-    // The Office theme's accents, for a package with no theme.
-    static readonly string[] defaultPalette = ["4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"];
 
     // The plots a plot area can hold, by element name, each read as the kind it draws as.
     static readonly Dictionary<string, ChartKind> plotKinds = new()
@@ -121,37 +116,31 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             dateSystem = DateSystem.From1904;
         }
 
-        var chartText = Child(chartSpace, "txPr");
-        var text = TextStyle(chartText, new(themeFonts?.MinorFont ?? "Calibri", 10, defaultTextColor, false, false));
-
-        axisTitleText = Titled(chartText, text);
-        var axes = plotArea.Elements().Where(_ => _.LocalName is "catAx" or "valAx" or "dateAx" or "serAx").ToList();
-        var palette = Enumerable.Range(1, 6).Select(_ => themeColors?.ResolveColor($"accent{_}") ?? defaultPalette[_ - 1]).ToList();
-        var plots = new List<ChartModel>();
-        OpenXmlElement? primaryValueAxis = null;
-        foreach (var plot in plotArea.Elements().Where(_ => plotKinds.ContainsKey(_.LocalName)))
-        {
-            var model = Plot(chart!, plot, axes, text, palette, ref primaryValueAxis);
-            if (model != null)
-            {
-                plots.Add(model);
-            }
-        }
-
-        if (plots.Count == 0)
+        var plotted = plotArea
+            .Elements()
+            .Where(_ => plotKinds.ContainsKey(_.LocalName))
+            .Select(_ => (Plot: _, Series: _.Elements().Where(child => child.LocalName == "ser").ToList()))
+            .Where(_ => _.Series.Count > 0)
+            .ToList();
+        if (plotted.Count == 0)
         {
             return null;
         }
 
-        if (plots.Count > 1)
+        style = new(StyleNumber(chartSpace), themeColors, onSlide);
+        seriesCount = 1 + plotted.Max(_ => _.Series.Select(Place).Max());
+        combined = plotted.Count > 1;
+
+        var chartText = Child(chartSpace, "txPr");
+        var text = TextStyle(chartText, new(themeFonts?.MinorFont ?? "Calibri", 10, style.Text, false, false));
+
+        axisTitleText = Titled(chartText, text);
+        var axes = plotArea.Elements().Where(_ => _.LocalName is "catAx" or "valAx" or "dateAx" or "serAx").ToList();
+        var plots = new List<ChartModel>();
+        OpenXmlElement? primaryValueAxis = null;
+        foreach (var (plot, sers) in plotted)
         {
-            plots =
-            [
-                .. plots.Select(_ => _ with
-                {
-                    Combined = true
-                })
-            ];
+            plots.Add(Plot(chart!, plot, sers, axes, text, ref primaryValueAxis));
         }
 
         var first = plots[0];
@@ -182,19 +171,21 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                 : null,
             PlotLayout = Rect(layout),
             PlotLayoutIsInner = Attribute(Child(layout, "layoutTarget"), "val") == "inner",
-            Area = Fill(Child(chartSpace, "spPr"), defaultFill: new("FFFFFF"), defaultLine: new("D9D9D9", 0.75, 1)),
-            Plot = Fill(Child(plotArea, "spPr"), defaultFill: null, defaultLine: null)
+            Area = Fill(Child(chartSpace, "spPr"), style.Area, style.AreaLineWidth),
+
+            // A pie and a doughnut have none that shows, and a 3-D chart has its walls
+            Plot = Fill(Child(plotArea, "spPr"), new(first is {View3D: null, Kind: not (ChartKind.Pie or ChartKind.Doughnut)} ? style.Plot : null, null))
         };
     }
 
     // One plot of the plot area: its kind, series and the axes its c:axId elements name. The first
     // plot's value axis is the primary one; a later plot on another is on the secondary axis.
-    ChartModel? Plot(
+    ChartModel Plot(
         OpenXmlElement chart,
         OpenXmlElement plot,
+        List<OpenXmlElement> sers,
         List<OpenXmlElement> allAxes,
         ChartTextStyle text,
-        IReadOnlyList<string> palette,
         ref OpenXmlElement? primaryValueAxis)
     {
         var kind = plotKinds[plot.LocalName];
@@ -210,7 +201,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         var series = new List<ChartSeries>();
         IReadOnlyList<string> categories = [];
         List<List<ChartCategoryGroup>> levels = [];
-        foreach (var ser in plot.Elements().Where(_ => _.LocalName == "ser"))
+        foreach (var ser in sers)
         {
             if (categories.Count == 0)
             {
@@ -220,7 +211,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             }
 
             // A series that does not say is smoothed, in PowerPoint 16 (probed 2026-12-24). A radar's never is
-            series.Add(Series(ser, text, AutoMarker(kind, plot), Child(plot, "dLbls")) with
+            series.Add(Series(ser, text, Child(plot, "dLbls")) with
             {
                 Smooth = kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Stock &&
                          (Child(ser, "smooth") is not { } smooth || On(smooth)),
@@ -228,10 +219,29 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             });
         }
 
-        if (series.Count == 0)
+        // A surface that is not a 3-D one is that seen from above, as a contour plot
+        var is3D = kind == ChartKind.Surface || plot.LocalName.Contains("3D", StringComparison.Ordinal);
+        var filledRadar = Attribute(Child(plot, "radarStyle"), "val") == "filled";
+        var isLine = kind switch
         {
-            return null;
-        }
+            ChartKind.Line => !is3D,
+            ChartKind.Scatter or ChartKind.Stock => true,
+            ChartKind.Radar => !filledRadar,
+            _ => false
+        };
+
+        // A chart of one series whose points are drawn apart, which an area's and a filled radar's are not. A chart
+        // that does not say varies their colours.
+        var alone = series.Count == 1 &&
+                    !combined &&
+                    !filledRadar &&
+                    kind is not (ChartKind.Area or ChartKind.Surface);
+        var varies = (Child(plot, "varyColors") is not { } vary || On(vary)) &&
+                     (alone || kind is ChartKind.Pie or ChartKind.Doughnut);
+        int? places = varies ? series.Max(_ => _.Values.Count) : null;
+        // The slice that stands for the second plot of a pie of pie is one past the last point
+        var extra = plot.LocalName == "ofPieChart" ? 1 : 0;
+        series = [.. series.Select((one, index) => Dressed(one, sers[index], index, kind, isLine, places, extra))];
 
         var ids = plot.Elements()
             .Where(_ => _.LocalName == "axId")
@@ -261,10 +271,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
                      Child(categoryAxisElement, "noMultiLvlLbl") is { } together &&
                      !On(together);
 
-        // A surface that is not a 3-D one is that seen from above, as a contour plot
-        var is3D = kind == ChartKind.Surface || plot.LocalName.Contains("3D", StringComparison.Ordinal);
-        var bubble3D = series.Count > 0 &&
-                       plot.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_));
+        var bubble3D = plot.Descendants().Any(_ => _.LocalName == "bubble3D" && On(_));
 
         return new()
         {
@@ -283,7 +290,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             HolePercent = Child(plot, "holeSize") is { } hole ? Within(hole, 0, 90) ?? 10 : 0,
             FirstSliceDegrees = Within(Child(plot, "firstSliceAng"), -360, 360) ?? 0,
             OfPie = plot.LocalName == "ofPieChart" ? OfPie(plot, series) : null,
-            VaryColors = Child(plot, "varyColors") is not { } vary || On(vary),
+            ListsPoints = varies || kind == ChartKind.Pie || alone && sers[0].Elements().Any(_ => _.LocalName == "dPt" && HasLook(_)),
             Categories = Joined(categories, levels),
             AxisCategories = tiered ? categories : Stacked(categories, levels),
             CategoryLevels = tiered ? levels : [],
@@ -292,7 +299,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             PointsOnTicks = !tiered &&
                             kind is ChartKind.Line or ChartKind.Area or ChartKind.Stock or ChartKind.Surface &&
                             Attribute(Child(valueAxisElement, "crossBetween"), "val") == "midCat",
-            RadarFilled = Attribute(Child(plot, "radarStyle"), "val") == "filled",
+            RadarFilled = filledRadar,
             CategoryAxis = categoryAxisElement != null ? Axis(categoryAxisElement, text) : null,
             ValueAxis = valueAxisElement != null
                 ? Axis(valueAxisElement, text) with
@@ -307,24 +314,22 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             BubbleScalePercent = Within(Child(plot, "bubbleScale"), 0, 300) ?? 100,
             BubbleSizeIsWidth = Attribute(Child(plot, "sizeRepresents"), "val") == "w",
             Bubble3D = bubble3D,
-            HighLowLines = Child(plot, "hiLowLines") is { } highLow
-                ? Stroke(Child(Child(highLow, "spPr"), "ln")) ?? new ChartStroke("404040", 0.75, 1)
-                : null,
+            HighLowLines = Child(plot, "hiLowLines") is { } highLow ? Outline(Child(highLow, "spPr"), style.Join) : null,
             UpDownBars = Child(plot, "upDownBars") is { } upDown ? UpDownBars(upDown) : null,
             BandFills = BandFills(plot),
             Text = text,
-            Palette = palette
+            Style = style
         };
     }
 
-    // A 3-D chart's view, with Office's defaults for what it leaves out: a pie tilts back 30 degrees and
-    // turns not at all, a contour plot is seen from straight above, anything else tilts 15 and turns 20; axes stay
-    // at right angles unless rAngAx says otherwise.
+    // A 3-D chart's view. One that says nothing of it is tilted by 15 degrees and turned by 20, or a pie not turned,
+    // in perspective. In one that has a c:view3D what that leaves out is 0, and the axes are at right angles
+    // (PowerPoint 16, Word 16 and Excel 16, 2026-12-27). A pie is in perspective whatever it says.
     ChartView3D View3D(OpenXmlElement chart, OpenXmlElement plot, ChartKind kind, ChartGrouping grouping)
     {
         var view = Child(chart, "view3D");
         var pie = kind == ChartKind.Pie;
-        var contour = plot.LocalName == "surfaceChart";
+        var unsaid = view == null;
         var rows = plot.LocalName switch
         {
             "bar3DChart" => Attribute(Child(plot, "grouping"), "val") == "standard",
@@ -335,28 +340,25 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
         return new()
         {
-            RotateX = Within(Child(view, "rotX"), -90, 90) ?? (pie ? 30 : contour ? 90 : 15),
-            RotateY = Within(Child(view, "rotY"), -360, 360) ?? (pie || contour ? 0 : 20),
-            Perspective = Within(Child(view, "perspective"), 0, 240) ?? (contour ? 0 : 30),
-            RightAngleAxes = Child(view, "rAngAx") is { } rightAngles ? On(rightAngles) : !pie && !contour,
+            RotateX = Within(Child(view, "rotX"), -90, 90) ?? (unsaid ? 15 : 0),
+            RotateY = Within(Child(view, "rotY"), -360, 360) ?? (unsaid && !pie ? 20 : 0),
+            Perspective = Within(Child(view, "perspective"), 0, 240) ?? 30,
+            RightAngleAxes = !pie && !unsaid && (Child(view, "rAngAx") is not { } rightAngles || On(rightAngles)),
             DepthPercent = Within(Child(view, "depthPercent"), 20, 2000) ?? 100,
             HeightPercent = Within(Child(view, "hPercent"), 5, 500),
             GapDepthPercent = Within(Child(plot, "gapDepth"), 0, 500) ?? 150,
             SeriesInRows = rows,
-            Floor = Fill(Child(Child(chart, "floor"), "spPr"), defaultFill: null, defaultLine: null),
-            Walls = Fill(Child(Child(chart, "backWall"), "spPr"), defaultFill: null, defaultLine: null)
+            Floor = Fill(Child(Child(chart, "floor"), "spPr"), new(style.Walls, style.FloorOutline)),
+            SideWall = Fill(Child(Child(chart, "sideWall"), "spPr"), new(style.Walls, null)),
+            BackWall = Fill(Child(Child(chart, "backWall"), "spPr"), new(style.Walls, null))
         };
     }
 
-    ChartUpDownBars UpDownBars(OpenXmlElement upDown)
-    {
-        var up = Child(Child(upDown, "upBars"), "spPr");
-        var down = Child(Child(upDown, "downBars"), "spPr");
-        return new(
+    ChartUpDownBars UpDownBars(OpenXmlElement upDown) =>
+        new(
             Within(Child(upDown, "gapWidth"), 0, 500) ?? 150,
-            up == null ? new(new("FFFFFF"), new("404040", 0.75, 1)) : Fill(up, null, null),
-            down == null ? new(new("404040"), new("404040", 0.75, 1)) : Fill(down, null, null));
-    }
+            Fill(Child(Child(upDown, "upBars"), "spPr"), style.UpBar),
+            Fill(Child(Child(upDown, "downBars"), "spPr"), style.DownBar));
 
     // A surface chart's band colours (c:bandFmts), by band from the lowest.
     Dictionary<int, string> BandFills(OpenXmlElement plot)
@@ -372,49 +374,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         }
 
         return fills;
-    }
-
-    // The marker a series with no c:marker of its own takes: Office's automatic circle where the chart
-    // marks its points (a scatter chart's marker styles, a radar chart's marker style, a line chart's
-    // c:marker), none elsewhere.
-    static ChartMarker? AutoMarker(ChartKind kind, OpenXmlElement plot)
-    {
-        var marks = kind switch
-        {
-            ChartKind.Scatter => Attribute(Child(plot, "scatterStyle"), "val") is null or "lineMarker" or "marker" or "smoothMarker",
-            ChartKind.Radar => Attribute(Child(plot, "radarStyle"), "val") == "marker",
-            ChartKind.Line => On(Child(plot, "marker")),
-            _ => false
-        };
-
-        if (marks)
-        {
-            return new ChartMarker("circle", 5, null, null);
-        }
-
-        return null;
-    }
-
-    ChartMarker? Marker(OpenXmlElement? marker, ChartMarker? automatic)
-    {
-        if (marker == null)
-        {
-            return automatic;
-        }
-
-        var symbol = Attribute(Child(marker, "symbol"), "val");
-        if (symbol == "none" ||
-            symbol is null or "auto" && automatic == null)
-        {
-            return null;
-        }
-
-        var properties = Child(marker, "spPr");
-        return new(
-            symbol is null or "auto" ? automatic!.Symbol : symbol,
-            Within(Child(marker, "size"), 0, 72) ?? 5,
-            Paint(properties),
-            Stroke(Child(properties, "ln")));
     }
 
     // The text of the cells a series' labels are taken from (Excel 2013's Value From Cells), by point.
@@ -442,26 +401,15 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
     // A series without a dLbls of its own takes the plot's (c:barChart/c:dLbls and its kin), which is
     // where a chart's Data Labels switch writes them: chart-3d-labels' value labels are only there.
-    ChartSeries Series(OpenXmlElement ser, ChartTextStyle text, ChartMarker? automaticMarker, OpenXmlElement? plotLabels = null)
+    ChartSeries Series(OpenXmlElement ser, ChartTextStyle text, OpenXmlElement? plotLabels)
     {
-        var properties = Child(ser, "spPr");
-        var points = new Dictionary<int, ChartPoint>();
         var pointExplosions = new Dictionary<int, double>();
         foreach (var point in ser.Elements().Where(_ => _.LocalName == "dPt"))
         {
-            if (Value(Child(point, "idx")) is not { } index)
-            {
-                continue;
-            }
-
-            if (Value(Child(point, "explosion")) is { } explosion)
+            if (Value(Child(point, "idx")) is { } index &&
+                Value(Child(point, "explosion")) is { } explosion)
             {
                 pointExplosions[(int) index] = PieExplosion.Percent(explosion);
-            }
-
-            if (Child(point, "spPr") is { } look)
-            {
-                points[(int) index] = new(Paint(look), Child(look, "noFill") != null, Stroke(Child(look, "ln")));
             }
         }
 
@@ -471,14 +419,8 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Values = Numbers(Child(ser, "val") ?? Child(ser, "yVal")),
             XValues = Numbers(Child(ser, "xVal")),
             BubbleSizes = Numbers(Child(ser, "bubbleSize")),
-            PaletteIndex = Value(Child(ser, "idx")) is >= 0 and var order ? (int) order : null,
-            NoLine = Child(Child(properties, "ln"), "noFill") != null,
-            Marker = Marker(Child(ser, "marker"), automaticMarker),
+            Index = Value(Child(ser, "idx")) is >= 0 and < int.MaxValue and var order ? (int) order : null,
             FormatCode = Localize((Child(ser, "val") ?? Child(ser, "yVal"))?.Descendants().FirstOrDefault(_ => _.LocalName == "formatCode")?.InnerText),
-            Fill = Paint(properties),
-            NoFill = Child(properties, "noFill") != null,
-            Line = Stroke(Child(properties, "ln")),
-            Points = points,
             ExplosionPercent = PieExplosion.Percent(Value(Child(ser, "explosion"))),
             PointExplosions = pointExplosions,
             Labels = (Child(ser, "dLbls") ?? plotLabels) is { } labels ? DataLabels(labels, text, CellTexts(ser)) : null
@@ -700,19 +642,14 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             Title = Child(axis, "title") is { } title ? Title(title, axisTitleText, "Axis Title") : null,
             Unit = unit,
             UnitName = unit != 1 && Child(shown, "dispUnitsLbl") is { } label ? Title(label, axisTitleText, unitName) : null,
-            Line = Stroke(Child(Child(axis, "spPr"), "ln")),
-            MajorGridlines = Gridlines(Child(axis, "majorGridlines"), new("D9D9D9", 0.75, 1)),
-            MinorGridlines = Gridlines(Child(axis, "minorGridlines"), new("BCBCBC", 0.5, 1))
+            Line = Outline(Child(axis, "spPr"), style.Rule),
+            MajorGridlines = Gridlines(Child(axis, "majorGridlines"), style.Rule),
+            MinorGridlines = Gridlines(Child(axis, "minorGridlines"), style.MinorRule)
         };
     }
 
-    // The stroke of an axis's gridlines, automatic where the file gives them no line. One that has no fill is not
-    // that but none: personal-budget's minor ones, which Excel does not draw.
-    ChartStroke? Gridlines(OpenXmlElement? lines, ChartStroke automatic)
-    {
-        var line = Child(Child(lines, "spPr"), "ln");
-        return lines == null || Child(line, "noFill") != null ? null : Stroke(line) ?? automatic;
-    }
+    ChartStroke? Gridlines(OpenXmlElement? lines, ChartStroke automatic) =>
+        lines == null ? null : Outline(Child(lines, "spPr"), automatic);
 
     // Which way an axis's marks go. PowerPoint 16 draws those of an axis that does not say both ways (2026-12-25)
     static ChartTickMark TickMark(OpenXmlElement axis, string name) =>
@@ -887,7 +824,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
     // What the box of a title, a legend or a label is painted with; null for nothing
     ChartFill? Shape(OpenXmlElement element) =>
-        Child(element, "spPr") is { } properties ? Fill(properties, null, null) : null;
+        Child(element, "spPr") is { } properties ? Fill(properties, new(null, null)) : null;
 
     // The default run properties of a text body (c:txPr) over what the label inherits.
     ChartTextStyle TextStyle(OpenXmlElement? body, ChartTextStyle inherited) =>
@@ -918,16 +855,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
         {
             Underline = Attribute(properties, "u") is { } underline ? underline != "none" : inherited.Underline
         };
-    }
-
-    ChartFill Fill(OpenXmlElement? properties, ChartPaint? defaultFill, ChartStroke? defaultLine)
-    {
-        if (properties == null)
-        {
-            return new(defaultFill, defaultLine);
-        }
-
-        return new(Paint(properties), Stroke(Child(properties, "ln")));
     }
 
     // What something is filled with; null where it names no fill, or one that cannot be read.
@@ -994,25 +921,6 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
 
             return bytes;
         }
-    }
-
-    // An outline's colour and width; null when it draws nothing. One painted with a gradient or a pattern
-    // takes the one colour that stands for it.
-    ChartStroke? Stroke(OpenXmlElement? line)
-    {
-        if (line == null ||
-            Child(line, "noFill") != null ||
-            Paint(line) is not {ColorHex: { } color} paint)
-        {
-            return null;
-        }
-
-        // Up to 1584pt (ST_LineWidth)
-        var width = int.TryParse(Attribute(line, "w"), out var emus) &&
-                    emus is >= 0 and <= 20_116_800
-            ? emus / OoxmlUnits.EmusPerPoint
-            : 0.75;
-        return new(color, width, paint.Alpha, Attribute(line, "cap") == "rnd");
     }
 
     string? SolidColor(OpenXmlElement? properties)
@@ -1304,9 +1212,7 @@ sealed class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFonts, Cultu
             second.Distinct().ToList(),
             Within(Child(plot, "secondPieSize"), 5, 200) ?? 75,
             Within(Child(plot, "gapWidth"), 0, 500) ?? 150,
-            Child(plot, "serLines") is { } join
-                ? Stroke(Child(Child(join, "spPr"), "ln")) ?? new ChartStroke("000000", 0.75, 1)
-                : null);
+            Child(plot, "serLines") is { } join ? Outline(Child(join, "spPr"), style.Join) : null);
     }
 
     static string? Attribute(OpenXmlElement? element, string localName)

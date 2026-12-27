@@ -521,8 +521,8 @@ sealed partial class ChartComposer
     {
         var side = stage.Turned ? 1 : 0;
         var back = stage.WallBack;
-        Face(stage, [stage.Space(0, 0, back), stage.Space(1, 0, back), stage.Space(1, 1, back), stage.Space(0, 1, back)], back > 0 ? -backwards : backwards, view.Walls.FillHex, view.Walls.Line, items);
-        Face(stage, [stage.Space(side, 0, 0), stage.Space(side, 0, 1), stage.Space(side, 1, 1), stage.Space(side, 1, 0)], side > 0 ? -rightwards : rightwards, view.Walls.FillHex, view.Walls.Line, items);
+        Face(stage, [stage.Space(0, 0, back), stage.Space(1, 0, back), stage.Space(1, 1, back), stage.Space(0, 1, back)], back > 0 ? -backwards : backwards, view.BackWall.FillHex, view.BackWall.Line, items);
+        Face(stage, [stage.Space(side, 0, 0), stage.Space(side, 0, 1), stage.Space(side, 1, 1), stage.Space(side, 1, 0)], side > 0 ? -rightwards : rightwards, view.SideWall.FillHex, view.SideWall.Line, items);
         if (stage.FromAbove)
         {
             Face(stage, [stage.Space(0, 0, 0), stage.Space(1, 0, 0), stage.Space(1, 0, 1), stage.Space(0, 0, 1)], upwards, view.Floor.FillHex, view.Floor.Line, items);
@@ -587,10 +587,10 @@ sealed partial class ChartComposer
                 var (front, back) = stage.Row(rows > 1 ? index : 0);
                 var first = category + (1 - stage.BarWidth - apart * (chart.Series.Count - 1)) / 2 + apart * index;
                 var (left, right) = (first / categoryCount, (first + stage.BarWidth) / categoryCount);
-                if (PointColor(chart, series, index, category) is { } fill)
+                if (PointColor(series, category) is { } fill)
                 {
                     var (one, other) = (stage.Place(left, up(from), front), stage.Place(right, up(to), back));
-                    bars.Add((Vector3.Min(one, other), Vector3.Max(one, other), fill, series.Outline(category)));
+                    bars.Add((Vector3.Min(one, other), Vector3.Max(one, other), fill, series.Look(category).Line));
                 }
 
                 // Its label is in the middle of its front face where it is one of a stack. Any other is over that
@@ -680,12 +680,12 @@ sealed partial class ChartComposer
                     }
                 }
 
-                if (SeriesPaint(chart, series, index) is null)
+                if (series.Fill == null)
                 {
                     continue;
                 }
 
-                var color = SeriesFill(chart, series, index);
+                var color = series.Fill.ColorHex ?? series.ColorHex;
                 foreach (var run in runs.Where(_ => _.Count > 1))
                 {
                     Ribbon(stage, run, front, back, color, series.Line, items);
@@ -769,10 +769,10 @@ sealed partial class ChartComposer
             foreach (var index in rows > 1 ? [row] : stage.FromAbove ? shared : shared.Reverse())
             {
                 var series = chart.Series[index];
-                if (SeriesPaint(chart, series, index) != null)
+                if (series.Fill != null)
                 {
                     var (front, back) = stage.Row(row);
-                    Slab(slabs[index].Bottom, slabs[index].Top, front, back, SeriesFill(chart, series, index), series.Line);
+                    Slab(slabs[index].Bottom, slabs[index].Top, front, back, series.Fill.ColorHex ?? series.ColorHex, series.Line);
                     AreaLabels(chart, series, [.. Enumerable.Range(0, categoryCount).Select(_ => stage.At(along(_), (up(slabs[index].Bottom[_]) + up(slabs[index].Top[_])) / 2, (front + back) / 2))], labels);
                 }
             }
@@ -809,10 +809,6 @@ sealed partial class ChartComposer
             }
         }
     }
-
-    // The one colour a 3-D series is filled with: its own, or its turn in the accents, but not its line's
-    static string SeriesFill(ChartModel chart, ChartSeries series, int index) =>
-        series.Fill?.ColorHex ?? chart.Palette[(series.PaletteIndex ?? index) % chart.Palette.Count];
 
     // A 3-D surface: each cell of the grid of categories and series split into two triangles, and each
     // triangle into the parts of it in each band, the cells from the furthest.
@@ -856,8 +852,15 @@ sealed partial class ChartComposer
                         var piece = Clip(triangle, low, high);
                         if (piece.Count >= 3)
                         {
-                            var lit = stage.Light.Lit(color, front);
-                            AddShape(items, Polygon([.. piece.Select(_ => stage.Camera.At(_.Point))], chart.Wireframe ? null : lit, new(chart.Wireframe ? color : lit, (chart.Wireframe ? 0.75 : seam) * shrunk, 1)));
+                            var (fill, line, _) = chart.Style.Band(color, chart.Wireframe);
+                            var lit = fill == null ? null : stage.Light.Lit(color, front);
+                            line = line == null
+                                ? new(lit ?? color, seam * shrunk, 1)
+                                : line with
+                                {
+                                    WidthPoints = line.WidthPoints * shrunk
+                                };
+                            AddShape(items, Polygon([.. piece.Select(_ => stage.Camera.At(_.Point))], lit, line));
                         }
                     }
                 }
@@ -926,21 +929,21 @@ sealed partial class ChartComposer
 
     /// <summary>
     /// A surface chart's bands: one for each major unit of its value axis, from the lowest, each in its
-    /// <c>c:bandFmt</c> colour or else the theme's accents in turn, darker on each pass through them to the fourth.
+    /// <c>c:bandFmt</c> colour or else the one its style has for a series of that place among so many. Those that no
+    /// value reaches count too (PowerPoint 16, 2026-12-27).
     /// </summary>
     internal static List<(double Low, double High, string Color)> Bands(ChartModel chart, ChartScale scale)
     {
-        var bands = new List<(double Low, double High, string Color)>();
-        var index = 0;
-        for (var low = scale.Minimum; low < scale.Maximum - scale.Step * 1e-6 && index < mostTicks; low += scale.Step, index++)
+        var lows = new List<double>();
+        for (var low = scale.Minimum; low < scale.Maximum - scale.Step * 1e-6 && lows.Count < mostTicks; low += scale.Step)
         {
-            var color = chart.BandFills.TryGetValue(index, out var fill)
-                ? fill
-                : Shade(chart.Palette[index % chart.Palette.Count], -0.25 * Math.Min(3, index / chart.Palette.Count));
-            bands.Add((low, low + scale.Step, color));
+            lows.Add(low);
         }
 
-        return bands;
+        return
+        [
+            .. lows.Select((low, index) => (low, low + scale.Step, chart.BandFills.GetValueOrDefault(index) ?? chart.Style.Color(index, lows.Count)))
+        ];
     }
 
     // The two triangles a cell of a surface splits into, between two categories and two series: along the diagonal
@@ -1003,13 +1006,15 @@ sealed partial class ChartComposer
             return kept;
         }
 
-        var above = Keep(polygon, _ => _ >= low, low);
+        // An edge is added up a step at a time, so that ten steps of 0.2 end a hair short of 2
+        var hair = (high - low) * 1e-6;
+        var above = Keep(polygon, _ => _ >= low - hair, low);
         if (above.Count < 3)
         {
             return above;
         }
 
-        return Keep(above, _ => _ <= high, high);
+        return Keep(above, _ => _ <= high + hair, high);
     }
 
     // How thick a 3-D pie is, for every 1 it is across, before c:hPercent has its say
@@ -1066,13 +1071,13 @@ sealed partial class ChartComposer
                 apart.Add((pulled.Z + Around(halfway).Z / 1000, sides));
             }
 
-            var line = series.Outline(point) is { } outlined
+            var line = series.Look(point).Line is { } outlined
                 ? outlined with
                 {
                     WidthPoints = outlined.WidthPoints * pieOutline * across / box.Width
                 }
                 : null;
-            if (PointColor(chart, series, 0, point) is { } fill)
+            if (PointColor(series, point) is { } fill)
             {
                 if (furthest > 0 && sweep < 360)
                 {
@@ -1089,7 +1094,7 @@ sealed partial class ChartComposer
             {
                 var end = way * upwards;
                 if (camera.Sees(end, pulled + end * thickness / 2) &&
-                    PointPaint(chart, series, 0, point) is var paint &&
+                    series.Look(point).Fill is var paint &&
                     (paint != null || line != null))
                 {
                     List<(float X, float Y)> outline = [.. Enumerable.Range(0, steps + 1).Select(_ => Edge(angle + sweep * _ / steps, way))];

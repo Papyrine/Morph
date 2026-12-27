@@ -75,7 +75,8 @@ public class ChartOfPieTests
         await Stand(Lines(drawing), lines, 0.4);
     }
 
-    // Without c:serLines there are none, and one that says nothing of its look is black
+    // Without c:serLines there are none, and one that says nothing of its look is black and as thin as the theme's
+    // first line
     [Test]
     [Arguments("pie")]
     [Arguments("bar")]
@@ -87,7 +88,7 @@ public class ChartOfPieTests
         await Assert.That(plain.Strokes("000000").Count).IsEqualTo(2);
 
         // Under the slices
-        await Assert.That(plain.Shapes.Take(2)).All(_ => _.Shape is {LineColorHex: "000000", LineWidthPoints: 0.75});
+        await Assert.That(plain.Shapes.Take(2)).All(_ => _.Shape is {LineColorHex: "000000", LineWidthPoints: 0.5});
     }
 
     // The middles of the labels, the last of the slice that stands for the second plot. A bar's are beside it, but for
@@ -114,6 +115,18 @@ public class ChartOfPieTests
     public async Task TheSliceOfTheRest_IsNamedOther() =>
         await Assert.That(string.Join(' ', Drawn("pie", extra: Labels("", 9).Replace("<c:showCatName val=\"0\"/>", "<c:showCatName val=\"1\"/>").Replace("<c:showVal val=\"1\"/>", "<c:showVal val=\"0\"/>")).Texts))
             .IsEqualTo("C1 C2 C3 C4 Other");
+
+    // It is drawn last, in the colour a point after the last would have. A file that does not say varies them
+    [Test]
+    [Arguments("5 4 3 2 1", "4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47")]
+    [Arguments("1 2 3 4 5 6 7 8", "3B64AD D26E2A 929292 E2AA00 5089BC 62993E 8FA2D4 F1A78A BFBFBF")]
+    public async Task TheSliceOfTheRest_HasTheNextColour(string values, string colors)
+    {
+        var drawing = Draw(Space(Pie(Series(0, values, properties: ""), "ofPieChart", "<c:ofPieType val=\"pie\"/>"), "", automaticLayout: true));
+
+        await Assert.That(string.Join(' ', drawing.Shapes.Where(_ => _.Shape.Subpaths != null).Select(_ => _.Shape.FillColorHex)))
+            .IsEqualTo(colors);
+    }
 
     static string Labels(string place, int size) =>
         $"""

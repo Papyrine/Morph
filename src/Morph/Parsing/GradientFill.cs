@@ -126,6 +126,27 @@ sealed record GradientFill
             ((int) Math.Clamp(Math.Round(value), 0, 255)).ToString("X2", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The gradient run from its last stop to its first.</summary>
+    public GradientFill Reversed() =>
+        this with
+        {
+            StartColorHex = EndColorHex,
+            StartAlpha = EndAlpha,
+            EndColorHex = StartColorHex,
+            EndAlpha = StartAlpha,
+            Stops = Stops is { } stops
+                ?
+                [
+                    .. stops
+                        .Reverse()
+                        .Select(_ => _ with
+                        {
+                            Position = 1 - _.Position
+                        })
+                ]
+                : null
+        };
+
     /// <summary>The gradient with each stop's colour <see cref="HexColor.Shaded"/>.</summary>
     public GradientFill Shaded(double shade) =>
         this with

@@ -71,10 +71,8 @@ public class ChartLegendEntryTests
     [Arguments("t")]
     public async Task ALegendOfNone_KeepsItsMargins(string position)
     {
-        var plot = Properties(Solid(blue));
         var drawn = Draw(
-                Space(Bars(Series(0, "1 3")), CategoryAxis().Replace("<c:delete val=\"0\"/>", "<c:delete val=\"1\"/>") + ValueAxis().Replace("<c:delete val=\"0\"/>", "<c:delete val=\"1\"/>"), Legend(position, Gone("0")), automaticLayout: true)
-                    .Replace("</c:plotArea>", $"{plot}</c:plotArea>"),
+                Space(Bars(Series(0, "1 3")), CategoryAxis().Replace("<c:delete val=\"0\"/>", "<c:delete val=\"1\"/>") + ValueAxis().Replace("<c:delete val=\"0\"/>", "<c:delete val=\"1\"/>"), Legend(position, Gone("0")), automaticLayout: true, plot: Properties(Solid(blue))),
                 400,
                 400)
             .Filled(blue)

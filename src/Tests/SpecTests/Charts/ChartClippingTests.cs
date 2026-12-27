@@ -8,7 +8,7 @@ public class ChartClippingTests
 {
     const string labels = "<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>";
 
-    const string dots = "<c:marker><c:symbol val=\"circle\"/><c:size val=\"8\"/></c:marker>";
+    static readonly string dots = Marker("circle", 8, Colors[0]);
 
     static readonly string across = CategoryAxis(position: "l") + ValueAxis(position: "b");
 

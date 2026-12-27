@@ -32,6 +32,16 @@ sealed record PatternFill
     /// <summary>Opacity of the pixels between, 0..1. It is not under the pattern's own pixels.</summary>
     public double BackAlpha { get; init; } = 1;
 
+    /// <summary>The pattern with its two colours changed about.</summary>
+    public PatternFill Inverted() =>
+        this with
+        {
+            ForeColorHex = BackColorHex,
+            ForeAlpha = BackAlpha,
+            BackColorHex = ForeColorHex,
+            BackAlpha = ForeAlpha
+        };
+
     /// <summary>The pattern with both colours <see cref="HexColor.Shaded"/>.</summary>
     public PatternFill Shaded(double shade) =>
         this with

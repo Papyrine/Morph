@@ -64,7 +64,7 @@ public class ChartLegendOrderTests
     {
         const string depth = "<c:serAx><c:axId val=\"3\"/><c:scaling/><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"1\"/></c:serAx>";
         var surface = $"<c:surfaceChart>{Series(0, "1 3 2")}{Series(1, "2 4.9 3")}<c:axId val=\"1\"/><c:axId val=\"2\"/><c:axId val=\"3\"/></c:surfaceChart>";
-        var texts = Draw(Space(surface, CategoryAxis() + ValueAxis().Replace("<c:max val=\"4\"/>", "<c:max val=\"5\"/>") + depth, Legend(position))).Texts;
+        var texts = Draw(Space(surface, CategoryAxis() + ValueAxis().Replace("<c:max val=\"4\"/>", "<c:max val=\"5\"/>") + depth, Legend(position), ChartDepthXml.FromAbove)).Texts;
 
         await Assert.That(string.Join(' ', texts.Where(_ => _.Contains('-')))).IsEqualTo(listed);
     }

@@ -16,6 +16,12 @@ static class ChartDepthXml
 
     public const string SeriesLine = "333333";
 
+    /// <summary>A contour plot's view: from straight above, and not in perspective.</summary>
+    public static readonly string FromAbove = View("90 0 0 0 - -");
+
+    /// <summary>The view Office gives a new 3-D chart, tilted and turned with its axes at right angles.</summary>
+    public static readonly string AtRightAngles = View("15 20 30 1 - -");
+
     // Walls and a floor that are not seen
     const string nothing = "<c:thickness val=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>";
 
@@ -42,7 +48,7 @@ static class ChartDepthXml
         var words = kind.Split(' ');
         var names = Categories(Enumerable.Range(1, series.Max(_ => _.Split(' ').Length)).Select(_ => $"C{_}"));
         var written = string.Concat(series.Select((points, index) =>
-            Series(index, points, properties: Solid(color), categories: names).Replace($"<c:v>S{index}<", $"<c:v>S{index + 1}<")));
+            Series(index, points, "<c:invertIfNegative val=\"0\"/>", Solid(color), names).Replace($"<c:v>S{index}<", $"<c:v>S{index + 1}<")));
         if (words[^1] is "surface" or "contour")
         {
             var element = words[^1] == "contour" ? "surfaceChart" : "surface3DChart";

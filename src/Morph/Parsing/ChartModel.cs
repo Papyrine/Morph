@@ -47,13 +47,11 @@ sealed record ChartModel
     public bool RadarFilled { get; init; }
 
     /// <summary>
-    /// <c>c:varyColors</c>: each point takes the next theme accent, in a pie or a doughnut and in a chart of
-    /// one series. One that does not say varies them.
+    /// The legend lists the first series' points, by their categories and each in its own look, and not the
+    /// series: in a pie, in a chart whose colours vary by point, and in one of a single series that gives a point
+    /// a look of its own.
     /// </summary>
-    public bool VaryColors { get; init; }
-
-    /// <summary>The plot is one of several in its chart, whose series are more than its own.</summary>
-    public bool Combined { get; init; }
+    public bool ListsPoints { get; init; }
 
     /// <summary>
     /// The plots after the first in a combination chart (a column chart with a line over it), each drawn
@@ -134,8 +132,8 @@ sealed record ChartModel
     /// <summary>The chart's own text defaults (<c>c:chartSpace/c:txPr</c>), under every label.</summary>
     public required ChartTextStyle Text { get; init; }
 
-    /// <summary>The theme's six accents, which colour a series or point that names no colour, in turn.</summary>
-    public required IReadOnlyList<string> Palette { get; init; }
+    /// <summary>What the chart was read in, which colours a surface's bands that name no colour: how many there are goes by its axis.</summary>
+    public ChartStyle Style { get; init; } = new(ChartStyle.Default, null, false);
 }
 
 enum ChartKind
@@ -181,7 +179,9 @@ sealed record ChartView3D
 
     public ChartFill Floor { get; init; } = new(null, null);
 
-    public ChartFill Walls { get; init; } = new(null, null);
+    public ChartFill SideWall { get; init; } = new(null, null);
+
+    public ChartFill BackWall { get; init; } = new(null, null);
 }
 
 sealed record ChartUpDownBars(double GapWidthPercent, ChartFill Up, ChartFill Down);
@@ -209,9 +209,6 @@ sealed record ChartSeries
     /// <summary>A scatter series' x values (<c>c:xVal</c>); empty where they are not numbers, which plots the points at 1, 2, 3…</summary>
     public IReadOnlyList<double?> XValues { get; init; } = [];
 
-    /// <summary>The series' line is turned off (<c>c:spPr/a:ln/a:noFill</c>): a scatter or line series of markers alone.</summary>
-    public bool NoLine { get; init; }
-
     /// <summary><c>c:smooth</c>: a line, scatter or stock series' line is a curve through its points (<see cref="SmoothedLine"/>).</summary>
     public bool Smooth { get; init; }
 
@@ -225,36 +222,38 @@ sealed record ChartSeries
     public IReadOnlyList<double?> BubbleSizes { get; init; } = [];
 
     /// <summary>
-    /// The series' place in the chart (<c>c:idx</c>), which picks its theme accent when it names no colour
-    /// of its own. A combination chart's line plot numbers its series on from the column plot's, so its
-    /// first line takes the second accent, not the first.
+    /// The series' place in the chart (<c>c:idx</c>), which picks its colour and its marker where it names none of
+    /// its own (<see cref="ChartStyle"/>). A combination chart's line plot numbers its series on from the column
+    /// plot's, so its first line takes the second accent, not the first.
     /// </summary>
-    public int? PaletteIndex { get; init; }
+    public int? Index { get; init; }
 
-    /// <summary>What the series is filled with; null where it names nothing, and takes a theme accent.</summary>
+    /// <summary>
+    /// The colour its place in the chart brings it, which stands for a picture where only one colour can be drawn.
+    /// </summary>
+    public string ColorHex { get; init; } = ChartStyle.OfficeAccents[0];
+
+    /// <summary>
+    /// What the series is filled with, by itself or by the chart's style. Null for nothing, as for the base of a
+    /// waterfall chart, which holds its place in the stack all the same; and for a series that is a line.
+    /// </summary>
     public ChartPaint? Fill { get; init; }
 
     /// <summary>
-    /// The series is told to paint no fill (<c>c:spPr/a:noFill</c>), as the base of a waterfall chart is; one
-    /// that says nothing of its fill takes a theme accent. It holds its place in the stack all the same.
+    /// What the series is outlined with or, where it is a line, that line. Null for nothing: a scatter series of
+    /// markers alone.
     /// </summary>
-    public bool NoFill { get; init; }
-
     public ChartStroke? Line { get; init; }
 
-    /// <summary>The points with a look of their own (<c>c:dPt/c:spPr</c>), which has nothing of the series'.</summary>
+    /// <summary>
+    /// The points that do not look as their series does, with all that they look like: those the file gives a look
+    /// of their own (<c>c:dPt</c>), every point where the colours vary, and bars under the axis that are inverted.
+    /// </summary>
     public IReadOnlyDictionary<int, ChartPoint> Points { get; init; } = new Dictionary<int, ChartPoint>();
 
-    /// <summary>What a point is outlined with; null for nothing.</summary>
-    public ChartStroke? Outline(int point)
-    {
-        if (Points.TryGetValue(point, out var own))
-        {
-            return own.Line;
-        }
-
-        return Line;
-    }
+    /// <summary>What a point looks like.</summary>
+    public ChartPoint Look(int point) =>
+        Points.GetValueOrDefault(point) ?? new(Fill, Line, Marker);
 
     /// <summary>
     /// How far a pie's or doughnut's slices are pulled out of it, as a percent of its radius
@@ -273,15 +272,15 @@ sealed record ChartSeries
 }
 
 /// <summary>
-/// The look of one point (<c>c:dPt/c:spPr</c>), in place of its series': PowerPoint 16 (2026-12-24) draws a
-/// point given an outline alone in the theme's accent, whatever its series is filled with, and one given a
-/// fill alone without its series' outline.
+/// What one point looks like: its fill, its outline or, in a series that is a line, the stretch of it that ends
+/// at the point, and its marker. Each is null where there is none.
 /// </summary>
-sealed record ChartPoint(ChartPaint? Fill, bool NoFill, ChartStroke? Line);
+sealed record ChartPoint(ChartPaint? Fill, ChartStroke? Line, ChartMarker? Marker);
 
 /// <summary>
 /// A point's marker (<c>c:marker</c>): its <c>c:symbol</c> (circle, square, diamond, triangle, x, plus,
-/// star, dash or dot), its size in points, and its fill and outline.
+/// star, dash or dot), its size in points, and its fill and outline, null for none. The three that are strokes
+/// alone (x, plus and star) have a fill where the file gives them one, and stand on a square of it.
 /// </summary>
 sealed record ChartMarker(string Symbol, double SizePoints, ChartPaint? Fill, ChartStroke? Line);
 
@@ -526,7 +525,11 @@ sealed record ChartTextStyle(string FontFamily, double SizePoints, string ColorH
 /// A chart line's colour, width and opacity; <c>RoundCap</c> when its ends are round (<c>a:ln cap="rnd"</c>,
 /// which Office's chart styles write for a line series) rather than cut square.
 /// </summary>
-sealed record ChartStroke(string ColorHex, double WidthPoints, double Alpha, bool RoundCap = false);
+sealed record ChartStroke(string ColorHex, double WidthPoints, double Alpha, bool RoundCap = false)
+{
+    /// <summary>The width of a line that says none (<c>a:ln/@w</c>), in points.</summary>
+    public const double PlainWidth = 0.75;
+}
 
 sealed record ChartFill(ChartPaint? Fill, ChartStroke? Line)
 {

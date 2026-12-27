@@ -64,11 +64,12 @@ public class SlideChartTextTests
                 [
                     new()
                     {
-                        Values = [4, 3, 2, 1]
+                        Values = [4, 3, 2, 1],
+                        Fill = new("4472C4")
                     }
                 ],
-                Text = text,
-                Palette = ["4472C4"]
+                ListsPoints = true,
+                Text = text
             },
             WidthPoints = 840,
             HeightPoints = 460,

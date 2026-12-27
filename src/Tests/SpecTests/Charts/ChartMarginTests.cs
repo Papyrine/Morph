@@ -20,11 +20,12 @@ public class ChartMarginTests
         [
             new()
             {
-                Values = [.. Enumerable.Repeat<double?>(1, Math.Max(4, categories.Length))]
+                Values = [.. Enumerable.Repeat<double?>(1, categories.Length == 0 ? 4 : categories.Length)],
+                Fill = new(seriesColor)
             }
         ],
-        Text = Text(12),
-        Palette = [seriesColor]
+        ListsPoints = true,
+        Text = Text(12)
     };
 
     // Values to 5 on an axis that is given no bounds, so it is labelled 0 to 6
@@ -37,11 +38,11 @@ public class ChartMarginTests
             new()
             {
                 Name = "HH",
-                Values = [4.3, 2.5, 3.5, 5]
+                Values = [4.3, 2.5, 3.5, 5],
+                Fill = new(seriesColor)
             }
         ],
         Text = Text(12),
-        Palette = [seriesColor],
         Plot = new(new ChartPaint(plotColor), null),
         CategoryAxis = Axis(labels),
         ValueAxis = Axis(labels)
@@ -204,7 +205,8 @@ public class ChartMarginTests
                         new()
                         {
                             Name = text,
-                            Values = [1, 2, 3, 4]
+                            Values = [1, 2, 3, 4],
+                            Fill = new(seriesColor)
                         }
                     ]
                 };
@@ -251,10 +253,19 @@ public class ChartMarginTests
     [Arguments(24, 77)]
     public async Task ALineKeyedLegend_TakesAStrokesRoom(double size, double taken)
     {
-        var chart = Columns(null) with
+        var columns = Columns(null);
+        var chart = columns with
         {
             Kind = ChartKind.Line,
-            Legend = new(ChartLegendPosition.Left, null, Text(size))
+            Legend = new(ChartLegendPosition.Left, null, Text(size)),
+            Series =
+            [
+                columns.Series[0] with
+                {
+                    Fill = null,
+                    Line = new(seriesColor, 2.25, 1)
+                }
+            ]
         };
 
         await Are(PlotOf(chart), taken, 11, 11, 11);

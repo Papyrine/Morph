@@ -86,8 +86,7 @@ public class ChartPaintTests
     [Test]
     public async Task TheChartAndItsPlot_TakeAGradient()
     {
-        var chart = Space(Bars(Series(0, "2")))
-            .Replace("</c:plotArea>", Properties(gradient) + "</c:plotArea>")
+        var chart = Space(Bars(Series(0, "2")), plot: Properties(gradient))
             .Replace("<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>", Properties(gradient));
         var filled = Draw(chart).Shapes.Where(_ => _.Shape.Gradient != null).ToList();
 
@@ -153,7 +152,7 @@ public class ChartPaintTests
                     {
                         Points = new Dictionary<int, ChartPoint>
                         {
-                            [0] = new(fill, false, null)
+                            [0] = new(fill, null, null)
                         }
                     }
                 ]

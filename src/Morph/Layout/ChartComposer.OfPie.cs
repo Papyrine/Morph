@@ -106,7 +106,7 @@ sealed partial class ChartComposer
             var contour = SliceContour(start, sweep, 0);
             var held = PieExplosion.Shrink(whole, series.ExplosionPercent);
             var (left, top) = Pulled(series.Explosion(point), start + sweep / 2, contour, (float) (x - held), (float) (middleY - held), (float) (2 * held));
-            AddShape(slices, Slice(left, top, (float) (2 * held), (float) (2 * held), PointPaint(chart, series, 0, point), series.Outline(point), contour));
+            AddShape(slices, Slice(left, top, (float) (2 * held), (float) (2 * held), series.Look(point), contour));
             var middle = (X: left + held, Y: top + held);
             if (PointText(chart, series, point, value, total) is var (look, text))
             {
@@ -123,11 +123,10 @@ sealed partial class ChartComposer
             foreach (var point in second)
             {
                 var height = values[point] / other * 2 * reach;
-                var outline = series.Outline(point);
-                if (PointPaint(chart, series, 0, point) is var fill &&
-                    (fill != null || outline != null))
+                var part = series.Look(point);
+                if (part.Fill != null || part.Line != null)
                 {
-                    slices.Add(Rectangle((float) secondX, (float) top, (float) reach, (float) height, fill, outline));
+                    slices.Add(Rectangle((float) secondX, (float) top, (float) reach, (float) height, part.Fill, part.Line));
                 }
 
                 if (PointText(chart, series, point, values[point], total) is var (look, text))

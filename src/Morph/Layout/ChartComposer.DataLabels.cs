@@ -191,7 +191,7 @@ sealed partial class ChartComposer
             total > 0 ? Shown(value / total, "0%") : null;
 
         string Name() =>
-            series.Name ?? $"Series {(series.PaletteIndex ?? 0) + 1}";
+            series.Name ?? $"Series {(series.Index ?? 0) + 1}";
 
         // A scatter chart's points have no category but their x
         string? Category()

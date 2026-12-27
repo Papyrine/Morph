@@ -101,7 +101,7 @@ public class ChartPerspectiveTests
     [Test]
     public async Task AContourPlot_KeepsItsProportions()
     {
-        var drawing = Draw(Space(Plot("contour", Rows(13, 17)), Axes("contour"), automaticLayout: true), 840, 460);
+        var drawing = Draw(Space(Plot("contour", Rows(13, 17)), Axes("contour"), view: FromAbove, automaticLayout: true), 840, 460);
         var pieces = drawing.Shapes.Where(_ => _.Shape.FillColorHex != null).ToList();
         float[] box = [pieces.Min(_ => _.X), pieces.Min(_ => _.Y), pieces.Max(_ => _.X + _.Width), pieces.Max(_ => _.Y + _.Height)];
 

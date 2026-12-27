@@ -171,7 +171,7 @@ public class ChartBlankTests
     public async Task ARibbon(string setting, int stretches)
     {
         var plot = Lines(Series(0, "1 2 - 3")).Replace("lineChart", "line3DChart");
-        var drawing = Draw(Space(plot, chart: Blanks(setting)));
+        var drawing = Draw(Space(plot, chart: Blanks(setting), view: ChartDepthXml.AtRightAngles));
 
         await Assert.That(drawing.Shapes.Count).IsEqualTo(2 * stretches + 1);
     }

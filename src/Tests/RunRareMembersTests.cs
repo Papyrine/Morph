@@ -114,8 +114,7 @@ public class RunRareMembersTests
             Kind = ChartKind.Bar,
             Categories = [],
             Series = [],
-            Text = new("Calibri", 10, "000000", false, false),
-            Palette = []
+            Text = new("Calibri", 10, "000000", false, false)
         };
         var guide = new RubyGuide { Text = "ruby" };
         var fraction = new MathFraction([], [], 11, true);

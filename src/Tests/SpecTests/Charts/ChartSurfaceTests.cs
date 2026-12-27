@@ -16,7 +16,7 @@ public class ChartSurfaceTests
     [Arguments("3 3", "0 3", "rises")]
     public async Task ACell_IsSplitAlongItsHigherDiagonal(string front, string back, string diagonal)
     {
-        var drawing = Draw(Space(Plot("contour", [front, back]), Axes("contour", bounds: "0 4", between: "midCat")));
+        var drawing = Draw(Space(Plot("contour", [front, back]), Axes("contour", bounds: "0 4", between: "midCat"), view: FromAbove));
 
         // On the page the first row is at the foot, so one from the front's first corner to the back's last rises
         var corners = drawing.Shapes
@@ -36,6 +36,17 @@ public class ChartSurfaceTests
         var falls = !Cuts(top, foot);
         var rises = !Cuts(foot, top);
         await Assert.That(falls && rises ? "both" : falls ? "falls" : rises ? "rises" : "neither").IsEqualTo(diagonal);
+    }
+
+    // A part of it that is flat at the top of the axis is in the highest band, whose top is ten steps of 0.2 added up
+    // and so a hair under 2
+    [Test]
+    public async Task AFlatTop_IsInTheHighestBand()
+    {
+        var axes = Axes("surface", bounds: "0 2").Replace("<c:majorUnit val=\"1\"/>", "<c:majorUnit val=\"0.2\"/>");
+        var drawing = Draw(Space(Plot("surface", ["2 2", "2 2"]), axes, view: View("30 20 30 0 - -"), automaticLayout: true));
+
+        await Assert.That(drawing.Shapes.Count(_ => _.Shape.FillColorHex != null)).IsEqualTo(2);
     }
 
     // However many points and bands a file gives it, a surface is cut into no more pieces than can be drawn

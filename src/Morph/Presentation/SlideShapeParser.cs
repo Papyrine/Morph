@@ -31,7 +31,7 @@ sealed class SlideShapeParser(
     CultureInfo? culture = null)
 {
     readonly DrawingTextParser textParser = new(themeColors, themeFonts, defaultFont);
-    readonly ChartReader chartReader = new(themeColors, themeFonts, culture);
+    readonly ChartReader chartReader = new(themeColors, themeFonts, culture, onSlide: true);
     readonly ThemeFillStyles fillStyles = new(themePart, themeColors);
 
     // The slide's background, which a shape with p:sp/@useBgFill takes as its own fill. Set per slide.

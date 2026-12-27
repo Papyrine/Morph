@@ -112,8 +112,8 @@ public class ChartNoFillTests
     public async Task ASeries_IsClearInEveryKindThatFills(string plot)
     {
         var categories = Categories(["a", "b", "c"]);
-        var clear = Draw(Space(plot.Replace("SERIES", Series(0, "1 2 3", properties: NoFill, categories: categories))));
-        var filled = Draw(Space(plot.Replace("SERIES", Series(0, "1 2 3", categories: categories))));
+        var clear = Draw(Space(plot.Replace("SERIES", Series(0, "1 2 3", properties: NoFill, categories: categories)), view: ChartDepthXml.AtRightAngles));
+        var filled = Draw(Space(plot.Replace("SERIES", Series(0, "1 2 3", categories: categories)), view: ChartDepthXml.AtRightAngles));
 
         await Assert.That(clear.Shapes.Count).IsEqualTo(0);
         await Assert.That(filled.Shapes.Count).IsGreaterThan(0);
