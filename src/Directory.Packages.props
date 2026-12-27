@@ -4,7 +4,7 @@
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- Blazor. Components.Web is the Morph.Blazor component package's only framework dependency — it is
          a plain Razor class library, so it builds anywhere and stays in Release solution builds. The
@@ -19,13 +19,13 @@
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
     <!-- Morph.Web's start: retries a failed framework download, and shows the build and why it stopped on
          the loading screen. -->
-    <PackageVersion Include="BlazorBoot" Version="1.1.1" />
-    <PackageVersion Include="bunit" Version="2.15.2" />
+    <PackageVersion Include="BlazorBoot" Version="1.2.2" />
+    <PackageVersion Include="bunit" Version="2.16.3" />
     <PackageVersion Include="StringSyntaxAttributeAnalyzer" Version="1.7.2" />
     <PackageVersion Include="Verify.AngleSharp" Version="6.0.0" />
     <PackageVersion Include="Verify.Bunit" Version="14.1.0" />
     <PackageVersion Include="Verify.Playwright" Version="3.4.1" />
-    <PackageVersion Include="OfficeOpenXml" Version="0.2.0" />
+    <PackageVersion Include="OfficeOpenXml" Version="0.3.0" />
     <!-- Every icon the components and the app draw is Lucide's, through IconifyBundle: only the icons
          referenced are compiled in. Morph.Blazor references it build-time only (the generator embeds
          the icons, so the package depends on no IconifyBundle assembly); the app renders with the
@@ -64,9 +64,9 @@
     <PackageVersion Include="OfficeHost" Version="0.18.0" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <!-- Morph.Email: the .eml and .msg reader, and the HTML to .docx importer. -->
-    <PackageVersion Include="MsgReader" Version="6.2.2" />
+    <PackageVersion Include="MsgReader" Version="6.2.3" />
     <!-- MsgReader depends on 10.0.8, which has known vulnerabilities (NU1902, NU1903); the pin lifts it. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
-    <PackageVersion Include="OfficeOpenXml.Html" Version="0.2.0" />
+    <PackageVersion Include="OfficeOpenXml.Html" Version="0.3.0" />
   </ItemGroup>
 </Project>
