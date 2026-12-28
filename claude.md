@@ -663,6 +663,8 @@ a grid rather than on pages. Three layers, as for Word documents:
   COUNTIF counts are not. `RangeMemoryTests` compares random workbooks (`RandomWorkbook`) with
   the same worked out with `FormulaWorkbook.Remembers` off, and checks that four times the rows allocate
   about four times as much: a function that reads ranges belongs in both.
+  Its tests run side by side, and a static `Regex` that every formula goes through made them fail: a thread
+  that finds one in use allocates working memory of its own. So `FormulaLexer` reads with `FormulaScanner`.
   **A formula that asks for more or less than what is in its own row** (`SUMIF(A:A,">"&A2,B:B)`, and a
   SUMPRODUCT that multiplies by `(A2:A9>A2)`, which `OrderedProduct` reads) is answered from the rows put in
   that column's order once: `OrderedConditions` over `OrderedRows`, or over `OrderedPairs` where two columns

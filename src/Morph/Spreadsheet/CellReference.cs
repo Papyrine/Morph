@@ -15,13 +15,12 @@ static class CellReference
     public const int MaxColumn = 16_384;
 
     /// <summary>The 1-based column of a reference such as <c>BC7</c>, or 0 when it cannot be read.</summary>
-    public static int ColumnOf(string? reference)
-    {
-        if (string.IsNullOrEmpty(reference))
-        {
-            return 0;
-        }
+    public static int ColumnOf(string? reference) =>
+        ColumnOf(reference.AsSpan());
 
+    /// <summary>As the other <see cref="ColumnOf(string?)"/>, for part of a longer text.</summary>
+    public static int ColumnOf(CharSpan reference)
+    {
         var column = 0;
         foreach (var ch in reference)
         {
@@ -44,7 +43,7 @@ static class CellReference
     }
 
     /// <summary>
-    /// The reference for a 1-based column and row — the inverse of <see cref="ColumnOf"/> and
+    /// The reference for a 1-based column and row — the inverse of <see cref="ColumnOf(string?)"/> and
     /// <see cref="RowOf"/>. Bijective base-26 again, so each letter is taken from the column biased
     /// down by one, most significant last.
     /// </summary>

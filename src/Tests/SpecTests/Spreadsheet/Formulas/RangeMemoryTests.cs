@@ -129,7 +129,6 @@ public class RangeMemoryTests
     // Four times the rows, so four times as much if a formula costs the same however many there are, and
     // sixteen times if each reads its range through.
     [Test]
-    [NotInParallel]
     [Arguments("SUM(A$1:AROW#)")]
     [Arguments("AVERAGE(A$1:AROW#)-MAX(A$1:AROW#)-COUNTA(B$1:BROW#)")]
     [Arguments("SUBTOTAL(109,A$1:AROW#)")]
@@ -176,7 +175,6 @@ public class RangeMemoryTests
     //
     // The numbers are whole in A, D and E, and in F and G are cents, which have to be added down the sheet.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*1)")]
     [Arguments("SUMPRODUCT(--(AROW#<A$1:A$ROWS#))+1")]
     [Arguments("SUMPRODUCT((A$1:A$ROWS#>AROW#)*F$1:F$ROWS#)")]
@@ -224,7 +222,6 @@ public class RangeMemoryTests
     // would be kept in 97 orders, five times the memory for four times the rows, and take three times as long.
     // MINIFS and MAXIFS did that too while they went through the cells, which took twelve times as long.
     [Test]
-    [NotInParallel]
     [Arguments("MINIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)", 0.05)]
     [Arguments("MAXIFS(F$1:F$ROWS#,A$1:A$ROWS#,\">\"&AROW#,D$1:D$ROWS#,\"<\"&DROW#)", 0.05)]
     [Arguments("MINIFS(G$1:G$ROWS#,A$1:A$ROWS#,\">\"&AROW#,E$1:E$ROWS#,\"<=\"&EROW#)", 0.05)]
@@ -305,7 +302,6 @@ public class RangeMemoryTests
     // Excel writes a formula that could come to an array as an array formula of the one cell it fills. Nothing
     // is written over for one, so nothing is forgotten, and no formula looks for what it reads among them all.
     [Test]
-    [NotInParallel]
     [Arguments("SUM(FROW#:GROW#)")]
     [Arguments("SUM(F$1:FROW#)")]
     [Arguments("SUMIF(B$1:B$ROWS#,BROW#,F$1:F$ROWS#)")]
@@ -320,7 +316,6 @@ public class RangeMemoryTests
     // down it, and a second range in one sum. A window grows with the rows here, as a year's does with the
     // years there are.
     [Test]
-    [NotInParallel]
     [Arguments("SUM(FROW#:F$ROWS#)")]
     [Arguments("SUM(FROW#:G$ROWS#)")]
     [Arguments("SUM(OFFSET(F$1,ROW#-1,0,ROWS#-ROW#+1,1))")]
@@ -372,7 +367,6 @@ public class RangeMemoryTests
     // A formula that looks for what is in its own row, which stands in a tenth or a third of the rows, or for all
     // but it; and one that does so from its own row on.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*F$1:F$ROWS#)")]
     [Arguments("SUMPRODUCT((C$1:C$ROWS#=CROW#)*(H$1:H$ROWS#=HROW#)*F$1:F$ROWS#)")]
     [Arguments("SUMPRODUCT(--(C$1:CROW#=CROW#),F$1:FROW#)")]
@@ -446,7 +440,6 @@ public class RangeMemoryTests
     // How many different values there are down to its own row, which asks for each of them as often as it stands
     // there. It is gone through all the same: what is added up are thirds and sevenths.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT(1/COUNTIF(C$1:CROW#,C$1:CROW#))")]
     [Arguments("SUMPRODUCT((H$1:HROW#<>\"\")/COUNTIF(H$1:HROW#,H$1:HROW#&\"\"))")]
     public async Task AValueThatIsCountedMoreThanOnce_IsLookedForOnce(string formula)
@@ -459,7 +452,6 @@ public class RangeMemoryTests
 
     // An array formula that picks its rows by what is in its own, which had an array made for every step of it.
     [Test]
-    [NotInParallel]
     [Arguments("SUM(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#))")]
     [Arguments("MAX(IF(C$1:C$ROWS#=CROW#,F$1:F$ROWS#,0))")]
     [Arguments("AVERAGE(IF((C$1:C$ROWS#=CROW#)*(H$1:H$ROWS#=HROW#),F$1:F$ROWS#))")]
@@ -519,7 +511,6 @@ public class RangeMemoryTests
     // A lookup of what need not be there: an approximate one along texts in order, one that takes the next
     // smaller or larger, and one for a blank cell or a logical.
     [Test]
-    [NotInParallel]
     [Arguments("MATCH(MROW#&\"x\",M$1:M$ROWS#)")]
     [Arguments("VLOOKUP(MROW#,M$1:M$ROWS#,1)")]
     [Arguments("XLOOKUP(MROW#&\"x\",M$1:M$ROWS#,F$1:F$ROWS#,0,-1)")]
@@ -552,7 +543,6 @@ public class RangeMemoryTests
 
     // What a function or an operator makes of a column is worked out once and then looked through as cells are.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT((MONTH(D$1:D$ROWS#)=MONTH(DROW#))*F$1:F$ROWS#)", false)]
     [Arguments("SUMPRODUCT((YEAR(D$1:D$ROWS#)*100+MONTH(D$1:D$ROWS#)=190001)*(C$1:C$ROWS#=CROW#))", false)]
     [Arguments("SUMPRODUCT((LEFT(B$1:B$ROWS#,4)=LEFT(BROW#,4))*F$1:F$ROWS#)", false)]
@@ -583,7 +573,6 @@ public class RangeMemoryTests
     // of several columns at once; the cells that a text is the same as, or is in; a table of cents beside amounts that
     // change; and how many different values there are: nothing is gone through again in every row.
     [Test]
-    [NotInParallel]
     [Arguments("STDEV(FROW#:F$ROWS#)-VAR.P(INDEX(G:G,MAX(1,ROW#-QUARTER#)):GROW#)", false)]
     [Arguments("IFERROR(MODE(E$1:EROW#),0)-IFERROR(MODE(F$1:FROW#),0)", false)]
     [Arguments("MODE(E$1:E$ROWS#)-IFERROR(MODE(EROW#:E$ROWS#),0)-IFERROR(MODE(FROW#:F$ROWS#),0)", false)]
@@ -611,7 +600,6 @@ public class RangeMemoryTests
     // numbers, in arrays used again and again, where a value for each took a hundred bytes and more; and a pair of
     // values is counted once, where it was looked for in every row for each of them.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT(--(ABS(A$1:A$ROWS#-AROW#)<5))", false)]
     [Arguments("SUMPRODUCT(ROUND(F$1:F$ROWS#*GROW#,1)*MOD(A$1:A$ROWS#-DROW#,7))", false)]
     [Arguments("SUMPRODUCT(--(SQRT(ABS(F$1:F$ROWS#-GROW#))<3),F$1:F$ROWS#)", false)]
@@ -640,7 +628,6 @@ public class RangeMemoryTests
 
     // A column is held against one value once, and not again in every formula that asks the same.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT((M$1:MROW#<>\"\")/COUNTIF(M$1:MROW#,M$1:MROW#&\"\"))")]
     public async Task AComparisonWithOneValue_IsMadeOnce(string formula)
     {
@@ -652,7 +639,6 @@ public class RangeMemoryTests
     // What SEARCH looks for is made into a pattern once for a formula, and not again for each cell it looks in, a few
     // that it looks for by turns as well.
     [Test]
-    [NotInParallel]
     [Arguments("SUMPRODUCT(--ISNUMBER(SEARCH(BROW#,B$1:B$ROWS#)))")]
     [Arguments("SUMPRODUCT(--ISNUMBER(SEARCH({\"y1\",\"y2\"},B$1:B$ROWS#)))")]
     public async Task APattern_IsMadeOnceForTheCellsItIsLookedForIn(string formula)

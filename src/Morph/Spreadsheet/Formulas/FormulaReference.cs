@@ -27,22 +27,18 @@ sealed record FormulaReference(
     bool LastColumnAbsolute,
     ReferenceShape Shape)
 {
-    static readonly Regex cell = new(@"^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})$", RegexOptions.CultureInvariant);
-    static readonly Regex column = new(@"^(\$?)([A-Za-z]{1,3})$", RegexOptions.CultureInvariant);
-    static readonly Regex row = new(@"^(\$?)(\d{1,7})$", RegexOptions.CultureInvariant);
-
     /// <summary>Reads the part after any <c>Sheet!</c>; null when it is not a reference.</summary>
-    public static FormulaReference? Parse(string? sheet, string text)
+    public static FormulaReference? Parse(string? sheet, CharSpan text)
     {
-        if (string.Equals(text, "#REF!", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals("#REF!", StringComparison.OrdinalIgnoreCase))
         {
             return new(sheet, 0, 0, 0, 0, false, false, false, false, ReferenceShape.Invalid);
         }
 
-        var parts = text.Split(':');
-        if (parts.Length == 1)
+        var colon = text.IndexOf(':');
+        if (colon < 0)
         {
-            if (Cell(parts[0]) is not var (r, c, ra, ca))
+            if (Cell(text) is not var (r, c, ra, ca))
             {
                 return null;
             }
@@ -50,55 +46,89 @@ sealed record FormulaReference(
             return new(sheet, r, c, r, c, ra, ca, ra, ca, ReferenceShape.Cell);
         }
 
-        if (parts.Length != 2)
-        {
-            return null;
-        }
-
-        if (Cell(parts[0]) is var (r1, c1, ra1, ca1) &&
-            Cell(parts[1]) is var (r2, c2, ra2, ca2))
+        var first = text[..colon];
+        var last = text[(colon + 1)..];
+        if (Cell(first) is var (r1, c1, ra1, ca1) &&
+            Cell(last) is var (r2, c2, ra2, ca2))
         {
             return new(sheet, r1, c1, r2, c2, ra1, ca1, ra2, ca2, ReferenceShape.Area);
         }
 
-        if (column.Match(parts[0]) is {Success: true} left &&
-            column.Match(parts[1]) is {Success: true} right &&
-            CellReference.ColumnOf(left.Groups[2].Value) is > 0 and var first &&
-            CellReference.ColumnOf(right.Groups[2].Value) is > 0 and var last)
+        if (Column(first) is var (left, leftAbsolute) &&
+            Column(last) is var (right, rightAbsolute))
         {
-            return new(sheet, 1, first, CellReference.MaxRow, last, true, left.Groups[1].Length > 0, true, right.Groups[1].Length > 0, ReferenceShape.Columns);
+            return new(sheet, 1, left, CellReference.MaxRow, right, true, leftAbsolute, true, rightAbsolute, ReferenceShape.Columns);
         }
 
-        if (row.Match(parts[0]) is {Success: true} top &&
-            row.Match(parts[1]) is {Success: true} bottom &&
-            int.TryParse(top.Groups[2].Value, CultureInfo.InvariantCulture, out var firstRow) &&
-            int.TryParse(bottom.Groups[2].Value, CultureInfo.InvariantCulture, out var lastRow) &&
-            firstRow is >= 1 and <= CellReference.MaxRow &&
-            lastRow is >= 1 and <= CellReference.MaxRow)
+        if (Row(first) is var (top, topAbsolute) &&
+            Row(last) is var (bottom, bottomAbsolute))
         {
-            return new(sheet, firstRow, 1, lastRow, CellReference.MaxColumn, top.Groups[1].Length > 0, true, bottom.Groups[1].Length > 0, true, ReferenceShape.Rows);
+            return new(sheet, top, 1, bottom, CellReference.MaxColumn, topAbsolute, true, bottomAbsolute, true, ReferenceShape.Rows);
         }
 
         return null;
     }
 
-    static (int Row, int Column, bool RowAbsolute, bool ColumnAbsolute)? Cell(string text)
+    static (int Row, int Column, bool RowAbsolute, bool ColumnAbsolute)? Cell(CharSpan text)
     {
-        var match = cell.Match(text);
-        if (!match.Success)
+        // The column ends where the row starts: at the first digit, or the $ before it.
+        var row = text.IndexOfAnyInRange('0', '9');
+        if (row > 0 &&
+            text[row - 1] == '$')
         {
-            return null;
+            row--;
         }
 
-        var columnNumber = CellReference.ColumnOf(match.Groups[2].Value);
-        if (columnNumber == 0 ||
-            !int.TryParse(match.Groups[4].Value, CultureInfo.InvariantCulture, out var rowNumber) ||
-            rowNumber is < 1 or > CellReference.MaxRow)
+        if (row > 0 &&
+            Column(text[..row]) is var (columnNumber, columnAbsolute) &&
+            Row(text[row..]) is var (rowNumber, rowAbsolute))
         {
-            return null;
+            return (rowNumber, columnNumber, rowAbsolute, columnAbsolute);
         }
 
-        return (rowNumber, columnNumber, match.Groups[3].Length > 0, match.Groups[1].Length > 0);
+        return null;
+    }
+
+    static (int Number, bool Absolute)? Column(CharSpan text)
+    {
+        var absolute = text.StartsWith('$');
+        if (absolute)
+        {
+            text = text[1..];
+        }
+
+        foreach (var ch in text)
+        {
+            if (!char.IsAsciiLetter(ch))
+            {
+                return null;
+            }
+        }
+
+        if (CellReference.ColumnOf(text) is > 0 and var number)
+        {
+            return (number, absolute);
+        }
+
+        return null;
+    }
+
+    static (int Number, bool Absolute)? Row(CharSpan text)
+    {
+        var absolute = text.StartsWith('$');
+        if (absolute)
+        {
+            text = text[1..];
+        }
+
+        if (text.Length <= 7 &&
+            int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+            number is >= 1 and <= CellReference.MaxRow)
+        {
+            return (number, absolute);
+        }
+
+        return null;
     }
 
     /// <summary>The rows and columns named, in order whichever way round they were written.</summary>

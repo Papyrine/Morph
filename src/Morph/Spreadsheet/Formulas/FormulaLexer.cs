@@ -7,13 +7,6 @@
 /// </summary>
 static class FormulaLexer
 {
-    static readonly Regex number = new(@"\G(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", RegexOptions.CultureInvariant);
-    static readonly Regex rows = new(@"\G\$?\d{1,7}:\$?\d{1,7}(?![\p{L}\p{N}_.\\?(!\[])", RegexOptions.CultureInvariant);
-    static readonly Regex cells = new(@"\G\$?[A-Za-z]{1,3}\$?\d{1,7}(:\$?[A-Za-z]{1,3}\$?\d{1,7})?(?![\p{L}\p{N}_.\\?(!\[])", RegexOptions.CultureInvariant);
-    static readonly Regex columns = new(@"\G\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\p{L}\p{N}_.\\?(!\[])", RegexOptions.CultureInvariant);
-    static readonly Regex identifier = new(@"\G[\p{L}_\\][\p{L}\p{N}_.\\?]*", RegexOptions.CultureInvariant);
-    static readonly Regex sheetReference = new(@"\G(\$?[A-Za-z]{1,3}\$?\d{1,7}(:\$?[A-Za-z]{1,3}\$?\d{1,7})?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d{1,7}:\$?\d{1,7}|#REF!)(?![\p{L}\p{N}_.\\?(\[])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-
     public static List<FormulaToken> Tokenize(string formula)
     {
         var tokens = new List<FormulaToken>();
@@ -105,20 +98,21 @@ static class FormulaLexer
         {
             // Rows (3:5) before a number, which would otherwise take the 3.
             if (AfterOperand(previous) &&
-                rows.Match(text, start) is {Success: true} rowMatch)
+                FormulaScanner.Rows(text, start) is > 0 and var rows)
             {
-                return Reference(text, start, rowMatch.Length, null, start);
+                return Reference(text, start, rows, null, start);
             }
 
-            var match = number.Match(text, start);
-            if (!match.Success)
+            var digits = FormulaScanner.Number(text, start);
+            if (digits == 0)
             {
                 throw new FormulaSyntaxException($"'{ch}' is not understood here.", start);
             }
 
-            return new(FormulaTokenKind.Number, match.Value, start, match.Length)
+            var number = text.Substring(start, digits);
+            return new(FormulaTokenKind.Number, number, start, digits)
             {
-                Number = double.Parse(Cut(match.Value), NumberStyles.Float, CultureInfo.InvariantCulture)
+                Number = double.Parse(Cut(number), NumberStyles.Float, CultureInfo.InvariantCulture)
             };
         }
 
@@ -126,26 +120,26 @@ static class FormulaLexer
             char.IsLetter(ch) ||
             ch is '_' or '\\')
         {
-            if (cells.Match(text, start) is {Success: true} cellMatch &&
-                FormulaReference.Parse(null, cellMatch.Value) is not null)
+            if (FormulaScanner.Cells(text, start) is > 0 and var cells &&
+                FormulaReference.Parse(null, text.AsSpan(start, cells)) is not null)
             {
-                return Reference(text, start, cellMatch.Length, null, start);
+                return Reference(text, start, cells, null, start);
             }
 
-            if (columns.Match(text, start) is {Success: true} columnMatch &&
-                FormulaReference.Parse(null, columnMatch.Value) is not null)
+            if (FormulaScanner.Columns(text, start) is > 0 and var columns &&
+                FormulaReference.Parse(null, text.AsSpan(start, columns)) is not null)
             {
-                return Reference(text, start, columnMatch.Length, null, start);
+                return Reference(text, start, columns, null, start);
             }
 
             if (ch == '$' &&
-                rows.Match(text, start) is {Success: true} lockedMatch)
+                FormulaScanner.Rows(text, start) is > 0 and var locked)
             {
-                return Reference(text, start, lockedMatch.Length, null, start);
+                return Reference(text, start, locked, null, start);
             }
 
-            var name = identifier.Match(text, start);
-            if (!name.Success)
+            var name = text.Substring(start, FormulaScanner.Name(text, start));
+            if (name.Length == 0)
             {
                 throw new FormulaSyntaxException($"'{ch}' is not understood here.", start);
             }
@@ -156,39 +150,39 @@ static class FormulaLexer
                 switch (text[after])
                 {
                     case '!':
-                        return Qualified(text, start, after + 1, name.Value);
+                        return Qualified(text, start, after + 1, name);
                     case ':':
                         // Jan:Mar!A1, the same cells of each sheet from one to the other.
-                        if (identifier.Match(text, after + 1) is {Success: true} last &&
-                            after + 1 + last.Length is var end &&
+                        if (FormulaScanner.Name(text, after + 1) is > 0 and var last &&
+                            after + 1 + last is var end &&
                             end < text.Length &&
                             text[end] == '!')
                         {
-                            return Qualified(text, start, end + 1, $"{name.Value}:{last.Value}");
+                            return Qualified(text, start, end + 1, text[start..end]);
                         }
 
                         break;
                     case '(':
-                        return new(FormulaTokenKind.Function, name.Value, start, name.Length);
+                        return new(FormulaTokenKind.Function, name, start, name.Length);
                     case '[':
                         var close = Bracketed(text, after);
                         return new(FormulaTokenKind.Structured, text[start..close], start, close - start)
                         {
-                            Sheet = name.Value
+                            Sheet = name
                         };
                 }
             }
 
-            if (name.Value.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ||
-                name.Value.Equals("FALSE", StringComparison.OrdinalIgnoreCase))
+            if (name.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("FALSE", StringComparison.OrdinalIgnoreCase))
             {
-                return new(FormulaTokenKind.Boolean, name.Value, start, name.Length)
+                return new(FormulaTokenKind.Boolean, name, start, name.Length)
                 {
-                    Number = name.Value.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ? 1 : 0
+                    Number = name.Equals("TRUE", StringComparison.OrdinalIgnoreCase) ? 1 : 0
                 };
             }
 
-            return new(FormulaTokenKind.Name, name.Value, start, name.Length);
+            return new(FormulaTokenKind.Name, name, start, name.Length);
         }
 
         throw new FormulaSyntaxException($"'{ch}' is not understood here.", start);
@@ -300,15 +294,15 @@ static class FormulaLexer
     // What follows "Sheet!": a reference, or a name scoped to that sheet.
     static FormulaToken Qualified(string text, int start, int after, string sheet)
     {
-        if (sheetReference.Match(text, after) is {Success: true} match &&
-            FormulaReference.Parse(sheet, match.Value) is not null)
+        if (FormulaScanner.AfterSheet(text, after) is > 0 and var length &&
+            FormulaReference.Parse(sheet, text.AsSpan(after, length)) is not null)
         {
-            return Reference(text, start, after + match.Length - start, sheet, after);
+            return Reference(text, start, after + length - start, sheet, after);
         }
 
-        if (identifier.Match(text, after) is {Success: true} name)
+        if (FormulaScanner.Name(text, after) is > 0 and var name)
         {
-            return new(FormulaTokenKind.Name, name.Value, start, after + name.Length - start)
+            return new(FormulaTokenKind.Name, text.Substring(after, name), start, after + name - start)
             {
                 Sheet = sheet
             };
