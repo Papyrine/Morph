@@ -35,6 +35,9 @@ sealed class PresetShapePath
                     case "nostroke":
                         Stroked = false;
                         break;
+                    case "centred":
+                        LineCentred = true;
+                        break;
                     case "lighten":
                         Shade = ShapeLayer.More;
                         break;
@@ -64,6 +67,9 @@ sealed class PresetShapePath
     public bool Filled { get; } = true;
 
     public bool Stroked { get; } = true;
+
+    /// <inheritdoc cref="ShapeLayer.LineCentred"/>
+    public bool LineCentred { get; }
 
     /// <summary>How far the fill is taken towards white, or below zero towards black.</summary>
     public double Shade { get; }

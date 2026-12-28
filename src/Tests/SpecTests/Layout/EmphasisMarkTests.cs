@@ -83,7 +83,7 @@ public class EmphasisMarkTests
     [Arguments("circle", 12d, "4 16", 6)]
     [Arguments("underDot", 12d, "3 15", -8)]
     [Arguments("dot", 36d, "11 49", 60)]
-    [Arguments("circle", 8d, "2 10", 4)]
+    [Arguments("circle", 8d, "2 11", 4)]
     [Arguments("comma", 8d, "2 10", 13)]
     [Arguments("underDot", 48d, "13 64", -31)]
     public async Task AMarkIsCentredOnItsCharacter(string mark, double size, string x, double rise)
@@ -127,7 +127,7 @@ public class EmphasisMarkTests
     // A small capital's is the small capital's size, and a raised or lowered figure's 0.6 of the size
     // written, over its own baseline
     [Test]
-    [Arguments("<w:smallCaps/>", "Hg", 19.2, 33)]
+    [Arguments("<w:smallCaps/>", "Hg", 19.225, 33)]
     [Arguments("""<w:vertAlign w:val="superscript"/>""", "Hg", 14.4, 25)]
     [Arguments("""<w:vertAlign w:val="subscript"/>""", "Hg", 14.4, 25)]
     public async Task TheMarkIsAsLargeAsTheTextIsDrawn(string properties, string text, double size, double rise)
@@ -154,8 +154,8 @@ public class EmphasisMarkTests
 
     // The mark is stretched with its letter, and stands in the middle of it as drawn
     [Test]
-    [Arguments(200, "14 66 116 167")]
-    [Arguments(50, "3 16 29 41")]
+    [Arguments(200, "15 66 117 168")]
+    [Arguments(50, "4 17 30 43")]
     public async Task TheMarksOfStretchedTextStretch(int percent, string x)
     {
         var line = TextEffectDocument.Lines(Build("HgHg", $"""<w:w w:val="{percent}"/>""" + Em("dot")))[0];
@@ -164,7 +164,7 @@ public class EmphasisMarkTests
         await Assert.That(Marks(line).Single().Properties.CharacterScalePercent).IsEqualTo(percent);
         for (var index = 0; index < expected.Count; index++)
         {
-            await Assert.That(pixels[index]).IsEqualTo(expected[index]).Within(1.6).Because(Listed(pixels));
+            await Assert.That(pixels[index]).IsEqualTo(expected[index]).Within(0.6).Because(Listed(pixels));
         }
     }
 

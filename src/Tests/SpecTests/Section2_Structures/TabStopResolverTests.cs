@@ -19,7 +19,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 30, measureFollowingWidth: () => 40, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 30, measureFollowingWidth: () => 40, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(72.0);
         await Assert.That(stop).IsNotNull();
@@ -43,7 +43,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 100, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 100, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(216.0);
     }
@@ -63,14 +63,14 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 100, measureFollowingWidth: () => 20, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 100, measureFollowingWidth: () => 20, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(412.0);
         await Assert.That(stop!.Leader).IsEqualTo(TabLeader.Dot);
     }
 
     [Test]
-    public async Task Right_SkipsToNextStopIfDestinationBehindCursor()
+    public async Task Right_WithNoRoomForItsText_SetsItAtTheCursor()
     {
         List<TabStop> stops =
         [
@@ -86,11 +86,36 @@ public class TabStopResolverTests
             }
         ];
 
-        // followingWidth=60 at stop 100 → dest 40 (behind cursor 50) → try next stop.
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 60, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        // 60pt of text cannot end at 100 from 50: it starts where the pen is, and the stop at 400 is not used.
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 60, stops, defaultTabStopPoints: 36);
 
-        await Assert.That(dest).IsEqualTo(340.0);
-        await Assert.That(stop!.PositionPoints).IsEqualTo(400.0);
+        await Assert.That(dest).IsEqualTo(50.0);
+        await Assert.That(stop!.PositionPoints).IsEqualTo(100.0);
+    }
+
+    // The text a right stop set ends at the stop, by as little as the widths added up may miss it by
+    [Test]
+    [Arguments(99.9999)]
+    [Arguments(100.0)]
+    public async Task AStopTheCursorIsAt_IsPassed(double cursorX)
+    {
+        List<TabStop> stops =
+        [
+            new()
+            {
+                PositionPoints = 100,
+                Alignment = TabAlignment.Right
+            },
+            new()
+            {
+                PositionPoints = 150
+            }
+        ];
+
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX, measureFollowingWidth: () => 60, stops, defaultTabStopPoints: 36);
+
+        await Assert.That(dest).IsEqualTo(150.0);
+        await Assert.That(stop!.PositionPoints).IsEqualTo(150.0);
     }
 
     // === Center-aligned explicit stops ===
@@ -107,7 +132,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 60, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 60, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(204.0);
     }
@@ -120,23 +145,26 @@ public class TabStopResolverTests
         var (dest, stop, _) = TabStopResolver.Resolve(
             cursorX: 10,
             measureFollowingWidth: () => 0, [],
-            defaultTabStopPoints: 36,
-            leftIndentPoints: 0);
+            defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(36.0);
         await Assert.That(stop).IsNull();
     }
 
+    // Word 16, 2026-12-28: the text of a paragraph indented -50pt, the first of its three tabs from -43pt
     [Test]
-    public async Task Default_SnapsRelativeToLeftIndent()
+    [Arguments(-43.3, -36)]
+    [Arguments(-29.3, 0)]
+    [Arguments(6.7, 36)]
+    public async Task Default_CountsBackFromTheMarginToo(double cursor, double expected)
     {
-        // leftIndent=50, defaultTab=36 → stops at 86, 122, 158, ...
         var (dest, _, _) = TabStopResolver.Resolve(
-            cursorX: 60, measureFollowingWidth: () => 0, [], defaultTabStopPoints: 36, leftIndentPoints: 50);
+            cursorX: cursor, measureFollowingWidth: () => 0, [], defaultTabStopPoints: 36);
 
-        await Assert.That(dest).IsEqualTo(86.0);
+        await Assert.That(dest).IsEqualTo(expected);
     }
 
+    // Word 16, 2026-12-28: after a stop at 100pt the default ones are at 108 and 144pt, and not at 136pt
     [Test]
     public async Task Default_KicksInPastLastExplicitStop()
     {
@@ -144,18 +172,16 @@ public class TabStopResolverTests
         [
             new()
             {
-                PositionPoints = 144,
+                PositionPoints = 150.5,
                 Alignment = TabAlignment.Left
             }
         ];
 
-        // Cursor past last explicit stop at 150 → next default multiple past 144 is 180, 216, ...
         var (dest, stop, _) = TabStopResolver.Resolve(
-            cursorX: 150,
+            cursorX: 157,
             measureFollowingWidth: () => 0,
             stops,
-            defaultTabStopPoints: 36,
-            leftIndentPoints: 0);
+            defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(180.0);
         await Assert.That(stop).IsNull();
@@ -174,7 +200,7 @@ public class TabStopResolverTests
         ];
 
         // Cursor at 50: even though a default-tab multiple (72) is closer, the explicit stop wins.
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 50, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(200.0);
         await Assert.That(stop).IsNotNull();
@@ -189,8 +215,7 @@ public class TabStopResolverTests
             cursorX: 50,
             measureFollowingWidth: () => 0,
             [],
-            defaultTabStopPoints: 0,
-            leftIndentPoints: 0);
+            defaultTabStopPoints: 0);
 
         await Assert.That(dest).IsEqualTo(50.0);
         await Assert.That(stop).IsNull();
@@ -210,7 +235,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 20, measureFollowingWidth: () => 50, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, _, _) = TabStopResolver.Resolve(cursorX: 20, measureFollowingWidth: () => 50, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(94.0);
     }
@@ -240,7 +265,7 @@ public class TabStopResolverTests
 
         var (dest, stop, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 8, stops,
-            defaultTabStopPoints: 36, leftIndentPoints: 0,
+            defaultTabStopPoints: 36,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(242.0);
@@ -265,7 +290,7 @@ public class TabStopResolverTests
 
         var (dest, stop, runsOver) = TabStopResolver.Resolve(
             cursorX: 55, measureFollowingWidth: () => 7, stops,
-            defaultTabStopPoints: 36, leftIndentPoints: 0,
+            defaultTabStopPoints: 36,
             availableEndX: 244);
 
         await Assert.That(dest).IsEqualTo(237.0);
@@ -288,7 +313,7 @@ public class TabStopResolverTests
 
         var (dest, _, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 8, stops,
-            defaultTabStopPoints: 36, leftIndentPoints: 0,
+            defaultTabStopPoints: 36,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(192.0);
@@ -311,7 +336,7 @@ public class TabStopResolverTests
         // 30pt past it, is pulled back to end there: it starts at 250 − 60 (Word-probed, TabPullBackTests).
         var (dest, _, runsOver) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 60, stops,
-            defaultTabStopPoints: 36, leftIndentPoints: 0,
+            defaultTabStopPoints: 36,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(190.0);
@@ -334,7 +359,7 @@ public class TabStopResolverTests
 
         var (dest, stop, _) = TabStopResolver.Resolve(
             cursorX: 30, measureFollowingWidth: () => 8, stops,
-            defaultTabStopPoints: 36, leftIndentPoints: 0,
+            defaultTabStopPoints: 36,
             availableEndX: 250);
 
         await Assert.That(dest).IsEqualTo(540.0);
@@ -360,7 +385,6 @@ public class TabStopResolverTests
             measureFollowingWidth: () => 50,
             stops,
             defaultTabStopPoints: 36,
-            leftIndentPoints: 0,
             decimalPrefixWidth: 20);
 
         await Assert.That(dest).IsEqualTo(124.0);
@@ -388,7 +412,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 8, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: 8, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(200.0);
         await Assert.That(stop!.Alignment).IsEqualTo(TabAlignment.Left);
@@ -410,7 +434,7 @@ public class TabStopResolverTests
             }
         ];
 
-        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: cursor, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36, leftIndentPoints: 0);
+        var (dest, stop, _) = TabStopResolver.Resolve(cursorX: cursor, measureFollowingWidth: () => 0, stops, defaultTabStopPoints: 36);
 
         await Assert.That(dest).IsEqualTo(expected);
         await Assert.That(stop).IsNull();

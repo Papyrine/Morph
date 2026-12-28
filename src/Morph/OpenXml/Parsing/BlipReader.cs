@@ -140,6 +140,49 @@ static class BlipReader
                 : 0;
     }
 
+    /// <summary>
+    /// The outer shadow (<c>a:outerShdw</c>) of the effect list in a picture's or a shape's properties, or null
+    /// when it has none, one that lies wholly under it, or one thrown in perspective, which is not drawn.
+    /// </summary>
+    public static DrawingShadow? ReadShadow(OpenXmlElement? shapeProperties, ThemeColors? themeColors)
+    {
+        if (shapeProperties?.ChildElements.FirstOrDefault(_ => _.LocalName == "effectLst")?
+                .ChildElements.FirstOrDefault(_ => _.LocalName == "outerShdw") is not { } shadow)
+        {
+            return null;
+        }
+
+        var distance = Number("dist") / OoxmlUnits.EmusPerPoint;
+        var blur = Number("blurRad") / OoxmlUnits.EmusPerPoint;
+        var (scaleX, scaleY) = (Number("sx", 100000) / 100000d, Number("sy", 100000) / 100000d);
+        if (distance == 0 && blur == 0 && scaleX <= 1 && scaleY <= 1 ||
+            scaleX <= 0 ||
+            scaleY <= 0 ||
+            Number("kx") != 0 ||
+            Number("ky") != 0)
+        {
+            return null;
+        }
+
+        // Black where it names no colour that is read
+        var color = Colors(shadow, themeColors).FirstOrDefault() ?? "000000";
+        var opacity = shadow.FirstChild is { } named ? ReadAlpha(named) : 1;
+        var (down, across) = Math.SinCos(Number("dir") / 60000d * Math.PI / 180);
+        var held = shadow.AttributeValue("algn") ?? "b";
+        return new(distance * across, distance * down, color[^6..], opacity, blur)
+        {
+            ScaleX = scaleX,
+            ScaleY = scaleY,
+            Held = (
+                held is "tl" or "l" or "bl" ? 0 : held is "tr" or "r" or "br" ? 1 : 0.5,
+                held is "tl" or "t" or "tr" ? 0 : held is "bl" or "b" or "br" ? 1 : 0.5),
+            Turns = shadow.AttributeValue("rotWithShape") is not ("0" or "false")
+        };
+
+        long Number(string name, long otherwise = 0) =>
+            long.TryParse(shadow.AttributeValue(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ? value : otherwise;
+    }
+
     // A ST_Percentage in 1000ths of a percent, as a fraction.
     static double? ReadPercentage(OpenXmlElement element, string attributeName) =>
         int.TryParse(element.AttributeValue(attributeName), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
@@ -363,19 +406,31 @@ static class BlipReader
     // pic:spPr geometry = Word's picture-style crop shape, floating or inline alike: an ellipse makes
     // the round photo (brochures/03 has one of each), a custGeom an arbitrary crop. Rect (the
     // default) is no crop. The size is the picture's own in points, which a curved crop is flattened to
-    // (ShapeParser.ExtractSubpaths).
-    public static (bool ClipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths) ReadPictureClip(OpenXmlElement? spPr, double widthPoints, double heightPoints)
+    // (ShapeParser.ExtractSubpaths). The layers are those of an outline that is more than one plain path, which
+    // is all the subpaths say (FloatingImageElement.ClipLayers).
+    public static (bool ClipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths, IReadOnlyList<ShapeLayer>? ClipLayers) ReadPictureClip(OpenXmlElement? spPr, double widthPoints, double heightPoints)
     {
         if (spPr == null)
         {
-            return (false, null);
+            return (false, null, null);
         }
 
-        var clipToEllipse = spPr.Elements().FirstOrDefault(_ => _.LocalName == "prstGeom")
-            ?.GetAttributes().AttributeValue("prst") == "ellipse";
+        var preset = spPr.Elements().FirstOrDefault(_ => _.LocalName == "prstGeom")
+            ?.GetAttributes().AttributeValue("prst");
+
+        // Which hold nothing of the picture, and leave its line
+        if (preset is "line" or "straightConnector1")
+        {
+            IReadOnlyList<IReadOnlyList<(double X, double Y)>> diagonal = [[(0, 0), (1, 1)]];
+            return (false, diagonal, [new(diagonal, Filled: false, Stroked: true, Open: true)]);
+        }
+
         return (
-            clipToEllipse,
+            preset == "ellipse",
             ShapeParser.ExtractSubpaths(spPr, widthPoints, heightPoints) ??
-            PresetShapeGeometry.TryBuild(spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints));
+            PresetShapeGeometry.TryBuild(spPr.GetFirstChild<A.PresetGeometry>(), widthPoints, heightPoints),
+            ShapeParser.Layers(spPr, widthPoints, heightPoints) is { } layers and not ([] or [{Filled: true, Stroked: true, Open: false, Shade: 0, LineCentred: false}])
+                ? layers
+                : null);
     }
 }

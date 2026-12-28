@@ -1259,7 +1259,7 @@ sealed partial class DocumentParser
         }
 
         // A run's drawing, and what text keeps clear of round one that floats. A text box that stands alone in
-        // its drawing takes its size from its text, which is what the text goes round.
+        // its drawing takes its size from its text, which is what the text goes round, and so may a group's.
         void AddDrawing(Drawing drawing, OoxmlRun run)
         {
             var before = result.Count;
@@ -1270,8 +1270,11 @@ sealed partial class DocumentParser
                 return;
             }
 
-            var boxes = result.Skip(before).OfType<FloatingTextBoxElement>().ToList();
-            AddWrap(boxes is [{InGroup: false} textBox] ? area.Round(textBox) : area);
+            var drawn = result.Skip(before).ToList();
+            var boxes = drawn.OfType<FloatingTextBoxElement>().ToList();
+            AddWrap(boxes is [{InGroup: false} textBox]
+                ? area.Round(textBox)
+                : area with {Group = drawn.FirstOrDefault(_ => _.Group != null)?.Group});
         }
 
         // A drawing (an image, an icon, WordArt, ink or shapes) of a run. An inline picture stands among the
@@ -1284,7 +1287,7 @@ sealed partial class DocumentParser
             var drawingChildSources = new Dictionary<DocumentElement, OpenXmlElement>();
             var shapeElements = anchor == null
                 ? []
-                : ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, themePart, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, anchorAlignmentPage);
+                : ShapeParser.ParseBackgroundShapes(drawing, currentThemeColors, themePart, ResolveHostPart(drawing, mainPart), GetPartBytes, drawingChildSources, PositionOf(anchor));
 
             // Check if there's a group - groups may contain text boxes and images even without shapes
             var hasGroup = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().Any();
@@ -1335,8 +1338,11 @@ sealed partial class DocumentParser
                 // size-sensitive dedup can't match — the walk's composed nested
                 // transform is the only correct owner there, exactly as for cell
                 // groups.
+                // A group turned as a whole, or that goes by its text boxes' text, is the walk's too.
                 var nonIdentityNesting = hasGroup &&
-                                         HasNonIdentityNestedGroup(drawing);
+                                         (HasNonIdentityNestedGroup(drawing) ||
+                                          IsRootTurned(drawing) ||
+                                          drawing.OutsideText().OfType<WPG.WordprocessingGroup>().Any(HasBoxSizedByText));
                 var walkOwnsChildren = cellGroup || nonIdentityNesting;
 
                 // Also check for images in the same drawing/group (e.g., decorative overlays, SVG backgrounds)
@@ -1414,6 +1420,16 @@ sealed partial class DocumentParser
                 }
 
                 var drawn = groupChildren.ToList();
+                if (groupForOrder != null &&
+                    anchor != null &&
+                    ReadFloatingGroup(groupForOrder, anchor, drawn, childSources) is { } floating)
+                {
+                    foreach (var member in drawn)
+                    {
+                        member.Group = floating;
+                    }
+                }
+
                 if (!IsTabOnly(runs))
                 {
                     EndParagraphAhead(drawn);

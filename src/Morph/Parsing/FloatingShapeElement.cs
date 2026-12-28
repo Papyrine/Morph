@@ -68,9 +68,8 @@ sealed class FloatingShapeElement : DocumentElement
 
     /// <summary>
     /// The contours whose bounds a gradient runs over, where they are not the <see cref="Subpaths"/> drawn:
-    /// the whole shape's for one of its <see cref="Parts"/>, the unclipped ones for a shape cut at its
-    /// group's frame, and the slide's for a shape filled with the slide's background
-    /// (<see cref="GradientPlacement.PageOutline"/>).
+    /// the whole shape's for one of its <see cref="Parts"/>, and the slide's for a shape filled with the
+    /// slide's background (<see cref="GradientPlacement.PageOutline"/>).
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? FillOutline { get; init; }
 
@@ -220,6 +219,9 @@ sealed class FloatingShapeElement : DocumentElement
     /// </summary>
     public ImageSoftening? Softening { get; init; }
 
+    /// <summary>The shadow it casts, null when it casts none.</summary>
+    public DrawingShadow? Shadow { get; init; }
+
     public FloatingShapeElement()
     {
     }
@@ -272,6 +274,7 @@ sealed class FloatingShapeElement : DocumentElement
         LineJoin = other.LineJoin;
         Layers = other.Layers;
         Softening = other.Softening;
+        Shadow = other.Shadow;
         NotPrinted = other.NotPrinted;
     }
 
@@ -317,15 +320,20 @@ sealed class FloatingShapeElement : DocumentElement
 
     /// <summary>
     /// The shape as it is stroked: a box of no height, or no width, is the line it holds, which has two ends and
-    /// no corners. For what draws it: the layout places the shape itself, which is how the HTML export finds one.
+    /// no corners, and a dashed box or ellipse is its contour, which has a beginning. For what draws it: the layout
+    /// places the shape itself, which is how the HTML export finds one.
     /// </summary>
     public FloatingShapeElement Stroked()
     {
-        if (Subpaths != null ||
-            Preset != PresetShape.Rect ||
-            WidthPoints > 0 == HeightPoints > 0)
+        if (Subpaths != null)
         {
             return this;
+        }
+
+        if (Preset != PresetShape.Rect ||
+            WidthPoints > 0 == HeightPoints > 0)
+        {
+            return LineColorHex != null && LineDashPattern != null ? Contoured() : this;
         }
 
         return new(this)
@@ -353,6 +361,50 @@ sealed class FloatingShapeElement : DocumentElement
             ImageData = null,
             ImageTile = null
         };
+
+    /// <summary>
+    /// The shape as it is in its shadow, all of it in one colour and so opaque, and as large, or null where that
+    /// takes pixels (<see cref="SoftPictures"/>): one softened, one whose picture or gradient may be clear in
+    /// places, and one whose line and fill would show through one another.
+    /// </summary>
+    public FloatingShapeElement? InOneColor(string colorHex, double alpha, double width, double height)
+    {
+        var isFilled = HasFill || ImageData != null;
+        var fillAlpha = ImageData != null ? ImageOpacity : Gradient != null || Pattern != null ? 1 : FillAlpha;
+        if (Softening != null ||
+            ImageData != null && ImageContentType != "image/jpeg" ||
+            Gradient?.AllStops.Any(_ => _.Alpha < 1) == true ||
+            Pattern is {ForeAlpha: < 1} or {BackAlpha: < 1} ||
+            isFilled && LineColorHex != null && alpha * Math.Min(fillAlpha, LineAlpha) < 1)
+        {
+            return null;
+        }
+
+        return new(this)
+        {
+            WidthPoints = width,
+            HeightPoints = height,
+            FillColorHex = isFilled ? colorHex : null,
+            FillAlpha = fillAlpha * alpha,
+            Gradient = null,
+            Pattern = null,
+            ImageData = null,
+            ImageTile = null,
+            LineColorHex = LineColorHex == null ? null : colorHex,
+            LineAlpha = LineAlpha * alpha,
+            Layers = Layers?.Select(_ => _ with {Shade = 0}).ToList(),
+            Shadow = null
+        };
+    }
+
+    /// <summary>The shape with this shadow.</summary>
+    public FloatingShapeElement Shadowed(DrawingShadow? shadow) =>
+        shadow == null
+            ? this
+            : new(this)
+            {
+                Shadow = shadow
+            };
 
     /// <summary>The shape with these soft edges and this blur.</summary>
     public FloatingShapeElement Softened(ImageSoftening? softening) =>
@@ -383,7 +435,9 @@ sealed class FloatingShapeElement : DocumentElement
 
     /// <summary>
     /// The shape with its preset box as <see cref="Subpaths"/>, for a painter that turns the outline and not
-    /// what it draws it on: a gradient and a pattern have a place on the page of their own.
+    /// what it draws it on: a gradient and a pattern have a place on the page of their own. It begins where Word 16
+    /// begins to dash it, and goes the same way: a box at its top left corner and an ellipse at its left, clockwise,
+    /// both mirrored with the shape (its XPS, 2026-12-28).
     /// </summary>
     public FloatingShapeElement Contoured()
     {
@@ -404,7 +458,7 @@ sealed class FloatingShapeElement : DocumentElement
     [
         [
             .. Enumerable.Range(0, 256)
-                .Select(_ => (0.5 + 0.5 * Math.Cos(2 * Math.PI * _ / 256), 0.5 + 0.5 * Math.Sin(2 * Math.PI * _ / 256)))
+                .Select(_ => (0.5 - 0.5 * Math.Cos(2 * Math.PI * _ / 256), 0.5 - 0.5 * Math.Sin(2 * Math.PI * _ / 256)))
         ]
     ];
 

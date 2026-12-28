@@ -7,6 +7,12 @@
 /// </summary>
 sealed record ImageSoftening(double EdgePoints, double BlurPoints = 0, bool BlurSpreads = true)
 {
+    /// <summary>
+    /// The colour, and how opaque, where what is drawn is the shadow of the drawing (<see cref="DrawingShadow"/>):
+    /// that colour all over, as clear as the drawing is. Null for the drawing itself.
+    /// </summary>
+    public (string ColorHex, double Alpha)? Shadow { get; init; }
+
     /// <summary>The same of a drawing this many times the size.</summary>
     public ImageSoftening Scaled(double scale) =>
         this with

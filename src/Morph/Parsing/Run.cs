@@ -39,8 +39,10 @@ sealed class Run
         public double InlineImageOpacity = 1;
         public ImageOutline? InlineImageOutline;
         public ImageSoftening? InlineImageSoftening;
+        public DrawingShadow? InlineImageShadow;
         public bool InlineImageClipToEllipse;
         public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? InlineImageClipSubpaths;
+        public IReadOnlyList<ShapeLayer>? InlineImageClipLayers;
         public ImageEffectExtent? InlineImageEffectExtent;
         public bool InlineImageUncut;
         public PositionalTab? PositionalTab;
@@ -181,6 +183,13 @@ sealed class Run
         init => Set(value, null, static (_, given) => _.InlineImageSoftening = given);
     }
 
+    /// <summary>The shadow the inline image casts, null when it casts none.</summary>
+    public DrawingShadow? InlineImageShadow
+    {
+        get => rare?.InlineImageShadow;
+        init => Set(value, null, static (_, given) => _.InlineImageShadow = given);
+    }
+
     /// <summary>The inline picture's ellipse crop; see <see cref="FloatingImageElement.ClipToEllipse"/>.</summary>
     public bool InlineImageClipToEllipse
     {
@@ -193,6 +202,13 @@ sealed class Run
     {
         get => rare?.InlineImageClipSubpaths;
         init => Set(value, null, static (_, given) => _.InlineImageClipSubpaths = given);
+    }
+
+    /// <summary>What the inline picture's crop is made of; see <see cref="FloatingImageElement.ClipLayers"/>.</summary>
+    public IReadOnlyList<ShapeLayer>? InlineImageClipLayers
+    {
+        get => rare?.InlineImageClipLayers;
+        init => Set(value, null, static (_, given) => _.InlineImageClipLayers = given);
     }
 
     /// <summary>The inline picture's <c>wp:effectExtent</c> — the room reserved around the extent (<see cref="ImageEffectExtent"/>); null when none.</summary>

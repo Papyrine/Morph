@@ -37,6 +37,17 @@ sealed class ImageRecolor : IEquatable<ImageRecolor>
         return ordered.Length == 0 ? null : new(ordered);
     }
 
+    /// <summary>The recolour that shades (<see cref="ImageColorMatrix.Shade"/>) what this one, if any, leaves.</summary>
+    public static ImageRecolor? Shaded(ImageRecolor? recolor, double shade)
+    {
+        if (shade == 0)
+        {
+            return recolor;
+        }
+
+        return For([.. recolor?.Steps ?? [], ImageColorMatrix.Shade(shade)]);
+    }
+
     public IReadOnlyList<ImageRecolorStep> Steps => steps;
 
     /// <summary>The steps that are colour matrices: all there are, unless <see cref="NeedsPixels"/>.</summary>

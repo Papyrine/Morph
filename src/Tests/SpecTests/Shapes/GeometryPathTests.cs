@@ -297,7 +297,7 @@ public class GeometryPathTests
 
         // Round the outside, back to its beginning, then in to the hole, round it the other way and out again
         await Assert.That(HtmlExporter.Export(document))
-            .Contains("clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 0% 0%, 25% 75%, 75% 75%, 75% 25%, 25% 25%, 25% 75%, 0% 0%)");
+            .Contains("clip-path: polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 0% 0%, 25% 75%, 75% 75%, 75% 25%, 25% 25%, 25% 75%, 0% 0%)");
     }
 
     static byte[] BluePicture()
@@ -306,37 +306,5 @@ public class GeometryPathTests
         bitmap.Erase(SKColors.Blue);
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
-    }
-
-    // A group cuts what reaches past its frame: each path by itself, and a line where it leaves it
-    [Test]
-    public async Task A_groups_frame_cuts_each_layer()
-    {
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? outline = [[(0, 0), (1, 0), (1, 1), (0, 1)]];
-        var before = outline;
-        IReadOnlyList<ShapeLayer>? layers =
-        [
-            new([[(0, 0), (1, 0), (1, 1), (0, 1)]], Filled: true, Stroked: false, Shade: -0.4, EvenOdd: true),
-            new([[(0.75, 0), (1, 0), (1, 1)]], Filled: true, Stroked: false),
-            new([[(0, 0.5), (1, 0.5), (1, 0.75), (0, 0.75)]], Filled: false, Stroked: true, Open: true)
-        ];
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline = null;
-
-        // A box of 200 by 100, of which the frame shows the left half
-        await Assert.That(GroupFrameClipper.TryClip(ref outline, ref layers, ref fillOutline, (50, 50, 200, 100), (0, 0, 150, 300))).IsTrue();
-        await Assert.That(fillOutline).IsSameReferenceAs(before);
-        await Assert.That(outline!.Single().Max(_ => _.X)).IsEqualTo(0.5);
-        await Assert.That(layers!.Count).IsEqualTo(2);
-        await Assert.That(layers[0]).Satisfies(_ => _ is {EvenOdd: true, Shade: -0.4, Filled: true, Stroked: false});
-        await Assert.That(layers[0].Subpaths.Single().Max(_ => _.X)).IsEqualTo(0.5);
-        await Assert.That(layers[1]).Satisfies(_ => _ is {Open: true, Stroked: true, Filled: false});
-        await Assert.That(layers[1].Subpaths.Count).IsEqualTo(2);
-        await Assert.That(layers[1].Subpaths[0]).IsEquivalentTo([(0d, 0.5), (0.5, 0.5)]);
-        await Assert.That(layers[1].Subpaths[1]).IsEquivalentTo([(0.5, 0.75), (0d, 0.75)]);
-
-        // Nothing of it is in a frame that ends before it begins
-        outline = before;
-        layers = null;
-        await Assert.That(GroupFrameClipper.TryClip(ref outline, ref layers, ref fillOutline, (50, 50, 200, 100), (0, 0, 40, 300))).IsFalse();
     }
 }

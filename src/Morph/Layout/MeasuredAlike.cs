@@ -100,7 +100,9 @@ static class MeasuredAlike
         "Run.InlineImageOpacity",
         "Run.InlineImageOutline",
         "Run.InlineImageSoftening",
+        "Run.InlineImageShadow",
         "Run.InlineImageClipToEllipse",
+        "Run.InlineImageClipLayers",
         "Run.InlineImageEffectExtent",
         "Run.InlineImageUncut",
         "TableRow.IsCaption"

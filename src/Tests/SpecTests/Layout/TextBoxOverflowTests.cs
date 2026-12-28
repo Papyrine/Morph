@@ -155,7 +155,7 @@ public class TextBoxOverflowTests
         foreach (var box in new[] {Box(five, 200, 36, framed, body: body), Inline(five, 200, 36, framed, body: body)})
         {
             var html = HtmlExporter.Export(Parse(Paragraph(box)), new());
-            await Assert.That(html).Contains("height: 36pt; overflow: hidden; box-sizing: border-box; padding: ");
+            await Assert.That(html).Contains("height: 36pt; overflow: hidden; clip-path: inset(3.98pt 0.38pt); box-sizing: border-box; padding: 3.98pt 7.58pt; ");
             await Assert.That(html).Contains($"justify-content: safe {alignment}");
         }
 

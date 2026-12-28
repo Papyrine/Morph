@@ -5,10 +5,12 @@
 /// draws the same pixels, as Word does, which prints such a picture or shape as a 120-dpi bitmap to its XPS
 /// and its PDF.
 ///
+/// So is the shadow of a drawing (<see cref="ImageSoftening.Shadow"/>), which is as clear as the drawing is.
+///
 /// So is a metafile's picture whose blip is half clear or loses a colour (<see cref="PlacedImage.Metafile"/>):
 /// what lies over another thing in it hides that all the same, which it would not drawn one by one.
 /// </summary>
-/// <param name="effects">The raster backend that draws them; with none, a picture stays as sharp as it is.</param>
+/// <param name="effects">The raster backend that draws them; with none, a picture stays as sharp as it is and has no shadow.</param>
 /// <param name="dpi">The resolution they are drawn at, unless that would make one too large.</param>
 /// <param name="fonts">The fonts of the conversion, for the text of a metafile.</param>
 sealed class SoftPictures(IImageEffects? effects, int dpi, RenderFonts? fonts = null)
@@ -81,7 +83,12 @@ sealed class SoftPictures(IImageEffects? effects, int dpi, RenderFonts? fonts = 
         }
 
         var soft = Soften(image);
-        return ReferenceEquals(soft, image) ? Fragmenter.Sharp(image) : [soft];
+        if (!ReferenceEquals(soft, image))
+        {
+            return [soft];
+        }
+
+        return image.Softening.Shadow == null ? Fragmenter.Sharp(image) : [];
     }
 
     // A metafile's picture as one of pixels: what the crop leaves of it, sharp and in its own colours.
@@ -155,9 +162,7 @@ sealed class SoftPictures(IImageEffects? effects, int dpi, RenderFonts? fonts = 
 
         var (besides, above) = image.Shape is { } shape
             ? Reach(shape, softening)
-            : image.Outline is { } outline && Math.Max(outline.PathOffset + outline.WidthPoints / 2, 0) is var line
-                ? (line, line)
-                : (0, 0);
+            : Reach(image);
         if (softening.BlurSpreads)
         {
             besides += softening.BlurPoints;
@@ -200,6 +205,11 @@ sealed class SoftPictures(IImageEffects? effects, int dpi, RenderFonts? fonts = 
             PixelSoftening.Blur(pixels, width, height, ImageSoftening.Deviation(softening.BlurPoints) * scale);
         }
 
+        if (softening.Shadow is { } shadow)
+        {
+            PixelAlpha.Paint(pixels, shadow.ColorHex, shadow.Alpha);
+        }
+
         var pixelWidth = image.Width / across;
         var pixelHeight = image.Height / down;
         return Picture(pixels, width, height, -left * pixelWidth, -top * pixelHeight, width * pixelWidth, height * pixelHeight);
@@ -210,25 +220,39 @@ sealed class SoftPictures(IImageEffects? effects, int dpi, RenderFonts? fonts = 
     // is cut at that half.
     static (double Besides, double Above) Reach(FloatingShapeElement shape, ImageSoftening softening)
     {
-        var turn = shape.RotationDegrees * Math.PI / 180;
-        var (sine, cosine) = (Math.Abs(Math.Sin(turn)), Math.Abs(Math.Cos(turn)));
-        double across = 0;
-        double down = 0;
-        var contours = (shape.Subpaths ?? []).Concat((shape.Layers ?? []).SelectMany(_ => _.Subpaths));
-        foreach (var (x, y) in contours.SelectMany(_ => _).Append((0, 0)))
-        {
-            // The furthest a point as far from the middle gets, whichever way round the shape is
-            var fromMiddle = (X: Math.Abs(x - 0.5) * shape.WidthPoints, Y: Math.Abs(y - 0.5) * shape.HeightPoints);
-            across = Math.Max(across, fromMiddle.X * cosine + fromMiddle.Y * sine);
-            down = Math.Max(down, fromMiddle.X * sine + fromMiddle.Y * cosine);
-        }
-
         var line = shape.LineColorHex == null ? 0 : shape.LineWidthPoints ?? 0;
         if (!softening.BlurSpreads)
         {
             line /= 2;
         }
 
-        return (Math.Max(0, across - shape.WidthPoints / 2 + line), Math.Max(0, down - shape.HeightPoints / 2 + line));
+        var contours = (shape.Subpaths ?? []).Concat((shape.Layers ?? []).SelectMany(_ => _.Subpaths));
+        return Reach(contours, shape.WidthPoints, shape.HeightPoints, shape.RotationDegrees, line);
+    }
+
+    // How far a picture reaches out of its box, which is drawn before it is turned: with the line round it, and with
+    // what of its outline is past the box
+    static (double Besides, double Above) Reach(PlacedImage image)
+    {
+        var contours = CutPictureLine.Reach(image.Width, image.Height, image.Outline, image.ClipSubpaths, image.ClipLayers);
+        var line = image is {Outline: { } outline, ClipSubpaths: null, ClipLayers: null} ? Math.Max(outline.PathOffset + outline.WidthPoints / 2, 0) : 0;
+        return Reach(contours, image.Width, image.Height, 0, line);
+    }
+
+    static (double Besides, double Above) Reach(IEnumerable<IReadOnlyList<(double X, double Y)>> contours, double width, double height, double rotationDegrees, double line)
+    {
+        var turn = rotationDegrees * Math.PI / 180;
+        var (sine, cosine) = (Math.Abs(Math.Sin(turn)), Math.Abs(Math.Cos(turn)));
+        double across = 0;
+        double down = 0;
+        foreach (var (x, y) in contours.SelectMany(_ => _).Append((0, 0)))
+        {
+            // The furthest a point as far from the middle gets, whichever way round the shape is
+            var fromMiddle = (X: Math.Abs(x - 0.5) * width, Y: Math.Abs(y - 0.5) * height);
+            across = Math.Max(across, fromMiddle.X * cosine + fromMiddle.Y * sine);
+            down = Math.Max(down, fromMiddle.X * sine + fromMiddle.Y * cosine);
+        }
+
+        return (Math.Max(0, across - width / 2 + line), Math.Max(0, down - height / 2 + line));
     }
 }

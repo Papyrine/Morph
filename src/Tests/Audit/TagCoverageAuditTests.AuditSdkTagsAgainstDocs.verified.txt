@@ -2,10 +2,10 @@
 
 SDK element types catalogued: 1730
 SDK attribute names catalogued: 394
-Tags mentioned in docs: 835
+Tags mentioned in docs: 836
 SDK namespaces seen: a, a14, a15, c, cdr, cx, dgm, m, mc, o, pic, v, w, w10, w14, w15, w16cur, wp, wp14, wpc, wpg, wps
 
-## SDK tags missing from both word-features.md and missingTags.md (994)
+## SDK tags missing from both word-features.md and missingTags.md (993)
 
 These elements are recognised by the OpenXml SDK but not documented anywhere — either coverage gaps to add to `missingTags.md`, or genuinely uninteresting plumbing tags. Triage and either document or explicitly accept.
 
@@ -103,7 +103,6 @@ These elements are recognised by the OpenXml SDK but not documented anywhere —
 - `a:cs`
 - `a:custClr`
 - `a:custClrLst`
-- `a:custDash`
 - `a:cxnSp`
 - `a:dgm`
 - `a:dk1`

@@ -150,7 +150,7 @@ public class DrawingAndTableParseRulesTests
         await Assert.That(picture.Properties.FontSizePoints).IsEqualTo(48);
     }
 
-    // letters/05's signature rule is an inline group whose line declares a:prstDash "dash".
+    // letters/05's signature rule is an inline group whose line declares a:prstDash "dash", with round caps.
     [Test]
     public async Task An_inline_groups_shapes_carry_their_outline_dash()
     {
@@ -159,8 +159,8 @@ public class DrawingAndTableParseRulesTests
             .SelectMany(_ => _.InlineShapeGroup!.Shapes)
             .ToList();
 
-        // "dash" is four widths on, three off; "solid" is no pattern at all.
-        await Assert.That(shapes.Any(_ => _.LineDashPattern is [4, 3])).IsTrue();
+        // "dash" is four widths on, three off, its round ends within the four; "solid" is no pattern at all.
+        await Assert.That(shapes.Any(_ => _ is {LineDashPattern: [3, 4], RoundCap: true})).IsTrue();
         await Assert.That(shapes.Any(_ => _.LineDashPattern == null)).IsTrue();
     }
 

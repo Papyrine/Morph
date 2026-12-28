@@ -9,6 +9,10 @@
 /// <param name="Shade">How far the fill is taken towards white (1), or below zero towards black (-1).</param>
 /// <param name="HasOwnEdges">Whether a gradient that runs out to the shape's edges runs to this part's own.</param>
 /// <param name="EvenOdd">Whether the fill leaves out what the contours cover an even number of times.</param>
+/// <param name="LineCentred">
+/// Whether the line of a picture cut to the shape is centred on the contours, as a shape's own is, rather than outside
+/// them (<see cref="CutPictureLine"/>).
+/// </param>
 sealed record ShapeLayer(
     IReadOnlyList<IReadOnlyList<(double X, double Y)>> Subpaths,
     bool Filled,
@@ -16,7 +20,8 @@ sealed record ShapeLayer(
     bool Open = false,
     double Shade = 0,
     bool HasOwnEdges = false,
-    bool EvenOdd = false)
+    bool EvenOdd = false,
+    bool LineCentred = false)
 {
     /// <summary>
     /// The <see cref="Shade"/> of a path that is <c>lighten</c>, and below zero one that is <c>darken</c>.

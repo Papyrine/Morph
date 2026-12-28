@@ -107,8 +107,8 @@ sealed record FontMetrics
     public IReadOnlyDictionary<int, (int Ascent, int Descent)>? PixelExtents { get; init; }
 
     /// <summary>
-    /// The pixels Word adds to a glyph's rounded advance when it draws in compatibility mode 15, by
-    /// ppem and codepoint (<c>NaturalWidths</c>); null for a face the table does not hold.
+    /// The pixels Word adds to a glyph's rounded advance when it draws it, by ppem and codepoint
+    /// (<c>NaturalWidths</c>); null for a face the table does not hold.
     /// </summary>
     public NaturalWidths.Face? NaturalWidths { get; init; }
 
@@ -169,6 +169,12 @@ sealed record FontMetrics
     /// (<see cref="BoldSimulation"/>).
     /// </summary>
     public int Weight { get; init; }
+
+    /// <summary>
+    /// <c>OS/2.xAvgCharWidth</c>, in font units: the character Word measures a stretched font by (<c>w:w</c>).
+    /// Zero when the font declares no <c>OS/2</c> table.
+    /// </summary>
+    public int AverageAdvance { get; init; }
 
     /// <summary>
     /// What sort of face it is, from <c>OS/2.panose</c>: which fonts a character it lacks is borrowed from

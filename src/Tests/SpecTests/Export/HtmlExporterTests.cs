@@ -559,7 +559,7 @@ public class HtmlExporterTests
             ClipSubpaths = [[(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)]]
         };
 
-        await Assert.That(HtmlExporter.Export(Doc(picture))).Contains("clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)");
+        await Assert.That(HtmlExporter.Export(Doc(picture))).Contains("clip-path: polygon(evenodd, 50% 0%, 100% 50%, 50% 100%, 0% 50%)");
     }
 
     [Test]

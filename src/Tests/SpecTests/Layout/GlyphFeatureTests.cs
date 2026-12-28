@@ -192,7 +192,7 @@ public class GlyphFeatureTests
         }
     }
 
-    // A line drawn by advances (a tab in it) puts them where they were measured
+    // A line with a tab in it is drawn as one without is, each glyph on the pixel its text brings the pen to
     [Test]
     public async Task ATabbedLineHasThemToo()
     {
@@ -200,11 +200,11 @@ public class GlyphFeatureTests
         var metrics = LayoutTestFonts.Resolve("Calibri", false, false)!;
         var runs = TextEffectDocument.Lines(docx)[0].Runs.Where(_ => _.Glyphs != null).ToList();
         await Assert.That(runs.Count).IsEqualTo(2);
-        await Assert.That(runs[1].GlyphX).IsNull();
+        await Assert.That(runs[1].GlyphX).IsNotNull();
 
         var drawn = runs[1].DrawnGlyphs(metrics, 1, _ => metrics.GlyphId(_))!;
         await Assert.That(string.Join(' ', drawn.Select(_ => _.Cluster.Glyph))).IsEqualTo("302 3 965 966");
-        await Assert.That((double) drawn[1].X).IsEqualTo(metrics.GlyphAdvanceUnits(302) * 36d / metrics.UnitsPerEm).Within(0.01);
+        await Assert.That((double) drawn[1].X).IsEqualTo(metrics.GlyphAdvanceUnits(302) * 36d / metrics.UnitsPerEm).Within(0.6);
     }
 
     // A word too long for its line is cut between any two letters, and each piece shaped as it stands

@@ -1,3 +1,4 @@
+using A = OfficeOpenXml.Drawing;
 using DW = OfficeOpenXml.Drawing.Wordprocessing;
 using W14 = OfficeOpenXml.Office2010.Word;
 
@@ -239,7 +240,14 @@ static class OpenXmlExtensions
     /// <paramref name="offsetY"/> (points). Without <paramref name="page"/> there is no <c>wp:align</c>
     /// fold, and an alignment-positioned anchor keeps the reference-origin position.
     /// </summary>
-    public static AnchorPositioning ParsePositioning(this DW.Anchor anchor, double offsetX = 0, double offsetY = 0, PageSettings? page = null)
+    /// <remarks>
+    /// With <paramref name="alignsAsSeen"/> a drawing turned nearer a quarter round than upright is aligned by the
+    /// box it is seen in, as wide as it is tall, and otherwise by its box unturned. Word-probed 2026-12-28 with a
+    /// picture, a shape, a text box and a group of 200 by 100pt aligned to the page's right and foot: turned 90
+    /// degrees each ended at the page's edges in modes 14 and 15 and 50pt short of its right in mode 12, and
+    /// turned 30 each stood by its box unturned.
+    /// </remarks>
+    public static AnchorPositioning ParsePositioning(this DW.Anchor anchor, double offsetX = 0, double offsetY = 0, PageSettings? page = null, bool alignsAsSeen = false)
     {
         var hPosPoints = offsetX;
         var hAnchor = HorizontalAnchor.Column;
@@ -373,6 +381,26 @@ static class OpenXmlExtensions
             }
         }
 
+        // What is placed is the box unturned, about the same middle as the one seen
+        if (alignsAsSeen &&
+            anchor.Transform()?.AttributeValue("rot") is { } turn &&
+            long.TryParse(turn, out var turned) &&
+            WrapArea.IsQuarterTurned(turned / 60000d) &&
+            anchor.Extent.GetDimensions() is var (width, height))
+        {
+            hPosPoints += (width - height) * (alignedAcross - 0.5) ?? 0;
+            if (verticalStrip is { } strip &&
+                alignedDown != null)
+            {
+                verticalStrip = strip with {AnchorHeightPoints = width};
+                vPosPoints += (width - height) / 2;
+            }
+            else
+            {
+                vPosPoints += (height - width) * (alignedDown - 0.5) ?? 0;
+            }
+        }
+
         // wp14:sizeRelH / wp14:sizeRelV percentage sizing (Word 2010+).
         double? widthPct = null;
         var widthRel = SizeRelativeFrom.Margin;
@@ -412,6 +440,14 @@ static class OpenXmlExtensions
             AlignedDown = alignedDown
         };
     }
+
+    /// <summary>
+    /// The <c>a:xfrm</c> of what an anchored drawing holds, the picture, the shape or the whole group.
+    /// </summary>
+    public static OpenXmlElement? Transform(this DW.Anchor anchor) =>
+        anchor.GetFirstChild<A.Graphic>()?.GraphicData?.FirstChild?
+            .Elements().FirstOrDefault(_ => _.LocalName is "spPr" or "grpSpPr")?
+            .Elements().FirstOrDefault(_ => _.LocalName == "xfrm");
 
     /// <summary>
     /// Finds the <c>wp:positionH</c> or <c>wp:positionV</c> child of an anchor, descending into

@@ -178,12 +178,13 @@ static class SvgPainter
                     break;
                 case PlacedClipGroup {Figures: { } figures} clip:
                     var id = NextId();
+                    var scale = clip.Scale(stretch);
                     svg.Append("<clipPath id=\"");
                     svg.Append(id);
                     svg.Append("\"><path d=\"");
                     foreach (var figure in figures)
                     {
-                        Contour(figure.Select(_ => (clip.X + _.X, clip.Y + _.Y)));
+                        Contour(figure.Select(_ => ((clip.X + _.X) * scale.X, (clip.Y + _.Y) * scale.Y)));
                     }
 
                     svg.Append("\"/></clipPath><g clip-path=\"url(#");
@@ -197,7 +198,8 @@ static class SvgPainter
                     svg.Append("</g>");
                     break;
                 case PlacedClipGroup clip:
-                    OpenClip(clip.X, clip.Y, clip.Width, clip.Height);
+                    var (across, down) = clip.Scale(stretch);
+                    OpenClip(clip.X * across, clip.Y * down, clip.Width * across, clip.Height * down);
                     foreach (var child in clip.Items)
                     {
                         Item(child);
@@ -857,7 +859,7 @@ static class SvgPainter
                 svg.Append("\">");
                 if (image.ClipSubpaths is { } contours)
                 {
-                    svg.Append("<path d=\"");
+                    svg.Append("<path clip-rule=\"evenodd\" d=\"");
                     foreach (var contour in contours)
                     {
                         if (contour.Count >= 3)
@@ -1038,19 +1040,12 @@ static class SvgPainter
                     Attribute("stroke-width", lineWidth);
                     Dash(shape.LineDashPattern, lineWidth);
                     // Flat unless the line declares a cap (GroupShape.SquareCap), as ImageSharpPainter draws it
-                    svg.Append(shape.RoundCap ? " stroke-linecap=\"round\"" : shape.SquareCap ? " stroke-linecap=\"square\"" : " stroke-linecap=\"butt\"");
+                    svg.Append(shape.RoundCap ? " stroke-linecap=\"round\"" : shape is {SquareCap: true, LineDashPattern: null} ? " stroke-linecap=\"square\"" : " stroke-linecap=\"butt\"");
                     svg.Append("/>");
                     continue;
                 }
 
                 var isEllipse = shape.Geometry == GroupShapeGeometry.Ellipse;
-                if (shape.Shadow is { } shadow)
-                {
-                    GroupGeometry(shape, x1 + shadow.OffsetX * sx, y1 + shadow.OffsetY * sy, width, height, isEllipse, close: true);
-                    Paint("fill", ImageSharpShapeDrawing.ParseColor(shadow.ColorHex, shadow.Alpha));
-                    svg.Append("/>");
-                }
-
                 if (shape.ImageData != null)
                 {
                     GroupPicture(shape, x1, y1, width, height, isEllipse);

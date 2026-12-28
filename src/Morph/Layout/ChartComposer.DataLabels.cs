@@ -117,7 +117,7 @@ sealed partial class ChartComposer
             TextAlignment.Right => width - block.Room,
             _ => (width - block.Room) / 2
         };
-        var text = Label(block.Text, look.Text, left, top, block.Room, height, alignment);
+        var text = layoutText([Paragraph(block.Text, look.Text, alignment)], left, top, block.Room, height, CellVerticalAlignment.Center);
         if (Math.Abs(look.Rotation) < 0.01)
         {
             items.AddRange(text);

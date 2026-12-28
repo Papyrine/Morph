@@ -152,19 +152,25 @@ static class SkiaPainter
     static void PaintClipGroup(SkiaRenderContext context, SKCanvas canvas, PlacedClipGroup clip)
     {
         canvas.Save();
+        var (across, down) = clip.Scale(context.Stretch);
         if (clip.Figures is { } figures)
         {
             using var outline = new SKPath();
             foreach (var figure in figures)
             {
-                outline.AddPoly([.. figure.Select(_ => new SKPoint(P(context, clip.X + _.X), P(context, clip.Y + _.Y)))]);
+                outline.AddPoly([.. figure.Select(_ => new SKPoint(P(context, (clip.X + _.X) * across), P(context, (clip.Y + _.Y) * down)))]);
             }
 
             canvas.ClipPath(outline, SKClipOperation.Intersect, true);
         }
         else
         {
-            canvas.ClipRect(new(P(context, clip.X), P(context, clip.Y), P(context, clip.X + clip.Width), P(context, clip.Y + clip.Height)));
+            canvas.ClipRect(
+                new(
+                    P(context, clip.X * across),
+                    P(context, clip.Y * down),
+                    P(context, (clip.X + clip.Width) * across),
+                    P(context, (clip.Y + clip.Height) * down)));
         }
 
         foreach (var item in clip.Items)
@@ -780,7 +786,10 @@ static class SkiaPainter
     {
         if (image.ClipSubpaths is { } contours)
         {
-            var path = new SKPath();
+            var path = new SKPath
+            {
+                FillType = SKPathFillType.EvenOdd
+            };
             foreach (var contour in contours)
             {
                 if (contour.Count < 3)
@@ -886,8 +895,8 @@ static class SkiaPainter
                     Color = SkiaShapeDrawing.ParseColor(shape.ColorHex, shape.LineAlpha),
                     Style = SKPaintStyle.Stroke,
                     StrokeWidth = (float) (shape.LineWidthEmu > 0 ? shape.LineWidthEmu / OoxmlUnits.EmusPerPointF : 0.75) * context.Scale,
-                    // Flat unless the line declares a cap (GroupShape.SquareCap)
-                    StrokeCap = shape.RoundCap ? SKStrokeCap.Round : shape.SquareCap ? SKStrokeCap.Square : SKStrokeCap.Butt,
+                    // Flat unless the line declares a cap (GroupShape.SquareCap), a square one not of its dashes
+                    StrokeCap = shape.RoundCap ? SKStrokeCap.Round : shape is {SquareCap: true, LineDashPattern: null} ? SKStrokeCap.Square : SKStrokeCap.Butt,
                     IsAntialias = true
                 };
                 using var lineDash = Dash(linePaint, shape.LineDashPattern);
@@ -898,27 +907,6 @@ static class SkiaPainter
             var isEllipse = shape.Geometry == GroupShapeGeometry.Ellipse;
             var rect = new SKRect(x1, y1, x1 + width, y1 + height);
             using var geometryPath = SkiaShapeDrawing.BuildGroupShapePath(shape, rect);
-
-            if (shape.Shadow is { } shadow)
-            {
-                using var shadowPaint = new SKPaint
-                {
-                    Color = SkiaShapeDrawing.ParseColor(shadow.ColorHex, shadow.Alpha),
-                    Style = SKPaintStyle.Fill,
-                    IsAntialias = true
-                };
-                var offset = rect;
-                offset.Offset((float) shadow.OffsetX * sx, (float) shadow.OffsetY * sy);
-                using var shadowPath = SkiaShapeDrawing.BuildGroupShapePath(shape, offset);
-                if (shadowPath != null)
-                {
-                    canvas.DrawPath(shadowPath, shadowPaint);
-                }
-                else
-                {
-                    SkiaShapeDrawing.DrawGeometry(canvas, offset, isEllipse, shadowPaint);
-                }
-            }
 
             if (shape.ImageData != null)
             {

@@ -59,6 +59,9 @@ sealed record WrapArea
     /// <summary>The text box text goes round, whose size and place are what its own text gives it, or null.</summary>
     public FloatingTextBoxElement? TextBox { get; init; }
 
+    /// <summary>The group text goes round, whose size and place are what its text boxes' text gives it, or null.</summary>
+    public FloatingGroup? Group { get; init; }
+
     /// <summary>
     /// The box text goes round, from the drawing's own corner: the one seen, for a drawing turned a quarter,
     /// and otherwise the drawing unturned, with its effect extents on every side. Word-probed 2026-12-25 with
@@ -164,8 +167,21 @@ sealed record WrapArea
                 DistanceLeftPoints = textBox.WrapDistanceLeftPoints,
                 DistanceTopPoints = textBox.WrapDistanceTopPoints,
                 DistanceRightPoints = textBox.WrapDistanceRightPoints,
-                DistanceBottomPoints = textBox.WrapDistanceBottomPoints
+                DistanceBottomPoints = textBox.WrapDistanceBottomPoints,
+                BoxStaysUnturned = textBox.BoxStaysUnturned
             }.Round(textBox);
+
+    /// <summary>
+    /// This round a group whose box the layout made another, <paramref name="place"/> being from its own corner.
+    /// </summary>
+    public WrapArea Round((double X, double Y, double Width, double Height) place) =>
+        this with
+        {
+            HorizontalPositionPoints = HorizontalPositionPoints + place.X,
+            VerticalPositionPoints = VerticalPositionPoints + place.Y,
+            WidthPoints = place.Width,
+            HeightPoints = place.Height
+        };
 
     /// <summary>This round a text box where it stands, at the size it has.</summary>
     public WrapArea Round(FloatingTextBoxElement textBox) =>

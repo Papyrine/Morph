@@ -321,7 +321,7 @@ static class GradientPlacement
                 var (top, bottom) = Shown(bounds.Top - shapeReach, bounds.Top + bounds.Height + shapeReach, box.Top, box.Top + box.Height, upwards, downBy);
                 foreach (var piece in pieces)
                 {
-                    var outline = GroupFrameClipper.ClipContour(piece.Outline, left, top, right, bottom);
+                    var outline = ContourClipper.Clip(piece.Outline, left, top, right, bottom);
                     if (Math.Abs(ContourNesting.Area(outline)) > 1e-6)
                     {
                         repeated.Add(new([.. outline.Select(Move)], Move(piece.Start), Move(piece.End)));

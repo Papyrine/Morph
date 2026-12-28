@@ -1,3 +1,5 @@
+using A = OfficeOpenXml.Drawing;
+
 /// <summary>
 /// Accumulated transform from nested groups: an affine map from a child's local EMU
 /// coordinates into the anchor's coordinate space. The linear part carries the composed
@@ -87,13 +89,32 @@ struct AccumulatedTransform
     }
 
     /// <summary>
+    /// This transform and then the turn and the mirroring of the drawing's whole group, about the middle of the
+    /// box of this width and height the drawing gives it. Word-probed 2026-12-28: a floating group of 300 by
+    /// 200pt turned 90 degrees was turned about its middle, at the offset it has unturned.
+    /// </summary>
+    public readonly AccumulatedTransform WithRoot(A.TransformGroup? root, double width, double height)
+    {
+        var flipHorizontal = root?.HorizontalFlip?.Value == true;
+        var flipVertical = root?.VerticalFlip?.Value == true;
+        if (root?.Rotation?.Value is not { } turn)
+        {
+            turn = 0;
+        }
+
+        return turn == 0 && !flipHorizontal && !flipVertical
+            ? this
+            : Within(0, 0, width, height, 0, 0, 1, 1, turn / 60000d * Math.PI / 180, flipHorizontal, flipVertical);
+    }
+
+    /// <summary>
     /// Calculates the accumulated transform for an element by walking up through ancestor grpSp
     /// groups. Each group maps a child point p to c + R·(off + (p − chOff)·scale − c): the child
     /// space is scaled into the group's box, then the box rotates about its own centre c by the
     /// group's <c>a:xfrm/@rot</c>. Groups compose innermost-out; the root wgp's child space is
     /// applied last via the rootChOff/rootScale parameters.
     /// </summary>
-    public static AccumulatedTransform Of(OpenXmlElement element, long rootChOffX, long rootChOffY, double rootScaleX, double rootScaleY, bool composeFlips = false)
+    public static AccumulatedTransform Of(OpenXmlElement element, long rootChOffX, long rootChOffY, double rootScaleX, double rootScaleY)
     {
         var transform = Identity;
 
@@ -176,15 +197,12 @@ struct AccumulatedTransform
                     }
 
                     // a:xfrm/@flipH/@flipV mirror the group's content about its own centre
-                    // BEFORE the group's rotation turns it: local = R · F · diag(scale).
-                    // Composed only when the caller consumes flips (shape/picture geometry);
-                    // text boxes keep the flip-free transform — Word mirrors box geometry,
-                    // never the text itself.
+                    // BEFORE the group's rotation turns it: local = R · F · diag(scale). Word mirrors
+                    // where a text box stands and its outline too, and only its text is not
+                    // (ParseTextBoxFromShape).
                     var xfrmAttributes = xfrm.GetAttributes();
-                    var mirrorX = composeFlips &&
-                                  xfrmAttributes.AttributeValue("flipH") is "1" or "true";
-                    var mirrorY = composeFlips &&
-                                  xfrmAttributes.AttributeValue("flipV") is "1" or "true";
+                    var mirrorX = xfrmAttributes.AttributeValue("flipH") is "1" or "true";
+                    var mirrorY = xfrmAttributes.AttributeValue("flipV") is "1" or "true";
                     transform = transform.Within(offX, offY, extCx, extCy, chOffX, chOffY, scaleX, scaleY, rotation, mirrorX, mirrorY);
                 }
             }

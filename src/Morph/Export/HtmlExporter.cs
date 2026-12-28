@@ -1853,11 +1853,7 @@ static class HtmlExporter
                     WriteTable(table, depth);
                     break;
                 case ImageElement image:
-                    WriteImageParagraph(
-                        image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description, depth,
-                        image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                        image.Recolor, image.Opacity,
-                        Soft(image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor, image.Opacity, false, null, image.Softening));
+                    WriteImageParagraph(Picture(image), depth);
                     break;
                 case FloatingImageElement floatingImage:
                     WriteFloatingImage(floatingImage, depth);
@@ -2724,38 +2720,16 @@ static class HtmlExporter
 
         // Resolves the image source before opening the <p> so a dropped image (no handler,
         // embedding disabled) produces no empty paragraph.
-        void WriteImageParagraph(
-            byte[] data,
-            string? contentType,
-            double widthPoints,
-            double heightPoints,
-            string? description,
-            int depth,
-            ImageCrop? crop = null,
-            double rotationDegrees = 0,
-            bool flipHorizontal = false,
-            bool flipVertical = false,
-            ImageRecolor? recolor = null,
-            double opacity = 1,
-            PlacedImage? soft = null)
+        void WriteImageParagraph(FloatingImageElement image, int depth)
         {
-            if (soft is {Data: { } softData} &&
-                ResolveImageSource(softData, "image/png", soft.Width, soft.Height) is { } softSource)
-            {
-                Indent(depth).Append("<p>");
-                AppendImageTag(softSource, soft.Width, soft.Height, description, SpreadMargin(soft), null, rotationDegrees, flipHorizontal, flipVertical);
-                builder.Append("</p>\n");
-                return;
-            }
-
-            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
-            if (source == null)
+            var picture = Softened(image);
+            if (PictureSource(picture) is not { } source)
             {
                 return;
             }
 
             Indent(depth).Append("<p>");
-            AppendImageTag(source, widthPoints, heightPoints, description, null, crop, rotationDegrees, flipHorizontal, flipVertical, recolor, opacity);
+            AppendPicture(source, picture, LineMargin(image, picture));
             builder.Append("</p>\n");
         }
 
@@ -2810,8 +2784,6 @@ static class HtmlExporter
         // which is already HTML's closest match for them.
         void WriteFloatingImage(FloatingImageElement image, int depth)
         {
-            image = Softened(image);
-
             // Wrap NONE means the image floats over or under the text rather than displacing it, so
             // it is placed absolutely at its anchor coordinates exactly as a floating SHAPE is
             // (WriteShape) — same page-absolute arithmetic, same z-index rule. Emitting it as a
@@ -2824,21 +2796,18 @@ static class HtmlExporter
             // below it, never beside — so it keeps the paragraph.
             if (image.WrapType == WrapType.TopAndBottom)
             {
-                WriteImageParagraph(
-                    image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description, depth,
-                    image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                    image.Recolor, image.Opacity);
+                WriteImageParagraph(image, depth);
                 return;
             }
 
+            image = Softened(image);
             if (image.WrapType == WrapType.None)
             {
                 WriteAbsoluteImage(image, depth);
                 return;
             }
 
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
-            if (source == null)
+            if (PictureSource(image) is not { } source)
             {
                 return;
             }
@@ -2864,13 +2833,8 @@ static class HtmlExporter
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
 
-            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline);
-
             Indent(depth);
-            AppendImageTag(
-                source, image.WidthPoints, image.HeightPoints, image.Description, style,
-                image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                image.Recolor, image.Opacity);
+            AppendPicture(source, image, style);
             builder.Append('\n');
         }
 
@@ -2881,8 +2845,7 @@ static class HtmlExporter
         // padding and no margin of its own.
         void WriteAbsoluteImage(FloatingImageElement image, int depth)
         {
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
-            if (source == null)
+            if (PictureSource(image) is not { } source)
             {
                 return;
             }
@@ -2892,13 +2855,8 @@ static class HtmlExporter
                 PageTop(image.VerticalAnchor, image.VerticalPositionPoints),
                 image.VerticalAnchor);
             var wrapper = FloatWrapper(image, ref top);
-            var style = $"position: absolute; left: {Length(left)}; top: {Length(top)}; z-index: {(image.BehindText ? "-1" : "1")}{PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline)}";
-
             Indent(depth).Append(wrapper);
-            AppendImageTag(
-                source, image.WidthPoints, image.HeightPoints, image.Description, style,
-                image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                image.Recolor, image.Opacity);
+            AppendPicture(source, image, $"position: absolute; left: {Length(left)}; top: {Length(top)}; z-index: {(image.BehindText ? "-1" : "1")}");
             builder.Append("</div>\n");
         }
 
@@ -2917,11 +2875,10 @@ static class HtmlExporter
         /// size hides what falls outside it, and a rotated box turns about its centre with its
         /// text.
         /// </summary>
-        void WriteAbsoluteTextBox(FloatingTextBoxElement declared, int depth)
+        void WriteAbsoluteTextBox(FloatingTextBoxElement textBox, int depth)
         {
             // A box that fits its text is sized by the browser, as Word sizes it whatever the file says, but
             // where its look is not a style's to give: that is drawn at the size the file states.
-            var textBox = TextBoxSize.AsStated(declared);
             var box = TextBoxShape(textBox);
             var painted = IsPainted(box);
             var fits = textBox.FitsText && (!painted || IsPlainBox(textBox));
@@ -2965,7 +2922,7 @@ static class HtmlExporter
                 : ("width", textBox.WidthPoints);
             if (textBox.HidesOverflow)
             {
-                style.Append($"{side}: {Length(depthPoints)}; overflow: hidden; ");
+                style.Append($"{side}: {Length(depthPoints)}; overflow: hidden; {TextBoxCut(textBox)}");
             }
             else if (!fits)
             {
@@ -2984,6 +2941,30 @@ static class HtmlExporter
             }
 
             style.Append(TextBoxTurn(textBox));
+        }
+
+        // Where the text of a box that hides its overflow is cut, inside the box: at its text rectangle, but for the
+        // room past the start and the end of its lines (Fragmenter.CutTo).
+        static string TextBoxCut(FloatingTextBoxElement textBox)
+        {
+            var (left, top, right, bottom) = textBox.Insets;
+            var (start, end) = textBox.SideRoom;
+            switch (textBox.Direction)
+            {
+                case TextBoxDirection.Horizontal:
+                    (left, right) = (left - start, right - end);
+                    break;
+                case TextBoxDirection.BottomToTop:
+                    (bottom, top) = (bottom - start, top - end);
+                    break;
+                default:
+                    (top, bottom) = (top - start, bottom - end);
+                    break;
+            }
+
+            return left > 0.01 || top > 0.01 || right > 0.01 || bottom > 0.01
+                ? $"clip-path: inset({Padding(new(left, top, right, bottom), 0)}); "
+                : "";
         }
 
         // How long a positioned text box's lines are: as wide as the box, or as tall where they run up or down it.
@@ -3014,6 +2995,12 @@ static class HtmlExporter
         // A text box's fill and frame as a style, and how wide the frame is.
         static double AppendTextBoxLook(StringBuilder style, FloatingTextBoxElement textBox)
         {
+            if (textBox.Shadow is { } shadow &&
+                textBox.Chrome() != null)
+            {
+                style.Append($"filter: {DropShadow(shadow, shadow.Within(textBox.TextRotationDegrees, false, false))}; ");
+            }
+
             if (DocumentExportHelpers.NormalizeColor(textBox.BackgroundColorHex) is { } fill)
             {
                 // A translucent background keeps its alpha as an eight-digit hex colour.
@@ -3123,6 +3110,7 @@ static class HtmlExporter
                 Subpaths = textBox.Subpaths,
                 Layers = textBox.Layers,
                 Softening = textBox.Softening,
+                Shadow = textBox.Shadow,
                 RotationDegrees = textBox.RotationDegrees,
                 FlipHorizontal = textBox.FlipHorizontal,
                 FlipVertical = textBox.FlipVertical
@@ -3136,8 +3124,9 @@ static class HtmlExporter
         // beginning and back, and what is walked both ways encloses nothing.
         // brochures/03's round portrait photo is cut by a custGeom circle, and came out square;
         // its inline photo on page 2 is cut by an ellipse.
-        // The line round a picture is a CSS outline, which lies outside the box, goes round its corners and
-        // takes no room, as the line does. A polygon cuts off whatever is outside it, that line too.
+        // The line round a picture is a CSS outline, which lies outside the box and takes no room, as the line
+        // does, and has square corners. A polygon cuts off whatever is outside it, that line and the shadow too, so a
+        // picture with both is drawn (IsDrawn).
         static string PictureClip(bool clipToEllipse, IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths, ImageOutline? line)
         {
             var contours = clipSubpaths?.Where(_ => _.Count > 2).ToList() ?? [];
@@ -3158,7 +3147,7 @@ static class HtmlExporter
             var points = contours.Count == 1
                 ? contours[0]
                 : contours.SelectMany(_ => _.Append(_[0]).Append(contours[0][0]));
-            return $"; clip-path: polygon({string.Join(", ", points.Select(_ => $"{Number(_.X * 100)}% {Number(_.Y * 100)}%"))})";
+            return $"; clip-path: polygon(evenodd, {string.Join(", ", points.Select(_ => $"{Number(_.X * 100)}% {Number(_.Y * 100)}%"))})";
         }
 
         /// <summary>
@@ -4867,11 +4856,7 @@ static class HtmlExporter
                             builder.Append("<br />");
                         }
 
-                        AppendImage(
-                            image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description,
-                            image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                            image.Recolor, image.Opacity,
-                            soft: Soft(image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor, image.Opacity, false, null, image.Softening));
+                        AppendLinePicture(Picture(image));
                         separatorPending = true;
                         break;
                     case FloatingImageElement anchoredImage:
@@ -4880,12 +4865,7 @@ static class HtmlExporter
                             builder.Append("<br />");
                         }
 
-                        var floatingImage = Softened(anchoredImage);
-                        AppendImage(
-                            floatingImage.ImageData, floatingImage.ContentType, floatingImage.WidthPoints, floatingImage.HeightPoints, floatingImage.Description,
-                            floatingImage.Crop, floatingImage.RotationDegrees, floatingImage.FlipHorizontal, floatingImage.FlipVertical,
-                            floatingImage.Recolor, floatingImage.Opacity,
-                            PictureClip(floatingImage.ClipToEllipse, floatingImage.ClipSubpaths, floatingImage.Outline));
+                        AppendLinePicture(anchoredImage);
                         separatorPending = true;
                         break;
                     case ContentControlElement contentControl:
@@ -5015,8 +4995,7 @@ static class HtmlExporter
         void AppendCellWrappedImage(FloatingImageElement image, TableCell cell)
         {
             image = Softened(image);
-            var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
-            if (source == null)
+            if (PictureSource(image) is not { } source)
             {
                 return;
             }
@@ -5048,11 +5027,7 @@ static class HtmlExporter
                 style += $"; margin: {BoxShorthand(image.WrapDistanceTopPoints, image.WrapDistanceRightPoints, image.WrapDistanceBottomPoints, image.WrapDistanceLeftPoints)}";
             }
 
-            style += PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline);
-            AppendImageTag(
-                source, image.WidthPoints, image.HeightPoints, image.Description, style,
-                image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                image.Recolor, image.Opacity);
+            AppendPicture(source, image, style);
         }
 
         void AppendCellFloats(TableCell cell)
@@ -5062,17 +5037,12 @@ static class HtmlExporter
                 if (element is FloatingImageElement {WrapType: WrapType.None} anchored)
                 {
                     var image = Softened(anchored);
-                    var source = ResolveImageSource(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Crop, image.Recolor);
-                    if (source == null)
+                    if (PictureSource(image) is not { } source)
                     {
                         continue;
                     }
 
-                    var style = $"position: absolute; left: {Length(image.HorizontalPositionPoints)}; top: {Length(image.VerticalPositionPoints)}; z-index: {(image.BehindText ? "-1" : "1")}{PictureClip(image.ClipToEllipse, image.ClipSubpaths, image.Outline)}";
-                    AppendImageTag(
-                        source, image.WidthPoints, image.HeightPoints, image.Description, style,
-                        image.Crop, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical,
-                        image.Recolor, image.Opacity);
+                    AppendPicture(source, image, $"position: absolute; left: {Length(image.HorizontalPositionPoints)}; top: {Length(image.VerticalPositionPoints)}; z-index: {(image.BehindText ? "-1" : "1")}");
                 }
                 else if (element is FloatingImageElement wrapped)
                 {
@@ -5515,26 +5485,19 @@ static class HtmlExporter
 
             if (run.InlineShapeGroup is { } shapeGroup)
             {
-                AppendShapeGroup(shapeGroup, run.InlineImageWidthPoints, run.InlineImageHeightPoints);
+                AppendShapeGroup(shapeGroup, run.InlineImageWidthPoints, run.InlineImageHeightPoints, EdgeMargin(LineEdges(run)));
                 return;
             }
 
             if (run.InlineChart is { } chart)
             {
-                AppendInlineChart(chart, run.InlineImageWidthPoints, run.InlineImageHeightPoints);
+                AppendInlineChart(chart, run.InlineImageWidthPoints, run.InlineImageHeightPoints, edges: LineEdges(run));
                 return;
             }
 
             if (run.InlineImageData is { } imageData)
             {
-                AppendImage(
-                    imageData, run.InlineImageContentType, run.InlineImageWidthPoints, run.InlineImageHeightPoints, run.InlineImageDescription,
-                    run.InlineImageCrop, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical,
-                    run.InlineImageRecolor, run.InlineImageOpacity,
-                    PictureClip(run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageOutline),
-                    Soft(
-                        imageData, run.InlineImageContentType, run.InlineImageRasterFallbackData, run.InlineImageWidthPoints, run.InlineImageHeightPoints,
-                        run.InlineImageCrop, run.InlineImageRecolor, run.InlineImageOpacity, run.InlineImageClipToEllipse, run.InlineImageClipSubpaths, run.InlineImageSoftening));
+                AppendLinePicture(Picture(run, imageData), LineEdges(run));
                 return;
             }
 
@@ -6345,46 +6308,10 @@ static class HtmlExporter
         }
 
         /// <summary>
-        /// A picture with soft edges or a blur, drawn (<see cref="SoftPictures"/>) as the pages draw it, or
-        /// null for one with neither, one no raster backend decodes, or with none deployed to draw it: it is
-        /// then written as it is stored. Its line is left out, as it is of every picture here.
+        /// A shape with soft edges or a blur, drawn (<see cref="SoftPictures"/>) as the pages draw it, with its line,
+        /// or null for one with neither, one no raster backend decodes, or with none deployed to draw it: it is then
+        /// written as it is stored.
         /// </summary>
-        PlacedImage? Soft(
-            byte[] data,
-            string? contentType,
-            byte[]? rasterFallback,
-            double widthPoints,
-            double heightPoints,
-            ImageCrop? crop,
-            ImageRecolor? recolor,
-            double opacity,
-            bool clipToEllipse,
-            IReadOnlyList<IReadOnlyList<(double X, double Y)>>? clipSubpaths,
-            ImageSoftening? softening)
-        {
-            if (softening == null ||
-                data.Length > options.MaxImageBytes)
-            {
-                return null;
-            }
-
-            var vector = SvgDrawing.For(data, contentType);
-            return Soft(new(
-                0,
-                0,
-                (float) widthPoints,
-                (float) heightPoints,
-                contentType == SvgDrawing.ContentType ? rasterFallback : data,
-                ClipToEllipse: clipToEllipse,
-                ClipSubpaths: clipSubpaths,
-                Crop: crop,
-                Recolor: recolor,
-                Opacity: opacity,
-                Vector: vector,
-                Softening: softening));
-        }
-
-        /// <summary>A shape with soft edges or a blur drawn the same way, with its line, or null.</summary>
         PlacedImage? Soft(FloatingShapeElement shape, double widthPoints, double heightPoints) =>
             shape.Softening == null ||
             shape.ImageData?.Length > options.MaxImageBytes
@@ -6400,16 +6327,63 @@ static class HtmlExporter
 
         SoftPictures? softPictures;
 
-        FloatingImageElement Softened(FloatingImageElement image) =>
-            Soft(
-                image.ImageData, image.ContentType, image.RasterFallbackData, image.WidthPoints, image.HeightPoints,
-                image.Crop, image.Recolor, image.Opacity, image.ClipToEllipse, image.ClipSubpaths, image.Softening) is {Data: { } drawn} soft
-                ? image.Drawn(drawn, -soft.X)
-                : image;
+        /// <summary>A picture with soft edges or a blur as a picture of itself drawn the same way, or as it is.</summary>
+        FloatingImageElement Softened(FloatingImageElement image)
+        {
+            if (image.Softening == null ||
+                image.ImageData.Length > options.MaxImageBytes)
+            {
+                return image;
+            }
 
-        // What a blur puts outside a picture takes no room in the line.
-        static string? SpreadMargin(PlacedImage soft) =>
-            soft.X < 0 ? $"margin: {Length(soft.X)}" : null;
+            var soft = Soft(new PlacedImage(
+                0,
+                0,
+                (float) image.WidthPoints,
+                (float) image.HeightPoints,
+                image.ContentType == SvgDrawing.ContentType ? image.RasterFallbackData : image.ImageData,
+                ClipToEllipse: image.ClipToEllipse,
+                ClipSubpaths: image.ClipSubpaths,
+                Crop: image.Crop,
+                Recolor: image.Recolor,
+                Opacity: image.Opacity,
+                Outline: image.Outline,
+                Vector: SvgDrawing.For(image.ImageData, image.ContentType),
+                Softening: image.Softening)
+            {
+                ClipLayers = image.ClipLayers
+            });
+            return soft is {Data: { } drawn} ? image.Drawn(drawn, -soft.X, -soft.Y) : image;
+        }
+
+        // The room round a picture in a line: its edges, less what a blur puts outside it, which takes none of the line.
+        static string LineMargin(FloatingImageElement image, FloatingImageElement softened, ImageEffectExtent? edges = null) =>
+            EdgeMargin(edges, (image.WidthPoints - softened.WidthPoints) / 2, (image.HeightPoints - softened.HeightPoints) / 2);
+
+        // The room the line keeps round a drawing in it, past its own size: the edges its effects are given, and
+        // what a quarter turn makes of its box. A group a document of an old mode draws further in moves by as
+        // much and takes no more of the line (InlineShapeGroup.DrawOffsetXPoints).
+        static ImageEffectExtent? LineEdges(Run run)
+        {
+            var edges = run.InlineImageEffectExtent;
+            if (run.InlineShapeGroup is not { } group)
+            {
+                return edges;
+            }
+
+            var (across, down) = (group.DrawOffsetXPoints, group.DrawOffsetYPoints);
+            edges ??= new(0, 0, 0, 0);
+            return new(edges.Left + across, edges.Top + down, edges.Right - across, edges.Bottom - down);
+        }
+
+        static string EdgeMargin(ImageEffectExtent? edges, double besides = 0, double above = 0)
+        {
+            var (left, top, right, bottom) = edges ?? new(0, 0, 0, 0);
+            (left, top, right, bottom) = (left + besides, top + above, right + besides, bottom + above);
+            return Math.Max(Math.Max(Math.Abs(left), Math.Abs(top)), Math.Max(Math.Abs(right), Math.Abs(bottom))) < 0.05
+                ? ""
+                : $"margin: {BoxShorthand(top, right, bottom, left)}";
+        }
 
         /// <summary>
         /// The picture with its recolour in its pixels, for one no filter states: one colour made
@@ -6750,9 +6724,24 @@ static class HtmlExporter
             // square, and business-plans/08's accent rule (a 374pt bar turned a quarter) kept only
             // the 2pt of it that crossed its unrotated box.
             Indent(depth).Append(wrapper);
-            builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: {(shape.BehindText ? "-1" : "1")}; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">""");
+            builder.Append($"""<svg style="position: absolute; left: {Length(left)}; top: {Length(top)}; width: {Length(width)}; height: {Length(height)}; z-index: {(shape.BehindText ? "-1" : "1")}; overflow: visible{ShadowStyle(shape)}" viewBox="0 0 {Number(width)} {Number(height)}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">""");
             AppendShapeFigure(shape, pageLeft, pageTop, width, height);
             builder.Append("</svg></div>\n");
+        }
+
+        // A shape's shadow as a style to append, or nothing.
+        static string ShadowStyle(FloatingShapeElement shape, double ground = 0) =>
+            shape.Shadow is { } shadow
+                ? $"; filter: {DropShadow(shadow, shadow.Thrown(shape.RotationDegrees, shape.FlipHorizontal, shape.FlipVertical, ground))}"
+                : "";
+
+        // The shadow of all that is drawn in the element it is a filter of. CSS has none that grows, so one that
+        // does keeps the drawing's size, and it gives a blur by its bell curve's deviation.
+        static string DropShadow(DrawingShadow shadow, (double X, double Y) thrown)
+        {
+            var alpha = shadow.Alpha < 0.999 ? ((int) Math.Round(shadow.Alpha * 255)).ToString("x2", CultureInfo.InvariantCulture) : "";
+            var blur = shadow.BlurPoints > 0 ? $" {Length(ImageSoftening.Deviation(shadow.BlurPoints))}" : "";
+            return $"drop-shadow({Length(thrown.X)} {Length(thrown.Y)}{blur} {DocumentExportHelpers.NormalizeColor(shadow.ColorHex)}{alpha})";
         }
 
         // What a shape draws in an <svg> of its box: its picture and outline, or each of its parts. One of a chart whose
@@ -6784,10 +6773,13 @@ static class HtmlExporter
                     return;
                 }
 
-                if (ShapeStrokeAttributes(shape) is { } outline)
+                foreach (var line in shape.Unfilled().Parts())
                 {
-                    AppendShapeOutline(shape, width, height);
-                    builder.Append(" fill=\"none\"").Append(outline).Append(ShapeTransformAttribute(shape, width, height)).Append(" />");
+                    if (ShapeStrokeAttributes(line) is { } outline)
+                    {
+                        AppendShapeOutline(line, width, height);
+                        builder.Append(" fill=\"none\"").Append(outline).Append(ShapeTransformAttribute(line, width, height)).Append(" />");
+                    }
                 }
             }
             else
@@ -6864,14 +6856,15 @@ static class HtmlExporter
 
         // A chart in a run (Run.InlineChart) sits on the line in the box the run reserves, as an
         // inline picture does.
-        void AppendInlineChart(ChartModel chart, double width, double height, double scale = 1)
+        void AppendInlineChart(ChartModel chart, double width, double height, double scale = 1, ImageEffectExtent? edges = null)
         {
             if (width <= 0.01 || height <= 0.01)
             {
                 return;
             }
 
-            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
+            var margin = EdgeMargin(edges);
+            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; {(margin == "" ? "" : $"{margin}; ")}overflow: visible" viewBox="0 0 {Number(width)} {Number(height)}" xmlns="http://www.w3.org/2000/svg">""");
             AppendChart(chart, width, height, scale);
             builder.Append("</svg>");
         }
@@ -7108,6 +7101,11 @@ static class HtmlExporter
                 attributes.Append(" stroke-dasharray=\"").Append(dashes).Append('"');
             }
 
+            if (shape.RoundCap)
+            {
+                attributes.Append(" stroke-linecap=\"round\"");
+            }
+
             return attributes.ToString();
         }
 
@@ -7115,9 +7113,18 @@ static class HtmlExporter
         // it to the painters: the part of the picture the fill shows (a:srcRect folded with
         // a:fillRect) stretched over the box, or the picture repeated at its own size (a:tile),
         // and the shape's contours or its ellipse as the clip. Drawn as the whole bitmap squeezed
-        // into the box, a photo cut to an arch or a freeform came out as a rectangle.
+        // into the box, a photo cut to an arch or a freeform came out as a rectangle. Each path the
+        // shape fills is filled by itself, as much lighter or darker as it is, by the even-odd rule.
         void AppendShapePicture(FloatingShapeElement shape, string source, double width, double height, int shapeId)
         {
+            IReadOnlyList<(FloatingShapeElement Outline, double Shade)> parts = shape.Layers is { } layers
+                ? [.. layers.Where(_ => _.Filled).Select(_ => (Outline(_), _.Shade))]
+                : [(shape, 0)];
+            if (parts.Count == 0)
+            {
+                return;
+            }
+
             var translucent = shape.ImageOpacity < 1
                 ? $" opacity=\"{Number(Math.Clamp(shape.ImageOpacity, 0, 1))}\""
                 : "";
@@ -7127,27 +7134,60 @@ static class HtmlExporter
             {
                 var (originX, originY) = tile.Origin(width, height);
                 builder.Append($"""<defs><pattern id="shape-tile-{shapeId}" patternUnits="userSpaceOnUse" x="{Number(originX)}" y="{Number(originY)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}"><image href="{EncodeAttribute(source)}" width="{Number(tile.WidthPoints)}" height="{Number(tile.HeightPoints)}" preserveAspectRatio="none"{recolored} /></pattern></defs>""");
-                AppendShapeOutline(shape, width, height);
-                builder.Append($""" fill="url(#shape-tile-{shapeId})"{translucent}{transform} />""");
+                foreach (var (outline, shade) in parts)
+                {
+                    AppendShapeOutline(outline, width, height);
+                    builder.Append($""" fill="url(#shape-tile-{shapeId})"{EvenOdd("fill", outline)}{translucent}{Shaded(shade)}{transform} />""");
+                }
+
                 return;
             }
 
             var box = shape.ImageCrop?.Expand(0, 0, width, height) ?? (0, 0, width, height);
-            var cropped = box != (0, 0, width, height);
-            var clipped = cropped || shape.Subpaths is {Count: > 0} || shape.Preset == PresetShape.Ellipse;
-            if (clipped)
+            var picture = $"""<image href="{EncodeAttribute(source)}" x="{Number(box.X)}" y="{Number(box.Y)}" width="{Number(box.Width)}" height="{Number(box.Height)}" preserveAspectRatio="none"{recolored}""";
+            if (parts is [var only])
             {
-                builder.Append($"""<defs><clipPath id="shape-clip-{shapeId}">""");
-                AppendShapeOutline(shape, width, height);
-                builder.Append($""" /></clipPath></defs><g clip-path="url(#shape-clip-{shapeId})"{transform}>""");
-                transform = "";
+                AppendCut(only.Outline, shapeId, $"{picture}{translucent}", only.Shade);
+                return;
             }
 
-            builder.Append($"""<image href="{EncodeAttribute(source)}" x="{Number(box.X)}" y="{Number(box.Y)}" width="{Number(box.Width)}" height="{Number(box.Height)}" preserveAspectRatio="none"{translucent}{recolored}{transform} />""");
-            if (clipped)
+            // Written once however many paths show some of it, each of which is then a <use>
+            builder.Append($"""<defs>{picture} id="shape-image-{shapeId}" /></defs>""");
+            for (var index = 0; index < parts.Count; index++)
             {
-                builder.Append("</g>");
+                AppendCut(parts[index].Outline, index == 0 ? shapeId : shapeIndex++, $"""<use href="#shape-image-{shapeId}"{translucent}""", parts[index].Shade);
             }
+
+            // The element, left open, cut to an outline and shaded. One that fills the box needs no cut.
+            void AppendCut(FloatingShapeElement outline, int clipId, string element, double shade)
+            {
+                var shading = Shaded(shade);
+                if (box == (0, 0, width, height) &&
+                    shading == "" &&
+                    outline.Subpaths is not {Count: > 0} &&
+                    outline.Preset != PresetShape.Ellipse)
+                {
+                    builder.Append(element).Append(transform).Append(" />");
+                    return;
+                }
+
+                builder.Append($"""<defs><clipPath id="shape-clip-{clipId}">""");
+                AppendShapeOutline(outline, width, height);
+                builder.Append($"""{EvenOdd("clip", outline)} /></clipPath></defs><g clip-path="url(#shape-clip-{clipId})"{shading}{transform}>{element} /></g>""");
+            }
+
+            FloatingShapeElement Outline(ShapeLayer layer) =>
+                new()
+                {
+                    WidthPoints = shape.WidthPoints,
+                    HeightPoints = shape.HeightPoints,
+                    Subpaths = layer.Subpaths
+                };
+
+            string Shaded(double shade) => RecolorStyle(ImageRecolor.Shaded(null, shade));
+
+            static string EvenOdd(string paint, FloatingShapeElement outline) =>
+                outline.Subpaths is {Count: > 0} ? $" {paint}-rule=\"evenodd\"" : "";
         }
 
         void AppendShapeGeometry(FloatingShapeElement shape, double width, double height, string fill)
@@ -7360,11 +7400,12 @@ static class HtmlExporter
         // which scale x and y independently. Stroke widths ride out of that scale on
         // vector-effect="non-scaling-stroke": a:ln/@w is absolute EMU and the child coordinate
         // space is not always EMU (see docs/floating-art-pipeline.md).
-        void AppendShapeGroup(InlineShapeGroup group, double widthPoints, double heightPoints)
+        void AppendShapeGroup(InlineShapeGroup group, double widthPoints, double heightPoints, string margin)
         {
+            var style = margin == "" ? "overflow: visible" : $"{margin}; overflow: visible";
             if (group.Members.Count > 0)
             {
-                AppendDrawing(group);
+                AppendDrawing(group, style);
                 return;
             }
 
@@ -7399,14 +7440,14 @@ static class HtmlExporter
             builder.Append("<svg width=\"").Append(ToPixels(widthPoints))
                 .Append("\" height=\"").Append(ToPixels(heightPoints))
                 .Append("\" viewBox=\"0 0 ").Append(Number(extentX)).Append(' ').Append(Number(extentY))
-                .Append("\" preserveAspectRatio=\"none\" style=\"overflow: visible\" xmlns=\"http://www.w3.org/2000/svg\">");
+                .Append("\" preserveAspectRatio=\"none\" style=\"").Append(style).Append("\" xmlns=\"http://www.w3.org/2000/svg\">");
 
             var rotated = group.RotationDegrees != 0;
             if (rotated)
             {
                 builder.Append("<g transform=\"rotate(").Append(Number(group.RotationDegrees))
-                    .Append(' ').Append(Number(group.ChildExtentX / 2))
-                    .Append(' ').Append(Number(group.ChildExtentY / 2))
+                    .Append(' ').Append(Number(group.ChildExtentX * group.PivotX))
+                    .Append(' ').Append(Number(group.ChildExtentY * group.PivotY))
                     .Append(")\">");
             }
 
@@ -7427,11 +7468,11 @@ static class HtmlExporter
         // its shapes in their own space within it, and each text box's text HTML in a <foreignObject>, which a
         // paragraph can hold. Its unit is the px, so that a length in points within the text is as long as one outside it.
         // The browser cannot size the drawing to its text, which keeps the size the file states.
-        void AppendDrawing(InlineShapeGroup drawing)
+        void AppendDrawing(InlineShapeGroup drawing, string style)
         {
             const double unit = 96.0 / 72.0;
             var (width, height) = drawing.Box;
-            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; overflow: visible" viewBox="0 0 {Number(width * unit)} {Number(height * unit)}" xmlns="http://www.w3.org/2000/svg">""");
+            builder.Append($"""<svg style="width: {Length(width)}; height: {Length(height)}; {style}" viewBox="0 0 {Number(width * unit)} {Number(height * unit)}" xmlns="http://www.w3.org/2000/svg">""");
             var turned = drawing.RotationDegrees != 0;
             if (turned)
             {
@@ -7451,7 +7492,7 @@ static class HtmlExporter
                         AppendPicture(Softened(picture));
                         break;
                     case FloatingTextBoxElement textBox:
-                        AppendTextBox(TextBoxSize.AsStated(textBox));
+                        AppendTextBox(textBox);
                         break;
                 }
             }
@@ -7480,51 +7521,35 @@ static class HtmlExporter
                 builder.Append("</svg>");
             }
 
-            // As a shape is that is filled with it, over its line, whose inner part it covers (CutPictureLine)
             void AppendPicture(FloatingImageElement picture)
             {
-                if (picture.Outline is { } outline)
-                {
-                    var (contours, thickness) = CutPictureLine.Of(picture.ClipSubpaths, picture.WidthPoints, picture.HeightPoints, outline);
-                    AppendShape(Shape(contours, outline, thickness, null));
-                }
-
-                AppendShape(Shape(picture.ClipSubpaths, null, null, picture.ImageData), picture.Description);
-
-                FloatingShapeElement Shape(IReadOnlyList<IReadOnlyList<(double X, double Y)>>? contours, ImageOutline? line, double? thickness, byte[]? image) =>
-                    new()
-                    {
-                        WidthPoints = picture.WidthPoints,
-                        HeightPoints = picture.HeightPoints,
-                        HorizontalPositionPoints = picture.HorizontalPositionPoints,
-                        VerticalPositionPoints = picture.VerticalPositionPoints,
-                        Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
-                        Subpaths = contours,
-                        ImageData = image,
-                        ImageContentType = picture.ContentType,
-                        ImageCrop = picture.Crop,
-                        ImageRecolor = picture.Recolor,
-                        ImageOpacity = picture.Opacity,
-                        LineColorHex = line?.ColorHex,
-                        LineAlpha = line?.Alpha ?? 1,
-                        LineWidthPoints = thickness,
-                        LineJoin = line?.Join ?? default,
-                        RotationDegrees = picture.RotationDegrees,
-                        FlipHorizontal = picture.FlipHorizontal,
-                        FlipVertical = picture.FlipVertical
-                    };
+                var shape = FilledWith(picture);
+                AppendMember(shape, picture.Description, () => AppendPictureFigure(picture, shape, PictureSource(picture)));
             }
 
-            void AppendShape(FloatingShapeElement shape, string? description = null)
+            void AppendShape(FloatingShapeElement shape) =>
+                AppendMember(shape, null, () => AppendShapeFigure(shape, 0, 0, shape.WidthPoints, shape.HeightPoints));
+
+            void AppendMember(FloatingShapeElement shape, string? description, Action append)
             {
+                var shadow = ShadowStyle(shape, drawing.RotationDegrees);
+                if (shadow != "")
+                {
+                    builder.Append($"""<g style="{shadow[2..]}">""");
+                }
+
                 builder.Append($"""<svg{Place(shape.HorizontalPositionPoints, shape.VerticalPositionPoints, shape.WidthPoints, shape.HeightPoints)} viewBox="0 0 {Number(shape.WidthPoints)} {Number(shape.HeightPoints)}" preserveAspectRatio="none" overflow="visible">""");
                 if (description is {Length: > 0})
                 {
                     builder.Append($"<title>{EncodeText(description)}</title>");
                 }
 
-                AppendShapeFigure(shape, 0, 0, shape.WidthPoints, shape.HeightPoints);
+                append();
                 builder.Append("</svg>");
+                if (shadow != "")
+                {
+                    builder.Append("</g>");
+                }
             }
 
             void AppendTextBox(FloatingTextBoxElement textBox)
@@ -7571,20 +7596,6 @@ static class HtmlExporter
             }
 
             var isEllipse = shape.Geometry == GroupShapeGeometry.Ellipse;
-
-            // The shadow is an offset copy of the shape's geometry, emitted before the shape itself
-            // so it paints behind it.
-            if (shape.Shadow is { } shadow)
-            {
-                AppendGroupGeometry(shape, isEllipse, shadow.OffsetX, shadow.OffsetY);
-                builder.Append(" fill=\"").Append(DocumentExportHelpers.NormalizeColor(shadow.ColorHex) ?? "#000000").Append('"');
-                if (shadow.Alpha < 0.999)
-                {
-                    builder.Append(" fill-opacity=\"").Append(Number(shadow.Alpha)).Append('"');
-                }
-
-                builder.Append(" />");
-            }
 
             if (shape.ImageData is { } imageData)
             {
@@ -7742,47 +7753,188 @@ static class HtmlExporter
                 builder.Append(" stroke-opacity=\"").Append(Number(shape.LineAlpha)).Append('"');
             }
 
-            // Flat unless the line declares a cap (GroupShape.SquareCap)
-            if (shape.RoundCap || shape.SquareCap)
+            // Flat unless the line declares a cap (GroupShape.SquareCap), a square one not of its dashes
+            if (shape.RoundCap ||
+                shape is {SquareCap: true, LineDashPattern: null})
             {
                 builder.Append(shape.RoundCap ? " stroke-linecap=\"round\"" : " stroke-linecap=\"square\"");
             }
         }
 
-        void AppendImage(
-            byte[] data,
-            string? contentType,
-            double widthPoints,
-            double heightPoints,
-            string? alt,
-            ImageCrop? crop = null,
-            double rotationDegrees = 0,
-            bool flipHorizontal = false,
-            bool flipVertical = false,
-            ImageRecolor? recolor = null,
-            double opacity = 1,
-            string clip = "",
-            PlacedImage? soft = null)
+        static FloatingImageElement Picture(ImageElement image) =>
+            new()
+            {
+                ImageData = image.ImageData,
+                ContentType = image.ContentType,
+                RasterFallbackData = image.RasterFallbackData,
+                Description = image.Description,
+                WidthPoints = image.WidthPoints,
+                HeightPoints = image.HeightPoints,
+                RotationDegrees = image.RotationDegrees,
+                FlipHorizontal = image.FlipHorizontal,
+                FlipVertical = image.FlipVertical,
+                Crop = image.Crop,
+                Recolor = image.Recolor,
+                Opacity = image.Opacity,
+                Softening = image.Softening
+            };
+
+        static FloatingImageElement Picture(Run run, byte[] data) =>
+            new()
+            {
+                ImageData = data,
+                ContentType = run.InlineImageContentType,
+                RasterFallbackData = run.InlineImageRasterFallbackData,
+                Description = run.InlineImageDescription,
+                WidthPoints = run.InlineImageWidthPoints,
+                HeightPoints = run.InlineImageHeightPoints,
+                RotationDegrees = run.InlineImageRotationDegrees,
+                FlipHorizontal = run.InlineImageFlipHorizontal,
+                FlipVertical = run.InlineImageFlipVertical,
+                Crop = run.InlineImageCrop,
+                Recolor = run.InlineImageRecolor,
+                Opacity = run.InlineImageOpacity,
+                Outline = run.InlineImageOutline,
+                ClipToEllipse = run.InlineImageClipToEllipse,
+                ClipSubpaths = run.InlineImageClipSubpaths,
+                ClipLayers = run.InlineImageClipLayers,
+                Softening = run.InlineImageSoftening,
+                Shadow = run.InlineImageShadow
+            };
+
+        // The picture's source, or null with no handler and embedding disabled: no element is written for it then,
+        // and what is round it (the paragraph it sits in) still is, so the rest of the content remains.
+        string? PictureSource(FloatingImageElement picture) =>
+            ResolveImageSource(picture.ImageData, picture.ContentType, picture.WidthPoints, picture.HeightPoints, picture.Crop, picture.Recolor);
+
+        // A picture as part of a line of text, with the room the line keeps round it.
+        void AppendLinePicture(FloatingImageElement image, ImageEffectExtent? edges = null)
         {
-            if (soft is {Data: { } softData} &&
-                ResolveImageSource(softData, "image/png", soft.Width, soft.Height) is { } softSource)
+            var picture = Softened(image);
+            if (PictureSource(picture) is { } source)
             {
-                AppendImageTag(softSource, soft.Width, soft.Height, alt, SpreadMargin(soft), null, rotationDegrees, flipHorizontal, flipVertical);
-                return;
+                AppendPicture(source, picture, LineMargin(image, picture, edges));
             }
-
-            var source = ResolveImageSource(data, contentType, widthPoints, heightPoints, crop, recolor);
-            if (source == null)
-            {
-                // No handler and embedding disabled — drop the <img> entirely; surrounding markup
-                // (the paragraph it sits in) is still produced so the surrounding content remains.
-                return;
-            }
-
-            // The clip arrives as a declaration to append ("; border-radius: 50%"); the tag takes it bare.
-            var style = clip.Length > 0 ? clip[2..] : null;
-            AppendImageTag(source, widthPoints, heightPoints, alt, style, crop, rotationDegrees, flipHorizontal, flipVertical, recolor, opacity);
         }
+
+        // A picture placed by a style, cut to its outline and with its line round it.
+        void AppendPicture(string source, FloatingImageElement picture, string placement)
+        {
+            if (IsDrawn(picture))
+            {
+                AppendDrawnPicture(source, picture, placement);
+                return;
+            }
+
+            var style = placement + PictureClip(picture.ClipToEllipse, picture.ClipSubpaths, picture.Outline);
+            AppendImageTag(
+                source,
+                picture.WidthPoints,
+                picture.HeightPoints,
+                picture.Description,
+                style switch
+                {
+                    "" => null,
+                    [';', ..] => style[2..],
+                    _ => style
+                },
+                picture.Crop,
+                picture.RotationDegrees,
+                picture.FlipHorizontal,
+                picture.FlipVertical,
+                picture.Recolor,
+                picture.Opacity,
+                picture.Shadow);
+        }
+
+        // Whether a picture is cut or lined as no <img> is, whose style has a polygon to cut it to and a line round
+        // its box or its ellipse (PictureClip): cut to paths of several shades, or to more than its box holds; cut to
+        // a polygon, with a line or a shadow, which that would cut off too; or with a line of dashes, or of corners
+        // that are not square. No one can tell the corners of a line of a point and a half.
+        static bool IsDrawn(FloatingImageElement picture)
+        {
+            if (picture.ClipLayers != null)
+            {
+                return true;
+            }
+
+            if (picture.ClipSubpaths is { } contours)
+            {
+                return picture.Outline != null ||
+                       picture.Shadow != null ||
+                       !contours.Any(_ => _.Count > 2) ||
+                       contours.Any(contour => contour.Any(_ => _ is not {X: > -0.001 and < 1.001, Y: > -0.001 and < 1.001}));
+            }
+
+            return picture.Outline is { } line &&
+                   (line.Dashes != null ||
+                    !picture.ClipToEllipse && line.WidthPoints > 1.5 && line.Join.SvgBoxAttributes != "");
+        }
+
+        // The same as an <svg>, which has a picture's name for one that has it and otherwise says nothing, as an <img> does.
+        void AppendDrawnPicture(string source, FloatingImageElement picture, string placement)
+        {
+            var (width, height) = (picture.WidthPoints, picture.HeightPoints);
+            var shape = FilledWith(picture);
+            var name = picture.Description is {Length: > 0} description
+                ? $" role=\"img\" aria-label=\"{EncodeAttribute(description)}\""
+                : " aria-hidden=\"true\"";
+            builder.Append($"""<svg{name} style="{placement}{(placement == "" ? "" : "; ")}width: {Length(width)}; height: {Length(height)}; overflow: visible{ShadowStyle(shape)}" viewBox="0 0 {Number(width)} {Number(height)}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">""");
+            AppendPictureFigure(picture, shape, source);
+            builder.Append("</svg>");
+        }
+
+        // What a picture is drawn as in an <svg> of its box: the shape it fills, and over it the line round it, as the
+        // pages draw them (Fragmenter.PlacePicture).
+        void AppendPictureFigure(FloatingImageElement picture, FloatingShapeElement shape, string? source)
+        {
+            if (source != null)
+            {
+                AppendShapePicture(shape, source, shape.WidthPoints, shape.HeightPoints, shapeIndex++);
+            }
+
+            if (picture.Outline is not { } outline)
+            {
+                return;
+            }
+
+            var line = CutPictureLine.Of(
+                picture.WidthPoints, picture.HeightPoints, outline, picture.ClipToEllipse, picture.ClipSubpaths, picture.ClipLayers,
+                picture.RotationDegrees, picture.FlipHorizontal, picture.FlipVertical);
+            var moved = line.HorizontalPositionPoints != 0;
+            if (moved)
+            {
+                builder.Append($"""<g transform="translate({Number(line.HorizontalPositionPoints)} {Number(line.VerticalPositionPoints)})">""");
+            }
+
+            AppendShapeFigure(line, 0, 0, line.WidthPoints, line.HeightPoints);
+            if (moved)
+            {
+                builder.Append("</g>");
+            }
+        }
+
+        // The shape a picture is that is cut to an outline: one of that outline, filled with it.
+        static FloatingShapeElement FilledWith(FloatingImageElement picture) =>
+            new()
+            {
+                WidthPoints = picture.WidthPoints,
+                HeightPoints = picture.HeightPoints,
+                HorizontalPositionPoints = picture.HorizontalPositionPoints,
+                VerticalPositionPoints = picture.VerticalPositionPoints,
+                Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
+                Subpaths = picture.ClipSubpaths,
+                Layers = picture.ClipLayers,
+                ImageData = picture.ImageData,
+                ImageContentType = picture.ContentType,
+                ImageCrop = picture.Crop,
+                ImageRecolor = picture.Recolor,
+                ImageOpacity = picture.Opacity,
+                Shadow = picture.Shadow,
+                RotationDegrees = picture.RotationDegrees,
+                FlipHorizontal = picture.FlipHorizontal,
+                FlipVertical = picture.FlipVertical
+            };
 
         // Word's Recolor transforms have no CSS equivalent — filter: grayscale() covers one of
         // the three and nothing covers a duotone ramp — so each becomes an SVG colour matrix the
@@ -7883,9 +8035,11 @@ static class HtmlExporter
             bool flipHorizontal = false,
             bool flipVertical = false,
             ImageRecolor? recolor = null,
-            double opacity = 1)
+            double opacity = 1,
+            DrawingShadow? shadow = null)
         {
             var transform = ImageTransform(rotationDegrees, flipHorizontal, flipVertical);
+            var cast = shadow == null ? null : DropShadow(shadow, shadow.Within(rotationDegrees, flipHorizontal, flipVertical));
 
             // a:srcRect — draw the full image at the enlarged rectangle its crop implies and clip
             // back to the frame: a hidden-overflow box the frame's size, the full image inside it
@@ -7912,6 +8066,11 @@ static class HtmlExporter
                         boxStyle += $"; {style}";
                     }
 
+                    if (cast != null)
+                    {
+                        boxStyle += $"; filter: {cast}";
+                    }
+
                     builder.Append("<span style=\"").Append(boxStyle).Append("\">");
                     var imageStyle = $"margin: {Length(offsetY)} 0 0 {Length(offsetX)}";
                     AppendImageTag(source, fullWidth, fullHeight, alt, imageStyle, recolor: recolor, opacity: opacity);
@@ -7929,8 +8088,12 @@ static class HtmlExporter
             // picture is filtered and its clipping box is not.
             if (recolor is {NeedsPixels: false})
             {
-                var filter = $"filter: url(#{RecolorFilterId(recolor)})";
-                style = style == null ? filter : $"{style}; {filter}";
+                cast = $"url(#{RecolorFilterId(recolor)}) {cast}".TrimEnd();
+            }
+
+            if (cast != null)
+            {
+                style = style == null ? $"filter: {cast}" : $"{style}; filter: {cast}";
             }
 
             // a:alphaModFix — CSS opacity composites the whole element against what is behind it,
@@ -7981,10 +8144,10 @@ static class HtmlExporter
         }
 
         // The ids the exporter writes for itself: the notes and their references, the comments, and
-        // a shape's tile, clip and gradient. A heading titled "fn 1" or "Comment 2" would slug to one.
+        // a shape's tile, clip, picture, pattern and gradient. A heading titled "fn 1" or "Comment 2" would slug to one.
         static bool IsExporterId(string candidate)
         {
-            foreach (var prefix in (ReadOnlySpan<string>) ["fn-", "fnref-", "en-", "enref-", "comment-", "shape-tile-", "shape-clip-", "shape-grad-"])
+            foreach (var prefix in (ReadOnlySpan<string>) ["fn-", "fnref-", "en-", "enref-", "comment-", "shape-tile-", "shape-clip-", "shape-image-", "shape-pattern-", "shape-grad-"])
             {
                 if (candidate.Length > prefix.Length &&
                     candidate.StartsWith(prefix, StringComparison.Ordinal) &&

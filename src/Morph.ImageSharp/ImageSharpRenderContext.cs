@@ -672,7 +672,15 @@ sealed class ImageSharpRenderContext : RenderContextBase,
             }
 
             using var mask = new Image<Rgba32>(source.Width, source.Height, Color.Transparent.ToPixel<Rgba32>());
-            mask.Mutate(_ => _.Paint(canvas => canvas.Fill(Brushes.Solid(Color.White), outline)));
+            mask.Mutate(_ => _.Paint(canvas =>
+            {
+                canvas.Save(new()
+                {
+                    IntersectionRule = IntersectionRule.EvenOdd
+                });
+                canvas.Fill(Brushes.Solid(Color.White), outline);
+                canvas.Restore();
+            }));
             clipped = source.Clone();
             clipped.ProcessPixelRows(
                 mask,

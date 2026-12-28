@@ -195,6 +195,13 @@ sealed record ParagraphProperties
     internal bool InDefaultStyle { get; init; }
 
     /// <summary>
+    /// The text is a value or a name along a chart's axis, or a name in its legend. In a Word document each
+    /// glyph of it is drawn on the pixel nearest to where it was laid out, not where Word's pen comes to
+    /// (<c>CanonicalParagraphMeasurer.DrawAtWordPixels</c>).
+    /// </summary>
+    internal bool IsChartLabel { get; init; }
+
+    /// <summary>
     /// Paragraph borders (from w:pBdr element in w:pPr).
     /// </summary>
     public CellBorders? Borders { get; init; }

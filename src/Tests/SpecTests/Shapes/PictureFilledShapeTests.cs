@@ -113,7 +113,9 @@ public class PictureFilledShapeTests
         {
             var main = document.AddMainDocumentPart();
             using var picture = new MemoryStream(Quarters());
-            var content = $"<w:p><w:r><w:drawing>{placed}</w:drawing></w:r></w:p>";
+            // In the line, with room for what is drawn past it: the paragraph's spacing is as far as Word shows it
+            var spacing = inline ? """<w:pPr><w:spacing w:before="480" w:after="480"/></w:pPr>""" : "";
+            var content = $"<w:p>{spacing}<w:r><w:drawing>{placed}</w:drawing></w:r></w:p>";
             if (inCell)
             {
                 content = $"""<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>{content}</w:tc></w:tr></w:tbl><w:p/>""";
@@ -316,7 +318,7 @@ public class PictureFilledShapeTests
         var markup = ShapePainters.Svg(Document(slidePicture, corner, stretched, turn: quarterTurn));
 
         await Assert.That(markup).Matches(
-            """<g transform="rotate\(90 100 50\)[^>]*><clipPath id="([^"]*)"><path d="[^"]*"/></clipPath><g clip-path="url\(#\1\)"><image """);
+            """<g transform="rotate\(90 100 50\)[^>]*><clipPath id="([^"]*)"><path clip-rule="evenodd" d="[^"]*"/></clipPath><g clip-path="url\(#\1\)"><image """);
     }
 
     // Tiles and a greyed picture are drawn to pixels, which are the turned box's: 50 to 150 across and -50 to 150
@@ -396,9 +398,14 @@ public class PictureFilledShapeTests
             return html[html.IndexOf("<img", StringComparison.Ordinal)..];
         }
 
-        await Assert.That(Picture(Document(kind, box, stretched, line))).Contains("; outline: 20pt solid #ff00ff");
+        await Assert.That(Picture(Document(kind, box, stretched, line.Replace("</a:ln>", """<a:miter lim="800000"/></a:ln>""")))).Contains("; outline: 20pt solid #ff00ff");
         await Assert.That(Picture(Document(kind, ellipse, stretched, line))).Contains("; border-radius: 50%; outline: 20pt solid #ff00ff");
         await Assert.That(Picture(Document(kind, box, stretched))).DoesNotContain("outline:");
+
+        // CSS has no outline with round corners
+        var rounded = HtmlExporter.Export(Document(kind, box, stretched, line), new());
+        await Assert.That(rounded).DoesNotContain("<img");
+        await Assert.That(rounded).Contains("stroke-linejoin=\"round\"");
     }
 
     // A half of the picture, in the middle of the box: that half shows there, and the box sees a half more on

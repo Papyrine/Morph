@@ -29,18 +29,22 @@ public class CellContentPlacementTests
     [Test]
     public async Task A_picture_wider_than_its_cell_is_cut_at_the_cells_right_edge()
     {
-        var row = Row(Table(Picture(300)));
-        var cell = row.Cells[0];
-        var image = cell.Content.OfType<PlacedLine>().Single().Images.Single();
+        var (cell, clip, image) = Cut(Picture(300));
 
-        await Assert.That(image.X + image.Width).IsEqualTo(cell.X + cell.Width).Within(0.01f);
+        await Assert.That(clip.X + clip.Width).IsEqualTo(cell.X + cell.Width).Within(0.01f);
+
+        // What is left of it is drawn at the picture's own scale
+        await Assert.That(image.Width).IsEqualTo(300f).Within(0.01f);
         await Assert.That(image.Height).IsEqualTo(40f).Within(0.01f);
+        await Assert.That(image.Crop).IsNull();
+    }
 
-        // The part past the edge is cropped off the source, so what is left is drawn at the
-        // picture's own scale.
-        var kept = image.Width / 300f;
-        await Assert.That(image.Crop!.Right).IsEqualTo(1 - kept).Within(0.0001);
-        await Assert.That(image.Crop.Left).IsEqualTo(0d);
+    // The picture in a cell too narrow for it, and the box the cell cuts it to
+    static (PlacedCell Cell, PlacedClipGroup Clip, PlacedImage Image) Cut(ParagraphElement content)
+    {
+        var cell = Row(Table(content)).Cells[0];
+        var clip = (PlacedClipGroup) cell.Content.OfType<PlacedLine>().Single().Images.Single().Composed!.Single();
+        return (cell, clip, (PlacedImage) clip.Items.Single());
     }
 
     // 200pt of a shape, a text box and a group in a fixed cell of 120pt (Word 16's XPS, 2026-12-24): each is
@@ -83,20 +87,17 @@ public class CellContentPlacementTests
     }
 
     [Test]
-    public async Task An_earlier_crop_is_cut_further_in_proportion()
+    public async Task A_cropped_picture_keeps_its_crop_where_it_is_cut()
     {
-        // Half the source is already hidden on the left, so the cut takes its share of the half
-        // that shows.
-        var row = Row(Table(Picture(300, new()
+        // Half the source is already hidden on the left, and what shows of it is still 300pt wide
+        var (cell, clip, image) = Cut(Picture(300, new()
         {
             Left = 0.5
-        })));
-        var cell = row.Cells[0];
-        var image = cell.Content.OfType<PlacedLine>().Single().Images.Single();
+        }));
 
-        var kept = image.Width / 300f;
-        await Assert.That(image.Crop!.Left).IsEqualTo(0.5);
-        await Assert.That(image.Crop.Right).IsEqualTo(0.5 * (1 - kept)).Within(0.0001);
+        await Assert.That(clip.X + clip.Width).IsEqualTo(cell.X + cell.Width).Within(0.01f);
+        await Assert.That(image.Width).IsEqualTo(300f).Within(0.01f);
+        await Assert.That((image.Crop!.Left, image.Crop.Right)).IsEqualTo((0.5, 0d));
     }
 
     [Test]

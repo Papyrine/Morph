@@ -9,7 +9,7 @@ static class ShapeParser
     /// Parses a Drawing element to extract background shapes (solid fill or image fill shapes behind text).
     /// Filters out decorative shapes (those with complex bezier paths) and returns remaining shapes.
     /// </summary>
-    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, ThemePart? themePart = null, OpenXmlPart? hostPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, PageSettings? alignmentPage = null)
+    public static List<FloatingShapeElement> ParseBackgroundShapes(Drawing drawing, ThemeColors? themeColors, ThemePart? themePart = null, OpenXmlPart? hostPart = null, Func<OpenXmlPart, byte[]>? partBytes = null, Dictionary<DocumentElement, OpenXmlElement>? childSources = null, AnchorPositioning positioning = default)
     {
         var result = new List<FloatingShapeElement>();
 
@@ -33,10 +33,6 @@ static class ShapeParser
         }
 
         var (anchorWidthPt, anchorHeightPt) = anchorDimensions.Value;
-
-        // Parse base positioning from anchor. The alignment page metrics MUST match what the
-        // walk passes for the same drawing — the dual-parse dedup compares folded positions.
-        var positioning = anchor.ParsePositioning(page: alignmentPage);
 
         var wgp = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault();
         if (wgp != null)
@@ -71,25 +67,13 @@ static class ShapeParser
             var scaleX = Math.Max(rootExtCx, 1) / Math.Max(chExtCx, 1);
             var scaleY = Math.Max(rootExtCy, 1) / Math.Max(chExtCy, 1);
 
-            // The group's frame in anchor-relative points — children clip to it (Word cuts a
-            // group's children at the group's extent box). A zero-area frame must not clip.
-            (double Left, double Top, double Width, double Height)? groupFrame =
-                extent.Cx != null &&
-                extent.Cy != null &&
-                extent.Cx.Value > 0 &&
-                extent.Cy.Value > 0
-                    ? (positioning.HorizontalPositionPoints,
-                        positioning.VerticalPositionPoints,
-                        extent.Cx.Value.EmuToPoints(),
-                        extent.Cy.Value.EmuToPoints())
-                    : null;
-
             // Process ALL non-decorative shapes in the group
             foreach (var wsp in wgp.OutsideText().OfType<WPS.WordprocessingShape>())
             {
                 var shapeElement = ParseGroupedShape(wsp, themeColors, themePart, positioning,
-                    chOffX, chOffY, scaleX, scaleY, hostPart, partBytes, groupFrame)?
-                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()));
+                    chOffX, chOffY, scaleX, scaleY, hostPart, partBytes)?
+                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()))
+                    .Shadowed(BlipReader.ReadShadow(wsp.GetFirstChild<WPS.ShapeProperties>(), themeColors));
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
@@ -105,7 +89,8 @@ static class ShapeParser
             {
                 var shapeElement = ParseStandaloneShape(wsp, themeColors, themePart, positioning,
                     anchorWidthPt, anchorHeightPt, hostPart, partBytes)?
-                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()));
+                    .Softened(BlipReader.ReadSoftening(wsp.GetFirstChild<WPS.ShapeProperties>()))
+                    .Shadowed(BlipReader.ReadShadow(wsp.GetFirstChild<WPS.ShapeProperties>(), themeColors));
                 if (shapeElement != null)
                 {
                     result.Add(shapeElement);
@@ -559,8 +544,7 @@ static class ShapeParser
         long chOffX, long chOffY,
         double scaleX, double scaleY,
         OpenXmlPart? hostPart,
-        Func<OpenXmlPart, byte[]>? partBytes,
-        (double Left, double Top, double Width, double Height)? groupFrame = null)
+        Func<OpenXmlPart, byte[]>? partBytes)
     {
         var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
         if (shapeProps == null)
@@ -613,24 +597,6 @@ static class ShapeParser
         var layers = Layers(shapeProps, widthPt, heightPt);
         var (rotation, flipH, flipV) = ExtractTransform(xfrm);
 
-        // A gradient still runs over the whole of a shape cut below
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline = null;
-
-        // Word cuts group children at the group's frame; both boxes share the anchor's
-        // coordinate space, so the clip is plain geometry on the unit-square contours.
-        // Rotated shapes' contours turn about their centre at render and are left unclipped.
-        if (groupFrame is { } frame &&
-            rotation == 0 &&
-            !GroupFrameClipper.TryClip(
-                ref subpaths,
-                ref layers,
-                ref fillOutline,
-                (positioning.HorizontalPositionPoints + xPt, positioning.VerticalPositionPoints + yPt, widthPt, heightPt),
-                frame))
-        {
-            return null;
-        }
-
         // Every corpus gradient sits on a GROUP child (labels/04's 90° accent bars, cover-letters/06's
         // banner segments). Faithful geometry only for one, and for a pattern: the renderers fill
         // them through parsed contours or a plain rect/ellipse preset, and an unbuilt
@@ -656,7 +622,6 @@ static class ShapeParser
                 // Percent sizing intentionally not propagated to grouped sub-shapes:
                 // they're already sized by the group's EMU transform (scaleX/scaleY),
                 // so applying the anchor's pctWidth/pctHeight on top would double-scale.
-                FillOutline = fillOutline,
                 FillColorHex = fill.PlainColor(),
                 FillAlpha = fill.Alpha,
                 Gradient = fill.Gradient,
@@ -698,8 +663,8 @@ static class ShapeParser
                     ImageContentType = contentType,
                     ImageOpacity = BlipReader.ReadBlipOpacity(blipFill.GetFirstChild<A.Blip>()),
                     ImageRecolor = BlipReader.ReadRecolor(blipFill.GetFirstChild<A.Blip>(), themeColors),
-                    ImageCrop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), fillOutline ?? subpaths),
-                    ImageTile = BlipReader.OverOutline(BlipReader.ReadTile(blipFill, imageData), fillOutline ?? subpaths, widthPt, heightPt),
+                    ImageCrop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), subpaths),
+                    ImageTile = BlipReader.OverOutline(BlipReader.ReadTile(blipFill, imageData), subpaths, widthPt, heightPt),
                     LineColorHex = lineColor,
                     LineWidthPoints = lineWidth,
                     LineAlpha = lineAlpha,

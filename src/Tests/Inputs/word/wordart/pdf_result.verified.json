@@ -128,8 +128,8 @@
   "PageDiffs": [
     {
       "Page": 1,
-      "ErrorMetric": 0.0043,
-      "Ssim": 0.9947,
+      "ErrorMetric": 0.0044,
+      "Ssim": 0.9934,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "pdf_result#page_0001.verified.png",
       "ReceivedFile": "pdf_result#page_0001.received.png"
@@ -160,8 +160,8 @@
     },
     {
       "Page": 5,
-      "ErrorMetric": 0.0085,
-      "Ssim": 0.9895,
+      "ErrorMetric": 0.0083,
+      "Ssim": 0.9904,
       "ExpectedFile": "expected_0005.png",
       "VerifiedFile": "pdf_result#page_0005.verified.png",
       "ReceivedFile": "pdf_result#page_0005.received.png"
@@ -169,7 +169,7 @@
     {
       "Page": 6,
       "ErrorMetric": 0.0085,
-      "Ssim": 0.9875,
+      "Ssim": 0.9876,
       "ExpectedFile": "expected_0006.png",
       "VerifiedFile": "pdf_result#page_0006.verified.png",
       "ReceivedFile": "pdf_result#page_0006.received.png"
@@ -177,39 +177,39 @@
     {
       "Page": 7,
       "ErrorMetric": 0.0118,
-      "Ssim": 0.9884,
+      "Ssim": 0.9885,
       "ExpectedFile": "expected_0007.png",
       "VerifiedFile": "pdf_result#page_0007.verified.png",
       "ReceivedFile": "pdf_result#page_0007.received.png"
     },
     {
       "Page": 8,
-      "ErrorMetric": 0.0132,
-      "Ssim": 0.9816,
+      "ErrorMetric": 0.0137,
+      "Ssim": 0.9802,
       "ExpectedFile": "expected_0008.png",
       "VerifiedFile": "pdf_result#page_0008.verified.png",
       "ReceivedFile": "pdf_result#page_0008.received.png"
     },
     {
       "Page": 9,
-      "ErrorMetric": 0.0183,
-      "Ssim": 0.9769,
+      "ErrorMetric": 0.0167,
+      "Ssim": 0.9826,
       "ExpectedFile": "expected_0009.png",
       "VerifiedFile": "pdf_result#page_0009.verified.png",
       "ReceivedFile": "pdf_result#page_0009.received.png"
     },
     {
       "Page": 10,
-      "ErrorMetric": 0.0114,
-      "Ssim": 0.992,
+      "ErrorMetric": 0.0113,
+      "Ssim": 0.9924,
       "ExpectedFile": "expected_0010.png",
       "VerifiedFile": "pdf_result#page_0010.verified.png",
       "ReceivedFile": "pdf_result#page_0010.received.png"
     },
     {
       "Page": 11,
-      "ErrorMetric": 0.0113,
-      "Ssim": 0.9884,
+      "ErrorMetric": 0.0112,
+      "Ssim": 0.9887,
       "ExpectedFile": "expected_0011.png",
       "VerifiedFile": "pdf_result#page_0011.verified.png",
       "ReceivedFile": "pdf_result#page_0011.received.png"
@@ -240,8 +240,8 @@
     },
     {
       "Page": 15,
-      "ErrorMetric": 0.0134,
-      "Ssim": 0.9896,
+      "ErrorMetric": 0.0135,
+      "Ssim": 0.9894,
       "ExpectedFile": "expected_0015.png",
       "VerifiedFile": "pdf_result#page_0015.verified.png",
       "ReceivedFile": "pdf_result#page_0015.received.png"

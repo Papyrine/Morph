@@ -245,6 +245,9 @@ beside a 200pt-wide footprint while the rotated bar runs down through the text b
 top-and-bottom it reserves 40pt, not 200. The rotated art overlapping text is Word's own rendering.
 From mode 14 on a drawing turned at least 45 and under 135 degrees either way is as wide as it is tall
 (probed 2026-12-25, 100×40pt pictures and shapes: `WrapArea.Box`), and one turned less keeps its box.
+One aligned to the page, a margin or the column is aligned by the same box (2026-12-28, pictures, shapes,
+text boxes and groups: `AnchorPositioning`), and one placed by an offset has the corner of its box unturned
+there.
 
 ## Z-order and paint order
 
@@ -348,11 +351,10 @@ From mode 14 on a drawing turned at least 45 and under 135 degrees either way is
   front of the text, where either kind had drawn nothing. business/04's washes are circles about
   the corner of their shapes and menus/02's fireworks run out from their middles; both had been
   drawn from left to right. Where each stands on its shape is `docs/word-features.md`, Gradients
-  and Pattern Fills. A shape cut at its group's frame (`FloatingShapeElement.FillOutline`) keeps
-  the gradient of the whole.
+  and Pattern Fills.
 - A shape with an explicit `<a:noFill/>` and no stroke is dropped; stroke-only shapes with real
-  path geometry render their contours, honouring `a:prstDash` through `LineDashPattern` and the
-  line's join through `LineJoin` (`docs/word-features.md`, Floating Shapes)
+  path geometry render their contours, honouring `a:prstDash` and `a:custDash` through
+  `LineDashPattern` (`LineDashReader`) and the line's join through `LineJoin` (`docs/word-features.md`, Floating Shapes)
   (letters/05's teal dashed rules; labels/03's tear lines are 90°-rotated sysDot connectors).
   A contour with no `a:close` is stroked open (letters/05's dashed teal arc).
 - Text-free `wps:txbx` placeholders do not become text boxes — Word's templated artwork stores
@@ -367,8 +369,7 @@ From mode 14 on a drawing turned at least 45 and under 135 degrees either way is
   `FloatingShapeElement.Layers`, bottom first, beside the outline in `Subpaths`. The layout places
   `FloatingShapeElement.Parts`, one plain shape for each layer the fill or the line shows, at the
   shape's own place in the z-order; the painters and the page's text layer see ordinary shapes. An
-  inline shape, whose group has no such step, gets one `GroupShape` a layer from the parser. A shape
-  whose group frame clips it loses its layers and keeps its clipped outline.
+  inline shape, whose group has no such step, gets one `GroupShape` a layer from the parser.
 
 ## Text boxes
 
@@ -380,21 +381,25 @@ From mode 14 on a drawing turned at least 45 and under 135 degrees either way is
   centred in the box; Morph drew both. Until 2026-12-24 a line was dropped only when it started past the
   bottom of the box, and one the edge cut stayed whole, unprobed. Word cuts it (`docs/word-features.md`,
   Floating Text Boxes, has the numbers), to the sides too, `lIns` and `rIns` past the text rectangle. Slide
-  and sheet text boxes leave the flag off: PowerPoint shows overflow. The HTML export applies it as
-  `overflow: hidden` on the box, which is placed absolutely at its declared height
-  (`HtmlExporter.WriteAbsoluteTextBox`, 2026-10-12); a browser clips at the box's edge and not at its text
-  rectangle.
+  and sheet text boxes leave the flag off: PowerPoint shows overflow. The HTML export places the box
+  absolutely at its declared height (`HtmlExporter.WriteAbsoluteTextBox`) and cuts what is in it with a
+  `clip-path` at the same rectangle (`TextBoxCut`, 2026-12-28). A VML text box of a fixed size is cut as
+  well (Word 16, 2026-12-28).
 - **Size.** A box that fits its text or does not wrap it takes its size from the text, which only the
   layout knows, so the parser keeps the size the file states, what the box is aligned by
   (`AnchorPositioning.AlignedAcross`, `AlignedDown`: the alignment is folded into its offset at that size)
   and how to draw its geometry at another (`TextBoxGeometry`). `TextBoxSize.Of` gives the box as it is
   drawn, and everything that places one or makes room for it asks that: the exclusion the text goes
   round, the box itself, and the line it stands in (`TextBoxSize.Room`).
+- **A group with such a box.** Word 16 places the group by the box about all its members at the sizes they
+  come to (2026-12-28): that box's corner stands at the offset, that box is aligned, and text goes round it.
+  A turned group has it in its own axes and turns about its middle. The parser keeps the members' frames and
+  what the group is positioned by (`FloatingGroup`, one for all its members), and `TextBoxSize.Place` gives
+  the `GroupPlace` that says how far every member moves.
 - **Turned.** The text is laid out level in the box, or in the box turned a quarter for text that runs up or
   down, and placed in a `PlacedRotatedGroup` about the box's middle. Where the text goes round a box, or the
   box is aligned, one turned between 45° and 135° goes by the box as it is seen
-  (`FloatingTextBoxElement.Frame`), as Word has it for a text box; a picture keeps its declared footprint
-  (above).
+  (`FloatingTextBoxElement.Frame`), as every drawing does from mode 14 on (above).
 - **Anchor.** A text box records its anchor paragraph (`AnchorParagraph`, stamped with the shapes
   and pictures of the same `ParseParagraph` call) and goes through `EmitBodyFloat` like them, so a
   paragraph-relative offset resolves against the paragraph's pre-spacing top and the box waits for
@@ -407,15 +412,15 @@ From mode 14 on a drawing turned at least 45 and under 135 degrees either way is
 
 ## Clipping
 
-- **Group frame, shapes only:** Word cuts a group's children at the group's extent box. The
-  child box and the frame share the anchor's coordinate space, so the cut is parse-time
-  geometry: `GroupFrameClipper` (Sutherland–Hodgman) clips each unit-square contour against the
-  frame transformed into the shape's unit space — synthesizing the unit square for plain rect
-  fills, returning the original list untouched for fully-inside shapes, dropping fully-outside
-  shapes. Applied in BOTH shape parsers. Exempt: rotated and percent-positioned/sized children
-  (their boxes resolve differently at render). This restored labels/07's white page margin and
-  removed cards/04's out-of-frame stray art.
-- **Pictures are deliberately NOT frame-clipped** — see the decision log.
+- **A group's frame cuts nothing.** Word 16 draws a member that reaches out of its group's extent whole,
+  whether a shape, a picture or a text box, alone or beside others (2026-12-28). Until then shapes were cut
+  there at parse (`GroupFrameClipper`), on the evidence of labels/07's white page margin and cards/04's stray
+  art. That was art the earlier parsers had put in the wrong place, and both read right without it.
+- **A group's own turn and flips** (`wpg:grpSpPr/a:xfrm`) turn and mirror its members about the middle of the
+  extent. A text box in a mirrored group stands mirrored with its outline, its text upright under a `flipH`
+  and turned half round under a `flipV`.
+- **A picture in a line of text** is cut to its paragraph, its cell or its text box, line and shadow with it
+  (`docs/word-features.md`, Inline Images). A floating one is not.
 - **`pic:spPr` geometry crops:** a floating picture whose spPr declares `prstGeom
   prst="ellipse"` or a custGeom is Word's shaped "picture style" (brochures/03's round photos).
   `FloatingImageElement.ClipToEllipse`/`ClipSubpaths` carry it onto the `PlacedImage`. The
@@ -481,11 +486,8 @@ Do not re-attempt these as-is; each needs the recorded blocker resolved first.
 
 1. **Frame-clipping group PICTURES** (+0.99 net, 16 scenarios regressed, e.g.
    agendas-minutes/02 +0.46, cards/18 +0.14): intersecting picture dest rects with the group
-   frame and folding the cut into `ImageCrop`. The corpus's group pictures legitimately
-   overflow their group extents — overflow art is an authored idiom — and SP-authority body
-   groups position pictures under flat scaling where anchor-frame math does not correspond.
-   Word's cut is evidently conditional; re-attempting needs per-scenario forensics of what Word
-   actually clips.
+   frame and folding the cut into `ImageCrop`. Settled on 2026-12-28: Word cuts no member of a
+   group at its frame (Clipping, above), and the cut shapes had until then is gone as well.
 2. **`RelativeHeight` on walk solid fills, without document-order interleave** (labels/08 and
    labels/11 white-boxed, +1.4/+1.6 each): for body groups the walk's fills duplicate SP's, the
    dedup misses mis-scaled pairs, and the rh=0 default is what kept those strays buried at the

@@ -18,7 +18,21 @@
 /// first pages, keeps the outside band.
 /// </para>
 /// </summary>
-sealed record ImageOutline(double WidthPoints, string ColorHex, double Alpha, ImageOutlinePlacement Placement = ImageOutlinePlacement.Outside, StrokeJoin Join = default)
+/// <param name="WidthPoints">How wide the line is.</param>
+/// <param name="ColorHex">Its colour.</param>
+/// <param name="Alpha">How opaque it is, from 0 to 1.</param>
+/// <param name="Placement">Where it lies against the picture's edge.</param>
+/// <param name="Join">How its corners are drawn.</param>
+/// <param name="Dashes">Its dashes and the gaps between them, in multiples of its width; null for a whole line.</param>
+/// <param name="RoundCap">Whether the dashes end round.</param>
+sealed record ImageOutline(
+    double WidthPoints,
+    string ColorHex,
+    double Alpha,
+    ImageOutlinePlacement Placement = ImageOutlinePlacement.Outside,
+    StrokeJoin Join = default,
+    IReadOnlyList<double>? Dashes = null,
+    bool RoundCap = false)
 {
     /// <summary>
     /// How far the stroke's path stands outside the picture's edge: half the line for a band
