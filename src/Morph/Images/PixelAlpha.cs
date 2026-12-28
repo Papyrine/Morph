@@ -70,6 +70,24 @@ static class PixelAlpha
         }
     }
 
+    /// <summary>
+    /// Paints each pixel in one colour, six hex digits, as opaque as it was times <paramref name="opacity"/>, its
+    /// colours multiplied by its alpha.
+    /// </summary>
+    public static void Paint(Span<byte> pixels, string colorHex, double opacity)
+    {
+        var color = Convert.FromHexString(colorHex);
+        var level = (byte) Math.Round(Math.Clamp(opacity, 0, 1) * 255);
+        for (var index = 0; index + 3 < pixels.Length; index += 4)
+        {
+            var alpha = Scaled(pixels[index + 3], level);
+            pixels[index] = Scaled(color[0], alpha);
+            pixels[index + 1] = Scaled(color[1], alpha);
+            pixels[index + 2] = Scaled(color[2], alpha);
+            pixels[index + 3] = alpha;
+        }
+    }
+
     /// <summary>A channel multiplied by an alpha, rounded to a whole level.</summary>
     public static byte Scaled(byte value, byte alpha) =>
         (byte) ((value * alpha + 127) / 255);

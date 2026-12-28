@@ -33,7 +33,8 @@ static class MetafileComposer
                 (float) ((clip.Bottom - clip.Top) * height),
                 drawn)
             {
-                Figures = clip.Figures?.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => ((point.X - clip.Left) * width, (point.Y - clip.Top) * height))]).ToList()
+                Figures = clip.Figures?.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => ((point.X - clip.Left) * width, (point.Y - clip.Top) * height))]).ToList(),
+                CutsPicture = true
             });
         }
 

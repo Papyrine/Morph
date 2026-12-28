@@ -3578,14 +3578,14 @@ public class CanonicalFragmenterTests
             Properties = new()
         };
 
-        var items = fragmenter.Layout([paragraph], Page(200)).Pages[0].Items;
-        var clip = items.OfType<PlacedClipGroup>().Single();
+        var line = fragmenter.Layout([paragraph], Page(200)).Pages[0].Items.OfType<PlacedLine>().Single();
+        var clip = (PlacedClipGroup) line.Images.Single().Composed!.Single();
         var image = clip.Items.OfType<PlacedImage>().Single();
 
         // An inline image's transform reaches the painter the same way a floating one's does, inside
-        // the clip to its paragraph's band (Fragmenter.ClipRotatedPictures).
+        // the clip to its paragraph's band (Fragmenter.CutPictures).
         await Assert.That(image.RotationDegrees).IsEqualTo(45d).Within(0.01);
-        await Assert.That(items.OfType<PlacedLine>().Single().Images).IsEmpty();
+        await Assert.That(clip.CutsPicture).IsTrue();
         await Assert.That(clip.Y).IsLessThanOrEqualTo(image.Y);
     }
 

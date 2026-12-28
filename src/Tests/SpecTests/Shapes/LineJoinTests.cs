@@ -305,29 +305,4 @@ public class LineJoinTests
         {
             EmitDocument = false
         });
-
-    // Word moved the corners of a triangle and of its hole by half an 8pt line to where these are
-    [Test]
-    public async Task TheLineOfACut_IsMovedOutOfThePicture()
-    {
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>> cut =
-        [
-            [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)],
-            // Wound as the outer one is, and a hole all the same
-            [(0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)]
-        ];
-        var (contours, thickness) = CutPictureLine.Of(cut, 100, 200, new(8.5, "000000", 1));
-
-        await Assert.That(thickness).IsEqualTo(9);
-        await Assert.That(Points(contours![0])).IsEqualTo("-4 -4, 104 -4, 104 204, -4 204");
-        await Assert.That(Points(contours[1])).IsEqualTo("29 146, 71 146, 71 54, 29 54");
-
-        // A mitre comes to the same drawn on the cut
-        var (same, twice) = CutPictureLine.Of(cut, 100, 200, new(8.5, "000000", 1, Join: StrokeJoin.Miter));
-        await Assert.That(ReferenceEquals(same, cut)).IsTrue();
-        await Assert.That(twice).IsEqualTo(17);
-
-        static string Points(IReadOnlyList<(double X, double Y)> contour) =>
-            string.Join(", ", contour.Select(_ => string.Create(CultureInfo.InvariantCulture, $"{_.X * 100:0.##} {_.Y * 200:0.##}")));
-    }
 }

@@ -120,7 +120,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
         var crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths);
 
         var inlineBlip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
@@ -149,9 +149,11 @@ sealed partial class DocumentParser
             InlineImageOpacity = BlipReader.ReadBlipOpacity(inlineBlip),
             InlineImageOutline = ReadPictureOutline(spPr),
             InlineImageSoftening = BlipReader.ReadSoftening(spPr),
+            InlineImageShadow = BlipReader.ReadShadow(spPr, currentThemeColors),
             InlineImageEffectExtent = QuarterTurned(ReadEffectExtent(drawing), widthPoints, heightPoints, rotationDegrees),
             InlineImageClipToEllipse = clipToEllipse,
             InlineImageClipSubpaths = clipSubpaths,
+            InlineImageClipLayers = clipLayers,
             Source = AnchorSource(drawing)
         };
     }
@@ -242,7 +244,14 @@ sealed partial class DocumentParser
                 : ImageOutlinePlacement.Centred;
         }
 
-        return new(width, colorHex, ShapeParser.ExtractSolidFillAlpha(solidFill), placement, StrokeJoinReader.Read(shapeProperties, style: null, currentThemeColors));
+        return new(
+            width,
+            colorHex,
+            ShapeParser.ExtractSolidFillAlpha(solidFill),
+            placement,
+            StrokeJoinReader.Read(shapeProperties, style: null, currentThemeColors),
+            LineDashReader.Read(outline),
+            outline.CapType?.Value == A.LineCapValues.Round);
     }
 
     // The a:blip extension that carries the vector original of an Office icon. When present the
@@ -390,8 +399,8 @@ sealed partial class DocumentParser
                     VerticalPositionPoints = box.Top
                 };
                 DocumentElement? floating =
-                    ParseTextBoxFromShape(wsp, place, Transform(wsp, composeFlips: false), behindText: false, mainPart);
-                floating ??= ParseRichShape(wsp, place, Transform(wsp, composeFlips: true), mainPart);
+                    ParseTextBoxFromShape(wsp, place, Transform(wsp), behindText: false, mainPart);
+                floating ??= ParseRichShape(wsp, place, Transform(wsp), mainPart);
                 if (floating != null)
                 {
                     members.Add(new(shapes.Count, floating));
@@ -467,7 +476,6 @@ sealed partial class DocumentParser
                         OpenOutline = layer is {Open: true},
                         FillColorHex = layer is {Filled: false} ? null : fill.ColorHex?.Shaded(layer?.Shade ?? 0),
                         FillAlpha = fill.Alpha,
-                        Shadow = ReadOuterShadow(shapeProps),
                         ImageData = blipImage?.Data,
                         ImageContentType = blipImage?.ContentType,
                         ImageRasterFallbackData = blipImage?.RasterFallbackData,
@@ -489,18 +497,16 @@ sealed partial class DocumentParser
                     continue;
                 }
 
-                if (ParsePicture(picture, drawing, hostPart, Transform(picture, composeFlips: true), null, (box.Left, box.Top)) is { } floating &&
-                    (floating is not {Softening: null, RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false, ClipSubpaths: null} ||
+                if (ParsePicture(picture, drawing, hostPart, Transform(picture), null, (box.Left, box.Top)) is { } floating &&
+                    (floating is not {Softening: null, Shadow: null, Outline: null, RotationDegrees: 0, FlipHorizontal: false, FlipVertical: false, ClipSubpaths: null} ||
                      MetafileDrawing.IsMetafile(floating.ContentType)))
                 {
                     members.Add(new(shapes.Count, floating));
                     continue;
                 }
 
-                // pic:spPr carries the shape the picture is cropped to (Word's circular "picture
-                // style") and the ring drawn around it, the same way a wps:wsp carries its own.
-                // A picture has no wps:style, so its outline width has to be explicit.
-                var picStroke = ReadGroupStroke(picProps, style: null);
+                // One with no line round it. pic:spPr says the shape it is cut to (Word's circular "picture style"),
+                // as a wps:wsp's does.
                 var member = PlaceGroupMember(picture, picXfrm, GroupShapeGeometry.Rectangle, subpaths: null, turnable: false);
 
                 shapes.Add(
@@ -510,13 +516,8 @@ sealed partial class DocumentParser
                         Y = member.Y - chOffY + paddingY,
                         Width = member.Width,
                         Height = member.Height,
-                        ColorHex = picStroke.ColorHex,
-                        LineWidthEmu = picStroke.WidthEmu,
-                        LineAlpha = picStroke.Alpha,
-                        LineJoin = picStroke.Join,
                         ImageDescription = ReadImageDescription(picture, drawing),
                         Geometry = MapGroupGeometry(picProps),
-                        Shadow = ReadOuterShadow(picProps),
                         ImageData = image.Data,
                         ImageContentType = image.ContentType,
                         ImageRasterFallbackData = image.RasterFallbackData,
@@ -572,8 +573,8 @@ sealed partial class DocumentParser
         };
 
         // Where the groups a member is in put it, from the corner of the extent
-        AccumulatedTransform Transform(OpenXmlElement member, bool composeFlips) =>
-            AccumulatedTransform.Of(member, chOffX, chOffY, extent.Cx.Value / childExtentX, extent.Cy.Value / childExtentY, composeFlips);
+        AccumulatedTransform Transform(OpenXmlElement member) =>
+            AccumulatedTransform.Of(member, chOffX, chOffY, extent.Cx.Value / childExtentX, extent.Cy.Value / childExtentY);
     }
 
     /// <summary>
@@ -643,7 +644,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var positioning = anchor.ParsePositioning(0, 0, anchorAlignmentPage);
+        var positioning = PositionOf(anchor);
         return new()
         {
             Chart = model,
@@ -781,7 +782,15 @@ sealed partial class DocumentParser
         foreach (var pic in pics)
         {
             // The accumulated transform from all ancestor grpSp groups.
-            var transform = AccumulatedTransform.Of(pic, groupOffsetX, groupOffsetY, groupScaleX, groupScaleY, composeFlips: true);
+            var transform = AccumulatedTransform.Of(pic, groupOffsetX, groupOffsetY, groupScaleX, groupScaleY);
+            if (anchor?.Extent is {Cx.Value: var groupWidth, Cy.Value: var groupHeight})
+            {
+                var root = drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault()?
+                    .GetFirstChild<WPG.GroupShapeProperties>()?
+                    .GetFirstChild<A.TransformGroup>();
+                transform = transform.WithRoot(root, groupWidth, groupHeight);
+            }
+
             if (ParsePicture(pic, drawing, hostPart, transform, anchor) is not { } picture)
             {
                 continue;
@@ -907,14 +916,15 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(spPr, widthPoints, heightPoints);
         var blip = blipFill.Descendants().FirstOrDefault(_ => _.LocalName == "blip");
-        var positioning = anchor?.ParsePositioning(offsetXPoints, offsetYPoints, anchorAlignmentPage) ??
-                          new AnchorPositioning
-                          {
-                              HorizontalPositionPoints = corner.X + offsetXPoints,
-                              VerticalPositionPoints = corner.Y + offsetYPoints
-                          };
+        var positioning = anchor == null
+            ? new()
+            {
+                HorizontalPositionPoints = corner.X + offsetXPoints,
+                VerticalPositionPoints = corner.Y + offsetYPoints
+            }
+            : PositionOf(anchor, offsetXPoints, offsetYPoints);
         var wrap = anchor == null ? default : ParseWrap(anchor);
 
         return new()
@@ -922,6 +932,7 @@ sealed partial class DocumentParser
             Source = anchor == null ? null : AnchorSource(anchor),
             Outline = ReadPictureOutline(spPr),
             Softening = BlipReader.ReadSoftening(spPr),
+            Shadow = BlipReader.ReadShadow(spPr, currentThemeColors),
             ImageData = image.Data,
             WidthPoints = widthPoints,
             HeightPoints = heightPoints,
@@ -948,6 +959,7 @@ sealed partial class DocumentParser
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
+            ClipLayers = clipLayers,
             WidthPercent = positioning.WidthPercent,
             WidthRelativeFrom = positioning.WidthRelativeFrom,
             HeightPercent = positioning.HeightPercent,
@@ -959,6 +971,14 @@ sealed partial class DocumentParser
             RasterFallbackContentType = image.RasterFallbackContentType
         };
     }
+
+    // Whether Word goes by a drawing's box unturned however far it is turned, as it did before mode 14
+    bool BoxesStayUnturned =>
+        compatibilityMode < 14;
+
+    // Where an anchored drawing stands, this far from its corner
+    AnchorPositioning PositionOf(DW.Anchor anchor, double offsetX = 0, double offsetY = 0) =>
+        anchor.ParsePositioning(offsetX, offsetY, anchorAlignmentPage, !BoxesStayUnturned);
 
     /// <summary>
     /// What text keeps clear of round an anchored drawing, or null for one it does not go round. Whatever the
@@ -973,12 +993,10 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var positioning = anchor.ParsePositioning(page: anchorAlignmentPage);
+        var positioning = PositionOf(anchor);
 
         // How the picture, the shape or the whole group is turned
-        var transform = anchor.GetFirstChild<A.Graphic>()?.GraphicData?.FirstChild?
-            .Elements().FirstOrDefault(_ => _.LocalName is "spPr" or "grpSpPr")?
-            .Elements().FirstOrDefault(_ => _.LocalName == "xfrm");
+        var transform = anchor.Transform();
         var (flipHorizontal, flipVertical) = transform == null ? default : ReadFlips(transform);
 
         return new()
@@ -999,7 +1017,7 @@ sealed partial class DocumentParser
             WidthPoints = (anchor.Extent?.Cx?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
             HeightPoints = (anchor.Extent?.Cy?.Value ?? 0) / OoxmlUnits.EmusPerPoint,
             RotationDegrees = transform == null ? 0 : ReadRotationDegrees(transform),
-            BoxStaysUnturned = compatibilityMode < 14,
+            BoxStaysUnturned = BoxesStayUnturned,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical,
             Polygon = ReadWrapPolygon(anchor),

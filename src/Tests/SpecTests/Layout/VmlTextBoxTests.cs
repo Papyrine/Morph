@@ -138,6 +138,32 @@ public class VmlTextBoxTests
         await Assert.That(boxes[1].FitsText).IsTrue();
     }
 
+    // One of a fixed size shows its text inside its text rectangle alone, and text with no room starts at its top
+    // whatever the box is anchored by (Word 16's XPS, 2026-12-28, modes 12 and 15).
+    [Test]
+    [Arguments("v-text-anchor:middle", "", true)]
+    [Arguments("v-text-anchor:bottom", "", true)]
+    [Arguments("v-text-anchor:middle", " style=\"mso-fit-shape-to-text:t\"", false)]
+    public async Task Text_with_no_room_starts_at_the_top_and_is_cut(string anchor, string fit, bool isCut)
+    {
+        const string line = "<w:p><w:r><w:t>Line</w:t></w:r></w:p>";
+        var box = Box($"position:absolute;margin-left:50pt;margin-top:100pt;width:200pt;height:40pt;{anchor}", "Line", textBoxAttributes: fit)
+            .Replace("</w:txbxContent>", $"{line}{line}{line}{line}</w:txbxContent>");
+        using var stream = Package($"<w:p><w:r><w:pict>{box}</w:pict></w:r></w:p>");
+        var page = TextBoxProbe.Layout(new DocumentParser().Parse(stream))[0];
+        var cut = page.Items.OfType<PlacedClipGroup>().SingleOrDefault();
+        var first = TextBoxProbe.Lines(page).First(_ => _.Text == "Line").Baseline;
+
+        // The paragraph the box hangs from stands at the page's top margin
+        await Assert.That(first).IsBetween(172 + 3.6f + 5, 172 + 3.6f + 14);
+        await Assert.That(cut != null).IsEqualTo(isCut);
+        if (cut != null)
+        {
+            await Assert.That(cut.Y).IsEqualTo(172 + 3.6f).Within(0.5f);
+            await Assert.That(cut.Height).IsEqualTo(40 - 7.2f).Within(1);
+        }
+    }
+
     // The outline comes from v:stroke, then the shape, then its v:shapetype.
     [Test]
     public async Task The_outline_follows_the_stroke_and_the_shapetype()

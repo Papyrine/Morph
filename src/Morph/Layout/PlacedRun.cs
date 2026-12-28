@@ -17,7 +17,9 @@
 /// <see cref="X"/> — where Word's pen draws it (<c>CanonicalParagraphMeasurer.DrawAtWordPixels</c>), its
 /// kerning and tracking already in it — one entry per UTF-16 index, the characters of one cluster sharing
 /// their cluster's. A painter draws each glyph there rather than advancing by its own font library's
-/// widths. Null where the run is drawn by its advances.
+/// widths. A painter stretches a run of <c>w:w</c> about its start, so its places are given before that, to
+/// be multiplied by <see cref="RunProperties.CharacterScalePercent"/>. Null where the run is drawn by its
+/// advances.
 /// <see cref="Glyphs"/>, when set, is the glyphs of the run's font the text is drawn by, where the features
 /// the run asks for make any of them another than its character's own (<see cref="GlyphFeatures"/>): a
 /// ligature, an old-style figure. A painter draws those rather than have its font library shape the text
@@ -132,19 +134,20 @@ readonly record struct PlacedRun(float X, float Width, string Text, RunPropertie
 
     /// <summary>
     /// How far the run's text has drawn by the end of <paramref name="prefix"/>, a prefix of
-    /// <see cref="Text"/>: read off <see cref="GlyphX"/> where the run has it, else <paramref name="measure"/>'s.
-    /// What places an underline under some of the run's words.
+    /// <see cref="Text"/>: read off <see cref="GlyphX"/> where the run has it, else <paramref name="measure"/>'s,
+    /// either stretched by the run's <c>w:w</c>. What places an underline under some of the run's words.
     /// </summary>
     public float PrefixWidth(string prefix, Func<string, float> measure)
     {
+        var stretch = (float) Properties.CharacterScalePercent / 100;
         if (GlyphX is not { } glyphX)
         {
-            return measure(prefix);
+            return measure(prefix) * stretch;
         }
 
         if (prefix.Length < glyphX.Count)
         {
-            return glyphX[prefix.Length];
+            return glyphX[prefix.Length] * stretch;
         }
 
         return Width;

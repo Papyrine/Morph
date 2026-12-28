@@ -13,7 +13,7 @@
 /// <item><b>Place</b>: a dot or a comma stands on a line one em above the run's baseline, a circle on one
 /// 0.29em above, and a dot under on one 0.3875em below, whatever the font, and moves with a raised or
 /// lowered run. Its glyph is centred on the character's advance, tracking included, to the whole pixel
-/// before.</item>
+/// before, both of them stretched by <c>w:w</c>.</item>
 /// <item><b>On what</b>: every character that shows, punctuation, figures and bullets included, one mark for
 /// a letter with its accents, a ligature or an emoji. None on a space of any kind or a tab, nor on the five
 /// characters Word shows those and its other formatting marks by (<see cref="unmarked"/>: 574 characters
@@ -61,7 +61,7 @@ static class EmphasisMarks
         var size = properties.VerticalAlignment == VerticalRunAlignment.Baseline
             ? properties.FontSizePoints
             : properties.FontSizePoints * raisedScale;
-        var em = (float) CanonicalTextMeasurer.DrawnEmPoints(size);
+        var em = (float) (CanonicalTextMeasurer.DrawnPixels(size) * pixel);
         var width = shape.Width * em / pixel;
         if (properties.EmphasisMark == EmphasisMark.Circle)
         {
@@ -69,7 +69,8 @@ static class EmphasisMarks
         }
 
         var text = run.Text;
-        var end = (float) (run.Width * 100 / properties.CharacterScalePercent);
+        var stretch = properties.CharacterScalePercent / 100d;
+        var end = (float) (run.Width / stretch);
         var positions = new List<float>(text.Length);
         var glyphs = new List<GlyphCluster>(text.Length);
         var index = 0;
@@ -79,7 +80,7 @@ static class EmphasisMarks
             if (Shows(text.AsSpan(index, next - index)))
             {
                 var advance = (next < text.Length ? characterX[next] : end) - characterX[index];
-                var inset = Math.Truncate(Math.Round((advance / pixel - width) / 2, 3)) * pixel;
+                var inset = Math.Truncate(Math.Round((advance / pixel - width) * stretch / 2, 3)) * pixel / stretch;
                 glyphs.Add(new(shape.Glyph, positions.Count, 1));
                 positions.Add((float) (characterX[index] + inset));
             }

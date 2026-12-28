@@ -75,7 +75,8 @@ public class GroupTextBoxTests
         var page = Layout(Paragraph(Run("ANCHOR") + Float(Group(Shape(two, 200, 40, cream, body: """<wps:bodyPr wrap="none"/>""", x: 30, y: 20), 230, 60), 230, 60)))[0];
         var box = Shapes(page).Single();
 
-        await Assert.That(box.X).IsEqualTo(left + 30);
+        // The group is then the box about its members, and that one's corner is where the group's is put
+        await Assert.That(box.X).IsEqualTo(left);
         await Assert.That(box.Width).IsBetween(14.4f + 34, 14.4f + 40);
     }
 
@@ -84,7 +85,7 @@ public class GroupTextBoxTests
     {
         var html = HtmlExporter.Export(Parse(Paragraph(Run("ANCHOR") + Float(Group(Shape(two, 200, 40, cream, body: """<wps:bodyPr lIns="254000"/>""", y: 20), 200, 60), 200, 60))), new());
 
-        await Assert.That(html).Contains("width: 200pt; height: 40pt; overflow: hidden; box-sizing: border-box; padding: 3.6pt 7.2pt 3.6pt 20pt;");
+        await Assert.That(html).Contains("width: 200pt; height: 40pt; overflow: hidden; clip-path: inset(3.6pt 0pt); box-sizing: border-box; padding: 3.6pt 7.2pt 3.6pt 20pt;");
     }
 
     static float Top((string Text, float X, float Baseline, string? Color) line) =>

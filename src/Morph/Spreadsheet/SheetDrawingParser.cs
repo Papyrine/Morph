@@ -191,12 +191,13 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
 
         // What is done to the picture is drawn as Word and PowerPoint draw it (the bitmaps Excel 16 saves to a
         // web page, 2026-12-25): its crop, outline, line, colour effects, transparency, soft edges and blur
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(properties, placed.Width / sheetScale, placed.Height / sheetScale);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(properties, placed.Width / sheetScale, placed.Height / sheetScale);
         return new()
         {
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(blipFill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
+            ClipLayers = clipLayers,
             Outline = PictureLine(properties, picture.ShapeStyle),
             Recolor = BlipReader.ReadRecolor(blipFill.Blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(blipFill.Blip),
@@ -231,7 +232,13 @@ sealed class SheetDrawingParser(ThemeColors? themeColors, ThemeFonts? themeFonts
             return null;
         }
 
-        return new(width / OoxmlUnits.EmusPerPoint * sheetScale, color, ShapeParser.ExtractSolidFillAlpha(fill), Join: StrokeJoinReader.Read(properties, style, themeColors));
+        return new(
+            width / OoxmlUnits.EmusPerPoint * sheetScale,
+            color,
+            ShapeParser.ExtractSolidFillAlpha(fill),
+            Join: StrokeJoinReader.Read(properties, style, themeColors),
+            Dashes: LineDashReader.Read(outline),
+            RoundCap: outline.CapType?.Value == A.LineCapValues.Round);
     }
 
     // A graphic frame holding a chart (a:graphicData/c:chart): the chart part read into a model, drawn at

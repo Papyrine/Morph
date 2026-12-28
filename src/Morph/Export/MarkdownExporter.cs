@@ -489,7 +489,7 @@ static class MarkdownExporter
                 var span = Math.Max(1, cell.Properties.GridSpan);
                 var text = cell.Properties.VerticalMerge == VerticalMergeType.Continue
                     ? ""
-                    : CellText(cell.Content);
+                    : CellText(CellContent(cell));
                 builder.Append($" {text} |");
                 // GFM has no column spanning; pad spanned columns with empty cells.
                 for (var extra = 1; extra < span; extra++)
@@ -508,12 +508,16 @@ static class MarkdownExporter
             builder.Append('\n');
         }
 
+        // What a cell holds, what floats in it (TableCell.Floats) ahead of its lines, as a drawing's anchor stands.
+        static IReadOnlyList<DocumentElement> CellContent(TableCell cell) =>
+            cell.Floats.Count == 0 ? cell.Content : [.. cell.Floats, .. cell.Content];
+
         string CellText(IReadOnlyList<DocumentElement> content)
         {
             var parts = new List<string>();
             foreach (var element in DocumentExportHelpers.WithBoxesAfterLines(content))
             {
-                switch (element)
+                switch (element is ContentControlElement control ? control.CellParagraph : element)
                 {
                     case ParagraphElement paragraph when !DocumentExportHelpers.IsBlank(paragraph, vectorShapesRender: false):
                     {
@@ -538,7 +542,7 @@ static class MarkdownExporter
                         {
                             foreach (var cell in row.Cells)
                             {
-                                var text = CellText(cell.Content);
+                                var text = CellText(CellContent(cell));
                                 if (text.Length > 0)
                                 {
                                     parts.Add(text);
@@ -549,6 +553,9 @@ static class MarkdownExporter
                         break;
                     case FloatingTextBoxElement textBox when CellText(textBox.Content) is {Length: > 0} boxed:
                         parts.Add(boxed);
+                        break;
+                    case FloatingWordArtElement {IsWatermark: false} wordArt when !string.IsNullOrWhiteSpace(wordArt.Text):
+                        parts.Add(HtmlBreaks(EscapeInline(wordArt.Text, inTable: true)));
                         break;
                     case ImageElement image:
                         parts.Add(Image(image.ImageData, image.ContentType, image.WidthPoints, image.HeightPoints, image.Description));
@@ -572,25 +579,27 @@ static class MarkdownExporter
             {
                 foreach (var cell in row.Cells)
                 {
-                    foreach (var element in cell.Content)
+                    if (!CellContent(cell).All(IsBlankInCell))
                     {
-                        switch (element)
-                        {
-                            case ParagraphElement paragraph when !DocumentExportHelpers.IsBlank(paragraph, vectorShapesRender: false) ||
-                                                                 paragraph.Runs.Any(_ => _.TextBoxes.Any()):
-                                return false;
-                            case ImageElement:
-                            case FloatingImageElement:
-                                return false;
-                            case TableElement nested when !IsBlankTable(nested):
-                                return false;
-                        }
+                        return false;
                     }
                 }
             }
 
             return true;
         }
+
+        static bool IsBlankInCell(DocumentElement element) =>
+            (element is ContentControlElement control ? control.CellParagraph : element) switch
+            {
+                ParagraphElement paragraph => DocumentExportHelpers.IsBlank(paragraph, vectorShapesRender: false) &&
+                                              !paragraph.Runs.Any(_ => _.TextBoxes.Any()),
+                ImageElement or FloatingImageElement => false,
+                TableElement nested => IsBlankTable(nested),
+                FloatingTextBoxElement textBox => textBox.Content.All(IsBlankInCell),
+                FloatingWordArtElement wordArt => wordArt.IsWatermark || string.IsNullOrWhiteSpace(wordArt.Text),
+                _ => true
+            };
 
         // Whether any cell shows a border (through the cell → row-override → table cascade) or a
         // shading fill — the signals that a blank table is a visual divider / colour block.

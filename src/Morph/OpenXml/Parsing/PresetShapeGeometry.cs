@@ -57,12 +57,12 @@ static class PresetShapeGeometry
         {
             if (path.Closed.Count > 0)
             {
-                layers.Add(new(path.Closed, path.Filled, path.Stroked, Shade: path.Shade, HasOwnEdges: ownEdges));
+                layers.Add(new(path.Closed, path.Filled, path.Stroked, Shade: path.Shade, HasOwnEdges: ownEdges, LineCentred: path.LineCentred));
             }
 
             if (path.Open.Count > 0)
             {
-                layers.Add(new(path.Open, path.Filled, path.Stroked, Open: true, path.Shade));
+                layers.Add(new(path.Open, path.Filled, path.Stroked, Open: true, path.Shade, LineCentred: path.LineCentred));
             }
         }
 

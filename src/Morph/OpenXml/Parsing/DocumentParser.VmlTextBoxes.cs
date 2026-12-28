@@ -106,7 +106,10 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var textBoxStyle = OlePreviewParser.Style(textBox.AttributeValue("style"));
+        // A VML box grows to its text only when its v:textbox says so. Otherwise it keeps its size, and shows its
+        // text inside its text rectangle alone, as a DrawingML one does (Word-probed, Word 16, 2026-12-28).
+        var fitsText = OlePreviewParser.Style(textBox.AttributeValue("style")).GetValueOrDefault("mso-fit-shape-to-text") is "t" or "true";
+        var insets = VmlInsets(textBox.AttributeValue("inset"));
 
         var stroke = OlePreviewParser.Stroke(shape);
         var halfLine = (stroke?.Weight ?? 0) / 2;
@@ -119,9 +122,9 @@ sealed partial class DocumentParser
         return new()
         {
             Content = content,
-
-            // A VML box grows to its text only when its v:textbox says so; otherwise it keeps its size.
-            FitsText = textBoxStyle.GetValueOrDefault("mso-fit-shape-to-text") is "t" or "true",
+            FitsText = fitsText,
+            HidesOverflow = !fitsText,
+            SideRoom = (insets.Left, insets.Right),
             InGroup = placed != shape,
             AlignedAcross = placed == shape ? floating?.AlignedAcross : null,
             AlignedDown = placed == shape ? floating?.AlignedDown : null,
@@ -145,7 +148,7 @@ sealed partial class DocumentParser
             LineJoin = stroke?.Join ?? default,
             // The half of the line inside the box counts, as for a DrawingML one: a 12pt line moved the text
             // 6pt, and one that is not stroked nothing (Word-probed 2026-12-24).
-            Insets = VmlInsets(textBox.AttributeValue("inset")) + new WordArtInsets(halfLine, halfLine, halfLine, halfLine),
+            Insets = insets + new WordArtInsets(halfLine, halfLine, halfLine, halfLine),
             // v-text-anchor is the shape's, in its style attribute, not the v:textbox's.
             VerticalAlignment = shapeStyle.GetValueOrDefault("v-text-anchor") switch
             {

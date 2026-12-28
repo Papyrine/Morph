@@ -168,14 +168,12 @@ public class InlineShapeTests
     public async Task A_pictures_outline_of_no_width_is_three_quarters_of_a_point()
     {
         var outlined = PictureOf(100, 40).Replace(TextBoxProbe.Rectangle, TextBoxProbe.Rectangle + $"<a:ln>{Solid("0000FF")}</a:ln>");
-        var member = Members(InLine(Group(outlined, 100, 40), 100, 40)).Single();
-        await Assert.That((member.ColorHex, member.LineWidthEmu)).IsEqualTo(("0000FF", 9525));
 
-        // Alone in the line, and floating
-        var page = Layout(Paragraph(InLine(outlined, 100, 40)) + Paragraph(Float(outlined, 100, 40)))[0];
-        var alone = page.Items.OfType<PlacedLine>().SelectMany(_ => _.Images).Concat(page.Items.OfType<PlacedImage>()).ToList();
-        await Assert.That(alone.Count).IsEqualTo(2);
-        await Assert.That(alone.All(_ => _.Outline is {WidthPoints: 0.75, ColorHex: "0000FF"})).IsTrue();
+        // In a group in the line, alone in it, and floating
+        var page = Layout(Paragraph(InLine(Group(outlined, 100, 40), 100, 40)) + Paragraph(InLine(outlined, 100, 40)) + Paragraph(Float(outlined, 100, 40)))[0];
+        var pictures = Shapes(page).OfType<PlacedImage>().ToList();
+        await Assert.That(pictures.Count).IsEqualTo(3);
+        await Assert.That(pictures.All(_ => _.Outline is {WidthPoints: 0.75, ColorHex: "0000FF"})).IsTrue();
     }
 
     [Test]

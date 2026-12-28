@@ -57,6 +57,21 @@ sealed record ImageColorMatrix(ImageColorRow Red, ImageColorRow Green, ImageColo
             new(0, 0, (float) slope, (float) offset));
     }
 
+    /// <summary>
+    /// Each channel this far towards white, or below zero towards black: how Office fills a path of a shape that is
+    /// lighter or darker than the rest, with a picture as with a colour (<see cref="ShapeLayer.Shade"/>). Word 16
+    /// shows a C00000 a picture has as D96666 where the path is <c>lighten</c> (2026-12-28).
+    /// </summary>
+    public static ImageColorMatrix Shade(double shade)
+    {
+        var slope = (float) (1 - Math.Abs(shade));
+        var offset = (float) Math.Max(shade, 0);
+        return new(
+            new(slope, 0, 0, offset),
+            new(0, slope, 0, offset),
+            new(0, 0, slope, offset));
+    }
+
     public override void Apply(Span<byte> pixels)
     {
         for (var index = 0; index + 3 < pixels.Length; index += 4)

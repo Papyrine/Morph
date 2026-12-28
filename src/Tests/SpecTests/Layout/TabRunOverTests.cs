@@ -1,9 +1,9 @@
 /// <summary>
 /// What Word does with the text of a right, centre or decimal tab that does not fit, by compatibility mode.
-/// Word-probed by rendering (Word 16, 2026-12-15, the positions read off the XPS it exports): "NameName…"
-/// (eight, 256pt) then a tab and 300pt of "M", Arial 12 on a 468pt measure. Word draws on a grid that set the
-/// 30 "M"s 306pt wide; the expected starts here are where the same alignment puts Morph's 300pt, so a start
-/// Word drew at 162.1 to end at the margin is expected at 168.
+/// Word-probed by rendering (Word 16, 2026-12-15 and 28, the positions read off the XPS it exports, less the
+/// thousandth its page is wider): "NameName…" (eight, 256pt) then a tab and 30 "M"s, Arial 12 on a 468pt
+/// measure. The "M"s are 300pt as the line is laid out and 306pt as they are drawn, 17 pixels each, and a stop
+/// aligns them as they are drawn.
 /// </summary>
 public class TabRunOverTests
 {
@@ -82,7 +82,7 @@ public class TabRunOverTests
         var lines = mode14.LayoutLineContents(Paragraph(names, TabAlignment.Right, stop, thirtyMs, rightIndent), 468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - 256)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - 256)).IsLessThanOrEqualTo(0.5);
     }
 
     // ...words and all: six spaced "MMMMM" stay on the line, and so do twelve after a short "Name".
@@ -95,14 +95,14 @@ public class TabRunOverTests
         var lines = mode14.LayoutLineContents(Paragraph(prefix, TabAlignment.Right, 468, text), 468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
-    // A centre stop at the margin centres the text on it (Word from 315.3, its 306pt) and a decimal one
-    // stands the point on it (Word's "1" at 461.8), both running past the margin on the one line.
+    // A centre stop at the margin centres the text on it and a decimal one stands the point on it, both
+    // running past the margin on the one line.
     [Test]
-    [Arguments(false, 318.0)]
-    [Arguments(true, 461.3)]
+    [Arguments(false, 315.0)]
+    [Arguments(true, 461.4)]
     public async Task Mode14_CentreAndDecimalStopsAtTheMargin_RunOver(bool isDecimal, double textStart)
     {
         var lines = mode14.LayoutLineContents(
@@ -110,26 +110,26 @@ public class TabRunOverTests
             468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
     // A right stop inside the margin, by as little as a point, wraps in mode 14 as it does in mode 15, and so
     // does every one of these stops in mode 15: the tab goes to the next line, where the text ends at the stop
-    // (Word drew it from 161.0 at 467pt, 154.3 at 460pt) or, for a stop past the margin, at the margin.
+    // or, for a stop past the margin, at the margin.
     [Test]
-    [Arguments(14, "right", 467, 167.0)]
-    [Arguments(14, "right", 460, 160.0)]
-    [Arguments(14, "center", 400, 168.0)]
-    [Arguments(15, "right", 468, 168.0)]
-    [Arguments(15, "right", 500, 168.0)]
-    [Arguments(15, "center", 468, 168.0)]
-    [Arguments(15, "right", 400, 100.0)]
+    [Arguments(14, "right", 467, 160.8)]
+    [Arguments(14, "right", 460, 154.2)]
+    [Arguments(14, "center", 400, 162.0)]
+    [Arguments(15, "right", 468, 162.0)]
+    [Arguments(15, "right", 500, 162.0)]
+    [Arguments(15, "center", 468, 162.0)]
+    [Arguments(15, "right", 400, 94.2)]
     public async Task StopsThatDoNotRunOver_WrapTheTab(int mode, string alignment, double stop, double textStart)
     {
         var lines = (mode == 14 ? mode14 : mode15).LayoutLineContents(Paragraph(names, alignment == "right" ? TabAlignment.Right : TabAlignment.Center, stop, thirtyMs), 468);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(Math.Abs(TextStart(lines[1]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[1]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
     [Test]
@@ -138,6 +138,6 @@ public class TabRunOverTests
         var lines = mode15.LayoutLineContents(Paragraph(names, TabAlignment.Decimal, 468, "1." + thirtyMs), 468);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(Math.Abs(TextStart(lines[1]) - 158.0)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[1]) - 151.8)).IsLessThanOrEqualTo(0.5);
     }
 }

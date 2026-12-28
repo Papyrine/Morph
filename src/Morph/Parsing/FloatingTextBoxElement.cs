@@ -92,10 +92,6 @@ sealed class FloatingTextBoxElement : DocumentElement
     public double? AlignedDown { get; init; }
 
     /// <summary>Whether it is aligned rather than placed by an offset, one way or the other.</summary>
-    public bool IsAligned =>
-        AlignedAcross != null ||
-        AlignedDown != null;
-
     /// <summary>Whether this text box is behind text (vs in front).</summary>
     public bool BehindText { get; init; }
 
@@ -182,6 +178,9 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// text has none (Word 16 and PowerPoint 16, 2026-12-24).</summary>
     public ImageSoftening? Softening { get; init; }
 
+    /// <summary>The shadow the box casts, as <see cref="FloatingShapeElement.Shadow"/>; its text casts none.</summary>
+    public DrawingShadow? Shadow { get; init; }
+
     /// <summary>Rotation in degrees (clockwise). 0 = no rotation.</summary>
     public double RotationDegrees { get; init; }
 
@@ -200,7 +199,13 @@ sealed class FloatingTextBoxElement : DocumentElement
     /// is seen, as wide as it is tall.
     /// </summary>
     public bool IsQuarterTurned =>
+        !BoxStaysUnturned &&
         WrapArea.IsQuarterTurned(RotationDegrees);
+
+    /// <summary>
+    /// Whether Word goes by its box unturned at any angle, as <see cref="WrapArea.BoxStaysUnturned"/>.
+    /// </summary>
+    public bool BoxStaysUnturned { get; init; }
 
     /// <summary>
     /// The box that text goes round, from this one's corner: the one seen, for one turned a quarter, and
@@ -277,6 +282,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         NoWrap = other.NoWrap;
         Geometry = other.Geometry;
         InGroup = other.InGroup;
+        BoxStaysUnturned = other.BoxStaysUnturned;
         AlignedAcross = other.AlignedAcross;
         AlignedDown = other.AlignedDown;
         BehindText = other.BehindText;
@@ -300,6 +306,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         Subpaths = other.Subpaths;
         Layers = other.Layers;
         Softening = other.Softening;
+        Shadow = other.Shadow;
         RotationDegrees = other.RotationDegrees;
         FlipHorizontal = other.FlipHorizontal;
         FlipVertical = other.FlipVertical;
@@ -311,6 +318,7 @@ sealed class FloatingTextBoxElement : DocumentElement
         VerticalPositionPercent = other.VerticalPositionPercent;
         VerticalStrip = other.VerticalStrip;
         NotPrinted = other.NotPrinted;
+        Group = other.Group;
     }
 
     /// <summary>
@@ -358,6 +366,7 @@ sealed class FloatingTextBoxElement : DocumentElement
             Subpaths = Subpaths,
             Layers = Layers,
             Softening = Softening,
+            Shadow = Shadow,
             RotationDegrees = RotationDegrees,
             FlipHorizontal = FlipHorizontal,
             FlipVertical = FlipVertical

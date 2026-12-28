@@ -32,15 +32,13 @@ public class LeadingSpaceTests
     static float Width(string text) =>
         measurer.LayoutLineContents(Paragraph(text), 400)[0].Width;
 
-    // One space's width at the run's size, as the difference it makes between two words
-    static float Space => Width("X X") - Width("XX");
+    // Four spaces of 24pt Arial as the line is laid out, which is where the pen stands after them, though it
+    // draws one a whole pixel wide
+    const float spaces = 4 * 24 * 569 / 2048f;
 
     [Test]
-    public async Task Leading_spaces_at_a_paragraph_start_stay_on_its_line()
-    {
-        await Assert.That(Space).IsGreaterThan(5f);
-        await Assert.That(Width("    XXXX")).IsEqualTo(Width("XXXX") + 4 * Space).Within(1f);
-    }
+    public async Task Leading_spaces_at_a_paragraph_start_stay_on_its_line() =>
+        await Assert.That(Width("    XXXX")).IsEqualTo(Width("XXXX") + spaces).Within(0.6f);
 
     [Test]
     public async Task Leading_spaces_after_a_line_break_stay_on_its_line()
@@ -48,7 +46,7 @@ public class LeadingSpaceTests
         var lines = measurer.LayoutLineContents(Paragraph("XX\n    XXXX"), 400);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(lines[1].Width).IsEqualTo(Width("XXXX") + 4 * Space).Within(1f);
+        await Assert.That(lines[1].Width).IsEqualTo(Width("XXXX") + spaces).Within(0.6f);
     }
 
     [Test]

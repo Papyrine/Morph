@@ -46,6 +46,9 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// <summary>The text boxes sized to their text so far, by the box as it was read (<see cref="TextBoxSize"/>).</summary>
     public ConditionalWeakTable<FloatingTextBoxElement, FloatingTextBoxElement> SizedTextBoxes { get; } = [];
 
+    /// <summary>Where the groups that go by their text boxes' text stand, so far (<see cref="TextBoxSize.Place"/>).</summary>
+    public ConditionalWeakTable<FloatingGroup, GroupPlace> GroupPlaces { get; } = [];
+
     /// <summary>
     /// What sets the text of a chart. A chart on a slide does not take the slide's line: its text stands on
     /// the line Word would give it, the face's own. Probed in PowerPoint 16 (2026-12-24) with a title of
@@ -269,10 +272,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                                  : natural + grid.Value.AscentShift)
                              + raised
                              + emphasis.Ascent;
-                // A picture alone on its line has no pitch of its own in the wrap: its line is the
+                // A picture with no text beside it has no pitch of its own in the wrap: its line is the
                 // mark line (MarkProperties: in a cell, the picture's own run) floored on the picture,
                 // with the leading a multiple adds under it — must match LayoutLineContents.
-                if (wrapped[i].Segments.Count == 0)
+                if (!HasText(wrapped[i]))
                 {
                     var markPitch = MarkPitch(paragraph);
                     var markLine = OnGrid(props, markPitch)?.Height ?? (float) CanonicalTextMeasurer.LineHeightPoints(
@@ -281,7 +284,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 }
                 else
                 {
-                    height = ImageLineHeight(height, ascent, tallestImage, props.LineSpacingRule, HasText(wrapped[i]), wrapped[i].Pitch);
+                    tallestImage -= Shortfall(props, natural);
+                    height = ImageLineHeight(height, ascent, tallestImage, props.LineSpacingRule, true, wrapped[i].Pitch);
                 }
             }
 
@@ -364,13 +368,15 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         // box rather than staying at the font's natural ascent; exact boxes hard-set the baseline at
         // 80% of the declared height, and an at-least box that grows anchors its ink at the bottom —
         // see LineAscentPoints for the probes.
-        var naturalPitch = segments.Count == 0 ? MarkPitch(paragraph) : line.Pitch;
+        var hasText = HasText(line);
+        var naturalPitch = hasText ? line.Pitch : MarkPitch(paragraph);
         if (slideLinePitch)
         {
             textAscent = SlideAscent(paragraph, line, naturalPitch);
         }
 
         // On the document grid the box is whole grid pitches and the text is centred in it.
+        var shortfall = Shortfall(props, textAscent);
         if (OnGrid(props, naturalPitch) is { } grid)
         {
             textHeight = grid.Height;
@@ -408,7 +414,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             maxImageHeight = Math.Max(maxImageHeight, Reach(image, props.LineSpacingRule));
         }
 
-        var hasText = HasText(line);
+        if (maxImageHeight > 0 &&
+            hasText)
+        {
+            maxImageHeight -= shortfall;
+        }
+
         var lineHeight = maxImageHeight > 0 ? ImageLineHeight(textHeight, textAscent, maxImageHeight, props.LineSpacingRule, hasText, naturalPitch) : textHeight;
 
         // A line holding only images puts its baseline on the line BOTTOM — the image sits on the
@@ -526,6 +537,9 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// (2026-10-11, a 72pt picture alone in a paragraph): under a 10pt Arial mark (11.5pt pitch) the
     /// line is 71.9 single, 77.9 at 1.5 and 83.9 double; under a 30pt mark (34.5) 71.9, 89.3 and 106.7,
     /// and 65.3 at 0.8. Beside two letters of text the three read 74.3, 79.7 and 113.3.</para>
+    ///
+    /// <para>A multiple under one takes as much off the line with text beside the picture as without
+    /// (<see cref="Shortfall"/>), so the picture reaches over the line's top.</para>
     /// </summary>
     static float ImageLineHeight(float textHeight, float textAscent, float tallestImage, LineSpacingRule rule, bool hasText, float naturalPitch)
     {
@@ -566,12 +580,24 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         return (height, Math.Max(0f, markPitch - boxHeight));
     }
 
-    // Whether a wrapped line carries any text glyphs beside its images.
+    // How much of the text's ascent a line-spacing multiple under one takes away, which a picture beside the text
+    // gives up as well. Word-probed (Word 16's XPS, 2026-12-28, a 40pt picture or shape beside 12pt Calibri, which
+    // reaches 11.65pt over its baseline and 3 under it): at 0.7 the baseline stands 3.6 to 4.2pt nearer the line
+    // above than at 1 and at 0.5 6pt, and the line below 0.6 and 1.2pt nearer the baseline, as text's own do. A line
+    // on the document grid is whole grid pitches and gives nothing up.
+    static float Shortfall(ParagraphProperties props, float naturalAscent) =>
+        props is {LineSpacingRule: LineSpacingRule.Auto, LineSpacingMultiplier: < 1, GridLinePitchPoints: <= 0}
+            ? naturalAscent * (float) (1 - props.LineSpacingMultiplier)
+            : 0;
+
+    // Whether a wrapped line carries any text beside its images. Spaces and tabs are none (SetsNoHeight): with a
+    // space between two 40pt drawings, before one or after one, Word's line is the 40pt it is without it, where a
+    // no-break space keeps a descent under them as a letter does (Word 16's XPS, 2026-12-28).
     static bool HasText(WrapLine line)
     {
         foreach (var segment in line.Segments)
         {
-            if (!string.IsNullOrWhiteSpace(segment.Text))
+            if (segment is {Blank: false, Text.Length: > 0})
             {
                 return true;
             }
@@ -853,14 +879,14 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// </summary>
     public (float Above, float Thickness) StrikeoutBand(RunProperties fontProperties)
     {
-        var size = CanonicalTextMeasurer.DrawnEmPoints(VerticalRunPosition.RenderSizePoints(fontProperties));
+        var size = CanonicalTextMeasurer.DrawnPixels(VerticalRunPosition.RenderSizePoints(fontProperties));
         var metrics = resolveFont(fontProperties.FontFamily, fontProperties.Bold, fontProperties.Italic);
         if (metrics is not {StrikeoutSize: > 0})
         {
-            return ((float) (size * 0.25), (float) pixelPoints);
+            return ((float) (size * pixelPoints * 0.25), (float) pixelPoints);
         }
 
-        var em = CanonicalTextMeasurer.PixelsFromPoints(size) / metrics.UnitsPerEm;
+        var em = (double) size / metrics.UnitsPerEm;
         return (Whole(metrics.StrikeoutPosition * em), Math.Max((float) pixelPoints, Whole(metrics.StrikeoutSize * em)));
 
         static float Whole(double pixels) =>
@@ -1225,8 +1251,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         return metrics.KernPairs;
     }
 
-    // Whether Word draws a run of compatibility mode 15 at its font's hinted widths, or at the plain
-    // advances rounded to the pixel, which is how it draws one it sets by the font's OpenType tables: one
+    // Whether Word draws a run of compatibility mode 15 at its font's hinted widths, or at the plain advances,
+    // each with its kern and rounded to the pixel, which is how it draws one it sets by the font's OpenType tables: one
     // that asks for a typographic feature, whatever comes of it, or is kerned by GPOS. A run of the bold
     // simulation is drawn at the hinted widths all the same. Read off Word's XPS (Word 16, 2026-12-24):
     // Century Gothic's 10pt i is 4px and 3 where the run asks; Verdana's 9pt g 10px and 9 where it kerns;
@@ -1583,7 +1609,10 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // autofit column, a frame) reads the same width off WrapLine.LinearWidth; Word's own columns run
     // 0.3px over it in compatibility mode 12 and 0.7px over in mode 15.
     static float LinearPoints(double pixels) =>
-        (float) (pixels * 72.0 / CanonicalTextMeasurer.ReferenceDpi);
+        (float) Points(pixels);
+
+    static double Points(double pixels) =>
+        pixels * 72.0 / CanonicalTextMeasurer.ReferenceDpi;
 
     // The two limits of the justified squeeze (BuildWrap.FitsSqueezed): how much of its width a space
     // gives up at most, and how large the squeeze per space may be against the stretch per space of
@@ -1880,7 +1909,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         // how far past the measure the line may run (BuildLineItems), which the fit takes off what it charges.
         (double FitPixels, bool EndsAligned, double ReachPixels) TabbedPixels(List<Piece> sequence)
         {
-            var (_, _, fitPixels, endsAligned, reachPixels) = BuildLineItems(
+            var (_, _, _, fitPixels, endsAligned, reachPixels) = BuildLineItems(
                 sequence,
                 0,
                 paragraph.Properties.TabStops,
@@ -2195,7 +2224,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 (extraGapPixels, extraLetterPixels) = Spread(linePieces, measurePixels - linePixels, lineSqueezed);
             }
 
-            var (segments, images, _, _, _) = BuildLineItems(
+            var (segments, images, moves, _, _, _) = BuildLineItems(
                 linePieces,
                 extraGapPixels,
                 paragraph.Properties.TabStops,
@@ -2238,11 +2267,9 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             // 12pt are 4px and 1px wider bold than regular, where the 0.6pt a glyph Word adds would
             // make them 20px wider; drawn at Word's pixels the regular 40pt line was 4px wide too.
             if (drawsAtWordPixels &&
-                extraGapPixels == 0 &&
-                images.Count == 0 &&
-                !HasTab(linePieces))
+                extraGapPixels == 0)
             {
-                width += DrawAtWordPixels(segments, CanonicalTextMeasurer.PixelsToPoints(measurePixels - endPixels - lineFit));
+                width += DrawAtWordPixels(segments, images, moves, CanonicalTextMeasurer.PixelsToPoints(measurePixels - endPixels - lineFit), paragraph.Properties.IsChartLabel);
             }
 
             var (raised, lowered) = PositionGrowth(segments);
@@ -2681,7 +2708,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // right, centre or decimal stop or runs over (BuildWrap.TabbedPixels), and ReachPixels how far past the
     // measure the line may run: the right indent, once a tab on it went to a stop that reaches the margin
     // (TabStopResolver.ReachesMargin). Under measureOnly no segment or image is built, only those worked out.
-    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, double FitPixels, bool EndsAligned, double ReachPixels) BuildLineItems(
+    (List<WrapSegment> Segments, IReadOnlyList<LaidOutImage> Images, List<PenMove> Moves, double FitPixels, bool EndsAligned, double ReachPixels) BuildLineItems(
         List<Piece> linePieces,
         double extraGapPixels,
         IReadOnlyList<TabStop> tabStops,
@@ -2696,6 +2723,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     {
         var segments = new List<WrapSegment>();
         var images = new List<LaidOutImage>();
+        var moves = new List<PenMove>();
         double cursor = 0, segmentStart = 0;
         // What tabs to right, centre and decimal stops advanced the pen since the line's last tab to a left
         // or default stop, which the measure is not charged for (BuildWrap.TabbedPixels). A left tab lands
@@ -2712,12 +2740,6 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             tabStops = WithHangingStop(tabStops, leftIndentPoints);
         }
 
-        // Where the last tab ended: the pen it left, and the stop it went to. A second tab from that pen
-        // starts at that stop, not at the pen rounded onto the pixel grid, which can fall just short of it
-        // and send the tab to the same stop again ("Bijlage 3:⇥⇥Pensioenregeling" with default stops
-        // 39.7pt apart).
-        double? lastTabPen = null;
-        var lastTabDestination = 0d;
         var segmentText = new StringBuilder();
         RunProperties? segmentFont = null;
         var segmentShift = 0f;
@@ -2752,6 +2774,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             if (piece.IsInset)
             {
                 FlushSegment();
+                moves.Add(new(segments.Count, Math.Round(piece.Pixels, MidpointRounding.AwayFromZero), piece.Pixels));
                 cursor += piece.Pixels;
                 continue;
             }
@@ -2764,13 +2787,14 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 FlushSegment();
                 var afterTab = pieceIndex + 1;
                 var tabStart = cursor;
-                var cursorFromMargin = lastTabPen == cursor
-                    ? lastTabDestination
-                    : lineOrigin + CanonicalTextMeasurer.PixelsToPoints(cursor);
+                // The pen as the line is laid out, not rounded to a pixel as text is drawn: rounded, it can stand
+                // short of the stop it is at, and the next tab goes to that stop again
+                var cursorFromMargin = lineOrigin + Points(cursor);
 
                 double destinationFromMargin;
                 TabStop? matchedStop;
                 var runsOver = false;
+                (TabAlignment Alignment, double Position) standsAt;
                 if (piece.Positional is { } positional)
                 {
                     // w:ptab snaps to no stop list — it jumps to a position taken from the text area
@@ -2783,6 +2807,13 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                         TabAlignment.Right => columnWidthPoints - MeasureFollowing(linePieces, afterTab),
                         TabAlignment.Center => basePosition + (columnWidthPoints - basePosition - MeasureFollowing(linePieces, afterTab)) / 2,
                         _ => basePosition
+                    };
+
+                    standsAt = positional.Alignment switch
+                    {
+                        TabAlignment.Right => (TabAlignment.Right, columnWidthPoints),
+                        TabAlignment.Center => (TabAlignment.Center, basePosition + (columnWidthPoints - basePosition) / 2),
+                        _ => (TabAlignment.Left, Math.Max(basePosition, cursorFromMargin))
                     };
 
                     // A ptab that would pull the text back behind the pen collapses, as a stop does.
@@ -2802,15 +2833,15 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                         () => MeasureFollowing(linePieces, afterTab),
                         tabStops,
                         defaultTabStopPoints,
-                        leftIndentPoints,
                         decimalPrefixWidth: tabStops.Any(_ => _.Alignment == TabAlignment.Decimal) ? MeasureDecimalPrefix(linePieces, afterTab) : null,
                         availableEndX: clampsStops ? columnWidthPoints : null,
                         indentEndX: columnWidthPoints - rightIndentPoints);
                     (destinationFromMargin, matchedStop, runsOver) = resolution;
+                    standsAt = resolution.StandsAt;
                     reachesMargin |= resolution.ReachesMargin;
                 }
 
-                var advanced = CanonicalTextMeasurer.PixelsFromPoints((float) (destinationFromMargin - lineOrigin));
+                var advanced = CanonicalTextMeasurer.PixelsFromPoints(destinationFromMargin - lineOrigin);
                 var aligned = piece.Positional is { } ptab
                     ? ptab.Alignment != TabAlignment.Left
                     : matchedStop is {Alignment: not TabAlignment.Left};
@@ -2823,7 +2854,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                     // left stop there, is the tab.
                     if (runsOver)
                     {
-                        alignedAdvance += CanonicalTextMeasurer.PixelsFromPoints((float) MeasureFollowing(linePieces, afterTab));
+                        alignedAdvance += CanonicalTextMeasurer.PixelsFromPoints(MeasureFollowing(linePieces, afterTab));
                     }
                 }
                 else
@@ -2835,8 +2866,6 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
                 endsAligned = aligned || runsOver;
                 cursor = Math.Max(cursor, advanced);
-                lastTabPen = cursor;
-                lastTabDestination = Math.Max(cursorFromMargin, destinationFromMargin);
 
                 // A leadered stop (a TOC's dot leader, a signature underscore) leaves a filler across the gap
                 // the tab opened; the painter tiles the glyph or strokes the rule. No leader on a default stop.
@@ -2852,6 +2881,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                     segments.Add(new(leaderX, leaderWidth, "", piece.Properties, matchedStop.Leader, Blank: true));
                 }
 
+                moves.Add(new(
+                    segments.Count,
+                    0,
+                    tabStart,
+                    standsAt.Alignment,
+                    CanonicalTextMeasurer.PixelsFromPoints((float) standsAt.Position) - Math.Round(CanonicalTextMeasurer.PixelsFromPoints((float) lineOrigin), MidpointRounding.AwayFromZero)));
                 continue;
             }
 
@@ -2860,13 +2895,18 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 FlushSegment();
                 if (!measureOnly)
                 {
+                    // Word draws a picture where the line was laid out, not on a whole pixel as it does text
                     images.Add(
                         image with
                         {
-                            X = (float) CanonicalTextMeasurer.PixelsToPoints(cursor)
+                            X = drawsAtWordPixels ? LinearPoints(cursor) : (float) CanonicalTextMeasurer.PixelsToPoints(cursor)
                         });
                 }
 
+                // It moves the pen by its width with what is over a pixel left off, to the EMU, and the text after
+                // it does not make that up: Word 16, 2026-12-28, modes 12 and 15, 72 widths from 10 to 200px
+                var drawn = Math.Floor(piece.Pixels + 0.00005);
+                moves.Add(new(segments.Count, drawn, drawn));
                 cursor += piece.Pixels;
                 continue;
             }
@@ -2902,6 +2942,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                 (extraGapPixels != 0 || piece.Text.Length == 0))
             {
                 FlushSegment();
+                moves.Add(new(segments.Count, Math.Round(piece.Pixels, MidpointRounding.AwayFromZero), piece.Pixels));
                 cursor += piece.Pixels + extraGapPixels;
                 continue;
             }
@@ -2946,7 +2987,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
         FlushSegment();
         var reachPixels = reachesMargin ? CanonicalTextMeasurer.PixelsFromPoints((float) rightIndentPoints) : 0;
-        return (segments, images, cursor - alignedAdvance, endsAligned, reachPixels);
+        return (segments, images, moves, cursor - alignedAdvance, endsAligned, reachPixels);
     }
 
     // Points of text following a tab, up to the next tab or the line end — what a right / centre / decimal
@@ -2959,7 +3000,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             sum += linePieces[index].Pixels;
         }
 
-        return CanonicalTextMeasurer.PixelsToPoints(sum);
+        return Points(sum);
     }
 
     // Points of text following a tab up to its decimal point, which a decimal stop stands on the stop's
@@ -2986,7 +3027,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             }
 
             sum += TextPixels(metrics, properties, piece.Text[..point]);
-            return CanonicalTextMeasurer.PixelsToPoints(sum);
+            return Points(sum);
         }
 
         return null;
@@ -3171,7 +3212,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
 
                     // The line reserves the picture's layout box — the extent plus its wp:effectExtent on
                     // every side (ImageEffectExtent) — and the picture draws inside it.
-                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: run.InlineImageRecolor, Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, Softening: run.InlineImageSoftening, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile ?? MetafileDrawing.For(run.InlineImageData, run.InlineImageContentType), ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints, Uncut: run.InlineImageUncut);
+                    var image = new LaidOutImage(0, imageWidth, imageHeight, data, run.InlineImageRotationDegrees, run.InlineImageFlipHorizontal, run.InlineImageFlipVertical, run.InlineImageCrop, Recolor: run.InlineImageRecolor, Opacity: run.InlineImageOpacity, Outline: run.InlineImageOutline, Softening: run.InlineImageSoftening, Shadow: run.InlineImageShadow, EffectExtent: run.InlineImageEffectExtent, Vector: vector, Metafile: run.InlineMetafile ?? MetafileDrawing.For(run.InlineImageData, run.InlineImageContentType), ClipToEllipse: run.InlineImageClipToEllipse, ClipSubpaths: run.InlineImageClipSubpaths, ClipLayers: run.InlineImageClipLayers, Revision: Revised(run), Raised: (float) run.Properties.BaselineShiftPoints, Uncut: run.InlineImageUncut);
                     pieces.Add(new(false, CanonicalTextMeasurer.PixelsFromPoints(image.BoxWidth), 0, "", run.Properties, image, false, false));
                 }
 
@@ -3545,206 +3586,6 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         };
     }
 
-    // Draws a line's runs as wide as Word draws them. Word breaks a line on the font's linear advances
-    // but DRAWS each glyph a whole pixel of its 120-dpi grid wide, at the em rounded to a whole pixel, a
-    // glyph of the bold simulation a pixel more (BoldSimulation.AdvancePoints). Read off Word's XPS
-    // (2026-11-08): _probe_kerndraw_c12 / _c15 (Aptos and Calibri at 10 to 48pt, kerned by Word's
-    // built-in Normal) and four corpus templates that do not kern (letters/13, resumes/06,
-    // newsletters/04, business/03).
-    // - In modes 12 and 14 a glyph is the 26.6 scaled advance round(units x ppem x 64 / upm) rounded up
-    //   from 30/64px; in mode 15 rounded to the nearest pixel, and for a face whose hinting moves its
-    //   advances (Century Gothic, Arial, Georgia) the width the hinting gives (NaturalWidths), unless the run
-    //   is set by the font's OpenType tables (IsDrawnAtHintedWidths). A run that kerns adds the pair's kern: in
-    //   modes 12 and 14 rounded to a whole pixel at the unrounded em and added to that pixel (1360 of
-    //   1360 Aptos advances, 1364 of 1364 Calibri); in mode 15 joined to the advance before rounding
-    //   (94% at 12pt). A run that does not kern draws the plain pixel (99-100% in the templates).
-    // - The pen is never pulled back, and at a space it is brought up by whole pixels to the linear
-    //   position (kerned where the run kerns) once it trails by more than 0.6px: 537 of 544 spaces in
-    //   the kerned probe, 90-100% of the templates'.
-    // Each run is drawn as wide as the pen takes it, every glyph where the pen stands when it reaches it
-    // (WrapSegment.GlyphX — the pen does not run evenly along a line), and everything after it on the
-    // line moves along. A run stretched by w:w spreads its glyphs evenly instead (CharacterSpacingPoints).
-    // Only where the line has the room, and by no more than it: Word narrows the spaces of a line that
-    // would overrun its measure, and so does GiveBack. A justified or squeezed line, or one with a tab,
-    // a leader or an inline picture, stays as it is. Returns the points the line grew by.
-    float DrawAtWordPixels(List<WrapSegment> segments, double roomPoints)
-    {
-        if (segments.Count == 0 ||
-            segments.Any(_ => _.Leader != TabLeader.None))
-        {
-            return 0;
-        }
-
-        // A phonetic guide's base is placed already, under its guide, and only moves along (LayRuby).
-        var deltas = new double[segments.Count];
-        var glyphCounts = new int[segments.Count];
-        var glyphPositions = new float[]?[segments.Count];
-        var growth = 0.0;
-        for (var index = 0; index < segments.Count; index++)
-        {
-            var segment = segments[index];
-            var properties = segment.Properties;
-            // A face that stands in for one not here (business-plans/15's Univers, measured on Tahoma)
-            // has its own pixels, not the missing face's, and spread its letters apart: it is drawn as
-            // laid out.
-            var metrics = resolveFont(properties.FontFamily, properties.Bold, properties.Italic);
-            if (segment.GlyphX != null ||
-                metrics is not {UnitsPerEm: > 0} ||
-                ownsFace?.Invoke(properties.FontFamily) == false)
-            {
-                continue;
-            }
-
-            var sizePoints = VerticalRunPosition.RenderSizePoints(properties);
-            var ppem = Math.Round(sizePoints * CanonicalTextMeasurer.ReferenceDpi / 72, MidpointRounding.AwayFromZero);
-            var linearEm = CanonicalTextMeasurer.EmPixels(sizePoints);
-            var scale = properties.CharacterScalePercent / 100.0;
-            // w:spacing tracking is drawn as a whole number of Word's pixels on every glyph, its own
-            // amount rounded half away from zero (_probe_track, 2026-11-28, Century Gothic 10pt): 0.1 and
-            // 0.2pt add nothing, 0.3pt (half a pixel) adds 1px, as do 0.4, 0.5 and 0.7pt, 1pt adds 2 and
-            // 2pt 3, and -0.3pt takes 1 away. A line it draws past its measure gives the excess back out
-            // of its spaces: agendas-minutes/07's 0.3pt body text runs to the margin, where adding the
-            // tracking unrounded left its lines up to 56px short of Word's. Compatibility mode 15 draws it
-            // the same (_probe_track15). A run stretched by w:w keeps it unrounded, as its painters scale
-            // the canvas.
-            var trackingPixels = scale == 1
-                ? (long) Math.Round(properties.CharacterSpacingPoints * CanonicalTextMeasurer.ReferenceDpi / 72, MidpointRounding.AwayFromZero)
-                : 0;
-            var linearTrackingPixels = scale == 1 ? properties.CharacterSpacingPoints * CanonicalTextMeasurer.ReferenceDpi / 72 : 0;
-            var extra = (scale == 1 ? 0 : properties.CharacterSpacingPoints) +
-                        (properties.SyntheticBold == SyntheticBold.Simulated ? BoldSimulation.AdvancePoints : 0);
-            var pieces = DrawnPieces(metrics, segment.Text, segment.Glyphs);
-            var kerning = Kerning(metrics, properties);
-            var hinted = IsDrawnAtHintedWidths(properties, kerning);
-            // Where each character is drawn, for the painters to put it there. Not for a run stretched by
-            // w:w: its painters scale the canvas about the run's start, so it keeps its glyphs spread.
-            var positions = scale == 1 ? new float[segment.Text.Length] : null;
-            var characters = 0;
-            var penPixels = 0L;
-            var linearPixels = 0.0;
-            for (var position = 0; position < pieces.Count; position++)
-            {
-                var piece = pieces[position];
-                if (positions != null)
-                {
-                    var at = (float) (penPixels * 72.0 / CanonicalTextMeasurer.ReferenceDpi + extra * position);
-                    for (var character = 0; character < piece.Length; character++)
-                    {
-                        positions[characters + character] = at;
-                    }
-                }
-
-                // The kern between the piece's last glyph and the next one's first
-                var kern = kerning != null && position + 1 < pieces.Count
-                    ? kerning.KernUnits(piece.Glyphs[^1].Glyph, pieces[position + 1].Glyphs[0].Glyph)
-                    : 0;
-                var glyphs = piece.Glyphs.Count;
-                var units = 0L;
-                var pixels = 0L;
-                for (var glyphIndex = 0; glyphIndex < glyphs; glyphIndex++)
-                {
-                    var (glyph, drawnCharacter) = piece.Glyphs[glyphIndex];
-                    var advance = metrics.GlyphAdvanceUnits(glyph);
-                    units += advance;
-                    if (squeezeJustifiedLines)
-                    {
-                        // The kern belongs to the piece's last glyph, the one before the next piece.
-                        var withKern = advance + (glyphIndex == glyphs - 1 ? kern : 0);
-                        if (!hinted)
-                        {
-                            pixels += (long) Math.Floor(withKern * ppem / metrics.UnitsPerEm + 0.5);
-                            continue;
-                        }
-
-                        var scaled = (long) Math.Round(withKern * ppem * 64 / metrics.UnitsPerEm, MidpointRounding.AwayFromZero);
-                        // A face whose hinting moves its advances is drawn at the hinted width
-                        // (NaturalWidths): the rounded advance and what the hinting adds to it.
-                        pixels += (scaled + 32) / 64;
-                        if (drawnCharacter is { } character)
-                        {
-                            pixels += metrics.NaturalWidths?.Adjustment((int) ppem, character) ?? 0;
-                        }
-                    }
-                    else
-                    {
-                        var scaled = (long) Math.Round(advance * ppem * 64 / metrics.UnitsPerEm, MidpointRounding.AwayFromZero);
-                        pixels += (scaled + 34) / 64;
-                    }
-                }
-
-                if (!squeezeJustifiedLines)
-                {
-                    pixels += (long) Math.Round(kern * linearEm / metrics.UnitsPerEm, MidpointRounding.AwayFromZero);
-                }
-
-                penPixels += pixels + trackingPixels;
-                linearPixels += (units + kern) * linearEm / metrics.UnitsPerEm + linearTrackingPixels;
-                var isSpace = piece.Length == 1 && segment.Text[characters] == ' ';
-                characters += piece.Length;
-                if (isSpace)
-                {
-                    penPixels = Math.Max(penPixels, (long) Math.Floor(linearPixels + spaceCatchUpPixels));
-                }
-            }
-
-            var pen = penPixels * 72.0 / CanonicalTextMeasurer.ReferenceDpi * scale + extra * pieces.Count;
-            glyphCounts[index] = pieces.Count;
-            glyphPositions[index] = positions;
-            deltas[index] = pen - segment.Width;
-            growth += deltas[index];
-        }
-
-        // A line that would overrun its measure gives back the excess, as Word narrows its spaces.
-        var drawnDeltas = (double[]) deltas.Clone();
-        if (growth > roomPoints)
-        {
-            var excess = growth - Math.Max(0, roomPoints);
-            var positive = deltas.Where(_ => _ > 0).Sum();
-            for (var index = 0; index < deltas.Length; index++)
-            {
-                if (deltas[index] > 0)
-                {
-                    deltas[index] -= excess * deltas[index] / positive;
-                }
-            }
-        }
-
-        var shift = 0.0;
-        for (var index = 0; index < segments.Count; index++)
-        {
-            var segment = segments[index];
-            var delta = glyphCounts[index] > 0 ? deltas[index] : 0;
-            if (glyphPositions[index] is { } positions)
-            {
-                GiveBack(positions, segment.Text, drawnDeltas[index] - delta);
-                segments[index] = segment with
-                {
-                    X = (float) (segment.X + shift),
-                    Width = (float) (segment.Width + delta),
-                    GlyphX = positions
-                };
-            }
-            else
-            {
-                segments[index] = segment with
-                {
-                    X = (float) (segment.X + shift),
-                    Width = (float) (segment.Width + delta),
-                    Properties = glyphCounts[index] > 0 && Math.Abs(delta) > 0.001
-                        ? segment.Properties with
-                        {
-                            CharacterSpacingPoints = segment.Properties.CharacterSpacingPoints + delta / glyphCounts[index]
-                        }
-                        : segment.Properties
-                };
-            }
-
-            shift += delta;
-        }
-
-        return (float) shift;
-    }
-
     // What a run is drawn in, one after another: each character as the reader sees it, with the accents on it,
     // and where the font draws several by one glyph, those together (a ligature, FontMetrics.Substitute; an
     // emoji of several characters, FontMetrics.Compositions).
@@ -3843,46 +3684,6 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     // Length: of the run's text, in UTF-16. Character: the one a glyph is drawn for, null for a glyph the
     // font put together.
     readonly record struct DrawnPiece(int Length, List<(ushort Glyph, int? Character)> Glyphs);
-
-    // Narrows a run drawn at Word's pen positions by the points its line gave back, out of its spaces as
-    // Word narrows them (DrawAtWordPixels), or out of every glyph alike where the run has no space. The
-    // characters one glyph draws stay together.
-    static void GiveBack(float[] positions, string text, double points)
-    {
-        if (points <= 0.0001)
-        {
-            return;
-        }
-
-        var spaces = text.Count(_ => _ == ' ');
-        var taken = 0.0;
-        var pending = 0.0;
-        var previous = float.NaN;
-        for (var index = 0; index < positions.Length; index++)
-        {
-            if (positions[index] != previous)
-            {
-                taken += pending;
-                pending = 0;
-                previous = positions[index];
-            }
-
-            positions[index] -= (float) taken;
-            if (spaces == 0)
-            {
-                pending += points / positions.Length;
-            }
-            else if (text[index] == ' ')
-            {
-                taken += points / spaces;
-            }
-        }
-    }
-
-    // At a space Word brings its drawn pen up to the linear position the line was laid out on once it
-    // trails that by more than 0.6px, to the whole pixel: the pen goes to floor(linear + 0.4)
-    // (DrawAtWordPixels).
-    const double spaceCatchUpPixels = 0.4;
 
     // A runless paragraph that exists only to carry a section break's sectPr contributes its spacing but
     // no line box (ParagraphElement.IsSectionBreakMark). Not keyed on IsAnchorOnlyMark: Word gives a

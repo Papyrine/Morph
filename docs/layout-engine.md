@@ -284,8 +284,10 @@ Word DRAWS glyphs and Word does not break lines there. Asked directly instead of
 - ***Autofit.** 990 single-cell tables: the column is the linear width plus the cell's chrome, within 1px
   on 902 and within 1.7px on all (`docs/word-features.md`, Table Auto-fit).*
 - ***What the XPS records instead.** Whole-pixel glyph advances at the em rounded to a whole pixel. Inside
-  a run the pen may fall about 5px behind its linear position before a glyph is widened by a pixel (one
-  glyph repeated 5 to 160 times, 300 runs: 296 within 1px of that model, 235 of a per-glyph one). A run
+  a run the pen may fall 5.5px behind its linear position before a glyph is widened by a pixel (2026-12-28;
+  first read as about 5, off one glyph repeated 5 to 160 times, 300 runs: 296 within 1px of that model, 235
+  of a per-glyph one). The whole of the pen's way, tabs and pictures included, is `docs/word-features.md`,
+  Kerning, "how Word's pen goes along a line". A run
   that kerns draws each pair's kern rounded to a whole pixel on top (2026-11-08, `_probe_kerndraw_c12`).
   A space brings the pen up to `floor(linear + 0.4)` when that is ahead of it — only once it trails the
   linear position by more than 0.6px — and never pulls it back when it is ahead. And a line that drew wider than its measure has its spaces narrowed until it fits — which is what

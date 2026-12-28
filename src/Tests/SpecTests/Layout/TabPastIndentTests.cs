@@ -1,10 +1,10 @@
 /// <summary>
 /// What Word does with a tab to a stop at or past a paragraph's right indent, by compatibility mode, and
-/// with a tab whose text does not fit the line it opens. Word-probed by rendering (Word 16, 2026-12-16, the
-/// positions read off the XPS it exports): "NameName…" (eight, 256pt) then a tab and "M"s (each 10pt),
-/// Arial 12 on a 468pt measure, under a 36pt right indent unless a case says otherwise, so the indent
-/// stands at 432pt and the margin at 468pt. Word draws on a grid that set the "M"s 10.2pt wide; the
-/// expected starts here are where the same alignment puts Morph's 10pt "M"s.
+/// with a tab whose text does not fit the line it opens. Word-probed by rendering (Word 16, 2026-12-16 and 28,
+/// the positions read off the XPS it exports, less the thousandth its page is wider): "NameName…" (eight,
+/// 256pt) then a tab and "M"s, Arial 12 on a 468pt measure, under a 36pt right indent unless a case says
+/// otherwise, so the indent stands at 432pt and the margin at 468pt. An "M" is 10pt as the line is laid out,
+/// which is what breaks it, and 10.2pt as it is drawn, which is what a stop aligns.
 /// </summary>
 public class TabPastIndentTests
 {
@@ -100,7 +100,7 @@ public class TabPastIndentTests
         var lines = mode15.LayoutLineContents(Paragraph(names, Alignment(alignment), stop, number + Ms(30)), 468);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - 256)).IsLessThanOrEqualTo(2.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - 256)).IsLessThanOrEqualTo(0.5);
         await Assert.That(LineText(lines[0])).IsEqualTo(number + Ms(onTheLine));
         await Assert.That(LineText(lines[1])).IsEqualTo(Ms(30 - onTheLine));
     }
@@ -120,22 +120,22 @@ public class TabPastIndentTests
         await Assert.That(LineText(lines[1]).Trim()).IsEqualTo(Words(words - onTheLine));
     }
 
-    // Text that fits there is set as the stop says: 180pt from a right stop at 432 runs from the pen to 436
-    // on the one line; 100pt ends at a right stop at 432 or 440; a centre or decimal stop at 432 or 440 ends
-    // text that would run past the margin at the margin, not the indent (Word 288.1, 278.1 and 366.2).
+    // Text that fits there is set as the stop says: 18 "M"s at a right stop at 432 run from the pen past it
+    // on the one line; ten end at a right stop at 432 or 440; a centre or decimal stop at 432 or 440 ends
+    // text that would run past the margin at the margin, not the indent.
     [Test]
-    [Arguments("right", 432, "", 18, 256.0)]
-    [Arguments("right", 432, "", 10, 332.0)]
-    [Arguments("right", 440, "", 10, 340.0)]
-    [Arguments("center", 432, "", 18, 288.0)]
-    [Arguments("decimal", 432, "1.", 18, 278.0)]
-    [Arguments("center", 440, "", 10, 368.0)]
+    [Arguments("right", 432, "", 18, 256.2)]
+    [Arguments("right", 432, "", 10, 330.0)]
+    [Arguments("right", 440, "", 10, 337.8)]
+    [Arguments("center", 432, "", 18, 284.4)]
+    [Arguments("decimal", 432, "1.", 18, 274.2)]
+    [Arguments("center", 440, "", 10, 366.0)]
     public async Task Mode15_StopPastTheIndent_SetsTextThatFitsTheMargin(string alignment, double stop, string number, int count, double textStart)
     {
         var lines = mode15.LayoutLineContents(Paragraph(names, Alignment(alignment), stop, number + Ms(count)), 468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
     // A left stop there sets the text at the stop and breaks it at the margin: three "M"s from 432, two from
@@ -148,38 +148,37 @@ public class TabPastIndentTests
         var lines = mode15.LayoutLineContents(Paragraph(names, TabAlignment.Left, stop, Ms(30)), 468);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - stop)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - stop)).IsLessThanOrEqualTo(0.5);
         await Assert.That(LineText(lines[0])).IsEqualTo(Ms(onTheLine));
         await Assert.That(LineText(lines[1])).IsEqualTo(Ms(30 - onTheLine));
     }
 
-    // A right, centre or decimal stop past the margin is clamped to the indent: 100pt ends at 432 (Word drew
-    // the right one from 330.4, the decimal one's "1" from 320.2).
+    // A right, centre or decimal stop past the margin is clamped to the indent: the text ends at 432.
     [Test]
-    [Arguments("right", 480, "", 332.0)]
-    [Arguments("right", 500, "", 332.0)]
-    [Arguments("center", 500, "", 332.0)]
-    [Arguments("decimal", 500, "1.", 322.0)]
+    [Arguments("right", 480, "", 330.0)]
+    [Arguments("right", 500, "", 330.0)]
+    [Arguments("center", 500, "", 330.0)]
+    [Arguments("decimal", 500, "1.", 319.8)]
     public async Task Mode15_StopPastTheMargin_IsClampedToTheIndent(string alignment, double stop, string number, double textStart)
     {
         var lines = mode15.LayoutLineContents(Paragraph(names, Alignment(alignment), stop, number + Ms(10)), 468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
     // A stop past the margin, and one inside the indent, wrap the tab as a stop does without an indent: the
-    // text ends on the next line at the indent (Word from 126.1) or at the stop (Word 114.1 and 236.6).
+    // text ends on the next line at the indent or at the stop.
     [Test]
-    [Arguments(500, 30, 132.0)]
-    [Arguments(420, 30, 120.0)]
-    [Arguments(420, 18, 240.0)]
+    [Arguments(500, 30, 126.0)]
+    [Arguments(420, 30, 114.0)]
+    [Arguments(420, 18, 236.4)]
     public async Task Mode15_StopsThatDoNotReachTheMargin_WrapTheTab(double stop, int count, double textStart)
     {
         var lines = mode15.LayoutLineContents(Paragraph(names, TabAlignment.Right, stop, Ms(count)), 468);
 
         await Assert.That(lines.Count).IsEqualTo(2);
-        await Assert.That(Math.Abs(TextStart(lines[1]) - textStart)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[1]) - textStart)).IsLessThanOrEqualTo(0.5);
     }
 
     // Mode 14: a left stop at or past the indent sets the text at the stop and runs it over on the one line, as
@@ -194,7 +193,7 @@ public class TabPastIndentTests
         var lines = mode14.LayoutLineContents(Paragraph(names, TabAlignment.Left, stop, Ms(30), rightIndent), 468);
 
         await Assert.That(lines.Count).IsEqualTo(1);
-        await Assert.That(Math.Abs(TextStart(lines[0]) - stop)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[0]) - stop)).IsLessThanOrEqualTo(0.5);
         await Assert.That(LineText(lines[0])).IsEqualTo(Ms(30));
     }
 
@@ -212,7 +211,7 @@ public class TabPastIndentTests
 
         await Assert.That(lines.Count).IsEqualTo(3);
         await Assert.That(LineText(lines[0])).IsEqualTo("");
-        await Assert.That(Math.Abs(TextStart(lines[1]) - stop)).IsLessThanOrEqualTo(1.0);
+        await Assert.That(Math.Abs(TextStart(lines[1]) - stop)).IsLessThanOrEqualTo(0.5);
         await Assert.That(LineText(lines[1])).IsEqualTo(Ms(onTheLine));
         await Assert.That(LineText(lines[2])).IsEqualTo(Ms(30 - onTheLine));
     }

@@ -546,7 +546,7 @@ sealed class SlideShapeParser(
         return new(
             color,
             width,
-            DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
+            LineDashReader.Read(declared),
             declared?.CapType?.Value == A.LineCapValues.Round,
             StrokeJoinReader.Read(source, shape.ShapeStyle, themeColors, placeholders.ResolveGeometrySource(shape)));
     }
@@ -666,7 +666,7 @@ sealed class SlideShapeParser(
             LineColorHex = outline.ColorHex,
             LineWidthPoints = outline.WidthPoints,
             // A connector's a:prstDash and a:ln/@cap: offset's frame of dashed rules drew solid
-            LineDashPattern = DocumentParser.MapPresetDashPattern(declared?.GetFirstChild<A.PresetDash>()?.Val),
+            LineDashPattern = LineDashReader.Read(declared),
             RoundCap = declared?.CapType?.Value == A.LineCapValues.Round,
             LineJoin = StrokeJoinReader.Read(shapeProperties, style, themeColors),
             Subpaths = [path],
@@ -850,7 +850,7 @@ sealed class SlideShapeParser(
         }
 
         var blip = picture.BlipFill.Blip;
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(PictureGeometry(picture, placeholder, placeholders), box.Width, box.Height);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(PictureGeometry(picture, placeholder, placeholders), box.Width, box.Height);
 
         return new FloatingImageElement
         {
@@ -872,6 +872,7 @@ sealed class SlideShapeParser(
             Outline = PictureOutline(picture, placeholder, placeholders),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
+            ClipLayers = clipLayers,
             Recolor = BlipReader.ReadRecolor(blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(blip),
             Softening = BlipReader.ReadSoftening(picture.ShapeProperties),
@@ -913,7 +914,7 @@ sealed class SlideShapeParser(
             return null;
         }
 
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
         var crop = background.Crop ?? new();
         var across = 1 - crop.Left - crop.Right;
         var down = 1 - crop.Top - crop.Bottom;
@@ -939,6 +940,7 @@ sealed class SlideShapeParser(
             },
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
+            ClipLayers = clipLayers,
             Recolor = background.Recolor,
             Opacity = background.Opacity,
             RelativeHeight = ordinal
@@ -985,6 +987,7 @@ sealed class SlideShapeParser(
                 VerticalAnchor = VerticalAnchor.Paragraph,
                 Preset = ResolvePreset(geometrySource),
                 Subpaths = subpaths,
+                Layers = ShapeParser.Layers(geometrySource, box.Width, box.Height),
                 LineColorHex = line?.ColorHex,
                 LineWidthPoints = line?.WidthPoints,
                 LineDashPattern = line?.Dashes,
@@ -998,7 +1001,7 @@ sealed class SlideShapeParser(
             };
         }
 
-        var (clipToEllipse, clipSubpaths) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
+        var (clipToEllipse, clipSubpaths, clipLayers) = BlipReader.ReadPictureClip(geometrySource, box.Width, box.Height);
         return new FloatingImageElement
         {
             ImageData = data,
@@ -1018,6 +1021,7 @@ sealed class SlideShapeParser(
             Crop = BlipReader.OverOutline(BlipReader.ReadCrop(fill), clipSubpaths),
             ClipToEllipse = clipToEllipse,
             ClipSubpaths = clipSubpaths,
+            ClipLayers = clipLayers,
             Recolor = BlipReader.ReadRecolor(fill.Blip, themeColors),
             Opacity = BlipReader.ReadBlipOpacity(fill.Blip),
             Softening = softening,
@@ -1638,7 +1642,9 @@ sealed class SlideShapeParser(
             width,
             color,
             solid == null ? 1 : ShapeParser.ExtractSolidFillAlpha(solid),
-            Join: StrokeJoinReader.Read(properties, picture.ShapeStyle, themeColors, picture.ShapeProperties));
+            Join: StrokeJoinReader.Read(properties, picture.ShapeStyle, themeColors, picture.ShapeProperties),
+            Dashes: LineDashReader.Read(properties?.GetFirstChild<A.Outline>()),
+            RoundCap: properties?.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round);
     }
 
     // DrawingML's line width where nothing states one, which PowerPoint draws too (4px at 384 dpi).

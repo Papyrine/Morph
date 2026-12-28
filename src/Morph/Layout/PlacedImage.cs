@@ -10,7 +10,8 @@
 /// painter applies as a colour filter over whatever it draws, and <see cref="Opacity"/> is the blip's
 /// constant transparency (<c>a:alphaModFix</c>), which it composites with. A <see cref="Tile"/> is a
 /// picture fill that repeats: the painter lays the picture edge to edge at the tile's size from the
-/// tile's origin, cut to the box and to the clip, instead of stretching it over the box.
+/// tile's origin, cut to the box and to the clip, instead of stretching it over the box. The contours of a clip
+/// are taken together by the even-odd rule.
 ///
 /// One with soft edges or a blur says so in <see cref="Softening"/>, and a painter asks
 /// <see cref="SoftPictures"/> for what to draw in its place. So does a <see cref="Shape"/> with either, whose
@@ -59,4 +60,21 @@ sealed record PlacedImage(
     IReadOnlyList<PlacedItem>? Composed = null,
     ImageSoftening? Softening = null,
     FloatingShapeElement? Shape = null,
-    IReadOnlyList<PlacedItem>? Metafile = null) : PlacedItem(X, Y, Width, Height);
+    IReadOnlyList<PlacedItem>? Metafile = null) : PlacedItem(X, Y, Width, Height)
+{
+    /// <summary>
+    /// How far past its box a picture in a line of text draws on each side, turned as it is and with the line
+    /// round it and its shadow, when what it stands in cuts it (<c>Fragmenter.CutPictures</c>). Null for what
+    /// nothing cuts.
+    /// </summary>
+    public ImageEffectExtent? Reach { get; init; }
+
+    /// <summary>
+    /// What <see cref="ClipSubpaths"/> are made of (<see cref="FloatingImageElement.ClipLayers"/>). A painter sees none:
+    /// the picture is placed as one for each (<c>Fragmenter.PlacePicture</c>).
+    /// </summary>
+    public IReadOnlyList<ShapeLayer>? ClipLayers { get; init; }
+
+    /// <summary>Whether it is cut to an outline, and so does not fill its box.</summary>
+    public bool IsCut => ClipToEllipse || ClipSubpaths != null || ClipLayers != null;
+}

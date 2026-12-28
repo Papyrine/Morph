@@ -40,6 +40,7 @@ sealed class CustomShapePath
         var fill = path.Fill?.Value ?? A.PathFillModeValues.Norm;
         Filled = fill != A.PathFillModeValues.None;
         Stroked = path.Stroke?.Value ?? true;
+        LineCentred = path.ExtrusionOk?.Value == false;
         if (fill == A.PathFillModeValues.Lighten)
         {
             Shade = ShapeLayer.More;
@@ -70,6 +71,9 @@ sealed class CustomShapePath
 
     /// <summary>Whether the shape's line runs along the path.</summary>
     public bool Stroked { get; }
+
+    /// <inheritdoc cref="ShapeLayer.LineCentred"/>
+    public bool LineCentred { get; }
 
     /// <summary>How far the fill is taken towards white, or below zero towards black.</summary>
     public double Shade { get; }

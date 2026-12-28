@@ -11,4 +11,10 @@ abstract class DocumentElement
     /// snapshots, which print an element's public state and would carry it on every element.
     /// </summary>
     internal bool NotPrinted { get; init; }
+
+    /// <summary>
+    /// The floating group this is a member of, where a text box of the group takes its size from its text, or
+    /// null. Internal for the same reason.
+    /// </summary>
+    internal FloatingGroup? Group { get; set; }
 }

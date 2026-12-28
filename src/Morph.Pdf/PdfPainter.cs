@@ -185,9 +185,10 @@ static class PdfPainter
     // See SkiaPainter.PaintClipGroup.
     static void PaintClipGroup(PdfRenderContext context, Surface surface, PlacedClipGroup clip, bool rasterizeWordArt, Action<ExportWarning>? onWarning)
     {
+        var (across, down) = clip.Scale(context.Stretch);
         using var layer = clip.Figures is { } figures
-            ? PdfShapeDrawing.ClipFigures(surface, figures, clip.X, clip.Y)
-            : PdfShapeDrawing.ClipRectangle(surface, clip.X, clip.Y, clip.Width, clip.Height);
+            ? PdfShapeDrawing.ClipFigures(surface, figures, clip.X, clip.Y, across, down)
+            : PdfShapeDrawing.ClipRectangle(surface, clip.X * across, clip.Y * down, clip.Width * across, clip.Height * down);
         foreach (var item in clip.Items)
         {
             PaintItem(context, surface, item, rasterizeWordArt, onWarning);
@@ -714,7 +715,7 @@ static class PdfPainter
         }
 
         using var path = builder.Build();
-        return surface.PushClip(path);
+        return surface.PushClip(path, FillRule.EvenOdd);
     }
 
     // The picture's a:ln (see SkiaPainter.PaintImageOutline).
@@ -816,17 +817,6 @@ static class PdfPainter
             }
 
             var isEllipse = shape.Geometry == GroupShapeGeometry.Ellipse;
-
-            if (shape.Shadow is { } shadow)
-            {
-                var shadowColor = PdfRenderContext.ParseColor(shadow.ColorHex).WithAlpha(shadow.Alpha);
-                var shadowX = x + shadow.OffsetX * scaleX;
-                var shadowY = y + shadow.OffsetY * scaleY;
-                if (GroupShapePath(shape, shadowX, shadowY, width, height, isEllipse) is { } shadowPath)
-                {
-                    PdfShapeDrawing.Fill(surface, shadowPath, context.GetFill(shadowColor, GroupFillRule(shape)));
-                }
-            }
 
             if (shape.ImageData != null)
             {

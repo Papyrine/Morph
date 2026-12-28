@@ -263,10 +263,10 @@ public class SlideFidelityTests
         await Assert.That(Slide("business-cards-horizontal-layout", 1).OfType<FloatingTextBoxElement>()
             .Any(_ => _.Content.Paragraphs().Any(_ => _.Runs.Any(_ => _.Text.Contains("Business Cards"))))).IsFalse();
 
-    // offset's layout frames the slide in dashed connectors.
+    // offset's layout frames the slide in dashed connectors, whose round ends are within each dash.
     [Test]
     public async Task A_dashed_connector_keeps_its_dash() =>
-        await Assert.That(Slide("offset", 1).OfType<FloatingShapeElement>().Any(_ => _.LineDashPattern is [4, 3])).IsTrue();
+        await Assert.That(Slide("offset", 1).OfType<FloatingShapeElement>().Any(_ => _ is {LineDashPattern: [3, 4], RoundCap: true})).IsTrue();
 
     // leaf's master bullets in Wingdings 0x9E, an orange middle dot; archive's at 80% of the text;
     // color-block's in Arial, drawn in it.

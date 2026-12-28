@@ -20,7 +20,8 @@
 /// margin's foot, 689.8-720pt, and to its middle, 380.9-411.1pt. A box turned nearer a quarter round than upright
 /// goes by the box as it is seen (<see cref="FloatingTextBoxElement.IsQuarterTurned"/>), fitted or not: 200 by
 /// 100pt a quarter round stood at 520-720pt on the margin's foot, and fitted at 290.9-321.1pt across. One in a
-/// group keeps the corner it has in the group, unturned, and moves nothing beside it.</para>
+/// group keeps the corner it has in the group, unturned, and moves nothing beside it but the whole of the group
+/// (<see cref="Place"/>).</para>
 ///
 /// <para>In a line of text the line keeps room for the box it comes to (<see cref="Room"/>).</para>
 /// </remarks>
@@ -32,7 +33,7 @@ static class TextBoxSize
     /// </summary>
     public static FloatingTextBoxElement Of(FloatingTextBoxElement textBox, CanonicalParagraphMeasurer measurer)
     {
-        if (textBox is {FitsText: false, NoWrap: false} and not {IsQuarterTurned: true, IsAligned: true})
+        if (textBox is {FitsText: false, NoWrap: false})
         {
             return textBox;
         }
@@ -78,14 +79,6 @@ static class TextBoxSize
                 geometry.Layers(width, height))
             : sized;
     }
-
-    /// <summary>
-    /// The box where it stands at the size the file states, for what draws it without measuring its text.
-    /// </summary>
-    public static FloatingTextBoxElement AsStated(FloatingTextBoxElement textBox) =>
-        textBox is {IsQuarterTurned: true, IsAligned: true}
-            ? Placed(textBox, textBox.WidthPoints, textBox.HeightPoints)
-            : textBox;
 
     /// <summary>
     /// The room a drawing in a line of text takes there, from the top left of the box the file gives it, where a
@@ -148,15 +141,91 @@ static class TextBoxSize
         }
     }
 
+    /// <summary>
+    /// Where a floating group stands whose text boxes take their size from their text, and by how much that moves
+    /// its members, whose places are those the file gives them.
+    /// </summary>
+    /// <remarks>
+    /// Word-probed (Word 16, 2026-12-28; a group of 300 by 200pt with a rectangle of 60 by 40pt at 40, 30, another
+    /// at 60, 120, and a text box of 150 by 40pt at 120, 50). With the box at a size of its own the group stood by
+    /// the 300 by 200pt it states. With one that fits its text, of one line or six, or that does not wrap, its box
+    /// was the one about its members at the sizes they came to, a member outside what the group states with them:
+    /// that box's corner was at the group's offset, 40pt left of and 30pt above where the file has each, that box
+    /// was aligned to the page's right and foot, and text went round that box. Turned 30 and 90 degrees, it is the
+    /// box in the group's own axes, turned about its own middle, and turned a quarter it is aligned as it is seen
+    /// (<see cref="OpenXmlExtensions.ParsePositioning"/>).
+    /// </remarks>
+    public static GroupPlace Place(FloatingGroup group, CanonicalParagraphMeasurer measurer) =>
+        measurer.GroupPlaces.GetValue(group, _ => PlaceGroup(_, measurer));
+
+    static GroupPlace PlaceGroup(FloatingGroup group, CanonicalParagraphMeasurer measurer)
+    {
+        var (sine, cosine) = Math.SinCos(group.RotationDegrees * Math.PI / 180);
+        var (left, top) = (double.MaxValue, double.MaxValue);
+        var (right, bottom) = (double.MinValue, double.MinValue);
+        foreach (var (x, y, width, height, degrees) in group.Frames)
+        {
+            Include(x, y, width, height, degrees);
+        }
+
+        foreach (var declared in group.TextBoxes)
+        {
+            var textBox = Of(declared, measurer);
+            Include(textBox.HorizontalPositionPoints - group.Corner.X, textBox.VerticalPositionPoints - group.Corner.Y, textBox.WidthPoints, textBox.HeightPoints, textBox.RotationDegrees);
+        }
+
+        return Stand((left + right) / 2, (top + bottom) / 2, right - left, bottom - top);
+
+        // The box of this size whose middle the file has so far across and down from the group's, in the group's
+        // axes: its middle is put where the offset or the alignment has it.
+        GroupPlace Stand(double across, double down, double width, double height)
+        {
+            var isQuarterTurned = !group.BoxStaysUnturned && WrapArea.IsQuarterTurned(group.RotationDegrees);
+            var middleX = group.AlignedAcross is { } partLeft
+                ? Aligned(group.WidthPoints, group.HeightPoints, isQuarterTurned ? height : width, partLeft)
+                : width / 2;
+            var middleY = group.AlignedDown is { } partAbove
+                ? Aligned(group.HeightPoints, group.WidthPoints, isQuarterTurned ? width : height, partAbove)
+                : height / 2;
+            return new(
+                (middleX - width / 2, middleY - height / 2, width, height),
+                (float) (middleX - group.WidthPoints / 2 - across * cosine + down * sine),
+                (float) (middleY - group.HeightPoints / 2 - across * sine - down * cosine));
+
+            // From where the stated box starts, which was put where the one it is seen in is aligned
+            double Aligned(double stated, double other, double seen, double part)
+            {
+                var statedSeen = isQuarterTurned ? other : stated;
+                return (stated - statedSeen) / 2 + (statedSeen - seen) * part + seen / 2;
+            }
+        }
+
+        // A member's box in the group's own axes, from the group's middle
+        void Include(double x, double y, double width, double height, double degrees)
+        {
+            var fromMiddleX = x + width / 2 - group.WidthPoints / 2;
+            var fromMiddleY = y + height / 2 - group.HeightPoints / 2;
+            var middleX = fromMiddleX * cosine + fromMiddleY * sine;
+            var middleY = fromMiddleY * cosine - fromMiddleX * sine;
+            if (WrapArea.IsQuarterTurned(degrees - group.RotationDegrees))
+            {
+                (width, height) = (height, width);
+            }
+
+            left = Math.Min(left, middleX - width / 2);
+            right = Math.Max(right, middleX + width / 2);
+            top = Math.Min(top, middleY - height / 2);
+            bottom = Math.Max(bottom, middleY + height / 2);
+        }
+    }
+
     static FloatingTextBoxElement Placed(FloatingTextBoxElement textBox, double width, double height)
     {
         // The side of the box that is kept or aligned, and back from there to the box's own.
         var turned = textBox is {IsQuarterTurned: true, InGroup: false};
         var (frameWidth, frameHeight) = turned ? (height, width) : (width, height);
         var left = Side(textBox.AlignedAcross, textBox.WidthPoints, textBox.HeightPoints, frameWidth);
-        var top = textBox.VerticalStrip != null && textBox.AlignedDown != null
-            ? 0
-            : Side(textBox.AlignedDown, textBox.HeightPoints, textBox.WidthPoints, frameHeight);
+        var top = Side(textBox.VerticalStrip == null ? textBox.AlignedDown : null, textBox.HeightPoints, textBox.WidthPoints, frameHeight);
 
         // A strip aligns the drawing by its height, a group's by the group's.
         var strip = textBox is {VerticalStrip: { } margin, InGroup: false}
@@ -171,16 +240,12 @@ static class TextBoxSize
             ),
             strip);
 
-        // Where the box as it is seen starts, from where it was placed at its declared size: aligned, by what
-        // is left of that, and otherwise where the declared box is seen.
+        // Where the box as it is seen starts, from where the declared one was placed unturned: where that one is
+        // seen, and aligned, further by its part of what is left of that.
         double Side(double? aligned, double declared, double other, double seen)
         {
-            if (aligned is { } fraction)
-            {
-                return (declared - seen) * fraction;
-            }
-
-            return turned ? (declared - other) / 2 : 0;
+            var declaredSeen = turned ? other : declared;
+            return (declared - declaredSeen) / 2 + (declaredSeen - seen) * (aligned ?? 0);
         }
     }
 

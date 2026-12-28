@@ -24,10 +24,12 @@ static class ImageSharpShapeDrawing
     /// </summary>
     internal static Pen Pen(Color color, float width, StrokeJoin join, IReadOnlyList<double>? dash = null, LineCap cap = LineCap.Butt)
     {
+        // A dash of no length is a dot where the cap is round (LineDashReader), and ImageSharp draws none
+        const float dot = 0.01f;
         var isDashed = dash is {Count: >= 2} && width > 0;
         var strokeOptions = new StrokeOptions
         {
-            LineCap = isDashed ? LineCap.Butt : cap,
+            LineCap = isDashed && cap != LineCap.Round ? LineCap.Butt : cap,
 
             // Past its limit a mitre is a bevel, which is MiterRevert here; plain Miter would square the
             // spike off instead
@@ -44,7 +46,7 @@ static class ImageSharpShapeDrawing
         }
 
         return isDashed
-            ? new PatternPen(new(color, width, [.. dash!.Select(_ => (float) _)])
+            ? new PatternPen(new(color, width, [.. dash!.Select(_ => Math.Max(dot, (float) _))])
             {
                 StrokeOptions = strokeOptions
             })

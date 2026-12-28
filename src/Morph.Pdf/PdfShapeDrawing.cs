@@ -119,15 +119,15 @@ static class PdfShapeDrawing
     }
 
     /// <summary>Clips to figures, each a list of points from the given corner.</summary>
-    public static Layer ClipFigures(Surface surface, IReadOnlyList<IReadOnlyList<(double X, double Y)>> figures, double x, double y)
+    public static Layer ClipFigures(Surface surface, IReadOnlyList<IReadOnlyList<(double X, double Y)>> figures, double x, double y, float scaleX = 1, float scaleY = 1)
     {
         using var builder = new PathBuilder();
         foreach (var figure in figures)
         {
             for (var index = 0; index < figure.Count; index++)
             {
-                var across = (float) (x + figure[index].X);
-                var down = (float) (y + figure[index].Y);
+                var across = (float) (x + figure[index].X) * scaleX;
+                var down = (float) (y + figure[index].Y) * scaleY;
                 if (index == 0)
                 {
                     builder.MoveTo(across, down);
@@ -275,7 +275,8 @@ static class PdfShapeDrawing
 
     /// <summary>
     /// Gives a stroke its preset dash (<c>a:prstDash</c>). The pattern is declared in multiples of the
-    /// stroke's width; Krilla takes it in points. A dashed stroke ends each dash flat.
+    /// stroke's width; Krilla takes it in points. A dashed stroke ends each dash flat,
+    /// unless its ends are round.
     /// </summary>
     internal static Stroke Dashed(Stroke stroke, IReadOnlyList<double>? pattern)
     {
@@ -287,7 +288,7 @@ static class PdfShapeDrawing
         return stroke with
         {
             DashArray = pattern.Select(_ => (float) (_ * stroke.Width)).ToArray(),
-            LineCap = LineCap.Butt
+            LineCap = stroke.LineCap == LineCap.Round ? LineCap.Round : LineCap.Butt
         };
     }
 

@@ -60,9 +60,10 @@ public class QuarterTurnedInlineTests
         var image = turned.Images.Single();
         var boxLeft = X(turned).X + X(turned).Width;
 
-        // Word: the 36pt box holds the 144x36 drawing turned upright, its foot on the baseline.
+        // Word: the 36pt box holds the 144x36 drawing turned upright, its foot on the baseline. The text before it
+        // is drawn to a whole pixel, and the drawing stands where the text's widths add up to.
         await Assert.That(image.Width).IsEqualTo(144f).Within(0.01f);
-        await Assert.That(image.X + image.Width / 2).IsEqualTo(boxLeft + 18f).Within(0.01f);
+        await Assert.That(image.X + image.Width / 2).IsEqualTo(boxLeft + 18f).Within(0.31f);
         await Assert.That(image.Y + image.Height / 2).IsEqualTo(turned.Baseline - 72f).Within(0.01f);
     }
 

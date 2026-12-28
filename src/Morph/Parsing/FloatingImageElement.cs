@@ -109,9 +109,16 @@ sealed class FloatingImageElement : DocumentElement
     public bool ClipToEllipse { get; init; }
 
     /// <summary>The picture's <c>pic:spPr</c> custom-geometry crop, as unit-square contours
-    /// (same representation as <see cref="FloatingShapeElement.Subpaths"/>). Skia/PDF clip the
-    /// draw to this path; ImageSharp draws unclipped (no canvas clip stack).</summary>
+    /// (same representation as <see cref="FloatingShapeElement.Subpaths"/>), which leave out what they
+    /// cover an even number of times.</summary>
     public IReadOnlyList<IReadOnlyList<(double X, double Y)>>? ClipSubpaths { get; init; }
+
+    /// <summary>
+    /// What <see cref="ClipSubpaths"/> are made of, where the outline is more than one plain path: the picture is
+    /// drawn in each that is filled, as much lighter or darker as that says, and its line goes round each that is
+    /// stroked. Null when the contours say it all.
+    /// </summary>
+    public IReadOnlyList<ShapeLayer>? ClipLayers { get; init; }
 
     /// <summary>What the blip does to the picture's colours; see <see cref="ImageElement.Recolor"/>.</summary>
     public ImageRecolor? Recolor { get; init; }
@@ -124,6 +131,9 @@ sealed class FloatingImageElement : DocumentElement
 
     /// <summary>The picture's soft edges and blur, null when it is as sharp as it is stored.</summary>
     public ImageSoftening? Softening { get; init; }
+
+    /// <summary>The shadow it casts, null when it casts none.</summary>
+    public DrawingShadow? Shadow { get; init; }
 
     /// <summary>
     /// Width as a fraction (0..1) of <see cref="WidthRelativeFrom"/>, parsed from
@@ -168,10 +178,11 @@ sealed class FloatingImageElement : DocumentElement
 
     /// <summary>
     /// Copy that shows a picture of itself, <paramref name="drawn"/>, which has the crop, the outline it is
-    /// cut to and the effects in its pixels, and stands <paramref name="spread"/> points out from it on every
-    /// side with as much less clearance around it. For an output that has no page to place it on.
+    /// cut to, its line and the effects in its pixels, all but its shadow, and stands <paramref name="besides"/>
+    /// points out from it at the left and the right and <paramref name="above"/> at the top and the bottom, with as
+    /// much less clearance around it. For an output that has no page to place it on.
     /// </summary>
-    public FloatingImageElement Drawn(byte[] drawn, double spread) =>
+    public FloatingImageElement Drawn(byte[] drawn, double besides, double above) =>
         new()
         {
             AnchorParagraph = AnchorParagraph,
@@ -179,18 +190,19 @@ sealed class FloatingImageElement : DocumentElement
             ImageData = drawn,
             ContentType = "image/png",
             Description = Description,
-            WidthPoints = WidthPoints + 2 * spread,
-            HeightPoints = HeightPoints + 2 * spread,
-            HorizontalPositionPoints = HorizontalPositionPoints - spread,
-            VerticalPositionPoints = VerticalPositionPoints - spread,
+            Shadow = Shadow,
+            WidthPoints = WidthPoints + 2 * besides,
+            HeightPoints = HeightPoints + 2 * above,
+            HorizontalPositionPoints = HorizontalPositionPoints - besides,
+            VerticalPositionPoints = VerticalPositionPoints - above,
             HorizontalAnchor = HorizontalAnchor,
             VerticalAnchor = VerticalAnchor,
             WrapType = WrapType,
             WrapTextSide = WrapTextSide,
-            WrapDistanceLeftPoints = WrapDistanceLeftPoints - spread,
-            WrapDistanceTopPoints = WrapDistanceTopPoints - spread,
-            WrapDistanceRightPoints = WrapDistanceRightPoints - spread,
-            WrapDistanceBottomPoints = WrapDistanceBottomPoints - spread,
+            WrapDistanceLeftPoints = WrapDistanceLeftPoints - besides,
+            WrapDistanceTopPoints = WrapDistanceTopPoints - above,
+            WrapDistanceRightPoints = WrapDistanceRightPoints - besides,
+            WrapDistanceBottomPoints = WrapDistanceBottomPoints - above,
             BehindText = BehindText,
             RelativeHeight = RelativeHeight,
             LayoutInCell = LayoutInCell,
@@ -245,9 +257,11 @@ sealed class FloatingImageElement : DocumentElement
             Crop = Crop,
             ClipToEllipse = ClipToEllipse,
             ClipSubpaths = ClipSubpaths,
+            ClipLayers = ClipLayers,
             Recolor = Recolor,
             Opacity = Opacity,
             Softening = Softening,
+            Shadow = Shadow,
             WidthPercent = WidthPercent,
             WidthRelativeFrom = WidthRelativeFrom,
             HeightPercent = HeightPercent,

@@ -185,7 +185,7 @@ public class MetafilePictureTests
         await AssertPixels(PictureFiles.Floating(Emf, frame: Frame(geometry: "ellipse")), (53, 53, white), (53, 107, white), (147, 53, white), (53, 80, red), (98, 52, red), (102, 52, blue), (146, 78, blue));
         await AssertPixels(PictureFiles.Inline(Emf, frame: Frame(geometry: "hexagon")), (22, 23, white), (25, 50, red), (60, 23, red), (110, 40, blue), (117, 24, white));
 
-        // Two boxes that lie over each other in the middle, which is no hole in it nor in any other picture
+        // Two boxes that lie over each other in the middle, where Word leaves a picture out (2026-12-28)
         const string boxes =
             """
             <a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="762000"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="100" h="60">
@@ -194,9 +194,8 @@ public class MetafilePictureTests
             """;
         foreach (var picture in new[] {Emf, PicturePainters.Png(200, 120, (x, _) => x < 100 ? red : blue)})
         {
-            await AssertPixels(PictureFiles.Inline(picture, frame: boxes), (30, 30, red), (50, 50, red), (50, 70, red), (30, 70, white), (80, 45, blue), (80, 30, white), (110, 60, white));
+            await AssertPixels(PictureFiles.Inline(picture, frame: boxes), (30, 30, red), (50, 50, white), (50, 70, red), (30, 70, white), (80, 45, blue), (80, 30, white), (110, 60, white));
 
-            // A ring's inner outline runs the other way
             await AssertPixels(PictureFiles.Inline(picture, frame: Frame(geometry: "donut")), (25, 50, red), (60, 50, white), (80, 40, white), (22, 22, white));
         }
     }

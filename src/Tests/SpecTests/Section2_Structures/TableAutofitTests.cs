@@ -28,6 +28,26 @@ public class TableAutofitTests
         await Assert.That(widths[0]).IsGreaterThan(widths[1]);
     }
 
+    // A column is as many whole twips as hold its text (Word 16, 2026-12-28: the grids of 1,008 tables it saved)
+    [Test]
+    [Arguments("Hx")]
+    [Arguments("Illicit words")]
+    [Arguments("The quick brown fox")]
+    public async Task AColumnOfText_IsAWholeNumberOfTwips(string text)
+    {
+        var document = TextEffectDocument.Parse(TextEffectDocument.Build(
+            $"""<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>{TextEffectDocument.Paragraph(TextEffectDocument.Run(text))}</w:tc></w:tr></w:tbl><w:p/>""",
+            size: 11));
+        var row = new Fragmenter(LayoutTestFonts.Measurer, document.Compatibility)
+            .Layout(document.Elements, document.PageSettings)
+            .Pages[0].Items.OfType<PlacedTableRow>()
+            .Single();
+        var metrics = LayoutTestFonts.Resolve("Arial", false, false)!;
+        var linear = text.Sum(_ => metrics.AdvanceUnits(_)) * 11d / metrics.UnitsPerEm;
+
+        await Assert.That(row.Cells[0].Width).IsEqualTo((float) (Math.Ceiling(linear * 20) / 20)).Within(0.002f);
+    }
+
     [Test]
     public async Task CalculateColumnWidths_ContentAutofit_RespectsMinWidthWhenPrefOverflows()
     {

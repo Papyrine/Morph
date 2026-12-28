@@ -15,8 +15,10 @@ static class TabStopResolver
     /// layout loop re-measures the same text word-by-word right after).
     /// </param>
     /// <param name="tabStops">Paragraph tab stops sorted ascending by <see cref="TabStop.PositionPoints"/>.</param>
-    /// <param name="defaultTabStopPoints">Document-level default tab width (typically 36 pt = 0.5").</param>
-    /// <param name="leftIndentPoints">Paragraph left indent; default tabs are multiples of this base.</param>
+    /// <param name="defaultTabStopPoints">
+    /// Document-level default tab width (typically 36 pt = 0.5"). The default stops are its multiples from the
+    /// left margin, before it as after it.
+    /// </param>
     /// <param name="decimalPrefixWidth">
     /// Width of the following text up to (but excluding) its decimal point, used to align
     /// <see cref="TabAlignment.Decimal"/> stops. When null or no decimal point is present,
@@ -50,7 +52,6 @@ static class TabStopResolver
         Func<double> measureFollowingWidth,
         IReadOnlyList<TabStop> tabStops,
         double defaultTabStopPoints,
-        double leftIndentPoints,
         double? decimalPrefixWidth = null,
         double? availableEndX = null,
         double? indentEndX = null)
@@ -58,9 +59,8 @@ static class TabStopResolver
         double? measuredFollowingWidth = null;
         double FollowingWidth() => measuredFollowingWidth ??= measureFollowingWidth();
 
-        // Try each explicit stop whose position is strictly beyond the cursor.
-        // For Right/Center/Decimal, the effective destination may land behind the cursor if the
-        // measured following text is too wide — in that case skip to the next stop.
+        // Try each explicit stop whose position is strictly beyond the cursor. The text a Right, Center or
+        // Decimal stop has no room for starts at the cursor instead, whatever stops come after it.
         foreach (var stop in tabStops)
         {
             // A bar stop draws a rule and is no stop: Word sends a tab past it (IsStop).
@@ -90,6 +90,12 @@ static class TabStopResolver
                 stopPosition = reachesMargin ? endX : ClampedEnd(endX, indentEndX);
             }
 
+            if (stopPosition <= cursorX + onStop)
+            {
+                continue;
+            }
+
+            var standsAt = (stop.Alignment, stopPosition);
             var pullBackEnd = reachesMargin ? availableEndX : PullBackEnd(stopPosition, availableEndX, indentEndX);
 
             var destination = stop.Alignment switch
@@ -108,62 +114,43 @@ static class TabStopResolver
             // before the stop starts at the pen instead (RunsOver).
             if (RunsOver(stopPosition, cursorX, availableEndX, indentEndX))
             {
-                return new(Math.Max(destination, cursorX), stop, true);
+                return new(Math.Max(destination, cursorX), stop, true)
+                {
+                    StandsAt = standsAt
+                };
             }
 
             // Centre or decimal text that would run past the end it may reach is pulled back to end there,
-            // set as a right stop at that end would set it — and so, like one, collapses on to the next
-            // stop when that leaves it behind the pen (Word then wraps the tab, as it does a right one).
+            // set as a right stop at that end would set it.
             if (pullBackEnd is { } end &&
                 stop.Alignment is TabAlignment.Center or TabAlignment.Decimal &&
                 destination + FollowingWidth() > end)
             {
                 destination = end - FollowingWidth();
+                standsAt = (TabAlignment.Right, end);
             }
 
-            if (stopPosition <= cursorX)
+            // Word-probed (Word 16, 2026-12-28, modes 12, 14 and 15): Times New Roman 12's "First words illicit
+            // quick brown fox" ends 165pt in, and the 90pt of "Right quick brown" that a right stop at 250pt
+            // cannot hold starts there, as a decimal stop's does, with no other stop, a left one at 350pt or a
+            // centre one there alike. Where the line has no room for it, it then wraps with its tab.
+            return new(Math.Max(destination, cursorX), stop, false)
             {
-                continue;
-            }
-
-            // A stop that lets the line reach the margin is never passed over: text that cannot end where
-            // the stop sets it starts at the pen instead, and the line wraps at the margin.
-            if (reachesMargin)
-            {
-                return new(Math.Max(destination, cursorX), stop, false)
-                {
-                    ReachesMargin = true
-                };
-            }
-
-            if (destination > cursorX)
-            {
-                return new(destination, stop, false);
-            }
+                ReachesMargin = reachesMargin,
+                StandsAt = standsAt
+            };
         }
 
-        // No explicit stop matched — fall through to default tab stops.
-        // Defaults are only consulted past the last explicit stop (per OOXML).
+        // No explicit stop is ahead: the next default one is. Word-probed (Word 16, 2026-12-28, modes 12 and
+        // 15): they are the multiples of the default width from the margin, whatever the paragraph's stops and
+        // indents. A default of 36pt has stops at 108 and 144pt after an explicit one at 100pt, at 36 and 72pt
+        // in a paragraph indented 10pt, and at -36, 0 and 36pt in one indented -50pt.
         if (defaultTabStopPoints <= 0)
         {
             return new(cursorX, null, false);
         }
 
-        var lastExplicit = leftIndentPoints;
-        foreach (var stop in tabStops)
-        {
-            if (IsStop(stop))
-            {
-                lastExplicit = stop.PositionPoints;
-            }
-        }
-
-        var basePosition = Math.Max(leftIndentPoints, lastExplicit);
-
-        // Snap to the next multiple of defaultTabStopPoints past cursorX, measured from basePosition.
-        var offsetFromBase = cursorX - basePosition;
-        var nextMultipleIndex = Math.Floor(offsetFromBase / defaultTabStopPoints) + 1;
-        var destinationX = basePosition + nextMultipleIndex * defaultTabStopPoints;
+        var destinationX = (Math.Floor(cursorX / defaultTabStopPoints) + 1) * defaultTabStopPoints;
 
         // A cursor standing on a default stop goes on to the next one, even where the division above
         // lands a hair under the multiple it stands on. So a default tab always moves the pen on: with
@@ -175,6 +162,9 @@ static class TabStopResolver
 
         return new(destinationX, null, false);
     }
+
+    // The text a right stop sets ends at it, and so at a hair before it where the widths are added up
+    const double onStop = 0.01;
 
     /// <summary>
     /// Whether the text after a tab to a stop at <paramref name="stopPosition"/> runs on as the stop sets it,

@@ -164,10 +164,11 @@ static class ImageSharpPainter
     static void PaintClipGroup(ImageSharpRenderContext context, DrawingCanvas canvas, PlacedClipGroup clip)
     {
         canvas.Save();
-        IPath outline = new RectanglePolygon(P(context, clip.X), P(context, clip.Y), P(context, clip.Width), P(context, clip.Height));
+        var (across, down) = clip.Scale(context.Stretch);
+        IPath outline = new RectanglePolygon(P(context, clip.X * across), P(context, clip.Y * down), P(context, clip.Width * across), P(context, clip.Height * down));
         if (clip.Figures is { } figures)
         {
-            outline = new ComplexPolygon([.. figures.Select(IPath (figure) => new Polygon(new LinearLineSegment([.. figure.Select(_ => new PointF(P(context, clip.X + _.X), P(context, clip.Y + _.Y)))])))]);
+            outline = new ComplexPolygon([.. figures.Select(IPath (figure) => new Polygon(new LinearLineSegment([.. figure.Select(_ => new PointF(P(context, (clip.X + _.X) * across), P(context, (clip.Y + _.Y) * down)))])))]);
         }
 
         canvas.Clip(outline);
@@ -720,17 +721,6 @@ static class ImageSharpPainter
                        ?? (isEllipse
                            ? new EllipsePolygon(x1 + width / 2, y1 + height / 2, width, height)
                            : new RectanglePolygon(x1, y1, width, height));
-
-            if (shape.Shadow is { } shadow)
-            {
-                var shadowX = x1 + (float) shadow.OffsetX * sx;
-                var shadowY = y1 + (float) shadow.OffsetY * sy;
-                var shadowPath = ImageSharpShapeDrawing.BuildGroupShapePath(shape, shadowX, shadowY, width, height)
-                                 ?? (isEllipse
-                                     ? new EllipsePolygon(shadowX + width / 2, shadowY + height / 2, width, height)
-                                     : new RectanglePolygon(shadowX, shadowY, width, height));
-                Fill(shadow.ColorHex, shadow.Alpha, shadowPath);
-            }
 
             if (shape.ImageData != null)
             {

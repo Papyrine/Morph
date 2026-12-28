@@ -27,7 +27,7 @@ sealed partial class DocumentParser
     {
         var flipHorizontal = xfrm.HorizontalFlip?.Value == true;
         var flipVertical = xfrm.VerticalFlip?.Value == true;
-        var (x, y, width, height, groupDegrees, mirrored) = AccumulatedTransform.Of(element, 0, 0, 1, 1, composeFlips: true)
+        var (x, y, width, height, groupDegrees, mirrored) = AccumulatedTransform.Of(element, 0, 0, 1, 1)
             .MapRectangle(xfrm.Offset?.X ?? 0, xfrm.Offset?.Y ?? 0, xfrm.Extents?.Cx ?? 0, xfrm.Extents?.Cy ?? 0);
         var ownDegrees = (xfrm.Rotation?.Value ?? 0) / 60000.0;
 
@@ -166,46 +166,8 @@ sealed partial class DocumentParser
             ExtractFirstFillColor(fill ?? lineReference) ?? "000000",
             outline?.Width?.Value ?? (styled > 0 ? styled : 0.75 * OoxmlUnits.EmusPerPoint),
             fill is A.SolidFill solid ? ShapeParser.ExtractSolidFillAlpha(solid) : 1,
-            MapPresetDashPattern(outline?.GetFirstChild<A.PresetDash>()?.Val),
+            LineDashReader.Read(outline),
             StrokeJoinReader.Read(shapeProperties, style, currentThemeColors));
-    }
-
-    /// <summary>
-    /// Reads a group member's <c>a:effectLst/a:outerShdw</c>. <c>@dist</c> is the offset length in
-    /// EMU and <c>@dir</c> its angle in 60,000ths of a degree, measured clockwise from the +x axis
-    /// in screen space (y grows downward), so the two resolve straight into an x/y offset. A shadow
-    /// with no distance is a blur halo rather than a drop shadow, and we have nothing to offset.
-    /// </summary>
-    GroupShadow? ReadOuterShadow(OpenXmlElement shapeProperties)
-    {
-        var shadow = shapeProperties.GetFirstChild<A.EffectList>()?.GetFirstChild<A.OuterShadow>();
-        if (shadow?.Distance?.Value is not ({ } distance and > 0))
-        {
-            return null;
-        }
-
-        var radians = (shadow.Direction?.Value ?? 0) / 60000.0 * Math.PI / 180.0;
-
-        // Word writes shadow colours as <a:prstClr val="black">. Only the monochrome presets show
-        // up in practice, so the rest fall back to black rather than carrying a 140-name table.
-        var colorHex = ExtractFirstFillColor(shadow);
-        if (colorHex == null &&
-            shadow.GetFirstChild<A.PresetColor>()?.Val?.Value is { } preset)
-        {
-            colorHex = preset == A.PresetColorValues.White ? "FFFFFF" : "000000";
-        }
-
-        var alpha = shadow.Descendants<A.Alpha>().FirstOrDefault()?.Val?.Value is { } opacity
-            ? opacity / 100000.0
-            : 1.0;
-
-        return new()
-        {
-            OffsetX = distance * Math.Cos(radians),
-            OffsetY = distance * Math.Sin(radians),
-            ColorHex = colorHex ?? "000000",
-            Alpha = alpha
-        };
     }
 
     /// <summary>Stroke width an <c>a:lnRef/@idx</c> selects from the theme's 1-based <c>lnStyleLst</c>.</summary>
@@ -256,6 +218,82 @@ sealed partial class DocumentParser
     static bool HasGroupSiblings(OpenXmlElement shape) =>
         shape.Ancestors<WPG.WordprocessingGroup>().FirstOrDefault() is { } group &&
         GroupDrawables(group).Skip(1).Any();
+
+    // Whether a text box of a group takes its size from its text
+    static bool HasBoxSizedByText(WPG.WordprocessingGroup group) =>
+        GroupDrawables(group).Any(_ =>
+            _.GetFirstChild<WPS.TextBoxInfo2>() != null &&
+            _.GetFirstChild<WPS.TextBodyProperties>() is { } body &&
+            (body.GetFirstChild<A.ShapeAutoFit>() != null ||
+             body.Wrap?.Value == A.TextWrappingValues.None));
+
+    /// <summary>
+    /// The group a floating drawing is, where a text box of it takes its size from its text, given what was read
+    /// of its members, or null.
+    /// </summary>
+    FloatingGroup? ReadFloatingGroup(WPG.WordprocessingGroup group, DW.Anchor anchor, IReadOnlyList<DocumentElement> members, Dictionary<DocumentElement, OpenXmlElement> sources)
+    {
+        var positioning = PositionOf(anchor);
+        var root = group.GetFirstChild<WPG.GroupShapeProperties>()?.GetFirstChild<A.TransformGroup>();
+        var textBoxes = members
+            .OfType<FloatingTextBoxElement>()
+            .Where(_ => _.FitsText || _.NoWrap)
+            .ToList();
+        if (textBoxes.Count == 0)
+        {
+            return null;
+        }
+
+        double width = Math.Max(anchor.Extent?.Cx?.Value ?? 1, 1);
+        double height = Math.Max(anchor.Extent?.Cy?.Value ?? 1, 1);
+        var frames = new List<(double X, double Y, double Width, double Height, double RotationDegrees)>();
+        foreach (var member in GroupDrawables(group))
+        {
+            if (textBoxes.Any(_ => sources.TryGetValue(_, out var source) && ReferenceEquals(source, member)) ||
+                member.Elements().FirstOrDefault(_ => _.LocalName == "spPr")?.GetFirstChild<A.Transform2D>() is not { } transform)
+            {
+                continue;
+            }
+
+            var box = AccumulatedTransform
+                .Of(
+                    member,
+                    root?.ChildOffset?.X?.Value ?? 0,
+                    root?.ChildOffset?.Y?.Value ?? 0,
+                    width / Math.Max(root?.ChildExtents?.Cx?.Value ?? 1, 1),
+                    height / Math.Max(root?.ChildExtents?.Cy?.Value ?? 1, 1))
+                .WithRoot(root, width, height)
+                .MapRectangle(transform.Offset?.X?.Value ?? 0, transform.Offset?.Y?.Value ?? 0, transform.Extents?.Cx?.Value ?? 0, transform.Extents?.Cy?.Value ?? 0);
+            frames.Add((
+                box.X.EmuToPoints(),
+                box.Y.EmuToPoints(),
+                box.Width.EmuToPoints(),
+                box.Height.EmuToPoints(),
+                box.RotationDegrees + (box.FlipVertical ? -ReadRotationDegrees(transform) : ReadRotationDegrees(transform))));
+        }
+
+        return new()
+        {
+            Corner = (positioning.HorizontalPositionPoints, positioning.VerticalPositionPoints),
+            WidthPoints = width.EmuToPoints(),
+            HeightPoints = height.EmuToPoints(),
+            RotationDegrees = root == null ? 0 : ReadRotationDegrees(root),
+            BoxStaysUnturned = BoxesStayUnturned,
+            AlignedAcross = positioning.AlignedAcross,
+            AlignedDown = positioning.AlignedDown,
+            Frames = frames,
+            TextBoxes = textBoxes
+        };
+    }
+
+    // Whether a group of a floating drawing is turned or mirrored as a whole
+    static bool IsRootTurned(Drawing drawing) =>
+        drawing.OutsideText().OfType<WPG.WordprocessingGroup>().FirstOrDefault()?
+            .GetFirstChild<WPG.GroupShapeProperties>()?
+            .GetFirstChild<A.TransformGroup>() is { } root &&
+        (root.Rotation?.Value is not (null or 0) ||
+         root.HorizontalFlip?.Value == true ||
+         root.VerticalFlip?.Value == true);
 
     /// <summary>
     /// True when any nested <c>wpg:grpSp</c> in the drawing remaps its child space — offset,
@@ -520,7 +558,6 @@ sealed partial class DocumentParser
                 FlipVertical = transform?.VerticalFlip?.Value == true,
                 FillColorHex = image != null || layer is {Filled: false} ? null : fill.ColorHex?.Shaded(layer?.Shade ?? 0),
                 FillAlpha = fill.Alpha,
-                Shadow = ReadOuterShadow(properties),
                 ImageData = image?.Data,
                 ImageContentType = image?.ContentType,
                 ImageRasterFallbackData = image?.RasterFallbackData,
@@ -535,8 +572,8 @@ sealed partial class DocumentParser
     /// <summary>
     /// A shape in a line of text, alone or in a group, as one that floats, where a <see cref="GroupShape"/> has
     /// no room for its fill, a gradient, a pattern, or a picture that is tiled, faint, flipped, turned, or cut to
-    /// more than a rectangle or an ellipse, or for its soft edges or blur. Null for any other. Word draws each as it does on a floating shape
-    /// (Word 16's XPS, 2026-12-24).
+    /// more than a rectangle or an ellipse, or for its shadow, its soft edges or its blur. Null for any other. Word
+    /// draws each as it does on a floating shape (Word 16's XPS, 2026-12-24).
     /// </summary>
     FloatingShapeElement? ParseRichShape(
         WPS.WordprocessingShape shape,
@@ -556,7 +593,8 @@ sealed partial class DocumentParser
         if (fill.Gradient == null &&
             fill.Pattern == null &&
             properties.GetFirstChild<A.BlipFill>() == null &&
-            BlipReader.ReadSoftening(properties) == null)
+            BlipReader.ReadSoftening(properties) == null &&
+            BlipReader.ReadShadow(properties, currentThemeColors) == null)
         {
             return null;
         }
@@ -572,7 +610,8 @@ sealed partial class DocumentParser
                    RotationDegrees: 0,
                    FlipHorizontal: false,
                    FlipVertical: false,
-                   Softening: null
+                   Softening: null,
+                   Shadow: null
                })
             ? rich
             : null;
@@ -664,7 +703,7 @@ sealed partial class DocumentParser
             wsp,
             content,
             (0, 0, widthPoints, heightPoints, ShapeParser.ExtractTransform(transform).RotationDegrees),
-            anchor?.ParsePositioning(page: anchorAlignmentPage) ?? default,
+            anchor == null ? default : PositionOf(anchor),
             anchor?.BehindDoc?.Value ?? false,
             mainPart,
             inGroup: false,
@@ -683,6 +722,7 @@ sealed partial class DocumentParser
     /// <param name="mainPart">The document.</param>
     /// <param name="inGroup">Whether the drawing is a group, which the box is one shape of.</param>
     /// <param name="wrapped">The anchor that says how text goes round the box, where text does.</param>
+    /// <param name="isMirrored">Whether the groups the box is in mirror it.</param>
     FloatingTextBoxElement TextBoxOf(
         WPS.WordprocessingShape shape,
         IReadOnlyList<DocumentElement> content,
@@ -691,7 +731,8 @@ sealed partial class DocumentParser
         bool behindText,
         MainDocumentPart mainPart,
         bool inGroup,
-        DW.Anchor? wrapped = null)
+        DW.Anchor? wrapped = null,
+        bool isMirrored = false)
     {
         // The side and clearances, read as a picture's are; which wrap it is is read here.
         var wrap = wrapped != null ? ParseWrap(wrapped) : default;
@@ -733,6 +774,7 @@ sealed partial class DocumentParser
             FitsText = !hidesOverflow,
             Geometry = hidesOverflow && !noWrap ? null : TextBoxGeometry.Of(properties),
             InGroup = inGroup,
+            BoxStaysUnturned = BoxesStayUnturned,
             AlignedAcross = inGroup ? null : positioning.AlignedAcross,
             AlignedDown = inGroup ? null : positioning.AlignedDown,
             WidthPoints = box.Width,
@@ -765,9 +807,10 @@ sealed partial class DocumentParser
             Subpaths = outline,
             Layers = ShapeParser.Layers(properties, box.Width, box.Height),
             Softening = BlipReader.ReadSoftening(properties),
+            Shadow = BlipReader.ReadShadow(properties, currentThemeColors),
             RotationDegrees = box.RotationDegrees,
             FlipHorizontal = flipHorizontal,
-            FlipVertical = flipVertical,
+            FlipVertical = flipVertical ^ isMirrored,
             Direction = ReadTextDirection(body),
             Insets = TextInsets(shape, box.Width, box.Height),
             NoWrap = noWrap,
@@ -935,7 +978,7 @@ sealed partial class DocumentParser
         }
 
         // Get base positioning from anchor
-        var positioning = anchor.ParsePositioning(page: anchorAlignmentPage);
+        var positioning = PositionOf(anchor);
         var behindText = anchor.BehindDoc?.Value ?? false;
 
         // Check for a WordprocessingGroup
@@ -974,25 +1017,13 @@ sealed partial class DocumentParser
             var rootScaleX = Math.Max(rootExtCx, 1) / Math.Max(chExtCx, 1);
             var rootScaleY = Math.Max(rootExtCy, 1) / Math.Max(chExtCy, 1);
 
-            // The group's frame in anchor-relative points — children clip to it (Word cuts a
-            // group's children at the group's extent box). A zero-area frame must not clip
-            // (it would eat every child of a degenerate connector-only group).
-            (double Left, double Top, double Width, double Height)? groupFrame =
-                extent?.Cx != null &&
-                extent.Cy != null &&
-                extent.Cx.Value > 0 &&
-                extent.Cy.Value > 0
-                    ? (positioning.HorizontalPositionPoints,
-                        positioning.VerticalPositionPoints,
-                        extent.Cx.Value / OoxmlUnits.EmusPerPoint,
-                        extent.Cy.Value / OoxmlUnits.EmusPerPoint)
-                    : null;
-
             // Process all shapes in the group (including nested grpSp groups)
             foreach (var wsp in wgp.OutsideText().OfType<WPS.WordprocessingShape>())
             {
-                // Get accumulated transform from all ancestor grpSp groups
-                var accumTransform = AccumulatedTransform.Of(wsp, chOffX, chOffY, rootScaleX, rootScaleY);
+                // The transform of all its ancestor groups, mirrored with them (cards/03's streamer sits in a
+                // flipH'd nested group)
+                var accumTransform = AccumulatedTransform.Of(wsp, chOffX, chOffY, rootScaleX, rootScaleY)
+                    .WithRoot(grpXfrm, rootExtCx, rootExtCy);
 
                 var textBox = ParseTextBoxFromShape(wsp, positioning, accumTransform, behindText, mainPart);
                 if (textBox != null)
@@ -1005,11 +1036,8 @@ sealed partial class DocumentParser
                     // Fall back to solid-fill parsing for shapes without TEXT: no txbx at all, or a
                     // txbx that is only Word's empty placeholder (templated artwork stores one in
                     // every decorative shape — labels/14's navy card bodies are roundRects with an
-                    // empty txbx). Shape geometry mirrors with its ancestors' flips (cards/03's streamer sits in
-                    // a flipH'd nested group); the text-box path above keeps the flip-free
-                    // transform.
-                    var shapeTransform = AccumulatedTransform.Of(wsp, chOffX, chOffY, rootScaleX, rootScaleY, composeFlips: true);
-                    var solidShape = ParseSolidFillShape(wsp, positioning, shapeTransform, behindText, mainPart, groupFrame: groupFrame);
+                    // empty txbx).
+                    var solidShape = ParseSolidFillShape(wsp, positioning, accumTransform, behindText, mainPart);
                     if (solidShape != null)
                     {
                         result.Add(solidShape);
@@ -1083,8 +1111,7 @@ sealed partial class DocumentParser
         bool behindText,
         MainDocumentPart mainPart,
         double? overrideWidth = null,
-        double? overrideHeight = null,
-        (double Left, double Top, double Width, double Height)? groupFrame = null)
+        double? overrideHeight = null)
     {
         var shapeProps = wsp.GetFirstChild<WPS.ShapeProperties>();
         if (shapeProps == null)
@@ -1152,9 +1179,8 @@ sealed partial class DocumentParser
         // don't bail purely because there's no fill; only bail when there's neither fill nor stroke.
         var (lineColorHex, lineWidthPoints, lineAlpha) = ShapeParser.ExtractLineStyle(wsp, shapeProps, currentThemeColors);
         // Dashed outlines render through the same LineDashPattern the line connectors use
-        // (letters/05's dashed letterhead rules). A preset the dash table doesn't map draws solid.
-        var strokeDashPattern = MapPresetDashPattern(
-            shapeProps.GetFirstChild<A.Outline>()?.GetFirstChild<A.PresetDash>()?.Val);
+        // (letters/05's dashed letterhead rules).
+        var strokeDashPattern = LineDashReader.Read(shapeProps.GetFirstChild<A.Outline>());
         var hasStroke = lineColorHex != null &&
                         lineWidthPoints is > 0;
         if (fillColorHex == null &&
@@ -1261,25 +1287,6 @@ sealed partial class DocumentParser
             return null;
         }
 
-        // A gradient still runs over the whole of a shape cut below
-        IReadOnlyList<IReadOnlyList<(double X, double Y)>>? fillOutline = null;
-
-        // Word cuts group children at the group's frame. Both boxes share the anchor's
-        // coordinate space, so the clip is plain geometry on the unit-square contours.
-        // Rotated and percent-positioned/sized shapes resolve differently at render and are
-        // left unclipped (none of the affected templates rotate their out-of-frame pieces).
-        // Image-textured shapes are exempt like pictures are: group photos legitimately
-        // overflow their frame (clipping them measured +0.99 worse).
-        if (groupFrame is { } frame &&
-            imageData == null &&
-            rotationDegrees == 0 &&
-            positioning.HorizontalPositionPercent == null &&
-            positioning.VerticalPositionPercent == null &&
-            !GroupFrameClipper.TryClip(ref subpaths, ref layers, ref fillOutline, (xPt, yPt, widthPt, heightPt), frame))
-        {
-            return null;
-        }
-
         return new()
         {
             WidthPoints = widthPt,
@@ -1298,7 +1305,6 @@ sealed partial class DocumentParser
             FillAlpha = fill.Alpha,
             Gradient = gradient,
             Pattern = pattern,
-            FillOutline = fillOutline,
             ImageData = imageData,
             ImageContentType = imageContentType,
             ImageCrop = BlipReader.OverOutline(imageCrop, subpaths),
@@ -1313,11 +1319,13 @@ sealed partial class DocumentParser
             LineWidthPoints = lineWidthPoints,
             LineAlpha = lineAlpha,
             LineDashPattern = strokeDashPattern,
+            RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round,
             LineJoin = StrokeJoinReader.Read(shapeProps, wsp.GetFirstChild<WPS.ShapeStyle>(), currentThemeColors),
             Preset = ShapeParser.ExtractPresetShape(shapeProps),
             Subpaths = subpaths,
             Layers = layers,
             Softening = BlipReader.ReadSoftening(shapeProps),
+            Shadow = BlipReader.ReadShadow(shapeProps, currentThemeColors),
             RotationDegrees = rotationDegrees,
             FlipHorizontal = flipHorizontal,
             FlipVertical = flipVertical
@@ -1366,9 +1374,7 @@ sealed partial class DocumentParser
             }
         }
 
-        // Dash presets render through the stroke dash pattern; anything unmapped stays solid.
-        var dashPattern = MapPresetDashPattern(
-            shapeProps.GetFirstChild<A.Outline>()?.GetFirstChild<A.PresetDash>()?.Val);
+        var dashPattern = LineDashReader.Read(shapeProps.GetFirstChild<A.Outline>());
 
         var mapped = accumTransform.MapRectangle(offX, offY, extCx, extCy);
 
@@ -1458,7 +1464,8 @@ sealed partial class DocumentParser
             BehindText = behindText,
             LineColorHex = lineColor,
             LineWidthPoints = lineWidth,
-            LineDashPattern = dashPattern
+            LineDashPattern = dashPattern,
+            RoundCap = shapeProps.GetFirstChild<A.Outline>()?.CapType?.Value == A.LineCapValues.Round
         };
     }
 
@@ -1535,71 +1542,6 @@ sealed partial class DocumentParser
         return (centreX - extCy / 2, centreY - extCx / 2, extCy, extCx);
     }
 
-    /// <summary>
-    /// A preset dash as alternating on/off lengths in multiples of the line width — the
-    /// DrawingML convention (ECMA-376 ST_PresetLineDashVal). Null = solid (or an unmapped
-    /// preset, which draws solid rather than inventing a pattern).
-    /// </summary>
-    internal static IReadOnlyList<double>? MapPresetDashPattern(EnumValue<A.PresetLineDashValues>? dash)
-    {
-        if (dash?.Value is not { } value || value == A.PresetLineDashValues.Solid)
-        {
-            return null;
-        }
-
-        if (value == A.PresetLineDashValues.Dot)
-        {
-            return [1, 3];
-        }
-
-        if (value == A.PresetLineDashValues.SystemDot)
-        {
-            return [1, 1];
-        }
-
-        if (value == A.PresetLineDashValues.Dash)
-        {
-            return [4, 3];
-        }
-
-        if (value == A.PresetLineDashValues.SystemDash)
-        {
-            return [3, 1];
-        }
-
-        if (value == A.PresetLineDashValues.LargeDash)
-        {
-            return [8, 3];
-        }
-
-        if (value == A.PresetLineDashValues.DashDot)
-        {
-            return [4, 3, 1, 3];
-        }
-
-        if (value == A.PresetLineDashValues.LargeDashDot)
-        {
-            return [8, 3, 1, 3];
-        }
-
-        if (value == A.PresetLineDashValues.LargeDashDotDot)
-        {
-            return [8, 3, 1, 3, 1, 3];
-        }
-
-        if (value == A.PresetLineDashValues.SystemDashDot)
-        {
-            return [3, 1, 1, 1];
-        }
-
-        if (value == A.PresetLineDashValues.SystemDashDotDot)
-        {
-            return [3, 1, 1, 1, 1, 1];
-        }
-
-        return null;
-    }
-
     // A text box that resizes to its text (wps:bodyPr/a:spAutoFit) never overflows; any other hides
     // what does not fit, whatever its vertOverflow says.
     static bool HidesOverflow(WPS.WordprocessingShape wsp) =>
@@ -1648,6 +1590,7 @@ sealed partial class DocumentParser
         var widthPt = anchorWidth ?? 0;
         var heightPt = anchorHeight ?? 0;
         double rotationDegrees = 0;
+        var isMirrored = false;
 
         if (xfrm != null)
         {
@@ -1671,13 +1614,12 @@ sealed partial class DocumentParser
                 heightPt = anchorHeight ?? mapped.Height.EmuToPoints();
             }
 
-            // The shape's own rotation (in 60,000ths of a degree) composed with the rotation
-            // its ancestor groups apply
-            rotationDegrees = mapped.RotationDegrees;
-            if (xfrm.Rotation?.HasValue == true)
-            {
-                rotationDegrees += xfrm.Rotation.Value / 60000.0;
-            }
+            // Its own rotation and mirroring composed with what its ancestor groups apply, as a shape's are.
+            // Word mirrors where the box stands and its outline, and its text only turns: over a mirror up and
+            // down it is turned half round, as in a box so flipped itself (Word-probed 2026-12-28).
+            var ownRotation = ReadRotationDegrees(xfrm);
+            rotationDegrees = mapped.RotationDegrees + (mapped.FlipVertical ? -ownRotation : ownRotation);
+            isMirrored = mapped.FlipVertical;
         }
 
         if (widthPt <= 0 || heightPt <= 0)
@@ -1700,7 +1642,7 @@ sealed partial class DocumentParser
             }
         }
 
-        return TextBoxOf(wsp, content, (xPt, yPt, widthPt, heightPt, rotationDegrees), positioning, behindText, mainPart, inGroup: anchorWidth == null);
+        return TextBoxOf(wsp, content, (xPt, yPt, widthPt, heightPt, rotationDegrees), positioning, behindText, mainPart, inGroup: anchorWidth == null, isMirrored: isMirrored);
     }
 
     /// <summary>
@@ -1917,7 +1859,7 @@ sealed partial class DocumentParser
         if (isAnchored &&
             anchor != null)
         {
-            var positioning = anchor.ParsePositioning(page: anchorAlignmentPage);
+            var positioning = PositionOf(anchor);
 
             return new FloatingWordArtElement
             {

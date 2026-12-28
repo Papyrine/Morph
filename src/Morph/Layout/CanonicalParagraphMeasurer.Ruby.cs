@@ -230,7 +230,7 @@ sealed partial class CanonicalParagraphMeasurer
 
         if (drawsAtWordPixels)
         {
-            DrawAtWordPixels(segments, double.MaxValue);
+            DrawAtWordPixels(segments, [], null, double.MaxValue);
         }
 
         var positions = new List<IReadOnlyList<float>>(segments.Count);
@@ -354,7 +354,7 @@ sealed partial class CanonicalParagraphMeasurer
     }
 
     static double EmPixels(RunProperties properties) =>
-        PixelsOf((float) CanonicalTextMeasurer.DrawnEmPoints(VerticalRunPosition.RenderSizePoints(properties)));
+        CanonicalTextMeasurer.DrawnPixels(VerticalRunPosition.RenderSizePoints(properties));
 
     // Pixels of a length that single precision may have left just short of a whole one
     static double PixelsOf(float points) =>

@@ -51,7 +51,7 @@ static class CustomShapeGeometry
             (only.Closed.Count == 0 || only.Open.Count == 0) &&
             only.Contours.All(CanBeFilled))
         {
-            return [new(only.Contours, Filled: true, Stroked: true, Open: only.Closed.Count == 0, only.Shade, EvenOdd: true)];
+            return [new(only.Contours, Filled: true, Stroked: true, Open: only.Closed.Count == 0, only.Shade, EvenOdd: true, LineCentred: only.LineCentred)];
         }
 
         var layers = new List<ShapeLayer>();
@@ -68,12 +68,12 @@ static class CustomShapeGeometry
         {
             if (path.Closed.Count > 0)
             {
-                layers.Add(new(path.Closed, Filled: false, Stroked: true));
+                layers.Add(new(path.Closed, Filled: false, Stroked: true, LineCentred: path.LineCentred));
             }
 
             if (path.Open.Count > 0)
             {
-                layers.Add(new(path.Open, Filled: false, Stroked: true, Open: true));
+                layers.Add(new(path.Open, Filled: false, Stroked: true, Open: true, LineCentred: path.LineCentred));
             }
         }
 

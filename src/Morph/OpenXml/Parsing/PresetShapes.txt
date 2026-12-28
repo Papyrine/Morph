@@ -20,7 +20,9 @@
 # radii, the angle it starts at and the angle it sweeps), E (a whole ellipse: centre and radii) and e (the
 # same run backwards, as a hole), S (a star: points, centre, radii, and how far in its inner corners are),
 # G (a gear: teeth, their depth and their taper) and Z (close). In brackets before it: nofill, nostroke,
-# lighten, lightenLess, darken, darkenLess, and the grid its numbers are on when they are not points.
+# lighten, lightenLess, darken, darkenLess, and the grid its numbers are on when they are not points; and
+# centred, for a path along whose middle the line of a picture cut to the shape runs, rather than outside it
+# (every preset's lines in Word's XPS, 2026-12-28).
 
 rect
 M 0,0 L w,0 w,h 0,h Z
@@ -207,7 +209,7 @@ y = ss*pin(0,adj,h/ss/2)/2
 text 0,y*2,w,h-y
 [nostroke] M 0,y A hc,y,180,-180 L w,h-y A hc,y,0,180 Z
 [nostroke lighten] E hc,y,hc,y
-[nofill] M w,y A hc,y,0,360 L w,h-y A hc,y,0,180 L 0,y
+[nofill centred] M w,y A hc,y,0,360 L w,h-y A hc,y,0,180 L 0,y
 
 cube adj=.25
 y = ss*pin(0,adj,1)
@@ -215,7 +217,7 @@ text 0,y,w-y,h
 [nostroke] M 0,y L w-y,y w-y,h 0,h Z
 [nostroke darkenLess] M w-y,y L w,0 w,h-y w-y,h Z
 [nostroke lightenLess] M 0,y L y,0 w,0 w-y,y Z
-[nofill] M 0,y L y,0 w,0 w,h-y w-y,h 0,h Z M 0,y L w-y,y w,0 M w-y,y L w-y,h
+[nofill centred] M 0,y L y,0 w,0 w,h-y w-y,h 0,h Z M 0,y L w-y,y w,0 M w-y,y L w-y,h
 
 bevel adj=.125
 x = ss*pin(0,adj,.5)
@@ -225,7 +227,7 @@ text x,x,w-x,h-x
 [nostroke darkenLess] M 0,h L x,h-x w-x,h-x w,h Z
 [nostroke lighten] M 0,0 L x,x x,h-x 0,h Z
 [nostroke darken] M w,0 L w,h w-x,h-x w-x,x Z
-[nofill] M 0,0 L w,0 w,h 0,h Z M x,x L w-x,x w-x,h-x x,h-x Z M 0,0 L x,x M 0,h L x,h-x M w,0 L w-x,x M w,h L w-x,h-x
+[nofill centred] M 0,0 L w,0 w,h 0,h Z M x,x L w-x,x w-x,h-x x,h-x Z M 0,0 L x,x M 0,h L x,h-x M w,0 L w-x,x M w,h L w-x,h-x
 
 donut adj=.25
 d = ss*pin(0,adj,.5)
@@ -254,7 +256,7 @@ f = y/5
 text 0,0,w,h-y
 [nostroke] M 0,0 L w,0 w,h-y w-y,h 0,h Z
 [nostroke darkenLess] M w-y,h L w-y+f,h-y+f w,h-y Z
-[nofill] M w-y,h L w-y+f,h-y+f w,h-y w-y,h 0,h 0,0 w,0 w,h-y
+[nofill centred] M w-y,h L w-y+f,h-y+f w,h-y w-y,h 0,h 0,0 w,0 w,h-y
 
 smileyFace adj=.04653
 y = h*pin(-.04653,adj,.04653)
@@ -263,8 +265,8 @@ rx = w*1125/21600
 ry = h*1125/21600
 text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
 [nostroke] E hc,vc,hc,vc
-[darkenLess] E w*7340/21600,h*7570/21600,rx,ry E w*14260/21600,h*7570/21600,rx,ry
-[nofill] M w*4969/21600,m-y Q hc,m+y*3 w*16640/21600,m-y
+[darkenLess centred] E w*7340/21600,h*7570/21600,rx,ry E w*14260/21600,h*7570/21600,rx,ry
+[nofill centred] M w*4969/21600,m-y Q hc,m+y*3 w*16640/21600,m-y
 [nofill] E hc,vc,hc,vc
 
 heart
@@ -302,7 +304,7 @@ M w,h A w,vc,90,180 A rx,ry,180+s,-2*s Z
 cloud
 text w*2977/21600,h*3262/21600,w*17087/21600,h*17337/21600
 [43200x43200] M 3900,14370 A 6753,9190,-11429249/60000,7426832/60000 A 5333,7267,-8646143/60000,5396714/60000 A 4365,5945,-8748475/60000,5983381/60000 A 4857,6595,-7859164/60000,7034504/60000 A 5333,7273,-4722533/60000,6541615/60000 A 6775,9220,-2776035/60000,7816140/60000 A 5785,7867,37501/60000,6842000/60000 A 6752,9215,1347096/60000,6910353/60000 A 7720,10543,3974558/60000,4542661/60000 A 4360,5918,-16496525/60000,8804134/60000 A 4345,5945,-14809710/60000,9151131/60000 Z
-[43200x43200 nofill] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
+[43200x43200 nofill centred] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
 
 arc adj1=270deg adj2=0deg
 a = pin(0,adj1,359.99999)
@@ -467,7 +469,7 @@ f = atan2(t/2,x)
 d = (g-t)/2
 [nostroke] M 0,r A w,r,180,-s L w-l,r+y-d w,h-g/2 w-l,r+y+t+d w-l,r+y+t A w,r,180-s,s Z
 [nostroke darkenLess] M w,t A w,r,270,f-90 A w,r,180-f,f+90 Z
-[nofill] M 0,r A w,r,180,-s L w-l,r+y-d w,h-g/2 w-l,r+y+t+d w-l,r+y+t A w,r,180-s,s L 0,r A w,r,180,90 L w,t A w,r,270,f-90
+[nofill centred] M 0,r A w,r,180,-s L w-l,r+y-d w,h-g/2 w-l,r+y+t+d w-l,r+y+t A w,r,180-s,s L 0,r A w,r,180,90 L w,t A w,r,270,f-90
 
 curvedLeftArrow adj1=.25 adj2=.5 adj3=.25
 g = ss*pin(0,adj2,h/ss/2)
@@ -481,7 +483,7 @@ f = atan2(t/2,x)
 d = (g-t)/2
 [nostroke] M 0,h-g/2 L l,r+y-d l,r+y A w,r,s,f-s A w,r,-f,s+f L l,r+y+t+d Z
 [nostroke darkenLess] M w,r+t A w,r,0,-90 L 0,0 A w,r,270,90 Z
-[nofill] M w,r+t A w,r,0,-90 L 0,0 A w,r,270,90 L w,r+t A w,r,0,s L l,r+y+t+d 0,h-g/2 l,r+y-d l,r+y A w,r,s,f-s
+[nofill centred] M w,r+t A w,r,0,-90 L 0,0 A w,r,270,90 L w,r+t A w,r,0,s L l,r+y+t+d 0,h-g/2 l,r+y-d l,r+y A w,r,s,f-s
 
 curvedDownArrow adj1=.25 adj2=.5 adj3=.25
 g = ss*pin(0,adj2,w/ss/2)
@@ -495,7 +497,7 @@ f = atan2(t/2,x)
 d = (g-t)/2
 [nostroke] M r,0 A r,h,270,s L r+y-d,h-l w-g/2,h r+y+t+d,h-l r+y+t,h-l A r,h,270+s,-s Z
 [nostroke darkenLess] M t,h A r,h,180,90-f A r,h,270+f,-90-f Z
-[nofill] M r,0 A r,h,270,s L r+y-d,h-l w-g/2,h r+y+t+d,h-l r+y+t,h-l A r,h,270+s,-s L r,0 A r,h,270,-90 L t,h A r,h,180,90-f
+[nofill centred] M r,0 A r,h,270,s L r+y-d,h-l w-g/2,h r+y+t+d,h-l r+y+t,h-l A r,h,270+s,-s L r,0 A r,h,270,-90 L t,h A r,h,180,90-f
 
 curvedUpArrow adj1=.25 adj2=.5 adj3=.25
 g = ss*pin(0,adj2,w/ss/2)
@@ -509,7 +511,7 @@ f = atan2(t/2,x)
 d = (g-t)/2
 [nostroke] M w-g/2,0 L r+y-d,l r+y,l A r,h,90-s,s-f A r,h,90+f,-s-f L r+y+t+d,l Z
 [nostroke darkenLess] M r+t,h A r,h,90,90 L 0,0 A r,h,180,-90 Z
-[nofill] M r+t,h A r,h,90,90 L 0,0 A r,h,180,-90 L r+t,h A r,h,90,-s L r+y+t+d,l w-g/2,0 r+y-d,l r+y,l A r,h,90-s,s-f
+[nofill centred] M r+t,h A r,h,90,90 L 0,0 A r,h,180,-90 L r+t,h A r,h,90,-s L r+y+t+d,l w-g/2,0 r+y-d,l r+y,l A r,h,90-s,s-f
 
 stripedRightArrow adj1=.5 adj2=.5
 x = ss*pin(0,adj2,w/ss*.84375)
@@ -781,13 +783,13 @@ text w/5,0,w*4/5,h
 flowChartPredefinedProcess
 text w/8,0,w*7/8,h
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w/8,0 L w/8,h M w*7/8,0 L w*7/8,h
+[nofill centred] M w/8,0 L w/8,h M w*7/8,0 L w*7/8,h
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 flowChartInternalStorage
 text w/8,h/8,w,h
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w/8,0 L w/8,h M 0,h/8 L w,h/8
+[nofill centred] M w/8,0 L w/8,h M 0,h/8 L w,h/8
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 flowChartDocument
@@ -797,7 +799,7 @@ text 0,0,w,h*17322/21600
 flowChartMultidocument
 text 0,h*3675/21600,w*18595/21600,h*20782/21600
 [21600x21600 nostroke] M 0,20782 C 9298,23542 9298,18022 18595,18022 L 18595,3675 0,3675 Z M 1532,3675 L 1532,1815 20000,1815 20000,16252 C 19298,16252 18595,16352 18595,16352 L 18595,3675 Z M 2972,1815 L 2972,0 21600,0 21600,14392 C 20800,14392 20000,14467 20000,14467 L 20000,1815 Z
-[21600x21600 nofill] M 0,3675 L 18595,3675 18595,18022 C 9298,18022 9298,23542 0,20782 Z M 1532,3675 L 1532,1815 20000,1815 20000,16252 C 19298,16252 18595,16352 18595,16352 M 2972,1815 L 2972,0 21600,0 21600,14392 C 20800,14392 20000,14467 20000,14467
+[21600x21600 nofill centred] M 0,3675 L 18595,3675 18595,18022 C 9298,18022 9298,23542 0,20782 Z M 1532,3675 L 1532,1815 20000,1815 20000,16252 C 19298,16252 18595,16352 18595,16352 M 2972,1815 L 2972,0 21600,0 21600,14392 C 20800,14392 20000,14467 20000,14467
 
 flowChartTerminator
 text w*1018/21600,h*3163/21600,w*20582/21600,h*18437/21600
@@ -836,13 +838,13 @@ x = hc*.29289
 y = vc*.29289
 text x,y,w-x,h-y
 [nostroke] E hc,vc,hc,vc
-[nofill] M x,y L w-x,h-y M w-x,y L x,h-y
+[nofill centred] M x,y L w-x,h-y M w-x,y L x,h-y
 [nofill] E hc,vc,hc,vc
 
 flowChartOr
 text hc*.29289,vc*.29289,w-hc*.29289,h-vc*.29289
 [nostroke] E hc,vc,hc,vc
-[nofill] M hc,0 L hc,h M 0,vc L w,vc
+[nofill centred] M hc,0 L hc,h M 0,vc L w,vc
 [nofill] E hc,vc,hc,vc
 
 flowChartCollate
@@ -852,7 +854,7 @@ M 0,0 L w,0 hc,vc w,h 0,h hc,vc Z
 flowChartSort
 text w/4,h/4,w*3/4,h*3/4
 [nostroke] M 0,vc L hc,0 w,vc hc,h Z
-[nofill] M 0,vc L w,vc
+[nofill centred] M 0,vc L w,vc
 [nofill] M 0,vc L hc,0 w,vc hc,h Z
 
 flowChartExtract
@@ -866,7 +868,7 @@ M 0,0 L w,0 hc,h Z
 flowChartOfflineStorage
 text w/4,0,w*3/4,vc
 [nostroke] M 0,0 L w,0 hc,h Z
-[nofill] M w*2/5,h*4/5 L w*3/5,h*4/5
+[nofill centred] M w*2/5,h*4/5 L w*3/5,h*4/5
 [nofill] M 0,0 L w,0 hc,h Z
 
 flowChartOnlineStorage
@@ -884,13 +886,13 @@ M hc,h A hc,vc,90,270+atan2(h,w) L w,vc+vc*.70711 w,h Z
 flowChartMagneticDisk
 text 0,h/3,w,h*5/6
 [6x6 nostroke] M 0,1 A 3,1,180,180 L 6,5 A 3,1,0,180 Z
-[6x6 nofill] M 6,1 A 3,1,0,180
+[6x6 nofill centred] M 6,1 A 3,1,0,180
 [6x6 nofill] M 0,1 A 3,1,180,180 L 6,5 A 3,1,0,180 Z
 
 flowChartMagneticDrum
 text w/6,0,w*2/3,h
 [6x6 nostroke] M 1,0 L 5,0 A 1,3,270,180 L 1,6 A 1,3,90,180 Z
-[6x6 nofill] M 5,6 A 1,3,90,180
+[6x6 nofill centred] M 5,6 A 1,3,90,180
 [6x6 nofill] M 1,0 L 5,0 A 1,3,270,180 L 1,6 A 1,3,90,180 Z
 
 flowChartDisplay
@@ -976,7 +978,7 @@ y = w-x
 text x,0,y,h-f
 [nostroke] M 0,h L w/8,(h+f)/2 0,f x,f x,r A u,r,180,90 L y-u,0 A u,r,270,90 L y,f w,f w*7/8,(h+f)/2 w,h y-3*u,h A u,r,90,180 L y-u,h-f/2 A u,r,90,-180 L x+u,h-f A u,r,270,-180 L x+3*u,h-f/2 A u,r,270,180 Z
 [nostroke darkenLess] M x+4*u,h-r A u,r,0,-90 L x+u,h-f/2 A u,r,90,180 L x+4*u,h-f Z M y-4*u,h-r A u,r,180,90 L y-u,h-f/2 A u,r,90,-180 L y-4*u,h-f Z
-[nofill] M 0,h L w/8,(h+f)/2 0,f x,f x,r A u,r,180,90 L y-u,0 A u,r,270,90 L y,f w,f w*7/8,(h+f)/2 w,h y-3*u,h A u,r,90,180 L y-u,h-f/2 A u,r,90,-180 L x+u,h-f A u,r,270,-180 L x+3*u,h-f/2 A u,r,270,180 Z M x+4*u,h-f L x+4*u,h-r M y-4*u,h-r L y-4*u,h-f M x,h-f/2-r L x,f M y,f L y,h-f/2-r
+[nofill centred] M 0,h L w/8,(h+f)/2 0,f x,f x,r A u,r,180,90 L y-u,0 A u,r,270,90 L y,f w,f w*7/8,(h+f)/2 w,h y-3*u,h A u,r,90,180 L y-u,h-f/2 A u,r,90,-180 L x+u,h-f A u,r,270,-180 L x+3*u,h-f/2 A u,r,270,180 Z M x+4*u,h-f L x+4*u,h-r M y-4*u,h-r L y-4*u,h-f M x,h-f/2-r L x,f M y,f L y,h-f/2-r
 
 ribbon adj1=.16667 adj2=.5
 f = h*pin(0,adj1,.33333)
@@ -987,7 +989,7 @@ y = w-x
 text x,f,y,h
 [nostroke] M 0,0 L x+3*u,0 A u,r,270,180 L x+u,f/2 A u,r,270,-180 L y-u,f A u,r,90,-180 L y-3*u,f/2 A u,r,90,180 L w,0 w*7/8,(h-f)/2 w,h-f y,h-f y,h-r A u,r,0,90 L x+u,h A u,r,90,90 L x,h-f 0,h-f w/8,(h-f)/2 Z
 [nostroke darkenLess] M x+4*u,r A u,r,0,90 L x+u,f/2 A u,r,270,-180 L x+4*u,f Z M y-4*u,r A u,r,180,-90 L y-u,f/2 A u,r,270,180 L y-4*u,f Z
-[nofill] M 0,0 L x+3*u,0 A u,r,270,180 L x+u,f/2 A u,r,270,-180 L y-u,f A u,r,90,-180 L y-3*u,f/2 A u,r,90,180 L w,0 w*7/8,(h-f)/2 w,h-f y,h-f y,h-r A u,r,0,90 L x+u,h A u,r,90,90 L x,h-f 0,h-f w/8,(h-f)/2 Z M x+4*u,r L x+4*u,f M y-4*u,f L y-4*u,r M x,h-f L x,f/2+r M y,f/2+r L y,h-f
+[nofill centred] M 0,0 L x+3*u,0 A u,r,270,180 L x+u,f/2 A u,r,270,-180 L y-u,f A u,r,90,-180 L y-3*u,f/2 A u,r,90,180 L w,0 w*7/8,(h-f)/2 w,h-f y,h-f y,h-r A u,r,0,90 L x+u,h A u,r,90,90 L x,h-f 0,h-f w/8,(h-f)/2 Z M x+4*u,r L x+4*u,f M y-4*u,f L y-4*u,r M x,h-f L x,f/2+r M y,f/2+r L y,h-f
 
 ellipseRibbon adj1=.25 adj2=.5 adj3=.125
 a = pin(0,adj1,1)
@@ -1007,7 +1009,7 @@ n = h-f
 text x,f,w-x,y+n
 [nostroke] M 0,0 Q u/2,k*u/2 u,p L x,y Q hc,m w-x,y L w-u,p Q w-u/2,k*u/2 w,0 L w*7/8,(d*7/8+n)/2 w,n Q w-x/2,k*x/2+n w-x,q+n L w-x,y+n Q hc,m+n x,y+n L x,q+n Q x/2,k*x/2+n 0,n L w/8,(d*7/8+n)/2 Z
 [nostroke darkenLess] M u,p+g L u,p x,y Q hc,m w-x,y L w-u,p w-u,p+g Q hc,2*f-p-g u,p+g Z
-[nofill] M 0,0 Q u/2,k*u/2 u,p L x,y Q hc,m w-x,y L w-u,p Q w-u/2,k*u/2 w,0 L w*7/8,(d*7/8+n)/2 w,n Q w-x/2,k*x/2+n w-x,q+n L w-x,y+n Q hc,m+n x,y+n L x,q+n Q x/2,k*x/2+n 0,n L w/8,(d*7/8+n)/2 Z M x,q+n L x,y M w-x,y L w-x,q+n M u,p L u,p+g M w-u,p+g L w-u,p
+[nofill centred] M 0,0 Q u/2,k*u/2 u,p L x,y Q hc,m w-x,y L w-u,p Q w-u/2,k*u/2 w,0 L w*7/8,(d*7/8+n)/2 w,n Q w-x/2,k*x/2+n w-x,q+n L w-x,y+n Q hc,m+n x,y+n L x,q+n Q x/2,k*x/2+n 0,n L w/8,(d*7/8+n)/2 Z M x,q+n L x,y M w-x,y L w-x,q+n M u,p L u,p+g M w-u,p+g L w-u,p
 
 ellipseRibbon2 adj1=.25 adj2=.5 adj3=.125
 a = pin(0,adj1,1)
@@ -1027,7 +1029,7 @@ n = h-f
 text x,h-y-n,w-x,h-f
 [nostroke] M 0,h Q u/2,h-k*u/2 u,h-p L x,h-y Q hc,h-m w-x,h-y L w-u,h-p Q w-u/2,h-k*u/2 w,h L w*7/8,h-(d*7/8+n)/2 w,f Q w-x/2,f-k*x/2 w-x,f-q L w-x,f-y Q hc,f-m x,f-y L x,f-q Q x/2,f-k*x/2 0,f L w/8,h-(d*7/8+n)/2 Z
 [nostroke darkenLess] M u,h-p-g L u,h-p x,h-y Q hc,h-m w-x,h-y L w-u,h-p w-u,h-p-g Q hc,h-2*f+p+g u,h-p-g Z
-[nofill] M 0,h Q u/2,h-k*u/2 u,h-p L x,h-y Q hc,h-m w-x,h-y L w-u,h-p Q w-u/2,h-k*u/2 w,h L w*7/8,h-(d*7/8+n)/2 w,f Q w-x/2,f-k*x/2 w-x,f-q L w-x,f-y Q hc,f-m x,f-y L x,f-q Q x/2,f-k*x/2 0,f L w/8,h-(d*7/8+n)/2 Z M x,f-q L x,h-y M w-x,h-y L w-x,f-q M u,h-p L u,h-p-g M w-u,h-p-g L w-u,h-p
+[nofill centred] M 0,h Q u/2,h-k*u/2 u,h-p L x,h-y Q hc,h-m w-x,h-y L w-u,h-p Q w-u/2,h-k*u/2 w,h L w*7/8,h-(d*7/8+n)/2 w,f Q w-x/2,f-k*x/2 w-x,f-q L w-x,f-y Q hc,f-m x,f-y L x,f-q Q x/2,f-k*x/2 0,f L w/8,h-(d*7/8+n)/2 Z M x,f-q L x,h-y M w-x,h-y L w-x,f-q M u,h-p L u,h-p-g M w-u,h-p-g L w-u,h-p
 
 leftRightRibbon adj1=.5 adj2=.5 adj3=.16667
 c = pin(0,adj3,.33333)
@@ -1042,7 +1044,7 @@ y = m-s
 text x,y,w-x,h-y
 [nostroke] M 0,m L x,0 x,y hc,y A u,r,270,180 A u,r,270,-180 L w-x,h-2*m+y w-x,h-2*m w,h-m w-x,h w-x,h-y hc,h-y A u,r,90,90 L hc-u,2*m-y x,2*m-y x,2*m Z
 [nostroke darkenLess] M hc+u,y+r A u,r,0,90 A u,r,270,-180 L hc+u,h-2*m+y Z
-[nofill] M 0,m L x,0 x,y hc,y A u,r,270,180 A u,r,270,-180 L w-x,h-2*m+y w-x,h-2*m w,h-m w-x,h w-x,h-y hc,h-y A u,r,90,90 L hc-u,2*m-y x,2*m-y x,2*m Z M hc+u,y+r L hc+u,h-2*m+y M hc-u,y+3*r L hc-u,2*m-y
+[nofill centred] M 0,m L x,0 x,y hc,y A u,r,270,180 A u,r,270,-180 L w-x,h-2*m+y w-x,h-2*m w,h-m w-x,h w-x,h-y hc,h-y A u,r,90,90 L hc-u,2*m-y x,2*m-y x,2*m Z M hc+u,y+r L hc+u,h-2*m+y M hc-u,y+3*r L hc-u,2*m-y
 
 verticalScroll adj=.125
 c = ss*pin(0,adj,.25)
@@ -1051,7 +1053,7 @@ q = c/4
 text c,c,w-c,h-r
 [nostroke] M r,h A r,r,90,-90 L r,h-r A q,q,90,-180 L c,h-c c,r A r,r,180,90 L w-r,0 A r,r,270,180 L w-c,c w-c,h-r A r,r,0,90 Z M 2*c,r A r,r,0,90 A q,q,90,180 Z
 [nostroke darkenLess] M 2*c,r A r,r,0,90 A q,q,90,180 Z M c,h-r A r,r,0,270 A q,q,270,180 Z
-[nofill] M c,h-c L c,r A r,r,180,90 L w-r,0 A r,r,270,180 L w-c,c w-c,h-r A r,r,0,90 L r,h A r,r,90,180 Z M c+r,0 A r,r,270,180 A q,q,90,180 L 2*c,r M w-c,c L c+r,c M r,h-c A q,q,270,180 L c,h-r M r,h A r,r,90,-90 L c,h-c
+[nofill centred] M c,h-c L c,r A r,r,180,90 L w-r,0 A r,r,270,180 L w-c,c w-c,h-r A r,r,0,90 L r,h A r,r,90,180 Z M c+r,0 A r,r,270,180 A q,q,90,180 L 2*c,r M w-c,c L c+r,c M r,h-c A q,q,270,180 L c,h-r M r,h A r,r,90,-90 L c,h-c
 
 horizontalScroll adj=.125
 c = ss*pin(0,adj,.25)
@@ -1060,7 +1062,7 @@ q = c/4
 text c,c,w-r,h-c
 [nostroke] M w,r A r,r,0,90 L w-r,r A q,q,0,180 L w-c,c r,c A r,r,270,-90 L 0,h-r A r,r,180,-180 L c,h-c w-r,h-c A r,r,90,-90 Z M r,2*c A r,r,90,-90 A q,q,0,-180 Z
 [nostroke darkenLess] M r,2*c A r,r,90,-90 A q,q,0,-180 Z M w-r,c A r,r,90,-270 A q,q,180,-180 Z
-[nofill] M 0,c+r A r,r,180,90 L w-c,c w-c,r A r,r,180,180 L w,h-c-r A r,r,0,90 L c,h-c c,h-r A r,r,0,180 Z M w-c,c L w-r,c A r,r,90,-90 M w-r,c L w-r,r A q,q,0,180 M r,2*c L r,c+r A q,q,180,180 A r,r,0,180 M c,c+r L c,h-c
+[nofill centred] M 0,c+r A r,r,180,90 L w-c,c w-c,r A r,r,180,180 L w,h-c-r A r,r,0,90 L c,h-c c,h-r A r,r,0,180 Z M w-c,c L w-r,c A r,r,90,-90 M w-r,c L w-r,r A q,q,0,180 M r,2*c L r,c+r A q,q,180,180 A r,r,0,180 M c,c+r L c,h-c
 
 wave adj1=.125 adj2=0
 y = h*pin(0,adj1,.2)
@@ -1130,61 +1132,61 @@ n = (g*2+ss*4800/21600)/d
 text w*2977/21600,h*3262/21600,w*17087/21600,h*17337/21600
 [43200x43200] M 3900,14370 A 6753,9190,-11429249/60000,7426832/60000 A 5333,7267,-8646143/60000,5396714/60000 A 4365,5945,-8748475/60000,5983381/60000 A 4857,6595,-7859164/60000,7034504/60000 A 5333,7273,-4722533/60000,6541615/60000 A 6775,9220,-2776035/60000,7816140/60000 A 5785,7867,37501/60000,6842000/60000 A 6752,9215,1347096/60000,6910353/60000 A 7720,10543,3974558/60000,4542661/60000 A 4360,5918,-16496525/60000,8804134/60000 A 4345,5945,-14809710/60000,9151131/60000 Z
 E hc+x,vc+y,ss/36,ss/36 E hc+x+(p-x)*m,vc+y+(q-y)*m,ss/18,ss/18 E hc+x+(p-x)*n,vc+y+(q-y)*n,ss/12,ss/12
-[43200x43200 nofill] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
+[43200x43200 nofill centred] M 4693,26177 A 4345,5945,5204520/60000,1585770/60000 M 6928,34899 A 4360,5918,4416628/60000,686848/60000 M 16478,39090 A 6752,9215,8257449/60000,844866/60000 M 28827,34751 A 6752,9215,387196/60000,959901/60000 M 34129,22954 A 5785,7867,-4217541/60000,4255042/60000 M 41798,15354 A 5333,7273,1819082/60000,1665090/60000 M 38324,5426 A 4857,6595,-824660/60000,891534/60000 M 29078,3952 A 4857,6595,-8950887/60000,1091722/60000 M 22141,4720 A 4365,5945,-9809656/60000,1061181/60000 M 14000,5192 A 6753,9190,-4002417/60000,739161/60000 M 4127,15789 A 6753,9190,9459261/60000,711490/60000
 
 borderCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3
 
 borderCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
 
 borderCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
 
 accentCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3
 
 accentCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
 
 accentCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
 
 callout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3
 
 callout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
 
 callout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
 
 accentBorderCallout1 adj1=.18750 adj2=-.08333 adj3=1.125 adj4=-.38333
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3
 
 accentBorderCallout2 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1.125 adj6=-.46667
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5
 
 accentBorderCallout3 adj1=.18750 adj2=-.08333 adj3=.18750 adj4=-.16667 adj5=1 adj6=-.16667 adj7=1.12963 adj8=-.08333
-M 0,0 L w,0 w,h 0,h Z
-[nofill] M w*adj2,0 L w*adj2,h
-[nofill] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
+[centred] M 0,0 L w,0 w,h 0,h Z
+[nofill centred] M w*adj2,0 L w*adj2,h
+[nofill centred] M w*adj2,h*adj1 L w*adj4,h*adj3 w*adj6,h*adj5 w*adj8,h*adj7
 
 actionButtonBlank
 M 0,0 L w,0 w,h 0,h Z
@@ -1192,25 +1194,25 @@ M 0,0 L w,0 w,h 0,h Z
 actionButtonBackPrevious
 r = ss*3/8
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M hc-r,vc L hc+r,vc-r hc+r,vc+r Z
+[darken centred] M hc-r,vc L hc+r,vc-r hc+r,vc+r Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonForwardNext
 r = ss*3/8
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M hc+r,vc L hc-r,vc-r hc-r,vc+r Z
+[darken centred] M hc+r,vc L hc-r,vc-r hc-r,vc+r Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonBeginning
 r = ss*3/8
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M hc-r/2,vc L hc+r,vc-r hc+r,vc+r Z M hc-r*3/4,vc-r L hc-r,vc-r hc-r,vc+r hc-r*3/4,vc+r Z
+[darken centred] M hc-r/2,vc L hc+r,vc-r hc+r,vc+r Z M hc-r*3/4,vc-r L hc-r,vc-r hc-r,vc+r hc-r*3/4,vc+r Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonEnd
 r = ss*3/8
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M hc+r/2,vc L hc-r,vc-r hc-r,vc+r Z M hc+r*3/4,vc-r L hc+r,vc-r hc+r,vc+r hc+r*3/4,vc+r Z
+[darken centred] M hc+r/2,vc L hc-r,vc-r hc-r,vc+r Z M hc+r*3/4,vc-r L hc+r,vc-r hc+r,vc+r hc+r*3/4,vc+r Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonHome
@@ -1221,7 +1223,7 @@ y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
 [nostroke darkenLess] M x+13*u,y+5*u L x+13*u,y+u x+11*u,y+u x+11*u,y+3*u Z M x+2*u,vc L x+2*u,vc+r x+7*u,vc+r x+7*u,y+12*u x+9*u,y+12*u x+9*u,vc+r x+14*u,vc+r x+14*u,vc Z
 [nostroke darken] M hc,y L x,vc hc+r,vc Z M x+7*u,y+12*u L x+9*u,y+12*u x+9*u,vc+r x+7*u,vc+r Z
-[nofill] M hc,y L x+11*u,y+3*u x+11*u,y+u x+13*u,y+u x+13*u,y+5*u hc+r,vc x+14*u,vc x+14*u,vc+r x+2*u,vc+r x+2*u,vc x,vc Z M x+11*u,y+3*u L x+13*u,y+5*u M x+14*u,vc L x+2*u,vc M x+7*u,vc+r L x+7*u,y+12*u x+9*u,y+12*u x+9*u,vc+r
+[nofill centred] M hc,y L x+11*u,y+3*u x+11*u,y+u x+13*u,y+u x+13*u,y+5*u hc+r,vc x+14*u,vc x+14*u,vc+r x+2*u,vc+r x+2*u,vc x,vc Z M x+11*u,y+3*u L x+13*u,y+5*u M x+14*u,vc L x+2*u,vc M x+7*u,vc+r L x+7*u,y+12*u x+9*u,y+12*u x+9*u,vc+r
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonInformation
@@ -1232,7 +1234,7 @@ y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
 [nostroke darken] E hc,vc,r,r
 [nostroke lighten] E hc,y+4*u,3*u,3*u M x+10*u,y+10*u L x+10*u,y+12*u x+13*u,y+12*u x+13*u,y+26*u x+10*u,y+26*u x+10*u,y+28*u x+22*u,y+28*u x+22*u,y+26*u x+19*u,y+26*u x+19*u,y+10*u Z
-[nofill] E hc,vc,r,r E hc,y+4*u,3*u,3*u M x+10*u,y+10*u L x+10*u,y+12*u x+13*u,y+12*u x+13*u,y+26*u x+10*u,y+26*u x+10*u,y+28*u x+22*u,y+28*u x+22*u,y+26*u x+19*u,y+26*u x+19*u,y+10*u Z
+[nofill centred] E hc,vc,r,r E hc,y+4*u,3*u,3*u M x+10*u,y+10*u L x+10*u,y+12*u x+13*u,y+12*u x+13*u,y+26*u x+10*u,y+26*u x+10*u,y+28*u x+22*u,y+28*u x+22*u,y+26*u x+19*u,y+26*u x+19*u,y+10*u Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonHelp
@@ -1241,7 +1243,7 @@ u = r/14
 x = hc-r
 y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M x+6*u,y+8*u A 8*u,8*u,180,180 A 4*u,6*u,0,90 A 2*u,3*u,270,-90 L x+16*u,y+21*u x+12*u,y+21*u x+12*u,y+17*u A 4*u,6*u,180,90 A 2*u,3*u,90,-90 A 4*u,4*u,0,-180 Z E hc,y+25*u,3*u,3*u
+[darken centred] M x+6*u,y+8*u A 8*u,8*u,180,180 A 4*u,6*u,0,90 A 2*u,3*u,270,-90 L x+16*u,y+21*u x+12*u,y+21*u x+12*u,y+17*u A 4*u,6*u,180,90 A 2*u,3*u,90,-90 A 4*u,4*u,0,-180 Z E hc,y+25*u,3*u,3*u
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonReturn
@@ -1250,7 +1252,7 @@ u = r/8
 x = hc-r
 y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M x+16*u,y+4*u L x+12*u,y hc,y+4*u x+10*u,y+4*u x+10*u,y+10*u A 2*u,2*u,0,90 L x+6*u,y+12*u A 2*u,2*u,90,90 L x+4*u,y+4*u x,y+4*u x,y+10*u A 6*u,6*u,180,-90 L hc,vc+r A 6*u,6*u,90,-90 L x+14*u,y+4*u Z
+[darken centred] M x+16*u,y+4*u L x+12*u,y hc,y+4*u x+10*u,y+4*u x+10*u,y+10*u A 2*u,2*u,0,90 L x+6*u,y+12*u A 2*u,2*u,90,90 L x+4*u,y+4*u x,y+4*u x,y+10*u A 6*u,6*u,180,-90 L hc,vc+r A 6*u,6*u,90,-90 L x+14*u,y+4*u Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonDocument
@@ -1261,7 +1263,7 @@ f = ss*3/16
 [nostroke] M 0,0 L w,0 w,h 0,h Z
 [nostroke darkenLess] M x,y L w-x-f,y w-x-f,y+f w-x,y+f w-x,vc+r x,vc+r Z
 [nostroke darken] M w-x-f,y L w-x-f,y+f w-x,y+f Z
-[nofill] M x,y L w-x-f,y w-x,y+f w-x,vc+r x,vc+r Z M w-x,y+f L w-x-f,y+f w-x-f,y
+[nofill centred] M x,y L w-x-f,y w-x,y+f w-x,vc+r x,vc+r Z M w-x,y+f L w-x-f,y+f w-x-f,y
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonSound
@@ -1271,7 +1273,7 @@ x = hc-r
 y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
 [nostroke darken] M x,y+5*u L x+5*u,y+5*u x+10*u,y x+10*u,y+16*u x+5*u,y+11*u x,y+11*u Z
-[nofill] M x,y+5*u L x+5*u,y+5*u x+10*u,y x+10*u,y+16*u x+5*u,y+11*u x,y+11*u Z M x+11*u,y+5*u L x+16*u,y+2*u M x+12*u,vc L x+16*u,vc M x+11*u,y+11*u L x+16*u,y+14*u
+[nofill centred] M x,y+5*u L x+5*u,y+5*u x+10*u,y x+10*u,y+16*u x+5*u,y+11*u x,y+11*u Z M x+11*u,y+5*u L x+16*u,y+2*u M x+12*u,vc L x+16*u,vc M x+11*u,y+11*u L x+16*u,y+14*u
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 actionButtonMovie
@@ -1280,7 +1282,7 @@ u = r/10800
 x = hc-r
 y = vc-r
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[darken] M x,y+5280*u L x,y+9555*u x+1455*u,y+9555*u x+1905*u,y+9067*u x+2325*u,y+9067*u x+2325*u,y+15592*u x+17010*u,y+15592*u x+17010*u,y+13342*u x+19335*u,y+13342*u x+20595*u,y+14580*u x+21600*u,y+14580*u x+21600*u,y+6630*u x+20595*u,y+6630*u x+19725*u,y+7492*u x+17010*u,y+7492*u x+17010*u,y+6630*u x+16155*u,y+5730*u x+1905*u,y+5730*u x+1455*u,y+5280*u Z
+[darken centred] M x,y+5280*u L x,y+9555*u x+1455*u,y+9555*u x+1905*u,y+9067*u x+2325*u,y+9067*u x+2325*u,y+15592*u x+17010*u,y+15592*u x+17010*u,y+13342*u x+19335*u,y+13342*u x+20595*u,y+14580*u x+21600*u,y+14580*u x+21600*u,y+6630*u x+20595*u,y+6630*u x+19725*u,y+7492*u x+17010*u,y+7492*u x+17010*u,y+6630*u x+16155*u,y+5730*u x+1905*u,y+5730*u x+1455*u,y+5280*u Z
 [nofill] M 0,0 L w,0 w,h 0,h Z
 
 gear6 adj1=.15 adj2=.03526
@@ -1319,15 +1321,15 @@ M 0,0 L d,0 A d,d,0,90 Z M 0,h-d A d,d,270,90 L 0,h Z M w,0 L w,d A d,d,90,90 Z 
 
 chartPlus
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M hc,0 L hc,h M 0,vc L w,vc
+[nofill centred] M hc,0 L hc,h M 0,vc L w,vc
 
 chartX
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M 0,0 L w,h M w,0 L 0,h
+[nofill centred] M 0,0 L w,h M w,0 L 0,h
 
 chartStar
 [nostroke] M 0,0 L w,0 w,h 0,h Z
-[nofill] M 0,0 L w,h M w,0 L 0,h M hc,0 L hc,h
+[nofill centred] M 0,0 L w,h M w,0 L 0,h M hc,0 L hc,h
 
 lineInv
 [nofill] M 0,h L w,0

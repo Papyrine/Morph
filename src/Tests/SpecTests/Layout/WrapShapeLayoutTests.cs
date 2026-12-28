@@ -163,7 +163,7 @@ public class WrapShapeLayoutTests
     // The tab stops of the older modes stand where they are, past a float or in it, and mode 15's within the room
     [Arguments("right", 468, 523.3)]
     [Arguments("center", 350, 413.7)]
-    [Arguments("decimal", 400, 455.3)]
+    [Arguments("decimal", 400, 456)]
     [Arguments("right", 200, 255.3)]
     [Arguments("left", 200, 272)]
     public async Task A_tab_stop_past_a_float_is_kept_in_the_older_modes(string kind, double stop, double expected)

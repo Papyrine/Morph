@@ -2548,8 +2548,9 @@ sealed partial class ChartComposer(
             });
     }
 
+    // What stands along an axis or in the legend
     IReadOnlyList<PlacedItem> Label(string text, ChartTextStyle style, float x, float y, float width, float height, TextAlignment alignment) =>
-        layoutText([Paragraph(text, style, alignment)], x, y, width, height, CellVerticalAlignment.Center);
+        layoutText([Paragraph([new(text, style)], alignment, isLabel: true)], x, y, width, height, CellVerticalAlignment.Center);
 
     float TextWidth(string text, ChartTextStyle style) =>
         measurer.MeasureParagraphNaturalWidth(Paragraph(text, style, TextAlignment.Left), 10000);
@@ -2568,7 +2569,7 @@ sealed partial class ChartComposer(
     internal static ParagraphElement Paragraph(string text, ChartTextStyle style, TextAlignment alignment) =>
         Paragraph([new(text, style)], alignment);
 
-    internal static ParagraphElement Paragraph(IReadOnlyList<ChartTextRun> runs, TextAlignment alignment) =>
+    internal static ParagraphElement Paragraph(IReadOnlyList<ChartTextRun> runs, TextAlignment alignment, bool isLabel = false) =>
         new()
         {
             Runs =
@@ -2590,7 +2591,8 @@ sealed partial class ChartComposer(
             Properties = new()
             {
                 Alignment = alignment,
-                LineSpacingMultiplier = 1
+                LineSpacingMultiplier = 1,
+                IsChartLabel = isLabel
             }
         };
 }

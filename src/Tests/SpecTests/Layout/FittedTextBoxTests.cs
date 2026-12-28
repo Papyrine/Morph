@@ -3,7 +3,8 @@ using static TextBoxProbe;
 /// <summary>
 /// A box that fits its text (<c>a:spAutoFit</c>) is as deep as its text, whatever size the file states, and
 /// text goes round that. It was drawn at the size stated. The rules are read from Word 16's XPS (2026-12-24),
-/// for two lines in boxes 200pt wide stated 14pt and 100pt high; <see cref="TextBoxSize"/> has the numbers.
+/// for two lines in boxes 200pt wide stated 14pt and 100pt high; <see cref="TextBoxSize"/> has the numbers. A box
+/// turned a quarter round was asked for in compatibility modes 12, 14 and 15 (2026-12-28).
 /// </summary>
 public class FittedTextBoxTests
 {
@@ -86,6 +87,7 @@ public class FittedTextBoxTests
     [Test]
     public async Task One_a_quarter_round_goes_by_the_box_that_is_seen()
     {
+        const int mode = 15;
         foreach (var turn in new[] {90, 270})
         {
             // From where it was at its stated size its top left corner as it is seen stays: 100pt high at the
@@ -99,9 +101,15 @@ public class FittedTextBoxTests
             var foot = Placed(Fitted(turn).Replace(down, bottomOfMargin));
             await Assert.That(foot.Bottom).IsEqualTo(720).Within(0.1f);
             await Assert.That(foot.Top).IsEqualTo(520).Within(0.1f);
-            var stated = Placed(Box(two, 200, 100, cream, turn: $"rot=\"{turn * 60000}\"").Replace(down, bottomOfMargin));
+            var box = Box(two, 200, 100, cream, turn: $"rot=\"{turn * 60000}\"").Replace(down, bottomOfMargin);
+            var stated = Placed(box);
             await Assert.That(stated.Bottom).IsEqualTo(720).Within(0.1f);
             await Assert.That(stated.Top).IsEqualTo(520).Within(0.1f);
+
+            // Mode 12 goes by the box unturned: 100pt high on the margin's foot, and seen 50pt past it
+            var older = Placed(box, 12);
+            await Assert.That(older.Bottom).IsEqualTo(770).Within(0.1f);
+            await Assert.That(older.Top).IsEqualTo(570).Within(0.1f);
         }
 
         // Turned less, it keeps the corner it has unturned.
@@ -113,9 +121,9 @@ public class FittedTextBoxTests
             Box(two, 200, 100, cream, body: Fit(), turn: $"rot=\"{turn * 60000}\"");
 
         // The box as it is seen, a quarter round about its middle.
-        static (float Left, float Top, float Right, float Bottom) Placed(string box)
+        static (float Left, float Top, float Right, float Bottom) Placed(string box, int mode = mode)
         {
-            var placed = Shapes(Page(box)).Single();
+            var placed = Shapes(Page(box, mode)).Single();
             var middle = (X: placed.X + placed.Width / 2, Y: placed.Y + placed.Height / 2);
             return (middle.X - placed.Height / 2, middle.Y - placed.Width / 2, middle.X + placed.Height / 2, middle.Y + placed.Width / 2);
         }
@@ -218,6 +226,6 @@ public class FittedTextBoxTests
     static string Fit(string attributes = "") =>
         $"<wps:bodyPr {attributes}><a:spAutoFit/></wps:bodyPr>";
 
-    static LaidOutPage Page(string box) =>
-        Layout(Paragraph(Run("ANCHOR") + box))[0];
+    static LaidOutPage Page(string box, int? mode = null) =>
+        Layout(Paragraph(Run("ANCHOR") + box), mode: mode)[0];
 }

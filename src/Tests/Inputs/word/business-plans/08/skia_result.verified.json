@@ -5,15 +5,15 @@
     {
       "Page": 1,
       "ErrorMetric": 0.0143,
-      "Ssim": 0.9877,
+      "Ssim": 0.9873,
       "ExpectedFile": "expected_0001.png",
       "VerifiedFile": "skia_result#page_0001.verified.png",
       "ReceivedFile": "skia_result#page_0001.received.png"
     },
     {
       "Page": 2,
-      "ErrorMetric": 0.0563,
-      "Ssim": 0.9435,
+      "ErrorMetric": 0.0561,
+      "Ssim": 0.945,
       "ExpectedFile": "expected_0002.png",
       "VerifiedFile": "skia_result#page_0002.verified.png",
       "ReceivedFile": "skia_result#page_0002.received.png"

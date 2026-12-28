@@ -118,6 +118,7 @@ static class FontMetricsReader
             TypoLineGap = os2.TypoLineGap,
             UseTypoMetrics = os2.UseTypoMetrics,
             Weight = os2.Weight,
+            AverageAdvance = os2.AverageAdvance,
             Kind = os2.Kind,
             IsVariable = tables.ContainsKey(fvarTag),
             StrikeoutPosition = os2.StrikeoutPosition,
@@ -349,18 +350,18 @@ static class FontMetricsReader
     /// pitch is <see cref="FontMetrics.LineBoxUnits"/>'s. Zeros when the font declares no <c>OS/2</c>
     /// table or a truncated one, which the model treats as "fall back to hhea".
     /// </summary>
-    static (int WinAscent, int WinDescent, int TypoAscender, int TypoDescender, int TypoLineGap, bool UseTypoMetrics, int StrikeoutPosition, int StrikeoutSize, bool EastAsian, int Weight, FontKind Kind) ReadOs2(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
+    static (int WinAscent, int WinDescent, int TypoAscender, int TypoDescender, int TypoLineGap, bool UseTypoMetrics, int StrikeoutPosition, int StrikeoutSize, bool EastAsian, int Weight, int AverageAdvance, FontKind Kind) ReadOs2(Stream stream, Dictionary<uint, (long Offset, int Length)> tables)
     {
         if (!tables.TryGetValue(os2Tag, out var os2) || os2.Length < 78)
         {
-            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, FontKind.Serif);
+            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, 0, FontKind.Serif);
         }
 
         // ulCodePageRange1 (uint32 at offset 78) arrived with table version 1.
         var bytes = new byte[os2.Length >= 82 ? 82 : 78];
         if (!TryReadExactAt(stream, os2.Offset, bytes))
         {
-            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, FontKind.Serif);
+            return (0, 0, 0, 0, 0, false, 0, 0, false, 0, 0, FontKind.Serif);
         }
 
         var fsSelection = BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(62, 2));
@@ -381,6 +382,7 @@ static class FontMetricsReader
             BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(26, 2)),
             eastAsian,
             BinaryPrimitives.ReadUInt16BigEndian(bytes.AsSpan(4, 2)),
+            BinaryPrimitives.ReadInt16BigEndian(bytes.AsSpan(2, 2)),
             KindOf(bytes.AsSpan(32, 10), eastAsian));
     }
 

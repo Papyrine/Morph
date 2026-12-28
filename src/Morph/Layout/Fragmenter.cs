@@ -490,14 +490,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         IEnumerable<PlacedItem> frame = shape.LineColorHex == null ? [] : PlaceShape(shape.Unfilled(), x, y);
-        if (played != null)
+        if (played == null &&
+            shape is {ImageData: {Length: > 0} picture, ImageContentType: not "image/svg+xml"})
         {
-            return PlacePicture(played).Concat(frame);
+            played = ShapeImage(shape, x, y, picture);
         }
 
-        return shape is {ImageData: {Length: > 0} picture, ImageContentType: not "image/svg+xml"}
-            ? frame.Prepend(ShapeImage(shape, x, y, picture))
-            : frame;
+        return played == null ? frame : PlacePicture(played).Concat(frame);
     }
 
     /// <summary>
@@ -544,52 +543,126 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             Crop: shape.ImageCrop,
             Recolor: shape.ImageRecolor,
             Opacity: shape.ImageOpacity,
-            Tile: shape.ImageTile);
+            Tile: shape.ImageTile)
+        {
+            ClipLayers = shape.Layers
+        };
 
-    // A picture, and the line round one that is cut to an outline: Office lays it from the cut outwards (PowerPoint
-    // 16 and Word 16, lines of 12 and 20pt round an ellipse, a rounded box and a freeform, 2026-12-24), and so it
-    // is a line under the picture, which covers what lies within (CutPictureLine). A bevelled picture's is centred on
-    // the cut, over the picture (ImageOutlinePlacement). A painter draws the line of one that is not cut, and one
-    // with soft edges or a blur keeps its line, which is softened with it (Sharp). A metafile's is what it draws,
-    // unless that has to be pixels first (PlacedImage.Metafile).
+    // A picture, in the parts its outline cuts it into, and over them the line round it (CutPictureLine). A painter
+    // draws the line of one that fills its box, whole, and one with soft edges or a blur keeps its line, which is
+    // softened with it (Sharp). A metafile's is what it draws, unless that has to be pixels first
+    // (PlacedImage.Metafile).
     static IReadOnlyList<PlacedItem> PlacePicture(PlacedImage picture)
     {
-        if (picture.Outline is not { } outline ||
-            picture.Softening != null ||
-            picture is {ClipToEllipse: false, ClipSubpaths: null})
+        if (picture.Softening != null ||
+            picture is {IsCut: false, Outline: null or {Dashes: null}})
         {
             return Items(picture);
         }
 
-        var outside = outline.Placement == ImageOutlinePlacement.Outside;
-        var (contours, thickness) = outside
-            ? CutPictureLine.Of(picture.ClipSubpaths, picture.Width, picture.Height, outline)
-            : (picture.ClipSubpaths, outline.WidthPoints);
-        var line = PlaceShape(
-            new()
-            {
-                WidthPoints = picture.Width,
-                HeightPoints = picture.Height,
-                Preset = picture.ClipToEllipse ? PresetShape.Ellipse : PresetShape.Rect,
-                Subpaths = contours,
-                LineColorHex = outline.ColorHex,
-                LineAlpha = outline.Alpha,
-                LineWidthPoints = thickness,
-                LineJoin = outline.Join,
-                RotationDegrees = picture.RotationDegrees,
-                FlipHorizontal = picture.FlipHorizontal,
-                FlipVertical = picture.FlipVertical
-            },
-            picture.X,
-            picture.Y);
-        var cut = picture with
+        var parts = Parts(picture with {Outline = null}).SelectMany(Items);
+        if (picture.Outline is not { } outline)
         {
-            Outline = null
-        };
-        return outside ? [.. line, .. Items(cut)] : [.. Items(cut), .. line];
+            return [.. parts];
+        }
+
+        var line = CutPictureLine.Of(
+            picture.Width, picture.Height, outline, picture.ClipToEllipse, picture.ClipSubpaths, picture.ClipLayers,
+            picture.RotationDegrees, picture.FlipHorizontal, picture.FlipVertical);
+        return
+        [
+            .. parts,
+            .. PlaceShape(line, picture.X + (float) line.HorizontalPositionPoints, picture.Y + (float) line.VerticalPositionPoints)
+        ];
 
         static IReadOnlyList<PlacedItem> Items(PlacedImage picture) =>
             picture is {Metafile: not null, Softening: null, Recolor: null, Opacity: >= 1} ? Played(picture) : [picture];
+    }
+
+    // The picture once for each path its outline fills, as much lighter or darker as that is, as a shape's fill is:
+    // Word 16 fills every one by itself and by the even-odd rule, with the one picture over them all, for a picture cut
+    // to an outline and for a shape filled with one alike (24 cases of each, 2026-12-28). PowerPoint 16 and Excel 16
+    // do the same with a colour (CustomShapeGeometry).
+    static IEnumerable<PlacedImage> Parts(PlacedImage picture)
+    {
+        if (picture.ClipLayers is not { } layers)
+        {
+            return [InItsOutline(picture)];
+        }
+
+        return layers
+            .Where(_ => _.Filled)
+            .Select(_ => InItsOutline(picture with
+            {
+                ClipToEllipse = false,
+                ClipSubpaths = _.Subpaths,
+                ClipLayers = null,
+                Recolor = ImageRecolor.Shaded(picture.Recolor, _.Shade)
+            }));
+    }
+
+    // The picture in a box that holds all of what it is cut to, where that leaves its own as a callout's tail does: what
+    // it shows stays where it was, and it turns about the middle it had.
+    static PlacedImage InItsOutline(PlacedImage picture)
+    {
+        // Less than this is what the chords of a curve, or a rounded number, come to
+        const double hair = 0.05;
+        if (picture.ClipSubpaths is not { } contours ||
+            picture.Width <= 0 ||
+            picture.Height <= 0)
+        {
+            return picture;
+        }
+
+        var (left, top, right, bottom) = (0d, 0d, 1d, 1d);
+        foreach (var (x, y) in contours.SelectMany(_ => _))
+        {
+            left = Math.Min(left, x);
+            top = Math.Min(top, y);
+            right = Math.Max(right, x);
+            bottom = Math.Max(bottom, y);
+        }
+
+        if (Math.Max(-left, right - 1) * picture.Width < hair &&
+            Math.Max(-top, bottom - 1) * picture.Height < hair)
+        {
+            return picture;
+        }
+
+        var (across, down) = (right - left, bottom - top);
+        var (width, height) = (picture.Width * across, picture.Height * down);
+
+        // How far the middle of the box goes, turned and mirrored as the picture is
+        var middleX = ((left + right) / 2 - 0.5) * picture.Width * (picture.FlipHorizontal ? -1 : 1);
+        var middleY = ((top + bottom) / 2 - 0.5) * picture.Height * (picture.FlipVertical ? -1 : 1);
+        var (sine, cosine) = Math.SinCos(picture.RotationDegrees * Math.PI / 180);
+
+        // Where the whole picture stands, in shares of its box
+        var whole = (picture.Crop ?? ImageCrop.None).Expand(0, 0, 1, 1);
+        return picture with
+        {
+            X = (float) (picture.X + picture.Width / 2 + middleX * cosine - middleY * sine - width / 2),
+            Y = (float) (picture.Y + picture.Height / 2 + middleX * sine + middleY * cosine - height / 2),
+            Width = (float) width,
+            Height = (float) height,
+            ClipSubpaths = [.. contours.Select(contour => contour.Select(_ => ((_.X - left) / across, (_.Y - top) / down)).ToList())],
+            Crop = new()
+            {
+                Left = (left - whole.X) / whole.Width,
+                Top = (top - whole.Y) / whole.Height,
+                Right = (whole.X + whole.Width - right) / whole.Width,
+                Bottom = (whole.Y + whole.Height - bottom) / whole.Height
+            },
+            Tile = picture.Tile is { } tile
+                ? tile with
+                {
+                    Alignment = ImageTileAlignment.TopLeft,
+                    OffsetXPoints = tile.Origin(picture.Width, picture.Height).X - left * picture.Width,
+                    OffsetYPoints = tile.Origin(picture.Width, picture.Height).Y - top * picture.Height
+                }
+                : null,
+            Metafile = picture.Metafile?.Select(_ => Flow.ShiftItem(_, (float) (-left * picture.Width), (float) (-top * picture.Height))).ToList()
+        };
     }
 
     /// <summary>
@@ -610,7 +683,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             [
                 new PlacedClipGroup(image.X, image.Y, image.Width, image.Height, items)
                 {
-                    Figures = figures
+                    Figures = figures,
+                    CutsPicture = true
                 }
             ];
         }
@@ -626,7 +700,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 LineColorHex = outline.ColorHex,
                 LineAlpha = outline.Alpha,
                 LineWidthPoints = outline.WidthPoints,
-                LineJoin = outline.Join
+                LineJoin = outline.Join,
+                LineDashPattern = outline.Dashes,
+                RoundCap = outline.RoundCap
             };
             items = [.. items, .. PlaceShape(line, image.X - offset, image.Y - offset)];
         }
@@ -663,7 +739,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             return null;
         }
 
-        return [.. outline.Select(figure => (IReadOnlyList<(double X, double Y)>) [.. figure.Select(point => (point.X * image.Width, point.Y * image.Height))])];
+        // A clip's figures cover what they wind round, and a picture's cut what they cover an odd number of times
+        return EvenOddOutline.Of([.. outline.Where(_ => _.Count > 2).Select(figure => figure.Select(point => (point.X * image.Width, point.Y * image.Height)).ToList())]);
     }
 
     // What a footnote area stacks, top down: the separator (its paragraph's mark line carrying the 2in
@@ -3033,21 +3110,37 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             EmitBodyFloatAt(element, y);
         }
 
+        // How far a float stands from where the file has it, for a member of a group that goes by its text
+        (float X, float Y) GroupShift(DocumentElement element)
+        {
+            if (element.Group is not { } group)
+            {
+                return default;
+            }
+
+            var place = TextBoxSize.Place(group, measurer);
+            return (place.ShiftX, place.ShiftY);
+        }
+
         // Places one body float, resolving a paragraph-relative Y against anchorTop (page/margin anchors
         // are absolute and ignore it) and a column- or character-relative X against column, the anchor
         // paragraph's column where it is known and the flow's current one otherwise.
         void EmitBodyFloatAt(DocumentElement element, float anchorTop, int? column = null)
         {
             var anchorColumn = column ?? currentColumn;
+            var (groupX, groupY) = GroupShift(element);
+
+            float AnchoredX(HorizontalAnchor anchor, double offset, double? percent) =>
+                FloatX(anchor, offset, percent, anchorColumn) + groupX;
 
             float AnchoredY(VerticalAnchor anchor, double offset, double? percent) =>
-                FloatY(anchor, offset, percent, anchorTop);
+                FloatY(anchor, offset, percent, anchorTop) + groupY;
 
             switch (element)
             {
                 case FloatingImageElement image when IsDrawable(image):
                 {
-                    var imageX = FloatX(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, anchorColumn);
+                    var imageX = AnchoredX(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent);
                     var imageY = AnchoredY(image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent);
                     foreach (var item in PlaceImageItems(image, imageX, imageY))
                     {
@@ -3058,7 +3151,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
 
                 case FloatingShapeElement shape:
-                    foreach (var item in ShapeItems(shape, FloatX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, anchorColumn), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent)))
+                    foreach (var item in ShapeItems(shape, AnchoredX(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent), AnchoredY(shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent)))
                     {
                         AddBodyFloat(item, shape.BehindText, IsAbsoluteY(shape.VerticalAnchor));
                     }
@@ -3068,7 +3161,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 case FloatingTextBoxElement declaredBox:
                 {
                     var textBox = TextBoxSize.Of(declaredBox, measurer);
-                    PlaceTextBox(textBox, AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent), anchorColumn);
+                    PlaceTextBox(
+                        textBox,
+                        AnchoredX(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent),
+                        AnchoredY(textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent));
                     break;
                 }
 
@@ -3119,7 +3215,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     };
                     break;
                 case PlacedShape {Shape: {ImageData: { } data} shape}:
-                    yield return ShapeImage(shape, item.X, item.Y, data);
+                    foreach (var part in Parts(ShapeImage(shape, item.X, item.Y, data)))
+                    {
+                        yield return part;
+                    }
+
                     if (shape.LineColorHex != null)
                     {
                         yield return new PlacedShape(item.X, item.Y, item.Width, item.Height, new()
@@ -3207,7 +3307,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             foreach (var wrap in paragraph.Parsed.Wraps ?? [])
             {
-                yield return wrap.TextBox is { } textBox ? wrap.Round(TextBoxSize.Of(textBox, measurer)) : wrap;
+                yield return wrap switch
+                {
+                    {TextBox: { } textBox} => wrap.Round(TextBoxSize.Of(textBox, measurer)),
+                    {Group: { } group} => wrap.Round(TextBoxSize.Place(group, measurer).Box),
+                    _ => wrap
+                };
             }
         }
 
@@ -3337,9 +3442,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // A floating text box (TextBoxItems), each part tagged with the page the flow has reached, like the
         // other body floats, and painted behind or in front of the text per BehindText.
-        void PlaceTextBox(FloatingTextBoxElement textBox, float boxY, int column)
+        void PlaceTextBox(FloatingTextBoxElement textBox, float boxX, float boxY)
         {
-            var boxX = FloatX(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, column);
             foreach (var item in TextBoxItems(textBox, boxX, boxY))
             {
                 AddBodyFloat(item, textBox.BehindText, IsAbsoluteY(textBox.VerticalAnchor));
@@ -3419,7 +3523,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var textHeight = Math.Max(0, boxHeight - (float) (insets.Top + insets.Bottom));
             if (textBox.Columns > 1)
             {
-                return LayoutTextBoxColumns(textBox, textX, textY, textWidth, textHeight);
+                return CutPictures(LayoutTextBoxColumns(textBox, textX, textY, textWidth, textHeight), textX, textY, textX + textWidth, textY + textHeight);
             }
 
             var content = LayoutCellContent(
@@ -3444,6 +3548,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 content = [.. content.Select(_ => ShiftItem(_, 0, sides - _.Y - _.Height - _.Y))];
             }
 
+            content = CutPictures(content, textX, textY, textX + textWidth, textY + textHeight);
             if (!textBox.HidesOverflow)
             {
                 return content;
@@ -3967,8 +4072,34 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
         // What a floating picture draws as at a point: the picture itself, or — for a metafile, which no
         // painter decodes — the shapes and text its drawing composes into in the picture's box.
-        IReadOnlyList<PlacedItem> PlaceImageItems(FloatingImageElement image, float x, float y) =>
-            PlacePicture(Playing(PlaceImage(image, x, y), image.Metafile ?? MetafileDrawing.For(image.ImageData, image.ContentType)));
+        IReadOnlyList<PlacedItem> PlaceImageItems(FloatingImageElement image, float x, float y, double ground = 0) =>
+            PlacePicture(Playing(PlaceImage(image, x, y), image.Metafile ?? MetafileDrawing.For(image.ImageData, image.ContentType)), image.Shadow, ground);
+
+        // A picture over its shadow
+        static IReadOnlyList<PlacedItem> PlacePicture(PlacedImage picture, DrawingShadow? shadow, double ground = 0) =>
+            shadow == null
+                ? Fragmenter.PlacePicture(picture)
+                : [ShadowPicture(picture, shadow, ground), .. Fragmenter.PlacePicture(picture)];
+
+        // What a picture's or a shape's shadow is drawn from: itself, for SoftPictures to paint in its colour
+        static PlacedImage ShadowPicture(PlacedImage drawing, DrawingShadow shadow, double ground)
+        {
+            var (rotation, flipHorizontal, flipVertical) = drawing.Shape is { } shape
+                ? (shape.RotationDegrees, shape.FlipHorizontal, shape.FlipVertical)
+                : (drawing.RotationDegrees, drawing.FlipHorizontal, drawing.FlipVertical);
+            var (left, top, width, height) = shadow.Box(drawing.Width, drawing.Height, rotation, flipHorizontal, flipVertical, ground);
+            return drawing with
+            {
+                X = drawing.X + (float) left,
+                Y = drawing.Y + (float) top,
+                Width = (float) width,
+                Height = (float) height,
+                Softening = new(drawing.Softening?.EdgePoints ?? 0, shadow.BlurPoints)
+                {
+                    Shadow = (shadow.ColorHex, shadow.Alpha)
+                }
+            };
+        }
 
         // What each metafile draws at a size, a crop and a recolour, and the recolour that leaves for its pixels.
         // One in a header or in a table's rows is composed once for them all, its text laid out once, and
@@ -4003,17 +4134,26 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         }
 
         // A shape, or a text box's fill and frame. One with soft edges or a blur is placed whole, since they are
-        // its fill's and its line's together.
-        IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y)
+        // its fill's and its line's together. Its shadow is under it, and what the shape is on may be turned.
+        IEnumerable<PlacedItem> ShapeItems(FloatingShapeElement shape, float x, float y, double ground = 0)
         {
             // A metafile that repeats is not drawn
             var played = shape.ImageTile == null &&
                          MetafileDrawing.For(shape.ImageData, shape.ImageContentType) is { } metafile
                 ? Playing(ShapeImage(shape, x, y, null), metafile)
                 : null;
-            return shape.Softening is { } softening
-                ? [new PlacedImage(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, null, Recolor: played?.Recolor, Softening: softening, Shape: shape, Metafile: played?.Metafile)]
-                : SharpItems(shape, x, y, played);
+            var whole = new PlacedImage(x, y, (float) shape.WidthPoints, (float) shape.HeightPoints, null, Recolor: played?.Recolor, Softening: shape.Softening, Shape: shape, Metafile: played?.Metafile);
+            var items = shape.Softening == null ? SharpItems(shape, x, y, played) : [whole];
+            if (shape.Shadow is not { } shadow)
+            {
+                return items;
+            }
+
+            var cast = ShadowPicture(whole, shadow, ground);
+            return shadow.BlurPoints == 0 &&
+                   shape.InOneColor(shadow.ColorHex, shadow.Alpha, cast.Width, cast.Height) is { } plain
+                ? PlaceShape(plain, cast.X, cast.Y).Concat(items)
+                : items.Prepend(cast);
         }
 
         // What fills a slide's table or one of its cells (TableCellProperties.Fill), over the box that has come to.
@@ -4035,7 +4175,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static PlacedImage PlaceImage(FloatingImageElement image, float x, float y)
         {
             var (data, vector) = Drawable(image);
-            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: vector, Softening: image.Softening);
+            return new(x, y, (float) image.WidthPoints, (float) image.HeightPoints, data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, image.Crop, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: vector, Softening: image.Softening)
+            {
+                ClipLayers = image.ClipLayers
+            };
         }
 
         // Word's paragraph-border box overhangs the nominal (text extent − w:space) on the SIDES only, by a
@@ -4345,6 +4488,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             var paragraphItemsStart = items.Count;
             var paragraphItems = items;
 
+            // The items of the paragraph's part in the column it has reached, and the top of that part where it
+            // is not the paragraph's own: what the part's pictures are cut to (CutPictures).
+            var partStart = items.Count;
+            float? partTop = null;
+
             var lineIndex = 0;
             while (rows.Has(lineIndex))
             {
@@ -4493,7 +4641,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
 
                     AdvanceColumnOrPage();
-                    if (lineIndex == 0)
+                    partStart = items.Count;
+                    if (lineIndex > 0)
+                    {
+                        partTop = y;
+                    }
+                    else
                     {
                         // The first line moved to a new region, so the paragraph's pre-spacing top —
                         // Word's paragraph-anchor reference — is the new region top, not where the
@@ -4651,7 +4804,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (rows.Has(lineIndex))
                 {
                     // More lines remain — the paragraph breaks, so its border box would span the gap.
+                    CutPartPictures(y);
                     AdvanceColumnOrPage();
+                    partStart = items.Count;
+                    partTop = y;
                     rows.Start(lineIndex, ColumnLeft, y, 0);
                     borderBroke = true;
                 }
@@ -4706,10 +4862,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 }
             }
 
-            if (ReferenceEquals(paragraphItems, items))
-            {
-                ClipRotatedPictures(paragraphItemsStart, paragraphPreSpacingTops[paragraph.Parsed], y + (float) properties.SpacingAfterPoints);
-            }
+            CutPartPictures(y + (float) properties.SpacingAfterPoints);
 
             // An empty paragraph is a full-height spacer line AND carries its after-spacing into the
             // collapse with the next paragraph (measured against Word: two_columns' title/blank/body gap is
@@ -4719,6 +4872,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             lastStyleId = ParagraphGap.StyleKey(properties);
             lastIsParagraph = true;
             paragraphOpen = false;
+
+            void CutPartPictures(float bottom) =>
+                CutParagraphPictures(items, partStart, paragraph, partTop ?? paragraphPreSpacingTops[paragraph.Parsed], bottom);
 
             // What the page's text keeps clear of from where this paragraph starts. The floats of a drop cap turn
             // none, nor do those of any text frame (Word-probed 2026-12-25: 100 by 60pt pictures and shapes).
@@ -4738,42 +4894,82 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             }
         }
 
-        // A rotated inline picture is cut to its paragraph's band — from where the paragraph's spacing
-        // before starts to where its spacing after ends — and runs past the margins sideways as far as it
-        // reaches. _probe_rotclip (image_rotation/01's 45-degree 150 x 112.5pt picture in paragraphs
-        // spaced 0/0, 0/30 and 30/0): the band was 112.8, 142.6 and 143.0pt tall, the frame plus
-        // whichever spacing the paragraph had, and the corners poking out sideways were drawn.
-        void ClipRotatedPictures(int start, float top, float bottom)
+        // Cuts the pictures in a paragraph's lines, from the item at `start` on, to the band the paragraph has on
+        // the page: from where the space it keeps before it starts to where its space after ends, each part of
+        // one that breaks to its own lines, and at the sides not at all. The line round a picture, its shadow and
+        // the corners of a turned one are cut with it. Word-probed (Word 16, 2026-12-28, compatibility modes 12
+        // and 15): a 12pt line round a picture shows over and under it as far as the paragraph's spacing goes and
+        // over the paragraph's other lines, in an exact line too, and at a page's end it stops with the last line
+        // there and starts with the first of the next page. A 45-degree picture in paragraphs spaced 0/0, 0/30 and
+        // 30/0 had bands of 112.8, 142.6 and 143.0pt (_probe_rotclip).
+        static void CutParagraphPictures(List<PlacedItem> items, int start, ParagraphElement paragraph, float top, float bottom)
         {
             for (var index = start; index < items.Count; index++)
             {
-                if (items[index] is not PlacedLine line ||
-                    !line.Images.Any(_ => Math.Abs(_.RotationDegrees % 360) > 0.01))
+                if (items[index] is PlacedLine {Images.Count: > 0} line &&
+                    ReferenceEquals(line.Paragraph, paragraph))
+                {
+                    items[index] = CutPictures(line, float.NegativeInfinity, top, float.PositiveInfinity, bottom);
+                }
+            }
+        }
+
+        // The same of pictures in a text box, which its text rectangle cuts on all four sides, and in a table's
+        // cell, which cuts them at its box (CutCellPictures).
+        static IReadOnlyList<PlacedItem> CutPictures(IReadOnlyList<PlacedItem> content, float left, float top, float right, float bottom)
+        {
+            List<PlacedItem>? cut = null;
+            for (var index = 0; index < content.Count; index++)
+            {
+                if (content[index] is PlacedLine {Images.Count: > 0} line &&
+                    CutPictures(line, left, top, right, bottom) is var shown &&
+                    !ReferenceEquals(shown, line))
+                {
+                    cut ??= [.. content];
+                    cut[index] = shown;
+                }
+            }
+
+            return cut ?? content;
+        }
+
+        // The line with no more of its pictures than is inside a box; the line itself where they are all inside it.
+        static PlacedLine CutPictures(PlacedLine line, float left, float top, float right, float bottom)
+        {
+            // A picture as tall as the line it stands in is inside it
+            const float slack = 0.05f;
+            PlacedImage[]? images = null;
+            for (var index = 0; index < line.Images.Count; index++)
+            {
+                var image = line.Images[index];
+                if (image.Reach is not { } reach)
                 {
                     continue;
                 }
 
-                var kept = new List<PlacedImage>();
-                var rotated = new List<PlacedItem>();
-                foreach (var image in line.Images)
+                var drawn = (
+                    Left: image.X - (float) reach.Left,
+                    Top: image.Y - (float) reach.Top,
+                    Right: image.X + image.Width + (float) reach.Right,
+                    Bottom: image.Y + image.Height + (float) reach.Bottom);
+                if (drawn.Left >= left - slack &&
+                    drawn.Top >= top - slack &&
+                    drawn.Right <= right + slack &&
+                    drawn.Bottom <= bottom + slack)
                 {
-                    if (Math.Abs(image.RotationDegrees % 360) > 0.01)
-                    {
-                        rotated.Add(image);
-                    }
-                    else
-                    {
-                        kept.Add(image);
-                    }
+                    continue;
                 }
 
-                items[index] = line with
-                {
-                    Images = kept
-                };
-                items.Insert(index + 1, new PlacedClipGroup(0, top, (float) current.WidthPoints, bottom - top, rotated));
-                index++;
+                images ??= [.. line.Images];
+                images[index] = Shown(image, Math.Max(drawn.Left, left), Math.Max(drawn.Top, top), Math.Min(drawn.Right, right), Math.Min(drawn.Bottom, bottom));
             }
+
+            return images == null
+                ? line
+                : line with
+                {
+                    Images = images
+                };
         }
 
         // keepAfter is how far past the table the page has to reach for its last row to keep with what
@@ -5644,11 +5840,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             for (var index = 0; index < cells.Count; index++)
             {
                 var cell = cells[index];
+                var content = CutCellPictures(cell.Content, cell.X, cell.Y, cell.Width, fragmentHeight);
                 boxed.Add(
                     cell with
                     {
                         Height = fragmentHeight,
-                        Content = dataBars[index] is { } bar ? [DataBarShading(bar, cell.X, cell.Y, cell.Width, fragmentHeight), .. cell.Content] : cell.Content
+                        Content = dataBars[index] is { } bar ? [DataBarShading(bar, cell.X, cell.Y, cell.Width, fragmentHeight), .. content] : content
                     });
             }
 
@@ -5922,7 +6119,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     ? LayoutCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge, cell.Properties.VerticalAlignment, row, boxX + boxWidth, paragraphTops)
                     : LayoutRotatedCellContent(cell, boxX + insetLeft, boxY + (float) padding.Top + topEdge, boxWidth - insetLeft - insetRight, boxHeight - (float) padding.Vertical - topEdge - cellBottomEdge);
 
-                content = CutPicturesAtCellEdge(content, boxX + boxWidth);
+                content = CutCellPictures(content, boxX, boxY, boxWidth, boxHeight);
 
                 // Behind-text floats (a label template's coloured cell background and freeform blobs) paint
                 // before the cell's paragraphs, and outside any clip (PlacedCell.Floats); in-front ones
@@ -6109,7 +6306,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     mayBeEmpty: merge.From < merge.Last);
             }
 
-            content = CutPicturesAtCellEdge(content, boxX + boxWidth);
+            content = CutCellPictures(content, boxX, boxY, boxWidth, boxHeight);
 
             // The merge's anchored drawings go with its first part, as a split row's go with its first
             // fragment.
@@ -6476,17 +6673,20 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
             ((float) Math.Max(padding.Left, TableLayout.HalfBorder(borders?.Left)),
                 (float) Math.Max(padding.Right, TableLayout.HalfBorder(borders?.Right)));
 
-        // What stands in a line and is wider than its cell is cut off at the cell's right edge. Word-probed
+        // A picture in a line of a cell is cut at the cell's box on every side, turned or not, with the line round
+        // it and its shadow, whatever spacing its paragraph has (Word 16, 2026-12-28, compatibility modes 12 and
+        // 15, merged and nested cells too), and any other drawing at the cell's right edge. Word-probed
         // (_probe_widepic): a picture declared 300pt wide in a fixed 200pt cell is drawn at its own scale
         // from the cell's left content edge and ends at the cell's border, in a one-cell table and in the
         // first of two cells alike (nothing of it shows in the cell beside it), with 20pt cell margins as
         // with the default ones (the cut is at the border, past the right margin), and right-aligned as
         // left-aligned. An autofit table grows its column to the picture instead, and a body paragraph
         // lets a 600pt picture run to the page's edge. A shape, a text box and a group are cut there too
-        // (2026-12-24: 200pt of each in a 120pt cell drew 120). The cut of a picture is made as a crop of its
-        // right side, and of what is made of shapes as a clip; a turned picture is left whole.
-        static IReadOnlyList<PlacedItem> CutPicturesAtCellEdge(IReadOnlyList<PlacedItem> content, float cellRight)
+        // (2026-12-24: 200pt of each in a 120pt cell drew 120).
+        static IReadOnlyList<PlacedItem> CutCellPictures(IReadOnlyList<PlacedItem> content, float cellX, float cellY, float cellWidth, float cellHeight)
         {
+            var cellRight = cellX + cellWidth;
+            content = CutPictures(content, cellX, cellY, cellRight, cellY + cellHeight);
             List<PlacedItem>? cut = null;
             for (var index = 0; index < content.Count; index++)
             {
@@ -6499,43 +6699,17 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 for (var imageIndex = 0; imageIndex < line.Images.Count; imageIndex++)
                 {
                     var image = line.Images[imageIndex];
-                    var over = image.X + image.Width - cellRight;
-                    if (over <= 0.5f ||
-                        image.RotationDegrees != 0 ||
+                    if (image.Reach != null ||
+                        image.X + image.Width - cellRight <= 0.5f ||
                         image.X >= cellRight)
                     {
                         continue;
                     }
 
-                    if (image.ShapeGroup != null || image.Composed != null)
-                    {
-                        // On its other sides a line's width or a turn can take it out of its box
-                        var beyond = image.Width + image.Height;
-                        images ??= [.. line.Images];
-                        images[imageIndex] = Shown(image, image.X - beyond, image.Y - beyond, cellRight, image.Y + image.Height + beyond);
-                        continue;
-                    }
-
-                    if (image.Data == null &&
-                        image.Vector == null)
-                    {
-                        continue;
-                    }
-
-                    // The crop is in fractions of the source picture, of which an earlier crop may
-                    // already show only a part.
-                    var crop = image.Crop ?? ImageCrop.None;
-                    var shown = 1 - crop.Left - crop.Right;
-                    var kept = (cellRight - image.X) / image.Width;
+                    // On its other sides a line's width or a turn can take it out of its box
+                    var beyond = image.Width + image.Height;
                     images ??= [.. line.Images];
-                    images[imageIndex] = image with
-                    {
-                        Width = cellRight - image.X,
-                        Crop = crop with
-                        {
-                            Right = crop.Right + shown * (1 - kept)
-                        }
-                    };
+                    images[imageIndex] = Shown(image, image.X - beyond, image.Y - beyond, cellRight, image.Y + image.Height + beyond);
                 }
 
                 if (images != null)
@@ -6576,7 +6750,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         {
             var items = new List<PlacedItem>();
 
-            (float X, float Y) Position(HorizontalAnchor horizontal, double horizontalOffset, double? horizontalPercent, VerticalAnchor vertical, double verticalOffset, double? verticalPercent, int ordinal)
+            (float X, float Y) Position(HorizontalAnchor horizontal, double horizontalOffset, double? horizontalPercent, VerticalAnchor vertical, double verticalOffset, double? verticalPercent, int ordinal, DocumentElement element)
             {
                 var x = horizontal == HorizontalAnchor.Page ? boxLeft : textLeft;
                 x += horizontalPercent is { } across ? (float) (across * boxWidth) : (float) horizontalOffset;
@@ -6584,7 +6758,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     ? textTop
                     : paragraphTops[ordinal];
                 y += verticalPercent is { } down ? (float) (down * boxHeight) : (float) verticalOffset;
-                return (x, y);
+                var (groupX, groupY) = GroupShift(element);
+                return (x + groupX, y + groupY);
             }
 
             for (var index = 0; index < cell.Floats.Count; index++)
@@ -6596,14 +6771,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     // body floats (brochures/04's construction photo).
                     case FloatingShapeElement shape when shape.BehindText == behindText:
                     {
-                        var (x, y) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, ordinal);
+                        var (x, y) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, ordinal, shape);
                         items.AddRange(ShapeItems(shape, x, y));
                         break;
                     }
 
                     case FloatingImageElement image when image.BehindText == behindText && IsDrawable(image):
                     {
-                        var (x, y) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, ordinal);
+                        var (x, y) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, ordinal, image);
                         items.AddRange(PlaceImageItems(image, x, y));
                         break;
                     }
@@ -6611,14 +6786,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     case FloatingTextBoxElement declaredBox when declaredBox.BehindText == behindText:
                     {
                         var textBox = TextBoxSize.Of(declaredBox, measurer);
-                        var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal);
+                        var (x, y) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, ordinal, textBox);
                         items.AddRange(TextBoxItems(textBox, x, y));
                         break;
                     }
 
                     case FloatingWordArtElement wordArt when wordArt.BehindText == behindText:
                     {
-                        var (x, y) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, ordinal);
+                        var (x, y) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, ordinal, wordArt);
                         items.AddRange(FloatingWordArtItems(wordArt, x, y));
                         break;
                     }
@@ -6638,7 +6813,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     }
                     else if (element is FloatingChartElement chart)
                     {
-                        var (x, y) = Position(chart.HorizontalAnchor, chart.HorizontalPositionPoints, null, chart.VerticalAnchor, chart.VerticalPositionPoints, null, paragraphs);
+                        var (x, y) = Position(chart.HorizontalAnchor, chart.HorizontalPositionPoints, null, chart.VerticalAnchor, chart.VerticalPositionPoints, null, paragraphs, chart);
                         items.AddRange(ChartItems(chart, x, y));
                     }
                 }
@@ -7637,6 +7812,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                 var rows = new ParagraphRows(measurer, paragraph, width, around);
                 rows.Start(0, left, bandY, keptBefore);
+                var firstItem = result.Count;
                 var availableWidth = width - (float) properties.LeftIndentPoints - (float) properties.RightIndentPoints;
                 var indentLeft = left + (float) properties.LeftIndentPoints;
                 var drawShift = 0f;
@@ -7673,6 +7849,8 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
 
                     bandY += rows.Line(rowIndex).Height;
                 }
+
+                CutParagraphPictures(result, firstItem, paragraph, spaceTop, bandY + (float) properties.SpacingAfterPoints);
             }
 
             return (result, bandY + above.After - top);
@@ -8197,8 +8375,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 ? frame.FooterTop
                 : (float) settings.HeaderDistance;
 
-            (float X, float Y) Position(HorizontalAnchor horizontalAnchor, double horizontalOffset, double? horizontalPercent, VerticalAnchor verticalAnchor, double verticalOffset, double? verticalPercent, MarginStrip? strip, ParagraphElement? anchor) =>
-                BandPosition(
+            (float X, float Y) Position(HorizontalAnchor horizontalAnchor, double horizontalOffset, double? horizontalPercent, VerticalAnchor verticalAnchor, double verticalOffset, double? verticalPercent, MarginStrip? strip, ParagraphElement? anchor, DocumentElement element)
+            {
+                var (x, y) = BandPosition(
                     settings,
                     (0, frame.TopStripBottom),
                     (frame.BottomStripTop, (float) settings.HeightPoints),
@@ -8210,6 +8389,9 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     verticalPercent,
                     strip,
                     anchor != null && frame.ParagraphTops.TryGetValue(anchor.Parsed, out var paragraphTop) ? paragraphTop : bandTop);
+                var (groupX, groupY) = GroupShift(element);
+                return (x + groupX, y + groupY);
+            }
 
             // A text box in a band reads this page's number, as the band's own text does.
             var elements = SubstitutePageFields(band.Elements, numbering, settings.PageNumberFormat);
@@ -8229,12 +8411,12 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 if (element is FloatingImageElement image &&
                     IsDrawable(image))
                 {
-                    var (imageX, imageY) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, image.VerticalStrip, anchor);
+                    var (imageX, imageY) = Position(image.HorizontalAnchor, image.HorizontalPositionPoints, image.HorizontalPositionPercent, image.VerticalAnchor, image.VerticalPositionPoints, image.VerticalPositionPercent, image.VerticalStrip, anchor, image);
                     items.AddRange(PlaceImageItems(image, imageX, imageY));
                 }
                 else if (element is FloatingShapeElement shape)
                 {
-                    var (shapeX, shapeY) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, shape.VerticalStrip, anchor);
+                    var (shapeX, shapeY) = Position(shape.HorizontalAnchor, shape.HorizontalPositionPoints, shape.HorizontalPositionPercent, shape.VerticalAnchor, shape.VerticalPositionPoints, shape.VerticalPositionPercent, shape.VerticalStrip, anchor, shape);
                     // Front-of-text band shapes are admitted too (cards/05's 0.5pt fold-guide rules).
                     if (shape.ImageData != null ||
                         shape.HasFill ||
@@ -8247,14 +8429,14 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 // places a body one, from the band's anchors.
                 else if (element is FloatingWordArtElement wordArt)
                 {
-                    var (boxX, boxY) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, wordArt.VerticalStrip, anchor);
+                    var (boxX, boxY) = Position(wordArt.HorizontalAnchor, wordArt.HorizontalPositionPoints, wordArt.HorizontalPositionPercent, wordArt.VerticalAnchor, wordArt.VerticalPositionPoints, wordArt.VerticalPositionPercent, wordArt.VerticalStrip, anchor, wordArt);
                     items.AddRange(FloatingWordArtItems(wordArt, boxX, boxY));
                 }
                 // A band text box places its chrome and content as PlaceTextBox does a body one.
                 else if (element is FloatingTextBoxElement declaredBox)
                 {
                     var textBox = TextBoxSize.Of(declaredBox, measurer);
-                    var (boxX, boxY) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, textBox.VerticalStrip, anchor);
+                    var (boxX, boxY) = Position(textBox.HorizontalAnchor, textBox.HorizontalPositionPoints, textBox.HorizontalPositionPercent, textBox.VerticalAnchor, textBox.VerticalPositionPoints, textBox.VerticalPositionPercent, textBox.VerticalStrip, anchor, textBox);
                     items.AddRange(TextBoxItems(textBox, boxX, boxY));
                 }
             }
@@ -9280,13 +9462,11 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         // carries its group through and leaves Data null; a chart's box is composed here, where the box
         // finally has a place on the page and the chart's labels can be laid out (PlaceChart).
         //
-        // An exact line shows no more of a picture than it is tall: Word clips one to the line's top, a 60pt
-        // picture in a 20pt line to its lowest 16pt, where a shape or a text box is drawn whole over the lines
-        // above. The line round a picture is cut at the line's bottom too and runs past the picture's sides, 6pt
-        // of it round a box and round an ellipse (XPS-read, 2026-12-24 and 25). A turned picture is cut to its
-        // paragraph (ClipRotatedPictures). One that VML holds is cut to neither (LaidOutImage.Uncut), and a turned
-        // one hangs from its line's top: the middle of a 200 by 100pt one turned 30 degrees was 50pt under it in
-        // a line 30pt exactly and in one 250pt tall for another picture (Word 16's PDF, 2026-12-25).
+        // A picture says how far it draws, for its paragraph, its cell or its text box to cut it (CutPictures),
+        // where a shape, a text box or a chart is drawn whole over the lines round it, in an exact line too. One
+        // that VML holds nothing cuts (LaidOutImage.Uncut), and a turned one hangs from its line's top: the middle
+        // of a 200 by 100pt one turned 30 degrees was 50pt under it in a line 30pt exactly and in one 250pt tall
+        // for another picture (Word 16's PDF, 2026-12-25).
         PlacedImage[] MapImages(ParagraphElement paragraph, LaidOutLine line, float lineLeft, float baseline)
         {
             if (line.Images.Count == 0)
@@ -9294,7 +9474,6 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 return [];
             }
 
-            var exact = paragraph.Properties.LineSpacingRule == LineSpacingRule.Exactly;
             var images = new PlacedImage[line.Images.Count];
             for (var imageIndex = 0; imageIndex < line.Images.Count; imageIndex++)
             {
@@ -9330,35 +9509,66 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                     continue;
                 }
 
-                var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector, Softening: image.Softening);
-                var drawn = PlacePicture(Playing(picture, image.Metafile));
+                var picture = new PlacedImage(x, y, image.Width, image.Height, image.Data, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical, image.ClipToEllipse, image.ClipSubpaths, Crop: image.Crop, ShapeGroup: image.ShapeGroup, Recolor: image.Recolor, Opacity: image.Opacity, Outline: image.Outline, Vector: image.Vector, Softening: image.Softening)
+                {
+                    ClipLayers = image.ClipLayers
+                };
+                var drawn = PlacePicture(Playing(picture, image.Metafile), image.Shadow);
 
-                // One made of several says how it is turned all the same, for what it is cut to, and one that is
-                // not cut says nothing of its turn
-                var placed = drawn is [PlacedImage alone] && !(image.Uncut && image.RotationDegrees != 0)
+                // One drawn past its box is in one of its own, and the line's is still where it stands
+                var placed = drawn is [PlacedImage alone] && (alone.X, alone.Y, alone.Width, alone.Height) == (x, y, image.Width, image.Height)
                     ? alone
-                    : new(x, y, image.Width, image.Height, null, image.Uncut ? 0 : image.RotationDegrees, Composed: drawn);
-                images[imageIndex] = exact && image is {ShapeGroup: null, RotationDegrees: 0, Uncut: false}
-                    ? CutToLine(placed, image.Outline)
+                    : new(x, y, image.Width, image.Height, null, Composed: drawn);
+                images[imageIndex] = image is {ShapeGroup: null, Uncut: false}
+                    ? placed with
+                    {
+                        Reach = PictureReach(image)
+                    }
                     : placed;
             }
 
             return images;
+        }
 
-            // The part of a picture that is between the top and the bottom of the line
-            PlacedImage CutToLine(PlacedImage image, ImageOutline? outline)
+        // How far past its box a picture draws on each side: what of its outline is past it, the line round it, what a
+        // blur spreads and its shadow, all turned as it is.
+        static ImageEffectExtent PictureReach(LaidOutImage image)
+        {
+            var (width, height) = ((double) image.Width, (double) image.Height);
+            var line = image.Outline is { } outline ? Math.Max(0, outline.PathOffset + outline.WidthPoints / 2) : 0;
+            var (left, top, right, bottom) = (0d, 0d, 1d, 1d);
+            foreach (var (x, y) in CutPictureLine.Reach(width, height, image.Outline, image.ClipSubpaths, image.ClipLayers).SelectMany(_ => _))
             {
-                var top = baseline - line.Ascent;
-                var bottom = top + line.Height;
-                var reach = outline == null ? 0 : (float) Math.Max(0, outline.PathOffset + outline.WidthPoints / 2);
-                var foot = image.Y + image.Height + reach;
-                if (image.Y - reach >= top - 0.05f &&
-                    foot <= bottom + 0.05f)
-                {
-                    return image;
-                }
+                left = Math.Min(left, x);
+                top = Math.Min(top, y);
+                right = Math.Max(right, x);
+                bottom = Math.Max(bottom, y);
+            }
 
-                return Shown(image, image.X - reach, top, image.X + image.Width + reach, Math.Max(top, Math.Min(foot, bottom)));
+            var blur = image.Softening is {BlurSpreads: true} softening ? softening.BlurPoints : 0;
+            var drawn = Seen((0, 0, width, height), line + blur);
+            if (image.Shadow is { } shadow)
+            {
+                var cast = Seen(
+                    shadow.Box(width, height, image.RotationDegrees, image.FlipHorizontal, image.FlipVertical),
+                    line * Math.Max(shadow.ScaleX, shadow.ScaleY) + shadow.BlurPoints);
+                drawn = (Math.Min(drawn.Left, cast.Left), Math.Min(drawn.Top, cast.Top), Math.Max(drawn.Right, cast.Right), Math.Max(drawn.Bottom, cast.Bottom));
+            }
+
+            return new(-drawn.Left, -drawn.Top, drawn.Right - width, drawn.Bottom - height);
+
+            // The box about what the outline covers of a box, grown on every side and turned about the box's middle
+            (double Left, double Top, double Right, double Bottom) Seen((double X, double Y, double Width, double Height) box, double grown)
+            {
+                var (sine, cosine) = Math.SinCos(image.RotationDegrees * Math.PI / 180);
+                var (halfWidth, halfHeight) = (box.Width * (right - left) / 2 + grown, box.Height * (bottom - top) / 2 + grown);
+                var across = Math.Abs(halfWidth * cosine) + Math.Abs(halfHeight * sine);
+                var down = Math.Abs(halfWidth * sine) + Math.Abs(halfHeight * cosine);
+                var asideX = ((left + right) / 2 - 0.5) * box.Width * (image.FlipHorizontal ? -1 : 1);
+                var asideY = ((top + bottom) / 2 - 0.5) * box.Height * (image.FlipVertical ? -1 : 1);
+                var middleX = box.X + box.Width / 2 + asideX * cosine - asideY * sine;
+                var middleY = box.Y + box.Height / 2 + asideX * sine + asideY * cosine;
+                return (middleX - across, middleY - down, middleX + across, middleY + down);
             }
         }
 
@@ -9366,7 +9576,13 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
         static PlacedImage Shown(PlacedImage image, float left, float top, float right, float bottom) =>
             image with
             {
-                Composed = [new PlacedClipGroup(left, top, right - left, bottom - top, image.Composed ?? [image])]
+                Composed =
+                [
+                    new PlacedClipGroup(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top), image.Composed ?? [image])
+                    {
+                        CutsPicture = true
+                    }
+                ]
             };
 
         // An inline drawing some of whose members are placed as what floats is (InlineShapeGroup.Members), from
@@ -9383,10 +9599,10 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 switch (member.Element)
                 {
                     case FloatingShapeElement shape:
-                        items.AddRange(ShapeItems(shape, x + (float) shape.HorizontalPositionPoints, y + (float) shape.VerticalPositionPoints));
+                        items.AddRange(ShapeItems(shape, x + (float) shape.HorizontalPositionPoints, y + (float) shape.VerticalPositionPoints, drawing.RotationDegrees));
                         break;
                     case FloatingImageElement picture:
-                        items.AddRange(PlaceImageItems(picture, x + (float) picture.HorizontalPositionPoints, y + (float) picture.VerticalPositionPoints));
+                        items.AddRange(PlaceImageItems(picture, x + (float) picture.HorizontalPositionPoints, y + (float) picture.VerticalPositionPoints, drawing.RotationDegrees));
                         break;
                     case FloatingTextBoxElement declared:
                         var textBox = TextBoxSize.Of(declared, measurer);
@@ -9394,7 +9610,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                         var boxY = y + (float) textBox.VerticalPositionPoints;
                         if (textBox.Chrome() is { } chrome)
                         {
-                            items.AddRange(ShapeItems(chrome, boxX, boxY));
+                            items.AddRange(ShapeItems(chrome, boxX, boxY, drawing.RotationDegrees));
                         }
 
                         // Where compatibility mode 12 draws a drawing further in than the line keeps room for it,
