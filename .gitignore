@@ -14,9 +14,8 @@ nugets/
 nul
 *.trx
 src/.claude/settings.local.json
-/TestResults
+TestResults/
 /BenchmarkDotNet.Artifacts
-/src/Tests/TestResults
 tmp_*
 *.lock
 src/Tests/Inputs/**/input/
@@ -24,7 +23,6 @@ src/Tests/Inputs/**/input/
 # Host-side NuGet cache used by scripts/test.sh
 /.nuget-cache/
 
-/src/TestResults
 *.lnk
 
 # Pre-regeneration PNG snapshot (scripts/regenerate-baselines.sh; only lands here under MORPH_DIRECT=1)
