@@ -92,8 +92,8 @@ server, which:
 * takes each page's edits as they are made (a patch against the version the page has) and merges an edit
   made to an older version with what came since, paragraph by paragraph: edits to different paragraphs are
   both kept, and an edit is refused whole where it changed a paragraph someone else changed too;
-* gives a page the paragraph it opens, and refuses it to everyone else until they leave it: the others see
-  a bar beside it with the name of who has it open, and cannot change it;
+* gives a page that may write the paragraph it opens, and refuses it to everyone else until they leave it:
+  the others see a bar beside it with the name of who has it open, and cannot change it;
 * sends every page the latest version and who is where, as Server-Sent Events: a page shows the others'
   edits when its reader leaves the paragraph they are typing in, or pauses there for two seconds;
 * saves the document to the host `AutosaveDelay` after the first change not yet saved, when someone presses

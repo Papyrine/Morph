@@ -36,6 +36,70 @@ public class CoauthorHostTests
         }
     }
 
+    // A host whose user has a name of its own choosing.
+    sealed class Named(string name) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+        {
+            var response = await base.SendAsync(request, cancel);
+            if (response.Content.Headers.ContentType?.MediaType == "application/json" &&
+                System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync(cancel)) is System.Text.Json.Nodes.JsonObject json)
+            {
+                json["UserFriendlyName"] = name;
+                response.Content = new StringContent(json.ToJsonString(), Encoding.UTF8, "application/json");
+            }
+
+            return response;
+        }
+    }
+
+    // What the sessions log.
+    sealed class SessionLog : ILoggerProvider,
+        ILogger
+    {
+        readonly List<string> messages = [];
+
+        public IReadOnlyList<string> Messages
+        {
+            get
+            {
+                lock (messages)
+                {
+                    return [.. messages];
+                }
+            }
+        }
+
+        public ILogger CreateLogger(string category)
+        {
+            if (category == nameof(CoauthorSession))
+            {
+                return this;
+            }
+
+            return Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull =>
+            null;
+
+        public bool IsEnabled(LogLevel level) =>
+            true;
+
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (messages)
+            {
+                messages.Add(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
     // Whether the host refuses saves, and how many it refused.
     sealed class Puts
     {
@@ -59,10 +123,20 @@ public class CoauthorHostTests
         }
     }
 
-    static Task<Server> StartAsync(FakeTimeProvider clock, List<FileSavedContext>? saves = null, int autosave = 10, bool versions = true, Puts? puts = null) =>
+    static Task<Server> StartAsync(FakeTimeProvider clock, List<FileSavedContext>? saves = null, int autosave = 10, bool versions = true, Puts? puts = null, string? userName = null, SessionLog? log = null) =>
         WopiHostTests.StartAsync(
             configure: services =>
             {
+                if (userName != null)
+                {
+                    services.AddHttpClient(WopiProxy.ClientName).AddHttpMessageHandler(() => new Named(userName));
+                }
+
+                if (log != null)
+                {
+                    services.AddSingleton<ILoggerProvider>(log);
+                }
+
                 if (!versions)
                 {
                     services.AddHttpClient(WopiProxy.ClientName).AddHttpMessageHandler(() => new WithoutVersions());
@@ -86,10 +160,13 @@ public class CoauthorHostTests
                 });
             });
 
-    static async Task<Page> JoinAsync(Server server, string user, string action = "edit")
+    static async Task<Page> JoinAsync(Server server, string user, string action = "edit", string query = "")
     {
         var (_, launch) = await PostAsync(server.Client(), await server.LaunchAsync(action, user: user));
-        var client = new CoauthorClient(server.Client(), launch!);
+        var client = new CoauthorClient(server.Client(), launch! with
+        {
+            Source = launch.Source + query
+        });
         var joined = await client.JoinAsync();
         var (version, document) = await client.DocumentAsync();
         return new(client, joined!, version, document);
@@ -346,6 +423,82 @@ public class CoauthorHostTests
 
         await Assert.That(ann.Joined.CanWrite).IsFalse();
         await Assert.That(commit.Result).IsEqualTo("refused");
+    }
+
+    // A page whose edits are not taken holds no paragraph: it would keep everyone who may write out of it.
+    [Test]
+    public async Task AViewer_IsGivenNoParagraph()
+    {
+        var clock = Clock();
+        await using var server = await StartAsync(clock);
+        var ann = await JoinAsync(server, "ann");
+        var bob = await JoinAsync(server, "bob", "view");
+        var paragraph = Editable(ann.Document)[0];
+
+        var asked = await bob.Client.EnterAsync(paragraph.Id!, bob.Version);
+        var entered = await ann.Client.EnterAsync(paragraph.Id!, ann.Version);
+        var commit = await CommitAsync(ann, Typed(ann.Document, paragraph, " — Ann"));
+
+        await Assert.That(asked.Result).IsEqualTo("refused");
+        await Assert.That(asked.By).IsNull();
+        await Assert.That(entered.Result).IsEqualTo("granted");
+        await Assert.That(commit.Result).IsEqualTo("accepted");
+    }
+
+    // Everything the log takes from outside, each with what would start a line of its own in it, or hide one
+    // in a terminal: the user's name, the file's URL, the paragraph asked for, and the name of a part in a
+    // patch, which the reason an edit is refused for gives.
+    [Test]
+    public async Task WhatComesFromOutside_StartsNoLineOfItsOwn_InTheLog()
+    {
+        const string forged = "\r\nwarn: forged\u2028\u001b[2K\u202e";
+        var clock = Clock();
+        var log = new SessionLog();
+        await using (var server = await StartAsync(clock, userName: $"Ann{forged}", log: log))
+        {
+            var query = $"?x={Uri.EscapeDataString(forged)}";
+            var ann = await JoinAsync(server, "ann", query: query);
+            var bob = await JoinAsync(server, "bob", query: query);
+            await ann.Client.EnterAsync(forged, ann.Version);
+            await bob.Client.EnterAsync(forged, bob.Version);
+
+            var part = $"custom/a{forged}.bin";
+            await CommitAsync(ann, WithEntry(ann.Document, part, 1));
+            var stale = ann.Document;
+            var version = ann.Version;
+            await CommitAsync(ann, WithEntry(stale, part, 2));
+            var refused = await ann.Client.CommitAsync(version, DocumentPatch.Diff(stale, WithEntry(stale, part, 3)).ToBytes());
+            await ann.Client.LeaveAsync();
+
+            await Assert.That(refused.Result).IsEqualTo("refused");
+            await Assert.That(refused.Reason).Contains("\r\nwarn: forged");
+        }
+
+        var messages = log.Messages;
+        foreach (var expected in (string[]) [" joined ", " opened paragraph ", " may not open paragraph ", " made version ", " was refused: Both edits changed custom/a", " left "])
+        {
+            await Assert.That(messages.Any(_ => _.Contains(expected))).IsTrue().Because(expected);
+        }
+
+        foreach (var message in messages)
+        {
+            await Assert.That(message.Any(_ => char.IsControl(_) || _ is '\u2028' or '\u202e')).IsFalse().Because(message);
+        }
+    }
+
+    // The package with an entry added, or replaced.
+    static byte[] WithEntry(byte[] document, string name, byte content)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(document);
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            zip.GetEntry(name)?.Delete();
+            using var entry = zip.CreateEntry(name).Open();
+            entry.WriteByte(content);
+        }
+
+        return stream.ToArray();
     }
 
     // Another client holds the file's lock: the session cannot take it, and nobody's edits are taken.

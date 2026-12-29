@@ -1,7 +1,7 @@
 /// <summary>What a commit came to: kept as sent, kept merged with others' edits, refused, or sent against a version no longer kept.</summary>
 sealed record CommitReply(string Result, long Version, string? Patch = null, string? Reason = null, string? Paragraph = null, string? By = null);
 
-/// <summary>Whether a paragraph was given to the page that asked, or is someone else's, or changed since that page's version.</summary>
+/// <summary>Whether a paragraph was given to the page that asked, or refused (it is someone else's, or the page may not write), or changed since that page's version.</summary>
 sealed record EnterReply(string Result, long Version, string? By = null);
 
 /// <summary>The changes from a version to the latest: a patch, or the whole document where that version is no longer kept.</summary>
@@ -47,6 +47,9 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
     // The versions an edit may be made against: the most recent, within a budget.
     const int keptVersions = 64;
     const long keptBytes = 64L * 1024 * 1024;
+
+    // The file as the log names it. Everything the session logs that comes from outside goes through LogText.
+    readonly string logged = LogText.Clean(file.ToString());
 
     readonly SemaphoreSlim gate = new(1, 1);
     readonly List<(long Version, byte[] Document)> history = [];
@@ -127,7 +130,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
             closing?.Dispose();
             closing = null;
             failedCloses = 0;
-            logger.LogInformation("{User} joined {File} at version {Version}, {Access}", user.Name, file, version, canWrite ? "editing" : "read only");
+            logger.LogInformation("{User} joined {File} at version {Version}, {Access}", LogText.Clean(user.Name), logged, version, canWrite ? "editing" : "read only");
             Broadcast();
             return connection;
         }
@@ -239,7 +242,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
 
             if (!Editable(theirs))
             {
-                logger.LogWarning("{File} was changed elsewhere into a document that cannot be edited here", file);
+                logger.LogWarning("{File} was changed elsewhere into a document that cannot be edited here", logged);
                 return "the file was changed elsewhere into a document that cannot be edited here.";
             }
 
@@ -251,7 +254,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
                 var outcome = DocumentMerge.Merge(hostDocument!, document!, theirs);
                 if (outcome.Refused)
                 {
-                    logger.LogWarning("{File} was changed elsewhere, and the edits not yet saved could not be merged with it: {Reason}", file, outcome.Reason);
+                    logger.LogWarning("{File} was changed elsewhere, and the edits not yet saved could not be merged with it: {Reason}", logged, LogText.Clean(outcome.Reason));
                     return $"the file was changed elsewhere, and the edits made here could not be merged with it: {outcome.Reason}";
                 }
 
@@ -275,7 +278,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
                 savedVersion = version;
             }
 
-            logger.LogInformation("{File} was changed elsewhere: taken in as version {Version}", file, version);
+            logger.LogInformation("{File} was changed elsewhere: taken in as version {Version}", logged, version);
             Broadcast();
             return null;
         }
@@ -372,7 +375,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
             if (outcome.Refused)
             {
                 var by = connections.Values.FirstOrDefault(_ => _ != connection && string.Equals(_.Paragraph, outcome.Paragraph, StringComparison.OrdinalIgnoreCase));
-                logger.LogInformation("{User}'s edit to {File} against version {Base} was refused: {Reason}", connection.UserName, file, baseVersion, outcome.Reason);
+                logger.LogInformation("{User}'s edit to {File} against version {Base} was refused: {Reason}", LogText.Clean(connection.UserName), logged, baseVersion, LogText.Clean(outcome.Reason));
                 return new("refused", version, Reason: outcome.Reason, Paragraph: outcome.Paragraph, By: by?.UserName);
             }
 
@@ -386,7 +389,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
             editors.Add(connection.UserId);
             lastToken = connection.Token;
             connection.Version = version;
-            logger.LogInformation("{User}'s edit to {File} against version {Base} made version {Version}", connection.UserName, file, baseVersion, version);
+            logger.LogInformation("{User}'s edit to {File} against version {Base} made version {Version}", LogText.Clean(connection.UserName), logged, baseVersion, version);
             Changed();
             if (ReferenceEquals(outcome.Document, mine))
             {
@@ -450,7 +453,8 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
 
     /// <summary>
     /// Gives a page the paragraph it opens, unless someone else has it open, or it changed after the version
-    /// the page has: that page then takes the changes first and asks again.
+    /// the page has: that page then takes the changes first and asks again. A page whose edits are not taken
+    /// is given none, which would only keep the others out of it.
     /// </summary>
     public async Task<EnterReply> EnterAsync(CoauthorConnection connection, string paragraph, long applied, Cancel cancel)
     {
@@ -458,10 +462,15 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
         try
         {
             connection.Version = Math.Max(connection.Version, applied);
+            if (!connection.CanWrite)
+            {
+                return new("refused", version);
+            }
+
             var holder = connections.Values.FirstOrDefault(_ => _ != connection && string.Equals(_.Paragraph, paragraph, StringComparison.OrdinalIgnoreCase));
             if (holder != null)
             {
-                logger.LogInformation("{User} may not open paragraph {Paragraph} of {File}: {Holder} has it open", connection.UserName, paragraph, file, holder.UserName);
+                logger.LogInformation("{User} may not open paragraph {Paragraph} of {File}: {Holder} has it open", LogText.Clean(connection.UserName), LogText.Clean(paragraph), logged, LogText.Clean(holder.UserName));
                 return new("refused", version, holder.UserName);
             }
 
@@ -470,7 +479,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
                 return new("stale", version);
             }
 
-            logger.LogInformation("{User} opened paragraph {Paragraph} of {File}", connection.UserName, paragraph, file);
+            logger.LogInformation("{User} opened paragraph {Paragraph} of {File}", LogText.Clean(connection.UserName), LogText.Clean(paragraph), logged);
             connection.Paragraph = paragraph;
             Broadcast();
             return new("granted", version);
@@ -539,7 +548,7 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
         connection.Left = true;
         connection.Leaving?.Dispose();
         connection.Events.Writer.TryComplete();
-        logger.LogInformation("{User} left {File}", connection.UserName, file);
+        logger.LogInformation("{User} left {File}", LogText.Clean(connection.UserName), logged);
         Broadcast();
         if (connections.Count == 0 &&
             closing == null)
@@ -573,13 +582,13 @@ sealed class CoauthorSession(Uri file, WopiRequests requests, TimeProvider time,
                 if (!force &&
                     ++failedCloses < closeAttempts)
                 {
-                    logger.LogWarning("{File} could not be saved as its last page left, and stays open to try again: {Reason}", file, notSaved);
+                    logger.LogWarning("{File} could not be saved as its last page left, and stays open to try again: {Reason}", logged, LogText.Clean(notSaved));
                     closing?.Dispose();
                     closing = time.CreateTimer(_ => Later(() => CloseAsync(force: false, Cancel.None)), null, Grace, Timeout.InfiniteTimeSpan);
                     return;
                 }
 
-                logger.LogError("{File} closed with edits not saved: {Reason}", file, notSaved);
+                logger.LogError("{File} closed with edits not saved: {Reason}", logged, LogText.Clean(notSaved));
             }
 
             IsClosed = true;

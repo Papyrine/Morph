@@ -592,9 +592,10 @@ edits unchanged. Three layers:
   version it last read or saved (`CatchUpAsync`): a change is taken in as a new version, merged with the
   edits not yet saved by `DocumentMerge`, and nothing is saved over a change it cannot merge. Each save
   carries `X-COOL-WOPI-Timestamp`, the host's `LastModifiedTime` of the file the session has, and a 409
-  `COOLStatusCode` 1010 leads to the same catch-up. `CoauthorEndpoints` maps `/morph/wopi/session/*`; the
-  state goes out as Server-Sent Events. `CoauthorHostTests` and `CoauthorTests` run it against OfficeHost
-  in a test server.
+  `COOLStatusCode` 1010 leads to the same catch-up. What a session logs that came from outside
+  (a name, the file's URL, a paragraph's id, a reason) goes through `LogText`. `CoauthorEndpoints` maps
+  `/morph/wopi/session/*`; the state goes out as Server-Sent Events. `CoauthorHostTests` and
+  `CoauthorTests` run it against OfficeHost in a test server.
 - **Editor**: `Coauthor` (`Services/Coauthor.cs`) commits every file the editor shows as a patch against
   the version it descends from (`based`), holds a merged answer until the editor is ready, and fetches
   others' versions; `CoauthorClient` is the HTTP and the events. `MorphViewer.Coauthoring.cs` is the

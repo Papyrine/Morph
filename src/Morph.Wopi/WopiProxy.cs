@@ -38,7 +38,7 @@ static class WopiProxy
             lockId ??= form["lock"].FirstOrDefault();
         }
 
-        var file = WopiHosts.Trusted(sourceUri, settings);
+        var file = WopiHosts.Allowed(sourceUri, settings);
         if (file == null ||
             string.IsNullOrEmpty(token))
         {

@@ -16,7 +16,7 @@ static class WopiPage
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers.ContentSecurityPolicy = WopiHosts.FrameAncestors(settings);
 
-        var source = WopiHosts.Trusted(request.Query["WOPISrc"], settings);
+        var source = WopiHosts.Allowed(request.Query["WOPISrc"], settings);
         if (source == null)
         {
             return Message(
