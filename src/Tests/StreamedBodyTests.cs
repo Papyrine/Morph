@@ -68,9 +68,8 @@ public class StreamedBodyTests
     [Arguments(BodyReader.StretchBytes)]
     public async Task Each_element_reads_as_the_part_tree_has_it(int stretchBytes)
     {
-        // The SDK reads XML given it as a fragment as ISO Strict, which would read w:left as w:start and
-        // fold w:tblLook's flags into its w:val: each stretch is loaded as a part is, which reads it as it
-        // is.
+        // With attributes that ISO Strict names differently, w:left and w:tblLook's flags: each is read as it
+        // is written.
         const string body = """
                             <w:p><w:pPr><w:ind w:left="720" w:right="360"/><w:jc w:val="left"/></w:pPr><w:r><w:tab/><w:t xml:space="preserve"> one  </w:t></w:r></w:p>
                             <w:bookmarkStart w:id="0" w:name="mark"/><w:bookmarkEnd w:id="0"/>

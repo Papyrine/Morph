@@ -140,9 +140,6 @@ sealed class DocumentOutline
             lastInStory[found[ordinal].Story] = ordinal;
         }
 
-        // The paragraphs that are the block after a paragraph. The SDK finds the sibling before an element by
-        // walking its parent from the start, which over a long document is the square of its length.
-        var following = new HashSet<OpenXmlElement>(ReferenceEqualityComparer.Instance);
         for (var ordinal = 0; ordinal < found.Count; ordinal++)
         {
             var at = found[ordinal];
@@ -165,19 +162,13 @@ sealed class DocumentOutline
                 paragraphOfRun[runs[run]] = ordinal;
             }
 
-            var nextBlock = DocumentEditor.NextBlock(paragraph) as Paragraph;
-            if (nextBlock != null)
-            {
-                following.Add(nextBlock);
-            }
-
             var edited = new EditParagraph(ordinal, Units(units, walk))
             {
                 Id = paragraph.ParagraphId?.Value,
                 Part = at.Part,
                 Root = at.Root,
-                HasNext = nextBlock != null,
-                HasPrevious = following.Contains(paragraph),
+                HasNext = DocumentEditor.NextBlock(paragraph) is Paragraph,
+                HasPrevious = DocumentEditor.PreviousBlock(paragraph) is Paragraph,
                 PreviousInStory = previous[ordinal],
                 NextInStory = next[ordinal],
                 InTable = at.InTable,

@@ -1,7 +1,5 @@
 /// <summary>
-/// Builds a small document from the markup of its parts, written to the package as it stands. The SDK's
-/// own constructors read markup as Strict and rename attributes such as <c>w:ind/@w:left</c>, which is
-/// the difference the tests of the parser's readers are about.
+/// Builds a small document from the markup of its parts, written to the package as it stands.
 /// </summary>
 static class RawDocx
 {

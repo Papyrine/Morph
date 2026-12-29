@@ -2,11 +2,8 @@ using OoxmlDocument = OfficeOpenXml.Wordprocessing.Document;
 
 /// <summary>
 /// Loads WordprocessingML into the SDK's tree as the SDK loads a package's main part, through the main part
-/// of a package of its own, in memory. The SDK reads a package's part as Transitional when the package is,
-/// as every package Morph reads is (StrictToTransitional comes first), but it reads XML given it any other
-/// way (an element's InnerXml or constructor, OpenXmlReader) as ISO Strict, translating it to Transitional:
-/// a Transitional <c>w:ind</c>'s <c>w:left</c> then reads as <c>w:start</c>, and <c>w:tblLook</c>'s
-/// <c>w:firstRow</c> is folded into its <c>w:val</c>. So a body read a stretch at a time
+/// of a package of its own, in memory. The SDK reads a stream through a part alone: an element's InnerXml
+/// or constructor takes its XML as one string. So a body read a stretch at a time
 /// (<see cref="BodyReader"/>) has each stretch loaded here, and reads as the whole part would have, but
 /// for its smart tags: what they hold is loaded in their place (<see cref="SmartTags"/>).
 /// </summary>

@@ -18,9 +18,7 @@ namespace Morph;
 /// would find no body at all.</item>
 /// <item><see cref="BodyReader"/> loads each stretch it reads through <see cref="PartLoader"/>'s own
 /// in-memory package, which is not Strict, so the SDK would leave that stretch's Strict namespaces as
-/// they are. It cannot load the stretch as a fragment instead: the SDK parses an element's
-/// <c>InnerXml</c> or constructor as ISO Strict whatever its package, translating Transitional
-/// attributes such as <c>w:ind/@w:left</c> (see <see cref="PartLoader"/>).</item>
+/// they are.</item>
 /// </list>
 /// Rewriting the bytes once, before the SDK opens the package, gives every reader Transitional XML.
 ///
