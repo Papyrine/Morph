@@ -32,7 +32,7 @@ static class CoauthorEndpoints
     {
         context.Response.Headers.CacheControl = "no-store";
         var request = context.Request;
-        var file = WopiHosts.Trusted(request.Headers[WopiProxy.SourceHeader], options.Value);
+        var file = WopiHosts.Allowed(request.Headers[WopiProxy.SourceHeader], options.Value);
         string? token = request.Headers[WopiProxy.TokenHeader];
         if (file == null ||
             string.IsNullOrEmpty(token))
