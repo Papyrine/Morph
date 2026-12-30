@@ -925,7 +925,7 @@ sealed partial class HtmlParser
         ["yellowgreen"] = "9ACD32"
     };
 
-    static readonly System.Buffers.SearchValues<char> hexDigits = System.Buffers.SearchValues.Create("0123456789abcdefABCDEF");
+    static readonly SearchValues<char> hexDigits = SearchValues.Create("0123456789abcdefABCDEF");
 
     static readonly Dictionary<string, string>.AlternateLookup<CharSpan> namedColorsBySpan =
         namedColors.GetAlternateLookup<CharSpan>();

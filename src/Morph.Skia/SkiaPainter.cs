@@ -406,16 +406,16 @@ static class SkiaPainter
         }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (drawnOutline is { } outline)
+        if (drawnOutline != null)
         {
             using var outlinePaint = new SKPaint
             {
                 IsAntialias = true,
                 Style = SKPaintStyle.Stroke,
-                StrokeWidth = P(context, outline.WidthPoints),
-                Color = SkiaRenderContext.ParseColor(outline.ColorHex)
+                StrokeWidth = P(context, drawnOutline.WidthPoints),
+                Color = SkiaRenderContext.ParseColor(drawnOutline.ColorHex)
             };
-            SkiaShapeDrawing.Join(outlinePaint, outline.Join);
+            SkiaShapeDrawing.Join(outlinePaint, drawnOutline.Join);
             Draw(penX, y, outlinePaint);
         }
 

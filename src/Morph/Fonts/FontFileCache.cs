@@ -85,15 +85,16 @@ sealed class FontFileCache
     ];
 
     // Fonts whose glyph for a character is a box that says which one is missing.
-    static readonly HashSet<string> placeholders = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static readonly HashSet<string> placeholders =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Adobe Blank",
         "Adobe NotDef",
         "LastResort",
         "Last Resort",
         "Last Resort High-Efficiency",
         "Unicode BMP Fallback SIL"
-    };
+    ];
 
     /// <summary>
     /// The families here with a glyph for <paramref name="codepoint"/>, by name: the last place a character

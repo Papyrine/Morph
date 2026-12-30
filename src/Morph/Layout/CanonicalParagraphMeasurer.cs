@@ -3598,12 +3598,12 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         {
             var end = start + StringInfo.GetNextTextElementLength(text.AsSpan(start));
             var glyphs = new List<(ushort Glyph, int? Character)>(1);
-            if (clusters is { } substituted)
+            if (clusters != null)
             {
-                while (cluster < substituted.Count &&
-                       substituted[cluster].Start < end)
+                while (cluster < clusters.Count &&
+                       clusters[cluster].Start < end)
                 {
-                    var (glyph, at, length) = substituted[cluster];
+                    var (glyph, at, length) = clusters[cluster];
                     end = Math.Max(end, at + length);
                     glyphs.Add((glyph, null));
                     cluster++;

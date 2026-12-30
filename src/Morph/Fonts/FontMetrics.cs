@@ -336,15 +336,8 @@ sealed record FontMetrics
     /// The glyphs of a text in an emoji font, those it puts together as one
     /// (<see cref="Compositions"/>). Null for any other font, whose characters are a glyph each.
     /// </summary>
-    public IReadOnlyList<ushort>? Compose(string text)
-    {
-        if (Compositions is not { } compositions)
-        {
-            return null;
-        }
-
-        return compositions.Substitute([.. text.EnumerateRunes().Select(_ => GlyphId(_.Value))]);
-    }
+    public IReadOnlyList<ushort>? Compose(string text) =>
+        Compositions?.Substitute([.. text.EnumerateRunes().Select(_ => GlyphId(_.Value))]);
 
     /// <summary>
     /// The glyphs of <paramref name="text"/> where <paramref name="features"/> make any of them another than
