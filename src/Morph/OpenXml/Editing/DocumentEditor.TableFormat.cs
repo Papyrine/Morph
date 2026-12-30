@@ -1,4 +1,3 @@
-using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
 using OoxmlTable = OfficeOpenXml.Wordprocessing.Table;
 using OoxmlTableBorders = OfficeOpenXml.Wordprocessing.TableBorders;
 using OoxmlTableCell = OfficeOpenXml.Wordprocessing.TableCell;

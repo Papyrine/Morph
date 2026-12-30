@@ -681,7 +681,7 @@ static class TableStyleParser
     /// </summary>
     static (double? Top, double? Right, double? Bottom, double? Left) ReadTableCellMarginSides(TableCellMarginDefault margin)
     {
-        double? top = null, right = null, bottom = null, left = null;
+        double? top = null, right, bottom = null, left;
 
         var topMargin = margin.TopMargin;
         if (topMargin?.Width?.HasValue == true)

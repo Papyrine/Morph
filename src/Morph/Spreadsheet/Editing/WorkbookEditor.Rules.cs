@@ -292,7 +292,7 @@ static partial class WorkbookEditor
         // Formulas that cannot be read stay as they are, in cells that move all the same.
         var found = RuleMovement.Parts(ranges, formulas.Select(_ => _.Text).ToList(), sheet, movement, true) ??
                     RuleMovement.Parts(ranges, [], sheet, movement, true);
-        if (found is not { } parts)
+        if (found is not { })
         {
             foreach (var formula in formulas)
             {
@@ -302,7 +302,7 @@ static partial class WorkbookEditor
             return;
         }
 
-        foreach (var part in parts)
+        foreach (var part in found)
         {
             if (part.Sheet is { } target)
             {
@@ -310,23 +310,23 @@ static partial class WorkbookEditor
             }
         }
 
-        parts.RemoveAll(_ => _.Sheet != null);
-        if (parts.Count == 0)
+        found.RemoveAll(_ => _.Sheet != null);
+        if (found.Count == 0)
         {
             Prune(validation);
             return;
         }
 
         OpenXmlElement after = validation;
-        foreach (var part in parts.Skip(1))
+        foreach (var part in found.Skip(1))
         {
             var copy = Copy(part);
             validation.Parent!.InsertAfter(copy, after);
             after = copy;
         }
 
-        WriteFormulas(formulas, parts[0]);
-        SetRanges(validation, parts[0].Ranges);
+        WriteFormulas(formulas, found[0]);
+        SetRanges(validation, found[0].Ranges);
 
         OpenXmlCompositeElement Copy(RulePart part)
         {

@@ -530,9 +530,9 @@ sealed partial class FormulaEvaluator(FormulaWorkbook book, int sheet, int row, 
     /// <summary>One value: a range narrowed to this cell, an array's first.</summary>
     public FormulaValue Scalar(FormulaValue value)
     {
-        if (value.IsReferences)
+        while (value.IsReferences)
         {
-            return Scalar(value.Array[0, 0]);
+            value = value.Array[0, 0];
         }
 
         if (value.IsReference)

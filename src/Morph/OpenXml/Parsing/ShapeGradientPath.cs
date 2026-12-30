@@ -11,8 +11,9 @@ static class ShapeGradientPath
     /// gradient in them, as it does in every custom geometry. Found by drawing all 185 presets both ways and
     /// comparing (2026-12-24); the others follow their outline.
     /// </summary>
-    static readonly HashSet<string> circular = new(StringComparer.Ordinal)
-    {
+    static readonly HashSet<string> circular =
+    [
+        with(StringComparer.Ordinal),
         "bentArrow",
         "bentConnector2",
         "bentConnector3",
@@ -86,7 +87,7 @@ static class ShapeGradientPath
         "wedgeEllipseCallout",
         "wedgeRectCallout",
         "wedgeRoundRectCallout"
-    };
+    ];
 
     /// <summary>The gradient with what the element says of its path and its box.</summary>
     public static GradientFill Read(GradientFill gradient, A.GradientFill element)

@@ -1796,7 +1796,6 @@ sealed partial class DocumentParser
         var firstTextParagraph = txbxContent.Descendants<Paragraph>().FirstOrDefault();
         var textAlignment = ParseParagraphProperties(
             firstTextParagraph?.ParagraphProperties,
-            mainPart,
             firstTextParagraph?.ParagraphProperties?.ParagraphStyleId?.Val?.Value).Alignment;
 
         // The corners of an outline that names no join are bevelled, as TextOutline's are

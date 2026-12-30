@@ -79,8 +79,12 @@ static class SmartTags
         // One in another is loaded with it, and one in an element the SDK does not know is part of what
         // the parser passes over.
         var tags = root.Descendants<OpenXmlUnknownElement>()
-            .Where(_ => _ is { LocalName: "smartTag", NamespaceUri: main } &&
-                        _.Parent is not (null or OpenXmlUnknownElement))
+            .Where(_ => _ is
+            {
+                LocalName: "smartTag",
+                NamespaceUri: main,
+                Parent: not (null or OpenXmlUnknownElement)
+            })
             .ToList();
         if (tags.Count == 0)
         {

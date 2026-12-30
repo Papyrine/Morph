@@ -29,7 +29,7 @@ sealed partial class ChartComposer
         var other = second.Sum(_ => values[_]);
         if (total <= 0 || other <= 0)
         {
-            Pie(chart, box, box.X, box.Y, box.Width, box.Height, items);
+            Pie(chart, box, items);
             return;
         }
 

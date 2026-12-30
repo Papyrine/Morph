@@ -75,12 +75,13 @@ static class PatternCells
     };
 
     // The patterns whose lines are smoothed, and the foreground's share of a pixel on a line and beside one
-    static readonly HashSet<string> smoothed = new(StringComparer.Ordinal)
-    {
+    static readonly HashSet<string> smoothed =
+    [
+        with(StringComparer.Ordinal),
         "dnDiag",
         "upDiag",
         "diagCross"
-    };
+    ];
 
     const double onLine = 234 / 255.0;
 

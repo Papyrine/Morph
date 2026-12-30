@@ -15,7 +15,7 @@ using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
 sealed partial class DocumentParser
 {
     // markStyleId: the style the mark's look comes from, where that is not the paragraph's own (EmbeddedFormatOf)
-    NumberingInfo? GetNumberingInfo(OoxmlParagraphProperties? paraProps, MainDocumentPart mainPart, string? styleId, string? markStyleId)
+    NumberingInfo? GetNumberingInfo(OoxmlParagraphProperties? paraProps, string? styleId, string? markStyleId)
     {
         if (numberingDefinitions == null ||
             numberingDefinitions.Count == 0)
@@ -92,7 +92,7 @@ sealed partial class DocumentParser
             }
         }
 
-        var look = MarkerLook(levelDef.RunProperties, paraProps?.ParagraphMarkRunProperties, mainPart, markStyleId ?? styleId);
+        var look = MarkerLook(levelDef.RunProperties, paraProps?.ParagraphMarkRunProperties, markStyleId ?? styleId);
         var format = levelDef.IsBullet ? ListNumberFormat.Bullet : NumberingParser.MapNumberFormat(NumberingParser.LabelFormat(levelDef.NumberFormat, levelDef.IsLegal));
         if (look.AllCaps)
         {
@@ -505,8 +505,8 @@ sealed partial class DocumentParser
 
             // The SDK knows a w:altChunk as one only where the schema has it: not in a content control or custom
             // XML markup of a cell, where Word reads it all the same.
-            case {LocalName: "altChunk"} altChunk:
-                elements.AddRange(ParseAltChunk(altChunk, mainPart, elements));
+            case {LocalName: "altChunk"}:
+                elements.AddRange(ParseAltChunk(block, mainPart, elements));
                 break;
         }
     }
@@ -549,7 +549,7 @@ sealed partial class DocumentParser
 
             // Whether something stands above it that its first paragraph keeps its distance from.
             var underBlock = above is [.., not (PageBreakElement or ColumnBreakElement)];
-            elements = HtmlParser.Parse(page, HtmlDefaults(mainPart), underBlock, endsCell);
+            elements = HtmlParser.Parse(page, HtmlDefaults(), underBlock, endsCell);
             if (endsCell)
             {
                 return elements;
@@ -580,13 +580,13 @@ sealed partial class DocumentParser
     // every run that names none does), while its loose text, list items and table cells are the host document's
     // Normal. A table of its own stands outside the style of the one it is in. Verified by Word probe (see
     // HtmlParser and docs/html-import.md).
-    HtmlTextDefaults HtmlDefaults(MainDocumentPart mainPart)
+    HtmlTextDefaults HtmlDefaults()
     {
         var tableStyleRun = tableStyleRunDefaults;
         var tableStyleId = currentTableStyleId;
         var regionAlignment = tableRegionAlignment;
-        var normal = ParseRunProperties(null, mainPart);
-        var normalParagraph = ParseParagraphProperties(null, mainPart);
+        var normal = ParseRunProperties(null);
+        var normalParagraph = ParseParagraphProperties(null);
         tableStyleRunDefaults = null;
         currentTableStyleId = null;
         tableRegionAlignment = null;
@@ -603,8 +603,8 @@ sealed partial class DocumentParser
                 },
                 Normal = normal,
                 NormalParagraph = normalParagraph,
-                Cell = ParseRunProperties(null, mainPart),
-                CellParagraph = ParseParagraphProperties(null, mainPart)
+                Cell = ParseRunProperties(null),
+                CellParagraph = ParseParagraphProperties(null)
             };
         }
         finally
@@ -857,7 +857,7 @@ sealed partial class DocumentParser
                            para.Ancestors<Header>().Any() ||
                            para.Ancestors<Footer>().Any();
         var (formatStyleId, markStyleId) = EmbeddedFormatOf(para, paragraphStyleId);
-        var props = ParseParagraphProperties(paraProps, mainPart, paragraphStyleId, omitParagraphMark: inScopedPart, paragraph: para, formatStyleId, markStyleId);
+        var props = ParseParagraphProperties(paraProps, paragraphStyleId, omitParagraphMark: inScopedPart, paragraph: para, formatStyleId, markStyleId);
 
         // The link (w:hyperlink) being read, whose address each of the runs in it carries.
         string? linkUrl = null;
@@ -919,7 +919,7 @@ sealed partial class DocumentParser
 
         void AddPageField((PageFieldKind Kind, string? NumberFormat, string? Bookmark) field, string cachedText, OoxmlRun? formattedAs)
         {
-            var properties = ParseRunProperties(formattedAs?.RunProperties, mainPart, paragraphStyleId);
+            var properties = ParseRunProperties(formattedAs?.RunProperties, paragraphStyleId);
             runs.Add(
                 new()
                 {
@@ -1041,7 +1041,11 @@ sealed partial class DocumentParser
         {
             var state = fieldStack.Peek();
             if (ReferenceEquals(child, run.RunProperties) ||
-                (state.InResult && state.Kind == PageFieldKind.None))
+                state is
+                {
+                    InResult: true,
+                    Kind: PageFieldKind.None
+                })
             {
                 return;
             }
@@ -1081,7 +1085,7 @@ sealed partial class DocumentParser
         // auto-sized boxes track the surrounding run size.
         void AddCheckBox(CheckBoxFormFieldElement checkBoxField, OoxmlRun run)
         {
-            var checkBoxProperties = ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId) with
+            var checkBoxProperties = ParseRunProperties(run.RunProperties, paragraphStyleId) with
             {
                 FontFamily = "Morph Bullets"
             };
@@ -1110,7 +1114,7 @@ sealed partial class DocumentParser
         }
 
         // Check for numbering (direct on paragraph or from style)
-        var numberingInfo = GetNumberingInfo(paraProps, mainPart, paragraphStyleId, markStyleId);
+        var numberingInfo = GetNumberingInfo(paraProps, paragraphStyleId, markStyleId);
         var label = numberingInfo;
         if (host != null)
         {
@@ -1471,7 +1475,7 @@ sealed partial class DocumentParser
                     // thin rule stands alone on, are that font's (resumes/09's sidebar
                     // rules: a 0.7pt rectangle in a 9.5pt heading style). A picture a tracked
                     // change inserted or deleted carries its mark, which the layout draws.
-                    var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run)));
+                    var inlineRun = TryParseInlineImageRun(drawing, mainPart, ApplyRevisionMark(ParseRunProperties(run.RunProperties, paragraphStyleId), RevisionOf(run)));
                     if (inlineRun != null)
                     {
                         runs.Add(linkUrl == null ? inlineRun : inlineRun.WithHyperlink(linkUrl));
@@ -2237,7 +2241,7 @@ sealed partial class DocumentParser
 
     // formatStyleId, markStyleId: the styles the paragraph's own format and its mark's look come from, where
     // they are not the one its runs take (EmbeddedFormatOf).
-    ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, MainDocumentPart mainPart, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null, string? formatStyleId = null, string? markStyleId = null)
+    ParagraphProperties ParseParagraphProperties(OoxmlParagraphProperties? props, string? styleId = null, bool omitParagraphMark = false, Paragraph? paragraph = null, string? formatStyleId = null, string? markStyleId = null)
     {
         // A paragraph with no w:pPr resolves from its style, whether its mark is left out, the table it is
         // in and whether that is a place on the document grid, the same for every paragraph that shares
@@ -2272,7 +2276,7 @@ sealed partial class DocumentParser
         // (see page_counts.md, pass 4).
         var paragraphMark = omitParagraphMark
             ? null
-            : ParseRunProperties(props?.ParagraphMarkRunProperties, mainPart, markStyleId ?? styleId);
+            : ParseRunProperties(props?.ParagraphMarkRunProperties, markStyleId ?? styleId);
 
         // Start with style defaults or document defaults (pPrDefault)
         var alignment = styleDefaults?.Alignment ?? defaultAlignment;
@@ -2393,7 +2397,7 @@ sealed partial class DocumentParser
         // resolved mark (the cell path omits it) and no run (letters/13's Posterama 11 spacers).
         if (props == null)
         {
-            var bareMark = ParseRunProperties(null, mainPart, markStyleId ?? styleId);
+            var bareMark = ParseRunProperties(null, markStyleId ?? styleId);
             return plainParagraphs[plainKey] = shared.Share(new ParagraphProperties
             {
                 Alignment = alignment,
@@ -2684,7 +2688,6 @@ sealed partial class DocumentParser
             markStyle == null
                 ? null
                 : new OfficeOpenXml.Wordprocessing.RunProperties(markStyle.CloneNode(true)),
-            mainPart,
             markStyleId ?? styleId);
         if (paragraphMarkRunProps != null)
         {

@@ -54,7 +54,7 @@ static class PlainText
         }
     }
 
-    static void AddParagraph(StringBuilder markup, ReadOnlySpan<char> line)
+    static void AddParagraph(StringBuilder markup, CharSpan line)
     {
         markup.Append(openParagraph);
         if (line.Length > 0)
@@ -79,7 +79,7 @@ static class PlainText
         markup.Append("</w:p>");
     }
 
-    static void AddText(StringBuilder markup, ReadOnlySpan<char> text)
+    static void AddText(StringBuilder markup, CharSpan text)
     {
         if (text.Length > 0)
         {

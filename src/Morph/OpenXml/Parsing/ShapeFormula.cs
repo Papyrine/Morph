@@ -4,21 +4,21 @@
 /// </summary>
 ref struct ShapeFormula
 {
-    readonly ReadOnlySpan<char> text;
-    readonly Dictionary<string, double>.AlternateLookup<ReadOnlySpan<char>> names;
+    readonly CharSpan text;
+    readonly Dictionary<string, double>.AlternateLookup<CharSpan> names;
     int position;
 
-    ShapeFormula(ReadOnlySpan<char> text, Dictionary<string, double> names)
+    ShapeFormula(CharSpan text, Dictionary<string, double> names)
     {
         this.text = text;
-        this.names = names.GetAlternateLookup<ReadOnlySpan<char>>();
+        this.names = names.GetAlternateLookup<CharSpan>();
     }
 
-    public static double Evaluate(ReadOnlySpan<char> text, Dictionary<string, double> names) =>
+    public static double Evaluate(CharSpan text, Dictionary<string, double> names) =>
         new ShapeFormula(text, names).Sum();
 
     /// <summary>The numbers of a comma-separated list, each an expression.</summary>
-    public static double[] EvaluateList(ReadOnlySpan<char> text, Dictionary<string, double> names)
+    public static double[] EvaluateList(CharSpan text, Dictionary<string, double> names)
     {
         var formula = new ShapeFormula(text, names);
         var numbers = new List<double>(4);
@@ -108,7 +108,7 @@ ref struct ShapeFormula
         return double.Parse(text[start..position], NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
-    double Function(ReadOnlySpan<char> name)
+    double Function(CharSpan name)
     {
         Span<double> given = stackalloc double[4];
         var count = 0;

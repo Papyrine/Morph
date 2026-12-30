@@ -841,7 +841,8 @@ sealed partial class ChartComposer
     void Surface3D(ChartModel chart, ChartStage stage, int categoryCount, Func<int, double> along, Func<int, double> deep, Func<double, double> up, ChartScale scale, List<PlacedItem> items)
     {
         var bands = Bands(chart, scale);
-        var (across, back) = (new List<int>(), new List<int>());
+        List<int> across;
+        List<int> back;
         for (var step = 1;; step++)
         {
             across = Every(categoryCount, step);

@@ -77,9 +77,12 @@ sealed record WrapArea
             var (left, top, width, height) = !BoxStaysUnturned && IsQuarterTurned(RotationDegrees)
                 ? ((WidthPoints - HeightPoints) / 2, (HeightPoints - WidthPoints) / 2, HeightPoints, WidthPoints)
                 : (0, 0, WidthPoints, HeightPoints);
-            return EffectExtent is { } effect
-                ? (left - effect.Left, top - effect.Top, width + effect.Left + effect.Right, height + effect.Top + effect.Bottom)
-                : (left, top, width, height);
+            if (EffectExtent == null)
+            {
+                return (left, top, width, height);
+            }
+
+            return (left - EffectExtent.Left, top - EffectExtent.Top, width + EffectExtent.Left + EffectExtent.Right, height + EffectExtent.Top + EffectExtent.Bottom);
         }
     }
 
@@ -98,7 +101,7 @@ sealed record WrapArea
                 return null;
             }
 
-            if (Polygon is not { } polygon)
+            if (Polygon is not { })
             {
                 var box = Box;
                 return
@@ -111,11 +114,11 @@ sealed record WrapArea
             }
 
             var (sine, cosine) = Math.SinCos(RotationDegrees * Math.PI / 180);
-            var corners = new (double X, double Y)[polygon.Count];
+            var corners = new (double X, double Y)[Polygon.Count];
             for (var i = 0; i < corners.Length; i++)
             {
-                var across = (polygon[i].X - 0.5) * WidthPoints * (FlipHorizontal ? -1 : 1);
-                var down = (polygon[i].Y - 0.5) * HeightPoints * (FlipVertical ? -1 : 1);
+                var across = (Polygon[i].X - 0.5) * WidthPoints * (FlipHorizontal ? -1 : 1);
+                var down = (Polygon[i].Y - 0.5) * HeightPoints * (FlipVertical ? -1 : 1);
                 corners[i] = (
                     WidthPoints / 2 + across * cosine - down * sine,
                     HeightPoints / 2 + across * sine + down * cosine);

@@ -134,7 +134,7 @@ static class FieldParser
             {
                 Name = name,
                 Enabled = enabled,
-                Checked = checkedElement == null ? defaultChecked : checkedElement.IsOn(),
+                Checked = checkedElement?.IsOn() ?? defaultChecked,
                 DefaultChecked = defaultChecked,
                 SizePoints = size
             };

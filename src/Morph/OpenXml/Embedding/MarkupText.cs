@@ -7,7 +7,7 @@ static class MarkupText
     /// <paramref name="text"/> with its markup characters escaped, for between tags or in quotes. What XML has no
     /// way to write, a control character or half a surrogate pair, is left out.
     /// </summary>
-    public static StringBuilder AppendEscaped(this StringBuilder markup, ReadOnlySpan<char> text)
+    public static StringBuilder AppendEscaped(this StringBuilder markup, CharSpan text)
     {
         for (var i = 0; i < text.Length; i++)
         {

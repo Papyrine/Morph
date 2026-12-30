@@ -379,7 +379,7 @@ public class CoauthorTests
         };
         coauthor.Attach(editor);
         await using var ann = new Page(coauthor, editor);
-        var first = coauthor.Joined!.Session;
+        var first = coauthor.Joined!.Session!;
         await ann.EditAsync(Typing(0, " — Ann"));
         await Assert.That(editor.Accepted.Last()).IsSameReferenceAs(editor.Current);
 

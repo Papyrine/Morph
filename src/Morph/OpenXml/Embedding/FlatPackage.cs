@@ -31,26 +31,24 @@ static class FlatPackage
         }
 
         var package = new MemoryStream();
-        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        using var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true);
+        var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var depth = reader.Depth;
+        reader.Read();
+        while (!reader.EOF &&
+               reader.Depth > depth)
         {
-            var types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var depth = reader.Depth;
-            reader.Read();
-            while (!reader.EOF &&
-                   reader.Depth > depth)
+            if (Is(reader, "part"))
             {
-                if (Is(reader, "part"))
-                {
-                    ReadPart(reader, archive, types);
-                }
-                else
-                {
-                    reader.Skip();
-                }
+                ReadPart(reader, archive, types);
             }
-
-            WriteContentTypes(archive, types);
+            else
+            {
+                reader.Skip();
+            }
         }
+
+        WriteContentTypes(archive, types);
 
         return package;
     }

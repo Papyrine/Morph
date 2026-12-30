@@ -189,7 +189,7 @@ sealed partial class ChartComposer
         string? Format(string? cells) =>
             labels.FormatCode is { } own && own != "General" ? own : cells;
 
-        string? Value() =>
+        string Value() =>
             Shown(value, Format(series.FormatCode), chart.ValueAxis);
 
         string? Size() =>

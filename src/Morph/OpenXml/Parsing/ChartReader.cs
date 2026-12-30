@@ -929,7 +929,7 @@ sealed partial class ChartReader(ThemeColors? themeColors, ThemeFonts? themeFont
                         Pattern = pattern
                     };
                 case A.BlipFill blipFill when Picture(blipFill) is { } picture:
-                    return new((string?) null)
+                    return new(null)
                     {
                         Picture = picture
                     };

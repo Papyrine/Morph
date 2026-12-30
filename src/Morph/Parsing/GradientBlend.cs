@@ -77,6 +77,9 @@ static class GradientBlend
                 var color = At(middle);
                 Lay(start, startColor, middle, color);
                 drawn.Add(new(from.Position + (to.Position - from.Position) * middle, Hex(color), 1));
+
+                // The second half is laid as the first is, which a loop in place of this call would hide
+                // ReSharper disable once TailRecursiveCall
                 Lay(middle, color, end, endColor);
             }
 
@@ -120,8 +123,7 @@ static class GradientBlend
         }
 
         return stops.Count == 2 ||
-               stops.Count == 3 &&
-               stops[1].Position is > 0 and < 1 &&
+               stops is [_, {Position: > 0 and < 1}, _] &&
                stops[0].ColorHex.Equals(stops[2].ColorHex, StringComparison.OrdinalIgnoreCase);
     }
 

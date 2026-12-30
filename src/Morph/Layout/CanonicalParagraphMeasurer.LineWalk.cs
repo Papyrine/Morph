@@ -146,9 +146,12 @@ sealed partial class CanonicalParagraphMeasurer
         {
             var left = place.Source.Count - place.Index;
             var take = Math.Min(size, left);
-            var window = new List<Piece>(place.Ahead.Count + take + 2);
-            window.AddRange(place.Ahead);
-            window.AddRange(place.Source.GetRange(place.Index, take));
+            List<Piece> window =
+            [
+                with(place.Ahead.Count + take + 2),
+                .. place.Ahead,
+                .. place.Source.GetRange(place.Index, take)
+            ];
             var walk = new LineWalk(place, room, window, take == left);
             var lines = BuildWrap(paragraph, maxWidth, buildItems: true, cut: cut, walk: walk);
             if (walk.Short)

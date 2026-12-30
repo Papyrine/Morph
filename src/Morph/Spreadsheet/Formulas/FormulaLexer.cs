@@ -194,7 +194,7 @@ static class FormulaLexer
     /// A number written out with no more than the fifteen digits Excel reads of one, a file's formulas included: the rest
     /// are noughts, not rounded to.
     /// </summary>
-    internal static ReadOnlySpan<char> Cut(ReadOnlySpan<char> written)
+    internal static CharSpan Cut(CharSpan written)
     {
         if (written.Length < 16)
         {

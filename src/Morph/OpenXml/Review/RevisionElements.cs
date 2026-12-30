@@ -99,8 +99,11 @@ static class RevisionElements
         using var reader = XmlReader.Create(stream);
         while (reader.Read())
         {
-            if (reader.NodeType == XmlNodeType.Element &&
-                reader.NamespaceURI == wordNamespace &&
+            if (reader is
+                {
+                    NodeType: XmlNodeType.Element,
+                    NamespaceURI: wordNamespace
+                } &&
                 (reader.LocalName is "ins" or "del" or "moveFrom" or "moveTo" ||
                  reader.LocalName.StartsWith("customXml", StringComparison.Ordinal) ||
                  reader.LocalName.EndsWith("Change", StringComparison.Ordinal)))

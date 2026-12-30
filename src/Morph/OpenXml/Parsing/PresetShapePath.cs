@@ -7,8 +7,6 @@ sealed class PresetShapePath
     // How far a chord turns: a tenth of a pixel off the curve of a shape as wide as a slide.
     const double degreesPerChord = 3;
     const int curveChords = 24;
-
-
     readonly double width;
     readonly double height;
     readonly double scaleX = 1;
@@ -16,7 +14,7 @@ sealed class PresetShapePath
     readonly Dictionary<string, double> names;
     List<(double X, double Y)> contour = [];
 
-    public PresetShapePath(ReadOnlySpan<char> line, Dictionary<string, double> names, double width, double height)
+    public PresetShapePath(CharSpan line, Dictionary<string, double> names, double width, double height)
     {
         this.names = names;
         this.width = width;
@@ -80,7 +78,7 @@ sealed class PresetShapePath
     /// <summary>The contours a stroke leaves open.</summary>
     public List<IReadOnlyList<(double X, double Y)>> Open { get; } = [];
 
-    void Read(ReadOnlySpan<char> line)
+    void Read(CharSpan line)
     {
         var command = 'M';
         var points = new List<(double X, double Y)>(3);

@@ -39,6 +39,8 @@ static class FormulaText
         var parameters = Parameters(places.Keys, out var optionals);
         if (Between(typed, places, parameters) is { } between)
         {
+            // Read afresh, as what was typed is no longer what the places above are of
+            // ReSharper disable once TailRecursiveCall
             return ForFile(between, names, sheet);
         }
 

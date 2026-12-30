@@ -267,9 +267,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             if (tallestImage > 0)
             {
                 var natural = NaturalAscent(paragraph, wrapped[i], first: i == 0);
-                var ascent = (grid == null
-                                 ? (float) LineAscent(natural, props, wrapped[i].Pitch)
-                                 : natural + grid.Value.AscentShift)
+                var ascent = (natural + grid?.AscentShift ?? (float) LineAscent(natural, props, wrapped[i].Pitch))
                              + raised
                              + emphasis.Ascent;
                 // A picture with no text beside it has no pitch of its own in the wrap: its line is the

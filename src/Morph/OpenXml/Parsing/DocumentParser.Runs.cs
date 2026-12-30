@@ -396,7 +396,7 @@ sealed partial class DocumentParser
                     breakElement.Type?.Value != BreakValues.Page &&
                     breakElement.Type?.Value != BreakValues.Column)
                 {
-                    var runProps = ParseRunProperties(run.RunProperties, mainPart);
+                    var runProps = ParseRunProperties(run.RunProperties);
                     styledRuns.Add(
                         new()
                         {
@@ -567,7 +567,7 @@ sealed partial class DocumentParser
 
             foreach (var chosen in alternate.SelectedBranch()?.ChildElements ?? [])
             {
-                if (chosen is not (Drawing or Picture or OfficeOpenXml.Wordprocessing.EmbeddedObject))
+                if (chosen is not (Drawing or Picture or OoxmlEmbeddedObject))
                 {
                     yield return (chosen, false);
                 }
@@ -617,7 +617,7 @@ sealed partial class DocumentParser
     //   w:rStyle does nothing, nor does a w:rFonts with no w:ascii (a symbol face is the marker's to swap);
     // * a hidden mark's number is shown, and a hidden level's is not;
     // * the number of an inserted or deleted mark is marked as inserted or deleted text is.
-    RunProperties MarkerLook(NumberingSymbolRunProperties? level, ParagraphMarkRunProperties? mark, MainDocumentPart mainPart, string? styleId)
+    RunProperties MarkerLook(NumberingSymbolRunProperties? level, ParagraphMarkRunProperties? mark, string? styleId)
     {
         var plainKey = (level, styleId, tableStyleRunDefaults);
         var isPlain = mark is not {HasChildren: true};
@@ -655,7 +655,7 @@ sealed partial class DocumentParser
             merged.AppendChild(child.CloneNode(true));
         }
 
-        var look = ParseRunProperties(merged.HasChildren ? merged : null, mainPart, styleId);
+        var look = ParseRunProperties(merged.HasChildren ? merged : null, styleId);
         var underlined = look.Underline && merged.GetFirstChild<Underline>() != null;
         var filled = merged.GetFirstChild<Shading>() != null || merged.GetFirstChild<Highlight>() != null;
         if (look.Underline != underlined ||
@@ -902,7 +902,7 @@ sealed partial class DocumentParser
             return null;
         }
 
-        var properties = ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run));
+        var properties = ApplyRevisionMark(ParseRunProperties(run.RunProperties, paragraphStyleId), RevisionOf(run));
         if (properties.Hidden)
         {
             return null;
@@ -978,7 +978,7 @@ sealed partial class DocumentParser
                 ApplyComment(
                     ApplyFormatRevision(
                         ApplyRevisionMark(
-                            ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId),
+                            ParseRunProperties(run.RunProperties, paragraphStyleId),
                             RevisionOf(run)),
                         run),
                     run));
@@ -1300,7 +1300,7 @@ sealed partial class DocumentParser
 
     // props is any rPr-shaped element: a run's w:rPr (OoxmlRunProperties) or a paragraph
     // mark's w:pPr/w:rPr (ParagraphMarkRunProperties) — both carry the same children.
-    RunProperties ParseRunProperties(OpenXmlElement? props, MainDocumentPart mainPart, string? paragraphStyleId = null)
+    RunProperties ParseRunProperties(OpenXmlElement? props, string? paragraphStyleId = null)
     {
         // Start with defaults from paragraph style if available
         // With no explicit style it is the one marked w:default, whose id is its name in the language of the
@@ -1800,7 +1800,7 @@ sealed partial class DocumentParser
             bool Applies(DeclaredAspects aspect, bool direct) =>
                 !direct && runStyle != null && (runStyle.Aspects & aspect) != 0;
 
-            bool Toggled(bool below, OnOffType? direct, bool? declared, bool? documentDefault) =>
+            static bool Toggled(bool below, OnOffType? direct, bool? declared, bool? documentDefault) =>
                 direct == null ? DeclaredRunProperties.ToggleAcross(below, declared, documentDefault) : below;
 
             // w:rFonts applies by attribute: a run declaring only its complex script face

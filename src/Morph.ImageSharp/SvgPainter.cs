@@ -369,9 +369,9 @@ static class SvgPainter
                 TextElement(text, properties, penX, baseline, null, null, glyphX, glyphs, paintId);
             }
 
-            if (drawnOutline is { } outline)
+            if (drawnOutline != null)
             {
-                TextElement(text, properties, penX, baseline, null, outline, glyphX, glyphs);
+                TextElement(text, properties, penX, baseline, null, drawnOutline, glyphX, glyphs);
             }
         }
 

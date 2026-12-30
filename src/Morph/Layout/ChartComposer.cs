@@ -32,9 +32,6 @@ sealed partial class ChartComposer(
 
     ChartSpheres spheres = new();
 
-    // The space Excel leaves between a label and what it labels, at the chart's own scale.
-    float labelGap = 4f;
-
     // The chart's own box, which its data labels are kept inside
     (float X, float Y, float Width, float Height) bounds;
 
@@ -73,7 +70,6 @@ sealed partial class ChartComposer(
 
         chart = Scaled(chart, scale);
         shrunk = (float) scale;
-        labelGap = 4f * shrunk;
         spheres = new();
         bounds = (x, y, width, height);
 
@@ -135,7 +131,7 @@ sealed partial class ChartComposer(
             }
             else
             {
-                Pie(chart, box, x, y, width, height, items);
+                Pie(chart, box, items);
             }
 
             items.AddRange(titleItems);
@@ -159,12 +155,12 @@ sealed partial class ChartComposer(
 
         if (chart.Kind is ChartKind.Scatter or ChartKind.Bubble)
         {
-            Scatter(chart, inner, x, y, width, height, items);
+            Scatter(chart, inner, items);
             items.AddRange(titleItems);
             return items;
         }
 
-        Plot(chart, inner, x, y, width, height, items);
+        Plot(chart, inner, width, height, items);
         items.AddRange(titleItems);
         return items;
     }
@@ -243,7 +239,7 @@ sealed partial class ChartComposer(
     // A bar, line, area or stock chart, with any plots a combination chart lays over it: every plot
     // shares the category axis, and each is scaled by the primary value axis at the plot's left or, when
     // it is on the secondary one, by that axis at its right.
-    void Plot(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
+    void Plot(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartWidth, float chartHeight, List<PlacedItem> items)
     {
         var secondaryAxis = chart.Overlays.FirstOrDefault(_ => _.Secondary)?.ValueAxis;
         List<ChartModel> plots =
@@ -1274,9 +1270,8 @@ sealed partial class ChartComposer(
         var totals = Enumerable.Range(0, categoryCount)
             .Select(category => percent ? chart.Series.Sum(_ => Math.Abs(At(_, category))) : 1)
             .ToList();
-        for (var index = 0; index < chart.Series.Count; index++)
+        foreach (var series in chart.Series)
         {
-            var series = chart.Series[index];
             var top = new double[categoryCount];
             for (var category = 0; category < categoryCount; category++)
             {
@@ -1369,7 +1364,7 @@ sealed partial class ChartComposer(
     // then pads each axis so a bubble near its top still fits inside: it is scaled again over every point's
     // value plus its bubble's diameter, in that axis's units under the first scale. chart-bubble's points
     // reach 2.6 and 3.2, which a scatter chart's axes end at 3 and 3.5, and its bubbles' axes at 3.5 and 4.
-    void Scatter(ChartModel chart, (float X, float Y, float Width, float Height) inner, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
+    void Scatter(ChartModel chart, (float X, float Y, float Width, float Height) inner, List<PlacedItem> items)
     {
         var bubbles = chart.Kind == ChartKind.Bubble;
 
@@ -1790,7 +1785,7 @@ sealed partial class ChartComposer(
     // A pie or a doughnut, whose rings share what the hole leaves alike, one without a value keeping its
     // place. Only the outermost is pulled apart, by its series' explosion and its points', and the rest shrink
     // with it (PowerPoint 16, 2026-12-24, one ring to five round holes of 1 to 90%).
-    void Pie(ChartModel chart, (float X, float Y, float Width, float Height) box, float chartX, float chartY, float chartWidth, float chartHeight, List<PlacedItem> items)
+    void Pie(ChartModel chart, (float X, float Y, float Width, float Height) box, List<PlacedItem> items)
     {
         var rings = Rings(chart);
         var diameter = (float) PieExplosion.Shrink(Math.Min(box.Width, box.Height), rings[^1].ExplosionPercent);
@@ -1966,7 +1961,7 @@ sealed partial class ChartComposer(
             placed.Count > 0)
         {
             entries = Kept(BandEntries(chart, legend, StepsBeside(remaining)));
-            (placed, box, remaining) = Placed();
+            (_, box, remaining) = Placed();
             var corner = (box.X, box.Y);
             entries = Kept(BandEntries(chart, legend, StepsBeside(remaining)));
             (placed, box, _) = Placed();

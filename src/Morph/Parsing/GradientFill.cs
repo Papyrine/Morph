@@ -134,10 +134,10 @@ sealed record GradientFill
             StartAlpha = EndAlpha,
             EndColorHex = StartColorHex,
             EndAlpha = StartAlpha,
-            Stops = Stops is { } stops
+            Stops = Stops != null
                 ?
                 [
-                    .. stops
+                    .. Stops
                         .Reverse()
                         .Select(_ => _ with
                         {

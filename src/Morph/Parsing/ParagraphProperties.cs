@@ -299,16 +299,14 @@ sealed record ParagraphProperties
     public IReadOnlyList<TabStop> TabStops { get; init; } = [];
 
     /// <summary>
-    /// True when any custom tab stop on this paragraph has decimal alignment. Hoisted outside
-    /// the per-tab layout loop because the LINQ probe (`TabStops.Any(...)`) boxes the enumerator
-    /// on every tab; tab-heavy paragraphs (TOCs, indices) hit this hundreds of times.
+    /// True when any custom tab stop on this paragraph has decimal alignment.
     /// Method (not property) so Verify snapshot serialization ignores it.
     /// </summary>
     public bool HasDecimalTabStop()
     {
-        for (var index = 0; index < TabStops.Count; index++)
+        foreach (var stop in TabStops)
         {
-            if (TabStops[index].Alignment == TabAlignment.Decimal)
+            if (stop.Alignment == TabAlignment.Decimal)
             {
                 return true;
             }

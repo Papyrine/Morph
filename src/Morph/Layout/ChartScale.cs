@@ -172,7 +172,7 @@ readonly record struct ChartScale(double Minimum, double Maximum, double Step, b
         }
 
         var range = Math.Log(maximum) - Math.Log(minimum);
-        var factor = logBase;
+        double factor;
         if (axis.MajorUnit is > 1 and var own &&
             range / Math.Log(own) <= mostTicks)
         {

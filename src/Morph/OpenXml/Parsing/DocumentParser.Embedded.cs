@@ -531,8 +531,8 @@ sealed partial class DocumentParser
             {
                 Unstyled = new()
                 {
-                    Run = ParseRunProperties(null, mainPart),
-                    Paragraph = ParseParagraphProperties(null, mainPart)
+                    Run = ParseRunProperties(null),
+                    Paragraph = ParseParagraphProperties(null)
                 },
                 DefaultParagraph = defaultParagraphStyleId == null ? null : LookOf(defaultParagraphStyleId, mainPart)
             };
@@ -659,8 +659,8 @@ sealed partial class DocumentParser
             ? named
             : new()
             {
-                Run = ParseRunProperties(null, mainPart),
-                Paragraph = ParseParagraphProperties(null, mainPart)
+                Run = ParseRunProperties(null),
+                Paragraph = ParseParagraphProperties(null)
             };
 
         var tableStyle = host!.currentTableStyleId;

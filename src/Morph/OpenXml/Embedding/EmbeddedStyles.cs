@@ -39,8 +39,9 @@ sealed class EmbeddedStyles
         return builtIn.Contains(letters.ToString());
     }
 
-    static readonly HashSet<string> builtIn = new(StringComparer.Ordinal)
-    {
+    static readonly HashSet<string> builtIn =
+    [
+        with(StringComparer.Ordinal),
         "normal",
         "heading",
         "title",
@@ -75,5 +76,5 @@ sealed class EmbeddedStyles
         "normal table",
         "default paragraph font",
         "no list"
-    };
+    ];
 }

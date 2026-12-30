@@ -20,6 +20,8 @@ static class NamedParts
         var parts = new List<OpenXmlPart>();
         var found = new HashSet<OpenXmlPart>();
         Add(package);
+        // Not a foreach: Add puts the parts it finds on the end of the list this goes through
+        // ReSharper disable once ForCanBeConvertedToForeach
         for (var i = 0; i < parts.Count; i++)
         {
             Add(parts[i]);

@@ -663,10 +663,8 @@ sealed class ContentBindings(WordprocessingDocument document, BindingBudget budg
     {
         foreach (var binding in item.Descendants().Where(BindingPath.IsBinding).ToList())
         {
-            var held = binding.GetAttributes();
-            for (var index = 0; index < held.Count; index++)
+            foreach (var attribute in binding.GetAttributes())
             {
-                var attribute = held[index];
                 if (attribute.LocalName != "xpath" ||
                     attribute.Value is not { } path ||
                     !path.StartsWith(section, StringComparison.Ordinal))

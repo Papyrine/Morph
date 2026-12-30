@@ -201,7 +201,7 @@ sealed partial class DocumentParser
             runs.Add(linkUrl == null ? inline : inline.WithHyperlink(linkUrl));
 
         RunProperties Properties() =>
-            ApplyRevisionMark(ParseRunProperties(run.RunProperties, mainPart, paragraphStyleId), RevisionOf(run));
+            ApplyRevisionMark(ParseRunProperties(run.RunProperties, paragraphStyleId), RevisionOf(run));
     }
 
     // Whether a shape of a w:pict is a picture to draw: not one of a w:pict nested in its text, not one whose

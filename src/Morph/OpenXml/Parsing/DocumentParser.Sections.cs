@@ -386,7 +386,7 @@ sealed partial class DocumentParser
                     Id = id,
                     Author = ooxmlComment.Author?.Value,
                     Initials = ooxmlComment.Initials?.Value,
-                    FontFamily = CommentFont(ooxmlComment, mainPart),
+                    FontFamily = CommentFont(ooxmlComment),
                     Text = text,
                     Paragraphs =
                     [
@@ -466,7 +466,7 @@ sealed partial class DocumentParser
         return result;
     }
 
-    string? CommentFont(OfficeOpenXml.Wordprocessing.Comment comment, MainDocumentPart mainPart)
+    string? CommentFont(OfficeOpenXml.Wordprocessing.Comment comment)
     {
         var run = comment.Descendants<OoxmlRun>().FirstOrDefault();
         if (run == null)
@@ -475,7 +475,7 @@ sealed partial class DocumentParser
         }
 
         var styleId = run.Ancestors<Paragraph>().FirstOrDefault()?.ParagraphProperties?.ParagraphStyleId?.Val?.Value;
-        return ParseRunProperties(run.RunProperties, mainPart, styleId).FontFamily;
+        return ParseRunProperties(run.RunProperties, styleId).FontFamily;
     }
 
     List<Bookmark> ExtractBookmarks(BodyScan scan)

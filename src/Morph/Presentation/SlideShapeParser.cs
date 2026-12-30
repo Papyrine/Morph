@@ -1629,7 +1629,7 @@ sealed class SlideShapeParser(
     ImageOutline? PictureOutline(P.Picture picture, P.PlaceholderShape? placeholder, SlidePlaceholders placeholders)
     {
         var properties = placeholders.Matches(placeholder)
-            .Select(_ => (OpenXmlElement?) _.ShapeProperties)
+            .Select(OpenXmlElement? (_) => _.ShapeProperties)
             .Prepend(picture.ShapeProperties)
             .FirstOrDefault(_ => _?.GetFirstChild<A.Outline>() != null);
         if (ResolveOutline(properties, picture.ShapeStyle) is not ({ } color, { } width and > 0))

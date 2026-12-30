@@ -84,7 +84,7 @@ static class ParagraphIds
             if (!Stamp(root, seen) &&
                 !loadedOnly)
             {
-                ((OpenXmlPartRootElement) root).Save();
+                root.Save();
             }
         }
     }

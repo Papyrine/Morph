@@ -232,8 +232,11 @@ sealed record DeclaredRunProperties
     {
         foreach (var child in (IEnumerable<OpenXmlElement>?) rPr?.ChildElements ?? [])
         {
-            if (child.LocalName == "textFill" &&
-                child.NamespaceUri == DeclaredTypography.Word2010)
+            if (child is
+                {
+                    LocalName: "textFill",
+                    NamespaceUri: DeclaredTypography.Word2010
+                })
             {
                 return child;
             }

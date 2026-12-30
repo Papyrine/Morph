@@ -84,7 +84,7 @@ sealed class SlideTableParser(
         var parsed = new List<TableCell>(cells.Length);
         var columnCount = Math.Max(columnWidths.Length, cells.Length);
 
-        var span = 1;
+        int span;
         for (var columnIndex = 0; columnIndex < cells.Length; columnIndex += span)
         {
             var cell = cells[columnIndex];

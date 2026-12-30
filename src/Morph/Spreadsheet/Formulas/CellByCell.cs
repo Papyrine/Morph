@@ -151,7 +151,11 @@ sealed class CellByCell(FormulaEvaluator evaluator)
         }
 
         Parts.Add(OrderedKey.Part.Of("value", value));
-        return !value.IsArray && !value.IsReferences;
+        return value is
+        {
+            IsArray: false,
+            IsReferences: false
+        };
     }
 
     bool Add(string name, int count)

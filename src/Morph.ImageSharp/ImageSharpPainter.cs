@@ -407,9 +407,9 @@ static class ImageSharpPainter
         }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (drawnOutline is { } outline)
+        if (drawnOutline != null)
         {
-            Draw(null, ImageSharpShapeDrawing.Pen(ImageSharpRenderContext.ParseColor(outline.ColorHex), P(context, outline.WidthPoints), outline.Join), P(context, penX), baselineY);
+            Draw(null, ImageSharpShapeDrawing.Pen(ImageSharpRenderContext.ParseColor(drawnOutline.ColorHex), P(context, drawnOutline.WidthPoints), drawnOutline.Join), P(context, penX), baselineY);
         }
 
         if (transformed)

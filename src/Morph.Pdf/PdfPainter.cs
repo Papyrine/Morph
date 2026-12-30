@@ -504,10 +504,10 @@ static class PdfPainter
         }
 
         // w14:textOutline: a stroke centred on the glyph outlines, over the fill.
-        if (drawnOutline is { } outline)
+        if (drawnOutline != null)
         {
             surface.SetFill(null);
-            surface.SetStroke(PdfShapeDrawing.Joined(context.GetStroke(PdfRenderContext.ParseColor(outline.ColorHex), outline.WidthPoints), outline.Join));
+            surface.SetStroke(PdfShapeDrawing.Joined(context.GetStroke(PdfRenderContext.ParseColor(drawnOutline.ColorHex), drawnOutline.WidthPoints), drawnOutline.Join));
             surface.DrawGlyphs(new((float) startX, (float) baseline), face.Font, (float) glyphSize, text, glyphs);
         }
 
