@@ -69,17 +69,17 @@ public class RunSourceTests
         await Assert.That(Stamps(runs)).IsEqualTo("'ab'@0+0 'cd' 'ef'@0+2 ''@0+4 'gh'@0+4");
     }
 
-    // The SDK reads no run in a smart tag, so the review and edit code count none there, and neither do the
-    // stamps: its text has none, and the runs after it are numbered as if it were not there.
+    // The parse takes a smart tag out from around its runs, which are counted before it does: they are numbered
+    // where they stand in the markup, as the review and edit code number them, and as those in custom XML are.
     [Test]
-    public async Task Capture_ASmartTagsRunsAreNotCounted()
+    public async Task Capture_CountsASmartTagsRuns()
     {
         var docx = WrappedContent.Document(
             WrappedContent.P(WrappedContent.R("a") + WrappedContent.Smart(WrappedContent.R("b")) + WrappedContent.CustomXml(WrappedContent.R("c")) + WrappedContent.R("d")));
 
         var runs = Runs(docx, captureSources: true);
 
-        await Assert.That(Stamps(runs)).IsEqualTo("'a'@0+0 'b' 'c'@1+0 'd'@2+0");
+        await Assert.That(Stamps(runs)).IsEqualTo("'a'@0+0 'b'@1+0 'c'@2+0 'd'@3+0");
     }
 
     // Runs inside a revision are numbered with the rest: the ordinal counts w:r elements wherever they sit.

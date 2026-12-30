@@ -483,7 +483,7 @@ sealed partial class DocumentParser(string? defaultFont = null, bool? useLetterP
 
         // Sources are counted across the body, the headers and footers, and the notes, the body first,
         // so that what an editor opens anywhere on a page can be found again in the markup. They are
-        // counted before anything in the markup is changed for the parse: a run in a smart tag has none.
+        // counted before anything in the markup is changed for the parse.
         var stories = captureSources ? SourceRuns.Stories(doc) : [];
         runOrdinals = captureSources ? SourceRuns.IndexAll(stories) : null;
         paragraphSources = captureSources ? SourceRuns.IndexAllParagraphs(stories) : null;

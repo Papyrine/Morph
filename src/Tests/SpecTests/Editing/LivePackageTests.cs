@@ -79,8 +79,7 @@ public class LivePackageTests
     }
 
     // The parse takes a smart tag out from around its text in the tree (SmartTags) and puts it back, in the
-    // body, the header and the notes: the next edit writes the tags as they were. Their text is drawn, though
-    // the outline, which reads the markup as it is, has none of it to edit.
+    // body, the header and the notes: the next edit writes the tags as they were.
     [Test]
     public async Task SmartTags_AreDrawnFromALivePackage_AndKeptInIt()
     {

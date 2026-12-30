@@ -1,11 +1,10 @@
 /// <summary>
 /// Takes smart tags (<c>w:smartTag</c>) out from around the text they mark. Word 2002 to 2007 wrapped each
 /// date, place, name or stock symbol it recognised in one, in the middle of a sentence, and the text in it
-/// prints as any other. The SDK has no class for the element, so it loads it and everything in it as
-/// <see cref="OpenXmlUnknownElement"/>s, which the parser reads nothing of: the sentence printed without its
-/// date. What a tag holds is therefore made to stand in its place, as the elements the SDK would have loaded
-/// it into there: out of the XML of a part a <see cref="PartLoader"/> loads (<see cref="Strip"/>), and out
-/// of a tree the SDK has loaded itself (<see cref="Unwrap"/>).
+/// prints as any other. The parser knows no smart tags, and reads nothing of what is in one: a sentence would
+/// print without its date. What a tag holds is therefore made to stand in its place: out of the XML of a part
+/// a <see cref="PartLoader"/> loads (<see cref="Strip"/>), and out of a tree the SDK has loaded itself
+/// (<see cref="Unwrap"/>).
 /// </summary>
 static class SmartTags
 {
@@ -76,49 +75,18 @@ static class SmartTags
     /// </summary>
     public static void Unwrap(OpenXmlElement root, List<Action>? restore)
     {
-        // One in another is loaded with it, and one in an element the SDK does not know is part of what
-        // the parser passes over.
-        var tags = root.Descendants<OpenXmlUnknownElement>()
-            .Where(_ => _ is
-            {
-                LocalName: "smartTag",
-                NamespaceUri: main,
-                Parent: not (null or OpenXmlUnknownElement)
-            })
-            .ToList();
-        if (tags.Count == 0)
+        // In document order, so one in another stands in the other's place by the time it is taken out itself.
+        foreach (var tag in root.Descendants<SmartTagRun>().ToList())
         {
-            return;
-        }
-
-        // Each tag in a paragraph of its own, whose children the SDK then types as it does those of the
-        // tag's own paragraph: runs, links, content controls, revisions.
-        using var loader = new PartLoader();
-        var loaded = loader.Load(new("w", "document", main), writer =>
-        {
-            writer.WriteStartElement("w", "body", main);
-            foreach (var tag in tags)
-            {
-                writer.WriteStartElement("w", "p", main);
-                tag.WriteTo(writer);
-                writer.WriteEndElement();
-            }
-
-            writer.WriteEndElement();
-        });
-
-        var held = loaded.Body!.Elements<Paragraph>().ToList();
-        for (var index = 0; index < tags.Count; index++)
-        {
-            Replace(tags[index], held[index], restore);
+            Replace(tag, restore);
         }
     }
 
-    static void Replace(OpenXmlElement tag, Paragraph held, List<Action>? restore)
+    static void Replace(SmartTagRun tag, List<Action>? restore)
     {
         var parent = tag.Parent!;
         var before = tag.PreviousSibling();
-        var children = held.ChildElements.ToList();
+        var children = tag.ChildElements.Where(_ => _ is not SmartTagProperties).ToList();
         foreach (var child in children)
         {
             child.Remove();
@@ -131,6 +99,7 @@ static class SmartTags
             foreach (var child in children)
             {
                 child.Remove();
+                tag.AppendChild(child);
             }
 
             if (before == null)
