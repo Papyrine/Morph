@@ -1431,7 +1431,8 @@ Unordered lists with bullet characters. Supports Symbol and Wingdings font mappi
 Bullet characters rendered with a specific font family override.
 
 - **Model**: `NumberingInfo.FontFamily`, `NumberingInfo.Look` (see List Number Look)
-- **Test**: `bullet_list/`, `ListLabelLineTests`
+- **Layout**: `CanonicalParagraphMeasurer.DrawnMarkerProperties`, which puts a marker whose font is not available in its paragraph's (see [fonts.md](fonts.md))
+- **Test**: `bullet_list/`, `ListLabelLineTests`, `MissingMarkerFontTests`
 
 > **The label stands on the first line in its own face and size, and the line rises to it (2026-10-11, `_probe_bullet`, `_probe_bulletcal`, `ListLabelLineTests`).** One-line list paragraphs of 24pt Arial and of 24pt Calibri with no spacing, the pitch read between their baselines:
 >

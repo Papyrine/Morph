@@ -9210,7 +9210,7 @@ sealed class Fragmenter(CanonicalParagraphMeasurer measurer, CompatibilitySettin
                 yield break;
             }
 
-            var markerProperties = measurer.Drawn(CanonicalParagraphMeasurer.MarkerProperties(paragraph, numbering));
+            var markerProperties = measurer.Drawn(measurer.DrawnMarkerProperties(paragraph, numbering));
             var baselineShift = measurer.MarkerShift(markerProperties);
             foreach (var (text, properties) in measurer.InFonts(numbering.Text, markerProperties))
             {

@@ -134,7 +134,17 @@ sealed class FontResolver<TFont> : IDisposable
     /// Resolves <paramref name="fontFamily"/> + style flags to a backend font, throwing
     /// when nothing matches.
     /// </summary>
-    public TFont Resolve(string fontFamily, bool bold, bool italic)
+    public TFont Resolve(string fontFamily, bool bold, bool italic) =>
+        Find(fontFamily, bold, italic) ?? throw new InvalidOperationException(BuildNotFoundMessage(fontFamily));
+
+    /// <summary>
+    /// Whether <see cref="Resolve"/> has a font for <paramref name="fontFamily"/>, its own or one that stands in
+    /// for it, where <see cref="Covers"/> asks for its own.
+    /// </summary>
+    public bool CanResolve(string fontFamily, bool bold, bool italic) =>
+        Find(fontFamily, bold, italic) != null;
+
+    TFont? Find(string fontFamily, bool bold, bool italic)
     {
         var rawKey = (fontFamily, bold, italic);
         if (rawRequestCache.TryGetValue(rawKey, out var rawHit))
@@ -168,7 +178,12 @@ sealed class FontResolver<TFont> : IDisposable
             font = TryResolveDirectoryMode(candidates, fontFamily, bold, targetWeight, italic);
         }
 
-        cache[key] = font ?? throw new InvalidOperationException(BuildNotFoundMessage(fontFamily));
+        if (font == null)
+        {
+            return null;
+        }
+
+        cache[key] = font;
         rawRequestCache[rawKey] = font;
         return font;
     }

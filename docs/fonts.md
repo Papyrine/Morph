@@ -70,6 +70,8 @@ When a name doesn't match any indexed face, Morph falls back in this order:
 
 If all four fall through, an `InvalidOperationException` is thrown listing every directory that was searched.
 
+A list marker is the exception. One whose font none of the first three steps finds is drawn in its paragraph mark's font, or else in its text's, and so is measured in it too (`CanonicalParagraphMeasurer.DrawnMarkerProperties`, `MissingMarkerFontTests`). Word's own nested bullet is an "o" in Courier New, which Linux does not have, so every document with a nested list threw there although its text could be drawn. Put Courier New where Morph looks, or name a stand-in with `FontFallback`, to have the bullet closer to Word's. HTML exports keep the font the document names.
+
 This chain is the shared `FontResolver`, used by the Skia and ImageSharp backends. The PDF backend uses it too: `PdfRenderContext` resolves a `FontResolver<PdfFace>` built exactly as `LayoutFonts` builds the measurer's, and Krilla embeds the face it returns, so the painter draws the face the line was measured in. The delegate is asked only when its answer could be used — when nothing matched, or the match is a poor weight fit.
 
 ### How `FontResolver` picks a face
@@ -173,7 +175,7 @@ var options = new ImageExportOptions
 };
 ```
 
-With `FontDirectory` set, an unresolved font throws immediately rather than silently falling back to a different system font.
+With `FontDirectory` set, text in an unresolved font throws immediately rather than silently falling back to a different system font. A list marker in one is drawn in its paragraph's font.
 
 ### Substitute a missing font
 

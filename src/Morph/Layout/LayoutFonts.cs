@@ -61,7 +61,8 @@ static class LayoutFonts
             fontWidthScale,
             compatibility,
             resolver.Covers,
-            new(resolveFont, resolver.Covers, resolver.FamiliesWith));
+            new(resolveFont, resolver.Covers, resolver.FamiliesWith),
+            resolver.CanResolve);
     }
 
     /// <summary>

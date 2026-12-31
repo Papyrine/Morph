@@ -19,7 +19,7 @@
 /// one it lacks is as wide as its missing-glyph box. <see cref="LayoutFonts.Measurer"/> makes the measurer a
 /// conversion lays out with.</para>
 /// </summary>
-sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null, GlyphBorrower? borrower = null) : IParagraphMeasurer
+sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMetrics?> resolveFont, double fontWidthScale = 1.0, CompatibilitySettings? compatibility = null, Func<string, bool>? ownsFace = null, GlyphBorrower? borrower = null, Func<string, bool, bool, bool>? canResolve = null) : IParagraphMeasurer
 {
     readonly bool squeezeJustifiedLines = compatibility?.SqueezesJustifiedLines == true;
     readonly bool clampsTabStops = compatibility?.ClampsTabStops ?? true;
@@ -56,7 +56,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// Meiryo, the first baseline in each at Word's ascent under one top.
     /// </summary>
     public CanonicalParagraphMeasurer ChartText =>
-        slideLinePitch ? chartText ??= new(resolveFont, fontWidthScale, new() {DrawsAtLinearAdvances = true}, ownsFace, borrower) : this;
+        slideLinePitch ? chartText ??= new(resolveFont, fontWidthScale, new() {DrawsAtLinearAdvances = true}, ownsFace, borrower, canResolve) : this;
 
     CanonicalParagraphMeasurer? chartText;
 
@@ -967,8 +967,8 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
     /// <summary>
     /// The font a list marker draws in — a Word list's own (<see cref="NumberingInfo.Look"/>), or the
     /// paragraph's first-run properties at the level's own size when it declares one — swapped to the
-    /// bullet face for glyph markers. Shared by the fragmenter's marker placement and the first-line
-    /// shift below so measure and paint agree.
+    /// bullet face for glyph markers. It is what the document says, which an export that names fonts
+    /// writes; a marker is laid out in <see cref="DrawnMarkerProperties"/>.
     /// </summary>
     internal static RunProperties MarkerProperties(ParagraphElement paragraph, NumberingInfo numbering)
     {
@@ -1001,6 +1001,48 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
                    firstProperties.Bold,
             ColorHex = numbering.ColorHex ?? firstProperties.ColorHex
         };
+    }
+
+    /// <summary>
+    /// <see cref="MarkerProperties"/> in a font that is available. Shared by the fragmenter's marker placement
+    /// and the first-line shift below so measure and paint agree.
+    /// </summary>
+    internal RunProperties DrawnMarkerProperties(ParagraphElement paragraph, NumberingInfo numbering) =>
+        InAvailableFont(MarkerProperties(paragraph, numbering), paragraph);
+
+    // A marker whose font is not available is in its paragraph's: the mark's, which Word draws it in when its level
+    // states none, or else the text's. Left in its own it would stop the whole document, as the raster painters
+    // throw for a font they cannot find, and Word's nested bullet is an "o" in Courier New, which Linux does not
+    // have. With neither available it stays as it is, and what the painters do about the text is what they do here.
+    RunProperties InAvailableFont(RunProperties marker, ParagraphElement paragraph)
+    {
+        if (canResolve == null ||
+            Available(marker.FontFamily))
+        {
+            return marker;
+        }
+
+        var mark = MarkProperties(paragraph).FontFamily;
+        if (Available(mark))
+        {
+            return marker with {FontFamily = mark};
+        }
+
+        if (paragraph.Runs.Count == 0)
+        {
+            return marker;
+        }
+
+        var text = paragraph.Runs[0].Properties.FontFamily;
+        if (Available(text))
+        {
+            return marker with {FontFamily = text};
+        }
+
+        return marker;
+
+        bool Available(string family) =>
+            canResolve(family, marker.Bold, marker.Italic);
     }
 
     /// <summary>
@@ -1054,9 +1096,11 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
         var firstProperties = paragraph.Runs.Count > 0 ? paragraph.Runs[0].Properties : MarkProperties(paragraph);
         var family = numbering.FontFamily;
         var raised = Math.Max(0, (float) (numbering.Look?.BaselineShiftPoints ?? 0));
-        if (numbering.Look is { } look &&
+        if (numbering.Look is { } stated &&
             !FontHelpers.IsProprietaryBulletFont(family))
         {
+            var look = InAvailableFont(stated, paragraph);
+
             // In the text's own face and size it changes nothing, unless it is raised
             if (raised == 0 &&
                 look.FontSizePoints <= firstProperties.FontSizePoints &&
@@ -1144,7 +1188,7 @@ sealed partial class CanonicalParagraphMeasurer(Func<string, bool, bool, FontMet
             return (0, 0);
         }
 
-        var markerProperties = MarkerProperties(paragraph, numbering);
+        var markerProperties = DrawnMarkerProperties(paragraph, numbering);
         var markerWidth = MeasureRunWidth(numbering.Text, markerProperties);
         var hanging = (float) properties.HangingIndentPoints;
         var start = (float) properties.FirstLineIndentPoints - hanging;
