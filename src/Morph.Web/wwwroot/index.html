@@ -10,7 +10,7 @@
     <!-- Preload critical resources -->
     <link rel="preload" href="_content/Morph.Blazor/morph.css" as="style" />
     <link rel="preload" href="css/app.css" as="style" />
-    <link rel="preload" href="_framework/blazor.webassembly.js" as="script" />
+    <link rel="preload" id="webassembly" />
     <link rel="preload" href="js/interop.js" as="script" />
     <!-- The four Aptos faces every render needs (~940KB, see Morph.Blazor's FontStore). Fetched by
          HttpClient once the app is running, which is well after the runtime has finished downloading;
@@ -26,6 +26,7 @@
     <!-- The component package's stylesheet first, so this app's app.css can override anything in it. -->
     <link rel="stylesheet" href="_content/Morph.Blazor/morph.css" />
     <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap"></script>
 </head>
 
 <body>
@@ -44,7 +45,7 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">X</a>
     </div>
-    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" autostart="false"></script>
     <script src="js/interop.js"></script>
     <!-- Written by BlazorBoot's build target: window.blazorBootVersion, the build the loading screen shows. -->
     <script src="blazor-boot-version.js"></script>
