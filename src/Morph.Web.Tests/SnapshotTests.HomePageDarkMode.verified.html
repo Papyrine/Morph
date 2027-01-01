@@ -9,10 +9,6 @@
     <!-- Preload critical resources -->
     <link rel="preload" href="_content/Morph.Blazor/morph.css" as="style">
     <link rel="preload" href="css/app.css" as="style">
-    <link href="_framework/dotnet.{fingerprint}.js" rel="preload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-scrubbed">
-    <link href="_content/BlazorBoot/BlazorBoot.{fingerprint}.lib.module.js" rel="preload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
-    <link href="_framework/dotnet.native.{fingerprint}.js" rel="preload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
-    <link href="_framework/dotnet.runtime.{fingerprint}.js" rel="preload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
     <link rel="preload" href="js/interop.js" as="script">
     
     <!-- The four Aptos faces every render needs (~940KB, see Morph.Blazor's FontStore). Fetched by
@@ -32,6 +28,13 @@
     <link rel="stylesheet" href="_content/Morph.Blazor/morph.css">
     <link rel="stylesheet" href="css/app.css">
     <script type="importmap">scrubbed</script>
+    
+    <!-- The runtime's scripts, as modulepreload links (see Morph.Web.csproj). After the import map: with them
+         before it, Firefox does not use what they fetched, and asks for each script again. -->
+    <link href="_framework/dotnet.{fingerprint}.js" rel="modulepreload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-scrubbed">
+    <link href="_content/BlazorBoot/BlazorBoot.{fingerprint}.lib.module.js" rel="modulepreload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
+    <link href="_framework/dotnet.native.{fingerprint}.js" rel="modulepreload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
+    <link href="_framework/dotnet.runtime.{fingerprint}.js" rel="modulepreload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
     <title>Morph — Office Converter</title>
   </head>
   <body>

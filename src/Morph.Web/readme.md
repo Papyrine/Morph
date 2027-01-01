@@ -252,3 +252,8 @@ To reset a snapshot after an intentional change, review then rename the `*.recei
 `.github/workflows/deploy-blazor.yml` runs the tests in a Windows job, publishes in a Linux one (with the
 source `<base href="/">`, since the custom domain `morph.papyrine.org` serves the site at its root), and,
 once both have passed, pushes to GitHub Pages on every push to `main`.
+
+GitHub Pages has no rewrite rules, so the workflow copies `index.html` to `edit.html` and `view.html`, which
+Pages serves for `/edit` and `/view`, and to `404.html`, which it serves with a 404 for any other address. A
+page added to the app needs its route added to that step: without it the page still opens, from `404.html`,
+but with a 404 status.

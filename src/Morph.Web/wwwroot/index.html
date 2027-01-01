@@ -10,7 +10,6 @@
     <!-- Preload critical resources -->
     <link rel="preload" href="_content/Morph.Blazor/morph.css" as="style" />
     <link rel="preload" href="css/app.css" as="style" />
-    <link rel="preload" id="webassembly" />
     <link rel="preload" href="js/interop.js" as="script" />
     <!-- The four Aptos faces every render needs (~940KB, see Morph.Blazor's FontStore). Fetched by
          HttpClient once the app is running, which is well after the runtime has finished downloading;
@@ -27,6 +26,9 @@
     <link rel="stylesheet" href="_content/Morph.Blazor/morph.css" />
     <link rel="stylesheet" href="css/app.css" />
     <script type="importmap"></script>
+    <!-- The runtime's scripts, as modulepreload links (see Morph.Web.csproj). After the import map: with them
+         before it, Firefox does not use what they fetched, and asks for each script again. -->
+    <link rel="preload" id="webassembly" />
 </head>
 
 <body>
