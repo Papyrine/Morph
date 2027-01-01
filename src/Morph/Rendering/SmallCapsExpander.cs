@@ -31,7 +31,8 @@ static class SmallCapsExpander
         var expanded = new List<Run>(runs.Count);
         foreach (var run in runs)
         {
-            if (!run.Properties.SmallCaps || string.IsNullOrEmpty(run.Text))
+            if (!run.Properties.SmallCaps ||
+                string.IsNullOrEmpty(run.Text))
             {
                 expanded.Add(run);
                 continue;
@@ -39,7 +40,9 @@ static class SmallCapsExpander
 
             // Inline images / tabs aren't text — preserve as-is even if SmallCaps is set. A phonetic guide's
             // base stays whole for the guide over it, and is expanded where the two are laid out.
-            if (run.IsTab || run.InlineImageData is {Length: > 0} || run.Ruby != null)
+            if (run.IsTab ||
+                run.InlineImageData is {Length: > 0} ||
+                run.Ruby != null)
             {
                 expanded.Add(run);
                 continue;

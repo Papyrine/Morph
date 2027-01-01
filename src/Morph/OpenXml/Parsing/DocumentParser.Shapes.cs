@@ -1,7 +1,6 @@
 ﻿using A = OfficeOpenXml.Drawing;
 using DW = OfficeOpenXml.Drawing.Wordprocessing;
 using OoxmlRun = OfficeOpenXml.Wordprocessing.Run;
-using OoxmlRunProperties = OfficeOpenXml.Wordprocessing.RunProperties;
 using PIC = OfficeOpenXml.Drawing.Pictures;
 using WPG = OfficeOpenXml.Office2010.Word.DrawingGroup;
 using WPS = OfficeOpenXml.Office2010.Word.DrawingShape;
