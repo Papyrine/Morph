@@ -326,7 +326,7 @@ public partial class SnapshotTests
         // (runs 391 and 400).
         await Verify(page)
             .PageLoadState(null)
-            .PrettyPrintHtml();
+            .PrettyPrintHtml(BuildOutput.Scrub);
     }
 
     // The footer carries three figures that vary from one capture to the next: the version comes from

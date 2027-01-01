@@ -38,6 +38,10 @@
       "krilla_capi could not be loaded". Needs the wasm-tools workload: `dotnet workload install wasm-tools`.
     -->
     <WasmBuildNative>true</WasmBuildNative>
+    <!-- index.html's placeholders are filled in by the build: a preload link for each script the runtime
+         starts with (dotnet.js, which the SDK marks, and the three BlazorBoot marks), the import map, and
+         the name blazor.webassembly.js is published under. -->
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <UseNativeHttpHandler>true</UseNativeHttpHandler>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
