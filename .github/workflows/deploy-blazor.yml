@@ -165,9 +165,16 @@ jobs:
         if: github.event_name != 'pull_request'
         run: touch publish/wwwroot/.nojekyll
 
-      - name: Copy index.html to 404.html for SPA routing
+      # Pages has no rewrite rules. It serves edit.html for /edit, so each page of the app gets a copy of
+      # index.html under its route, and answers 200. 404.html is what it serves for any other address, with
+      # a 404: the app still starts there, and a page missing from this list still works, but a crawler or
+      # a link checker takes the address for a broken one.
+      - name: Copy index.html to each route for SPA routing
         if: github.event_name != 'pull_request'
-        run: cp publish/wwwroot/index.html publish/wwwroot/404.html
+        run: |
+          for route in edit view 404; do
+            cp publish/wwwroot/index.html "publish/wwwroot/$route.html"
+          done
 
       - name: Setup Pages
         if: github.event_name != 'pull_request'
