@@ -74,30 +74,4 @@
 
   <Import Project="..\Morph.Blazor\build\Morph.Blazor.targets" />
 
-  <!--
-    The SDK and BlazorBoot mark the scripts the runtime starts with as rel="preload" as="script", but they are
-    imported as modules. Firefox does not match the two: it warns that each preload was not used, and only the
-    HTTP cache keeps it from downloading the scripts twice. Chromium does match them, and then a preload that
-    failed fails the import too, and the app does not start. As modulepreload, each is used in every browser,
-    and one that failed is asked for again by the import.
-
-    The items changed are the SDK's and BlazorBoot's own, not a documented API: should either rename them, its
-    links are written as rel="preload" again, which HomePage's snapshot shows.
-  -->
-  <Target Name="PreloadDotnetScriptAsModule" AfterTargets="_WasmConfigurePreload">
-    <ItemGroup>
-      <AppendPreloadRelPreloadProperty>
-        <Value>modulepreload</Value>
-      </AppendPreloadRelPreloadProperty>
-    </ItemGroup>
-  </Target>
-
-  <Target Name="PreloadBlazorBootScriptsAsModules" BeforeTargets="_BlazorBootMarkPackagedModule">
-    <ItemGroup>
-      <_BlazorBootPreloadOperation Condition="'%(_BlazorBootPreloadOperation.Name)' == 'PreloadRel'">
-        <Value>modulepreload</Value>
-      </_BlazorBootPreloadOperation>
-    </ItemGroup>
-  </Target>
-
 </Project>

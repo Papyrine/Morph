@@ -29,8 +29,8 @@
     <link rel="stylesheet" href="css/app.css">
     <script type="importmap">scrubbed</script>
     
-    <!-- The runtime's scripts, as modulepreload links (see Morph.Web.csproj). After the import map: with them
-         before it, Firefox does not use what they fetched, and asks for each script again. -->
+    <!-- A modulepreload link for each of the runtime's scripts. It has to be below the import map: above it,
+         BlazorBoot leaves them as rel="preload" (BLAZORBOOT001), which Firefox does not take a module from. -->
     <link href="_framework/dotnet.{fingerprint}.js" rel="modulepreload" as="script" fetchpriority="high" crossorigin="anonymous" integrity="sha256-scrubbed">
     <link href="_content/BlazorBoot/BlazorBoot.{fingerprint}.lib.module.js" rel="modulepreload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
     <link href="_framework/dotnet.native.{fingerprint}.js" rel="modulepreload" as="script" crossorigin="anonymous" integrity="sha256-scrubbed">
