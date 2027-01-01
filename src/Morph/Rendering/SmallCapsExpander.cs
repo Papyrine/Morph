@@ -23,17 +23,7 @@ static class SmallCapsExpander
     /// </summary>
     public static IReadOnlyList<Run> Expand(IReadOnlyList<Run> runs)
     {
-        var hasSmallCaps = false;
-        for (var i = 0; i < runs.Count; i++)
-        {
-            if (runs[i].Properties.SmallCaps)
-            {
-                hasSmallCaps = true;
-                break;
-            }
-        }
-
-        if (!hasSmallCaps)
+        if (!runs.Any(_ => _.Properties.SmallCaps))
         {
             return runs;
         }
